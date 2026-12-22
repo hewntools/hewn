@@ -351,10 +351,10 @@ describe("seeds", () => {
       const send = m.operations.find((o: { name: string }) => o.name === "send_message");
       assert.deepEqual(Object.keys(send.inputSchema.properties).sort(), ["silent", "text"]);
       assert.equal(send.inputSchema.additionalProperties, false);
-      assert.deepEqual(m.operations.map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`), ["health:read", "send_message:write", "forget_chat:destructive"]);
+      assert.deepEqual(m.operations.map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`), ["health:read", "send_message:write", "pairing_code:read", "forget_chat:destructive"]);
     });
 
-    test("learns the owner's chat from the first private message, then sends there and reads no more messages; forgetting it learns the next", async () => {
+    test("only a private message with the pairing code sets the chat: a stranger first, a wrong code and a group are ignored; then it sends there and reads no more", async () => {
       await setUp();
       let updates: unknown[] = [];
       const fake = fakeTelegram((method, body) => {
@@ -363,27 +363,43 @@ describe("seeds", () => {
         if (method === "sendMessage") return { message_id: 77, chat: { id: body.chat_id } };
         return new Response(JSON.stringify({ ok: false, error_code: 400, description: "Bad Request" }), { status: 400 });
       });
+      const msg = (update_id: number, chat: object, text: string) => ({ update_id, message: { chat, text } });
       try {
-        assert.deepEqual(await health(), { status: "broken", detail: "Write any message to @hewn_test_bot in Telegram once: a bot can only message someone who wrote to it first, and that message tells this connection your chat." });
-        await assert.rejects(call("telegram", "send_message", { text: "Hi" }), /No chat to send to yet\. Write any message to @hewn_test_bot/);
+        const before = await health();
+        assert.equal(before.status, "broken");
+        const code = /start=([A-Z2-9]{8}) in Telegram/.exec(before.detail!)![1];
+        assert.equal(before.detail, `Open t.me/hewn_test_bot?start=${code} in Telegram and press Start, or write /start ${code} to @hewn_test_bot. Only a message with this code sets the chat it sends to.`);
+        assert.deepEqual(await call("telegram", "pairing_code"), { bound: null, code, link: `https://t.me/hewn_test_bot?start=${code}`, how: before.detail });
+        await assert.rejects(call("telegram", "send_message", { text: "Hi" }), /No chat to send to yet\. Open t\.me\/hewn_test_bot/);
 
-        updates = [{ update_id: 10, message: { chat: group } }, { update_id: 11, message: { chat: ada } }, { update_id: 12, message: { chat: eve } }];
+        // A stranger who found the bot writes first, then guesses; someone posts the code in a group.
+        updates = [msg(10, eve, "hi"), msg(11, eve, "/start ABCDEFGH"), msg(12, group, `/start ${code}`)];
+        assert.equal((await health()).status, "broken", "nothing without the code in a private chat binds");
+        assert.deepEqual(fake.seen.filter((s) => s.method === "getUpdates").at(-1)!.body, { offset: 13, limit: 1, timeout: 0 }, "what it read is marked read");
+        assert.equal((await call("telegram", "pairing_code")).code, code, "the same code until a chat is set");
+
+        updates = [msg(20, eve, "hello?"), msg(21, ada, `/start ${code}`), msg(22, eve, `/start ${code}`)];
         assert.deepEqual(await health(), { status: "connected", detail: "Sends to Ada Lovelace (@ada), as @hewn_test_bot." });
-        assert.deepEqual(fake.seen.filter((s) => s.method === "getUpdates").at(-1)!.body, { offset: 13, limit: 1, timeout: 0 }, "the messages it read are marked read");
+        assert.deepEqual(await call("telegram", "pairing_code"), { bound: "Ada Lovelace (@ada)", code: null, link: null, how: "Sends to Ada Lovelace (@ada), as @hewn_test_bot. forget_chat makes a new code." });
 
-        const before = fake.seen.length;
+        const from = fake.seen.length;
         assert.deepEqual(await call("telegram", "send_message", { text: "Build done." }), { sent: true, message_id: 77, to: "Ada Lovelace (@ada)" });
         await call("telegram", "send_message", { text: "Quietly.", silent: true });
-        assert.deepEqual(await health(), { status: "connected", detail: "Sends to Ada Lovelace (@ada), as @hewn_test_bot." });
-        const after = fake.seen.slice(before);
+        await health();
+        const after = fake.seen.slice(from);
         assert.deepEqual(after.map((s) => s.method), ["sendMessage", "sendMessage", "getMe"], "once it knows the chat, it reads no messages");
         assert.deepEqual(after[0].body, { chat_id: 4242, text: "Build done.", link_preview_options: { is_disabled: true } });
         assert.equal(after[1].body.disable_notification, true);
         await assert.rejects(call("telegram", "send_message", { text: "x", chat_id: 6666 }), /does not match send_message@1 inputSchema/);
 
-        assert.deepEqual(await call("telegram", "forget_chat"), { forgot: "Ada Lovelace (@ada)" });
-        updates = [{ update_id: 20, message: { chat: eve } }];
-        assert.deepEqual(await health(), { status: "connected", detail: "Sends to Eve, as @hewn_test_bot." });
+        const forgot = await call("telegram", "forget_chat");
+        assert.equal(forgot.forgot, "Ada Lovelace (@ada)");
+        assert.match(forgot.code, /^[A-Z2-9]{8}$/);
+        assert.notEqual(forgot.code, code, "a new code");
+        updates = [msg(30, ada, `/start ${code}`)];
+        assert.equal((await health()).status, "broken", "the old code sets nothing");
+        updates = [msg(31, eve, ` ${forgot.code.toLowerCase()} `)];
+        assert.deepEqual(await health(), { status: "connected", detail: "Sends to Eve, as @hewn_test_bot." }, "the code alone, in any case, works too");
       } finally {
         fake.restore();
       }
@@ -392,13 +408,15 @@ describe("seeds", () => {
     test("a refused token is expired; a blocked bot, a webhook and a rate limit say what to do", async () => {
       await setUp();
       let fail: Response | null = null;
-      const fake = fakeTelegram((method) => {
+      let code = "";
+      const fake = fakeTelegram((method, body) => {
         if (fail && method === "getMe") return fail;
         if (method === "getMe") return { username: "hewn_test_bot" };
-        if (method === "getUpdates") return fail ?? [{ update_id: 1, message: { chat: ada } }];
+        if (method === "getUpdates") return fail ?? (body.offset || !code ? [] : [{ update_id: 1, message: { chat: ada, text: `/start ${code}` } }]);
         return new Response(JSON.stringify({ ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" }), { status: 403 });
       });
       try {
+        code = (await call("telegram", "pairing_code")).code;
         assert.equal((await health()).status, "connected");
         await assert.rejects(call("telegram", "send_message", { text: "Hi" }), /you blocked the bot or deleted its chat/);
         fail = new Response(JSON.stringify({ ok: false, error_code: 401, description: "Unauthorized" }), { status: 401 });
@@ -406,8 +424,8 @@ describe("seeds", () => {
         assert.equal(refused.status, "expired");
         assert.match(refused.detail!, /Telegram refused the token.*@BotFather/);
         await call("telegram", "forget_chat");
+        // A webhook makes getUpdates answer 409; getMe answers it here too.
         fail = new Response(JSON.stringify({ ok: false, error_code: 409, description: "Conflict: can't use getUpdates method while webhook is active" }), { status: 409 });
-        // getMe answers 409 too here, which is what a webhook does to getUpdates.
         assert.match((await health()).detail!, /gets its messages somewhere else/);
         fail = new Response(JSON.stringify({ ok: false, error_code: 429, description: "Too Many Requests", parameters: { retry_after: 7 } }), { status: 429 });
         assert.match((await health()).detail!, /try again in 7 s/);

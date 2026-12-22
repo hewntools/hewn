@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // A connection to Telegram that sends to its owner and no one else. A bot can only message someone who
-// wrote to it first, so the owner writes to their bot once; that message tells this connection the
-// owner's chat, which it keeps. Sending takes no destination. Once the chat is kept, nothing here reads
-// messages: getUpdates is called only while no chat is kept.
+// wrote to it first, and a bot's username is public: so the connection makes a one-time pairing code, and
+// only a private message that carries it ("/start <code>", which the bot's t.me link sends) binds the chat.
+// Any other message is ignored and never kept. Sending takes no destination. Once a chat is bound, nothing
+// here reads messages: getUpdates is called only while none is.
+import { randomInt } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
 type Ctx = { db: DatabaseSync; secrets: Record<string, string | undefined> };
 type Chat = { chat_id: number; name: string; bot: string | null };
 type TgChat = { id: number; type: string; first_name?: string; last_name?: string; username?: string };
-type Update = { update_id: number; message?: { chat: TgChat } };
+type Update = { update_id: number; message?: { chat: TgChat; text?: string } };
 
 const API = "https://api.telegram.org";
 const NEW_TOKEN = "In Telegram, write /token to @BotFather for your bot's token, or /newbot for a new bot, and paste it on this connection's page.";
@@ -52,32 +54,61 @@ const nameOf = (c: TgChat) => {
   return c.username ? (full ? `${full} (@${c.username})` : `@${c.username}`) : full || `chat ${c.id}`;
 };
 
+/** No 0/O or 1/I: read off a screen and typed. 8 of 32 letters: 40 bits. */
+const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+/** The pairing code, made the first time it's asked for and kept until a chat is bound. */
+function pairingCode(db: DatabaseSync): string {
+  const have = db.prepare("SELECT code FROM pairing WHERE id = 1").get() as { code: string } | undefined;
+  if (have) return have.code;
+  const code = Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
+  db.prepare("INSERT INTO pairing (id, code, made_at) VALUES (1, ?, ?)").run(code, new Date().toISOString());
+  return code;
+}
+/** "/start CODE" (what the t.me link sends), or the code on its own; any case, spaces around it. */
+const carries = (text: string | undefined, code: string) => new RegExp(`^(?:/start(?:@\\w+)?\\s+)?${code}$`, "i").test((text ?? "").trim());
+
+/** At most this many batches of 100 waiting messages are read to find the code. */
+const BATCHES = 5;
+
 /**
- * The owner's chat: the one kept, or, while none is, the first person who wrote to the bot in a private
- * chat (from the messages Telegram still holds, the last 24 hours). Learning it marks those messages read,
- * so a chat forgotten later isn't learned again from an old one. Null when no one has written yet.
+ * The owner's chat: the one bound, or, while none is, the first private chat whose message carries the
+ * pairing code (among the messages Telegram still holds, the last 24 hours). Every message read is marked
+ * read and nothing of the others is kept. Null when no message has carried the code yet.
  */
-async function chat(ctx: Ctx): Promise<{ chat: Chat | null; bot: string }> {
+async function chat(ctx: Ctx): Promise<{ chat: Chat | null; bot: string; code: string | null }> {
   const have = kept(ctx.db);
-  if (have) return { chat: have, bot: have.bot ?? "your bot" };
+  if (have) return { chat: have, bot: have.bot ?? "your bot", code: null };
+  const code = pairingCode(ctx.db);
   const me = await api<{ username?: string }>(ctx, "getMe");
   const bot = me.username ? `@${me.username}` : "your bot";
-  const updates = await api<Update[]>(ctx, "getUpdates", { allowed_updates: ["message"], timeout: 0 });
-  const first = updates.find((u) => u.message?.chat.type === "private")?.message!.chat;
-  if (updates.length) await api(ctx, "getUpdates", { offset: Math.max(...updates.map((u) => u.update_id)) + 1, limit: 1, timeout: 0 });
-  if (!first) return { chat: null, bot };
-  const c: Chat = { chat_id: first.id, name: nameOf(first), bot };
-  ctx.db.prepare("INSERT INTO chat (id, chat_id, name, bot, learned_at) VALUES (1, ?, ?, ?, ?)").run(c.chat_id, c.name, bot, new Date().toISOString());
-  return { chat: c, bot };
+  for (let batch = 0; batch < BATCHES; batch++) {
+    const updates = await api<Update[]>(ctx, "getUpdates", { allowed_updates: ["message"], timeout: 0, limit: 100 });
+    if (!updates.length) break;
+    const owner = updates.find((u) => u.message?.chat.type === "private" && carries(u.message.text, code))?.message!.chat;
+    // Mark them read: the next look starts after them.
+    await api(ctx, "getUpdates", { offset: Math.max(...updates.map((u) => u.update_id)) + 1, limit: 1, timeout: 0 });
+    if (owner) {
+      const c: Chat = { chat_id: owner.id, name: nameOf(owner), bot };
+      ctx.db.prepare("INSERT INTO chat (id, chat_id, name, bot, learned_at) VALUES (1, ?, ?, ?, ?)").run(c.chat_id, c.name, bot, new Date().toISOString());
+      ctx.db.prepare("DELETE FROM pairing").run();
+      return { chat: c, bot, code: null };
+    }
+    if (updates.length < 100) break;
+  }
+  return { chat: null, bot, code };
 }
 
-const writeFirst = (bot: string) => `Write any message to ${bot} in Telegram once: a bot can only message someone who wrote to it first, and that message tells this connection your chat.`;
+const link = (bot: string, code: string) => (bot.startsWith("@") ? `t.me/${bot.slice(1)}?start=${code}` : null);
+const sendCode = (bot: string, code: string) => {
+  const l = link(bot, code);
+  return `${l ? `Open ${l} in Telegram and press Start, or write` : "Write"} /start ${code} to ${bot}. Only a message with this code sets the chat it sends to.`;
+};
 
 export const operations = {
   async "health@1"(_input: unknown, ctx: Ctx) {
     try {
-      const { chat: c, bot } = await chat(ctx);
-      if (!c) return { status: "broken", detail: writeFirst(bot) };
+      const { chat: c, bot, code } = await chat(ctx);
+      if (!c) return { status: "broken", detail: sendCode(bot, code!) };
       // Kept: one cheap request that the token still works.
       await api(ctx, "getMe");
       return { status: "connected", detail: `Sends to ${c.name}, as ${bot}.` };
@@ -88,8 +119,8 @@ export const operations = {
   },
 
   async "send_message@1"(input: { text: string; silent?: boolean }, ctx: Ctx) {
-    const { chat: c, bot } = await chat(ctx);
-    if (!c) throw new Error(`No chat to send to yet. ${writeFirst(bot)}`);
+    const { chat: c, bot, code } = await chat(ctx);
+    if (!c) throw new Error(`No chat to send to yet. ${sendCode(bot, code!)}`);
     const sent = await api<{ message_id: number }>(ctx, "sendMessage", {
       chat_id: c.chat_id,
       text: input.text,
@@ -99,9 +130,16 @@ export const operations = {
     return { sent: true, message_id: sent.message_id, to: c.name };
   },
 
+  async "pairing_code@1"(_input: unknown, ctx: Ctx) {
+    const { chat: c, bot, code } = await chat(ctx);
+    if (c) return { bound: c.name, code: null, link: null, how: `Sends to ${c.name}, as ${bot}. forget_chat makes a new code.` };
+    return { bound: null, code, link: link(bot, code!) && `https://${link(bot, code!)}`, how: sendCode(bot, code!) };
+  },
+
   "forget_chat@1"(_input: unknown, { db }: Ctx) {
     const c = kept(db);
     db.prepare("DELETE FROM chat").run();
-    return { forgot: c?.name ?? null };
+    db.prepare("DELETE FROM pairing").run();
+    return { forgot: c?.name ?? null, code: pairingCode(db) };
   },
 };

@@ -50,10 +50,16 @@
   "expectError": true
  },
  {
-  "name": "nothing to forget yet",
+  "name": "no token yet: the pairing code can't say which bot",
+  "operation": "pairing_code",
+  "expectError": true
+ },
+ {
+  "name": "forgetting with nothing set makes a pairing code",
   "operation": "forget_chat",
   "expect": {
-   "forgot": null
+   "forgot": null,
+   "code": "$any"
   }
  }
 ]
