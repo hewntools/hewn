@@ -1092,7 +1092,7 @@ describe("web client (owner surface)", () => {
       assert.deepEqual(accounts.connections.find((c: any) => c.id === "site-connection").config[0].value, "https://example.com");
     });
 
-    for (const [id, name, host, key] of [["github", "GitHub", "api.github.com", "GITHUB_TOKEN"], ["telegram", "Telegram", "api.telegram.org", "TELEGRAM_BOT_TOKEN"]]) {
+    for (const [id, name, host, key] of [["github", "GitHub", "api.github.com", "GITHUB_TOKEN"], ["telegram", "Telegram", "api.telegram.org", "TELEGRAM_BOT_TOKEN"], ["todoist", "Todoist", "api.todoist.com", "TODOIST_TOKEN"]]) {
       test(`Hewn's tools: the ${name} connection installs from + New under Connections and asks for its host and its key, nothing granted by the file`, async () => {
         const card = (await api("/hub")).json.tools.find((t: any) => t.id === id);
         assert.deepEqual([card.official, card.needs.hosts, card.images], [true, [host], []], "no screen: its card shows its icon");
