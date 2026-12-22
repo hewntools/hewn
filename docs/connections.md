@@ -12,7 +12,7 @@ Mention the service when you ask for a tool:
 
 The proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it. Or start from the connection: **Accounts → Add a connection**, name the service, and describe what you want from it.
 
-One ships with Hewn: [GitHub](#hewns-github-connection), under **+ New** › **Or install** › **One of Hewn's tools**.
+Two ship with Hewn: [GitHub](#hewns-github-connection) and [Todoist](#hewns-todoist-connection), under **+ New** › **Or install** › **One of Hewn's tools**.
 
 An agent you let make new tools can make a connection too. While it waits for [your approval](building-tools.md#your-approval), it's on Accounts with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
 
@@ -38,6 +38,17 @@ Hewn's own GitHub connection reads issues and writes nothing to GitHub:
 It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in the connection's **Set up** on Accounts. A token GitHub refuses (wrong, expired or revoked) shows as **expired** there, with where to make a new one.
 
 On its own it shows nothing on Home. Ask for a tool that uses it ("Show the open issues of hewntools/hewn on Home"), or let an agent call it.
+
+## Hewn's Todoist connection
+
+Hewn's own Todoist connection reads your tasks, and changes them only by completing one or adding one:
+- **list_tasks:** your open tasks that match a Todoist filter, `today | overdue` unless you give another (`today`, `#Work`, `p1`)
+- **get_task:** one task with its description, project, labels, priority and due date
+- **list_projects:** your projects, the Inbox among them
+- **complete_task:** ticks a task off (a recurring one moves on to its next date)
+- **add_task:** adds a task, with a due date in words (`tomorrow`, `every friday`), a project, a priority and labels if you like
+
+It has no operation that edits or deletes a task or a project. It asks to reach `api.todoist.com` and for your API token: in Todoist, **Settings › Integrations › Developer**, then **Copy API token**. Todoist's token can do anything in your account, so the connection's operations are what limit it. Paste it in the connection's **Set up** on Accounts. A token Todoist refuses (wrong, or reset) shows as **expired** there, with where to find it.
 
 ## Health
 

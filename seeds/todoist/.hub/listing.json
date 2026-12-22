@@ -1,0 +1,43 @@
+{
+  "line": "Your Todoist tasks: read them, tick them off, add new ones",
+  "tags": [
+    "Connection",
+    "Daily"
+  ],
+  "version": 1,
+  "versions": [
+    {
+      "version": 1,
+      "line": "On the shelf: reads tasks and projects, completes and adds tasks",
+      "date": "2026-12-22"
+    }
+  ],
+  "summary": {
+    "message": "A connection to Todoist, under Accounts once installed. It lists your tasks by a Todoist filter (today and overdue unless you say otherwise), reads one task and lists your projects. It completes a task and adds a task, and that's all it changes. Your tools and agents reach Todoist through it. It asks for your Todoist API token, from Settings › Integrations › Developer.",
+    "keeps": "Nothing of its own: its token is in Hewn's secret store, never in the tool.",
+    "reaches": "Todoist's API (api.todoist.com) with your token, to read tasks and projects, complete a task and add one.",
+    "findings": [
+      {
+        "kind": "warn",
+        "title": "The token can do anything in your Todoist",
+        "detail": "Todoist has one kind of API token, and it isn't limited. This connection uses it for its six operations only, and none of them edits or deletes."
+      },
+      {
+        "kind": "warn",
+        "title": "Passes on what your tasks say",
+        "detail": "A task's text can come from someone you share a project with, or from an email you forwarded to Todoist. It goes as it is to the tools and agents that call this connection."
+      },
+      {
+        "kind": "ok",
+        "title": "Completes and adds; never edits or deletes",
+        "detail": "Its only writes are a POST that closes one task and a POST that adds one.",
+        "file": "src/index.ts",
+        "line": 122
+      },
+      {
+        "kind": "ok",
+        "title": "Reaches only api.todoist.com, the one host it asks for"
+      }
+    ]
+  }
+}

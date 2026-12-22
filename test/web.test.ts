@@ -1107,6 +1107,19 @@ describe("web client (owner surface)", () => {
       assert.equal((await github()).secrets[0].set, false);
     });
 
+    test("Hewn's tools: the Todoist connection installs from + New under Accounts and asks for its host and its key", async () => {
+      const card = (await api("/hub")).json.tools.find((t: any) => t.id === "todoist");
+      assert.deepEqual([card.official, card.needs.hosts, card.images], [true, ["api.todoist.com"], []]);
+      const preview = (await api("/hub/todoist/stage", { method: "POST" })).json;
+      assert.deepEqual([preview.kind, preview.asks.hosts, preview.asks.secrets, preview.sample], ["connection", ["api.todoist.com"], ["TODOIST_TOKEN"], null]);
+      const done = await platform.settle((await api(`/bundles/${preview.token}/install`, { method: "POST", body: { name: "Todoist" } })).json.buildId);
+      assert.equal(done.status, "promoted", done.log.join("\n"));
+      const todoist = async () => (await api("/accounts")).json.connections.find((c: any) => c.id === "todoist");
+      assert.deepEqual((await todoist()).status.pendingGrants.sort(), ["host:api.todoist.com", "secret:TODOIST_TOKEN"]);
+      await api("/capabilities/todoist/grants/approve", { method: "POST" });
+      assert.deepEqual((await todoist()).health.detail, "needs TODOIST_TOKEN");
+    });
+
     test("Settings → Models: keys are write-only; one active provider; tiers and the cap round-trip", async () => {
       // No network here: the key can't be checked, so it's kept with that reason (only a refused key isn't).
       const set = await api("/models/keys/anthropic", { method: "PUT", body: { key: "sk-ant-web-test-1" } });

@@ -101,7 +101,7 @@ From the terminal: `hewn install <file.hewn.zip | https://…> [--name "Plant Lo
 
 ## Hewn's own tools
 
-**+ New** › **Or install** › **One of Hewn's tools** lists Hewn's own (**Official**): Habits, Plant Log, Gift Ideas, Kid Quotes, Idea Tracker, Reading List, Running Log, Aurora Watch and the [GitHub connection](connections.md#hewns-github-connection) (`seeds/` in the repo). **Install** opens the same sheet as for a file, with Hewn's reading already in it; **Check it yourself** has your builder read it too. They're yours once installed.
+**+ New** › **Or install** › **One of Hewn's tools** lists Hewn's own (**Official**): Habits, Plant Log, Gift Ideas, Kid Quotes, Idea Tracker, Reading List, Running Log, Aurora Watch, and the [GitHub](connections.md#hewns-github-connection) and [Todoist](connections.md#hewns-todoist-connection) connections (`seeds/` in the repo). **Install** opens the same sheet as for a file, with Hewn's reading already in it; **Check it yourself** has your builder read it too. They're yours once installed.
 
 ![Install Plant Log, one of Hewn's tools: what it does, keeps and sends where, a warning that it sends a photo to the model when asked, Source code, what it will ask for, its license (Apache 2.0), its name and Start with sample data](images/install.png)
 
