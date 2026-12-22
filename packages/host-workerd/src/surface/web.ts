@@ -520,7 +520,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     if (id && !sub && method === "POST") return platform.hubUpdate(owner, shelf, id);
     // Not now: out of the Inbox until Official Tools have a newer version of it.
     if (id && sub === "not-now" && method === "POST") return platform.hubUpdateNotNow(owner, shelf, id), { ok: true };
-    // Offer updates for this tool, or not (Info has the way back).
+    // Updates on or off for this tool (Info has the way back on).
     if (id && sub === "offered" && method === "PUT") {
       const b = await readJson(req);
       if (typeof b.offered !== "boolean") throw new PlatformError("invalid_request", "offered must be true or false");

@@ -544,7 +544,7 @@ const updateOf = (id) => api("/hub-updates").then((us) => us.find((u) => u.capab
 function updateBand(u) {
   // Updates for this tool were turned off (the Updates sheet): the way back, after which the band shows.
   if (!u.offered) {
-    const again = h("button", { class: "sm" }, "Offer updates again");
+    const again = h("button", { class: "sm" }, "Turn updates on again");
     const line = h("div", { class: "notice info info-notice upd-band upd-off-band" }, h("span", { class: "grow" }, "Updates from Official Tools are off for this tool."), again);
     again.addEventListener("click", async () => {
       const waited = buttonWaits(again);
@@ -562,7 +562,7 @@ function updateBand(u) {
   return h(
     "div",
     { class: "notice info info-notice upd-band" },
-    h("span", { class: "grow" }, h("span", { class: "upd-line" }, h("b", {}, `v${u.to} is available`), u.line && ` · ${u.line}`), h("span", { class: "upd-sub" }, "Data, keys, settings and schedules stay as they are.")),
+    h("span", { class: "grow" }, h("span", { class: "upd-line" }, h("b", {}, `v${u.to} is available`), u.line && ` · ${u.line}`), h("span", { class: "upd-sub" }, "Data, secrets, settings and schedules stay as they are.")),
     h("span", { class: "row tight" }, h("a", { class: "btn link sm", href: `${HEWNS_TOOLS}/${enc(u.id)}` }, "What changed ›"), update),
   );
 }

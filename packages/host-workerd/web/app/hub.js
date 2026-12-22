@@ -243,13 +243,13 @@ async function updatesSheet() {
         }
         updates = updates.filter((x) => x !== u);
         pollInbox();
-        toast(`Updates for ${u.name} are off. Its page has Offer updates again.`);
+        toast(`Updates for ${u.name} are off. Turn them on again on its page.`);
         draw();
       };
       const row = (u) => {
         const update = h("button", { class: "sm" }, "Update");
         update.addEventListener("click", async () => (await updateTool(u, update)) && close(true));
-        const off = h("button", { class: "link sm upd-off" }, "Don't offer updates for this tool");
+        const off = h("button", { class: "link sm upd-off" }, "Turn off updates for this tool");
         off.addEventListener("click", () => stopOffering(u, off));
         return h(
           "li",
@@ -278,7 +278,7 @@ async function updatesSheet() {
       return [
         h("div", { class: "row sheet-head" }, brandTile(48), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, "Updates"), h("div", { class: "small faint" }, "Official Tools you haven't changed"))),
         list,
-        h("div", { class: "small muted" }, "Data, keys, settings and schedules stay as they are."),
+        h("div", { class: "small muted" }, "Data, secrets, settings and schedules stay as they are."),
         sheetActions(h("button", { onclick: () => close() }, "Close"), every),
       ];
     },

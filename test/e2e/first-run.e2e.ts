@@ -699,8 +699,8 @@ try {
       const sheet = page.locator("dialog.upd-sheet");
       await sheet.getByText("Kid Quotes · v1 → v2").waitFor();
       await sheet.getByText("Says who said it").waitFor();
-      await sheet.getByRole("button", { name: "Don't offer updates for this tool" }).waitFor();
-      await sheet.getByText("Data, keys, settings and schedules stay as they are.").waitFor();
+      await sheet.getByRole("button", { name: "Turn off updates for this tool" }).waitFor();
+      await sheet.getByText("Data, secrets, settings and schedules stay as they are.").waitFor();
       // One tool: its own Update, no button for all of them.
       if (await sheet.getByRole("button", { name: /^Update (both|all)/ }).count()) throw new Error("a button for all with one tool");
       if (posts.length) throw new Error(`sent before the press: ${posts.join(", ")}`);
