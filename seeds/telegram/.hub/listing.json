@@ -22,7 +22,7 @@
         "title": "Sends only to your chat",
         "detail": "Its send operation takes no destination: every message goes to the chat that sent the pairing code.",
         "file": "src/index.ts",
-        "line": 125
+        "line": 132
       },
       {
         "kind": "ok",

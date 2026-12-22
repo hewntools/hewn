@@ -6,7 +6,7 @@ import { cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { USER } from "@hewntools/core/auth.ts";
+import { type Agent, SCOPES, USER } from "@hewntools/core/auth.ts";
 import { readSample, scanFiles } from "@hewntools/core/bundle.ts";
 import { text } from "@hewntools/core/files.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
@@ -400,6 +400,24 @@ describe("seeds", () => {
         assert.equal((await health()).status, "broken", "the old code sets nothing");
         updates = [msg(31, eve, ` ${forgot.code.toLowerCase()} `)];
         assert.deepEqual(await health(), { status: "connected", detail: "Sends to Eve, as @hewn_test_bot." }, "the code alone, in any case, works too");
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("only the owner's own calls see the pairing code: an agent's health, pairing_code and send get none", async () => {
+      await setUp();
+      const agent: Agent = { id: "some-agent", kind: "agent", scopes: new Set(SCOPES), capabilities: "*" };
+      const asAgent = async (operation: string, input: Record<string, unknown> = {}) => (await t.platform.invoke(agent, { capabilityId: "telegram", operation, input })).result as any;
+      const fake = fakeTelegram((method) => (method === "getMe" ? { username: "hewn_test_bot" } : []));
+      const notYet = "No chat is set yet: the owner sends @hewn_test_bot its pairing code, shown on this connection's page.";
+      try {
+        const code = (await call("telegram", "pairing_code")).code;
+        assert.match(code, /^[A-Z2-9]{8}$/);
+        assert.deepEqual(await asAgent("health"), { status: "broken", detail: notYet });
+        assert.deepEqual(await asAgent("pairing_code"), { bound: null, code: null, link: null, how: notYet });
+        await assert.rejects(t.platform.invoke(agent, { capabilityId: "telegram", operation: "send_message", input: { text: "Hi" } }), (e: Error) => e.message.includes(notYet) && !e.message.includes(code));
+        assert.match((await health()).detail!, new RegExp(`start=${code}`), "the owner's page still shows it");
       } finally {
         fake.restore();
       }

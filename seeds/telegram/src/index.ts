@@ -7,7 +7,7 @@
 import { randomInt } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
-type Ctx = { db: DatabaseSync; secrets: Record<string, string | undefined> };
+type Ctx = { db: DatabaseSync; secrets: Record<string, string | undefined>; caller?: { kind: string; id: string } };
 type Chat = { chat_id: number; name: string; bot: string | null };
 type TgChat = { id: number; type: string; first_name?: string; last_name?: string; username?: string };
 type Update = { update_id: number; message?: { chat: TgChat; text?: string } };
@@ -84,11 +84,11 @@ async function chat(ctx: Ctx): Promise<{ chat: Chat | null; bot: string; code: s
   for (let batch = 0; batch < BATCHES; batch++) {
     const updates = await api<Update[]>(ctx, "getUpdates", { allowed_updates: ["message"], timeout: 0, limit: 100 });
     if (!updates.length) break;
-    const owner = updates.find((u) => u.message?.chat.type === "private" && carries(u.message.text, code))?.message!.chat;
+    const sender = updates.find((u) => u.message?.chat.type === "private" && carries(u.message.text, code))?.message!.chat;
     // Mark them read: the next look starts after them.
     await api(ctx, "getUpdates", { offset: Math.max(...updates.map((u) => u.update_id)) + 1, limit: 1, timeout: 0 });
-    if (owner) {
-      const c: Chat = { chat_id: owner.id, name: nameOf(owner), bot };
+    if (sender) {
+      const c: Chat = { chat_id: sender.id, name: nameOf(sender), bot };
       ctx.db.prepare("INSERT INTO chat (id, chat_id, name, bot, learned_at) VALUES (1, ?, ?, ?, ?)").run(c.chat_id, c.name, bot, new Date().toISOString());
       ctx.db.prepare("DELETE FROM pairing").run();
       return { chat: c, bot, code: null };
@@ -97,6 +97,13 @@ async function chat(ctx: Ctx): Promise<{ chat: Chat | null; bot: string; code: s
   }
   return { chat: null, bot, code };
 }
+
+/**
+ * Only the owner sees the pairing code (their own calls: the connection's page, its operations run there). An
+ * agent or another tool that knew it could bind its own Telegram account before the owner does.
+ */
+const owner = (ctx: Ctx) => ctx.caller?.kind === "user";
+const notYet = (bot: string) => `No chat is set yet: the owner sends ${bot} its pairing code, shown on this connection's page.`;
 
 const link = (bot: string, code: string) => (bot.startsWith("@") ? `t.me/${bot.slice(1)}?start=${code}` : null);
 const sendCode = (bot: string, code: string) => {
@@ -108,7 +115,7 @@ export const operations = {
   async "health@1"(_input: unknown, ctx: Ctx) {
     try {
       const { chat: c, bot, code } = await chat(ctx);
-      if (!c) return { status: "broken", detail: sendCode(bot, code!) };
+      if (!c) return { status: "broken", detail: owner(ctx) ? sendCode(bot, code!) : notYet(bot) };
       // Kept: one cheap request that the token still works.
       await api(ctx, "getMe");
       return { status: "connected", detail: `Sends to ${c.name}, as ${bot}.` };
@@ -120,7 +127,7 @@ export const operations = {
 
   async "send_message@1"(input: { text: string; silent?: boolean }, ctx: Ctx) {
     const { chat: c, bot, code } = await chat(ctx);
-    if (!c) throw new Error(`No chat to send to yet. ${sendCode(bot, code!)}`);
+    if (!c) throw new Error(owner(ctx) ? `No chat to send to yet. ${sendCode(bot, code!)}` : notYet(bot));
     const sent = await api<{ message_id: number }>(ctx, "sendMessage", {
       chat_id: c.chat_id,
       text: input.text,
@@ -133,13 +140,16 @@ export const operations = {
   async "pairing_code@1"(_input: unknown, ctx: Ctx) {
     const { chat: c, bot, code } = await chat(ctx);
     if (c) return { bound: c.name, code: null, link: null, how: `Sends to ${c.name}, as ${bot}. forget_chat makes a new code.` };
+    if (!owner(ctx)) return { bound: null, code: null, link: null, how: notYet(bot) };
     return { bound: null, code, link: link(bot, code!) && `https://${link(bot, code!)}`, how: sendCode(bot, code!) };
   },
 
-  "forget_chat@1"(_input: unknown, { db }: Ctx) {
+  "forget_chat@1"(_input: unknown, ctx: Ctx) {
+    const { db } = ctx;
     const c = kept(db);
     db.prepare("DELETE FROM chat").run();
     db.prepare("DELETE FROM pairing").run();
-    return { forgot: c?.name ?? null, code: pairingCode(db) };
+    const code = pairingCode(db);
+    return { forgot: c?.name ?? null, code: owner(ctx) ? code : null };
   },
 };

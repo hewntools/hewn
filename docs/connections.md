@@ -43,7 +43,7 @@ On its own it shows nothing on Home. Ask for a tool that uses it ("Show the open
 
 Hewn's own Telegram connection sends messages to you, and does nothing else:
 - **send_message:** a message, as plain text, to your own chat with your bot. It takes no destination, so it can't reach any other chat. `silent` sends it without a sound.
-- **pairing_code:** the one-time code that sets your chat, and the link that sends it.
+- **pairing_code:** the one-time code that sets your chat, and the link that sends it (only for you).
 - **forget_chat:** forgets your chat and makes a new code, for a new phone or a new account.
 
 It asks to reach `api.telegram.org` and for a bot's token. To set it up:
@@ -51,7 +51,7 @@ It asks to reach `api.telegram.org` and for a bot's token. To set it up:
 2. Paste the token BotFather gives you in the connection's **Set up** on Accounts.
 3. The connection's health then shows a link with a pairing code (`t.me/<your bot>?start=<code>`). Open it in Telegram and press **Start**, or write `/start <code>` to your bot.
 
-Anyone can find a bot by its name and write to it, so only a message with the code sets your chat: any other is ignored and not kept. The health check is what finds it: it reads the bot's messages, and when one carries the code it keeps that chat. It is the one time this check writes, and only to the connection's own record. From then on its health names your chat ("Sends to Ada (@ada)"), and it reads no more messages.
+Anyone can find a bot by its name and write to it, so only a message with the code sets your chat: any other is ignored and not kept. Only you see the code: an agent or another tool that asks for it gets none. The health check is what finds it: it reads the bot's messages, and when one carries the code it keeps that chat. It is the one time this check writes, and only to the connection's own record. From then on its health names your chat ("Sends to Ada (@ada)"): that name is who it sends to. It reads no more messages.
 
 Ask for a tool that uses it ("Message me on Telegram when a build fails"), or let an agent call it.
 
