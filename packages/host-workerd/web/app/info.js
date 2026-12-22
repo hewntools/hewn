@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, buttonWaits, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast } from "../kit.js";
+import { ago, api, appIcon, buttonWaits, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
 import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { grantsSheet, grantText, kindPill, signInDialog, TIERS } from "./grants.js";
+import { toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
 import { plural } from "./intake.js";
 import { modelPicker, titleCase } from "./models.js";
@@ -157,6 +158,8 @@ async function infoPage(id) {
   // The tools it needs, and those it works with but doesn't need (optional): "works with", as Hewn's tools say.
   const uses = (cap.requires?.capabilities ?? []).filter((u) => !u.optional).map((u) => u.id);
   const worksWith = [...new Set((cap.requires?.capabilities ?? []).filter((u) => u.optional).map((u) => u.id))].filter((x) => !uses.includes(x));
+  // One it works with that you don't have: by the name and glyph Hewn's tools give it (toolRef), not its id.
+  const shelfNames = { all, ...(await toolNames(worksWith.filter((x) => !all.has(x)))) };
   const usedBy = (cap.usedBy ?? []).map((u) => u.id);
   const version = c.version ?? cap.versions[0]?.version;
   const mine = scheds.filter((x) => x.capabilityId === id);
@@ -206,7 +209,8 @@ async function infoPage(id) {
   const shownNeeded = shownPending.filter((i) => !i.optional);
   if (shownPending.length === 1 && oneTap(shownPending[0]) && !missingConfig.length) {
     const i = shownPending[0];
-    notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow row tight wrap" }, "Wants to ", grantText(i, all), i.kind === "capability" && h("span", { class: "mono faint" }, `(${i.grant.split("/").at(-1).split("@")[0]})`)), h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Authorize")));
+    // One sentence that wraps as a whole, the operation in brackets kept on one line; on a phone, Deny and Authorize go below.
+    notices.push(h("div", { class: "notice warn info-notice info-ask-notice" }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all), i.kind === "capability" && [" ", h("span", { class: "mono faint" }, `(${i.grant.split("/").at(-1).split("@")[0]}${i.optional ? " · optional" : ""})`)]), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Authorize"))));
   } else if (shownNeeded.length || missingConfig.length) {
     const n = shownNeeded.length + missingConfig.length;
     notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `Needs ${plural(n, "thing")} from you before it can run`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Give it what it needs")));
@@ -513,7 +517,7 @@ async function infoPage(id) {
           "div",
           { class: "grow col" },
           h("h1", { class: "title-xl" }, name),
-          h("div", { class: "muted row tight wrap" }, richText(cap.purpose, all, id), connected.length > 0 && [h("span", { class: "faint" }, "·"), uses.length ? "uses" : "used by", connected.map((x) => capRef(all.get(x), x))], worksWith.length > 0 && [h("span", { class: "faint" }, "·"), "works with", worksWith.map((x) => capRef(all.get(x), x))]),
+          h("div", { class: "muted row tight wrap" }, richText(cap.purpose, all, id), connected.length > 0 && [h("span", { class: "faint" }, "·"), uses.length ? "uses" : "used by", connected.map((x) => capRef(all.get(x), x))], worksWith.length > 0 && [h("span", { class: "faint" }, "·"), "works with", worksWith.map((x) => toolRef(x, shelfNames))]),
         ),
         h("button", { class: "lg", onclick: () => openCapability(c).catch(fail) }, "Open"),
       ),
@@ -553,7 +557,7 @@ async function connectionPage(c, cap, all, agents, calls) {
     }
   });
   // A boolean: a count of 0 would be drawn as the text "0" (h() skips only false, null, undefined and "").
-  const needsSetup = !cap.status.ready && (cap.status.pendingGrants.length > 0 || cap.status.missingConfig.length > 0);
+  const needsSetup = !cap.status.ready && (requiredGrants(cap.status).length > 0 || cap.status.missingConfig.length > 0);
   view(
     backBar("Connections", "#/connections", toolActions(c, { rename: () => inlineRename(c, name), extra: shareButton(c) })),
     sandboxNotice(),

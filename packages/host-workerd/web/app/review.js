@@ -84,6 +84,8 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
   const fields = new Map();
   // A change to a tool that works now: what it waits for stops it (a tool not ready takes no calls).
   const isChange = b.kind !== "create";
+  // Another tool's operations it works with but doesn't need: marked optional, and a no to one stops nothing.
+  const optional = new Set(a.optional ?? []);
   const value = (name) => fields.get(name)?.input.value ?? "";
   // A host from a setting: the one its stored value gives, else what's typed in its field.
   const hostIn = (name) => a.hosts?.[name] ?? (hostOf(value(name)) || null);
@@ -91,7 +93,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     const [kind, ...rest] = g.split(":");
     const x = rest.join(":");
     if (kind === "host") return { grant: g, kind, host: x.startsWith("config:") ? hostIn(x.slice(7)) : x };
-    if (kind === "capability") return { grant: g, kind, sideEffect: a.ops?.[g] ?? "missing", target: x.split("/")[0] };
+    if (kind === "capability") return { grant: g, kind, sideEffect: a.ops?.[g] ?? "missing", target: x.split("/")[0], ...(optional.has(g) ? { optional: true } : {}) };
     return { grant: g, kind };
   };
   // What won't work, in the build card's warning style, next to Allow (`warning`): a switch off, a field still empty, no
@@ -117,7 +119,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     // A model switched off needs no model set up for it.
     modelSlot.hidden = picks.get(a.grants.find((g) => g.startsWith("model:")))?.checked === false;
     const empty = unset();
-    const stops = wontRun(name, { wants: off.map(item), model: !modelSlot.hidden && !!a.model && !modelReady, change: isChange }, all);
+    const stops = wontRun(name, { wants: off.filter((g) => !optional.has(g)).map(item), model: !modelSlot.hidden && !!a.model && !modelReady, change: isChange }, all);
     const lines = [
       ...stops,
       // Allow waits for a value it can't run without: the warning says why the button is off. A change waits, and the
@@ -153,7 +155,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     .filter((g) => !g.startsWith("secret:"))
     .map((g) => {
       const parts = grantRow({ ...item(g), approved: false }, ctx);
-      if (picks.has(g)) {
+      if (picks.has(g) && !optional.has(g)) {
         // Inline, so the dot stays beside its words on a phone.
         const line = h("span", { class: "small muted", hidden: true }, h("span", { class: "dot warn" }), ` Switched off: ${name} ${isChange ? "stops working" : "won't run"} without it.`);
         offLines.set(g, line);

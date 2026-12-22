@@ -578,6 +578,26 @@ describe("Full auto decides on the live version as it is when the checks pass", 
     }
   });
 
+  test("an optional tool (ABI 2.9): one that isn't installed doesn't hold a change; an installed one is new access, marked optional on Allow", async () => {
+    const { t, mode, active, modify } = h;
+    mode(t.claude, "live");
+    const optional = (...tools: [string, string][]) => (ws: string) =>
+      editJson(join(ws, "capability.json"), (m) => ((m.abi = "2.9"), (m.requires ??= {}), (m.requires.capabilities = tools.map(([id, op]) => ({ id, operations: [op], optional: true })))));
+    // Not installed: nothing to ask for yet, so it goes live without the owner (it's asked for once that tool is there).
+    const before = active()!;
+    const missing = await modify(t.claude, optional(["reading-list", "list_books@1"]));
+    assert.equal(missing.status, "promoted", missing.log.join("\n"));
+    assert.equal(active(), before + 1);
+    assert.equal(t.platform.readiness("running-log").optionalGrants, undefined, "nothing asked for while it isn't installed");
+    // Installed, and new to the tool: new access, so the change waits, with the grant in asks and on Allow, marked optional.
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    const installed = await modify(t.claude, optional(["reading-list", "list_books@1"], ["ui-counter", "get@1"]));
+    assert.equal(installed.status, "review", installed.log.join("\n"));
+    assert.deepEqual(installed.review!.asks, { grants: ["capability:ui-counter/get@1"], settings: [] });
+    assert.deepEqual(installed.review!.allow?.optional, ["capability:ui-counter/get@1"], "Allow marks it optional");
+    assert.equal(active(), before + 1, "nothing more went live");
+  });
+
   test("new access of every kind waits: another tool's operation, a model, a host made wider, a host removed then asked for again", async () => {
     const { t, mode, active, modify } = h;
     await installFrom(t.platform, join(FIXTURES, "ui-counter"));

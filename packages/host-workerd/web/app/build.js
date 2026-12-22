@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A build: its page, or the panel in the change drawer.
-import { actorLabel, api, appIcon, builderLabel, buttonWaits, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, withCommand } from "../kit.js";
+import { actorLabel, api, appIcon, builderLabel, buttonWaits, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, requiredGrants, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, withCommand } from "../kit.js";
 import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
 import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -400,7 +400,7 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
           // Live but not ready: what won't work, said plainly in the warning style, and Authorize… to fix it.
           const st = detail.status;
           const items = detail.authorization?.items ?? [];
-          const wants = (st.pendingGrants ?? []).map((g) => items.find((i) => i.grant === g) ?? { grant: g, kind: g.split(":")[0] });
+          const wants = requiredGrants(st).map((g) => items.find((i) => i.grant === g) ?? { grant: g, kind: g.split(":")[0] });
           const lines = wontRun(c.name, { wants, unset: [...(st.missingConfig ?? []), ...(st.missingSecrets ?? [])], model: !!st.missingModel }, all);
           return put(
             card,
@@ -441,7 +441,7 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
           card,
           head(appIcon(c, { size: 56 }), `${c.name} is ready`, tests),
           h("div", { class: "notice warn-soft" }, h("span", { class: "grow" }, signIn ? "Sign in to finish setting it up." : "Set it up to finish.")),
-          h("div", { class: "row tight" }, h("a", { class: "btn", href: "#/connections" }, "Later"), h("button", { class: "primary", onclick: () => { const goOn = goAfter(); (signIn && detail.status.pendingGrants.length === 0 ? signInDialog(c.id) : grantsSheet(c.id)).then(() => goOn(`#/c/${enc(c.id)}`)); } }, signIn ? "Sign in" : "Set up")),
+          h("div", { class: "row tight" }, h("a", { class: "btn", href: "#/connections" }, "Later"), h("button", { class: "primary", onclick: () => { const goOn = goAfter(); (signIn && requiredGrants(detail.status).length === 0 ? signInDialog(c.id) : grantsSheet(c.id)).then(() => goOn(`#/c/${enc(c.id)}`)); } }, signIn ? "Sign in" : "Set up")),
           logBlock(false),
         );
       // An agent's own tool that went live: what your builder read in it, or why it wasn't read and Check it yourself.

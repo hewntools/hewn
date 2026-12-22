@@ -1351,7 +1351,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
         : !first
         ? connection ? "needs setting up" : "needs your authorization"
         : first.kind === "capability"
-          ? `wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another tool"}`
+          ? `wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another tool"}${first.optional ? " · optional" : ""}`
           : first.kind === "host"
             ? `wants to reach ${first.grant.slice(5).replace(/^config:/, "")}`
             : first.kind === "secret"
