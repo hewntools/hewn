@@ -1,6 +1,6 @@
 {
   "name": "@hewntools/spec",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "description": "The Hewn capability spec: the contract between a tool, the agents that use it and the host that runs it. Types and JSON Schemas; versioned by the ABI, not by Hewn releases.",
   "keywords": [
     "hewn",

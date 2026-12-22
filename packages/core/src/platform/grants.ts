@@ -22,6 +22,11 @@ export interface Readiness {
   /** Declared config (non-secret settings) the owner hasn't filled in. */
   missingConfig: string[];
   pendingGrants: string[];
+  /**
+   * Pending grants for another tool's operations that the manifest marks optional (ABI 2.9), among pendingGrants: asked
+   * for once that tool offers them, but the capability is ready without them. Missing when there are none.
+   */
+  optionalGrants?: string[];
   /** Pending grants the owner said no to for this version (Deny): nothing asks for them again until a new version. */
   declinedGrants?: string[];
   /**
@@ -29,7 +34,7 @@ export interface Readiness {
    * nothing asks the owner about it (Home, the Inbox), and agents' access requests are refused.
    */
   onlySaidNo?: boolean;
-  /** Declared callee operations that don't exist (callee missing, archived, or lacks that op@version). */
+  /** Declared callee operations that don't exist (callee missing, archived, or lacks that op@version); an optional one isn't listed. */
   missingDependencies: string[];
   /** Set when the active version needs a newer Hewn ABI than this Hewn has (e.g. after a downgrade). */
   unsupportedAbi?: string;
@@ -49,25 +54,31 @@ export class Grants extends Domain {
     const req = manifest.requires ?? {};
     const granted = this.registry.grants(capabilityId);
     const wanted = wantedGrants(manifest);
-    const pendingGrants = wanted.filter((g) => !granted.has(g));
+    // Another tool's operation the manifest marks optional is asked for only once that tool offers it, and never holds it back.
+    const optional = optionalGrants(manifest);
+    const pendingGrants = wanted.filter((g) => !granted.has(g) && (!optional.has(g) || this.offers(...calleeOf(g))));
+    const optionalPending = pendingGrants.filter((g) => optional.has(g));
+    const required = pendingGrants.filter((g) => !optional.has(g));
     const declined = pendingGrants.length ? this.registry.declinedGrants(capabilityId, this.registry.getCapability(capabilityId)!.activeVersion!) : new Set<string>();
     const declinedGrants = pendingGrants.filter((g) => declined.has(g));
+    const requiredDeclined = required.filter((g) => declined.has(g));
     const missingSecrets = (req.secrets ?? []).map((s) => s.name).filter((n) => this.secrets.get(capabilityId, n) === undefined);
     const config = this.registry.config(capabilityId);
     // A value a host is derived from must name a host (it may predate the host declaration).
     const hostConfig = new Set((req.hosts ?? []).filter((h) => h.startsWith("config:")).map((h) => h.slice(7)));
     const missingConfig = (manifest.config ?? []).map((c) => c.name).filter((n) => config[n] === undefined || (hostConfig.has(n) && !hostOf(config[n])));
-    const missingDependencies = (req.capabilities ?? []).flatMap((c) => c.operations.filter((op) => !this.offers(c.id, op)).map((op) => `${c.id}/${op}`));
+    const missingDependencies = (req.capabilities ?? []).filter((c) => !c.optional).flatMap((c) => c.operations.filter((op) => !this.offers(c.id, op)).map((op) => `${c.id}/${op}`));
     const unsupportedAbi = abiUnsupported(abiOf(manifest));
     const missingModel = req.model ? this.platform.modelProblem(req.model) : undefined;
     const suspended = this.platform.suspension(capabilityId);
-    const ready = !pendingGrants.length && !missingSecrets.length && !missingConfig.length && !missingDependencies.length && !unsupportedAbi && !missingModel && !suspended;
-    const onlySaidNo = declinedGrants.length > 0 && declinedGrants.length === pendingGrants.length && !missingSecrets.length && !missingConfig.length && !missingDependencies.length && !unsupportedAbi && !missingModel && !suspended;
+    const ready = !required.length && !missingSecrets.length && !missingConfig.length && !missingDependencies.length && !unsupportedAbi && !missingModel && !suspended;
+    const onlySaidNo = requiredDeclined.length > 0 && requiredDeclined.length === required.length && !missingSecrets.length && !missingConfig.length && !missingDependencies.length && !unsupportedAbi && !missingModel && !suspended;
     return {
       ready,
       missingSecrets,
       missingConfig,
       pendingGrants,
+      ...(optionalPending.length ? { optionalGrants: optionalPending } : {}),
       ...(declinedGrants.length ? { declinedGrants } : {}),
       ...(onlySaidNo ? { onlySaidNo } : {}),
       missingDependencies,
@@ -82,14 +93,14 @@ export class Grants extends Domain {
               ? `Hewn suspended it: ${suspended.reason}. It runs again once the owner resumes it in the Hewn web client (or with hewn resume ${capabilityId}), best after a fix.`
               : unsupportedAbi
               ? `It ${unsupportedAbi}: upgrade Hewn, or roll it back to a version this Hewn can run.`
-              : missingModel && !pendingGrants.length
+              : missingModel && !required.length
               ? `It needs a model: ${missingModel}. The owner sets that up under Settings › AI › Models in the Hewn web client.`
               : missingDependencies.length
               ? `It depends on operations that no longer exist (${missingDependencies.join(", ")}); it needs a change.`
-              : connectOperation(manifest) && !pendingGrants.length && !missingConfig.length
+              : connectOperation(manifest) && !required.length && !missingConfig.length
                 ? `Needs the owner to sign in to the service (never in an agent): Accounts in the Hewn web client.`
                 : onlySaidNo
-                ? `The owner said no to ${declinedGrants.join(", ")} for this version. It won't run until they allow it in the Hewn web client, or a change makes it work without it. Don't request access again.`
+                ? `The owner said no to ${requiredDeclined.join(", ")} for this version. It won't run until they allow it in the Hewn web client, or a change makes it work without it. Don't request access again.`
                 : `Needs authorization by the owner (never paste secrets into an agent): open it in the Hewn web client. You can file a request with capabilities_request_access.`,
           }),
     };
@@ -127,11 +138,13 @@ export class Grants extends Domain {
     const manifest = this.activeManifest(capabilityId);
     const req = manifest.requires ?? {};
     const granted = this.registry.grants(capabilityId);
-    const items: { grant: string; kind: "capability" | "host" | "secret" | "model"; approved: boolean; label: string; sideEffect?: string; target?: string; description?: string; host?: string | null }[] = [];
+    const items: { grant: string; kind: "capability" | "host" | "secret" | "model"; approved: boolean; label: string; sideEffect?: string; target?: string; description?: string; host?: string | null; optional?: boolean }[] = [];
     for (const c of req.capabilities ?? []) {
       const callee = this.registry.getCapability(c.id);
       const calleeName = callee?.displayName ?? callee?.name ?? c.id;
       for (const op of c.operations) {
+        // An optional tool that isn't there (or lacks the operation) has nothing to allow yet.
+        if (c.optional && !this.offers(c.id, op)) continue;
         const [name, v] = op.split("@");
         const m = this.offers(c.id, op) ? this.activeManifest(c.id).operations.find((o) => o.name === name && o.version === Number(v)) : undefined;
         items.push({
@@ -142,6 +155,7 @@ export class Grants extends Domain {
           sideEffect: m?.sideEffect ?? "missing",
           target: c.id,
           description: m?.description ?? "(not available)",
+          ...(c.optional ? { optional: true } : {}),
         });
       }
     }
@@ -521,6 +535,20 @@ export const allowableSite = (host: string) => !privateHost(host) && host.length
 
 /** How many blocked sites Hewn keeps for a tool (Info's rows): one past them isn't kept. */
 export const BLOCKED_SITES_KEPT = 20;
+
+/** The grants for another tool's operations that a manifest marks optional (ABI 2.9): it is ready without them. */
+export function optionalGrants(manifest: CapabilityManifest): Set<string> {
+  const grants = (optional: boolean) => (manifest.requires?.capabilities ?? []).filter((c) => !!c.optional === optional).flatMap((c) => c.operations.map((op) => `capability:${c.id}/${op}`));
+  // One also declared without "optional" is needed.
+  const needed = new Set(grants(false));
+  return new Set(grants(true).filter((g) => !needed.has(g)));
+}
+
+/** The tool and its operation in a grant "capability:id/op@v". */
+const calleeOf = (grant: string): [string, string] => {
+  const [id, op] = grant.slice("capability:".length).split("/");
+  return [id, op];
+};
 
 /** Every grant a manifest asks for ("secret:NAME", "host:…", "capability:id/op@v", "model:…"). */
 export function wantedGrants(manifest: CapabilityManifest): string[] {

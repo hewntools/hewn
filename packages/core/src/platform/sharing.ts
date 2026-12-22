@@ -89,6 +89,8 @@ export interface HubCard {
   official: true;
   /** What it needs: hosts it reaches, a model tier, other tools. Nothing when it needs nothing. */
   needs: { hosts: string[]; model: string | null; tools: string[] };
+  /** Other tools it works with but doesn't need (marked optional, ABI 2.9): it runs without them. */
+  worksWith: string[];
   installed: boolean;
   icon: { hue: number | null; saturation: number | null; glyph: Cells | null };
   images: string[];
@@ -127,7 +129,7 @@ export interface BundlePreview {
   /** With the owner's own reading: what it left out or cut short (`SummaryInput.cut`); otherwise null. */
   unread: string[] | null;
   /** What it will ask for once installed (grants still happen then). */
-  asks: { hosts: string[]; model: { tier?: string; model?: string; images: boolean } | null; tools: { id: string; operations: string[] }[]; secrets: string[]; config: string[] };
+  asks: { hosts: string[]; model: { tier?: string; model?: string; images: boolean } | null; tools: { id: string; operations: string[]; optional?: true }[]; secrets: string[]; config: string[] };
   /** Sample calls it ships with. */
   sample: number | null;
   /** The license it comes with (its manifest's SPDX id); null: none, all rights reserved. */
@@ -504,7 +506,7 @@ export class Sharing extends Domain {
       asks: {
         hosts: m.requires?.hosts ?? [],
         model: model ? { ...(model.tier ? { tier: model.tier } : {}), ...(model.model ? { model: model.model } : {}), images: !!model.input?.includes("image") } : null,
-        tools: (m.requires?.capabilities ?? []).map((c) => ({ id: c.id, operations: c.operations })),
+        tools: (m.requires?.capabilities ?? []).map((c) => ({ id: c.id, operations: c.operations, ...(c.optional ? { optional: true as const } : {}) })),
         secrets: (m.requires?.secrets ?? []).map((x) => x.name),
         config: (m.config ?? []).map((x) => x.name),
       },
@@ -610,7 +612,8 @@ export class Sharing extends Domain {
       tags: t.listing.tags,
       version: t.listing.version,
       official: true,
-      needs: { hosts: (m.requires?.hosts ?? []).filter((x) => !x.startsWith("config:")), model: m.requires?.model ? (m.requires.model.tier ?? "model") : null, tools: (m.requires?.capabilities ?? []).map((c) => c.id) },
+      needs: { hosts: (m.requires?.hosts ?? []).filter((x) => !x.startsWith("config:")), model: m.requires?.model ? (m.requires.model.tier ?? "model") : null, tools: (m.requires?.capabilities ?? []).filter((c) => !c.optional).map((c) => c.id) },
+      worksWith: (m.requires?.capabilities ?? []).filter((c) => c.optional).map((c) => c.id),
       installed: this.installedAs(t) !== null,
       icon: { hue: m.hue ?? null, saturation: m.saturation ?? null, glyph: t.files["ui/icon.svg"] ? (cellsFromSvg(text(t.files["ui/icon.svg"])) ?? null) : null },
       images: t.images,

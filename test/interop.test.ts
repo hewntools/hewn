@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
-import { editJson, installSeed, setup } from "./helpers.ts";
+import { editJson, installFrom, installSeed, setup } from "./helpers.ts";
 
 const code = (c: string) => (e: unknown) => e instanceof PlatformError && e.code === c;
 const obj = (properties: Record<string, unknown> = {}, required: string[] = []) => ({ type: "object", properties, required });
@@ -84,6 +84,32 @@ const relayCases = (next: string[]) => [
   next.length
     ? { name: "forwards", operation: "relay", input: { path: [next[0]] }, calls: { [`${next[0]}/relay@1`]: { trail: [{ caller: "x" }] } }, expect: { trail: ["$any", { caller: "x" }] } }
     : { name: "ends", operation: "relay", input: {}, expect: { trail: ["$any"] } },
+];
+
+/** Reads runs, and books too when Reading List is there and allowed (optional, ABI 2.9). */
+const READER_TS = `
+export const operations = {
+  async "summary@1"(_: unknown, ctx: any) {
+    const { runs } = await ctx.call("running-log", "list_runs@1", {});
+    try {
+      const { books } = await ctx.call("reading-list", "list_books@1", {});
+      return { runs: runs.length, books: books.length };
+    } catch (e) {
+      return { runs: runs.length, books: null, why: (e as Error).message };
+    }
+  },
+};
+`;
+const readerManifest = {
+  abi: "2.9",
+  name: "Run Reader",
+  purpose: "Test: reads runs, and books if there are any.",
+  requires: { capabilities: [{ id: "running-log", operations: ["list_runs@1"] }, { id: "reading-list", operations: ["list_books@1"], optional: true }] },
+  operations: [{ name: "summary", description: "Counts", version: 1, sideEffect: "read", inputSchema: obj(), outputSchema: { type: "object" } }],
+};
+const readerCases = [
+  { name: "with books", operation: "summary", input: {}, calls: { "running-log/list_runs@1": { runs: [] }, "reading-list/list_books@1": { books: [{}] } }, expect: { runs: 0, books: 1 } },
+  { name: "without books", operation: "summary", input: {}, calls: { "running-log/list_runs@1": { runs: [] } }, expect: { runs: 0, books: null } },
 ];
 
 describe("capability ↔ capability interop", () => {
@@ -289,6 +315,50 @@ describe("capability ↔ capability interop", () => {
     t.platform.approveGrant(USER, "run-feeder", read);
     assert.equal(t.platform.readiness("run-feeder").onlySaidNo, true);
     assert.deepEqual(t.platform.authorization("run-feeder").requests, []);
+  });
+
+  test("an optional tool: ready without it, its calls fail naming it, asked for once it's installed", async () => {
+    const r = await build(readerManifest, { ts: READER_TS }, readerCases);
+    assert.equal(r.status, "promoted", r.log.join("\n"));
+    assert.ok(r.log.some((l) => /reading-list\/list_books@1 \(optional, not installed\)/.test(l)), r.log.join("\n"));
+
+    // Missing: not a dependency, nothing to allow; the required one still holds it back.
+    let st = t.platform.readiness("run-reader");
+    assert.deepEqual(st.missingDependencies, []);
+    assert.deepEqual(st.pendingGrants, ["capability:running-log/list_runs@1"]);
+    assert.equal(st.optionalGrants, undefined);
+    assert.equal(st.ready, false);
+    assert.deepEqual(t.platform.authorization("run-reader").items.map((i) => i.grant), ["capability:running-log/list_runs@1"]);
+    t.platform.approveGrants(USER, "run-reader");
+    assert.equal(t.platform.readiness("run-reader").ready, true);
+    const summary = async () => (await t.platform.invoke(t.codex, { capabilityId: "run-reader", operation: "summary" })).result as any;
+    let out = await summary();
+    assert.equal(out.books, null);
+    assert.match(out.why, /reading-list isn't installed/);
+
+    // Installed: asked for, but it doesn't hold the tool back; the call fails until it's allowed.
+    await installFrom(t.platform, join(import.meta.dirname, "..", "seeds", "reading-list"));
+    st = t.platform.readiness("run-reader");
+    assert.equal(st.ready, true);
+    assert.deepEqual(st.pendingGrants, ["capability:reading-list/list_books@1"]);
+    assert.deepEqual(st.optionalGrants, ["capability:reading-list/list_books@1"]);
+    assert.equal(t.platform.authorization("run-reader").items.find((i) => i.grant === "capability:reading-list/list_books@1")?.optional, true);
+    out = await summary();
+    assert.equal(out.books, null);
+    assert.match(out.why, /isn't allowed to call reading-list\/list_books@1 yet/);
+
+    // Allowed: the same version's calls work.
+    t.platform.approveGrant(USER, "run-reader", "capability:reading-list/list_books@1");
+    out = await summary();
+    assert.equal(out.books, 0);
+    assert.deepEqual(t.platform.readiness("run-reader").pendingGrants, []);
+
+    // Said no: still ready, and not asked again.
+    t.platform.revokeGrant(USER, "run-reader", "capability:reading-list/list_books@1");
+    t.platform.declineGrant(USER, "run-reader", "capability:reading-list/list_books@1");
+    st = t.platform.readiness("run-reader");
+    assert.equal(st.ready, true);
+    assert.equal(st.onlySaidNo, undefined);
   });
 
   test("a capability cannot call itself", async () => {

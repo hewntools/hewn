@@ -202,7 +202,7 @@ function asksRows(a) {
   const rows = [
     ...a.hosts.map((x) => row("host", `Reach ${reachText(x)}`)),
     a.model && row("model", "Use a model", [a.model.tier ? `${titleCase(a.model.tier)} tier` : a.model.model, a.model.images && "with images", "asked on first use"].filter(Boolean).join(", ").replace(/, asked/, " · asked")),
-    ...a.tools.map((x) => row("write", `Use ${x.id}`, x.operations.join(", "))),
+    ...a.tools.map((x) => (x.optional ? row("write", `Works with ${x.id}`, `${x.operations.join(", ")} · optional, runs without it`) : row("write", `Use ${x.id}`, x.operations.join(", ")))),
     ...a.secrets.map((x) => row("key", x)),
     ...a.config.map((x) => row("setting", x)),
   ].filter(Boolean);

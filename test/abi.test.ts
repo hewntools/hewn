@@ -35,7 +35,7 @@ test("a call's console output: whole entries up to 24,576 characters, 256 KB tog
 });
 
 describe("ABI versions", () => {
-  test("this Hewn implements 2.8", () => assert.equal(ABI, "2.8"));
+  test("this Hewn implements 2.9", () => assert.equal(ABI, "2.9"));
 
   test("a capability may need the same or an older minor, never a newer one or another major", () => {
     assert.equal(abiUnsupported("2.0", "2.0"), undefined);
@@ -62,6 +62,13 @@ describe("ABI versions", () => {
     const requires = { capabilities: [{ id: "sky-log", operations: ["get_night@1"], hub: "hewn/sky-log", minVersion: 2 }] };
     assert.match(validateManifest(manifest({ abi: "2.4", requires }), "x").join(), /"hub" and "minVersion" in requires\.capabilities needs ABI 2\.5/);
     assert.deepEqual(validateManifest(manifest({ abi: "2.5", requires }), "x"), []);
+  });
+
+  test("an optional tool needs 2.9", () => {
+    const requires = { capabilities: [{ id: "reading-list", operations: ["list_books@1"], optional: true }] };
+    assert.match(validateManifest(manifest({ abi: "2.8", requires }), "x").join(), /"optional" in requires\.capabilities needs ABI 2\.9/);
+    assert.deepEqual(validateManifest(manifest({ abi: "2.9", requires }), "x"), []);
+    assert.notDeepEqual(validateManifest(manifest({ abi: "2.9", requires: { capabilities: [{ ...requires.capabilities[0], optional: "yes" as unknown as boolean }] } }), "x"), []);
   });
 
   test("a manifest without abi needs 2.0", () => {
@@ -99,25 +106,25 @@ describe("ABI on install and run", () => {
   };
 
   test("install refuses a capability that needs a newer ABI", async () => {
-    editManifest((m) => (m.abi = "2.9"));
+    editManifest((m) => (m.abi = "2.10"));
     const started = await t.platform.install(USER, { name: "Running Log", purpose: "p", builder: `copy:${dir}` });
     const result = await t.platform.settle(started.buildId);
     assert.equal(result.status, "failed");
-    assert.match(result.log.join("\n"), /needs Hewn ABI 2\.9; this Hewn has 2\.8/);
+    assert.match(result.log.join("\n"), /needs Hewn ABI 2\.10; this Hewn has 2\.9/);
   });
 
   test("an installed version that needs a newer ABI (Hewn downgraded) is not ready", async () => {
     await installFrom(t.platform, dir);
     const db = new DatabaseSync(t.home.db);
     const row = db.prepare("SELECT manifest FROM capability_versions WHERE capability_id = 'running-log'").get() as { manifest: string };
-    db.prepare("UPDATE capability_versions SET manifest = ? WHERE capability_id = 'running-log'").run(JSON.stringify({ ...JSON.parse(row.manifest), abi: "2.9" }));
+    db.prepare("UPDATE capability_versions SET manifest = ? WHERE capability_id = 'running-log'").run(JSON.stringify({ ...JSON.parse(row.manifest), abi: "2.10" }));
     db.close();
     // As the older Hewn starts on that data (a running one keeps the versions it has read).
     t.platform.close();
     t.platform = nodePlatform(t.home);
     const st = t.platform.readiness("running-log");
     assert.equal(st.ready, false);
-    assert.equal(st.unsupportedAbi, "needs Hewn ABI 2.9; this Hewn has 2.8");
+    assert.equal(st.unsupportedAbi, "needs Hewn ABI 2.10; this Hewn has 2.9");
     assert.match(st.userAction!, /upgrade Hewn/);
     await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "running-log", operation: "list_runs" }), /not ready/);
   });

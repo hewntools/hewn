@@ -18,10 +18,11 @@ const imageUrl = (c, name) => `/api/hub/${enc(c.id)}/image/${name}?v=${enc(c.rel
 
 /**
  * What a tool needs, in words, for its card: nothing shown when it needs nothing; the hosts it
- * reaches; a model, in amber with "set up after install" when no model is set up (plain on hosted).
+ * reaches; a model, in amber with "set up after install" when no model is set up (plain on hosted); the tools it
+ * uses, then those it works with but doesn't need (optional).
  */
 function needsLine(c, modelReady) {
-  const parts = [c.needs.hosts.length && `reaches ${c.needs.hosts.length > 2 ? `${c.needs.hosts.length} hosts` : c.needs.hosts.join(", ")}`, c.needs.model && (modelReady ? "uses a model" : "uses a model · set up after install"), c.needs.tools.length && `uses ${c.needs.tools.join(", ")}`].filter(Boolean);
+  const parts = [c.needs.hosts.length && `reaches ${c.needs.hosts.length > 2 ? `${c.needs.hosts.length} hosts` : c.needs.hosts.join(", ")}`, c.needs.model && (modelReady ? "uses a model" : "uses a model · set up after install"), c.needs.tools.length && `uses ${c.needs.tools.join(", ")}`, c.worksWith?.length && `works with ${c.worksWith.join(", ")}`].filter(Boolean);
   return h("div", { class: `small mono hub-needs ${c.needs.model && !modelReady ? "warn-text" : ""}` }, parts.join(" · "));
 }
 
@@ -131,6 +132,7 @@ async function hubToolPage(id) {
     ...t.needs.hosts.map((x) => h("li", {}, h("span", { class: "pill" }, "host"), h("div", { class: "grow" }, h("span", {}, x)))),
     t.needs.model && h("li", {}, h("span", { class: "pill accent" }, "model"), h("div", { class: "grow" }, h("span", {}, "Use a model"), h("span", { class: "sub" }, `${titleCase(t.needs.model)} tier · asked on first use`))),
     ...t.needs.tools.map((x) => h("li", {}, h("span", { class: "pill accent" }, "tool"), h("div", { class: "grow" }, h("span", {}, `Uses ${x}`)))),
+    ...(t.worksWith ?? []).map((x) => h("li", {}, h("span", { class: "pill" }, "tool"), h("div", { class: "grow" }, h("span", {}, `Works with ${x}`), h("span", { class: "sub" }, "Optional · runs without it")))),
   ].filter(Boolean);
   const shot = (n) => {
     const src = imageUrl(t, n);

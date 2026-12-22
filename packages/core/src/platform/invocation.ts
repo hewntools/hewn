@@ -60,7 +60,7 @@ export class Invocation extends Domain {
     const isSignIn = !!signIn && req.operation === "connect";
     if (isSignIn && agent.kind !== "user") throw new PlatformError("forbidden", `connect is ${cap.id}'s sign-in step: only the owner runs it, under Accounts in Hewn`);
     // The sign-in step fills the secrets, so it runs without them (everything else must be in place).
-    const missingOnlySecrets = !status.ready && !status.suspended && !status.unsupportedAbi && !status.pendingGrants.length && !status.missingConfig.length && !status.missingDependencies.length;
+    const missingOnlySecrets = !status.ready && !status.suspended && !status.unsupportedAbi && status.pendingGrants.length === (status.optionalGrants?.length ?? 0) && !status.missingConfig.length && !status.missingDependencies.length;
     if (!status.ready && !(isSignIn && missingOnlySecrets)) throw new PlatformError("not_ready", status.suspended ? `${cap.id} is suspended: ${status.suspended.reason}. It runs again once the owner resumes it` : `${cap.id} is not ready`, status);
     const version = await this.loadVersion(cap.id, cap.activeVersion!);
     const manifest = version.row.manifest;
@@ -101,10 +101,16 @@ export class Invocation extends Domain {
     // started the chain, not as this operation's failure.
     let held: PlatformError | undefined;
     const onCall = async (c: { capabilityId: string; operation: string; input: unknown }) => {
-      const dep = declaredCalls.find((d) => d.id === c.capabilityId && d.operations.includes(c.operation));
-      if (!dep) throw new PlatformError("forbidden", `${cap.id} did not declare ${c.capabilityId}/${c.operation} in requires.capabilities`);
+      const deps = declaredCalls.filter((d) => d.id === c.capabilityId && d.operations.includes(c.operation));
+      if (!deps.length) throw new PlatformError("forbidden", `${cap.id} did not declare ${c.capabilityId}/${c.operation} in requires.capabilities`);
+      // A tool it works with but doesn't need (optional, ABI 2.9): missing, or not allowed yet, the call fails naming it,
+      // and the calling code can catch that and go on without it.
+      const optional = deps.every((d) => d.optional);
+      if (optional && !this.d.grants.offers(c.capabilityId, c.operation)) {
+        throw new PlatformError("not_found", `${c.capabilityId} isn't installed, or doesn't offer ${c.operation}: ${cap.id} works with it but doesn't need it`);
+      }
       if (!this.registry.grants(cap.id).has(`capability:${c.capabilityId}/${c.operation}`)) {
-        throw new PlatformError("forbidden", `${cap.id} is not granted ${c.capabilityId}/${c.operation}`);
+        throw new PlatformError("forbidden", optional ? `${cap.id} isn't allowed to call ${c.capabilityId}/${c.operation} yet: the owner allows it in Hewn` : `${cap.id} is not granted ${c.capabilityId}/${c.operation}`);
       }
       const [name, v] = c.operation.split("@");
       const principal: Agent = { id: `capability:${cap.id}`, kind: "capability", scopes: new Set(["invoke"]), capabilities: new Set([c.capabilityId]) };
