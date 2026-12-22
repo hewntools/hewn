@@ -83,7 +83,8 @@
             "group-none",
             tool.answered
               ? `${tool.name} has nothing for the brief today.`
-              : `No lines from ${tool.name}: you don't have it, or haven't allowed Daily Brief to read it yet.`,
+              : // Not installed, not allowed yet, or too old to give lines (from before Hewn 0.5): Daily Brief can't tell which.
+                `No lines from ${tool.name} yet. Install ${tool.name}, allow Daily Brief to read it, or update it on its page.`,
           ),
         );
       }
