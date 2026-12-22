@@ -50,8 +50,8 @@ Run Hewn
   secrets-key new <file>
                       make a secrets key in a new file, yours alone, to hand Hewn at start (HEWN_SECRETS_KEY_FILE)
   secrets-key new --yes
-                      a new key for a home whose key is lost, or the key handed in made the home's (a backup tried
-                      somewhere new): the secrets it can't open count as not set, and their tools ask again
+                      make the key handed in this home's own: when its old key is lost, or for a backup tried
+                      somewhere new. Secrets this key can't open count as not set; their tools ask for them again
   builder sign-in claude [--yes] [claude auth login's own options]
                       sign Claude Code in for this Hewn, once, by Anthropic's own sign-in, in a home of its own
                       (your own Claude Code stays as it is; asks once for Anthropic's Commercial Terms, --yes
@@ -408,7 +408,7 @@ async function main() {
         return console.log(`✔ a new secrets key in ${resolve(file)} (yours alone). Hand it to Hewn with HEWN_SECRETS_KEY_FILE. It's the only copy: without it your stored secrets can't be read.`);
       }
       const r = replaceLostKey(home.root);
-      return console.log(`✔ a new secrets key for this home (${r.source}).${r.held ? ` The ${r.held} secret${r.held === 1 ? "" : "s"} it holds can't be read: each tool asks for its keys again.` : ""} Start Hewn now.`);
+      return console.log(`✔ a new secrets key for this home (${r.source}).${r.held ? ` ${r.held} of the secrets it holds can't be read with it: their tools ask for their keys again.` : ""} Start Hewn now.`);
     }
 
     case "doctor": {
@@ -419,7 +419,7 @@ async function main() {
         port: info ? Number(new URL(info.url).port) : port,
         // Its pid gone or used again since, the file is left from a Hewn that died; a workerd of that run may still answer.
         deadSupervisor: info ? () => staleSupervisor(info.pid, info.start) : undefined,
-        container: info ? () => processUser(info.pid) : undefined,
+        container: info && info.pid !== process.pid ? () => processUser(info.pid) : undefined,
         leftoverWorkerd: () => leftoverWorkerd(home.root),
         userHome: defaultHome(),
         harnesses: harnesses(),
