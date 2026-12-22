@@ -50,6 +50,8 @@ const GITHUB = "github";
 /** A repository brings at most this many pages of 100 open issues; issues gone from them are read one by one, at most this many. */
 const PAGES = 3;
 const RECHECK = 20;
+/** A refresh starts no more follows after this long: a call has 30 s in all. */
+const BUDGET_MS = 20_000;
 const RANK: Record<string, number> = { urgent: 0, high: 1 };
 
 const now = () => new Date().toISOString();
@@ -92,7 +94,8 @@ function shape(r: Row) {
     milestone: r.milestone,
     comments: r.comments,
     updated_at: r.updated_at,
-    url: r.url ?? `https://github.com/${r.repo}/issues/${r.number}`,
+    // Always built from repo and number: a stored link was given by whoever saved it (an agent may), not by GitHub.
+    url: `https://github.com/${r.repo}/issues/${r.number}`,
     priority: r.priority ?? null,
     note: r.note ?? "",
     changes: changes(r),
@@ -159,15 +162,27 @@ async function fetchFollow(ctx: Ctx, repo: string, number: number): Promise<{ re
       count = 1;
     } else {
       const seen = new Set<number>();
+      // Cut off: GitHub has more pages than are read. (Not a count: the connection leaves pull requests out of a page.)
+      let cut = false;
       for (let page = 1; page <= PAGES; page++) {
         const r = (await ctx.call(GITHUB, "list_issues@1", { repo, state: "open", per_page: 100, page })) as { issues: GitHubIssue[]; next_page: number | null };
         for (const i of r.issues) (upsert(db, repo, i, baseline), seen.add(i.number));
         if (r.next_page === null) break;
+        if (page === PAGES) cut = true;
       }
       count = seen.size;
-      // Kept as open but no longer among the open ones: closed (or moved). Read again, a few at a time.
-      const gone = (db.prepare("SELECT number FROM issues WHERE repo = ? AND state = 'open' ORDER BY updated_at DESC").all(repo) as { number: number }[]).filter((x) => !seen.has(x.number)).slice(0, seen.size < PAGES * 100 ? RECHECK : 0);
-      for (const { number: n } of gone) upsert(db, repo, (await ctx.call(GITHUB, "get_issue@1", { repo, number: n })) as GitHubIssue, false);
+      // Kept as open but no longer among the open ones: closed, moved or deleted. Read again, a few at a time; only
+      // when the list was whole, or every refresh would read the same old ones past its end.
+      const gone = cut ? [] : (db.prepare("SELECT number FROM issues WHERE repo = ? AND state = 'open' ORDER BY updated_at DESC").all(repo) as { number: number }[]).filter((x) => !seen.has(x.number)).slice(0, RECHECK);
+      for (const { number: n } of gone) {
+        try {
+          upsert(db, repo, (await ctx.call(GITHUB, "get_issue@1", { repo, number: n })) as GitHubIssue, false);
+        } catch (e) {
+          // Deleted (404) or gone (410): it goes, unless it's followed on its own. Anything else: the next refresh reads it again.
+          if (!/isn't there|answered 410/.test(why(e))) break;
+          if (!db.prepare("SELECT 1 FROM follows WHERE repo = ? AND number = ?").get(repo, n)) db.prepare("DELETE FROM issues WHERE repo = ? AND number = ?").run(repo, n);
+        }
+      }
     }
     db.prepare("UPDATE follows SET refreshed_at = ?, error = NULL WHERE repo = ? AND number = ?").run(now(), repo, number);
     return { repo, number: number || null, issues: count, error: null };
@@ -218,16 +233,24 @@ export const operations = {
 
   async "refresh@1"(input: { repo?: string }, ctx: Ctx) {
     const repo = input.repo ? repoKey(input.repo) : null;
-    const all = ctx.db.prepare("SELECT repo, number FROM follows ORDER BY number = 0 DESC, repo, number").all() as { repo: string; number: number }[];
+    // The stalest first, and none started once the time is mostly spent: a call has 30 s, and the ones not reached
+    // are the first the next refresh reads.
+    const all = ctx.db.prepare("SELECT repo, number FROM follows ORDER BY refreshed_at IS NOT NULL, refreshed_at, number = 0 DESC, repo, number").all() as { repo: string; number: number }[];
     const wholes = new Set(all.filter((f) => f.number === 0).map((f) => f.repo));
     const out = [];
+    const started = Date.now();
+    let left = 0;
     for (const f of all) {
       if (repo && f.repo !== repo) continue;
+      if (Date.now() - started > BUDGET_MS) {
+        left++;
+        continue;
+      }
       // An issue in a followed repository comes with it, unless it's closed and so not among the open ones.
       if (f.number && wholes.has(f.repo) && (ctx.db.prepare("SELECT state FROM issues WHERE repo = ? AND number = ?").get(f.repo, f.number) as { state: string } | undefined)?.state === "open") continue;
       out.push(await fetchFollow(ctx, f.repo, f.number));
     }
-    return { follows: out, changed: changedCount(ctx.db) };
+    return { follows: out, left, changed: changedCount(ctx.db) };
   },
 
   "save_issues@1"(input: { repo: string; issues: GitHubIssue[] }, { db }: Ctx) {

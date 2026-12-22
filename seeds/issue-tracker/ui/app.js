@@ -28,6 +28,7 @@
     follows: [],
     opened: null, // the key of the issue opened under its row
     busy: false,
+    drafts: {}, // a note typed but not saved, by issue key: kept when the list is drawn again
   };
 
   async function call(operation, input) {
@@ -139,7 +140,7 @@
         </div>
       </div>
       <label class="field"><span>Your note (stays here, GitHub never sees it)</span>
-        <textarea maxlength="2000" data-note>${esc(i.note)}</textarea>
+        <textarea maxlength="2000" data-note>${esc(state.drafts[i.key] ?? i.note)}</textarea>
       </label>
       <div class="acts">
         <button type="button" class="primary" data-save>Save note</button>
@@ -242,6 +243,7 @@
       busy(async () => {
         const r = await call("set_note", { repo: i.repo, number: i.number, note });
         if (r.error) return toast(r.error);
+        delete state.drafts[i.key];
         await load();
         const saved = document.querySelector(`.detail[data-for="${i.key}"] [data-saved]`);
         if (saved) saved.hidden = false;
@@ -253,6 +255,11 @@
         await load();
       });
     }
+  });
+
+  $("issues").addEventListener("input", (ev) => {
+    const box = ev.target.closest("[data-note]") && ev.target.closest(".detail");
+    if (box) state.drafts[Number(box.dataset.for)] = ev.target.value;
   });
 
   document.querySelector(".tabs").addEventListener("click", (ev) => {

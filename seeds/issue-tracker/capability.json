@@ -198,7 +198,7 @@
     },
     {
       "name": "refresh",
-      "description": "Fetch what you follow again through the GitHub connection: every repository and issue, or one repository's. A repository brings its first 300 open issues; an issue it kept as open that is no longer among them is read again, to learn it was closed. Schedule it (say hourly) to have the widget up to date. One that fails keeps its last issues and says why in `error`.",
+      "description": "Fetch what you follow again through the GitHub connection: every repository and issue, or one repository's, the longest-unfetched first. A repository brings its first 300 open issues; when that's all of them, an issue it kept as open that is no longer among them is read again, to learn it was closed (one deleted on GitHub goes). Schedule it (say hourly) to have the widget up to date. One that fails keeps its last issues and says why in `error`; those not reached in time are counted in `left`, and the next refresh starts with them.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -216,7 +216,8 @@
         "type": "object",
         "required": [
           "follows",
-          "changed"
+          "changed",
+          "left"
         ],
         "properties": {
           "follows": {
@@ -254,6 +255,10 @@
           "changed": {
             "type": "integer",
             "description": "Issues with something new since the owner last looked."
+          },
+          "left": {
+            "type": "integer",
+            "description": "Follows not fetched this time, for want of time: the next refresh reads them first."
           }
         }
       }
@@ -360,7 +365,8 @@
                     "string",
                     "null"
                   ],
-                  "maxLength": 300
+                  "maxLength": 300,
+                  "description": "Kept, but not linked to: the link on the screen is always https://github.com/<repo>/issues/<number>."
                 }
               }
             }

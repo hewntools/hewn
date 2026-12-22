@@ -370,6 +370,38 @@ describe("seeds", () => {
         }
       });
 
+      test("a deleted issue goes without failing its repository; a list cut off reads nothing past it; the longest-unfetched comes first; a saved link isn't linked to", async () => {
+        await connect();
+        await tracker();
+        let round = 1;
+        // c/d has more open issues than three pages: every page says there's a next.
+        const page = (url: URL) => Number(url.searchParams.get("page") ?? 1);
+        const full = (url: URL, from: number) =>
+          Response.json(Array.from({ length: 100 }, (_, k) => issue(from + (page(url) - 1) * 100 + k)), { headers: { link: `<https://api.github.com${url.pathname}?page=${page(url) + 1}>; rel="next"` } });
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/repos/p/q/issues") return Response.json(round === 1 ? [issue(7), issue(8)] : [issue(7)]);
+          if (url.pathname === "/repos/p/q/issues/8") return Response.json({ message: "This issue was deleted" }, { status: 410 });
+          if (url.pathname === "/repos/c/d/issues") return full(url, round === 1 ? 1 : 101);
+          return Response.json({ message: "Not Found" }, { status: 404 });
+        });
+        try {
+          await call("issue-tracker", "follow_repo", { repo: "p/q" });
+          await call("issue-tracker", "follow_repo", { repo: "c/d" });
+          round = 2;
+          fake.seen.length = 0;
+          const r = await call("issue-tracker", "refresh");
+          assert.equal(fake.seen[0].url.pathname, "/repos/p/q/issues", "p/q was fetched longest ago, so first (not c/d, first by name)");
+          assert.deepEqual([r.follows, r.left], [[{ repo: "p/q", number: null, issues: 1, error: null }, { repo: "c/d", number: null, issues: 300, error: null }], 0]);
+          assert.deepEqual((await call("issue-tracker", "list_issues", { repo: "p/q", state: "all" })).issues.map((i: { number: number }) => i.number), [7], "#8, deleted on GitHub, is gone");
+          assert.deepEqual(fake.seen.filter((x) => /^\/repos\/c\/d\/issues\/\d+$/.test(x.url.pathname)), [], "c/d's list was cut: none of the ones past it are read again");
+
+          await call("issue-tracker", "save_issues", { repo: "o/r", issues: [{ number: 9, title: "Saved by an agent", state: "open", url: "javascript:alert(1)" }] });
+          assert.equal((await call("issue-tracker", "get_issue", { repo: "o/r", number: 9 })).url, "https://github.com/o/r/issues/9");
+        } finally {
+          fake.restore();
+        }
+      });
+
       test("before the connection has its token, a follow is kept and says why; a refresh once it has one brings the issues", async () => {
         await installFrom(t.platform, join(SEEDS, "github"));
         t.platform.approveGrants(USER, "github");

@@ -273,6 +273,26 @@ try {
         const off = got.filter((g: any) => Math.abs(g.iconOffName) > 1 || Math.abs(g.nameOffWords) > 0.5);
         assert.equal(got.length, 7);
         assert.deepEqual(off, [], "within 1 px of its name's middle, and on the words' line");
+        // A long name in a notice, in a phone's width: it wraps like the words around it, inside the notice, its icon on
+        // the line with its first word.
+        const long = await page.evaluate(() => {
+          document.body.innerHTML = "";
+          document.body.style.width = "390px";
+          const ref = '<span class="cap-ref"><span class="app-icon" style="--size:20px;--hue:25" aria-hidden="true"></span><span>Household Finances and the Whole Family\'s Budget Planner</span></span>';
+          const note = document.createElement("div");
+          note.className = "notice info new-tool-note";
+          note.innerHTML = `<span class="grow">It needed ${ref} built from New tool first.</span>`;
+          document.body.append(note);
+          const icon = note.querySelector(".cap-ref .app-icon")!.getBoundingClientRect();
+          const name = document.createRange();
+          name.selectNodeContents(note.querySelector(".cap-ref > span:last-child")!);
+          const lines = [...name.getClientRects()];
+          const right = note.getBoundingClientRect().right;
+          return { inside: lines.every((r) => r.right <= right) && icon.right <= right, lines: lines.length, withFirstWord: Math.abs((icon.top + icon.bottom) / 2 - (lines[0].top + lines[0].bottom) / 2) <= 1 };
+        });
+        assert.ok(long.inside, "a long name stays inside its notice");
+        assert.ok(long.lines > 1, "it wraps");
+        assert.ok(long.withFirstWord, "its icon on the line with its first word");
       } finally {
         await close();
       }

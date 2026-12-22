@@ -26,8 +26,10 @@ body > .wallpaper { position: fixed; }
 /* Not a .primary button (Edit Home's Done): it keeps its own text colour on its green. */
 .glass-bar > a:hover, .glass-bar > button:not(.primary):hover { color: var(--text); }
 .notice > span { min-width: 0; overflow-wrap: anywhere; }
-/* A tool named in a notice's sentence ("It needed … built", "depends on the … connection"): a long name wraps inside the notice. */
-.notice > span .cap-ref { white-space: normal; }
+/* A tool named in a notice's sentence ("It needed … built", "depends on the … connection"): inline, so a long name
+   wraps like the words around it; its icon stays with the name's first word (no break between them). */
+.notice > span .cap-ref { display: inline; }
+.notice > span .cap-ref > span:last-child { white-space: normal; }
 /* A finding: title and file:line, then why. */
 .finding-title { font-weight: 600; }
 /* Its screen: the desktop and the phone render side by side, the same height. */
