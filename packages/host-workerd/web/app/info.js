@@ -211,7 +211,7 @@ async function infoPage(id) {
     const n = shownNeeded.length + missingConfig.length;
     notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `Needs ${plural(n, "thing")} from you before it can run`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Give it what it needs")));
   } else if (shownPending.length) {
-    notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `Asks for ${plural(shownPending.length, "thing")} it can run without`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Review")));
+    notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `Asks for ${plural(shownPending.length, "optional thing")}`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Review")));
   }
   // What the owner said no to: the tool can't run without it, so the way on is allowing it or a change that works without it.
   // A no to an optional tool's operation isn't: it runs without it.
@@ -264,7 +264,7 @@ async function infoPage(id) {
     else if (isPending) actions = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, i.kind === "secret" ? "Set…" : "Authorize…");
     else if (i.kind === "secret") actions = h("button", { class: "sm ghost", onclick: (e) => replaceSecret(i, e.currentTarget) }, "Replace");
     else actions = h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke");
-    const sub = isPending && i.optional ? (denied(i) ? "You said no · runs without it" : "Optional · runs without it") : isPending ? (denied(i) ? "You said no" : "Asked for, not allowed yet") : i.kind === "capability" ? i.grant.split("/").at(-1).split("@")[0] : i.kind === "secret" ? i.description : null;
+    const sub = isPending && i.optional ? (denied(i) ? "You said no · optional" : "Optional") : isPending ? (denied(i) ? "You said no" : "Asked for, not allowed yet") : i.kind === "capability" ? i.grant.split("/").at(-1).split("@")[0] : i.kind === "secret" ? i.description : null;
     return h("li", {}, isPending && !denied(i) && h("span", { class: "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all), sub && h("span", { class: "sub" }, sub)), actions);
   };
   const revoke = async (i) => {

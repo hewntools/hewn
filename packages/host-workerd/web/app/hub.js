@@ -3,9 +3,9 @@
 // release, so it works offline. A tool's page: its screens, Hewn's reading, its operations, what it
 // needs, Source code, Install (or Open and Install a copy). Installing opens the one install sheet.
 // (The file keeps the name of the Hub tab it was until 0.4.11.)
-import { api, enc, fail, h, modal, setWallpaper, sheetActions, skeleton } from "../kit.js";
+import { api, caps, enc, fail, h, modal, setWallpaper, sheetActions, skeleton } from "../kit.js";
 import { brandTile, HEWNS_TOOLS, hues, page, put, settings, stillHere, topBar, view } from "./frame.js";
-import { bundleTile, installFromFileOrLink, installSheet, sourceSheet } from "./install.js";
+import { bundleTile, installFromFileOrLink, installSheet, sourceSheet, toolRef } from "./install.js";
 import { titleCase } from "./models.js";
 import { openCapability } from "./tool-actions.js";
 
@@ -19,18 +19,19 @@ const imageUrl = (c, name) => `/api/hub/${enc(c.id)}/image/${name}?v=${enc(c.rel
 /**
  * What a tool needs, in words, for its card: nothing shown when it needs nothing; the hosts it
  * reaches; a model, in amber with "set up after install" when no model is set up (plain on hosted); the tools it
- * uses, then those it works with but doesn't need (optional).
+ * uses, then those it works with but doesn't need (optional), by name with their glyphs (`names`: see toolRef).
  */
-function needsLine(c, modelReady) {
-  const parts = [c.needs.hosts.length && `reaches ${c.needs.hosts.length > 2 ? `${c.needs.hosts.length} hosts` : c.needs.hosts.join(", ")}`, c.needs.model && (modelReady ? "uses a model" : "uses a model · set up after install"), c.needs.tools.length && `uses ${c.needs.tools.join(", ")}`, c.worksWith?.length && `works with ${c.worksWith.join(", ")}`].filter(Boolean);
-  return h("div", { class: `small mono hub-needs ${c.needs.model && !modelReady ? "warn-text" : ""}` }, parts.join(" · "));
+function needsLine(c, modelReady, names) {
+  const tools = (verb, ids) => ids?.length && [`${verb} `, ids.flatMap((id, i) => [i > 0 && ", ", toolRef(id, names)])];
+  const parts = [c.needs.hosts.length && `reaches ${c.needs.hosts.length > 2 ? `${c.needs.hosts.length} hosts` : c.needs.hosts.join(", ")}`, c.needs.model && (modelReady ? "uses a model" : "uses a model · set up after install"), tools("uses", c.needs.tools), tools("works with", c.worksWith)].filter(Boolean);
+  return h("div", { class: `small mono hub-needs ${c.needs.model && !modelReady ? "warn-text" : ""}` }, parts.flatMap((x, i) => [i > 0 && " · ", x]));
 }
 
 /** The Official mark: Hewn's 16px tile and the word, in the accent's ink. */
 const official = () => h("span", { class: "row tight hub-official" }, brandTile(16), h("span", { class: "small" }, "Official"));
 
-/** One card (Q2), the same in Hewn's tools and on the hosted first run. */
-function hubCard(c, { modelReady = true } = {}) {
+/** One card (Q2), the same in Hewn's tools and on the hosted first run. `names`: where it looks up the tools it names (toolRef). */
+function hubCard(c, { modelReady = true, names } = {}) {
   // The screen fills its 16:9 frame (the shots are taken at 16:9), cut at the bottom if anything.
   const shot = c.images.includes("screen") ? h("img", { src: imageUrl(c, "screen"), alt: "", loading: "lazy" }) : h("span", { class: "hub-shot-empty" }, bundleTile(c, 48));
   return h(
@@ -42,7 +43,7 @@ function hubCard(c, { modelReady = true } = {}) {
       { class: "hub-card-body" },
       h("div", { class: "row tight" }, bundleTile(c, 28), h("span", { class: "strong grow clip-1" }, c.name), c.installed && h("span", { class: "pill ok" }, "Installed")),
       h("div", { class: "small muted" }, c.line),
-      needsLine(c, modelReady),
+      needsLine(c, modelReady, names),
       h("div", { class: "grow" }),
       h("div", { class: "hub-card-foot" }, official()),
     ),
@@ -69,7 +70,8 @@ const TO_NEW = { back: ["New", "#/new"] };
 async function hubPage(q) {
   const here = stillHere();
   page(TO_NEW, 960, skeleton("30%", "90%", "90%"));
-  const [{ tools }, modelReady] = await Promise.all([api("/hub"), modelIsReady()]);
+  const [{ tools }, modelReady, all] = await Promise.all([api("/hub"), modelIsReady(), caps().catch(() => new Map())]);
+  const names = { all, shelf: tools };
   if (!here()) return;
   let filter = q?.get("tag") ?? "all";
   let text = "";
@@ -87,7 +89,7 @@ async function hubPage(q) {
   const draw = () => {
     put(chips, chip("all", "All"), h("button", { class: `chip plain ${filter === "official" ? "selected" : ""}`, onclick: () => ((filter = "official"), (at = 0), draw()) }, brandTile(16), "Official"), popular.length > 0 && h("span", { class: "chip-divider" }), popular.map((t) => chip(t, t)));
     const shown = tools.filter((t) => (filter === "all" || filter === "official" ? true : t.tags.includes(filter)) && (!text || `${t.name} ${t.line} ${t.tags.join(" ")}`.toLowerCase().includes(text)));
-    put(grid, shown.length ? shown.slice(at, at + PER_PAGE).map((c) => hubCard(c, { modelReady })) : h("div", { class: "muted hub-none" }, "None of Hewn's tools matches that."));
+    put(grid, shown.length ? shown.slice(at, at + PER_PAGE).map((c) => hubCard(c, { modelReady, names })) : h("div", { class: "muted hub-none" }, "None of Hewn's tools matches that."));
     const pages = shown.length > PER_PAGE;
     put(
       paging,
@@ -117,7 +119,7 @@ const keepsLine = (s) => (/^keeps\b/i.test(s) ? s : `Keeps ${/^[A-Z][a-z]/.test(
 async function hubToolPage(id) {
   const here = stillHere();
   view(topBar("", { back: ["Hewn's tools", HEWNS_TOOLS] }), h("main", { class: "column", style: { "--w": "880px" } }, skeleton("40%", "90%", "70%")));
-  const [t, all] = await Promise.all([api(`/hub/${enc(id)}`), api("/capabilities").catch(() => [])]);
+  const [t, all, { tools: shelf }] = await Promise.all([api(`/hub/${enc(id)}`), api("/capabilities").catch(() => []), api("/hub").catch(() => ({ tools: [] }))]);
   if (!here()) return;
   setWallpaper(await hues([t.icon?.hue ?? 250]));
   if (!here()) return;
@@ -128,11 +130,13 @@ async function hubToolPage(id) {
   const install = () => installFromHub(t.id).catch(fail);
   // Q5 its source: the install sheet's code browser, on the tool as it ships.
   const source = () => sourceSheet(t, { code: `/hub/${enc(t.id)}/code`, origin: "Official" }).catch(fail);
+  // The tools it names, by name with their glyphs.
+  const names = { all: new Map(all.map((c) => [c.id, c])), shelf };
   const needs = [
     ...t.needs.hosts.map((x) => h("li", {}, h("span", { class: "pill" }, "host"), h("div", { class: "grow" }, h("span", {}, x)))),
     t.needs.model && h("li", {}, h("span", { class: "pill accent" }, "model"), h("div", { class: "grow" }, h("span", {}, "Use a model"), h("span", { class: "sub" }, `${titleCase(t.needs.model)} tier · asked on first use`))),
-    ...t.needs.tools.map((x) => h("li", {}, h("span", { class: "pill accent" }, "tool"), h("div", { class: "grow" }, h("span", {}, `Uses ${x}`)))),
-    ...(t.worksWith ?? []).map((x) => h("li", {}, h("span", { class: "pill" }, "tool"), h("div", { class: "grow" }, h("span", {}, `Works with ${x}`), h("span", { class: "sub" }, "Optional · runs without it")))),
+    ...t.needs.tools.map((x) => h("li", {}, h("span", { class: "pill accent" }, "tool"), h("div", { class: "grow" }, h("span", {}, "Uses ", toolRef(x, names))))),
+    ...(t.worksWith ?? []).map((x) => h("li", {}, h("span", { class: "pill" }, "tool"), h("div", { class: "grow" }, h("span", {}, "Works with ", toolRef(x, names)), h("span", { class: "sub" }, "Optional")))),
   ].filter(Boolean);
   const shot = (n) => {
     const src = imageUrl(t, n);

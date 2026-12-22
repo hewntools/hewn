@@ -78,7 +78,7 @@ With **Reading code: When I ask** in Settings › AI ([models](models.md#buildin
 Then one sheet shows:
 
 - **What it does**, its warnings, and **Source code ›**: every file, as it is, before you install it.
-- **It will ask for:** the hosts it reaches, a model, other tools, keys or settings. This is a preview: nothing is granted by installing. The tool asks once it's installed, as any new tool does. A tool it works with but doesn't need shows as "Works with … · optional, runs without it": it's asked for only once you have that tool.
+- **It will ask for:** the hosts it reaches, a model, other tools, keys or settings. This is a preview: nothing is granted by installing. The tool asks once it's installed, as any new tool does. A tool it works with but doesn't need shows as "Works with … · optional": it's asked for only once you have that tool.
 - **Name:** its own, or "Plant Log 2" if you already have a Plant Log. The tool's id comes from the name.
 - **Start with sample data**, ticked when it has some.
 

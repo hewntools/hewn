@@ -2020,7 +2020,7 @@ async function firstRun() {
     api("/hub")
       .then(({ tools, firstRun }) => {
         const three = firstRun.map((id) => tools.find((t) => t.id === id)).filter(Boolean);
-        const draw = (list) => put(shelf, h("div", { class: "eyebrow" }, "Or start from one of Hewn's"), h("div", { class: "hub-grid" }, list.map((c) => hubCard(c))), list.length < tools.length && h("button", { class: "link sm self-start", onclick: () => draw(tools) }, `Show all ${tools.length}`));
+        const draw = (list) => put(shelf, h("div", { class: "eyebrow" }, "Or start from one of Hewn's"), h("div", { class: "hub-grid" }, list.map((c) => hubCard(c, { names: { shelf: tools } }))), list.length < tools.length && h("button", { class: "link sm self-start", onclick: () => draw(tools) }, `Show all ${tools.length}`));
         if (tools.length) draw(three.length ? three : tools.slice(0, 3));
       })
       .catch(() => {});

@@ -31,7 +31,7 @@ export const operations = {
 
 - `ctx.db` is the tool's own SQLite database. It's synchronous; use `ctx.db.transaction(fn)` to group writes.
 - `ctx.secrets`, `ctx.call(id, "op@1", input)` (another capability) and `fetch` are available, but only for what the manifest declares under `requires` and you've granted.
-- A tool isn't ready until every other tool it names is installed and allowed. One it names as `"optional": true` (ABI 2.9) it works with but doesn't need: it runs without it, its calls to it fail until you install and allow it, and Hewn asks you for that once you install it. See [A tool it can do without](../spec/tools.md#a-tool-it-can-do-without-since-29).
+- A tool isn't ready until every other tool it names is installed and allowed. One it names as `"optional": true` (ABI 2.9) it works with but doesn't need: it's ready without it, its calls to it fail until you install and allow it, and Hewn asks you for that once you install it. See [A tool it can do without](../spec/tools.md#a-tool-it-can-do-without-since-29).
 - Input and output are validated against each operation's JSON Schemas.
 
 ## Widgets
