@@ -13,7 +13,7 @@
     }
   ],
   "summary": {
-    "message": "A connection to Notion, under Connections once it's installed. Your tools and agents reach Notion through it: the databases the token can see and a database's items with their properties. An item can be marked done (its checkbox or its status) or added. Make an internal connection token, which sees only the databases you share with it, or a personal access token, which sees what you see and runs out within a year.",
+    "message": "A connection to Notion, under Connections once it's installed. Your tools and agents reach Notion through it: the databases the token can see, and a database's items with their properties and whether each is done (or only the open ones). An item can be marked done (its checkbox or its status) or added. Make an internal connection token, which sees only the databases you share with it, or a personal access token, which sees what you see and runs out within a year.",
     "keeps": "The token is kept in Hewn's secret store, not in the tool.",
     "reaches": "Requests go to Notion's API (api.notion.com) with your token, to read databases and items, mark items done and add items.",
     "findings": [
@@ -27,7 +27,7 @@
         "title": "One property is changed, and nothing is deleted",
         "detail": "Marking done sends only the checkbox or status it sets, and no request archives or deletes a page.",
         "file": "src/index.ts",
-        "line": 225
+        "line": 273
       },
       {
         "kind": "ok",
