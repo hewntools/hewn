@@ -1566,6 +1566,8 @@ export const operations = {
       if (!text.includes("Set GREETING before it runs.") || text.includes("won't run")) throw new Error(`the toast says: ${text}`);
     } finally {
       await page.unroute(MODELS);
+      // Gone again: later steps count Home's tiles and the Inbox's rows.
+      await page.evaluate(() => fetch("/api/capabilities/maybe-counter", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "maybe-counter" }) })).catch(() => {});
     }
   });
 
