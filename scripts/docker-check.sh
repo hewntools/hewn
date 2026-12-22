@@ -50,6 +50,14 @@ out=$(docker run --rm "$IMAGE" 2>&1) && fail "it started without the security op
 grep -q "missing security_opt: seccomp=unconfined, systempaths=unconfined" <<<"$out" || fail "without the options it said: $out"
 ok "without the security options: refused, naming both"
 out=$(docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined "$IMAGE" 2>&1) && fail "it started without the key: $out"
+# A host whose Docker confines containers with AppArmor (Ubuntu, Debian): whether the sandbox runs with it unconfined too.
+# Said only, for the record: the compose file doesn't carry that option (docs/docker.md).
+if grep -q "apparmor=unconfined" <<<"$out"; then
+  echo "! AppArmor: $out" >&2
+  probe=$(docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined --security-opt apparmor=unconfined --entrypoint setpriv "$IMAGE" \
+    --reuid=10001 --regid=10001 --init-groups -- bwrap --ro-bind / / --dev /dev --proc /proc --unshare-user-try --unshare-pid true 2>&1) && probe="bubblewrap runs" || true
+  echo "! AppArmor: with apparmor=unconfined as well: ${probe:-no output}" >&2
+fi
 grep -qF "no secrets key is handed in: make one next to the compose file with (umask 077; head -c 32 /dev/urandom | base64 > hewn.key)" <<<"$out" || fail "without the key it said: $out"
 ok "without the key: refused, naming the command that makes one"
 
@@ -75,6 +83,14 @@ key=$(cat "$WORK/$P/hewn.key")
 found=$(dc "$P" exec -T -u 0 hewn grep -rlF "$key" /hewn 2>/dev/null || true)
 [ -z "$found" ] || fail "the key is in: $found"
 ok "after a backup and a restart, no file on any volume holds the key"
+
+# A link at the lock (uid 10001's doing) is removed at the next start, not followed by root or by Hewn.
+dc "$P" exec -T -u 10001 hewn ln -sf /etc/hewn-check-planted /hewn/home/.serve-lock
+dc "$P" restart >/dev/null 2>&1
+healthy "$P"
+planted=$(dc "$P" exec -T hewn sh -c 'ls -l /etc/hewn-check-planted 2>/dev/null; [ -L /hewn/home/.serve-lock ] && echo still a link' || true)
+[ -z "$planted" ] || fail "a link at the lock was followed: $planted"
+ok "a link planted at the lock: removed at the next start, never followed"
 
 # One Hewn per home.
 out=$(dc "$P" run --rm -T hewn 2>&1) && fail "a second Hewn started on the same home"
