@@ -91,6 +91,8 @@ export interface BuildReview {
    */
   allow?: {
     grants: string[];
+    /** Among `grants`: another tool's operations it works with but doesn't need (optional, ABI 2.9). A no to one holds nothing back. */
+    optional?: string[];
     settings: { name: string; description: string; suggested?: string }[];
     keys: { name: string; description: string }[];
     signIn?: true;

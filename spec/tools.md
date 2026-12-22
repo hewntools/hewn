@@ -277,19 +277,20 @@ When the other tool only adds something (a weekly review that also shows your re
 ```
 
 - The tool is ready without it, and a version that names it passes validation whether it is installed or not.
-- Until it is installed, and the owner has allowed the operation, a call to it fails with `forbidden` and an error that names the tool. It is the same error whether or not the tool is installed, so your tool can't learn which tools the owner keeps. Once the owner has allowed it, a call fails with `not_found` if the tool has since gone. Catch either and leave that part out:
+- Until it is installed, and the owner has allowed the operation, a call to it fails with `forbidden` and an error that names the tool and says it "isn't installed". It is the same error whether or not the tool is installed, so your tool can't learn which tools the owner keeps. Once the owner has allowed it, a call fails with `not_found` if the tool has since gone, with the same words. Catch those and leave that part out; let anything else through, such as the other tool's own failure or the deadline, so it isn't mistaken for a tool that isn't there:
 
   ```ts
   let books: Book[] = [];
   try {
     books = ((await ctx.call("reading-list", "list_books@1", {})) as { books: Book[] }).books;
-  } catch {
-    // Not there, or not allowed yet: the review goes on without reading.
+  } catch (e) {
+    // Not there, or not allowed yet: the review goes on without reading. Anything else is a real failure.
+    if (!/isn't installed/.test(String(e))) throw e;
   }
   ```
 
 - Once it is installed, Hewn asks the owner for each of its operations, as for any other, and the calls work with no new version of your tool. Until then the owner isn't asked.
-- Use it only for a part the tool can leave out. If the tool can't do its job without the other one, leave `optional` out. Give the optional part a test case with the call mocked and one where it fails.
+- Use it only for a part the tool can leave out. If the tool can't do its job without the other one, leave `optional` out. Give the optional part a test case with the call mocked and one without its mock: there the call fails as it does while the tool isn't there.
 
 ## Connections (since 2.1)
 

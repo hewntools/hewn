@@ -89,7 +89,7 @@ test("agents: every MCP tool's parameter is described, down to array items, and 
 
 test("spec/agents.md's tool table matches AGENT_TOOLS: each tool's title, scopes and annotations", () => {
   const md = readFileSync(join(SPEC, "agents.md"), "utf8");
-  // | `name` | Title | discover | invoke | create | modify | Annotations |
+  // | `name` | Title | discover | invoke | create | modify | inbox | Annotations |
   const lines = md.split("\n");
   const head = lines.findIndex((l) => l.startsWith("| MCP tool | Title |"));
   assert.ok(head > 0, "the table's header");
@@ -99,8 +99,8 @@ test("spec/agents.md's tool table matches AGENT_TOOLS: each tool's title, scopes
     return {
       name: cells[0].slice(1, -1),
       title: cells[1],
-      scopes: cells.slice(2, 6).map((c, i) => (c === "yes" ? SCOPES[i] : null)).filter(Boolean),
-      hints: [...cells[6].matchAll(/`(\w+)`/g)].map((h) => h[1]).sort(),
+      scopes: cells.slice(2, 2 + SCOPES.length).map((c, i) => (c === "yes" ? SCOPES[i] : null)).filter(Boolean),
+      hints: [...cells[2 + SCOPES.length].matchAll(/`(\w+)`/g)].map((h) => h[1]).sort(),
     };
   });
   assert.deepEqual(rows.map((r) => r.name).sort(), AGENT_TOOLS.map((t) => t.name).sort(), "one row per tool");

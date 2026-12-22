@@ -13,7 +13,8 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { INSPECT_REFUSAL } from "@hewntools/host-workerd/mcp.ts";
 import { VERSION } from "@hewntools/cli/supervisor/format.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
-import { serve, setup, TOKENS } from "./helpers.ts";
+import { SCOPES } from "@hewntools/spec/agents.ts";
+import { serve, setup } from "./helpers.ts";
 
 const CLI = resolve(import.meta.dirname, "../packages/cli/src/cli.ts");
 /** Loaded first in the inspect process: says on stderr if anything in it listens on a port or socket, or starts a child process. */
@@ -65,7 +66,8 @@ describe("hewn mcp --inspect", () => {
     const server: Server = await serve(t.platform, t.home);
     const real = new Client({ name: "agent", version: "0" });
     try {
-      await real.connect(new StreamableHTTPClientTransport(new URL(serverUrl(server)), { requestInit: { headers: { Authorization: `Bearer ${TOKENS.claude}` } } }));
+      const token = t.platform.agentStore.issue(t.platform.agentStore.approveDirect("every-scope", [...SCOPES])).access_token;
+      await real.connect(new StreamableHTTPClientTransport(new URL(serverUrl(server)), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
       const owner = (await real.listTools()).tools;
       const appended = owner.filter((x) => /\n\nThe user has no capabilities yet\.|\n\nModels you may ask for \(model\): /.test(x.description ?? "")).map((x) => x.name);
       assert.ok(appended.includes("capabilities_list") && appended.includes("capabilities_create"), "the real Hewn does append them");

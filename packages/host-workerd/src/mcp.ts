@@ -2,7 +2,7 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/cfworker-provider.js";
 import { CallToolRequestSchema, ErrorCode, ListResourcesRequestSchema, ListToolsRequestSchema, McpError, ReadResourceRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import type { Agent, Scope } from "@hewntools/core/auth.ts";
+import { type Agent, requireScope, type Scope } from "@hewntools/core/auth.ts";
 import { type DocPage, docsText } from "@hewntools/core/docs.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import type { JSONSchema } from "@hewntools/core/manifest.ts";
@@ -92,6 +92,8 @@ async function widgetIcon(platform: Platform, id: string) {
 
 /** Hewn's docs, from the host (its assets); undefined where it has none. */
 type Docs = () => Promise<DocPage[]>;
+/** What waits for the owner (`inbox_list`), with links on `origin`; undefined where the host has no Inbox. */
+export type InboxReader = (origin?: string) => Promise<unknown>;
 
 /** The server's name and Hewn's version in `initialize` (a Hewn run without one, as in tests, says so). */
 const serverInfo = (version: string | undefined) => ({ name: "hewn", version: version ?? "unknown" });
@@ -128,7 +130,7 @@ const listed = ({ name, title, annotations, description, inputSchema, outputSche
   ...(meta ? { _meta: meta } : {}),
 });
 
-function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary[], docs?: Docs, origin?: () => string | undefined): Tool[] {
+function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary[], docs?: Docs, origin?: () => string | undefined, inbox?: InboxReader): Tool[] {
   const known = `\n\n${catalog(caps)}`;
   // The tools themselves (names, scopes, descriptions, input schemas) are the spec's; these run them.
   const run: Record<string, Pick<Tool, "handler" | "format">> = {
@@ -206,6 +208,14 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
       }),
     },
     capabilities_submit: { handler: (a) => platform.submitFiles(agent, a) },
+    inbox_list: {
+      // The owner's Inbox, read as the web client reads it: the scope is the gate (the tool is offered only with it).
+      handler: (_a) => {
+        requireScope(agent, "inbox");
+        if (!inbox) throw new PlatformError("not_found", "this Hewn has no Inbox to read");
+        return inbox(origin?.());
+      },
+    },
     hewn_docs: {
       // The Skill is a page of its own (listed, and read by name), out of the search: its text is the brief's, which is searched already.
       handler: async (a) => {
@@ -228,9 +238,9 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
 }
 
 /** The agent's tools right now: filtered by scope, with its visible capabilities in the descriptions. */
-export function toolsFor(platform: Platform, agent: Agent, docs?: Docs, origin?: () => string | undefined): Tool[] {
+export function toolsFor(platform: Platform, agent: Agent, docs?: Docs, origin?: () => string | undefined, inbox?: InboxReader): Tool[] {
   const caps = agent.scopes.has("discover") ? platform.list(agent) : [];
-  return platformTools(platform, agent, caps, docs, origin).filter((t) => t.scopes.some((s) => agent.scopes.has(s)));
+  return platformTools(platform, agent, caps, docs, origin, inbox).filter((t) => t.scopes.some((s) => agent.scopes.has(s)));
 }
 
 /** What the agent's tool list looks like: when it changes, the session gets tools/list_changed. */
@@ -240,7 +250,7 @@ export const toolSignature = (platform: Platform, agent: Agent) => JSON.stringif
  * One MCP server per session, for the authenticated agent. `agent()` is read per request, so
  * scope changes apply mid-session; tools are listed fresh each time.
  */
-export function createMcpServer(platform: Platform, agent: () => Agent, log: (line: string) => void = (l) => console.error(l), opts: { widgetHtml?: () => Promise<string>; docs?: Docs; origin?: () => string | undefined; listChanged?: boolean } = {}): Server {
+export function createMcpServer(platform: Platform, agent: () => Agent, log: (line: string) => void = (l) => console.error(l), opts: { widgetHtml?: () => Promise<string>; docs?: Docs; origin?: () => string | undefined; listChanged?: boolean; inbox?: InboxReader } = {}): Server {
   const caps = agent().scopes.has("discover") ? platform.list(agent()) : [];
   const instructions = `${SERVER_INSTRUCTIONS}\n\n${catalog(caps)}`;
   // cfworker validation: no eval, so the same server runs on workerd.
@@ -267,7 +277,7 @@ export function createMcpServer(platform: Platform, agent: () => Agent, log: (li
     const { name, arguments: args = {} } = req.params;
     const who = agent();
     log(`[${new Date().toISOString()}] ${who.id} ${name} ${logArgs(args)}`);
-    const tool = toolsFor(platform, who, opts.docs, opts.origin).find((t) => t.name === name);
+    const tool = toolsFor(platform, who, opts.docs, opts.origin, opts.inbox).find((t) => t.name === name);
     try {
       if (!tool) throw new PlatformError("not_found", `unknown tool ${name}`);
       const token = req.params._meta?.progressToken;

@@ -139,7 +139,8 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
   // A supervisor.json left by a Hewn that died: nothing in it is this Hewn now, and its tokens go to no one else (#334).
   const dead = deps.deadSupervisor?.();
   const leftover = dead === undefined ? undefined : deps.leftoverWorkerd?.();
-  const d: DoctorDeps = dead === undefined ? deps : { ...deps, control: undefined, tunnel: undefined, publicUrl: undefined, settings: undefined, pendingAgents: undefined, unreadableSecrets: undefined, claudeOnKey: undefined };
+  // Nor is its pid: another process may have it now (in a new container, maybe this one), so no Docker line from it.
+  const d: DoctorDeps = dead === undefined ? deps : { ...deps, control: undefined, tunnel: undefined, publicUrl: undefined, settings: undefined, pendingAgents: undefined, unreadableSecrets: undefined, claudeOnKey: undefined, container: undefined };
   const which = d.which ?? onPath;
   const checks: Check[] = [];
   const add = (c: Check) => checks.push(c);
@@ -211,9 +212,14 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
     );
   }
 
-  // Secrets key
-  const key = status?.keySource ?? (d.keySource ?? (() => defaultKeySource(d.home.root)))();
-  add(
+  // Secrets key. A record Hewn can't read (secrets-key.json damaged) is said on this line, and the rest goes on.
+  let key: string | undefined;
+  try {
+    key = status?.keySource ?? (d.keySource ?? (() => defaultKeySource(d.home.root)))();
+  } catch (e) {
+    add({ name: "Secrets key", state: "fail", detail: (e as Error).message });
+  }
+  if (key) add(
     key === "file"
       ? { name: "Secrets key", state: "warn", detail: "kept in a file (master.key) in the Hewn home: anyone who can read the home as you can decrypt secrets", fix: "keep the Hewn home private to you (chmod 700). On a Linux desktop with a keyring (GNOME Keyring, KWallet), a new Hewn home keeps its key there if libsecret-tools is installed before its first start; not on WSL or a server" }
       : { name: "Secrets key", state: "ok", detail: key === "keychain" ? "in the macOS Keychain" : key === "given" ? "handed in at start; Hewn keeps no copy of it, so keep yours safe" : "in the desktop keyring (libsecret)" },
