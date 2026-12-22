@@ -1,0 +1,163 @@
+{
+  "id": "garmin",
+  "name": "Garmin",
+  "purpose": "Read your own Garmin Connect data through Garmin's Personal API: sleep per night, activities, daily steps, and recovery (HRV and Body Battery). It writes nothing to Garmin.",
+  "description": "A connection to Garmin's Personal API with a Personal API key that the owner makes in Garmin Connect on the web. It trades the key for a short-lived token by itself and renews it as needed, so no password is typed into Hewn. It reads sleep summaries, activities, daily steps, overnight HRV and Body Battery reports for a range of days (the last week by default). It has no operation that creates, changes or deletes anything on Garmin.",
+  "abi": "2.8",
+  "license": "Apache-2.0",
+  "kind": "connection",
+  "hue": 195,
+  "tags": ["garmin", "sleep", "fitness", "health"],
+  "requires": {
+    "hosts": ["personal.connectapi.garmin.com"],
+    "secrets": [
+      {
+        "name": "GARMIN_API_KEY",
+        "description": "A Personal API key. In Garmin Connect on the web: Settings › Personal API (connect.garmin.com/app/settings/personalApiToken) › create a key. Garmin shows it once and lets it last a year at most: paste it here when it's shown, and make a new one when this connection says it has expired."
+      }
+    ]
+  },
+  "operations": [
+    {
+      "name": "health",
+      "description": "Whether Garmin takes the Personal API key.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": { "type": "string", "enum": ["connected", "expired", "broken"] },
+          "detail": { "type": "string" }
+        }
+      }
+    },
+    {
+      "name": "get_sleep",
+      "description": "Sleep per night from `start` to `end` (at most 31 nights; by default the seven days up to tomorrow in UTC, so that today is in it wherever you are). A night belongs to the day you woke up. Each night is Garmin's sleep summary as Garmin gives it: times asleep and awake, deep, light and REM seconds, and the sleep score where your device keeps one.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "start": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "First day, YYYY-MM-DD. Default six days before end." },
+          "end": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Last day, YYYY-MM-DD. Default tomorrow in UTC." }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["start", "end", "nights"],
+        "properties": {
+          "start": { "type": "string" },
+          "end": { "type": "string" },
+          "nights": { "type": "array", "items": { "type": "object" } }
+        }
+      }
+    },
+    {
+      "name": "list_activities",
+      "description": "Activities from `start` to `end` (by default the seven days up to tomorrow in UTC, so that today is in it wherever you are), newest first, `limit` at a time. Distances are in meters and durations in seconds. `next_offset` is the `offset` to ask for next, or null when there are no more.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "start": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "First day, YYYY-MM-DD. Default six days before end." },
+          "end": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Last day, YYYY-MM-DD. Default tomorrow in UTC. At most 366 days from start." },
+          "offset": { "type": "integer", "minimum": 0, "maximum": 10000 },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Default 20." }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["start", "end", "activities", "next_offset"],
+        "properties": {
+          "start": { "type": "string" },
+          "end": { "type": "string" },
+          "activities": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "name", "type", "start_local", "duration_s", "distance_m", "calories", "average_hr", "max_hr", "steps"],
+              "properties": {
+                "id": { "type": ["integer", "null"] },
+                "name": { "type": ["string", "null"] },
+                "type": { "type": ["string", "null"], "description": "Garmin's kind of activity, such as running or cycling." },
+                "start_local": { "type": ["string", "null"], "description": "When it started, in the time zone it was recorded in." },
+                "duration_s": { "type": ["number", "null"] },
+                "distance_m": { "type": ["number", "null"] },
+                "calories": { "type": ["number", "null"] },
+                "average_hr": { "type": ["number", "null"] },
+                "max_hr": { "type": ["number", "null"] },
+                "steps": { "type": ["number", "null"] }
+              }
+            }
+          },
+          "next_offset": { "type": ["integer", "null"] }
+        }
+      }
+    },
+    {
+      "name": "get_steps",
+      "description": "Steps per day from `start` to `end` (at most 28 days; by default the seven days up to tomorrow in UTC, so that today is in it wherever you are): the total, the day's goal and the distance in meters.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "start": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "First day, YYYY-MM-DD. Default six days before end." },
+          "end": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Last day, YYYY-MM-DD. Default tomorrow in UTC." }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["start", "end", "days"],
+        "properties": {
+          "start": { "type": "string" },
+          "end": { "type": "string" },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["date", "steps", "goal", "distance_m"],
+              "properties": {
+                "date": { "type": ["string", "null"] },
+                "steps": { "type": ["number", "null"] },
+                "goal": { "type": ["number", "null"] },
+                "distance_m": { "type": ["number", "null"] }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "get_recovery",
+      "description": "The recovery measures the Personal API gives, from `start` to `end` (at most 31 days; by default the seven days up to tomorrow in UTC, so that today is in it wherever you are): overnight heart rate variability per night (average, weekly average, baseline and status) and the daily Body Battery report (charged, drained and what changed it), each as Garmin gives it, without the intraday curve.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "start": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "First day, YYYY-MM-DD. Default six days before end." },
+          "end": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Last day, YYYY-MM-DD. Default tomorrow in UTC." }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["start", "end", "hrv", "body_battery"],
+        "properties": {
+          "start": { "type": "string" },
+          "end": { "type": "string" },
+          "hrv": { "type": "array", "items": { "type": "object" } },
+          "body_battery": { "type": "array", "items": { "type": "object" } }
+        }
+      }
+    }
+  ]
+}

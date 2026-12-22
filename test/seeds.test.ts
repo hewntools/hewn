@@ -711,6 +711,157 @@ describe("seeds", () => {
     });
   });
 
+  describe("garmin", () => {
+    const KEY = "garmin-personal-api-key-test-only";
+    /** A JWT-shaped token that expires `inSeconds` from now. */
+    const jwt = (n: number, inSeconds = 86_400) => `h.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + inSeconds })).toString("base64url")}.sig${n}`;
+    type Seen = { method: string; url: URL; auth: string | null };
+    /** A fake Personal API: `answer` gives each request's response; every request is recorded. */
+    const fakeGarmin = (answer: (url: URL, req: Request) => Response) => {
+      const seen: Seen[] = [];
+      const real = globalThis.fetch;
+      globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const req = new Request(input, init);
+        const url = new URL(req.url);
+        seen.push({ method: req.method, url, auth: req.headers.get("authorization") });
+        return answer(url, req);
+      }) as typeof fetch;
+      return { seen, restore: () => (globalThis.fetch = real) };
+    };
+    const TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token";
+    const shelfManifest = () => JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "garmin")!.files["capability.json"]));
+
+    test("a connection that only reads: every operation reads, and it reaches the Personal API alone", () => {
+      const m = shelfManifest();
+      assert.equal(m.kind, "connection");
+      assert.deepEqual(m.requires.hosts, ["personal.connectapi.garmin.com"]);
+      assert.deepEqual(m.requires.secrets.map((s: { name: string }) => s.name), ["GARMIN_API_KEY"]);
+      assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect !== "read").map((o: { name: string }) => o.name), []);
+    });
+
+    test("trades the key for a token once, then reads the last week's sleep, activities, steps and recovery with it; the only POST is the trade", async () => {
+      await installFrom(t.platform, join(SEEDS, "garmin"));
+      t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", KEY);
+      t.platform.approveGrants(USER, "garmin");
+      const token = jwt(1);
+      const fake = fakeGarmin((url) => {
+        if (url.pathname === TOKEN_PATH) return new Response(`${token}\n`, { headers: { "content-type": "text/plain" } });
+        if (url.pathname === "/sleep-service/sleep/dailySleepSummariesByDate") return Response.json([{ calendarDate: "2026-12-21", sleepTimeSeconds: 27000 }]);
+        if (url.pathname === "/activitylist-service/activities/search/activities")
+          return Response.json([{ activityId: 9, activityName: "Morning run", activityType: { typeKey: "running" }, startTimeLocal: "2026-12-21 07:00:00", duration: 1800.5, distance: 5000, calories: 400, averageHR: 150, maxHR: 170, steps: 5200, extra: 1 }]);
+        if (url.pathname.startsWith("/usersummary-service/stats/steps/daily/")) return Response.json([{ calendarDate: "2026-12-21", totalSteps: 9000, stepGoal: 8000, totalDistance: 7000 }]);
+        if (url.pathname.startsWith("/hrv-service/hrv/daily/")) return Response.json({ hrvSummaries: [{ calendarDate: "2026-12-21", lastNightAvg: 52 }] });
+        if (url.pathname === "/wellness-service/wellness/bodyBattery/reports/daily") return Response.json([{ calendarDate: "2026-12-21", charged: 60, drained: 55, bodyBatteryValuesArray: [[1, 2]] }]);
+        return Response.json({ message: "Not Found" }, { status: 404 });
+      });
+      try {
+        const sleep = await call("garmin", "get_sleep", { start: "2026-12-15", end: "2026-12-21" });
+        assert.deepEqual(sleep, { start: "2026-12-15", end: "2026-12-21", nights: [{ calendarDate: "2026-12-21", sleepTimeSeconds: 27000 }] });
+        const asked = fake.seen.find((s) => s.url.pathname.startsWith("/sleep"))!.url.searchParams;
+        assert.deepEqual([asked.get("startDate"), asked.get("endDate")], ["2026-12-15", "2026-12-21"]);
+        const acts = await call("garmin", "list_activities", { start: "2026-12-15", end: "2026-12-21", limit: 1 });
+        assert.deepEqual(acts.activities, [{ id: 9, name: "Morning run", type: "running", start_local: "2026-12-21 07:00:00", duration_s: 1800.5, distance_m: 5000, calories: 400, average_hr: 150, max_hr: 170, steps: 5200 }]);
+        assert.equal(acts.next_offset, 1);
+        const steps = await call("garmin", "get_steps");
+        assert.deepEqual(steps.days, [{ date: "2026-12-21", steps: 9000, goal: 8000, distance_m: 7000 }]);
+        assert.equal((Date.parse(steps.end) - Date.parse(steps.start)) / 86_400_000, 6, "by default, the last week");
+        assert.equal(steps.end, new Date(Date.now() + 86_400_000).toISOString().slice(0, 10), "up to tomorrow in UTC: today wherever you are, so last night is in it east of UTC too");
+        assert.ok(fake.seen.find((s) => s.url.pathname.startsWith("/usersummary"))!.url.pathname.endsWith(`/${steps.start}/${steps.end}`));
+        const recovery = await call("garmin", "get_recovery", { start: "2026-12-15", end: "2026-12-21" });
+        assert.deepEqual(recovery.hrv, [{ calendarDate: "2026-12-21", lastNightAvg: 52 }]);
+        assert.deepEqual(recovery.body_battery, [{ calendarDate: "2026-12-21", charged: 60, drained: 55 }], "without the intraday curve");
+        // One trade for the key; then every read is a GET with the token, to the Personal API alone.
+        const trades = fake.seen.filter((s) => s.url.pathname === TOKEN_PATH);
+        assert.deepEqual(trades.map((s) => [s.method, s.auth]), [["POST", `ApiKey ${KEY}`]]);
+        for (const s of fake.seen.filter((s) => s.url.pathname !== TOKEN_PATH)) assert.deepEqual([s.method, s.auth], ["GET", `Bearer ${token}`]);
+        for (const s of fake.seen) assert.equal(s.url.host, "personal.connectapi.garmin.com");
+        await assert.rejects(call("garmin", "get_sleep", { start: "2026-11-01", end: "2026-12-21" }), /at most 31 days/);
+        await assert.rejects(call("garmin", "get_steps", { end: "2026-13-01" }), /2026-13-01 isn't a date\./);
+        // An answer of another shape is an error naming what came, never an empty week.
+        const before = fake.seen.length;
+        globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+          const url = new URL(new Request(input, init).url);
+          return url.pathname === TOKEN_PATH ? new Response(token) : Response.json({ dailySleepDTOs: [], user: 1 });
+        }) as typeof fetch;
+        await assert.rejects(call("garmin", "get_sleep"), /Garmin's answer for sleep from .* wasn't the list this connection reads: it sent an object with dailySleepDTOs, user\./);
+        await assert.rejects(call("garmin", "get_recovery"), /\(under hrvSummaries\): it sent an object with dailySleepDTOs, user\./);
+        assert.equal(fake.seen.length, before);
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("renews the token by itself: one that runs out soon, or one Garmin refuses, is traded for a new one", async () => {
+      await installFrom(t.platform, join(SEEDS, "garmin"));
+      t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-renewal-key-test-only");
+      t.platform.approveGrants(USER, "garmin");
+      let n = 0;
+      let refuse = "";
+      const fake = fakeGarmin((url, req) => {
+        if (url.pathname === TOKEN_PATH) return new Response(jwt(++n, n === 1 ? 60 : 86_400));
+        if (req.headers.get("authorization") === `Bearer ${refuse}`) return new Response("", { status: 401 });
+        return Response.json([]);
+      });
+      try {
+        await call("garmin", "get_steps");
+        await call("garmin", "get_steps");
+        assert.equal(n, 2, "the first token had a minute left: a new one");
+        await call("garmin", "get_steps");
+        assert.equal(n, 2, "the second still has a day: kept");
+        refuse = fake.seen.at(-1)!.auth!.slice("Bearer ".length);
+        await call("garmin", "get_steps");
+        assert.equal(n, 3, "refused: renewed once, and the call goes through");
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("health on Connections: no key needs setup; a key Garmin takes is connected; one that has run out is expired, saying where to make a new one; a new key brings it back", async () => {
+      await installFrom(t.platform, join(SEEDS, "garmin"));
+      t.platform.approveGrants(USER, "garmin");
+      let refused = false;
+      const fake = fakeGarmin((url, req) => {
+        if (url.pathname === TOKEN_PATH) return refused && req.headers.get("authorization") === "ApiKey garmin-old-key-test-only" ? new Response("Unauthorized", { status: 401 }) : new Response(jwt(1));
+        return Response.json([]);
+      });
+      const health = async () => {
+        const { status, detail } = await t.platform.connectionHealth(USER, "garmin");
+        return { status, detail };
+      };
+      try {
+        assert.deepEqual(await health(), { status: "needs_setup", detail: "needs GARMIN_API_KEY" });
+        assert.match(shelfManifest().requires.secrets[0].description, /connect\.garmin\.com\/app\/settings\/personalApiToken/);
+        assert.equal(fake.seen.length, 0, "no key: nothing is sent");
+        t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-old-key-test-only");
+        assert.equal((await health()).status, "connected");
+        refused = true;
+        const expired = await health();
+        assert.equal(expired.status, "expired");
+        assert.match(expired.detail!, /wrong, expired or revoked .*Make a new key in Garmin Connect on the web \(connect\.garmin\.com\/app\/settings\/personalApiToken\)/);
+        await assert.rejects(call("garmin", "get_sleep"), /Garmin refused the Personal API key/);
+        // A new key, pasted on the same connection: back without installing it again.
+        t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-new-key-test-only");
+        assert.equal((await health()).status, "connected");
+        assert.deepEqual((await call("garmin", "get_sleep")).nights, []);
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("Hewn's own refusal says so, not that the key is refused", async () => {
+      await installFrom(t.platform, join(SEEDS, "garmin"));
+      t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-egress-key-test-only");
+      t.platform.approveGrants(USER, "garmin");
+      const fake = fakeGarmin(() => new Response("egress denied: personal.connectapi.garmin.com is not in this capability's approved hosts", { status: 403 }));
+      try {
+        await assert.rejects(call("garmin", "get_steps"), /Hewn didn't send the request: personal\.connectapi\.garmin\.com is not in this capability's approved hosts\.$/);
+        assert.equal((await t.platform.connectionHealth(USER, "garmin")).status, "broken");
+      } finally {
+        fake.restore();
+      }
+    });
+  });
+
   test("kid quotes: the widget's avatar is the name's first grapheme; Another only when another quote fits", async () => {
     await installFrom(t.platform, join(SEEDS, "kid-quotes"));
     await call("kid-quotes", "add_kid", { name: "🦊 Fox" });
