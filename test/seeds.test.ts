@@ -895,6 +895,9 @@ describe("seeds", () => {
     };
     const TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token";
     const shelfManifest = () => JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "garmin")!.files["capability.json"]));
+    const NO_NIGHT = { date: null, sleep_s: null, nap_s: null, deep_s: null, light_s: null, rem_s: null, awake_s: null, score: null, start_gmt: null, end_gmt: null, start_local: null, end_local: null, avg_hr: null, avg_respiration: null, avg_stress: null, awake_count: null };
+    /** Garmin's answers in the shape they came when probed, with made-up values (test/fixtures/garmin). */
+    const recorded = (name: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, "fixtures/garmin", name), "utf8"));
 
     test("a connection that only reads: every operation reads, and it reaches the Personal API alone", () => {
       const m = shelfManifest();
@@ -911,7 +914,7 @@ describe("seeds", () => {
       const token = jwt(1);
       const fake = fakeGarmin((url) => {
         if (url.pathname === TOKEN_PATH) return new Response(`${token}\n`, { headers: { "content-type": "text/plain" } });
-        if (url.pathname === "/sleep-service/sleep/dailySleepSummariesByDate") return Response.json([{ calendarDate: "2026-12-21", sleepTimeSeconds: 27000 }]);
+        if (url.pathname === "/sleep-service/sleep/dailySleepSummariesByDate") return Response.json([{ id: 5, userProfilePK: 7, calendarDate: "2026-12-21", sleepTimeSeconds: 27000 }]);
         if (url.pathname === "/activitylist-service/activities/search/activities")
           return Response.json([{ activityId: 9, activityName: "Morning run", activityType: { typeKey: "running" }, startTimeLocal: "2026-12-21 07:00:00", duration: 1800.5, distance: 5000, calories: 400, averageHR: 150, maxHR: 170, steps: 5200, extra: 1 }]);
         if (url.pathname.startsWith("/usersummary-service/stats/steps/daily/")) return Response.json([{ calendarDate: "2026-12-21", totalSteps: 9000, stepGoal: 8000, totalDistance: 7000 }]);
@@ -921,7 +924,7 @@ describe("seeds", () => {
       });
       try {
         const sleep = await call("garmin", "get_sleep", { start: "2026-12-15", end: "2026-12-21" });
-        assert.deepEqual(sleep, { start: "2026-12-15", end: "2026-12-21", nights: [{ calendarDate: "2026-12-21", sleepTimeSeconds: 27000 }] });
+        assert.deepEqual(sleep, { start: "2026-12-15", end: "2026-12-21", nights: [{ ...NO_NIGHT, date: "2026-12-21", sleep_s: 27000 }] }, "by name, without Garmin's ids; null where Garmin said nothing");
         const asked = fake.seen.find((s) => s.url.pathname.startsWith("/sleep"))!.url.searchParams;
         assert.deepEqual([asked.get("startDate"), asked.get("endDate")], ["2026-12-15", "2026-12-21"]);
         const acts = await call("garmin", "list_activities", { start: "2026-12-15", end: "2026-12-21", limit: 1 });
@@ -933,8 +936,8 @@ describe("seeds", () => {
         assert.equal(steps.end, new Date(Date.now() + 86_400_000).toISOString().slice(0, 10), "up to tomorrow in UTC: today wherever you are, so last night is in it east of UTC too");
         assert.ok(fake.seen.find((s) => s.url.pathname.startsWith("/usersummary"))!.url.pathname.endsWith(`/${steps.start}/${steps.end}`));
         const recovery = await call("garmin", "get_recovery", { start: "2026-12-15", end: "2026-12-21" });
-        assert.deepEqual(recovery.hrv, [{ calendarDate: "2026-12-21", lastNightAvg: 52 }]);
-        assert.deepEqual(recovery.body_battery, [{ calendarDate: "2026-12-21", charged: 60, drained: 55 }], "without the intraday curve");
+        assert.deepEqual(recovery.hrv, [{ date: "2026-12-21", last_night_avg_ms: 52, weekly_avg_ms: null, last_night_5min_high_ms: null, status: null }]);
+        assert.deepEqual(recovery.body_battery, [{ date: "2026-12-21", charged: 60, drained: 55 }], "without the intraday curve");
         // One trade for the key; then every read is a GET with the token, to the Personal API alone.
         const trades = fake.seen.filter((s) => s.url.pathname === TOKEN_PATH);
         assert.deepEqual(trades.map((s) => [s.method, s.auth]), [["POST", `ApiKey ${KEY}`]]);
@@ -951,6 +954,64 @@ describe("seeds", () => {
         await assert.rejects(call("garmin", "get_sleep"), /Garmin's answer for sleep from .* wasn't the list this connection reads: it sent an object with dailySleepDTOs, user\./);
         await assert.rejects(call("garmin", "get_recovery"), /\(under hrvSummaries\): it sent an object with dailySleepDTOs, user\./);
         assert.equal(fake.seen.length, before);
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("sleep and recovery in Garmin's recorded shapes come out by name and type, as their output schemas say; Garmin's ids, profile and device numbers stay out (follow-up to #474)", async () => {
+      await installFrom(t.platform, join(SEEDS, "garmin"));
+      t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", KEY);
+      t.platform.approveGrants(USER, "garmin");
+      const fake = fakeGarmin((url) => {
+        if (url.pathname === TOKEN_PATH) return new Response(jwt(2));
+        if (url.pathname === "/sleep-service/sleep/dailySleepSummariesByDate") return Response.json(recorded("sleep.json"));
+        if (url.pathname.startsWith("/hrv-service/hrv/daily/")) return Response.json(recorded("hrv.json"));
+        if (url.pathname === "/wellness-service/wellness/bodyBattery/reports/daily") return Response.json(recorded("body-battery.json"));
+        return Response.json({ message: "Not Found" }, { status: 404 });
+      });
+      try {
+        const sleep = await call("garmin", "get_sleep", { start: "2026-12-16", end: "2026-12-22" });
+        assert.deepEqual(sleep.nights, [
+          {
+            date: "2026-12-21",
+            sleep_s: 26460,
+            nap_s: 1200,
+            deep_s: 5400,
+            light_s: 14760,
+            rem_s: 6300,
+            awake_s: 1800,
+            score: 84,
+            start_gmt: "2026-12-20T23:00:00.000Z",
+            end_gmt: "2026-12-21T06:51:00.000Z",
+            start_local: "2026-12-21 00:00:00",
+            end_local: "2026-12-21 07:51:00",
+            avg_hr: 52,
+            avg_respiration: 14.5,
+            avg_stress: 17.25,
+            awake_count: 2,
+          },
+          { ...NO_NIGHT, date: "2026-12-22", sleep_s: 21000, deep_s: 3600, light_s: 13200, rem_s: 4200, awake_s: 1200, start_gmt: "2026-12-22T00:00:00.000Z", end_gmt: "2026-12-22T06:10:00.000Z", start_local: "2026-12-22 01:00:00", end_local: "2026-12-22 07:10:00", awake_count: 1 },
+        ]);
+        const recovery = await call("garmin", "get_recovery", { start: "2026-12-16", end: "2026-12-22" });
+        assert.deepEqual(recovery.hrv, [
+          { date: "2026-12-21", last_night_avg_ms: 52, weekly_avg_ms: 48, last_night_5min_high_ms: 71, status: "BALANCED" },
+          { date: "2026-12-22", last_night_avg_ms: null, weekly_avg_ms: 47, last_night_5min_high_ms: null, status: "NONE" },
+        ]);
+        assert.deepEqual(recovery.body_battery, [{ date: "2026-12-21", charged: 61, drained: 55 }]);
+        // Nothing of Garmin's own numbering comes out: not the summary's id, the profile or the device.
+        const out = JSON.stringify([sleep, recovery]);
+        for (const id of ["90000001", "3300000001", "1797829200000", "1797915600000"]) assert.ok(!out.includes(id), `${id} came out`);
+        // What came out is what the output schemas say, field for field.
+        const ops = Object.fromEntries(shelfManifest().operations.map((o: { name: string; outputSchema: unknown }) => [o.name, o.outputSchema]));
+        const items = (op: string, field: string) => ops[op].properties[field].items;
+        for (const [op, field, rows] of [["get_sleep", "nights", sleep.nights], ["get_recovery", "hrv", recovery.hrv], ["get_recovery", "body_battery", recovery.body_battery]] as const) {
+          const schema = items(op, field);
+          for (const row of rows as Record<string, unknown>[]) {
+            assert.deepEqual(Object.keys(row), schema.required, `${op} ${field}: the fields the schema names, in its order`);
+            for (const [k, v] of Object.entries(row)) assert.ok(v === null || schema.properties[k].type.includes(typeof v), `${op} ${field}.${k} is a ${typeof v}`);
+          }
+        }
       } finally {
         fake.restore();
       }
