@@ -101,23 +101,32 @@ async function get(ctx: Ctx, path: string, query: Record<string, string | number
 
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-/** The days asked for: `end` (default today, UTC) and `start` (default six days before it, a week), at most `max` days. */
+/**
+ * The days asked for: `end` and `start` (default six days before it, a week), at most `max` days. `end` defaults to
+ * tomorrow in UTC: a night is filed under the day you woke up, and east of UTC that day is often UTC's tomorrow.
+ */
 function range(input: { start?: string; end?: string }, max: number): { start: string; end: string } {
-  const end = input.end ?? iso(Date.now());
+  const end = input.end ?? iso(Date.now() + DAY);
   const endMs = Date.parse(`${end}T00:00:00Z`);
+  if (!Number.isFinite(endMs) || iso(endMs) !== end) throw new Error(`${end} isn't a date.`);
   const start = input.start ?? iso(endMs - 6 * DAY);
   const startMs = Date.parse(`${start}T00:00:00Z`);
-  if (!Number.isFinite(endMs) || iso(endMs) !== end) throw new Error(`${end} isn't a date.`);
   if (!Number.isFinite(startMs) || iso(startMs) !== start) throw new Error(`${start} isn't a date.`);
   if (startMs > endMs) throw new Error(`start (${start}) is after end (${end}).`);
   if ((endMs - startMs) / DAY + 1 > max) throw new Error(`Garmin gives at most ${max} days at a time; ${start} to ${end} is ${(endMs - startMs) / DAY + 1}.`);
   return { start, end };
 }
 
-/** A list from Garmin's answer: the array itself, or the array under `field`. */
-function list(body: unknown, field?: string): Record<string, unknown>[] {
-  const v = field && body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>)[field] : body;
-  return Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === "object") : [];
+/**
+ * A list from Garmin's answer: the array itself, or the array under `field`. Nothing at all (an empty answer) is no
+ * days; any other shape is an error naming what Garmin sent, so a changed answer never reads as "no data".
+ */
+function list(body: unknown, what: string, field?: string): Record<string, unknown>[] {
+  if (body === null) return [];
+  const v = field && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>)[field] : body;
+  if (Array.isArray(v)) return v.filter((x): x is Record<string, unknown> => !!x && typeof x === "object");
+  const sent = Array.isArray(body) ? "a list" : typeof body === "object" ? `an object with ${Object.keys(body).slice(0, 10).join(", ") || "no fields"}` : `a ${typeof body}`;
+  throw new GarminError(`Garmin's answer for ${what} wasn't the list this connection reads${field ? ` (under ${field})` : ""}: it sent ${sent}.`);
 }
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -139,7 +148,8 @@ export const operations = {
 
   async "get_sleep@1"(input: Range, ctx: Ctx) {
     const r = range(input, 31);
-    const nights = list(await get(ctx, "/sleep-service/sleep/dailySleepSummariesByDate", { startDate: r.start, endDate: r.end }, `sleep from ${r.start} to ${r.end}`));
+    const what = `sleep from ${r.start} to ${r.end}`;
+    const nights = list(await get(ctx, "/sleep-service/sleep/dailySleepSummariesByDate", { startDate: r.start, endDate: r.end }, what), what);
     return { ...r, nights };
   },
 
@@ -147,7 +157,8 @@ export const operations = {
     const r = range(input, 366);
     const limit = input.limit ?? 20;
     const offset = input.offset ?? 0;
-    const found = list(await get(ctx, "/activitylist-service/activities/search/activities", { start: offset, limit, startDate: r.start, endDate: r.end }, `activities from ${r.start} to ${r.end}`));
+    const what = `activities from ${r.start} to ${r.end}`;
+    const found = list(await get(ctx, "/activitylist-service/activities/search/activities", { start: offset, limit, startDate: r.start, endDate: r.end }, what), what);
     const activities = found.map((a) => ({
       id: num(a.activityId),
       name: str(a.activityName),
@@ -165,7 +176,8 @@ export const operations = {
 
   async "get_steps@1"(input: Range, ctx: Ctx) {
     const r = range(input, 28);
-    const days = list(await get(ctx, `/usersummary-service/stats/steps/daily/${r.start}/${r.end}`, {}, `steps from ${r.start} to ${r.end}`)).map((d) => ({
+    const what = `steps from ${r.start} to ${r.end}`;
+    const days = list(await get(ctx, `/usersummary-service/stats/steps/daily/${r.start}/${r.end}`, {}, what), what).map((d) => ({
       date: str(d.calendarDate),
       steps: num(d.totalSteps),
       goal: num(d.stepGoal),
@@ -177,8 +189,8 @@ export const operations = {
   async "get_recovery@1"(input: Range, ctx: Ctx) {
     const r = range(input, 31);
     const what = `from ${r.start} to ${r.end}`;
-    const hrv = list(await get(ctx, `/hrv-service/hrv/daily/${r.start}/${r.end}`, {}, `HRV ${what}`), "hrvSummaries");
-    const body_battery = list(await get(ctx, "/wellness-service/wellness/bodyBattery/reports/daily", { startDate: r.start, endDate: r.end }, `Body Battery ${what}`)).map(({ bodyBatteryValuesArray: _, ...day }) => day);
+    const hrv = list(await get(ctx, `/hrv-service/hrv/daily/${r.start}/${r.end}`, {}, `HRV ${what}`), `HRV ${what}`, "hrvSummaries");
+    const body_battery = list(await get(ctx, "/wellness-service/wellness/bodyBattery/reports/daily", { startDate: r.start, endDate: r.end }, `Body Battery ${what}`), `Body Battery ${what}`).map(({ bodyBatteryValuesArray: _, ...day }) => day);
     return { ...r, hrv, body_battery };
   },
 };

@@ -41,7 +41,7 @@ On its own it shows nothing on Home. Ask for a tool that uses it ("Show the open
 
 ## Hewn's Garmin connection
 
-Hewn's own Garmin connection reads your own Garmin Connect data through Garmin's Personal API, and writes nothing to Garmin. Each operation takes a range of days, the last week by default:
+Hewn's own Garmin connection reads your own Garmin Connect data through Garmin's Personal API, and writes nothing to Garmin. Each operation takes a range of days, by default the last week up to today wherever you are:
 - **get_sleep:** sleep per night, up to 31 nights at a time
 - **list_activities:** your activities, newest first, with their kind, start, duration, distance, calories and heart rate
 - **get_steps:** steps per day, with the day's goal and distance, up to 28 days at a time
@@ -49,7 +49,7 @@ Hewn's own Garmin connection reads your own Garmin Connect data through Garmin's
 
 It asks to reach `personal.connectapi.garmin.com` and for a Personal API key. Make one in Garmin Connect on the web, at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken), and paste it in the connection's **Set up** on Accounts: Garmin shows it only once. No password is typed into Hewn. The connection trades the key for a short-lived token by itself and makes a new one when it runs out; that token stays in memory and is never stored.
 
-Garmin lets a key last a year at most. When it has run out (or you revoked it), the connection shows as **expired** on Accounts, with where to make a new one. Paste the new key in the same place: the connection works again without installing it again.
+Garmin lets a key last a year at most. When it has run out (or you revoked it), the connection shows as **expired** on Accounts, with where to make a new one. Open the connection from Accounts and **Replace** its key with the new one: it works again without installing it again.
 
 Trading the key for a token is a POST, so with `HEWN_NETWORK=get` ([trying a backup](data.md#trying-a-backup-without-it-acting-for-you)) the connection can't read.
 

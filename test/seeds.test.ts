@@ -366,6 +366,7 @@ describe("seeds", () => {
         const steps = await call("garmin", "get_steps");
         assert.deepEqual(steps.days, [{ date: "2026-12-21", steps: 9000, goal: 8000, distance_m: 7000 }]);
         assert.equal((Date.parse(steps.end) - Date.parse(steps.start)) / 86_400_000, 6, "by default, the last week");
+        assert.equal(steps.end, new Date(Date.now() + 86_400_000).toISOString().slice(0, 10), "up to tomorrow in UTC: today wherever you are, so last night is in it east of UTC too");
         assert.ok(fake.seen.find((s) => s.url.pathname.startsWith("/usersummary"))!.url.pathname.endsWith(`/${steps.start}/${steps.end}`));
         const recovery = await call("garmin", "get_recovery", { start: "2026-12-15", end: "2026-12-21" });
         assert.deepEqual(recovery.hrv, [{ calendarDate: "2026-12-21", lastNightAvg: 52 }]);
@@ -376,6 +377,16 @@ describe("seeds", () => {
         for (const s of fake.seen.filter((s) => s.url.pathname !== TOKEN_PATH)) assert.deepEqual([s.method, s.auth], ["GET", `Bearer ${token}`]);
         for (const s of fake.seen) assert.equal(s.url.host, "personal.connectapi.garmin.com");
         await assert.rejects(call("garmin", "get_sleep", { start: "2026-11-01", end: "2026-12-21" }), /at most 31 days/);
+        await assert.rejects(call("garmin", "get_steps", { end: "2026-13-01" }), /2026-13-01 isn't a date\./);
+        // An answer of another shape is an error naming what came, never an empty week.
+        const before = fake.seen.length;
+        globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+          const url = new URL(new Request(input, init).url);
+          return url.pathname === TOKEN_PATH ? new Response(token) : Response.json({ dailySleepDTOs: [], user: 1 });
+        }) as typeof fetch;
+        await assert.rejects(call("garmin", "get_sleep"), /Garmin's answer for sleep from .* wasn't the list this connection reads: it sent an object with dailySleepDTOs, user\./);
+        await assert.rejects(call("garmin", "get_recovery"), /\(under hrvSummaries\): it sent an object with dailySleepDTOs, user\./);
+        assert.equal(fake.seen.length, before);
       } finally {
         fake.restore();
       }

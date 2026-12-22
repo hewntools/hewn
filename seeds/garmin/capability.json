@@ -35,7 +35,7 @@
     },
     {
       "name": "get_sleep",
-      "description": "Sleep per night from `start` to `end` (at most 31 nights; by default the last week up to today, UTC). A night belongs to the day you woke up. Each night is Garmin's sleep summary as Garmin gives it: times asleep and awake, deep, light and REM seconds, and the sleep score where your device keeps one.",
+      "description": "Sleep per night from `start` to `end` (at most 31 nights; by default the seven days up to tomorrow in UTC, so that today is in it wherever you are). A night belongs to the day you woke up. Each night is Garmin's sleep summary as Garmin gives it: times asleep and awake, deep, light and REM seconds, and the sleep score where your device keeps one.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -43,7 +43,7 @@
         "additionalProperties": false,
         "properties": {
           "start": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "First day, YYYY-MM-DD. Default six days before end." },
-          "end": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Last day, YYYY-MM-DD. Default today (UTC)." }
+          "end": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Last day, YYYY-MM-DD. Default tomorrow in UTC." }
         }
       },
       "outputSchema": {
@@ -58,7 +58,7 @@
     },
     {
       "name": "list_activities",
-      "description": "Activities from `start` to `end` (by default the last week up to today, UTC), newest first, `limit` at a time. Distances are in meters and durations in seconds. `next_offset` is the `offset` to ask for next, or null when there are no more.",
+      "description": "Activities from `start` to `end` (by default the seven days up to tomorrow in UTC, so that today is in it wherever you are), newest first, `limit` at a time. Distances are in meters and durations in seconds. `next_offset` is the `offset` to ask for next, or null when there are no more.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -66,7 +66,7 @@
         "additionalProperties": false,
         "properties": {
           "start": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "First day, YYYY-MM-DD. Default six days before end." },
-          "end": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Last day, YYYY-MM-DD. Default today (UTC). At most 366 days from start." },
+          "end": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Last day, YYYY-MM-DD. Default tomorrow in UTC. At most 366 days from start." },
           "offset": { "type": "integer", "minimum": 0, "maximum": 10000 },
           "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Default 20." }
         }
@@ -102,7 +102,7 @@
     },
     {
       "name": "get_steps",
-      "description": "Steps per day from `start` to `end` (at most 28 days; by default the last week up to today, UTC): the total, the day's goal and the distance in meters.",
+      "description": "Steps per day from `start` to `end` (at most 28 days; by default the seven days up to tomorrow in UTC, so that today is in it wherever you are): the total, the day's goal and the distance in meters.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -110,7 +110,7 @@
         "additionalProperties": false,
         "properties": {
           "start": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "First day, YYYY-MM-DD. Default six days before end." },
-          "end": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Last day, YYYY-MM-DD. Default today (UTC)." }
+          "end": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Last day, YYYY-MM-DD. Default tomorrow in UTC." }
         }
       },
       "outputSchema": {
@@ -137,7 +137,7 @@
     },
     {
       "name": "get_recovery",
-      "description": "The recovery measures the Personal API gives, from `start` to `end` (at most 31 days; by default the last week up to today, UTC): overnight heart rate variability per night (average, weekly average, baseline and status) and the daily Body Battery report (charged, drained and what changed it), each as Garmin gives it, without the intraday curve.",
+      "description": "The recovery measures the Personal API gives, from `start` to `end` (at most 31 days; by default the seven days up to tomorrow in UTC, so that today is in it wherever you are): overnight heart rate variability per night (average, weekly average, baseline and status) and the daily Body Battery report (charged, drained and what changed it), each as Garmin gives it, without the intraday curve.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -145,7 +145,7 @@
         "additionalProperties": false,
         "properties": {
           "start": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "First day, YYYY-MM-DD. Default six days before end." },
-          "end": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Last day, YYYY-MM-DD. Default today (UTC)." }
+          "end": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Last day, YYYY-MM-DD. Default tomorrow in UTC." }
         }
       },
       "outputSchema": {
