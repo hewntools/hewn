@@ -270,6 +270,13 @@ describe("service and doctor", () => {
       assert.equal((await docker({ uid: 0, capabilities: 0xa80425fbn })).find((c) => c.name === "Docker")!.detail, "Hewn runs as root in its container");
       assert.equal((await docker({ uid: 10001, capabilities: 0x400n })).find((c) => c.name === "Docker")!.state, "warn");
       assert.ok(!given.some((c) => c.name === "Docker"), "said only in the image");
+      // A supervisor.json left by a Hewn that stopped: its pid may be another process's now, so no Docker line from it.
+      const stale = await runDoctor({ ...common, env: { HEWN_CONTAINER: "docker" }, deadSupervisor: () => 7, container: () => ({ uid: 10001, capabilities: 0n }) });
+      assert.ok(!stale.some((c) => c.name === "Docker"), "a dead supervisor's pid: no Docker line");
+      // A key record Hewn can't read: said on the key's line, and the rest of doctor goes on.
+      const damaged = await runDoctor({ ...common, keySource: () => { throw new Error("/x/secrets-key.json isn't what Hewn wrote there: move it away"); } });
+      assert.deepEqual(damaged.find((c) => c.name === "Secrets key"), { name: "Secrets key", state: "fail", detail: "/x/secrets-key.json isn't what Hewn wrote there: move it away" });
+      assert.ok(damaged.some((c) => c.name === "Sandbox") && damaged.some((c) => c.name === "Builds tools"), "the other lines still come");
 
       // A builder or intake Hewn doesn't know is read as no answer, and nothing named in it runs (PATH as it is).
       const ran = join(t.home.root, "ran");

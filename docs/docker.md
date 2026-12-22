@@ -126,7 +126,11 @@ To bring a Hewn you already run (on a Mac, or a server without Docker), with its
    docker compose up -d
    ```
 
-Started first with a new key, the home takes that one as its own, and a restore with the old key is then refused as another key. Then: `docker compose down -v` (it removes this home's volumes, so only while there's nothing in it to keep) and begin again at 1.
+Started first with a new key, the home takes that one as its own, and a restore with the old key is then refused as another key. Then:
+
+1. `docker compose stop`, and put the old key in `hewn.key`.
+2. Make it the home's: `docker compose run --rm hewn secrets-key new --yes`.
+3. Restore, then start, as in 3 above.
 
 ## Backups
 

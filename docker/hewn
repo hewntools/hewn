@@ -67,6 +67,14 @@ if [ "$(id -u)" = 0 ]; then
       [ ! -e "$d" ] || [ "$(stat -c %u "$d")" = "$ID" ] || refuse "$d isn't the hewn user's (uid $ID): a named volume is; for a folder of the host, sudo chown -R $ID:$ID it"
     done
   fi
+  # A backup handed in from the host (a bind mount) is often the host user's alone, mode 600: read here, it's restored
+  # from a copy of the hewn user's own in the container's /tmp, which goes with the container.
+  if [ "$cmd" = backup ] && [ "${2:-}" = restore ] && [ -f "${3:-}" ] && ! as_hewn -- test -r "$3"; then
+    copy=$(as_hewn -- mktemp --suffix=.zip /tmp/hewn-restore.XXXXXX)
+    as_hewn -- sh -c 'cat >"$1"' sh "$copy" <"$3"
+    shift 3
+    set -- backup restore "$copy" "$@"
+  fi
   # The container's first process (not a docker exec): tini, as the hewn user, runs the rest.
   init=""
   [ "$$" != 1 ] || init="/usr/bin/tini --"

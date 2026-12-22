@@ -85,8 +85,8 @@ page=$(dc "$P" exec -T -u 10001 hewn sh -c 'd=$(mktemp -d) && HOME=$d timeout 90
 grep -q "<p>rendered-here</p>" <<<"$page" || fail "the browser didn't render: $(grep -E "FATAL|denied|not permitted" <<<"$page" | head -3)"
 ok "the browser for the visual check renders, with its own sandbox"
 # Every process in the container, by its real and effective uid (read as the hewn user, which adds none of root's).
-root=$(dc "$P" exec -T -u 10001 hewn sh -c 'for s in /proc/[0-9]*/status; do awk -v f="$s" '"'"'/^Name:/ { n = $2 } /^Uid:/ { if ($2 == 0 || $3 == 0) print f, n }'"'"' "$s" 2>/dev/null; done' || true)
-[ -z "$root" ] || fail "something runs as root: $root"
+root=$(dc "$P" exec -T -u 10001 hewn sh -c 'for s in /proc/[0-9]*/status; do awk -v f="$s" '"'"'/^Name:/ { n = $2 } /^Uid:/ { if ($2 == 0 || $3 == 0) print f, n }'"'"' "$s" 2>/dev/null; done; echo looked' 2>&1 || true)
+[ "$root" = looked ] || fail "something runs as root: $root"
 [ "$(dc "$P" exec -T -u 10001 hewn awk '/^Name:/ { n = $2 } /^Uid:/ { print n, $2 }' /proc/1/status)" = "tini 10001" ] || fail "the container's first process isn't tini as the hewn user"
 # The health check, as Docker runs it (as root): it asks as the hewn user, with no capabilities.
 [[ "$(docker inspect -f '{{json .Config.Healthcheck.Test}}' "$(dc "$P" ps -q hewn)")" == *'"/usr/local/sbin/hewn-health"'* ]] || fail "the health check isn't hewn-health"
@@ -115,16 +115,18 @@ dc "$P" exec -T hewn hewn backup now >/dev/null || fail "hewn backup now failed"
 dc "$P" restart >/dev/null 2>&1
 healthy "$P"
 key=$(cat "$WORK/$P/hewn.key")
-found=$(dc "$P" exec -T -u 0 hewn grep -rlF "$key" /hewn 2>/dev/null || true)
-[ -z "$found" ] || fail "the key is in: $found"
+# grep: 1 is "none found"; anything else (an exec that failed) isn't an answer.
+rc=0
+found=$(dc "$P" exec -T -u 0 hewn grep -rlF "$key" /hewn 2>&1) || rc=$?
+[ "$rc" = 1 ] || fail "the key is in: $found (grep: $rc)"
 ok "after a backup and a restart, no file on any volume holds the key"
 
 # A link at the lock (uid 10001's doing) is removed at the next start, not followed by root or by Hewn.
 dc "$P" exec -T -u 10001 hewn ln -sf /etc/hewn-check-planted /hewn/home/.serve-lock
 dc "$P" restart >/dev/null 2>&1
 healthy "$P"
-planted=$(dc "$P" exec -T hewn sh -c 'ls -l /etc/hewn-check-planted 2>/dev/null; [ -L /hewn/home/.serve-lock ] && echo still a link' || true)
-[ -z "$planted" ] || fail "a link at the lock was followed: $planted"
+planted=$(dc "$P" exec -T hewn sh -c 'ls -l /etc/hewn-check-planted 2>/dev/null; [ ! -L /hewn/home/.serve-lock ] || echo still a link; echo looked' 2>&1 || true)
+[ "$planted" = looked ] || fail "a link at the lock was followed: $planted"
 ok "a link planted at the lock: removed at the next start, never followed"
 
 # One Hewn per home.
@@ -135,7 +137,8 @@ ok "a second Hewn on the same home: refused"
 # A backup tried in a new container, with the key of the Hewn that made it: it starts, and backs up to its own volume.
 zip=$(dc "$P" exec -T hewn sh -c 'ls /hewn/home-backups/*.zip | head -1' | tr -d '\r')
 dc "$P" cp "hewn:$zip" "$WORK/backup.zip" >/dev/null 2>&1 || fail "can't copy $zip out"
-chmod 644 "$WORK/backup.zip"
+# As a backup brought from another machine is: the host user's alone. The image's script hands it to Hewn.
+chmod 600 "$WORK/backup.zip"
 dc "$P" stop >/dev/null 2>&1
 project "${P}b"
 cp "$WORK/$P/hewn.key" "$WORK/${P}b/hewn.key"
