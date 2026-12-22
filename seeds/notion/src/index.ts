@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// A connection to Notion: it reads databases and their items, ticks an item off and adds an item.
+// A connection to Notion: it reads databases and their items (each done or not, by the rule mark_done sets it by),
+// ticks an item off and adds an item.
 // It changes no other property on an item, and never deletes or archives: no request here sets
 // `archived` or `in_trash`, and the only PATCH is mark_done's, with the one property it sets.
 
@@ -119,9 +120,51 @@ const database = (d: Database) => ({
   url: d.url,
   properties: Object.values(d.properties).map((s) => {
     const options = (s.select ?? s.multi_select ?? s.status)?.options;
-    return options ? { name: s.name, type: s.type, options: options.map((o) => o.name) } : { name: s.name, type: s.type };
+    if (!options) return { name: s.name, type: s.type };
+    const named = { name: s.name, type: s.type, options: options.map((o) => o.name) };
+    // A status's groups (To-do, In progress, Complete), each with its options' names: Complete is what counts as done.
+    if (!s.status) return named;
+    const nameOf = new Map(options.map((o) => [o.id, o.name]));
+    return { ...named, groups: s.status.groups.map((g) => ({ name: g.name, options: g.option_ids.flatMap((id) => nameOf.get(id) ?? []) })) };
   }),
 });
+
+/** The property that says whether an item is done, as mark_done sets it: the one named, else the database's one
+ * status, else (with no status) its one checkbox. A name that isn't a status or checkbox throws; with none named and
+ * no single one, `undefined`, and `doneable` lists the ones it could be. */
+function doneProperty(schema: Schema, named: string | undefined): { chosen?: Schema[string]; doneable: string[] } {
+  const of = (type: string) => Object.values(schema).filter((s) => s.type === type);
+  const doneable = [...of("status"), ...of("checkbox")].map((s) => s.name);
+  if (named !== undefined) {
+    const chosen = Object.hasOwn(schema, named) ? schema[named] : undefined;
+    if (!chosen || (chosen.type !== "status" && chosen.type !== "checkbox")) throw new Error(`${named} isn't a status or checkbox property of its database${doneable.length ? `: it has ${doneable.join(", ")}` : ""}.`);
+    return { chosen, doneable };
+  }
+  return { chosen: of("status").length === 1 ? of("status")[0] : of("status").length === 0 && of("checkbox").length === 1 ? of("checkbox")[0] : undefined, doneable };
+}
+
+/** Why no property says whether an item is done, with what to do. */
+const noDoneProperty = (doneable: string[]) =>
+  doneable.length ? `Its database has more than one way to mark done (${doneable.join(", ")}): name one as property.` : "Its database has no status or checkbox property to mark done.";
+
+/** A status's options in its Complete group: any of them is done. */
+const completeIds = (s: Schema[string]) => s.status?.groups.find((g) => g.name === "Complete")?.option_ids ?? [];
+
+/** Whether an item is done by this property: its checkbox ticked, or its status any option in the Complete group. */
+function isDone(p: Page, s: Schema[string]): boolean {
+  const now = Object.values(p.properties).find((v) => v.id === s.id);
+  if (s.type === "checkbox") return now?.checkbox === true;
+  const current = now?.status as Option | null | undefined;
+  return !!current && completeIds(s).includes(current.id);
+}
+
+/** Notion's filter for the items done (or not done) by this property. */
+function doneFilter(s: Schema[string], done: boolean): unknown {
+  if (s.type === "checkbox") return { property: s.id, checkbox: { equals: done } };
+  const complete = s.status?.options.filter((o) => completeIds(s).includes(o.id)).map((o) => o.name) ?? [];
+  if (done) return complete.length ? { or: complete.map((name) => ({ property: s.id, status: { equals: name } })) } : null;
+  return complete.length ? { and: complete.map((name) => ({ property: s.id, status: { does_not_equal: name } })) } : undefined;
+}
 
 const searchDatabases = (ctx: Ctx, page_size: number, cursor?: string) =>
   request<List<Database>>(ctx, "POST", "/search", "Notion's search", { filter: { property: "object", value: "database" }, page_size, ...(cursor ? { start_cursor: cursor } : {}) });
@@ -189,9 +232,25 @@ export const operations = {
     return { databases, next_cursor: r.has_more ? r.next_cursor : null, hint: databases.length || input.cursor ? null : `It sees no database yet. ${SHARE}` };
   },
 
-  async "list_items@1"(input: { database_id: string; cursor?: string; page_size?: number }, ctx: Ctx) {
-    const r = await request<List<Page>>(ctx, "POST", `/databases/${encodeURIComponent(input.database_id)}/query`, `The database ${input.database_id}`, { page_size: input.page_size ?? 30, ...(input.cursor ? { start_cursor: input.cursor } : {}) });
-    return { database_id: input.database_id, items: r.results.map(item), next_cursor: r.has_more ? r.next_cursor : null };
+  async "list_items@1"(input: { database_id: string; cursor?: string; page_size?: number; property?: string; done?: boolean }, ctx: Ctx) {
+    const what = `The database ${input.database_id}`;
+    const schema = (await request<Database>(ctx, "GET", `/databases/${encodeURIComponent(input.database_id)}`, what)).properties;
+    const { chosen, doneable } = doneProperty(schema, input.property);
+    if (!chosen && input.done !== undefined) throw new Error(noDoneProperty(doneable));
+    const filter = chosen && input.done !== undefined ? doneFilter(chosen, input.done) : undefined;
+    // Done asked for, and its status has no Complete option: no item can be done.
+    if (filter === null) return { database_id: input.database_id, done_property: chosen!.name, items: [], next_cursor: null };
+    const r = await request<List<Page>>(ctx, "POST", `/databases/${encodeURIComponent(input.database_id)}/query`, what, {
+      page_size: input.page_size ?? 30,
+      ...(input.cursor ? { start_cursor: input.cursor } : {}),
+      ...(filter ? { filter } : {}),
+    });
+    return {
+      database_id: input.database_id,
+      done_property: chosen?.name ?? null,
+      items: r.results.map((p) => ({ ...item(p), done: chosen ? isDone(p, chosen) : null })),
+      next_cursor: r.has_more ? r.next_cursor : null,
+    };
   },
 
   async "mark_done@1"(input: { item_id: string; property?: string }, ctx: Ctx) {
@@ -199,28 +258,17 @@ export const operations = {
     const page = await request<Page>(ctx, "GET", `/pages/${encodeURIComponent(input.item_id)}`, what);
     if (page.parent.type !== "database_id" || !page.parent.database_id) throw new Error(`${what} isn't in a database: there's nothing to mark done.`);
     const schema = (await request<Database>(ctx, "GET", `/databases/${encodeURIComponent(page.parent.database_id)}`, "Its database")).properties;
-    const of = (type: string) => Object.values(schema).filter((s) => s.type === type);
-    const doneable = [...of("status"), ...of("checkbox")].map((s) => s.name);
-    const named = input.property;
-    const chosen =
-      named !== undefined
-        ? Object.hasOwn(schema, named) ? schema[named] : undefined
-        : of("status").length === 1 ? of("status")[0] : of("status").length === 0 && of("checkbox").length === 1 ? of("checkbox")[0] : undefined;
-    if (!chosen || (chosen.type !== "status" && chosen.type !== "checkbox")) {
-      if (input.property !== undefined) throw new Error(`${input.property} isn't a status or checkbox property of its database${doneable.length ? `: it has ${doneable.join(", ")}` : ""}.`);
-      throw new Error(doneable.length ? `Its database has more than one way to mark done (${doneable.join(", ")}): name one as property.` : "Its database has no status or checkbox property to mark done.");
-    }
+    const { chosen, doneable } = doneProperty(schema, input.property);
+    if (!chosen) throw new Error(noDoneProperty(doneable));
     let set: unknown = true;
     const now = Object.values(page.properties).find((v) => v.id === chosen.id);
+    // Done already (its checkbox ticked, or its status any option in the Complete group): left as the owner set it.
+    if (isDone(page, chosen)) return { id: page.id, property: chosen.name, value: chosen.type === "status" ? (now?.status as Option).name : true };
     if (chosen.type === "status") {
-      const complete = chosen.status?.groups.find((g) => g.name === "Complete")?.option_ids ?? [];
-      // Done already (any option in the Complete group): left as the owner set it.
-      const current = now?.status as Option | null | undefined;
-      if (current && complete.includes(current.id)) return { id: page.id, property: chosen.name, value: current.name };
-      const option = chosen.status?.options.find((o) => o.id === complete[0]);
+      const option = chosen.status?.options.find((o) => o.id === completeIds(chosen)[0]);
       if (!option) throw new Error(`${chosen.name} has no option in its Complete group.`);
       set = option.name;
-    } else if (now?.checkbox === true) return { id: page.id, property: chosen.name, value: true };
+    }
     // Only this one property is sent: Notion leaves every other one as it is.
     await request<Page>(ctx, "PATCH", `/pages/${encodeURIComponent(page.id)}`, what, { properties: { [chosen.id]: chosen.type === "status" ? { status: { name: set } } : { checkbox: true } } });
     return { id: page.id, property: chosen.name, value: set as boolean | string };
