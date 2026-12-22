@@ -664,7 +664,7 @@ try {
     await r1.waitFor({ state: "detached" });
   });
 
-  await step("Aurora Watch from Hewn's tools: its install sheet offers its evening fetch as a switch, on, with what happens and how to turn it off; installed, it's under Info › Schedules with its switch (#471)", async () => {
+  await step("Aurora Watch from Official Tools: its install sheet offers its evening fetch as a switch, on, with what happens and how to turn it off; installed, it's under Info › Schedules with its switch (#471)", async () => {
     const open = async (p: any) => {
       await p.goto(`${web}/#/new/tools/aurora-watch`);
       await p.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();

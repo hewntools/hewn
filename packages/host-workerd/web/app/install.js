@@ -2,7 +2,7 @@
 // R1–R4, R7 Install: one sheet for a file, a link and Official Tools; only the "From …" line
 // changes. R1 choose the file or paste its link; R2 your builder reads the code first (the sheet
 // fills in with what it found); R3 the sheet: what it does, its flags, Source code, what it will
-// ask for (a preview: grants still happen after install), the schedules one of Hewn's tools suggests (a switch
+// ask for (a preview: grants still happen after install), the schedules one of the Official Tools suggests (a switch
 // each), Name, Start with sample data; R4 the
 // build page; R7 one reason and one way forward when it can't be installed.
 import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, pixelGlyph, postStream, satOf, sheetActions, sheetHead } from "../kit.js";
@@ -286,7 +286,7 @@ async function installSheet(p, { from }) {
     (close) => {
       const name = h("input", { type: "text", value: p.suggestedName, "aria-label": "Name", maxLength: 60 });
       const sample = h("input", { type: "checkbox", checked: !!p.sample });
-      // The schedules one of Hewn's tools suggests: a switch each, on until the owner turns it off.
+      // The schedules one of the Official Tools suggests: a switch each, on until the owner turns it off.
       // Each runs in Hewn's time zone, named on its row as the Add schedule form names it.
       const zone = settings?.timeZone ?? browserZone();
       const suggested = (p.schedules ?? []).map((x) => ({ ...x, on: h("input", { type: "checkbox", class: "switch", checked: true, "aria-label": `Run ${x.operation} ${cadenceText(x.cadence)}` }) }));

@@ -137,7 +137,7 @@ export interface BundlePreview {
   asks: { hosts: string[]; model: { tier?: string; model?: string; images: boolean } | null; tools: { id: string; operations: string[]; optional?: true; installed: boolean }[]; secrets: string[]; config: string[] };
   /** Sample calls it ships with. */
   sample: number | null;
-  /** One of Hewn's tools: the schedules its listing suggests, each a switch on the sheet; none for a file or a link. */
+  /** One of the Official Tools: the schedules its listing suggests, each a switch on the sheet; none for a file or a link. */
   schedules: SuggestedSchedule[];
   /** The license it comes with (its manifest's SPDX id); null: none, all rights reserved. */
   license: string | null;

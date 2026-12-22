@@ -121,7 +121,7 @@ export interface Sidecar {
   /** The tool and version it was exported from: becomes the installed tool's `source`. */
   tool: { id: string; version: number; hash: string };
   summary?: BundleSummary;
-  /** One of Hewn's own tools: the schedules its listing suggests. Read only when Hewn staged it from its own shelf. */
+  /** One of the Official Tools: the schedules its listing suggests. Read only when Hewn staged it from its own shelf. */
   schedules?: SuggestedSchedule[];
 }
 

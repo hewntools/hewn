@@ -131,7 +131,7 @@ Type into the **Change it** box to ask for a change ([Building tools](building-t
 
 ### Schedules
 
-A schedule runs a read or write operation hourly, daily, weekly or on a custom cadence, in your time zone (Settings › General). Info › Schedules lists them, with a switch each and when they run next. **+ Add schedule** adds one. A schedule that one of Hewn's tools suggests, left on when you installed the tool, is listed here too ([Hewn's own tools](sharing.md#hewns-own-tools)).
+A schedule runs a read or write operation hourly, daily, weekly or on a custom cadence, in your time zone (Settings › General). Info › Schedules lists them, with a switch each and when they run next. **+ Add schedule** adds one. A schedule that one of the Official Tools suggests, left on when you installed the tool, is listed here too ([Official Tools](sharing.md#official-tools)).
 
 Agents can propose a schedule, but nothing runs until you enable it from the Inbox. A schedule that fails three times in a row pauses itself and says why. Resume it when it's fixed. While a tool waits for you to authorize what it reaches (just installed, say), its schedule's runs are skipped: they don't show as failed and don't count toward pausing it, and it runs at its next time once you've authorized it.
 
