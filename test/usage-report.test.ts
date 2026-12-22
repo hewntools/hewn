@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import type { UsageCounts } from "@hewntools/core/platform.ts";
-import { makeReport, REPORT_FIELDS, REPORT_URL, RUNS, runsFromEnv, startUsageReport } from "@hewntools/cli/supervisor/usage-report.ts";
+import { makeReport, type Report, REPORT_FIELDS, REPORT_URL, RUNS, runsFromEnv, startUsageReport } from "@hewntools/cli/supervisor/usage-report.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const COUNTS: UsageCounts = { id: "0b5a3f2e-8c1d-4e7a-9f30-2d6b1c4e5a77", ageWeeks: 3, tools: 4, builds: 9, agents: 2, agentsActive7d: 1, personCalls24h: 5, personCalls7d: 21, agentCalls24h: 7, agentCalls7d: 30 };
@@ -25,6 +25,14 @@ describe("the report", () => {
   test("its fields are exactly the ones docs/what-hewn-sends.md lists, in that order", () => {
     assert.deepEqual([...REPORT_FIELDS], pageFields());
     assert.deepEqual(Object.keys(makeReport(COUNTS, "0.5.0", "macos")), pageFields());
+  });
+
+  test("the page's sample report has exactly the fields, and is one Hewn would send", () => {
+    const page = readFileSync(join(ROOT, "docs/what-hewn-sends.md"), "utf8");
+    const sample = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(page)![1]) as Report;
+    assert.deepEqual(Object.keys(sample), pageFields());
+    const { version, runs, ...counts } = sample;
+    assert.deepEqual(makeReport(counts, version, runs), sample);
   });
 
   test("nothing the platform adds rides along; every count a whole number from 0, else no report", () => {

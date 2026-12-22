@@ -36,6 +36,25 @@ Every field is a number or one fixed word. The following are _never_ sent:
 - a build's feedback
 - anything you typed
 
+A report looks like this:
+
+```json
+{
+  "id": "3f9c2a71-5b8e-4d06-a1c4-7e2b9d58f013",
+  "version": "0.5.0",
+  "runs": "macos",
+  "ageWeeks": 6,
+  "tools": 8,
+  "builds": 23,
+  "agents": 2,
+  "agentsActive7d": 1,
+  "personCalls24h": 14,
+  "personCalls7d": 61,
+  "agentCalls24h": 9,
+  "agentCalls7d": 47
+}
+```
+
 **What counts as a call by you:** a call from a tool's form, from the terminal or from a tool's own screen. A schedule's run, a widget reading its data on Home and one tool calling another aren't counted as calls by anyone.
 
 **What hewn.tools does with it:** it doesn't keep the IP address a report comes from, and it never connects the ID to an email, the waitlist or an account. Each report is deleted after 31 days. Before that, the reports are added up per day into counts, which are kept, and for each ID the site keeps the day of its first report and of its first report with a tool. The numbers are read only by Hewn's maintainer; there is no public page of them. The [privacy page](https://hewn.tools/privacy#usage-counts) says the same.
