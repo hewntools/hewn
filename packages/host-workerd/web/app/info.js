@@ -209,7 +209,8 @@ async function infoPage(id) {
   const shownNeeded = shownPending.filter((i) => !i.optional);
   if (shownPending.length === 1 && oneTap(shownPending[0]) && !missingConfig.length) {
     const i = shownPending[0];
-    notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow row tight wrap" }, "Wants to ", grantText(i, all), i.kind === "capability" && h("span", { class: "mono faint" }, `(${i.grant.split("/").at(-1).split("@")[0]}${i.optional ? " · optional" : ""})`)), h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Authorize")));
+    // One sentence that wraps as a whole, the operation in brackets kept on one line; on a phone, Deny and Authorize go below.
+    notices.push(h("div", { class: "notice warn info-notice info-ask-notice" }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all), i.kind === "capability" && [" ", h("span", { class: "mono faint" }, `(${i.grant.split("/").at(-1).split("@")[0]}${i.optional ? " · optional" : ""})`)]), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Authorize"))));
   } else if (shownNeeded.length || missingConfig.length) {
     const n = shownNeeded.length + missingConfig.length;
     notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `Needs ${plural(n, "thing")} from you before it can run`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Give it what it needs")));

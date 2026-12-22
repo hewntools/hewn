@@ -279,6 +279,12 @@ body.app-mode #app { height: 100vh; }
   .info-page > .info-head > button { width: 100%; }
 }
 .info-notice { align-items: center; }
+/* Info's one-tap ask: one sentence (its "Read <tool>" inline, the operation unbroken); its actions wrap below when narrow. */
+.info-ask-notice { flex-wrap: wrap; }
+.info-ask { flex: 1 1 16rem; min-width: 0; }
+.info-ask > .row { display: inline; }
+.info-ask .mono { white-space: nowrap; }
+.info-ask-actions { flex: none; margin-left: auto; }
 .info-sections { display: flex; flex-direction: column; gap: var(--s4); }
 .info-col { display: contents; }
 @media (min-width: 1100px) {
