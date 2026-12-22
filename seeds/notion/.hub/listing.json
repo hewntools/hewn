@@ -34,5 +34,29 @@
         "title": "Reaches only api.notion.com, the one host it asks for"
       }
     ]
+  },
+  "secret": {
+    "chip": "Your Notion token · what you share with it",
+    "title": "A Notion token",
+    "kind": "An internal connection token (recommended) or a personal access token",
+    "can": [
+      {
+        "what": "Databases you share with it",
+        "word": "read, add",
+        "tone": "yes"
+      },
+      {
+        "what": "The rest of your workspace",
+        "word": "none",
+        "tone": "no"
+      },
+      {
+        "what": "Edit or delete",
+        "word": "none",
+        "tone": "no"
+      }
+    ],
+    "note": "A personal access token sees your whole workspace: an internal connection token sees only what you share with it.",
+    "where": "https://www.notion.so/profile/integrations"
   }
 }

@@ -34,5 +34,23 @@
         "title": "Reaches only personal.connectapi.garmin.com, the one host it asks for"
       }
     ]
+  },
+  "secret": {
+    "chip": "Your Garmin key · read-only",
+    "title": "A Garmin Personal API key",
+    "kind": "You make it in Garmin Connect · lasts a year at most",
+    "can": [
+      {
+        "what": "Sleep, activities, steps and recovery",
+        "word": "read",
+        "tone": "yes"
+      },
+      {
+        "what": "Change anything",
+        "word": "none",
+        "tone": "no"
+      }
+    ],
+    "where": "https://connect.garmin.com/app/settings/personalApiToken"
   }
 }
