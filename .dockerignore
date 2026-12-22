@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # What docker/Dockerfile's build doesn't need (docs/docker.md).
 .git
 .worktrees

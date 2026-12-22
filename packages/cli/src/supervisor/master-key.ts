@@ -227,15 +227,20 @@ function ownerDatabases<T>(root: string, each: (db: DatabaseSync) => T, what: st
 }
 const hasSecretsTable = (db: DatabaseSync) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'secrets_enc'").get();
 
-/** Whether `key` opens at least one of the home's stored secrets (any of the first 50 it holds). */
+/**
+ * Whether `key` opens at least one of the home's stored secrets: every row is tried until one opens, since a home
+ * given a new key keeps the rows the old one sealed.
+ */
 function opensASecret(root: string, key: string): boolean {
   return ownerDatabases(
     root,
-    (db) =>
-      hasSecretsTable(db) &&
-      (db.prepare("SELECT capability_id, name, iv, data FROM secrets_enc LIMIT 50").all() as { capability_id: string; name: string; iv: string; data: string }[]).some(
-        (r) => opens(key, Buffer.from(r.iv, "base64"), Buffer.from(r.data, "base64"), `${r.capability_id}/${r.name}`) !== undefined,
-      ),
+    (db) => {
+      if (!hasSecretsTable(db)) return false;
+      for (const r of db.prepare("SELECT capability_id, name, iv, data FROM secrets_enc").iterate() as Iterable<{ capability_id: string; name: string; iv: string; data: string }>) {
+        if (opens(key, Buffer.from(r.iv, "base64"), Buffer.from(r.data, "base64"), `${r.capability_id}/${r.name}`) !== undefined) return true;
+      }
+      return false;
+    },
     "whether the secrets key handed in is this home's",
   ).some(Boolean);
 }
@@ -344,6 +349,10 @@ export function replaceLostKey(
     const was = file(root).read();
     if (was !== undefined && was !== key) throw new Error("this Hewn home's master.key holds another secrets key: move master.key away first if this home's secrets don't matter");
     const held = secretsHeld(root);
+    const record = readRecord(root);
+    if ((record && opensCheck(key, record.check)) || (!record && held && opensASecret(root, key))) {
+      throw new Error("the secrets key handed in is this home's already: nothing to do. Start Hewn");
+    }
     writeRecord(root, key);
     return { source, held };
   }

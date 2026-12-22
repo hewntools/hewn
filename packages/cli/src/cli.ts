@@ -12,6 +12,7 @@ import { BUILDERS, cliIntake, isCliAgent } from "./builders/cli-agents.ts";
 import { startMetrics } from "./supervisor/metrics.ts";
 import { idleLine } from "./supervisor/idle.ts";
 import { connect, type PlatformClient, supervisorInfo } from "./cli-client.ts";
+import { proxySteps } from "./url-steps.ts";
 import { initConfig, publicListenFromEnv, readConfig, unreadJobsLine, writeConfig } from "./config.ts";
 import { leftoverWorkerd, staleSupervisor, startMark } from "./pids.ts";
 import { CLAUDE_TERMS_ASK, CLAUDE_TERMS_URL, claudeSignedIn, claudeSignIn, claudeSignInCommand, claudeSignInUnclear } from "./builders/sign-in.ts";
@@ -1018,19 +1019,10 @@ async function urlCommand(c: PlatformClient) {
     console.log("No public URL: Hewn's web client is only on this machine (hewn open).\nTo use Hewn from your phone or another computer, give it an address you own:\n  hewn url https://hewn.example.com");
     return;
   }
-  // In Hewn's Docker image the proxy reaches the port the compose file publishes on the machine Docker runs on.
-  const docker = process.env.HEWN_CONTAINER === "docker";
-  const network = docker ? undefined : (publicListenFromEnv() ?? readConfig(home).publicListen);
-  const listener = network ? `${network}:${port + 1}` : `127.0.0.1:${port + 1}${docker ? " (the port the compose file publishes)" : ""}`;
-  const host = new URL(url).host;
   const [record] = dnsRecords(url);
   console.log(`Public URL: ${url}  (sign another device in to Hewn as you: hewn open --print, or hewn open <id> --print at a tool's page)\n`);
   console.log(`1. DNS: ${record.name} → ${record.value} (an A record at your DNS provider).\n`);
-  console.log(`2. HTTPS: a reverse proxy for ${host}, forwarding to ${listener} (keep the Host header). Caddy:\n`);
-  console.log(`     ${host} {\n       reverse_proxy ${listener}\n     }\n`);
-  if (!network && !docker) console.log("   Caddy on another machine? hewn url --listen <this machine's LAN address>, then restart Hewn.\n");
-  console.log("   (Or a named cloudflared tunnel for this name. See docs/remote-access.md.)\n");
-  console.log("3. Sign in from your phone or laptop: hewn open --print (here, over SSH), then add a passkey there.");
+  console.log(proxySteps(url, port, { docker: process.env.HEWN_CONTAINER === "docker", network: publicListenFromEnv() ?? readConfig(home).publicListen }));
 }
 
 async function tunnelCommand(c: PlatformClient) {

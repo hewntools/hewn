@@ -47,5 +47,18 @@ test("HEWN_PUBLIC_LISTEN: the public listener's address from the environment, an
   const { publicListenFromEnv } = await import("@hewntools/cli/config.ts");
   assert.equal(publicListenFromEnv({}), undefined);
   assert.equal(publicListenFromEnv({ HEWN_PUBLIC_LISTEN: "0.0.0.0" }), "0.0.0.0");
+  assert.equal(publicListenFromEnv({ HEWN_PUBLIC_LISTEN: "127.0.0.1" }), undefined, "where it always answers: a second listener there would clash");
   assert.throws(() => publicListenFromEnv({ HEWN_PUBLIC_LISTEN: "example.com" }), /HEWN_PUBLIC_LISTEN must be an IPv4 address .*, not example\.com/);
+});
+
+test("hewn url's proxy steps: a Caddy block to copy as it is; in Docker the published port and docker compose exec", async () => {
+  const { proxySteps } = await import("@hewntools/cli/url-steps.ts");
+  const docker = proxySteps("https://hewn.example.com", 7717, { docker: true, network: "0.0.0.0" });
+  assert.match(docker, /hewn\.example\.com \{\n {7}reverse_proxy 127\.0\.0\.1:7718\n {5}\}/, "nothing after the address in the block");
+  assert.match(docker, /forwarding to 127\.0\.0\.1:7718 \(the port the compose file publishes on this machine\)/);
+  assert.match(docker, /docker compose exec hewn hewn open --print \(on this machine\)/);
+  assert.doesNotMatch(docker, /hewn url --listen/);
+  const lan = proxySteps("https://hewn.example.com", 7717, { docker: false, network: "192.168.1.50" });
+  assert.match(lan, /reverse_proxy 192\.168\.1\.50:7718\n/);
+  assert.match(proxySteps("https://hewn.example.com", 7717, { docker: false }), /Caddy on another machine\? hewn url --listen/);
 });

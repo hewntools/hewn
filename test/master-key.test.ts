@@ -307,7 +307,9 @@ test("a handed-in key that isn't the home's doesn't start; secrets-key new --yes
     const ok = masterKey(root, "given", { env: env(old) });
     assert.equal(ok.key, old, "the key they were stored with starts");
     // The way on: this key is the home's new one.
+    assert.throws(() => replaceLostKey(root, "given", { env: env(old) }), /is this home's already: nothing to do/, "the home's own key isn't made new");
     assert.deepEqual(replaceLostKey(root, "given", { env: env(fresh) }), { source: "given", held: 2 });
+    assert.throws(() => replaceLostKey(root, "given", { env: env(fresh) }), /is this home's already: nothing to do/, "nor, once it is, the new one");
     assert.equal(masterKey(root, "given", { env: env(fresh) }).key, fresh, "it starts now; the old secrets count as not set");
     assert.throws(() => masterKey(root, "given", { env: env(old) }), /isn't this home's: it opens none of the 2/, "the home's key is the new one now, by its check value");
     // Its record says so to a command run without the key, and in a container the way on is named as compose runs it.

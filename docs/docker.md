@@ -1,8 +1,11 @@
 # Hewn in Docker
 
-Hewn as a container, on a machine that stays on: a server, a NAS, a VM. The image, `ghcr.io/hewntools/hewn`, is built for amd64 and arm64 with each release. It carries Hewn, its sandbox and the browser for the [visual check](building-tools.md), and no builder: an agent you run elsewhere can still [write tools itself](building-tools.md#tools-an-agent-writes-itself).
+Hewn as a container, on a machine that stays on: a Linux server, a NAS, a VM. The image, `ghcr.io/hewntools/hewn`, is built for amd64 and arm64 with each release. It carries Hewn, its sandbox and the browser for the [visual check](building-tools.md). Hewn runs as a normal user in the container (uid 10001), with no capabilities, and with its sandbox on. `hewn doctor` says so.
 
-Hewn runs as a normal user in the container (uid 10001), with no capabilities, and with its sandbox on. `hewn doctor` says so.
+**It has no builder yet.** So, in a container:
+- **What works:** an agent you run elsewhere ([Claude Code, Codex, claude.ai and others](agents.md)) connects through your public URL's `/mcp`, [writes tools itself](building-tools.md#tools-an-agent-writes-itself), and uses them; you approve them in the web client.
+- **What doesn't:** asking Hewn's own builder for a tool or a change in the web client: `hewn doctor` says Claude Code isn't on PATH. A tool an agent writes still goes live, and its card says its code wasn't read, as [when the reading fails](building-tools.md#what-the-code-does).
+- **The `builders` volume** is where a builder's sign-ins will be kept, so they live through upgrades.
 
 ## Start it
 
@@ -26,6 +29,7 @@ docker compose exec hewn hewn open --print
 The compose file:
 
 ```yaml
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Hewn in Docker (docs/docker.md). Beside this file, hewn.key: the secrets key, made once with
 #   (umask 077; head -c 32 /dev/urandom | base64 > hewn.key)
 # Keep it safe and keep a copy elsewhere: Hewn keeps none, and your backups' secrets need it.
@@ -73,7 +77,7 @@ To stay on one version, name it in place of `latest`, as in `ghcr.io/hewntools/h
 - **Three volumes:**
   - `home`: Hewn's data;
   - `backups`: its backups, [made each day](data.md);
-  - `builders`: the builders' sign-ins.
+  - `builders`: a builder's sign-ins (above).
 - **The port:** the public listener, on this machine only. Hewn's local port and admin stay inside the container.
 
 ## Commands
@@ -92,7 +96,7 @@ While it's stopped, run one in a container of its own: `docker compose run --rm 
 Hewn checks the key it's handed: one that isn't the home's (it opens none of the home's stored secrets, or the home started with another) doesn't start.
 
 - **You changed `hewn.key`:** Compose doesn't notice by itself. Start again with `docker compose up -d --force-recreate`.
-- **The key is lost, or a new one is to be the home's:** put the new key in `hewn.key`, then `docker compose run --rm hewn secrets-key new --yes`. The secrets the home holds stay unreadable, and each tool asks for its keys again.
+- **The key is lost, or a new one is to be the home's:** put the new key in `hewn.key`, then `docker compose run --rm hewn secrets-key new --yes` and `docker compose up -d --force-recreate`. The secrets the home holds stay unreadable, and each tool asks for its keys again.
 
 ## Backups
 
@@ -117,7 +121,7 @@ With the key of the Hewn that made the backup, its secrets work. With a new key,
 
 - **"Hewn's sandbox can't run in this container":** the security options are missing; it names which.
 - **"no secrets key is handed in":** make `hewn.key` beside the compose file (above).
-- **"others can read the secrets key's file on the host":** `chmod 600 hewn.key`.
+- **"others can read the secrets key's file on the host":** `chmod 600 hewn.key`. On Windows, keep the compose folder on WSL's own disk, where that works.
 - **"the secrets key handed in isn't this home's":** see [The key](#the-key).
 - **"another Hewn runs on this home":** stop it first (`docker compose stop`), or run your command in it with `docker compose exec`.
 - **"/hewn/… isn't the hewn user's (uid 10001)":** a folder of the host in place of a volume. Give it to that user: `sudo chown -R 10001:10001 <folder>`.
