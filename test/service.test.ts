@@ -269,16 +269,16 @@ describe("service and doctor", () => {
       const cloud = async (o: Partial<Parameters<typeof runDoctor>[0]>) => (await runDoctor({ ...up, ...o })).find((c) => c.name === "Cloud agents");
       const probed: string[] = [];
       const reach = await cloud({ publicUrl: async () => "https://hewn.example.com", publicHealth: async (a) => (probed.push(a), true) });
-      assert.deepEqual(reach, { name: "Cloud agents", state: "ok", detail: "reach this Hewn at https://hewn.example.com/mcp (checked 2026-12-22 14:13 UTC)" });
+      assert.deepEqual(reach, { name: "Cloud agents", state: "ok", detail: "https://hewn.example.com answers from this machine (checked 2026-12-22 14:13 UTC): agents in the cloud connect at https://hewn.example.com/mcp" });
       // No URL of the owner's: the tunnel's, when it's up.
       const viaTunnel = await cloud({ publicUrl: async () => null, tunnel: async () => ({ kind: "quick", state: "up", url: "https://abc.trycloudflare.com" }), publicHealth: async (a) => (probed.push(a), true) });
-      assert.equal(viaTunnel?.detail, "reach this Hewn at https://abc.trycloudflare.com/mcp (checked 2026-12-22 14:13 UTC)");
+      assert.equal(viaTunnel?.detail, "https://abc.trycloudflare.com answers from this machine (checked 2026-12-22 14:13 UTC): agents in the cloud connect at https://abc.trycloudflare.com/mcp");
       assert.deepEqual(probed, ["https://hewn.example.com", "https://abc.trycloudflare.com"]);
       for (const publicHealth of [async () => false, async () => Promise.reject(new Error("fetch failed"))]) {
         const silent = await cloud({ publicUrl: async () => "https://hewn.example.com", publicHealth });
         assert.equal(silent?.state, "warn", "a warning: doctor doesn't fail for it");
-        assert.equal(silent?.detail, "https://hewn.example.com doesn't answer (checked 2026-12-22 14:13 UTC): agents in the cloud can't reach this Hewn");
-        assert.equal(silent?.fix, "see docs/remote-access.md");
+        assert.equal(silent?.detail, "https://hewn.example.com doesn't answer from this machine (checked 2026-12-22 14:13 UTC): agents in the cloud likely can't reach this Hewn");
+        assert.equal(silent?.fix, 'docs/troubleshooting.md, Agents: "The public address doesn\'t answer"');
       }
       // None set (a tunnel that isn't up is none): this machine only, never a problem, and nothing is asked.
       for (const tunnel of [async () => undefined, async () => ({ kind: "quick", state: "starting", url: null })]) {

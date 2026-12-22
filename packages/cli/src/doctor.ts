@@ -290,7 +290,8 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
   }
 
   // Agents in the cloud: they reach this Hewn only at a public address, the owner's URL or the tunnel's (as agents are given it).
-  // Read from the running Hewn; with none, a line that says so, never a problem.
+  // Read from the running Hewn; with none, a line that says so, never a problem. The probe runs from this machine, so the
+  // line says that: split DNS or a router without NAT loopback can make this machine's answer differ from the cloud's.
   const publicUrl = up && d.publicUrl ? await d.publicUrl().then((u) => u ?? null, () => undefined) : undefined;
   if (publicUrl !== undefined) {
     const address = publicUrl ?? (tunnel?.state === "up" && tunnel.url ? tunnel.url : null);
@@ -301,8 +302,8 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
       const answers = await (d.publicHealth ?? publicHealth)(address).catch(() => false);
       add(
         answers
-          ? { name, state: "ok", detail: `reach this Hewn at ${address}/mcp (checked ${at} UTC)` }
-          : { name, state: "warn", detail: `${address} doesn't answer (checked ${at} UTC): agents in the cloud can't reach this Hewn`, fix: "see docs/remote-access.md" },
+          ? { name, state: "ok", detail: `${address} answers from this machine (checked ${at} UTC): agents in the cloud connect at ${address}/mcp` }
+          : { name, state: "warn", detail: `${address} doesn't answer from this machine (checked ${at} UTC): agents in the cloud likely can't reach this Hewn`, fix: "docs/troubleshooting.md, Agents: \"The public address doesn't answer\"" },
       );
     }
   }
