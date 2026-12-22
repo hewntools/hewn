@@ -5,7 +5,7 @@ import { themeNow, withTheme } from "./appearance.js";
 import { buildPanel } from "./build.js";
 import { bar, glassBack, hues, onLeave, put, rewriter, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { grantsSheet } from "./grants.js";
-import { askFeedbackOnOpen, intakeView } from "./intake.js";
+import { askFeedbackOnOpen, inThread, intakeView } from "./intake.js";
 import { runFailure } from "./schedules.js";
 import { shareButton } from "./share.js";
 import { askFix, fixButton, inlineRename, moreMenu, rollbackTo, wideOnly } from "./tool-actions.js";
@@ -74,9 +74,10 @@ function resizable(el, grip) {
 }
 
 /**
- * The change drawer beside an opened tool (P1): the intake as a component, then the build (P3),
- * then "vN is ready" with Reload and Undo (P4). The tool stays live on the left. Closing it while
- * a build runs is fine: the tile and the Inbox take over.
+ * The change drawer beside an opened tool (P1). Opened on the tool, it is the tool's thread (#482): every turn, each
+ * build in it as it runs (P3), "vN is ready" with Reload and Undo (P4) in its place, the box at its foot. Opened on a
+ * Polish, new widgets, held work or a failed build: the intake as a component, then the build. The tool stays live on
+ * the left. Closing it while a build runs is fine: the tile and the Inbox take over.
  */
 function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false }) {
   const body = h("div", { class: "drawer-body" });
@@ -87,16 +88,15 @@ function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false }) {
   const el = h("aside", { class: "drawer", "aria-label": `Change ${c.name}` }, grip, h("div", { class: "drawer-head" }, h("span", { class: "row tight" }, h("span", { class: "eyebrow" }, "Change"), capRef(c)), h("span", { class: "row tight" }, headTools, close)), body);
   resizable(el, grip);
   let intake = null;
-  const showBuild = (buildId) => {
-    intake = null;
-    put(headTools);
-    const panel = buildPanel(buildId, {
+  /** A build's panel; in the thread, the box is under it already, so it offers no Change more. */
+  const panelOf = (buildId, { inThread = false } = {}) =>
+    buildPanel(buildId, {
       compact: true,
       onPromoted: (b) => {
         onPromoted?.();
         const v = `v${b.resultVersion ?? ""}`;
         const notice = h("div", { class: "notice ok drawer-ready" });
-        const more = () => h("button", { class: "sm", onclick: showIntake }, "Change more");
+        const more = () => !inThread && h("button", { class: "sm", onclick: showIntake }, "Change more");
         // Undone: say so (the notice no longer names the version that's gone).
         const undo = h("button", { class: "sm ghost", onclick: () => undoChange(c, b).then(() => (onReload(), put(notice, h("span", { class: "grow" }, h("b", {}, `Back to v${(b.resultVersion ?? 2) - 1}.`)), more())), fail) }, "Undo");
         // Once reloaded, it says so (no Reload to press again), and offers the next change.
@@ -104,20 +104,33 @@ function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false }) {
         put(notice, h("span", { class: "grow" }, h("b", {}, `${v} is ready.`), " Reload to see it."), h("button", { class: "sm primary", onclick: () => (onReload(), shown()) }, "Reload"), undo);
         return notice;
       },
+      inThread,
     });
-    put(body, panel.el);
+  const showBuild = (buildId) => {
+    intake = null;
+    put(headTools);
+    put(body, panelOf(buildId).el);
   };
   const showIntake = () => {
-    intake = intakeView({ mode: "modify", cap: c, q, embedded: true, onBuilt: (b) => (invalidateCaps(), showBuild(b.buildId)) });
+    intake = intakeView({
+      mode: "modify",
+      cap: c,
+      q,
+      embedded: true,
+      // In the thread, a build stays in it; otherwise the drawer follows the build.
+      onBuilt: (b, inThread) => (invalidateCaps(), inThread || showBuild(b.buildId)),
+      // A panel draws itself again in its place now and then: the thread keeps the box it's in.
+      thread: { build: (buildId) => h("div", {}, panelOf(buildId, { inThread: true }).el), building: c.building?.buildId },
+    });
     put(body, intake.el);
     put(headTools, intake.startOver);
     setTimeout(() => intake?.focus());
   };
-  // A change already building: follow it here.
-  if (c.building?.buildId) showBuild(c.building.buildId);
+  // A change already building: the thread shows it; elsewhere, the drawer follows it.
+  if (c.building?.buildId && !inThread(q)) showBuild(c.building.buildId);
   else showIntake();
-  // `following`: it shows a build (and says itself when it's ready), not the intake.
-  return { el, focus: () => intake?.focus(), setText: (t) => intake?.setText(t), following: () => intake === null };
+  // `following`: it shows a build (and says itself when it's ready).
+  return { el, focus: () => intake?.focus(), setText: (t) => intake?.setText(t), following: () => intake === null || !!intake.following?.() };
 }
 
 /** Undo a change from the drawer: back to the version before it (as Versions does). */

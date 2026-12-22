@@ -41,6 +41,12 @@ export interface IntakeRequest {
   /** Modifying as a Polish (opened from the tool's Polish…): the reply is a Polish to build, its note in the owner's terms. */
   polish?: boolean;
   messages: IntakeMessage[];
+  /**
+   * From the web client: a turn of the tool's thread (#482). `turn` is the owner's new message; the platform puts it
+   * in the thread and fills `messages` in from the conversation going on there.
+   */
+  thread?: boolean;
+  turn?: { content: string; attachments?: unknown };
   /** Filled in by the platform: the owner's capabilities, and the current manifest when modifying. */
   catalog?: { id: string; name: string; purpose: string; operations: string[]; kind?: "connection" }[];
   /** Filled in by the platform: Hewn's own tools (the Official shelf) the owner hasn't installed, offered instead of drafting them again. */

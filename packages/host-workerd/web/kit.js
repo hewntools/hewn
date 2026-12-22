@@ -183,6 +183,15 @@ export const ago = (iso) => {
   return d === 1 ? "yesterday" : `${d} days ago`;
 };
 export const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+/** A day's heading: Today, Yesterday, or its weekday and date. */
+export const dayLabel = (iso) => {
+  const d = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date(Date.now() - 86400000);
+  if (d.toDateString() === today.toDateString()) return "Today";
+  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+};
 export const enc = encodeURIComponent;
 /** ["A", "B", "C"] → "A, B and C". */
 export const andList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The intake (a page, or in the change drawer), its proposal card, and kept conversations.
-import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, postStream, setWallpaper, toast } from "../kit.js";
-import { briefParts } from "./brief.js";
+import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, confirmDialog, dayLabel, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, postStream, setWallpaper, toast } from "../kit.js";
+import { briefParts, changeLine } from "./brief.js";
 import { brandTile, goAfter, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, rewriter, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
 import { installFromFileOrLink, toolRef } from "./install.js";
 import { jobModelOf, saveBuildModel } from "./home.js";
@@ -9,7 +9,7 @@ import { cadenceText } from "./schedules.js";
 import { memoryNotice } from "./tool-actions.js";
 import { sizeList, TEMPLATE_LABEL } from "./widgets.js";
 
-export { askFeedbackOnOpen, conversationThread, intakePage, intakeView, modelChip, plural };
+export { askFeedbackOnOpen, conversationThread, inThread, intakePage, intakeView, modelChip, plural };
 
 // ---------- B1 / G: the intake (a page, or a component in the change drawer) and the proposal card ----------
 
@@ -97,7 +97,7 @@ const newSession = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now(
  * `cap`, in the drawer). Every reply that proposes something is one proposalCard; an earlier
  * proposal collapses to a line when a revised one arrives (G3). `onBuilt(build)` after a build starts.
  */
-function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt }) {
+function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt, thread: threadParts = null }) {
   // The page's address is this view's to rewrite on the visit it's made on: a build that ends after the owner has gone
   // on leaves the next page's address alone.
   const rewrite = rewriter();
@@ -142,8 +142,14 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   // A failed build's "Ask builder to fix": why it failed waits in the box, and the build carries on from its files.
   let fixing = q?.get("failed") || null;
   const prefilled = !!handed?.text;
+  // The Change drawer on a tool is its thread (#482): one per tool, kept in Hewn, the same in any tab and on any day.
+  // `threadParts.build(buildId)` draws a build in it (the drawer's). Not for a Polish, widgets, held work or a failed
+  // build, nor a conversation picked up from a version: those are their own, as before.
+  const threadMode = !!threadParts && embedded && mode === "modify" && !!capId && inThread(q);
+  // What's typed in the thread's box and not sent: this tab's, as the conversation was before.
+  const draftKey = `hewn.thread.draft.${capId}`;
   // Whether this view keeps its conversation now: one put in, from its first send; not once it's built from.
-  let keeps = keepable && !from && !prefilled;
+  let keeps = keepable && !from && !prefilled && !threadMode;
   const kept = keeps ? readKept(keepKey) : null;
   // One session id for the conversation (what's attached is filed under it); a kept one goes on with its own.
   let session = kept?.session ?? newSession();
@@ -163,12 +169,12 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   const stopKeeping = () => (finish(), (keeps = false));
   // Built from: the page goes to the build, the drawer shows it. A reply still on its way (Build was pressed
   // while one was) is dropped, not kept again.
-  const built = (b) => (stopKeeping(), shownViews.get(keepKey) === me && shownViews.delete(keepKey), (held || fixing) && doneWithHeld(), onBuilt(b));
+  const built = (b) => (threadMode ? builtInThread(b) : (stopKeeping(), shownViews.get(keepKey) === me && shownViews.delete(keepKey), (held || fixing) && doneWithHeld(), onBuilt(b)));
   if (from) continueFrom(from).catch(fail);
   // A change to a tool with a conversation behind it: a card in the chat offers to pick it up.
   const offer = h("div", { class: "card continue-card", hidden: true });
   thread.append(offer);
-  if (mode === "modify" && capId && !from && !widgetsMode && !polishMode) {
+  if (mode === "modify" && capId && !from && !widgetsMode && !polishMode && !threadMode) {
     api(`/capabilities/${enc(capId)}`)
       .then(async (d) => {
         const last = d.versions?.find((v) => v.buildId);
@@ -208,7 +214,8 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   // One box: the message, then the model it builds with (Settings › AI, changeable right here) and Send.
   // The conversation, what's typed but not sent, the widget it's about and why its last message failed.
   const keep = () => {
-    startOver.hidden = !messages.length;
+    startOver.hidden = !messages.length || threadMode;
+    if (threadMode) return keepDraft();
     if (!keeps) return;
     const draft = input.value.trim() ? input.value : "";
     if (!messages.length && !draft) return finish();
@@ -347,7 +354,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     // again on return, nor for a reply that came while no view was looking (the rules are saved all the same).
     if (live) for (const [what, list] of [["remember", reply.saved?.remember ?? []], ["forget", reply.saved?.forget ?? []]]) for (const x of list) thread.append(memoryNotice(what, x, cap));
     // Schedules set here (the drawer stays on the conversation) or from the page: done, not kept any more.
-    const ctx = { mode, cap, all, connection, keepTalking, onBuilt: built, embedded, nextVersion, messages, held, failedBuild: fixing, modelAsk: chip.choice, done: (text) => (stopKeeping(), thread.append(h("div", { class: "notice ok" }, h("span", {}, text)))), finished: stopKeeping };
+    const ctx = { mode, cap, all, connection, keepTalking, onBuilt: built, embedded, nextVersion, messages, held, failedBuild: fixing, modelAsk: chip.choice, done: (text) => (threadMode ? noteInThread(text) : (stopKeeping(), thread.append(h("div", { class: "notice ok" }, h("span", {}, text))))), finished: stopKeeping, inThread: threadMode };
     if (reply.kind === "questions") {
       messages.push(turnOf(reply));
       say("them", chatText(reply.message, reply.questions));
@@ -375,7 +382,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
       // It takes a proposal's place: an earlier card (a change that needs this tool) can't be built from here any more,
       // and a later one replaces it.
       messages.push(turnOf(reply));
-      showProposal(newToolNote(reply.draft, false, keeps), `new tool ${reply.draft.name}`);
+      showProposal(newToolNote(reply.draft, false, keeps || threadMode), `new tool ${reply.draft.name}`);
     } else {
       // The whole draft, so "Keep talking" changes it instead of starting over.
       messages.push(turnOf(reply));
@@ -396,7 +403,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     if (focus === null && widgetParam && !widgetsMode && capId) focus = ((await api(`/capabilities/${enc(capId)}`).catch(() => null))?.widgets ?? []).find((w) => w.name === widgetParam) ?? false;
     // A new conversation is kept from its first message (one put in replaces the conversation kept before). Not one on
     // held work or a failed build: brought back later without it, its Build would make an ordinary change.
-    if (!messages.length) keeps = keepable && !from && !held && !fixing;
+    if (!messages.length) keeps = keepable && !from && !held && !fixing && !threadMode;
     // What was attached goes with this turn, as refs (the bytes are already up).
     const attachments = pending.splice(0).map(({ ref, kind, name, mediaType, bytes, width, height }) => ({ ref, kind, name, mediaType, bytes, width, height }));
     syncChips();
@@ -414,6 +421,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     // The request outlives this view: leave and come back, and the view then showing this conversation takes the reply.
     const stop = new AbortController();
     const flight = { session, listeners: new Set(), last: null, stop: () => stop.abort() };
+    sending = true;
     if (keeps) inflight.set(keepKey, flight);
     const settle = awaitReply(flight);
     let result;
@@ -421,7 +429,11 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
       let reply = null;
       let failure = null;
       const progress = (data) => ((flight.last = { ...flight.last, ...data }), flight.listeners.forEach((f) => f(data)));
-      await postStream("/intake", (name, data) => (name === "progress" ? progress(data) : name === "reply" ? (reply = data) : name === "error" && (failure = data.message)), { mode, capabilityId: capId, ...(focus ? { widget: focus.name } : {}), ...(polishMode ? { polish: true } : {}), messages, session, ...(from || held || fixing ? { earlier: { buildId: from ?? held ?? fixing } } : {}) }, stop.signal);
+      // In the thread only the new turn goes: the conversation is the thread's, in Hewn.
+      const body = threadMode
+        ? { mode, capabilityId: capId, thread: true, turn: { content: text, ...(attachments.length ? { attachments } : {}) }, messages: [], session, ...(focus ? { widget: focus.name } : {}) }
+        : { mode, capabilityId: capId, ...(focus ? { widget: focus.name } : {}), ...(polishMode ? { polish: true } : {}), messages, session, ...(from || held || fixing ? { earlier: { buildId: from ?? held ?? fixing } } : {}) };
+      await postStream("/intake", (name, data) => (name === "progress" ? progress(data) : name === "reply" ? (reply = data) : name === "error" && (failure = data.message)), body, stop.signal);
       if (failure || !reply) throw new Error(failure ?? "The intake didn't answer");
       result = { reply };
     } catch (err) {
@@ -429,6 +441,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     }
     // Only its own: a conversation sent since (opened with text to send) has replaced this one, and waits for its reply.
     if (inflight.get(keepKey) === flight) inflight.delete(keepKey);
+    sending = false;
     settle();
     const there = keeps ? shownViews.get(keepKey) : me;
     if (there === me) return land(result, text);
@@ -482,13 +495,16 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   const land = async (result, text) => {
     failedBox?.remove();
     failedBox = null;
+    if (threadMode) announce();
     if (result.reply) return showReply(result.reply, true, await nextVersionOf());
-    if (result.stopped) {
+    // In the thread, a turn that got no reply isn't kept there: it goes back in the box, to send again.
+    if (result.stopped || threadMode) {
       messages.pop();
       thread.lastElementChild?.classList.contains("me") && thread.lastElementChild.remove();
       input.value = text;
       keep();
       stoppedNote?.remove();
+      if (!result.stopped) return void thread.append((failedBox = errorBox(result.error)));
       thread.append((stoppedNote = h("div", { class: "small faint" }, "Stopped.")));
       return;
     }
@@ -522,6 +538,156 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     input.focus();
   };
   input.addEventListener("input", () => keep());
+
+  // ---------- the tool's thread (#482): drawn from Hewn's copy, kept up with other tabs ----------
+  // A send of this view's own on its way: what other tabs say isn't drawn over it.
+  let sending = false;
+  const keepDraft = () => {
+    try {
+      if (input.value.trim()) sessionStorage.setItem(draftKey, input.value);
+      else sessionStorage.removeItem(draftKey);
+    } catch {
+      // Full: what's typed stays in the box, unkept.
+    }
+  };
+  // Another tab on this browser hears of a change at once; another device's shows when this tab is looked at again.
+  const channel = threadMode && "BroadcastChannel" in window ? new BroadcastChannel("hewn.thread") : null;
+  // This view's own change: other tabs draw it; this one, which shows it already, notes the thread as it now is.
+  const announce = () => (channel?.postMessage({ capabilityId: capId }), void seen());
+  // The builds this view drew as they ran: each keeps its panel (and its "vN is ready"), whatever comes after.
+  const drawnBuilds = new Map();
+  let liveVersion = null;
+  let lastDay = null;
+  const dayLine = (at) => {
+    const d = new Date(at).toDateString();
+    if (d === lastDay) return null;
+    lastDay = d;
+    return h("div", { class: "thr-day" }, dayLabel(at));
+  };
+  /** A build in the thread: its panel while it runs (or once drawn here), else a line for how it ended. */
+  const buildEntry = (buildId, b, at) => {
+    // A retry carries it on: the line says how that one went.
+    const r = b?.retriedAs;
+    const id = r?.id ?? buildId;
+    const status = r?.status ?? b?.status;
+    if (drawnBuilds.has(id)) return drawnBuilds.get(id);
+    if (!b || ["waiting", "open", "building", "validating"].includes(status)) {
+      const el = threadParts.build(id);
+      drawnBuilds.set(id, el);
+      return el;
+    }
+    const version = r ? r.version : b.resultVersion;
+    const what = b.kind === "polish" ? "Polish" : changeLine(String(b.request?.request ?? b.request?.purpose ?? ""));
+    const time = h("span", { class: "thr-time" }, at ? clock(at) : "");
+    if (status === "promoted" && version) {
+      const live = version === liveVersion;
+      return h("div", { class: "thr-ver" }, h("span", { class: live ? "dot ok" : "dot" }), h("span", { class: "grow clip-1" }, h("b", {}, `v${version}`), live ? " · live" : "", what ? ` · ${what}` : ""), h("a", { class: "btn link sm", href: `#/c/${enc(capId)}/v/${version}` }, "Details"), time);
+    }
+    const [dot, words] = status === "review" ? ["dot warn", "Waits for your approval"] : status === "failed" ? ["dot danger", "The build failed"] : ["dot", "The build was stopped"];
+    return h("div", { class: "thr-ver" }, h("span", { class: dot }), h("span", { class: "grow clip-1" }, words, what ? ` · ${what}` : ""), h("a", { class: "btn link sm", href: `#/b/${enc(id)}` }, "View"), time);
+  };
+  /** A build started here: it joins the thread under the conversation it ends. */
+  const builtInThread = (b) => {
+    onBuilt(b, true);
+    messages.length = 0;
+    latest = null;
+    thread.append(...[dayLine(new Date().toISOString()), buildEntry(b.buildId, null)].filter(Boolean));
+    // The build in view, the box under it; again once its card has drawn.
+    const show = () => composer.scrollIntoView({ block: "end" });
+    requestAnimationFrame(show);
+    setTimeout(show, 800);
+    announce();
+  };
+  /** Schedules set from the thread: done, and the conversation with it. */
+  const noteInThread = (text) => {
+    messages.length = 0;
+    latest = null;
+    thread.append(h("div", { class: "notice ok" }, h("span", {}, text)));
+    api(`/capabilities/${enc(capId)}/thread`, { method: "POST", body: { note: text } }).then(announce, fail);
+  };
+  // A reply on its way that another tab sent: its dots and what it's doing, until it lands there.
+  let pendingEl = null;
+  let pollTimer = null;
+  const showPending = (p) => {
+    pendingEl?.remove();
+    pendingEl = null;
+    clearTimeout(pollTimer);
+    if (!p || sending) return;
+    pendingEl = h("div", { class: "thread" }, h("div", { class: "bubble them typing", role: "status", "aria-label": "Thinking" }, h("i"), h("i"), h("i")), p.progress?.activity && h("div", { class: "small faint intake-activity" }, `${p.progress.activity}…`));
+    thread.append(pendingEl);
+    pollTimer = setTimeout(() => void refresh(), 1500);
+  };
+  let shownAt = "";
+  const sigOf = (t) => `${t.entries.at(-1)?.seq ?? 0}:${t.pending?.seq ?? ""}`;
+  /** The whole thread: what led to each version (as it was, read-only), the versions, then the conversation going on. */
+  const drawThread = async (t) => {
+    shownAt = sigOf(t);
+    liveVersion = t.live;
+    all = await caps().catch(() => all);
+    const nextVersion = await nextVersionOf();
+    messages.length = 0;
+    latest = null;
+    lastDay = null;
+    failedBox = null;
+    put(thread, earlierEl);
+    const open = t.entries.findLastIndex((e) => e.kind === "build" || e.kind === "note") + 1;
+    // The build a turn led to: the next one (the tool's first, made on New, or a change).
+    const ledTo = (i) => {
+      const next = t.entries.slice(i).find((e) => e.kind === "build");
+      return next ? t.builds[next.buildId] : undefined;
+    };
+    t.entries.forEach((e, i) => {
+      const day = dayLine(e.at);
+      if (day) thread.append(day);
+      if (e.kind === "build") return t.builds[e.buildId] && thread.append(buildEntry(e.buildId, t.builds[e.buildId], e.at));
+      if (e.kind === "note") return thread.append(h("div", { class: "thr-note" }, e.text));
+      if (i < open) {
+        const b = ledTo(i);
+        return thread.append(...[conversationNodes([e.turn], { mode: b?.kind === "create" ? "create" : "modify", cap, all, version: b?.retriedAs?.version ?? b?.resultVersion })].flat(Infinity).filter(Boolean));
+      }
+      const reply = e.kind === "intake" ? (e.turn.reply ?? legacyReply(e.turn.content, "modify")) : null;
+      if (reply) showReply(reply, false, nextVersion);
+      else (messages.push(e.turn), say(e.kind === "user" ? "me" : "them", e.turn.content, e.turn.attachments));
+    });
+    // A build of the tool running that the thread didn't start (an agent's): followed at its foot, as the drawer did.
+    if (threadParts.building && !t.entries.some((e) => e.kind === "build" && (e.buildId === threadParts.building || t.builds[e.buildId]?.retriedAs?.id === threadParts.building))) thread.append(buildEntry(threadParts.building, null));
+    stoppedNote = null;
+    showPending(t.pending);
+    heading.hidden = t.entries.length > 0;
+    draftNow.hidden = !messages.length || messages.at(-1)?.reply?.kind !== "questions";
+    requestAnimationFrame(() => composer.scrollIntoView({ block: "end" }));
+  };
+  const seen = async () => {
+    const t = await api(`/capabilities/${enc(capId)}/thread`).catch(() => null);
+    if (t && !sending) shownAt = sigOf(t);
+  };
+  const refresh = async () => {
+    if (sending) return;
+    const t = await api(`/capabilities/${enc(capId)}/thread`).catch(() => null);
+    if (!t || sending) return;
+    if (sigOf(t) !== shownAt) await drawThread(t);
+    else showPending(t.pending);
+  };
+  let threadReady = Promise.resolve();
+  if (threadMode) {
+    if (channel) channel.onmessage = (e) => e.data?.capabilityId === capId && void refresh();
+    const onVisible = () => !document.hidden && void refresh();
+    document.addEventListener("visibilitychange", onVisible);
+    onLeave(() => (channel?.close(), clearTimeout(pollTimer), document.removeEventListener("visibilitychange", onVisible)));
+    // What was typed and not sent comes back, unless the page that opened the drawer put text in.
+    if (!handed) {
+      try {
+        input.value = sessionStorage.getItem(draftKey) ?? "";
+      } catch {
+        // Not readable: an empty box.
+      }
+    }
+    input.disabled = draftNow.disabled = true;
+    threadReady = api(`/capabilities/${enc(capId)}/thread`)
+      .then(drawThread)
+      .catch(fail)
+      .finally(() => ((input.disabled = draftNow.disabled = false), syncSend(), grow(), input.focus()));
+  }
 
   composer.addEventListener("submit", ask);
   // Back where it was left (this tab): the turns as they were, the last proposal buildable again, what was
@@ -560,11 +726,14 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   // Opened with what the owner typed and sent elsewhere (Home's box, Info's "Change it"): sent. Text Hewn
   // puts in the box (a new widget, a Polish, a connection, "Ask builder to fix this") waits for the owner's
   // Send, so they can add to it first (the owner, 2026-11-02). Only ever a send the page handed over.
-  if (handed?.send && input.value.trim()) setTimeout(ask);
+  if (handed?.send && input.value.trim()) threadMode ? threadReady.then(() => ask()) : setTimeout(ask);
   return {
     el,
     // In a drawer, its head holds + New (the page has it in its heading).
-    startOver: embedded ? startOver : null,
+    startOver: embedded && !threadMode ? startOver : null,
+    // The drawer is the tool's thread; `following()`: it shows a build it drew (and says itself when that one is ready).
+    inThread: threadMode,
+    following: () => drawnBuilds.size > 0,
     focus: () => (input.focus(), grow()),
     setText: (t) => ((input.value = t), syncSend(), input.focus(), grow()),
   };
@@ -591,13 +760,19 @@ function officialNote(ids) {
   return box;
 }
 
+/**
+ * Whether a Change drawer opened with this address is the tool's thread (#482): not when it opens a Polish, new
+ * widgets, held work or a failed build ("Ask builder to fix"), nor a version's conversation ("Continue from here").
+ */
+const inThread = (q) => !(q?.get("polish") === "1" || q?.get("widget") === "new" || q?.has("held") || q?.has("failed") || q?.has("from"));
+
 /** The intake's message and its questions as one chat message: paragraphs, the questions numbered. */
 const chatText = (message, questions) => [message, ...(questions ?? []).filter(Boolean).map((q, i) => `${i + 1}. ${q}`)].filter(Boolean).join("\n\n");
 /** The intake's side of the chat: its text as light Markdown (bold, lists, code); the owner's stays as typed. */
 const themBubble = (text, attachments) => h("div", { class: "bubble them md" }, markdown(text), attachmentsView(attachments));
 
 /** Start a widgets build (only widgets change). `conversation`: the chat that led to it, kept with the build; `ask`: the chip's model. */
-const buildWidgets = (cap, request, conversation, ask = {}) => api(`/capabilities/${enc(cap.id)}/widgets`, { method: "POST", body: { ...(request ? { request } : {}), ...(conversation?.length ? { conversation } : {}), ...ask } });
+const buildWidgets = (cap, request, conversation, ask = {}, thread = false) => api(`/capabilities/${enc(cap.id)}/widgets`, { method: "POST", body: { ...(request ? { request } : {}), ...(conversation?.length ? { conversation } : {}), ...ask, ...(thread ? { thread: true } : {}) } });
 
 /**
  * In the intake's chat box: the model building runs on, and its menu, like a chat app's. It is the
@@ -983,9 +1158,10 @@ function scheduleTicks(list = []) {
  * Start a draft's build: its connection first, then the draft waiting for it. `connections` spans a
  * batch, so drafts sharing a connection build it once (or change it one after another). `after`: a
  * build the draft (and its connection) waits for too. `schedules`: the ones the owner left ticked,
- * set up once the draft's build promotes. `conversation`: the chat that led here, kept with each build.
+ * set up once the draft's build promotes. `conversation`: the chat that led here, kept with each build. `thread`:
+ * started from the tool's thread, whose conversation Hewn keeps with the build (the tool's own build; a connection's keeps this one).
  */
-async function startDraft(mode, d, cap, { connections = new Map(), after, schedules = [], conversation, ask = {}, held, failed } = {}) {
+async function startDraft(mode, d, cap, { connections = new Map(), after, schedules = [], conversation, ask = {}, held, failed, thread = false } = {}) {
   // What every build it starts carries (a connection first, then the tool): the conversation, and the chip's model.
   const carried = { ...(conversation?.length ? { conversation } : {}), ...ask };
   const conn = d.connection;
@@ -1002,7 +1178,7 @@ async function startDraft(mode, d, cap, { connections = new Map(), after, schedu
   }
   const wait = first?.buildId ?? after;
   const w = { ...(wait ? { after: wait } : {}), ...(schedules.length ? { schedules } : {}), ...carried };
-  return mode === "create" ? api("/capabilities", { method: "POST", body: { name: d.name, purpose: d.purpose, requirements: d.requirements, ...w, ...(held ? { held } : {}), ...(failed ? { failed } : {}) } }) : api(`/capabilities/${enc(cap.id)}/modify`, { method: "POST", body: { request: d.request, ...w, ...(held ? { held } : {}), ...(failed ? { failed } : {}) } });
+  return mode === "create" ? api("/capabilities", { method: "POST", body: { name: d.name, purpose: d.purpose, requirements: d.requirements, ...w, ...(held ? { held } : {}), ...(failed ? { failed } : {}) } }) : api(`/capabilities/${enc(cap.id)}/modify`, { method: "POST", body: { request: d.request, ...w, ...(held ? { held } : {}), ...(failed ? { failed } : {}), ...(thread ? { thread: true } : {}) } });
 }
 
 /** The id the platform gives a new tool with this name (the intake names ideas it builds on this way). */
@@ -1037,7 +1213,7 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
  */
 function proposalCard(kind, list, ctx) {
   // `readOnly`: a card from a kept conversation: as it was, nothing to tick or build.
-  const { mode, cap, all, connection, keepTalking, onBuilt, embedded, messages, held, failedBuild, done, finished, readOnly = false } = ctx;
+  const { mode, cap, all, connection, keepTalking, onBuilt, embedded, messages, held, failedBuild, done, finished, readOnly = false, inThread: fromThread = false } = ctx;
   const ideas = kind === "ideas";
   const plan = ideas ? buildPlan(list) : null;
   const byId = new Map();
@@ -1185,11 +1361,11 @@ function proposalCard(kind, list, ctx) {
       if (kind === "widgets") {
         const picked = chosen().map((r) => r.d);
         // A replacement keeps its widget's name, so it stays where it is on Home.
-        const b = await buildWidgets(cap, `Build exactly ${picked.length === 1 ? "this widget" : "these widgets"}:\n${picked.map((p, i) => `${i + 1}. ${p.replaces ? `Change the existing widget "${p.replaces}" (keep its name, give it a new operation version) into ` : ""}"${p.title}" (${p.template ? `a plain ${p.template} card` : "drawn in the tool's own look"}; ${p.sizes.join(", ")}): ${p.shows}`).join("\n")}`, messages, ask);
+        const b = await buildWidgets(cap, `Build exactly ${picked.length === 1 ? "this widget" : "these widgets"}:\n${picked.map((p, i) => `${i + 1}. ${p.replaces ? `Change the existing widget "${p.replaces}" (keep its name, give it a new operation version) into ` : ""}"${p.title}" (${p.template ? `a plain ${p.template} card` : "drawn in the tool's own look"}; ${p.sizes.join(", ")}): ${p.shows}`).join("\n")}`, messages, ask, fromThread);
         return onBuilt(b);
       }
       if (kind === "polish") {
-        const b = await api(`/capabilities/${enc(cap.id)}/polish`, { method: "POST", body: { note: list[0].note ?? "", realData: !!rows[0].real?.checked, ...(messages?.length ? { conversation: messages } : {}), ...ask } });
+        const b = await api(`/capabilities/${enc(cap.id)}/polish`, { method: "POST", body: { note: list[0].note ?? "", realData: !!rows[0].real?.checked, ...(messages?.length ? { conversation: messages } : {}), ...ask, ...(fromThread ? { thread: true } : {}) } });
         invalidateCaps();
         return onBuilt(b);
       }
@@ -1216,7 +1392,7 @@ function proposalCard(kind, list, ctx) {
         return onBuilt(b);
       }
       if (mode === "modify") {
-        const b = await startDraft("modify", list[0], cap, { schedules: rows[0].ticks.chosen(), conversation: messages, ask, held, failed: failedBuild });
+        const b = await startDraft("modify", list[0], cap, { schedules: rows[0].ticks.chosen(), conversation: messages, ask, held, failed: failedBuild, thread: fromThread });
         invalidateCaps();
         return onBuilt(b);
       }

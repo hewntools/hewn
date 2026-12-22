@@ -691,7 +691,7 @@ export class Builds extends Domain {
    * the owner's only; an agent's build carries its request instead. A turn's attachments are refs
    * into the owner's attachments; what they are comes from the store, not the client.
    */
-  private checkConversation(agent: Agent, c: unknown): BuildTurn[] | undefined {
+  checkConversation(agent: Agent, c: unknown): BuildTurn[] | undefined {
     if (c === undefined) return undefined;
     requireOwner(agent);
     if (!Array.isArray(c) || c.length > MAX_TURNS) throw new PlatformError("invalid_request", `conversation: a list of at most ${MAX_TURNS} turns`);

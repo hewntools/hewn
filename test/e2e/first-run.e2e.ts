@@ -22,6 +22,7 @@ import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
+import type { IntakeReply, IntakeRequest } from "@hewntools/cli/intake.ts";
 import { pkceChallenge } from "@hewntools/core/agents.ts";
 import { packBundle } from "@hewntools/core/bundle.ts";
 import { ownViews, parseLayout } from "@hewntools/core/widgets.ts";
@@ -50,6 +51,10 @@ let hold = Promise.resolve();
 let failNext = false;
 // Set: a change keeps the tool's screen (the seed has none).
 let keepUi = false;
+// Hewn's own intake, in steps that set it (none runs otherwise). A tool's Change drawer is its thread, kept in Hewn
+// (#482): a reply routed in the browser never reaches it, so steps whose drawer is read back, after a reload or from
+// another page, answer here instead.
+let intakeReply: ((req: IntakeRequest) => IntakeReply) | null = null;
 const builder: CapabilityBuilder = {
   name: "claude",
   build: async (job) => {
@@ -76,6 +81,14 @@ const sv = await startSupervisor({
   port,
   publicPort,
   builders: real ? BUILDERS : { claude: builder },
+  ...(real
+    ? {}
+    : {
+        intake: () => async (req: IntakeRequest) => {
+          if (!intakeReply) throw new Error("No intake in this step.");
+          return intakeReply(req);
+        },
+      }),
   log: real ? (l) => /build|attempt|promot|FAIL/i.test(l) && console.log(`  [hewn] ${l.slice(0, 160)}`) : () => {},
   keySource: "file",
   browser: "",
@@ -8385,6 +8398,64 @@ export const operations = {
     }
     if (!started.buildId) throw new Error("no build");
   });
+  await step("a tool's thread (#482): the Change drawer shows the conversation that made the tool and the version it made, the same after a reload and in a second tab; what's typed and not sent stays in its tab", async () => {
+    const reply = { kind: "draft", message: "A diary of the films you watch, each with a rating out of five.", draft: { name: "Film Diary", purpose: "The films I watch, with a rating", requirements: "Each film: its title, the date, a rating out of five." } };
+    const conversation = [
+      { role: "user", content: "Track the films I watch" },
+      { role: "intake", content: "DRAFT\nFilm Diary: The films I watch, with a rating", reply },
+    ];
+    try {
+      const b = await page.evaluate(
+        async (body: unknown) => (await fetch("/api/capabilities", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify(body) })).json(),
+        { name: "Film Diary", purpose: reply.draft.purpose, requirements: reply.draft.requirements, conversation },
+      );
+      if (!b.buildId) throw new Error(`no build: ${JSON.stringify(b)}`);
+      for (let i = 0; i < 100; i++) {
+        const now = await page.evaluate(async (id: string) => (await (await fetch(`/api/builds/${id}`, { headers: { "x-hewn-ui": "1" } })).json()).status, b.buildId);
+        if (now === "promoted") break;
+        if (now === "failed" || i === 99) throw new Error(`the build: ${now}`);
+        await page.waitForTimeout(200);
+      }
+      const look = async (p: any, where: string) => {
+        const d = p.locator(".drawer");
+        for (const [what, l] of [
+          ["the owner's turn", d.locator(".bubble.me", { hasText: "Track the films I watch" })],
+          ["the reply", d.locator(".bubble.them", { hasText: "A diary of the films you watch" })],
+          ["its day", d.locator(".thr-day", { hasText: "Today" })],
+          ["the version it made, live", d.locator(".thr-ver", { hasText: "v1 · live" })],
+        ] as const)
+          await l.waitFor({ timeout: 10_000 }).catch(() => {
+            throw new Error(`${where}: no ${what} in the thread`);
+          });
+        // The proposal that made it is the record, read-only: nothing to build again.
+        if (await d.locator(".proposal button.primary:not([disabled])").count()) throw new Error(`${where}: the thread's old proposal can be built again`);
+      };
+      await page.goto(`${web}/#/run/film-diary?change=1`);
+      await look(page, "opened");
+      const box = page.locator(".drawer").getByRole("textbox", { name: "Message" });
+      await box.fill("Add a watchlist");
+      await page.reload();
+      await look(page, "after a reload");
+      if ((await box.inputValue()) !== "Add a watchlist") throw new Error(`after a reload the box has "${await box.inputValue()}"`);
+      // Another tab: a context of its own, signed in as the same owner.
+      const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 } });
+      try {
+        await ctx.addCookies(await page.context().cookies());
+        const other = await ctx.newPage();
+        await other.goto(`${web}/#/run/film-diary?change=1`);
+        await look(other, "in a second tab");
+        if (await other.locator(".drawer").getByRole("textbox", { name: "Message" }).inputValue()) throw new Error("the second tab's box has the first tab's text");
+      } finally {
+        await ctx.close();
+      }
+      await box.fill("");
+      await page.locator(".drawer").getByRole("button", { name: "Close" }).click();
+    } finally {
+      // Gone for good, so later steps that count Home's tiles don't count it; its thread goes with it.
+      for (const [path, method] of [["film-diary", "DELETE"], ["film-diary/purge", "POST"]])
+        await page.evaluate(([p, m]: string[]) => fetch(`/api/capabilities/${p}`, { method: m, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "film-diary" }) }), [path, method]).catch(() => {});
+    }
+  });
   const waitBuildDone = async (id: string) => {
     for (let i = 0; i < 120; i++, await page.waitForTimeout(250)) if (!["waiting", "open", "building", "validating"].includes((await sv.admin("call", { method: "getBuild", args: [id] })).result.status)) return;
     throw new Error(`build ${id} still running`);
@@ -8738,7 +8809,7 @@ export const operations = {
   });
 
   await step("an address alone never puts text in the intake's box or sends it: pasted, reloaded, a tool's change address, a connection, a failed or held build's fix; a tool's Change it sends once, and Add a connection fills the box", async () => {
-    await page.route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify({ kind: "answer", message: "Noted." })}\n\n` }));
+    intakeReply = () => ({ kind: "answer", message: "Noted." });
     // Opened as a new page load each time (a pasted address), never from the page itself.
     const paste = async (hash: string) => (await page.goto("about:blank"), await page.goto(`${web}/${hash}`));
     try {
@@ -8790,13 +8861,13 @@ export const operations = {
       await page.waitForTimeout(600);
       if (toIntake !== 1) throw new Error(`a reload sent Change it's text again (${toIntake})`);
     } finally {
-      await page.unroute("**/api/intake");
+      intakeReply = null;
       await page.evaluate(() => sessionStorage.clear());
     }
   });
 
-  await step("what the page hands a box goes to the box it opens, once: a failed new tool's Ask builder to fix fills New's box and sends nothing; Polish from its address alone sends Polish it. on Send; Change it while the tool builds sends nothing, nor does Change more once it lands", async () => {
-    await page.route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify({ kind: "answer", message: "Noted." })}\n\n` }));
+  await step("what the page hands a box goes to the box it opens, once: a failed new tool's Ask builder to fix fills New's box and sends nothing; Polish from its address alone sends Polish it. on Send; Change it while the tool builds sends what was typed once, into the tool's thread under the build, and the box is empty once it lands", async () => {
+    intakeReply = () => ({ kind: "answer", message: "Noted." });
     const paste = async (hash: string) => (await page.goto("about:blank"), await page.goto(`${web}/${hash}`));
     const drawerBox = () => page.locator(".drawer").getByRole("textbox", { name: "Message" });
     let release = () => {};
@@ -8827,7 +8898,7 @@ export const operations = {
       if (toIntake !== 1) throw new Error(`Polish's Send sent ${toIntake} times`);
       await page.evaluate(() => sessionStorage.clear());
       toIntake = 0;
-      // Change it while the tool builds: the drawer follows the build, and Change more once it lands is an empty box.
+      // Change it while the tool builds: the thread follows the build, and what was typed is sent under it, once (#482).
       // A tool with a screen (Reload there reloads the screen, not the page): the seed, with one.
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-screen-"));
       cpSync(SEED, dir, { recursive: true });
@@ -8842,19 +8913,23 @@ export const operations = {
       await paste("#/c/screen-log");
       await page.getByLabel("Change it").fill("Count by threes");
       await page.getByRole("button", { name: "Ask", exact: true }).click();
-      await page.locator(".drawer").waitFor();
+      await page.locator(".drawer .build-panel").getByRole("button", { name: "Cancel build" }).waitFor();
+      await page.locator(".drawer .bubble.me", { hasText: "Count by threes" }).waitFor();
+      await page.locator(".drawer .bubble.them", { hasText: "Noted." }).waitFor();
       await page.waitForTimeout(600);
-      if (toIntake) throw new Error(`Change it on a tool that's building sent ${toIntake} times`);
+      if (toIntake !== 1) throw new Error(`Change it on a tool that's building sent ${toIntake} times`);
       release();
       await waitBuildDone(started.buildId);
       await page.locator(".drawer .drawer-ready").getByRole("button", { name: "Reload" }).click({ timeout: 20_000 });
-      await page.locator(".drawer").getByRole("button", { name: "Change more" }).click();
-      await nothingPut(page, "Change more after the build", drawerBox());
+      await drawerBox().waitFor();
+      await page.waitForTimeout(600);
+      if (await drawerBox().inputValue()) throw new Error(`after the build the box has ${JSON.stringify(await drawerBox().inputValue())}`);
+      if (toIntake !== 1) throw new Error(`once the build landed, ${toIntake} request(s) to the intake`);
     } finally {
       release();
       hold = Promise.resolve();
       failNext = keepUi = false;
-      await page.unroute("**/api/intake");
+      intakeReply = null;
       await page.evaluate(() => sessionStorage.clear());
       if (failedId) await page.evaluate(async (id: string) => fetch(`/api/builds/${id}/discard`, { method: "POST", headers: { "x-hewn-ui": "1" } }), failedId);
     }
@@ -8912,7 +8987,7 @@ export const operations = {
       { kind: "draft", message: "Now it can.", draft: { request: "Show Weather's forecast next to each run." } },
     ];
     let n = 0;
-    await page.route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify(replies[Math.min(n++, replies.length - 1)])}\n\n` }));
+    intakeReply = () => replies[Math.min(n++, replies.length - 1)] as IntakeReply;
     let sent = 0;
     const count = (r: any) => void (/\/api\/(intake|capabilities|capabilities\/[^/]+\/modify)$/.test(new URL(r.url()).pathname) && r.method() === "POST" && sent++);
     try {
@@ -8943,8 +9018,8 @@ export const operations = {
       await page.waitForTimeout(500);
       if (sent) throw new Error(`${sent} request(s) to the intake or a build before Send`);
       page.off("request", count);
-      // While a Weather builds, and once it's in Hewn but neither building nor live (held, failed), the chat (kept in
-      // this tab) says where it is and offers no second one.
+      // While a Weather builds, and once it's in Hewn but neither building nor live (held, failed), the chat (the tool's
+      // thread) says where it is and offers no second one.
       const withWeather = (extra: object) => async (r: any) => {
         if (r.request().method() !== "GET") return r.fallback();
         const res = await sendOn(r);
@@ -8991,9 +9066,8 @@ export const operations = {
       await record.locator(".cap-ref", { hasText: "Weather" }).waitFor();
       if (await record.getByRole("button").count()) throw new Error("the record has a button");
       if (await page.locator("details.conversation .new-tool-note", { hasText: /is built|being built|isn't live/ }).count()) throw new Error("the record looked Weather up");
-      // A chat the tab doesn't keep (here one picked up from that build) says to ask for the change again, not to come back.
-      await page.unroute("**/api/intake");
-      await page.route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify({ ...weather, draft: { ...weather.draft, name: "Rain Radar" } })}\n\n` }));
+      // A chat outside the thread (here one picked up from that build) says to ask for the change again, not to come back.
+      intakeReply = () => ({ ...weather, draft: { ...weather.draft, name: "Rain Radar" } }) as IntakeReply;
       await page.evaluate(() => sessionStorage.clear());
       await page.goto(`${web}/#/run/reading-list?change=1&from=${encodeURIComponent(built.buildId)}`);
       await box.fill("And a rain radar");
@@ -9001,7 +9075,7 @@ export const operations = {
       await drawer.locator(".new-tool-note", { hasText: /from New tool first, then ask for this change again\./ }).locator(".cap-ref", { hasText: "Rain Radar" }).waitFor();
     } finally {
       page.off("request", count);
-      await page.unroute("**/api/intake");
+      intakeReply = null;
       await page.evaluate(() => sessionStorage.clear());
       await page.goto(`${web}/#/`);
     }
