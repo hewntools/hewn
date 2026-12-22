@@ -67,7 +67,16 @@ Anyone can find a bot by its name and write to it, so only a message with the co
 
 The health check is what finds the code: it reads the bot's messages, and when one carries the code it keeps that chat. It is the one time this check changes anything: it keeps your chat, marks the bot's messages read at Telegram and sends your chat one message saying it sends there. It also makes more than one request then. Once your chat is set it makes one, reads no more messages and changes nothing. Telegram keeps a message for a day, so open the connection's page within a day of pressing **Start**.
 
-Ask for a tool that uses it ("Message me on Telegram when a build fails"), or let an agent call it.
+Install [Daily Brief](#daily-brief), ask for a tool that uses it ("Message me on Telegram when a build fails"), or let an agent call it.
+
+### Daily Brief
+
+Daily Brief, among Hewn's tools, sends you one short message a day through this connection, with a line or two from Hewn's own tools you have. Install the connection first: its **Install** waits until you have it.
+- **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#hewns-own-tools), and how many issues need you, from [Issue Tracker](#issue-tracker). Each is optional: a tool you don't have, or haven't allowed it to read yet, is left out with no error. Once you install one, allow Daily Brief to read it on Daily Brief's page, under **Allowed to**.
+- **Its screen:** the brief as it would go now, **Send now**, a switch for each line, and every brief it sent, with why when one didn't go.
+- **Each morning:** the brief goes only when you press **Send now** or a schedule runs it. On its page, under **Schedules**, press **+ Add schedule** and pick `send_brief`, daily at the time you want it.
+
+Tools you build yourself aren't in the brief. To add your own tools to it, open **Change…** on Daily Brief and describe what you'd like. A tool gives lines through an operation `brief_lines@1`, which takes no input and returns up to five lines, each `{ "id", "label", "text" }`, and Daily Brief names it in its `requires.capabilities` as optional.
 
 ## Hewn's Garmin connection
 
