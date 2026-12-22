@@ -14,7 +14,7 @@
 // home keeps of it in secrets-key.json) doesn't start until the owner says it's the home's new key.
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { chmodSync, existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { platform } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -176,19 +176,35 @@ interface KeyRecord {
   source: "given";
   check: string;
 }
+/** The home's record, or none when there's no file. One that can't be read or isn't a record: Hewn doesn't start. */
 function readRecord(root: string): KeyRecord | undefined {
+  let text: string;
   try {
-    const r = JSON.parse(readFileSync(join(root, RECORD), "utf8"));
-    return r?.source === "given" && typeof r.check === "string" ? r : undefined;
-  } catch {
-    return undefined;
+    text = readFileSync(join(root, RECORD), "utf8");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw new Error(`can't read ${join(root, RECORD)}, which says how this home takes its secrets key: ${(e as Error).message}`);
   }
+  let r: unknown;
+  try {
+    r = JSON.parse(text);
+  } catch {
+    r = undefined;
+  }
+  const record = r as Partial<KeyRecord> | undefined;
+  if (record?.source !== "given" || typeof record.check !== "string") {
+    throw new Error(`${join(root, RECORD)} isn't what Hewn wrote there: move it away and start Hewn with the home's key handed in`);
+  }
+  return record as KeyRecord;
 }
 function writeRecord(root: string, key: string) {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", Buffer.from(key, "base64"), iv);
   const sealed = Buffer.concat([iv, c.update(CHECK, "utf8"), c.final(), c.getAuthTag()]);
-  writeFileSync(join(root, RECORD), JSON.stringify({ source: "given", check: sealed.toString("base64") } satisfies KeyRecord, null, 2) + "\n", { mode: 0o600 });
+  // Whole or not at all: written beside it, then moved over it.
+  const tmp = join(root, `${RECORD}.${process.pid}.tmp`);
+  writeFileSync(tmp, JSON.stringify({ source: "given", check: sealed.toString("base64") } satisfies KeyRecord, null, 2) + "\n", { mode: 0o600 });
+  renameSync(tmp, join(root, RECORD));
 }
 /** AES-256-GCM as workerd's secret store seals (the tag after the ciphertext): whether `key` opens it. */
 function opens(key: string, iv: Buffer, sealed: Buffer, aad?: string): string | undefined {
@@ -228,22 +244,24 @@ function ownerDatabases<T>(root: string, each: (db: DatabaseSync) => T, what: st
 const hasSecretsTable = (db: DatabaseSync) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'secrets_enc'").get();
 
 /**
- * Whether `key` opens at least one of the home's stored secrets: every row is tried until one opens, since a home
- * given a new key keeps the rows the old one sealed.
+ * How many of the home's stored secrets `key` can't open, every row tried (a home given a new key keeps the rows the
+ * old one sealed); with `firstOpens`, only whether one opens, stopping there.
  */
-function opensASecret(root: string, key: string): boolean {
+function unopened(root: string, key: string): number {
   return ownerDatabases(
     root,
     (db) => {
-      if (!hasSecretsTable(db)) return false;
+      if (!hasSecretsTable(db)) return 0;
+      let n = 0;
       for (const r of db.prepare("SELECT capability_id, name, iv, data FROM secrets_enc").iterate() as Iterable<{ capability_id: string; name: string; iv: string; data: string }>) {
-        if (opens(key, Buffer.from(r.iv, "base64"), Buffer.from(r.data, "base64"), `${r.capability_id}/${r.name}`) !== undefined) return true;
+        if (opens(key, Buffer.from(r.iv, "base64"), Buffer.from(r.data, "base64"), `${r.capability_id}/${r.name}`) === undefined) n++;
       }
-      return false;
+      return n;
     },
-    "whether the secrets key handed in is this home's",
-  ).some(Boolean);
+    "which of this home's secrets the secrets key handed in opens",
+  ).reduce((a, b) => a + b, 0);
 }
+const opensASecret = (root: string, key: string) => unopened(root, key) < secretsHeld(root);
 
 /**
  * How many secrets this home holds (encrypted, in Hewn's own database). Read only when no key was found, before
@@ -300,9 +318,11 @@ export function masterKey(
     const known = record ? opensCheck(key, record.check) : was !== undefined;
     if (!known) {
       const held = secretsHeld(root);
-      if (record || (held && !opensASecret(root, key))) {
+      const opensNone = held > 0 && !opensASecret(root, key);
+      if (record || opensNone) {
+        const why = opensNone ? `it opens none of the ${held} secret${held === 1 ? "" : "s"} the home holds` : "the home was started with another";
         throw new Error(
-          `the secrets key handed in isn't this home's: ${held ? `it opens none of the ${held} secret${held === 1 ? "" : "s"} the home holds` : "the home was started with another"}. Hand in the key they were stored with, or, to make this key the home's new one (its stored secrets then count as not set, and each tool asks for its keys again): ${newKeyCommand()}`,
+          `the secrets key handed in isn't this home's: ${why}. Hand in the home's key, or, to make this key the home's new one (the secrets it can't open then count as not set, and their tools ask for their keys again): ${newKeyCommand()}`,
         );
       }
     }
@@ -354,7 +374,8 @@ export function replaceLostKey(
       throw new Error("the secrets key handed in is this home's already: nothing to do. Start Hewn");
     }
     writeRecord(root, key);
-    return { source, held };
+    // What counts as not set from now on: the secrets this key can't open (an old key handed back opens them all).
+    return { source, held: held ? unopened(root, key) : 0 };
   }
   const run = o.run ?? spawned;
   const store = storeOf(root, source, run);

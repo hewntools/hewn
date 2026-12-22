@@ -96,7 +96,22 @@ While it's stopped, run one in a container of its own: `docker compose run --rm 
 Hewn checks the key it's handed: one that isn't the home's (it opens none of the home's stored secrets, or the home started with another) doesn't start.
 
 - **You changed `hewn.key`:** Compose doesn't notice by itself. Start again with `docker compose up -d --force-recreate`.
-- **The key is lost, or a new one is to be the home's:** put the new key in `hewn.key`, then `docker compose run --rm hewn secrets-key new --yes` and `docker compose up -d --force-recreate`. The secrets the home holds stay unreadable, and each tool asks for its keys again.
+- **The key is lost, or a new one is to be the home's:** stop Hewn (`docker compose stop`: a refused start keeps trying again), put the new key in `hewn.key`, then `docker compose run --rm hewn secrets-key new --yes` and `docker compose up -d --force-recreate`. The secrets the new key can't open count as not set, and their tools ask for their keys again.
+
+## Moving your Hewn here
+
+To bring a Hewn you already run (on a Mac, or a server without Docker), with its stored secrets:
+
+1. **Before the first start,** put that Hewn's secrets key in `hewn.key` (mode 600). [Moving to a new machine](data.md#moving-to-a-new-machine) says how to get it out of the Keychain, a keyring or `master.key`.
+2. Make a backup there (`hewn backup now`), and copy it beside the compose file.
+3. Restore it, then start:
+
+   ```sh
+   docker compose run --rm -v "$PWD/hewn-backup-2026-12-22.zip:/in/backup.zip:ro" hewn backup restore /in/backup.zip
+   docker compose up -d
+   ```
+
+Started first with a new key, the home takes that one as its own, and a restore with the old key is then refused as another key. Then: `docker compose down -v` (it removes this home's volumes, so only while there's nothing in it to keep) and begin again at 1.
 
 ## Backups
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Start Hewn's Docker image as the docs' compose file does, and check what docs/docker.md promises:
-#   - without the two security options, or without the key, it doesn't start, and says what's missing;
+#   - without the two security options, or without the key, or with a key file others can read, it doesn't start,
+#     and says what's missing;
 #   - with them, Hewn runs as uid 10001 with no capabilities and its sandbox on (hewn doctor says so);
 #   - after a start, a backup and a restart, no file on any volume holds the key;
 #   - a second Hewn on the same home is refused;
@@ -70,8 +71,13 @@ fi
 grep -qF "no secrets key is handed in: make one next to the compose file with (umask 077; head -c 32 /dev/urandom | base64 > hewn.key)" <<<"$out" || fail "without the key it said: $out"
 ok "without the key: refused, naming the command that makes one"
 
-# Started as the docs say.
+# Started as the docs say; first, with a key file others can read: refused.
 project "$P"
+chmod 644 "$WORK/$P/hewn.key"
+out=$(dc "$P" run --rm -T hewn 2>&1) && fail "it started with a key file others can read"
+grep -q "others can read the secrets key's file on the host: chmod 600 hewn.key" <<<"$out" || fail "with a key file others can read it said: $out"
+chmod 600 "$WORK/$P/hewn.key"
+ok "a key file others can read: refused, naming chmod 600"
 dc "$P" up -d --quiet-pull >/dev/null 2>&1 || fail "docker compose up failed"
 healthy "$P"
 doctor=$(dc "$P" exec -T hewn hewn doctor 2>&1 || true)

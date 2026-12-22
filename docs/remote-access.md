@@ -96,7 +96,7 @@ For a public listener that others can reach, or a Hewn you run for someone else.
 | Variable | What it does |
 | --- | --- |
 | `HEWN_PUBLIC_PORT` | the public listener's port (default: the local port + 1) |
-| `HEWN_PUBLIC_LISTEN` | where the public listener answers too, as `hewn url --listen` sets, and over it ([Hewn in Docker](docker.md) sets `0.0.0.0`) |
+| `HEWN_PUBLIC_LISTEN` | where the public listener answers too; overrides `hewn url --listen` while set ([Hewn in Docker](docker.md) sets `0.0.0.0`) |
 | [`HEWN_SECRETS_KEY_FILE`](data.md#the-secrets-key) | the file Hewn's secrets key is handed in by, at each start |
 | [`HEWN_SECRETS_DIR`](#0-hewn-and-a-builder-on-the-server) | where workerd's short-lived secret files go |
 | [`HEWN_PROXY_SECRET_FILE`](#only-through-your-proxy-hewn_proxy_secret) (or `HEWN_PROXY_SECRET`) | refuses requests that didn't come through your proxy |
