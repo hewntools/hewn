@@ -1522,6 +1522,41 @@ export const operations = {
     if (!ready.ready) throw new Error(`a no to an optional tool held it back: ${JSON.stringify(ready)}`);
   });
 
+  if (!real)
+  await step("an optional ask holds nothing back on Info or the grants sheet: a model still to set shows its notice, and a no to the optional ask alone names the settings still to set, in the sheet and its toast", async () => {
+    const other = (await sv.admin("call", { method: "list", args: [] })).result.find((c: any) => c.id !== "ui-counter" && c.kind !== "connection" && c.operations.length);
+    if (!other) throw new Error("no other tool installed to name");
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-optional-model-"));
+    cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-counter", name: "Maybe Counter", abi: "2.9", requires: { model: { tier: "light" }, capabilities: [{ id: other.id, operations: [other.operations[0]], optional: true }] }, config: [{ name: "GREETING", description: "What it says first" }] }));
+    const installed = await sv.admin("install", { name: "Maybe Counter", purpose: "Counts, with another tool when it's there", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const before = await sv.admin("readiness", { capabilityId: "maybe-counter" });
+    if (!before.missingModel) throw new Error(`a model is set up here, so nothing is missing: ${JSON.stringify(before)}`);
+    // The model's grant said yes to: what's left is the optional ask, a model to set up and a setting.
+    const modelGrant = before.pendingGrants.find((g: string) => g.startsWith("model:"));
+    await okJson("approve the model", ownerApi("/capabilities/maybe-counter/grants/approve", "POST", { grant: modelGrant }));
+    await page.goto(`${web}/#/c/maybe-counter`);
+    await page.locator(".info-notice", { hasText: before.missingModel }).getByRole("button", { name: "Set a model" }).waitFor();
+    const need = await inboxNeed("maybe-counter");
+    if (!need || /optional/.test(need.detail)) throw new Error(`the Inbox headlines the optional ask: ${JSON.stringify(need)}`);
+
+    // Its only switch, the optional ask, off: a Deny, and the setting is still named.
+    await page.getByRole("button", { name: "Give it what it needs" }).click();
+    const sheet = page.locator("dialog");
+    await sheet.locator("input.switch").first().waitFor();
+    for (const sw of await sheet.locator("input.switch").all()) await sw.uncheck();
+    const deny = sheet.getByRole("button", { name: "Deny" });
+    await deny.waitFor();
+    await sheet.getByText("Set GREETING before it runs.").waitFor();
+    await deny.click();
+    const said = page.locator(".toast", { hasText: "Said no to it." });
+    await said.waitFor();
+    const text = await said.innerText();
+    if (!text.includes("Set GREETING before it runs.") || text.includes("won't run")) throw new Error(`the toast says: ${text}`);
+  });
+
   await step("a held change with a warning: the reading folds to its row, opens and stays open while the page does; a file and line, and the files it changes, open in the Source code sheet; Ask builder to fix opens the Change drawer with it in the box, says what it continues and sends nothing; closed unsent, the next Change is an ordinary one", async () => {
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));

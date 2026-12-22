@@ -215,8 +215,10 @@ async function grantsSheet(capId) {
         const saysNo = picks.size > 0 && ![...picks.values()].some((sw) => sw.checked) && !pending.some((i) => !picks.has(i.grant));
         authorize.textContent = saysNo ? "Deny" : settingsOnly ? "Save" : "Authorize";
         authorize.classList.toggle("primary", !saysNo);
-        // Said no to everything: setting the rest wouldn't make it run, so nothing asks for them.
-        unsetNote.textContent = !saysNo && left.length ? `Set ${andList(left)} before it runs.` : "";
+        // Said no to something it needs: setting the rest wouldn't make it run, so nothing asks for them. A no to an
+        // optional ask alone holds nothing back, so the settings still to set are named.
+        const noToNeeded = [...picks].some(([grant, sw]) => !sw.checked && !pending.find((i) => i.grant === grant)?.optional);
+        unsetNote.textContent = !(saysNo && noToNeeded) && left.length ? `Set ${andList(left)} before it runs.` : "";
       };
       authorize.addEventListener("click", async () => {
         authorize.disabled = true;

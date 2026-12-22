@@ -1341,29 +1341,33 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     const connection = m.kind === "connection";
     // What the owner said no to isn't asked again; whatever else it needs is.
     const asking = st.pendingGrants.filter((g) => !st.declinedGrants?.includes(g));
-    if (asking.length || st.missingConfig.length || (st.missingSecrets.length && !connection)) {
-      // A required ask first: an optional one in the headline would read as one that can wait.
-      const unasked = platform.authorization(c.id).items.filter((i) => !i.approved && asking.includes(i.grant));
-      const first = unasked.find((i) => !i.optional) ?? unasked[0];
+    // An optional ask holds nothing back: it takes the row only when nothing else does (a setting, a key, a model).
+    const needed = asking.filter((g) => !st.optionalGrants?.includes(g));
+    const neededNo = st.declinedGrants?.some((g) => !st.optionalGrants?.includes(g));
+    const unasked = (grants: string[]) => platform.authorization(c.id).items.filter((i) => !i.approved && grants.includes(i.grant));
+    const askWords = (first: ReturnType<typeof unasked>[number]) =>
+      first.kind === "capability"
+        ? `wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another tool"}${first.optional ? " · optional" : ""}`
+        : first.kind === "host"
+          ? `wants to reach ${first.grant.slice(5).replace(/^config:/, "")}`
+          : first.kind === "secret"
+            ? `needs ${first.grant.slice(7)}`
+            : "wants to use a model";
+    if (needed.length || st.missingConfig.length || (st.missingSecrets.length && !connection)) {
+      const first = unasked(needed)[0];
       // Held back by unset settings alone: name them (the grant sheet takes them). Anything else it lacks (a no, a
       // key, a model) keeps the general words, since setting them wouldn't be enough.
-      const onlySettings = !asking.length && !st.declinedGrants?.length && !st.missingSecrets.length && !st.missingModel && st.missingConfig.length > 0;
-      const words = onlySettings
-        ? `Set ${andList(st.missingConfig)} before it runs`
-        : !first
-        ? connection ? "needs setting up" : "needs your authorization"
-        : first.kind === "capability"
-          ? `wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another tool"}${first.optional ? " · optional" : ""}`
-          : first.kind === "host"
-            ? `wants to reach ${first.grant.slice(5).replace(/^config:/, "")}`
-            : first.kind === "secret"
-              ? `needs ${first.grant.slice(7)}`
-              : "wants to use a model";
+      const onlySettings = !needed.length && !neededNo && !st.missingSecrets.length && !st.missingModel && st.missingConfig.length > 0;
+      const words = onlySettings ? `Set ${andList(st.missingConfig)} before it runs` : first ? askWords(first) : connection ? "needs setting up" : "needs your authorization";
       needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: words, severity: "warn", action: connection ? "Set up" : onlySettings ? "Set…" : "Review" });
     } else if (st.retiredModel) {
       needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "its pinned model was retired", severity: "danger", action: "Replace…" });
     } else if (st.missingModel && !connection) {
       needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "needs a model", severity: "warn", action: "Set up" });
+    } else if (asking.length) {
+      // Only an optional ask left: it runs without it, and this says what it would add.
+      const first = unasked(asking)[0];
+      needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: first ? askWords(first) : "needs your authorization", severity: "warn", action: connection ? "Set up" : "Review" });
     }
   }
   for (const x of (await platform.accounts(owner)).connections) {

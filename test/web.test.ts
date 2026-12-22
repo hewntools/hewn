@@ -1188,6 +1188,34 @@ describe("web client (owner surface)", () => {
       }
     });
 
+    test("an optional tool (ABI 2.9): an optional ask never takes the Inbox row from a model to set, or a setting", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-optional-model-"));
+      try {
+        cpSync(resolve(FIX, "ui-counter"), dir, { recursive: true });
+        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-model", name: "Maybe Model", abi: "2.9", requires: { model: { tier: "light" }, capabilities: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
+        await installFrom(platform, dir);
+        const row = async (id: string) => (await api("/inbox")).json.needs.find((n: any) => n.capabilityId === id && n.kind !== "build");
+        const st = platform.readiness("maybe-model");
+        assert.ok(st.missingModel, "no model is set up on the test host");
+        await api("/capabilities/maybe-model/grants/approve", { method: "POST", body: { grant: st.pendingGrants.find((g) => g.startsWith("model:")) } });
+        // Left: the optional ask and a model to set up. The model's row, not the optional ask.
+        assert.deepEqual(platform.readiness("maybe-model").pendingGrants, ["capability:running-log/list_runs@1"]);
+        assert.deepEqual(await row("maybe-model").then((n) => [n.kind, n.detail]), ["model", "needs a model"]);
+
+        // Left: the optional ask and a setting. The setting, by name.
+        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-setting", name: "Maybe Setting", requires: { capabilities: m.requires.capabilities }, config: [{ name: "GREETING", description: "What it says first" }] }));
+        await installFrom(platform, dir);
+        assert.deepEqual(await row("maybe-setting").then((n) => [n.detail, n.action]), ["Set GREETING before it runs", "Set…"]);
+
+        // The optional ask alone: it holds nothing back, and the row says it's optional.
+        await api("/capabilities/maybe-setting/config/GREETING", { method: "PUT", body: { value: "Hi" } });
+        assert.equal(platform.readiness("maybe-setting").ready, true);
+        assert.match((await row("maybe-setting")).detail, /^wants to read .+ · optional$/);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
     test("the Inbox: what needs the owner in one list, what builds, and recent Activity on request", async () => {
       const r = (await api("/inbox")).json;
       assert.ok(Array.isArray(r.needs) && Array.isArray(r.building));
