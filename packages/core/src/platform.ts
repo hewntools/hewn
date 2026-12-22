@@ -29,7 +29,7 @@ import { CHECKS_PER_HOUR, type ClientCheck, type Pack, PACK_LINK_MS, PACK_PAGE_B
 import type { CodeFile, CodeText } from "./code.ts";
 import { Validation } from "./platform/validation.ts";
 import { Widgets, type HomeEntryView, type HomeFolder, type HomeRefresh, type WidgetResult } from "./platform/widgets.ts";
-import { Housekeeping, LOG_RETENTION_DAYS } from "./platform/housekeeping.ts";
+import { Housekeeping, LOG_RETENTION_DAYS, type UsageCounts } from "./platform/housekeeping.ts";
 import { Activity, type ActivityView } from "./platform/activity.ts";
 import { Changes, type ChangesView } from "./platform/changes.ts";
 import { type StallRole, Stalls, type Suspension } from "./platform/stalls.ts";
@@ -47,7 +47,7 @@ export { MODEL_KEYS } from "./platform/models.ts";
 export { type ConnectionHealth, HEALTH_DEADLINE_MS, HEALTH_CACHE_MS } from "./platform/connections.ts";
 export { type InvokeRequest, maskInput, CALL_DEADLINE_MS, MAX_CALL_DEPTH, type CallLogEntry } from "./platform/invocation.ts";
 export { WIDGET_DEADLINE_MS, type HomeEntry, type HomeEntryView, type HomeFolder, type WidgetResult } from "./platform/widgets.ts";
-export { LOG_RETENTION_DAYS } from "./platform/housekeeping.ts";
+export { LOG_RETENTION_DAYS, type UsageCounts } from "./platform/housekeeping.ts";
 export { type ApprovedSchedule } from "./platform/schedules.ts";
 export { type Suspension, STALL_MS, STALLS_TO_SUSPEND, STALL_WINDOW_MS } from "./platform/stalls.ts";
 export { type SummaryInput } from "./platform/sharing.ts";
@@ -488,6 +488,8 @@ export class Platform {
   // ---------- housekeeping (platform/housekeeping.ts) ----------
 
   metrics(owner: Agent) { return this.d.housekeeping.metrics(owner); }
+  /** The daily usage report's counts (docs/what-hewn-sends.md); the host sends them only after the owner's yes. */
+  usageCounts(owner: Agent, now?: number): UsageCounts { return this.d.housekeeping.usageCounts(owner, now); }
   /** For the host's idle report: activity times, whether a build runs, and the next schedule's time. */
   idleActivity(): ActivityView { return this.activity.view({ building: this.d.builds.busy(), nextAlarmAt: this.nextScheduleAt() }); }
   cleanup(now?: number): Promise<{ workspaces: number; transcripts: number; releasedIds: string[]; logs: number }> { return this.d.housekeeping.cleanup(now); }

@@ -1,0 +1,72 @@
+# What Hewn sends
+
+Nothing about you, your tools or how you use them, unless you say yes to usage counts. Then a few numbers, once a day, and nothing else.
+
+## On its own: the release check
+
+At most twice a day, Hewn checks for a newer release. It asks npm which versions are out (a git checkout asks its remote instead), and once a newer one is out, it reads the release notes from GitHub for the upgrade card in Settings › About. Those requests say nothing about you beyond what any download does: npm and GitHub see your IP address, under their own privacy policies.
+
+You can turn the release check off in Settings › About. A Hewn started with `HEWN_NETWORK=off` doesn't make it.
+
+## Usage counts, only after a yes
+
+Hewn asks you once whether it may send a few usage counts to hewn.tools: during your first run, or once after the upgrade that brings the question. You can also turn them on yourself in Settings › About. If you say no, or don't answer, it sends nothing.
+
+If you say yes, once a day it sends this, and only this:
+
+| Field | What it is |
+| --- | --- |
+| `id` | A random ID your Hewn made for itself, kept in its home folder. It says nothing about you or your machine. |
+| `version` | Hewn's version, such as `0.5.0`. |
+| `runs` | How it runs: `macos`, `linux` or `docker`. |
+| `ageWeeks` | Whole weeks since this Hewn's first run. |
+| `tools` | How many tools it has. |
+| `builds` | How many builds it has started, installs and failed ones included. |
+| `agents` | How many agents are connected. |
+| `agentsActive7d` | Of those, how many signed in within the last 7 days. |
+| `personCalls24h`, `personCalls7d` | Tool calls you made, in the last 24 hours and the last 7 days. |
+| `agentCalls24h`, `agentCalls7d` | Tool calls your agents made, in the last 24 hours and the last 7 days. |
+
+Every field is a number or one fixed word. The following are _never_ sent:
+
+- a name
+- an email
+- text
+- a tool's code or data
+- a build's feedback
+- anything you typed
+
+A report looks like this:
+
+```json
+{
+  "id": "3f9c2a71-5b8e-4d06-a1c4-7e2b9d58f013",
+  "version": "0.5.0",
+  "runs": "macos",
+  "ageWeeks": 6,
+  "tools": 8,
+  "builds": 23,
+  "agents": 2,
+  "agentsActive7d": 1,
+  "personCalls24h": 14,
+  "personCalls7d": 61,
+  "agentCalls24h": 9,
+  "agentCalls7d": 47
+}
+```
+
+**What counts as a call by you:** a call from a tool's form, from the terminal or from a tool's own screen. A schedule's run, a widget reading its data on Home and one tool calling another aren't counted as calls by anyone.
+
+**What hewn.tools does with it:** it doesn't keep the IP address a report comes from, and it never connects the ID to an email, the waitlist or an account. Each report is deleted after 31 days. Before that, the reports are added up per day into counts, which are kept, and for each ID the site keeps the day of its first report and of its first report with a tool. The numbers are read only by Hewn's maintainer; there is no public page of them. The [privacy page](https://hewn.tools/privacy#usage-counts) says the same.
+
+**Why:** they show whether people keep using Hewn a week after they start, which is how Hewn's maintainer decides what to work on next.
+
+## Changing your answer
+
+Change it at any time in Settings › About › **Send anonymous usage counts**. Off stops the sending.
+
+The ID stays with your Hewn's data: a Hewn restored from a backup keeps it. A copy of your Hewn started with `HEWN_NETWORK=off` (or `get`), as in [trying a restore](data.md), never sends a report. A Hewn a host runs for you is never asked and never sends.
+
+## Everything else
+
+Builds and model calls go to the providers you set up: your coding agent for builds, and the model provider whose key you gave Hewn for [tools that think](models.md). [Connections](connections.md) reach the services you connected, as your tools use them.
