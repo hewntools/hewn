@@ -445,9 +445,14 @@ input[type=checkbox].switch.danger:not(:checked) { background: var(--danger); }
 /* Building: tile desaturates, glyph fills pixel by pixel with progress; not openable (tap → build screen). */
 .app-icon.building { background: oklch(var(--tile-l) calc(var(--tile-c) * 0.3 * var(--s)) var(--h) / calc(var(--tile-a) * 0.55)); }
 /* Inline capability reference: <span class="cap-ref"><span class="app-icon">…</span>Running Log</span> */
-.cap-ref { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; vertical-align: middle; white-space: nowrap; }
-.cap-ref .app-icon { --size: 20px; vertical-align: top; }
-.cap-ref > * { display: flex; align-items: center; }
+/* An inline block on the line's baseline: its name sits with the words around it (a flex box placed by
+   vertical-align: middle sank 2 px below them), and a link around it doesn't underline it. The icon is centred on
+   the text: vertical-align: middle puts its middle half an x-height above the baseline, and --cap-lift raises it to
+   half a cap height. The lift is a registered length, so it's worked out in the text's font, not the icon's own
+   (the icon's letters are a small mono). */
+@property --cap-lift { syntax: "<length>"; inherits: true; initial-value: 0px; }
+.cap-ref { display: inline-block; font-weight: 600; white-space: nowrap; --cap-lift: calc((1cap - 1ex) / 2); }
+.cap-ref > .app-icon { --size: 20px; margin-right: 6px; vertical-align: middle; top: calc(-1 * var(--cap-lift)); }
 
 /* ======================= additions after the v2 drop-in (see design/hewn/DESIGN-SYSTEM.md) ======================= */
 /* App icon contents: owner image, builder glyph as a mask (takes the glyph colour), or the monogram. */
@@ -532,7 +537,7 @@ input[type=range].hue-range { width: 100%; accent-color: var(--accent-ink); }
 /* Text selection that shows on every surface, including accent fills. */
 ::selection { background: color-mix(in oklch, var(--accent-ink) 35%, transparent); }
 .bubble.me::selection, .bubble.me *::selection, button.primary::selection { background: var(--accent-text); color: var(--accent); }
-/* cap-ref sets its children to flex; the icon tile itself must stay a centred grid. */
+/* The icon tile in a cap-ref stays a centred grid, inline. */
 .cap-ref > .app-icon { display: inline-grid; place-items: center; }
 
 /* ======================= widgets (see /_platform/widgets.js) ======================= */

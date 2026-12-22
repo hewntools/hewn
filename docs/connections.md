@@ -41,7 +41,7 @@ On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), as
 
 ### Issue Tracker
 
-Issue Tracker, among Hewn's tools, follows issues on GitHub through this connection. Install the connection first.
+Issue Tracker, among Hewn's tools, follows issues on GitHub through this connection. Install the connection first: Issue Tracker's page among Hewn's tools says so, with a link to it, and its **Install** waits until you have it.
 - **Follow:** a repository (`owner/name`, its open issues) or one issue (`owner/name#12`), or paste its GitHub link. What is there when you start following doesn't count as new.
 - **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date.
 - **Since you last looked:** each issue says what changed: new, closed, reopened, new comments, labels, a new title. **Looked at** clears it, for one issue or all.

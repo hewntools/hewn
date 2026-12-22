@@ -49,6 +49,17 @@ describe("seeds", () => {
     }
   });
 
+  test("the Official shelf: a tool that needs one you don't have names it, on its card, its page and its install sheet, until you have it", async () => {
+    const shelf = readShelf(SEEDS).tools;
+    const card = (id: string) => t.platform.hubCards(USER, shelf).find((c) => c.id === id)!;
+    assert.deepEqual([card("issue-tracker").kind, card("issue-tracker").missing, card("github").kind, card("habits").missing], ["capability", ["github"], "connection", []]);
+    assert.deepEqual(t.platform.hubDetail(USER, shelf, "issue-tracker").missing, ["github"]);
+    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools, [{ id: "github", operations: ["list_issues@1", "get_issue@1"], installed: false }]);
+    await installFrom(t.platform, join(SEEDS, "github"));
+    assert.deepEqual(card("issue-tracker").missing, []);
+    assert.equal((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools[0].installed, true);
+  });
+
   test("macOS metadata files (._*, .DS_Store) are ignored, not refused", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-appledouble-"));
     try {
