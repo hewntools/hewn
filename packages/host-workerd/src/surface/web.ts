@@ -1273,12 +1273,13 @@ export async function inboxList(platform: Platform, host: SurfaceHost, origin?: 
   // must never be an oracle on the owner's keys: security-and-authority.md). Which keys: never. Which tool and when:
   // only where the build the lock is about is a row of its own, which names its tool and time already; then the lock's
   // row takes that build's time and stays where the owner's Inbox has it. Else who, and that it waits, at a fixed place.
+  // Either way it links to Home: the lock is released from the Inbox's dialog there (Let it build again), not a build's page.
   const rows = new Map(needs.filter((n) => (n.kind === "build" || n.kind === "review") && n.buildId).map((n) => [n.buildId!, n]));
   const shown = (n: InboxItem) => n.kind === "key-lock" && !!n.buildId && rows.has(n.buildId);
   const items = needs.map((n) =>
     n.kind === "key-lock"
       ? shown(n)
-        ? { kind: n.kind, title: n.title, detail: `${n.agentName ?? "An agent"} ${KEY_LOCK_WORDS}`, severity: n.severity, at: rows.get(n.buildId!)!.at, link: `${origin ?? ""}/#/b/${encodeURIComponent(n.buildId!)}`, cut: false }
+        ? { kind: n.kind, title: n.title, detail: `${n.agentName ?? "An agent"} ${KEY_LOCK_WORDS}`, severity: n.severity, at: rows.get(n.buildId!)!.at, link: `${origin ?? ""}${inboxLink(n)}`, cut: false }
         : { kind: n.kind, title: n.agentName ?? "An agent", detail: KEY_LOCK_WORDS, severity: n.severity, link: `${origin ?? ""}${inboxLink(n)}`, cut: true }
       : {
           kind: n.kind,

@@ -996,7 +996,7 @@ describe("seeds", () => {
         const recovery = await call("garmin", "get_recovery", { start: "2026-12-16", end: "2026-12-22" });
         assert.deepEqual(recovery.hrv, [
           { date: "2026-12-21", last_night_avg_ms: 52, weekly_avg_ms: 48, last_night_5min_high_ms: 71, status: "BALANCED" },
-          { date: "2026-12-22", last_night_avg_ms: null, weekly_avg_ms: 47, last_night_5min_high_ms: null, status: "NONE" },
+          { date: "2026-12-22", last_night_avg_ms: null, weekly_avg_ms: 47, last_night_5min_high_ms: null, status: null },
         ]);
         assert.deepEqual(recovery.body_battery, [{ date: "2026-12-21", charged: 61, drained: 55 }]);
         // Nothing of Garmin's own numbering comes out: not the summary's id, the profile or the device.
