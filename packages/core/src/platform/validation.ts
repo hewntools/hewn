@@ -5,6 +5,7 @@
 import { PlatformError } from "../errors.ts";
 import { dependencyProblems, LOCKFILES, LONG_RANDOM, ownValuesIn, readSample, SAMPLE_FILE, scanFiles } from "../bundle.ts";
 import { countsSince, type KeysSince, lostRows, rowsSince } from "../abi.ts";
+import { type Agent, canSee } from "../auth.ts";
 import { agentHand, byOwner } from "./hands.ts";
 import { deadlineOf } from "../deadline.ts";
 import { fuzz } from "../fuzz.ts";
@@ -222,8 +223,16 @@ export class Validation extends Domain {
 
     // 3. contract compatibility with the active version
     const base = build.baseVersion ? await this.loadVersion(id, build.baseVersion) : undefined;
+    // A client (an agent's build or check) is told nothing of a tool it can't see.
+    const viewer = this.viewerOf(build);
+    const hidden = (callee: string) => !!viewer && !canSee(viewer, callee);
     if (base) {
-      const breaks = contractBreaks(base.row.manifest, manifest, (key) => this.d.grants.operationUsers(id, key));
+      const breaks = contractBreaks(base.row.manifest, manifest, (key) => {
+        // To a client, a tool it can't see that still uses the operation is one, never named.
+        const users = this.d.grants.operationUsers(id, key);
+        const shown = users.filter((u) => u.startsWith("schedule ") || !hidden(u));
+        return shown.length < users.length ? [...shown, "a tool you can't see"] : shown;
+      });
       if (breaks.length) softFail("breaking change to a published operation contract (add a new operation version instead)", breaks);
       else {
         const removed = base.row.manifest.operations.map((o) => opKey(o.name, o.version)).filter((k) => !manifest.operations.some((o) => opKey(o.name, o.version) === k));
@@ -240,10 +249,14 @@ export class Validation extends Domain {
 
     // 3b. declared callees exist and offer the pinned operation versions
     // One marked optional (ABI 2.9) may be missing: the tool is ready without it, and its calls to it fail until it's there.
+    // To a client, a tool it can't see is as one that isn't there, installed or not; one the version it changes already
+    // calls is taken as it stands, unchecked.
     const deps = (manifest.requires?.capabilities ?? []).flatMap((d) => d.operations.map((op) => ({ id: d.id, op, optional: !!d.optional })));
-    const badDeps = deps.filter((d) => d.id === id || (!d.optional && !this.d.grants.offers(d.id, d.op))).map((d) => (d.id === id ? `${d.id}: a capability cannot call itself` : `${d.id}/${d.op} does not exist`));
+    const calledBefore = new Set((base?.row.manifest.requires?.capabilities ?? []).flatMap((c) => c.operations.map((op) => `${c.id}/${op}`)));
+    const offered = (callee: string, op: string) => !hidden(callee) && this.d.grants.offers(callee, op);
+    const badDeps = deps.filter((d) => d.id === id || (!d.optional && !offered(d.id, d.op) && !(hidden(d.id) && calledBefore.has(`${d.id}/${d.op}`)))).map((d) => (d.id === id ? `${d.id}: a capability cannot call itself` : `${d.id}/${d.op} does not exist`));
     if (badDeps.length) softFail("requires.capabilities references unavailable operations", badDeps);
-    if (deps.length) step(`calls ${deps.map((d) => `${d.id}/${d.op}${d.optional ? (this.d.grants.offers(d.id, d.op) ? " (optional)" : " (optional, not installed)") : ""}`).join(", ")}`);
+    if (deps.length) step(`calls ${deps.map((d) => `${d.id}/${d.op}${d.optional ? (offered(d.id, d.op) || hidden(d.id) ? " (optional)" : " (optional, not installed)") : ""}`).join(", ")}`);
 
     // 4. migrations are append-only and non-destructive
     const migrations = migrationsOf(files);
@@ -852,6 +865,12 @@ export class Validation extends Domain {
   }
 
   /** `promote`'s decision and activation, under the tool's promotion lock. */
+  /** Who a build's checks and outcome are told to when it isn't the owner's: the agent as it is now (one gone sees nothing). */
+  private viewerOf(build: BuildRow): Agent | undefined {
+    if (byOwner(build)) return undefined;
+    return this.agentStore.get(build.requestedBy) ?? { id: build.requestedBy, kind: "agent", scopes: new Set(), capabilities: new Set() };
+  }
+
   private async decide(build: BuildRow, candidate: Candidate, step: (message: string) => void): Promise<{ version: number } | { review: BuildReview }> {
     const { manifest, files, code, base, views } = candidate;
     // A held one's card shows its warnings (its log has them from validation).
@@ -861,8 +880,10 @@ export class Validation extends Domain {
     const builtOn = this.registry.getBuild(build.id)?.baseVersion ?? build.baseVersion;
     const moved = mode === "live" && ((builtOn ?? null) !== (cap?.activeVersion ?? null) || !!cap?.archivedAt);
     const live = cap?.activeVersion ? this.registry.getVersion(build.capabilityId, cap.activeVersion)?.manifest : undefined;
-    // What the owner is asked for: an optional tool that isn't installed is left out (it's asked for once it is).
-    const asked = askedGrants(manifest, (callee, op) => this.d.grants.offers(callee, op));
+    // What the owner is asked for: an optional tool that isn't installed is left out (it's asked for once it is). For a
+    // client's build, so is one it can't see: whether the build waits for review says nothing of the owner's other tools.
+    const viewer = this.viewerOf(build);
+    const asked = askedGrants(manifest, (callee, op) => (!viewer || canSee(viewer, callee)) && this.d.grants.offers(callee, op));
     const asks = mode === "live" ? asksOf(live, manifest, asked) : undefined;
     const held = mode === "wait" || asks || moved ? (base ? reviewOf(base, { manifest, files }, code.hash, views, asked) : newToolReview(manifest, code.hash, views)) : undefined;
     const review = held && { ...held, ...(mode === "wait" ? { approval: "wait" as const } : {}), ...(asks ? { asks } : {}), ...(moved ? { moved: true as const } : {}), allow: allowOf(manifest, asks?.grants ?? held.changes?.newGrants ?? asked) };

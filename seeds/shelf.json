@@ -8,7 +8,9 @@
     "reading-list",
     "running-log",
     "aurora-watch",
-    "github"
+    "github",
+    "telegram",
+    "issue-tracker"
   ],
   "firstRun": [
     "habits",

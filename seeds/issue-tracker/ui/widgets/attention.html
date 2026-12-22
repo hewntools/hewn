@@ -1,0 +1,96 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- "Needs you", drawn by Issue Tracker itself: how many issues need the owner, and the first of them, each with a
+     flag in its colour (urgent, high, new, talk, closed, label) and why it's there. Hewn fills a size's template with
+     what widget_attention@1 returns. The top right corner (36 × 36) stays free for Hewn's icon. -->
+<style>
+.it { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; color: var(--text);
+  font: 13px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ink: light-dark(#0b6470, #6fd6e2); --soft: light-dark(#e3f4f6, #133338);
+  --urgent: light-dark(#c4361b, #ff8a70); --high: light-dark(#a35a00, #ffb547); --new: light-dark(#2357c6, #94b4ff);
+  --talk: light-dark(#0b6470, #6fd6e2); --closed: light-dark(#7445c2, #c7a9ff); --label: light-dark(#6b7280, #a3a9b5);
+  --round: ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
+.it * { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
+.it .count { font: 760 34px/0.95 var(--round); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
+.it .word { font: 650 13px/1.2 system-ui, sans-serif; color: var(--text-2); white-space: nowrap; }
+.it .calm { font: 680 15px/1.2 var(--round); color: var(--ink); }
+.it .hint { font-size: 12px; color: var(--text-2); }
+/* A row: its flag in the colour of why it's there, the title, and where it is with why. */
+.it .row { display: flex; align-items: center; gap: 9px; height: 40px; }
+.it .flag { flex: none; width: 4px; height: 28px; border-radius: 2px; background: var(--new); }
+.it .urgent .flag { background: var(--urgent); }
+.it .high .flag { background: var(--high); }
+.it .talk .flag { background: var(--talk); }
+.it .closed .flag { background: var(--closed); }
+.it .label .flag { background: var(--label); }
+.it .txt { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.it .title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 580; }
+.it .meta { display: flex; gap: 6px; font-size: 11.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; }
+.it .meta b { font-weight: 650; color: var(--text); }
+.it .urgent .meta b { color: var(--urgent); }
+.it .high .meta b { color: var(--high); }
+.it .closed .meta b { color: var(--closed); }
+.it .rest { font-size: 11.5px; color: var(--text-2); }
+.it .warn { font-size: 11.5px; color: var(--high); }
+
+/* small */
+.it.s { padding: 12px 12px 10px; }
+.it.s .head { padding-right: 30px; }
+.it.s .word { margin-top: 4px; }
+.it.s .top { margin-top: auto; display: flex; gap: 8px; }
+.it.s .top .flag { height: auto; align-self: stretch; }
+.it.s .top .title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; }
+.it.s .top .why { font-size: 11.5px; font-weight: 650; color: var(--text-2); margin-bottom: 2px; }
+.it.s .top.urgent .why { color: var(--urgent); }
+.it.s .top.high .why { color: var(--high); }
+.it.s .top.closed .why { color: var(--closed); }
+.it.s .calm, .it.s .hint { margin-top: auto; }
+/* medium */
+.it.m { padding: 12px 14px 8px; }
+.it.m .head { display: flex; align-items: baseline; gap: 8px; padding-right: 30px; height: 34px; }
+.it.m .head .count { font-size: 30px; }
+.it.m .head .rest { margin-left: auto; }
+.it.m .rows { margin-top: auto; }
+.it.m .calm { margin-top: auto; margin-bottom: 6px; }
+/* large */
+.it.l { padding: 14px 14px 10px; }
+.it.l .head { display: flex; align-items: baseline; gap: 8px; padding-right: 30px; }
+.it.l .head .count { font-size: 38px; }
+.it.l .rows { margin-top: 10px; padding-top: 4px; border-top: 1px solid var(--border); }
+.it.l .rest { margin-top: auto; padding-top: 4px; }
+.it.l .calm { margin-top: 14px; }
+.it.l .hint { margin-top: 6px; }
+</style>
+
+<template data-size="small">
+  <div class="it s">
+    {{#nothing}}<p class="count">0</p><p class="word">following</p><p class="hint">Follow a repository on the tool's screen.</p>{{/nothing}}
+    {{#none}}<p class="count">0</p><p class="word">need you</p><p class="calm">All caught up</p>{{/none}}
+    {{#count}}
+    <div class="head"><p class="count">{{count}}</p><p class="word">{{word}}</p></div>
+    {{#top}}<div class="top {{tone}}" data-open="ui#i-{{key}}"><i class="flag"></i><div class="txt"><p class="why">{{why}}</p><p class="title">{{title}}</p></div></div>{{/top}}
+    {{/count}}
+  </div>
+</template>
+
+<template data-size="medium">
+  <div class="it m">
+    <div class="head"><p class="count">{{count}}</p><p class="word">{{word}}</p>{{#mMore}}<span class="rest">{{mMore}}</span>{{/mMore}}</div>
+    {{#nothing}}<p class="hint">Follow a repository on the tool's screen, and what changes in its issues shows here.</p>{{/nothing}}
+    {{#none}}<p class="calm">All caught up</p>{{#failed}}<p class="warn">Something couldn't be fetched: see the tool.</p>{{/failed}}{{/none}}
+    <div class="rows">
+      {{#m}}<div class="row {{tone}}" data-open="ui#i-{{key}}"><i class="flag"></i><div class="txt"><p class="title">{{title}}</p><p class="meta"><span>{{at}}</span><b>{{why}}</b><span>{{more}}</span></p></div></div>{{/m}}
+    </div>
+  </div>
+</template>
+
+<template data-size="large">
+  <div class="it l">
+    <div class="head"><p class="count">{{count}}</p><p class="word">{{word}}</p></div>
+    {{#nothing}}<p class="calm">Nothing followed yet</p><p class="hint">Follow a repository or an issue on the tool's screen. New issues, comments, labels and closings show here, with the ones you marked urgent or high.</p>{{/nothing}}
+    {{#none}}<p class="calm">All caught up</p><p class="hint">Nothing changed since you last looked, and nothing open is marked urgent or high.</p>{{#failed}}<p class="warn">Something couldn't be fetched: see the tool.</p>{{/failed}}{{/none}}
+    {{#count}}<div class="rows">
+      {{#l}}<div class="row {{tone}}" data-open="ui#i-{{key}}"><i class="flag"></i><div class="txt"><p class="title">{{title}}</p><p class="meta"><span>{{at}}</span><b>{{why}}</b><span>{{more}}</span></p></div></div>{{/l}}
+    </div>{{/count}}
+    {{#lMore}}<p class="rest">{{lMore}}</p>{{/lMore}}
+  </div>
+</template>

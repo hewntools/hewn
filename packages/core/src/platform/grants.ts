@@ -2,7 +2,7 @@
 // Authority: whether a capability is ready, the grants it asks for and the owner approves, its
 // secrets and config, delegated agents, and the owner's confirmation of agents' destructive calls.
 import type { AgentDetails, ApprovalMode, PendingRequest } from "../agents.ts";
-import { type Agent, requireOwner, requireScope, type Scope } from "../auth.ts";
+import { type Agent, canSee, requireOwner, requireScope, type Scope } from "../auth.ts";
 import type { Deadline } from "../deadline.ts";
 import { PlatformError } from "../errors.ts";
 import { SECRET_CHARS } from "../abi.ts";
@@ -49,7 +49,14 @@ export interface Readiness {
 }
 
 export class Grants extends Domain {
-  readiness(capabilityId: string): Readiness {
+  /**
+   * `viewer`: who is told, when not the owner. It is told nothing of another tool it can't see: whether that tool is
+   * there, which of its operations are missing, which grants to it are asked for or said no to. What holds the tool back
+   * is reckoned on everything all the same.
+   */
+  readiness(capabilityId: string, viewer?: Agent): Readiness {
+    const sees = (callee: string) => !viewer || viewer.kind === "user" || canSee(viewer, callee);
+    const shownGrant = (g: string) => !g.startsWith("capability:") || sees(calleeOf(g)[0]);
     const manifest = this.activeManifest(capabilityId);
     const req = manifest.requires ?? {};
     const granted = this.registry.grants(capabilityId);
@@ -72,15 +79,20 @@ export class Grants extends Domain {
     const suspended = this.platform.suspension(capabilityId);
     const ready = !required.length && !missingSecrets.length && !missingConfig.length && !missingDependencies.length && !unsupportedAbi && !missingModel && !suspended;
     const onlySaidNo = requiredDeclined.length > 0 && requiredDeclined.length === required.length && !missingSecrets.length && !missingConfig.length && !missingDependencies.length && !unsupportedAbi && !missingModel && !suspended;
+    const shownPending = pendingGrants.filter(shownGrant);
+    const shownOptional = optionalPending.filter(shownGrant);
+    const shownDeclined = declinedGrants.filter(shownGrant);
+    const shownSaidNo = requiredDeclined.filter(shownGrant);
+    const shownMissing = missingDependencies.filter((d) => sees(d.split("/")[0]));
     return {
       ready,
       missingSecrets,
       missingConfig,
-      pendingGrants,
-      ...(optionalPending.length ? { optionalGrants: optionalPending } : {}),
-      ...(declinedGrants.length ? { declinedGrants } : {}),
+      pendingGrants: shownPending,
+      ...(shownOptional.length ? { optionalGrants: shownOptional } : {}),
+      ...(shownDeclined.length ? { declinedGrants: shownDeclined } : {}),
       ...(onlySaidNo ? { onlySaidNo } : {}),
-      missingDependencies,
+      missingDependencies: shownMissing,
       ...(unsupportedAbi ? { unsupportedAbi } : {}),
       ...(missingModel ? { missingModel } : {}),
       ...(req.model?.model && this.platform.retiredModel(req.model.model) ? { retiredModel: { model: req.model.model, ...this.platform.retiredModel(req.model.model) } } : {}),
@@ -95,11 +107,11 @@ export class Grants extends Domain {
               : missingModel && !required.length
               ? `It needs a model: ${missingModel}. The owner sets that up under Settings › AI › Models in the Hewn web client.`
               : missingDependencies.length
-              ? `It depends on operations that no longer exist (${missingDependencies.join(", ")}); it needs a change.`
+              ? `It depends on operations that no longer exist${shownMissing.length ? ` (${shownMissing.join(", ")})` : ""}; it needs a change.`
               : connectOperation(manifest) && !required.length && !missingConfig.length
                 ? `Needs the owner to sign in to the service (never in an agent): Connections in the Hewn web client.`
                 : onlySaidNo
-                ? `The owner said no to ${requiredDeclined.join(", ")} for this version. It won't run until they allow it in the Hewn web client, or a change makes it work without it. Don't request access again.`
+                ? `The owner said no to ${[...shownSaidNo, ...(shownSaidNo.length < requiredDeclined.length ? ["what it asks of tools you can't see"] : [])].join(", ")} for this version. It won't run until they allow it in the Hewn web client, or a change makes it work without it. Don't request access again.`
                 : `Needs authorization by the owner (never paste secrets into an agent): open it in the Hewn web client. You can file a request with capabilities_request_access.`,
           }),
     };
@@ -185,12 +197,12 @@ export class Grants extends Domain {
     requireScope(agent, "invoke", "create", "modify");
     this.visibleActive(agent, capabilityId);
     // The owner already answered: what they said no to is all it lacks.
-    const status = this.readiness(capabilityId);
+    const status = this.readiness(capabilityId, agent);
     if (status.onlySaidNo) throw new PlatformError("forbidden", status.userAction!);
     this.registry.addAccessRequest(capabilityId, agent.id, note.slice(0, 500));
     this.registry.addGrantEvent(capabilityId, "request", this.readiness(capabilityId).pendingGrants.join(", "), agent.id);
     this.logger(`${agent.id} requests access for ${capabilityId}: ${note.slice(0, 120)}`);
-    return { ...this.readiness(capabilityId), requested: true };
+    return { ...this.readiness(capabilityId, agent), requested: true };
   }
 
   /** Approve everything the active version requests (owner only). Returns what was newly approved. */

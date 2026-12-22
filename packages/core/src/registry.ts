@@ -625,6 +625,12 @@ export class Registry {
     return { tools, builds, buildTime, calls24h: calls(since24h), calls7d: calls(since7d), model, failedLogs };
   }
 
+  /** The earliest time this store recorded a tool or a build: a first run's date for a store older than STORE_CREATED. */
+  firstRecordedAt(): string | undefined {
+    const r = this.db.prepare("SELECT min(at) AS at FROM (SELECT min(created_at) AS at FROM capabilities UNION ALL SELECT min(created_at) AS at FROM builds)").get() as { at: string | null } | undefined;
+    return r?.at ?? undefined;
+  }
+
   // ---------- platform settings (JSON values) ----------
 
   getKv<T>(key: string): T | undefined {

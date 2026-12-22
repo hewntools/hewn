@@ -2,11 +2,11 @@
 // The example tools in seeds/ install through the full validation (manifest, bundle, contracts,
 // migrations, their own test cases, widgets drawn in every size), and do what they say.
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { USER } from "@hewntools/core/auth.ts";
+import { type Agent, SCOPES, USER } from "@hewntools/core/auth.ts";
 import { readSample, scanFiles } from "@hewntools/core/bundle.ts";
 import { text } from "@hewntools/core/files.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
@@ -24,6 +24,9 @@ describe("seeds", () => {
 
   for (const id of readdirSync(SEEDS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
     test(`${id} installs and passes its own tests`, async () => {
+      // The tools it calls are installed first, as on the shelf.
+      const needs = (JSON.parse(readFileSync(join(SEEDS, id, "capability.json"), "utf8")).requires?.capabilities ?? []) as { id: string }[];
+      for (const d of needs) assert.equal((await installFrom(t.platform, join(SEEDS, d.id))).status, "promoted", d.id);
       const r = await installFrom(t.platform, join(SEEDS, id));
       assert.equal(r.status, "promoted");
     });
@@ -44,6 +47,17 @@ describe("seeds", () => {
       assert.ok(!Object.keys(t.files).some((p) => p.startsWith(".hub/")), `${t.id}: .hub/ isn't the tool's`);
       assert.equal(scanFiles(t.files).filter((f) => f.kind !== "key").length, 0, `${t.id}: nothing personal-looking in it`);
     }
+  });
+
+  test("the Official shelf: a tool that needs one you don't have names it, on its card, its page and its install sheet, until you have it", async () => {
+    const shelf = readShelf(SEEDS).tools;
+    const card = (id: string) => t.platform.hubCards(USER, shelf).find((c) => c.id === id)!;
+    assert.deepEqual([card("issue-tracker").kind, card("issue-tracker").missing, card("github").kind, card("habits").missing], ["capability", ["github"], "connection", []]);
+    assert.deepEqual(t.platform.hubDetail(USER, shelf, "issue-tracker").missing, ["github"]);
+    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools, [{ id: "github", operations: ["list_issues@1", "get_issue@1"], installed: false }]);
+    await installFrom(t.platform, join(SEEDS, "github"));
+    assert.deepEqual(card("issue-tracker").missing, []);
+    assert.equal((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools[0].installed, true);
   });
 
   test("macOS metadata files (._*, .DS_Store) are ignored, not refused", async () => {
@@ -306,6 +320,265 @@ describe("seeds", () => {
         assert.equal(refused.status, "expired");
         assert.match(refused.detail!, /wrong, expired or revoked\. Make a fine-grained token at github\.com\/settings\/personal-access-tokens\/new/);
         await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub refused the token/);
+      } finally {
+        fake.restore();
+      }
+    });
+    describe("Issue Tracker, through the GitHub connection", () => {
+      const tracker = async () => {
+        await installFrom(t.platform, join(SEEDS, "issue-tracker"));
+        t.platform.approveGrants(USER, "issue-tracker");
+      };
+
+      test("follows a repository: its issues aren't new at first; a refresh tells new, closed, comments and labels apart, keeps your note, and only reads", async () => {
+        await connect();
+        await tracker();
+        let round = 1;
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/repos/o/r/issues") return Response.json(round === 1 ? [issue(3, { comments: 1 }), issue(2), issue(1)] : [issue(4, { updated_at: "2026-12-06T10:00:00Z" }), issue(3, { comments: 4, labels: [{ name: "bug" }, { name: "confirmed" }], updated_at: "2026-12-05T10:00:00Z" }), issue(2, { pull_request: {} })]);
+          if (url.pathname === "/repos/o/r/issues/1") return Response.json(issue(1, { state: "closed", state_reason: "not_planned", closed_at: "2026-12-04T10:00:00Z", updated_at: "2026-12-04T10:00:00Z" }));
+          if (url.pathname === "/repos/o/r/issues/2") return Response.json(issue(2));
+          return new Response("[]", { status: 404 });
+        });
+        try {
+          assert.deepEqual(await call("issue-tracker", "follow_repo", { repo: "O/R" }), { follows: [{ repo: "o/r", number: null, issues: 3, error: null }], changed: 0 });
+          assert.deepEqual((await call("issue-tracker", "needs_attention")).count, 0);
+          await call("issue-tracker", "set_note", { repo: "o/r", number: 2, priority: "high", note: "Mine." });
+
+          round = 2;
+          const r = await call("issue-tracker", "refresh");
+          assert.deepEqual(r.follows, [{ repo: "o/r", number: null, issues: 2, error: null }]);
+          const all = (await call("issue-tracker", "list_issues", { state: "all" })).issues as { number: number; state: string; changes: { kind: string; text: string }[]; priority: string | null; note: string }[];
+          const by = (n: number) => all.find((i) => i.number === n)!;
+          assert.deepEqual(by(4).changes, [{ kind: "new", text: "New" }]);
+          assert.deepEqual(by(3).changes, [{ kind: "comments", text: "3 new comments" }, { kind: "labels", text: "Labelled confirmed" }]);
+          assert.deepEqual(by(1).changes, [{ kind: "closed", text: "Closed as not planned" }]);
+          // A pull request's number among the issues isn't news about the issue: #2 was read again, still open.
+          assert.deepEqual([by(2).changes, by(2).priority, by(2).note], [[], "high", "Mine."]);
+
+          const attention = await call("issue-tracker", "needs_attention");
+          assert.deepEqual(attention.issues.map((i: { number: number; reasons: string[] }) => [i.number, i.reasons]), [[2, ["High priority"]], [4, ["New"]], [3, ["3 new comments", "Labelled confirmed"]], [1, ["Closed as not planned"]]]);
+          assert.equal((await call("issue-tracker", "widget_attention")).count, 4);
+          await call("issue-tracker", "mark_seen", { repo: "o/r" });
+          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues.map((i: { number: number }) => i.number), [2]);
+
+          assert.ok(fake.seen.length > 0);
+          assert.deepEqual([...new Set(fake.seen.map((s) => `${s.method} ${s.url.host}`))], ["GET api.github.com"], "it only reads, and only GitHub's API");
+          assert.ok(fake.seen.every((s) => s.auth === `Bearer ${TOKEN}`), "the token goes with the connection's requests");
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a deleted issue goes without failing its repository; a list cut off reads nothing past it; the longest-unfetched comes first; a saved link isn't linked to", async () => {
+        await connect();
+        await tracker();
+        let round = 1;
+        // c/d has more open issues than three pages: every page says there's a next.
+        const page = (url: URL) => Number(url.searchParams.get("page") ?? 1);
+        const full = (url: URL, from: number) =>
+          Response.json(Array.from({ length: 100 }, (_, k) => issue(from + (page(url) - 1) * 100 + k)), { headers: { link: `<https://api.github.com${url.pathname}?page=${page(url) + 1}>; rel="next"` } });
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/repos/p/q/issues") return Response.json(round === 1 ? [issue(7), issue(8)] : [issue(7)]);
+          if (url.pathname === "/repos/p/q/issues/8") return Response.json({ message: "This issue was deleted" }, { status: 410 });
+          if (url.pathname === "/repos/c/d/issues") return full(url, round === 1 ? 1 : 101);
+          return Response.json({ message: "Not Found" }, { status: 404 });
+        });
+        try {
+          await call("issue-tracker", "follow_repo", { repo: "p/q" });
+          await call("issue-tracker", "follow_repo", { repo: "c/d" });
+          round = 2;
+          fake.seen.length = 0;
+          const r = await call("issue-tracker", "refresh");
+          assert.equal(fake.seen[0].url.pathname, "/repos/p/q/issues", "p/q was fetched longest ago, so first (not c/d, first by name)");
+          assert.deepEqual([r.follows, r.left], [[{ repo: "p/q", number: null, issues: 1, error: null }, { repo: "c/d", number: null, issues: 300, error: null }], 0]);
+          assert.deepEqual((await call("issue-tracker", "list_issues", { repo: "p/q", state: "all" })).issues.map((i: { number: number }) => i.number), [7], "#8, deleted on GitHub, is gone");
+          assert.deepEqual(fake.seen.filter((x) => /^\/repos\/c\/d\/issues\/\d+$/.test(x.url.pathname)), [], "c/d's list was cut: none of the ones past it are read again");
+
+          await call("issue-tracker", "save_issues", { repo: "o/r", issues: [{ number: 9, title: "Saved by an agent", state: "open", url: "javascript:alert(1)" }] });
+          assert.equal((await call("issue-tracker", "get_issue", { repo: "o/r", number: 9 })).url, "https://github.com/o/r/issues/9");
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("before the connection has its token, a follow is kept and says why; a refresh once it has one brings the issues", async () => {
+        await installFrom(t.platform, join(SEEDS, "github"));
+        t.platform.approveGrants(USER, "github");
+        await tracker();
+        const fake = fakeGitHub((url) => Response.json(url.pathname === "/repos/o/r/issues/5" ? issue(5) : []));
+        try {
+          const first = await call("issue-tracker", "follow_issue", { repo: "o/r", number: 5 });
+          assert.equal(first.follows[0].issues, 0);
+          assert.equal(first.follows[0].error, "The GitHub connection isn't set up yet: give it a token under Connections.");
+          assert.equal(fake.seen.length, 0, "no token: nothing is sent");
+          assert.match((await call("issue-tracker", "list_follows")).follows[0].error, /isn't set up yet/);
+          assert.equal((await call("issue-tracker", "widget_attention")).failed, true);
+
+          t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
+          const again = await call("issue-tracker", "refresh");
+          assert.deepEqual(again.follows, [{ repo: "o/r", number: 5, issues: 1, error: null }]);
+          // Its first fetch is where you start from: nothing in it is new.
+          assert.deepEqual((await call("issue-tracker", "get_issue", { repo: "o/r", number: 5 })).changes, []);
+        } finally {
+          fake.restore();
+        }
+      });
+    });
+  });
+  describe("telegram", () => {
+    const TOKEN = "123456789:AAtest0token0only";
+    type Seen = { method: string; body: Record<string, unknown> };
+    /** A fake api.telegram.org: `answer` gives each Bot API method's reply; every call is recorded. */
+    const fakeTelegram = (answer: (method: string, body: Record<string, unknown>) => Response | unknown) => {
+      const seen: Seen[] = [];
+      const real = globalThis.fetch;
+      globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const req = new Request(input, init);
+        const url = new URL(req.url);
+        assert.equal(url.host, "api.telegram.org");
+        assert.ok(url.pathname.startsWith(`/bot${TOKEN}/`), "the token goes in the path");
+        const method = url.pathname.split("/").at(-1)!;
+        const body = JSON.parse((await req.text()) || "{}");
+        seen.push({ method, body });
+        const out = answer(method, body);
+        return out instanceof Response ? out : Response.json({ ok: true, result: out });
+      }) as typeof fetch;
+      return { seen, restore: () => (globalThis.fetch = real) };
+    };
+    const ada = { id: 4242, type: "private", first_name: "Ada", last_name: "Lovelace", username: "ada" };
+    const eve = { id: 6666, type: "private", first_name: "Eve" };
+    const group = { id: -100, type: "group", title: "Friends" };
+    const setUp = async () => {
+      await installFrom(t.platform, join(SEEDS, "telegram"));
+      t.platform.setSecret(USER, "telegram", "TELEGRAM_BOT_TOKEN", TOKEN);
+      t.platform.approveGrants(USER, "telegram");
+    };
+    const health = async () => {
+      const { status, detail } = await t.platform.connectionHealth(USER, "telegram");
+      return { status, detail };
+    };
+
+    test("a connection that sends to one chat: its send takes no destination, and it reaches api.telegram.org alone", () => {
+      const m = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "telegram")!.files["capability.json"]));
+      assert.equal(m.kind, "connection");
+      assert.deepEqual(m.requires.hosts, ["api.telegram.org"]);
+      const send = m.operations.find((o: { name: string }) => o.name === "send_message");
+      assert.deepEqual(Object.keys(send.inputSchema.properties).sort(), ["silent", "text"]);
+      assert.equal(send.inputSchema.additionalProperties, false);
+      assert.deepEqual(m.operations.map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`), ["health:read", "send_message:write", "pairing_code:read", "forget_chat:destructive"]);
+    });
+
+    test("only a private message with the pairing code sets the chat: a stranger first, a wrong code and a group are ignored; then it sends there and reads no more", async () => {
+      await setUp();
+      let updates: unknown[] = [];
+      const fake = fakeTelegram((method, body) => {
+        if (method === "getMe") return { id: 1, is_bot: true, username: "hewn_test_bot" };
+        if (method === "getUpdates") return body.offset ? [] : updates;
+        if (method === "sendMessage") return { message_id: 77, chat: { id: body.chat_id } };
+        return new Response(JSON.stringify({ ok: false, error_code: 400, description: "Bad Request" }), { status: 400 });
+      });
+      const msg = (update_id: number, chat: object, text: string) => ({ update_id, message: { chat, text } });
+      try {
+        const before = await health();
+        assert.equal(before.status, "broken");
+        const code = /start=([A-Z2-9]{8}) in Telegram/.exec(before.detail!)![1];
+        assert.equal(before.detail, `Open t.me/hewn_test_bot?start=${code} in Telegram and press Start, or write /start ${code} to @hewn_test_bot. Only a message with this code sets the chat it sends to.`);
+        assert.deepEqual(await call("telegram", "pairing_code"), { bound: null, code, link: `https://t.me/hewn_test_bot?start=${code}`, how: before.detail });
+        // Not even the owner's error carries the code: errors go to the call log, which agents may read.
+        await assert.rejects(call("telegram", "send_message", { text: "Hi" }), (e: Error) => e.message.includes("No chat is set yet: the owner sends @hewn_test_bot its pairing code") && !e.message.includes(code));
+        const reader: Agent = { id: "log-reader", kind: "agent", scopes: new Set(SCOPES), capabilities: "*" };
+        const log = JSON.stringify(await t.platform.callLog(reader, "telegram"));
+        assert.match(log, /No chat is set yet/, "the failed send is in the log");
+        assert.ok(!log.includes(code), "and the code isn't");
+
+        // A stranger who found the bot writes first, then guesses; someone posts the code in a group.
+        updates = [msg(10, eve, "hi"), msg(11, eve, "/start ABCDEFGH"), msg(12, group, `/start ${code}`)];
+        assert.equal((await health()).status, "broken", "nothing without the code in a private chat binds");
+        assert.deepEqual(fake.seen.filter((s) => s.method === "getUpdates").at(-1)!.body, { offset: 13, limit: 1, timeout: 0 }, "what it read is marked read");
+        assert.equal((await call("telegram", "pairing_code")).code, code, "the same code until a chat is set");
+
+        updates = [msg(20, eve, "hello?"), msg(21, ada, `/start ${code}`), msg(22, eve, `/start ${code}`)];
+        assert.deepEqual(await health(), { status: "connected", detail: "Sends to Ada Lovelace (@ada), as @hewn_test_bot." });
+        const confirm = fake.seen.filter((s) => s.method === "sendMessage");
+        assert.deepEqual(confirm.map((s) => [s.body.chat_id, s.body.text]), [[4242, "Hewn sends your messages here now, as @hewn_test_bot. If that isn't you, use forget_chat on this connection's page in Hewn."]], "the chat just bound hears that it is");
+        assert.ok(fake.seen.findIndex((s) => s.method === "sendMessage") > fake.seen.findIndex((s) => s.method === "getUpdates" && s.body.offset === 23), "bound and marked read, then told");
+        assert.deepEqual(await call("telegram", "pairing_code"), { bound: "Ada Lovelace (@ada)", code: null, link: null, how: "Sends to Ada Lovelace (@ada), as @hewn_test_bot. forget_chat makes a new code." });
+
+        const from = fake.seen.length;
+        assert.deepEqual(await call("telegram", "send_message", { text: "Build done." }), { sent: true, message_id: 77, to: "Ada Lovelace (@ada)" });
+        await call("telegram", "send_message", { text: "Quietly.", silent: true });
+        await health();
+        const after = fake.seen.slice(from);
+        assert.deepEqual(after.map((s) => s.method), ["sendMessage", "sendMessage", "getMe"], "once it knows the chat, it reads no messages");
+        assert.deepEqual(after[0].body, { chat_id: 4242, text: "Build done.", link_preview_options: { is_disabled: true } });
+        assert.equal(after[1].body.disable_notification, true);
+        await assert.rejects(call("telegram", "send_message", { text: "x", chat_id: 6666 }), /does not match send_message@1 inputSchema/);
+
+        const forgot = await call("telegram", "forget_chat");
+        assert.equal(forgot.forgot, "Ada Lovelace (@ada)");
+        assert.match(forgot.code, /^[A-Z2-9]{8}$/);
+        assert.notEqual(forgot.code, code, "a new code");
+        updates = [msg(30, ada, `/start ${code}`)];
+        assert.equal((await health()).status, "broken", "the old code sets nothing");
+        updates = [msg(31, eve, ` ${forgot.code.toLowerCase()} `)];
+        assert.deepEqual(await health(), { status: "connected", detail: "Sends to Eve, as @hewn_test_bot." }, "the code alone, in any case, works too");
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("only the owner's own calls see the pairing code: an agent's health, pairing_code and send get none", async () => {
+      await setUp();
+      const agent: Agent = { id: "some-agent", kind: "agent", scopes: new Set(SCOPES), capabilities: "*" };
+      const asAgent = async (operation: string, input: Record<string, unknown> = {}) => (await t.platform.invoke(agent, { capabilityId: "telegram", operation, input })).result as any;
+      const fake = fakeTelegram((method) => (method === "getMe" ? { username: "hewn_test_bot" } : []));
+      const notYet = "No chat is set yet: the owner sends @hewn_test_bot its pairing code, shown on this connection's page in Hewn.";
+      try {
+        const code = (await call("telegram", "pairing_code")).code;
+        assert.match(code, /^[A-Z2-9]{8}$/);
+        assert.deepEqual(await asAgent("health"), { status: "broken", detail: notYet });
+        assert.deepEqual(await asAgent("pairing_code"), { bound: null, code: null, link: null, how: notYet });
+        await assert.rejects(t.platform.invoke(agent, { capabilityId: "telegram", operation: "send_message", input: { text: "Hi" } }), (e: Error) => e.message.includes(notYet) && !e.message.includes(code));
+        assert.match((await health()).detail!, new RegExp(`start=${code}`), "the owner's page still shows it");
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("a refused token is expired; a blocked bot, a webhook, another reader, Hewn's refusal and a rate limit say what to do", async () => {
+      await setUp();
+      let fail: Response | null = null;
+      let code = "";
+      const fake = fakeTelegram((method, body) => {
+        if (fail && method === "getMe") return fail;
+        if (method === "getMe") return { username: "hewn_test_bot" };
+        if (method === "getUpdates") return fail ?? (body.offset || !code ? [] : [{ update_id: 1, message: { chat: ada, text: `/start ${code}` } }]);
+        return new Response(JSON.stringify({ ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" }), { status: 403 });
+      });
+      try {
+        code = (await call("telegram", "pairing_code")).code;
+        assert.equal((await health()).status, "connected");
+        await assert.rejects(call("telegram", "send_message", { text: "Hi" }), /you blocked the bot or deleted its chat/);
+        fail = new Response(JSON.stringify({ ok: false, error_code: 401, description: "Unauthorized" }), { status: 401 });
+        const refused = await health();
+        assert.equal(refused.status, "expired");
+        assert.match(refused.detail!, /Telegram refused the token.*@BotFather/);
+        await call("telegram", "forget_chat");
+        // A webhook makes getUpdates answer 409; getMe answers it here too.
+        fail = new Response(JSON.stringify({ ok: false, error_code: 409, description: "Conflict: can't use getUpdates method while webhook is active" }), { status: 409 });
+        assert.match((await health()).detail!, /gets its messages somewhere else/);
+        // Another reader at the same moment: not a webhook, so no new bot for it.
+        fail = new Response(JSON.stringify({ ok: false, error_code: 409, description: "Conflict: terminated by other getUpdates request; make sure that only one bot instance is running" }), { status: 409 });
+        assert.match((await health()).detail!, /Another reader was looking at the bot's messages at the same moment: try again/);
+        // Not a token at all: 404, read as expired too.
+        fail = new Response(JSON.stringify({ ok: false, error_code: 404, description: "Not Found" }), { status: 404 });
+        assert.equal((await health()).status, "expired");
+        // Hewn's own refusal isn't Telegram's answer.
+        fail = new Response("egress denied: api.telegram.org is not in this capability's approved hosts", { status: 403 });
+        assert.match((await health()).detail!, /^Hewn didn't send the request: api\.telegram\.org is not in this capability's approved hosts\.$/);
+        fail = new Response(JSON.stringify({ ok: false, error_code: 429, description: "Too Many Requests", parameters: { retry_after: 7 } }), { status: 429 });
+        assert.match((await health()).detail!, /try again in 7 s/);
       } finally {
         fake.restore();
       }

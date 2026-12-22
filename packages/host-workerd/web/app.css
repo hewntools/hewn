@@ -26,11 +26,10 @@ body > .wallpaper { position: fixed; }
 /* Not a .primary button (Edit Home's Done): it keeps its own text colour on its green. */
 .glass-bar > a:hover, .glass-bar > button:not(.primary):hover { color: var(--text); }
 .notice > span { min-width: 0; overflow-wrap: anywhere; }
-/* The tool a change needs, named in its note's sentence: inline text, so its name sits on the line with the words around
-   it and a long one wraps like them; its icon on the line's middle. */
-.new-tool-note > span .cap-ref { display: inline; white-space: normal; vertical-align: baseline; }
-.new-tool-note > span .cap-ref > span:last-child { display: inline; }
-.new-tool-note > span .cap-ref > .app-icon { display: inline-grid; vertical-align: middle; margin-right: var(--s1); }
+/* A tool named in a notice's sentence ("It needed … built", "depends on the … connection"): inline, so a long name
+   wraps like the words around it; its icon stays with the name's first word (no break between them). */
+.notice > span .cap-ref { display: inline; }
+.notice > span .cap-ref > span:last-child { white-space: normal; }
 /* A finding: title and file:line, then why. */
 .finding-title { font-weight: 600; }
 /* Its screen: the desktop and the phone render side by side, the same height. */
@@ -323,7 +322,8 @@ body.app-mode #app { height: 100vh; }
 /* A version page's way back, the tool's name, ends in … inside the side list: in its column on a desktop, rather than
    running into the page beside it, and in its row on a phone, rather than scrolling in it. The whole name is its title. */
 .side-list > .side-back { min-width: 0; max-width: 100%; }
-.side-list > .side-back .cap-ref { min-width: 0; }
+/* Its name cut with an ellipsis: a flex row of its own here, which centres the icon itself (no lift). */
+.side-list > .side-back .cap-ref { min-width: 0; display: flex; align-items: center; --cap-lift: 0px; }
 .side-list > .side-back .cap-ref > span:last-child { display: block; overflow: hidden; text-overflow: ellipsis; }
 .version-actions { flex: none; }
 .card.version-panel { margin: 0; padding: 20px; }

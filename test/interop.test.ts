@@ -381,6 +381,44 @@ describe("capability ↔ capability interop", () => {
     assert.equal(st.onlySaidNo, undefined);
   });
 
+  test("an agent limited to some tools hears the same of a tool it can't see, there or not: check, build, readiness", async () => {
+    const r = await build(readerManifest, { ts: READER_TS }, readerCases);
+    assert.equal(r.status, "promoted", r.log.join("\n"));
+    t.platform.approveGrants(USER, "run-reader");
+    t.platform.updateAgent(USER, t.claude.id, { capabilities: ["running-log", "run-reader"] });
+    const limited = { ...t.claude, capabilities: new Set(["running-log", "run-reader"]) };
+    const pack = await t.platform.pack(limited, { kind: "modify", capabilityId: "run-reader" });
+    const base = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path));
+    // The change asks for reading-list (which it can't see), and for another operation of it, as required.
+    const asking = (optional: boolean) =>
+      base.map((f) => {
+        if (f.path !== "capability.json") return f;
+        const m = JSON.parse(f.content);
+        m.requires.capabilities = [m.requires.capabilities[0], { id: "reading-list", operations: ["list_books@1", "add_book@1"], ...(optional ? { optional } : {}) }];
+        return { ...f, content: JSON.stringify(m, null, 2) };
+      });
+    const told = async () => {
+      const required = await t.platform.checkFiles(limited, { files: asking(false), capabilityId: "run-reader", screenshots: false });
+      const optional = await t.platform.checkFiles(limited, { files: asking(true), capabilityId: "run-reader", screenshots: false });
+      const calls = (text: string) => text.split("\n").filter((l) => /calls |does not exist|reading-list/.test(l));
+      return {
+        required: { passed: required.passed, failures: required.failures, lines: calls(required.text) },
+        optional: { passed: optional.passed, failures: optional.failures, lines: calls(optional.text) },
+        status: t.platform.get(limited, "run-reader").status,
+      };
+    };
+    const without = await told();
+    assert.equal(without.required.passed, false);
+    assert.ok(without.required.failures.some((f) => /reading-list\/add_book@1 does not exist/.test(JSON.stringify(f))), JSON.stringify(without.required.failures));
+    assert.equal(without.optional.passed, true, JSON.stringify(without.optional));
+    assert.ok(without.optional.lines.some((l) => /reading-list\/list_books@1 \(optional\)/.test(l)), without.optional.lines.join("\n"));
+
+    await installFrom(t.platform, join(import.meta.dirname, "..", "seeds", "reading-list"));
+    assert.deepEqual(t.platform.readiness("run-reader").optionalGrants, ["capability:reading-list/list_books@1"], "the owner is asked for it");
+    assert.deepEqual(await told(), without, "the same, whether or not the tool it can't see is there");
+    assert.equal(t.platform.get(t.claude, "run-reader").status.optionalGrants?.length, 1, "an agent that sees it is told");
+  });
+
   test("a capability cannot call itself", async () => {
     const r = await build({ ...feederManifest, requires: { capabilities: [{ id: "run-feeder", operations: ["feed@1"] }] } }, { ts: FEEDER_TS }, feederCases);
     assert.equal(r.status, "failed");

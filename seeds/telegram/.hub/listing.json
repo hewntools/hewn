@@ -1,0 +1,47 @@
+{
+  "line": "Messages to you on Telegram, from your own bot",
+  "tags": [
+    "Connection",
+    "Messages"
+  ],
+  "version": 1,
+  "versions": [
+    {
+      "version": 1,
+      "line": "On the shelf: sends to your own chat",
+      "date": "2026-12-22"
+    }
+  ],
+  "summary": {
+    "message": "A connection to Telegram, under Connections once installed. You make a bot with BotFather and paste its token; the connection then shows a link with a one-time pairing code. Open it and press Start, and your chat is the one it sends to: no other message sets it. Your tools and agents send messages to you through it. It sends to that one chat and nowhere else, and reads no messages once it knows it.",
+    "keeps": "Your chat with the bot (its number and your name in Telegram), and the pairing code until a chat is set. The bot's token is in Hewn's secret store, never in the tool.",
+    "reaches": "Telegram's Bot API (api.telegram.org) with your bot's token, to find the message with the pairing code once and to send to your chat.",
+    "findings": [
+      {
+        "kind": "ok",
+        "title": "Sends only to your chat",
+        "detail": "Its send operation takes no destination: every message goes to the chat that sent the pairing code.",
+        "file": "src/index.ts",
+        "line": 148
+      },
+      {
+        "kind": "ok",
+        "title": "Only the pairing code sets the chat",
+        "detail": "Anyone can find a bot by its name and write to it. A message without the code is ignored and not kept.",
+        "file": "src/index.ts",
+        "line": 94
+      },
+      {
+        "kind": "ok",
+        "title": "Reads no messages once it knows your chat",
+        "detail": "It reads the bot's messages only while no chat is set, to find the code.",
+        "file": "src/index.ts",
+        "line": 87
+      },
+      {
+        "kind": "ok",
+        "title": "Reaches only api.telegram.org, the one host it asks for"
+      }
+    ]
+  }
+}

@@ -231,6 +231,74 @@ try {
     }
   });
 
+  // ---- A tool named inline (capRef: icon + name) in each place it's used. It hung low more than once: the box was
+  // placed by vertical-align: middle, half an x-height above the baseline, under the text's middle.
+  for (const theme of ["light", "dark"] as const) {
+    await check(`A tool named inline, ${theme}: its icon is centred on its name, and its name sits on the line with the words around it`, async () => {
+      const { page, close } = await open("drawer/drawer.card.html", { width: 760 });
+      try {
+        const got = await page.evaluate((theme: string) => {
+          const ref = document.querySelector(".drawer-head .cap-ref")!.outerHTML;
+          const places: Record<string, string> = {
+            notice: `<div class="notice warn install-first"><span class="grow">This tool depends on the ${ref} connection. <a href="#">Install it first</a>.</span></div>`,
+            "notice, a note's": `<div class="notice info new-tool-note"><span class="grow">It needed ${ref} built from New tool first.</span></div>`,
+            paragraph: `<p>A sentence that names ${ref} in its middle, as a sheet does.</p>`,
+            "small line": `<p class="small">Fixes ${ref} in a small line.</p>`,
+            "list row": `<ul class="list"><li><div class="grow"><span>Used by ${ref} today</span></div></li></ul>`,
+            "header line": `<h2 class="title-ref">Change ${ref}</h2>`,
+            "row of parts": `<div class="row tight wrap"><span class="mono">list_issues</span>on ${ref}</div>`,
+          };
+          document.body.innerHTML = "";
+          document.body.dataset.theme = theme;
+          const middle = (r: DOMRect) => r.top + r.height / 2;
+          const text = (node: Node, from = 0, to?: number) => {
+            const range = document.createRange();
+            range.setStart(node, from);
+            range.setEnd(node, to ?? node.textContent!.length);
+            return range.getBoundingClientRect();
+          };
+          return Object.entries(places).map(([at, html]) => {
+            const holder = document.createElement("div");
+            holder.innerHTML = html;
+            document.body.append(holder);
+            const c = holder.querySelector(".cap-ref")!;
+            const name = text(c.querySelector(":scope > span:last-child")!.firstChild!);
+            const icon = c.querySelector(".app-icon")!.getBoundingClientRect();
+            // The last word before it, in the same parent: in a sentence, the name's line is that word's.
+            const before = c.previousSibling?.nodeType === Node.TEXT_NODE ? c.previousSibling : null;
+            const word = before && /\S/.test(before.textContent!) && !c.parentElement!.matches(".title-ref, .row") ? text(before, before.textContent!.trimEnd().length - 2, before.textContent!.trimEnd().length) : null;
+            return { at, iconOffName: middle(icon) - middle(name), nameOffWords: word ? name.bottom - word.bottom : 0 };
+          });
+        }, theme);
+        const off = got.filter((g: any) => Math.abs(g.iconOffName) > 1 || Math.abs(g.nameOffWords) > 0.5);
+        assert.equal(got.length, 7);
+        assert.deepEqual(off, [], "within 1 px of its name's middle, and on the words' line");
+        // A long name in a notice, in a phone's width: it wraps like the words around it, inside the notice, its icon on
+        // the line with its first word.
+        const long = await page.evaluate(() => {
+          document.body.innerHTML = "";
+          document.body.style.width = "390px";
+          const ref = '<span class="cap-ref"><span class="app-icon" style="--size:20px;--hue:25" aria-hidden="true"></span><span>Household Finances and the Whole Family\'s Budget Planner</span></span>';
+          const note = document.createElement("div");
+          note.className = "notice info new-tool-note";
+          note.innerHTML = `<span class="grow">It needed ${ref} built from New tool first.</span>`;
+          document.body.append(note);
+          const icon = note.querySelector(".cap-ref .app-icon")!.getBoundingClientRect();
+          const name = document.createRange();
+          name.selectNodeContents(note.querySelector(".cap-ref > span:last-child")!);
+          const lines = [...name.getClientRects()];
+          const right = note.getBoundingClientRect().right;
+          return { inside: lines.every((r) => r.right <= right) && icon.right <= right, lines: lines.length, withFirstWord: Math.abs((icon.top + icon.bottom) / 2 - (lines[0].top + lines[0].bottom) / 2) <= 1 };
+        });
+        assert.ok(long.inside, "a long name stays inside its notice");
+        assert.ok(long.lines > 1, "it wraps");
+        assert.ok(long.withFirstWord, "its icon on the line with its first word");
+      } finally {
+        await close();
+      }
+    });
+  }
+
   await check("A loading widget fades the tool's icon in its middle, never the corner's", async () => {
     const { page, close } = await open("home/home-sizes.card.html");
     try {

@@ -71,6 +71,8 @@ const real = process.env.E2E_REAL_BUILDER === "1";
 const publicPort = await freePort();
 const sv = await startSupervisor({
   home: openHome(root),
+  // Never to hewn.tools from a test or a picture run.
+  usageReport: false,
   port,
   publicPort,
   builders: real ? BUILDERS : { claude: builder },

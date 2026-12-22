@@ -1,0 +1,29 @@
+{
+  "hue": 192,
+  "palette": {
+    "teal": "#0b6470",
+    "tealDark": "#6fd6e2",
+    "tealSoft": "#e3f4f6",
+    "tealSoftDark": "#133338",
+    "urgent": "#c4361b",
+    "urgentDark": "#ff8a70",
+    "high": "#a35a00",
+    "highDark": "#ffb547",
+    "new": "#2357c6",
+    "newDark": "#94b4ff",
+    "closed": "#7445c2",
+    "closedDark": "#c7a9ff",
+    "label": "#6b7280",
+    "labelDark": "#a3a9b5",
+    "neutrals": "platform --bg / --surface / --text greys"
+  },
+  "type": {
+    "display": "ui-rounded, 'SF Pro Rounded', system-ui",
+    "body": "system-ui",
+    "numbers": "ui-rounded with tabular numerals",
+    "mono": "ui-monospace for repo#number"
+  },
+  "layout": "One column. Hero: the count of what needs you, large, with a line of what it is made of (new, comments, closed, marked) and Refresh beside it. Three tabs: Needs you, Open, Following. A row per issue: a flag bar in the colour of why it is there, the title, repo#number in mono, its labels as small chips, and what changed in words. Tapping a row opens it under itself: priority as four segments, the note, Looked at, and Open on GitHub. Following lists each repository and issue with when it was fetched or why it couldn't be, and a box that takes owner/name, owner/name#12 or a GitHub link.",
+  "signature": "Change flags: every issue carries a thin vertical flag in the colour of why it needs you (urgent red, high amber, new blue, talk teal, closed violet, labels grey). The widget and the hero repeat them, so a glance says what kind of attention is waiting.",
+  "mood": "Quiet, sorted, a triage desk"
+}

@@ -61,7 +61,7 @@ export class Invocation extends Domain {
     if (isSignIn && agent.kind !== "user") throw new PlatformError("forbidden", `connect is ${cap.id}'s sign-in step: only the owner runs it, under Connections in Hewn`);
     // The sign-in step fills the secrets, so it runs without them (everything else must be in place).
     const missingOnlySecrets = !status.ready && !status.suspended && !status.unsupportedAbi && status.pendingGrants.length === (status.optionalGrants?.length ?? 0) && !status.missingConfig.length && !status.missingDependencies.length;
-    if (!status.ready && !(isSignIn && missingOnlySecrets)) throw new PlatformError("not_ready", status.suspended ? `${cap.id} is suspended: ${status.suspended.reason}. It runs again once the owner resumes it` : `${cap.id} is not ready`, status);
+    if (!status.ready && !(isSignIn && missingOnlySecrets)) throw new PlatformError("not_ready", status.suspended ? `${cap.id} is suspended: ${status.suspended.reason}. It runs again once the owner resumes it` : `${cap.id} is not ready`, agent.kind === "user" ? status : this.platform.readiness(cap.id, agent));
     const version = await this.loadVersion(cap.id, cap.activeVersion!);
     const manifest = version.row.manifest;
     let yes = confirmed;

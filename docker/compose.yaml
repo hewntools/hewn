@@ -6,10 +6,13 @@ services:
   hewn:
     image: ghcr.io/hewntools/hewn:latest
     restart: unless-stopped
-    # The sandbox Hewn runs tools and builders in needs these two, for this container only (docs/docker.md).
+    # The sandbox Hewn runs tools and builders in needs these, for this container only (docs/docker.md). On a host
+    # with AppArmor (Ubuntu, Debian), load Hewn's profile once first, as the docs say; where AppArmor is off, Docker
+    # leaves the third one aside.
     security_opt:
       - seccomp=unconfined
       - systempaths=unconfined
+      - apparmor=hewn
     secrets:
       - hewn_key
     # The key and workerd's secret files, in memory only.

@@ -1,0 +1,350 @@
+// SPDX-License-Identifier: Apache-2.0
+// Issue Tracker: follows issues on GitHub through the GitHub connection (it reads; nothing here
+// writes to GitHub). Each issue is kept as GitHub last gave it and as the owner last saw it, so
+// what changed can be told; the owner's priority and note live in a table a refresh never touches.
+import type { DatabaseSync } from "node:sqlite";
+
+type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown> };
+
+type Priority = "urgent" | "high" | "normal" | "low";
+/** An issue as the GitHub connection gives it (list_issues gives the milestone's title; get_issue the milestone). */
+type GitHubIssue = {
+  number: number;
+  title: string;
+  state: string;
+  state_reason?: string | null;
+  author?: string | null;
+  labels?: string[];
+  milestone?: string | { title: string } | null;
+  comments?: number;
+  comment_count?: number;
+  created_at?: string | null;
+  updated_at?: string | null;
+  closed_at?: string | null;
+  url?: string | null;
+};
+type Row = {
+  key: number;
+  repo: string;
+  number: number;
+  title: string;
+  state: string;
+  state_reason: string | null;
+  author: string | null;
+  labels: string;
+  milestone: string | null;
+  comments: number;
+  updated_at: string | null;
+  url: string | null;
+  seen_state: string | null;
+  seen_title: string | null;
+  seen_labels: string | null;
+  seen_comments: number | null;
+  seen_at: string | null;
+  priority: Priority | null;
+  note: string | null;
+};
+type Change = { kind: "new" | "closed" | "reopened" | "comments" | "labels" | "title"; text: string };
+
+const GITHUB = "github";
+/** A repository brings at most this many pages of 100 open issues; issues gone from them are read one by one, at most this many. */
+const PAGES = 3;
+const RECHECK = 20;
+/** A refresh starts no more follows after this long: a call has 30 s in all. */
+const BUDGET_MS = 20_000;
+const RANK: Record<string, number> = { urgent: 0, high: 1 };
+
+const now = () => new Date().toISOString();
+/** GitHub's names don't care about case: kept in lower case, so one repository is one. */
+const repoKey = (repo: string) => repo.toLowerCase();
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** What changed in an issue since the owner last saw it. */
+function changes(r: Row): Change[] {
+  if (r.seen_at === null) return [{ kind: "new", text: "New" }];
+  const out: Change[] = [];
+  if (r.seen_state === "open" && r.state === "closed") out.push({ kind: "closed", text: r.state_reason === "not_planned" ? "Closed as not planned" : "Closed" });
+  if (r.seen_state === "closed" && r.state === "open") out.push({ kind: "reopened", text: "Reopened" });
+  const more = r.comments - (r.seen_comments ?? r.comments);
+  if (more > 0) out.push({ kind: "comments", text: plural(more, "new comment") });
+  const was: string[] = JSON.parse(r.seen_labels ?? "[]");
+  const is: string[] = JSON.parse(r.labels);
+  const added = is.filter((l) => !was.includes(l));
+  const removed = was.filter((l) => !is.includes(l));
+  const said = [added.length ? `labelled ${added.join(", ")}` : "", removed.length ? `unlabelled ${removed.join(", ")}` : ""].filter(Boolean).join("; ");
+  if (said) out.push({ kind: "labels", text: said[0].toUpperCase() + said.slice(1) });
+  if (r.seen_title !== null && r.seen_title !== r.title) out.push({ kind: "title", text: "Retitled" });
+  return out;
+}
+
+const SELECT = `SELECT i.key, i.repo, i.number, i.title, i.state, i.state_reason, i.author, i.labels, i.milestone, i.comments, i.updated_at, i.url,
+  i.seen_state, i.seen_title, i.seen_labels, i.seen_comments, i.seen_at, n.priority, n.note
+  FROM issues i LEFT JOIN notes n ON n.repo = i.repo AND n.number = i.number`;
+
+function shape(r: Row) {
+  return {
+    key: r.key,
+    repo: r.repo,
+    number: r.number,
+    title: r.title,
+    state: r.state,
+    state_reason: r.state_reason,
+    author: r.author,
+    labels: JSON.parse(r.labels) as string[],
+    milestone: r.milestone,
+    comments: r.comments,
+    updated_at: r.updated_at,
+    // Always built from repo and number: a stored link was given by whoever saved it (an agent may), not by GitHub.
+    url: `https://github.com/${r.repo}/issues/${r.number}`,
+    priority: r.priority ?? null,
+    note: r.note ?? "",
+    changes: changes(r),
+  };
+}
+type Issue = ReturnType<typeof shape>;
+
+function issueRow(db: DatabaseSync, repo: string, number: number): Row {
+  const r = db.prepare(`${SELECT} WHERE i.repo = ? AND i.number = ?`).get(repoKey(repo), number) as Row | undefined;
+  if (!r) throw new Error(`${repo}#${number} isn't kept here: follow its repository or the issue first`);
+  return r;
+}
+
+/**
+ * Keep an issue as GitHub gave it. `baseline`: the first fetch of what was just followed, so it
+ * counts as seen (following a repository doesn't make every issue in it new).
+ */
+function upsert(db: DatabaseSync, repo: string, i: GitHubIssue, baseline: boolean) {
+  const milestone = typeof i.milestone === "string" ? i.milestone : (i.milestone?.title ?? null);
+  const labels = JSON.stringify(i.labels ?? []);
+  const comments = i.comment_count ?? i.comments ?? 0;
+  const state = i.state === "closed" ? "closed" : "open";
+  const at = now();
+  const known = db.prepare("SELECT state, state_reason FROM issues WHERE repo = ? AND number = ?").get(repo, i.number) as { state: string; state_reason: string | null } | undefined;
+  if (known) {
+    // list_issues doesn't say why an issue was closed: what get_issue said stays while the state does.
+    const reason = i.state_reason !== undefined ? i.state_reason : known.state === state ? known.state_reason : null;
+    db.prepare(
+      "UPDATE issues SET title = ?, state = ?, state_reason = ?, author = ?, labels = ?, milestone = ?, comments = ?, created_at = COALESCE(?, created_at), updated_at = ?, closed_at = ?, url = COALESCE(?, url), fetched_at = ? WHERE repo = ? AND number = ?",
+    ).run(i.title, state, reason, i.author ?? null, labels, milestone, comments, i.created_at ?? null, i.updated_at ?? null, i.closed_at ?? null, i.url ?? null, at, repo, i.number);
+    return;
+  }
+  db.prepare(
+    `INSERT INTO issues (repo, number, title, state, state_reason, author, labels, milestone, comments, created_at, updated_at, closed_at, url, fetched_at,
+       seen_state, seen_title, seen_labels, seen_comments, seen_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    repo, i.number, i.title, state, i.state_reason ?? null, i.author ?? null, labels, milestone, comments, i.created_at ?? null, i.updated_at ?? null, i.closed_at ?? null, i.url ?? null, at,
+    ...(baseline ? [state, i.title, labels, comments, at] : [null, null, null, null, null]),
+  );
+}
+
+/** Whether a follow has never been fetched (its first fetch is the baseline). */
+const firstFetch = (db: DatabaseSync, repo: string, number: number) =>
+  ((db.prepare("SELECT refreshed_at FROM follows WHERE repo = ? AND number = ?").get(repo, number) as { refreshed_at: string | null } | undefined)?.refreshed_at ?? null) === null;
+
+const follow = (db: DatabaseSync, repo: string, number: number) =>
+  db.prepare("INSERT INTO follows (repo, number, added_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").run(repo, number, now());
+
+/** Why a call to the GitHub connection failed: as it said, but for the connection not being set up yet. */
+const why = (e: unknown) => {
+  const m = ((e as Error)?.message ?? String(e)).slice(0, 300);
+  return /^github is not ready/.test(m) ? "The GitHub connection isn't set up yet: give it a token under Connections." : m;
+};
+
+/** Fetch one follow through the GitHub connection. Its issues stay as they were when it fails; the error is kept with it. */
+async function fetchFollow(ctx: Ctx, repo: string, number: number): Promise<{ repo: string; number: number | null; issues: number; error: string | null }> {
+  const { db } = ctx;
+  const baseline = firstFetch(db, repo, number);
+  try {
+    let count = 0;
+    if (number) {
+      upsert(db, repo, (await ctx.call(GITHUB, "get_issue@1", { repo, number })) as GitHubIssue, baseline);
+      count = 1;
+    } else {
+      const seen = new Set<number>();
+      // Cut off: GitHub has more pages than are read. (Not a count: the connection leaves pull requests out of a page.)
+      let cut = false;
+      for (let page = 1; page <= PAGES; page++) {
+        const r = (await ctx.call(GITHUB, "list_issues@1", { repo, state: "open", per_page: 100, page })) as { issues: GitHubIssue[]; next_page: number | null };
+        for (const i of r.issues) (upsert(db, repo, i, baseline), seen.add(i.number));
+        if (r.next_page === null) break;
+        if (page === PAGES) cut = true;
+      }
+      count = seen.size;
+      // Kept as open but no longer among the open ones: closed, moved or deleted. Read again, a few at a time; only
+      // when the list was whole, or every refresh would read the same old ones past its end.
+      const gone = cut ? [] : (db.prepare("SELECT number FROM issues WHERE repo = ? AND state = 'open' ORDER BY updated_at DESC").all(repo) as { number: number }[]).filter((x) => !seen.has(x.number)).slice(0, RECHECK);
+      for (const { number: n } of gone) {
+        try {
+          upsert(db, repo, (await ctx.call(GITHUB, "get_issue@1", { repo, number: n })) as GitHubIssue, false);
+        } catch (e) {
+          // Deleted (404) or gone (410): it goes, unless it's followed on its own. Anything else: the next refresh reads it again.
+          if (!/isn't there|answered 410/.test(why(e))) break;
+          if (!db.prepare("SELECT 1 FROM follows WHERE repo = ? AND number = ?").get(repo, n)) db.prepare("DELETE FROM issues WHERE repo = ? AND number = ?").run(repo, n);
+        }
+      }
+    }
+    db.prepare("UPDATE follows SET refreshed_at = ?, error = NULL WHERE repo = ? AND number = ?").run(now(), repo, number);
+    return { repo, number: number || null, issues: count, error: null };
+  } catch (e) {
+    const error = why(e);
+    db.prepare("UPDATE follows SET error = ? WHERE repo = ? AND number = ?").run(error, repo, number);
+    return { repo, number: number || null, issues: 0, error };
+  }
+}
+
+const changedCount = (db: DatabaseSync) => (db.prepare(SELECT).all() as Row[]).filter((r) => changes(r).length > 0).length;
+
+function attention(db: DatabaseSync) {
+  const rows = (db.prepare(SELECT).all() as Row[]).map(shape);
+  const out = rows
+    .map((i) => ({ ...i, reasons: [...(i.state === "open" && i.priority && i.priority in RANK ? [i.priority === "urgent" ? "Urgent" : "High priority"] : []), ...i.changes.map((c) => c.text)] }))
+    .filter((i) => i.reasons.length > 0)
+    .sort((a, b) => (RANK[a.state === "open" ? (a.priority ?? "") : ""] ?? 9) - (RANK[b.state === "open" ? (b.priority ?? "") : ""] ?? 9) || String(b.updated_at ?? "").localeCompare(String(a.updated_at ?? "")) || a.key - b.key);
+  return out;
+}
+
+const TONE: Record<Change["kind"], string> = { new: "new", closed: "closed", reopened: "new", comments: "talk", labels: "label", title: "label" };
+
+export const operations = {
+  async "follow_repo@1"(input: { repo: string }, ctx: Ctx) {
+    const repo = repoKey(input.repo);
+    follow(ctx.db, repo, 0);
+    const r = await fetchFollow(ctx, repo, 0);
+    return { follows: [r], changed: changedCount(ctx.db) };
+  },
+
+  async "follow_issue@1"(input: { repo: string; number: number }, ctx: Ctx) {
+    const repo = repoKey(input.repo);
+    follow(ctx.db, repo, input.number);
+    const r = await fetchFollow(ctx, repo, input.number);
+    return { follows: [r], changed: changedCount(ctx.db) };
+  },
+
+  "unfollow@1"(input: { repo: string; number?: number }, { db }: Ctx) {
+    const repo = repoKey(input.repo);
+    const number = input.number ?? 0;
+    const gone = db.prepare("DELETE FROM follows WHERE repo = ? AND number = ?").run(repo, number).changes > 0;
+    // Its issues go unless something still follows them: the repository, or the issue on its own.
+    const whole = !!db.prepare("SELECT 1 FROM follows WHERE repo = ? AND number = 0").get(repo);
+    if (!whole) db.prepare("DELETE FROM issues WHERE repo = ? AND number NOT IN (SELECT number FROM follows WHERE repo = ?)").run(repo, repo);
+    return { unfollowed: gone };
+  },
+
+  async "refresh@1"(input: { repo?: string }, ctx: Ctx) {
+    const repo = input.repo ? repoKey(input.repo) : null;
+    // The stalest first, and none started once the time is mostly spent: a call has 30 s, and the ones not reached
+    // are the first the next refresh reads.
+    const all = ctx.db.prepare("SELECT repo, number FROM follows ORDER BY refreshed_at IS NOT NULL, refreshed_at, number = 0 DESC, repo, number").all() as { repo: string; number: number }[];
+    const wholes = new Set(all.filter((f) => f.number === 0).map((f) => f.repo));
+    const out = [];
+    const started = Date.now();
+    let left = 0;
+    for (const f of all) {
+      if (repo && f.repo !== repo) continue;
+      if (Date.now() - started > BUDGET_MS) {
+        left++;
+        continue;
+      }
+      // An issue in a followed repository comes with it, unless it's closed and so not among the open ones.
+      if (f.number && wholes.has(f.repo) && (ctx.db.prepare("SELECT state FROM issues WHERE repo = ? AND number = ?").get(f.repo, f.number) as { state: string } | undefined)?.state === "open") continue;
+      out.push(await fetchFollow(ctx, f.repo, f.number));
+    }
+    return { follows: out, left, changed: changedCount(ctx.db) };
+  },
+
+  "save_issues@1"(input: { repo: string; issues: GitHubIssue[] }, { db }: Ctx) {
+    const repo = repoKey(input.repo);
+    follow(db, repo, 0);
+    const baseline = firstFetch(db, repo, 0);
+    for (const i of input.issues) upsert(db, repo, i, baseline);
+    db.prepare("UPDATE follows SET refreshed_at = ?, error = NULL WHERE repo = ? AND number = 0").run(now(), repo);
+    return { saved: input.issues.length, changed: changedCount(db) };
+  },
+
+  "set_note@1"(input: { repo: string; number: number; priority?: Priority | null; note?: string }, { db }: Ctx) {
+    const repo = repoKey(input.repo);
+    issueRow(db, repo, input.number);
+    const was = (db.prepare("SELECT priority, note FROM notes WHERE repo = ? AND number = ?").get(repo, input.number) as { priority: Priority | null; note: string } | undefined) ?? { priority: null, note: "" };
+    const priority = input.priority === undefined ? was.priority : input.priority;
+    const note = input.note === undefined ? was.note : input.note.trim();
+    db.prepare("INSERT INTO notes (repo, number, priority, note, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (repo, number) DO UPDATE SET priority = excluded.priority, note = excluded.note, updated_at = excluded.updated_at").run(
+      repo, input.number, priority, note, now(),
+    );
+    return shape(issueRow(db, repo, input.number));
+  },
+
+  "mark_seen@1"(input: { repo?: string; number?: number }, { db }: Ctx) {
+    if (input.number !== undefined && !input.repo) throw new Error("an issue's number needs its repo");
+    const where = input.repo ? (input.number !== undefined ? "WHERE repo = ? AND number = ?" : "WHERE repo = ?") : "";
+    const args = input.repo ? (input.number !== undefined ? [repoKey(input.repo), input.number] : [repoKey(input.repo)]) : [];
+    const marked = db.prepare(`UPDATE issues SET seen_state = state, seen_title = title, seen_labels = labels, seen_comments = comments, seen_at = ? ${where}`).run(now(), ...args).changes;
+    return { marked: Number(marked) };
+  },
+
+  "list_follows@1"(_input: unknown, { db }: Ctx) {
+    const follows = db.prepare("SELECT repo, number, added_at, refreshed_at, error FROM follows ORDER BY repo, number").all() as { repo: string; number: number; added_at: string; refreshed_at: string | null; error: string | null }[];
+    return {
+      follows: follows.map((f) => ({
+        ...f,
+        number: f.number || null,
+        issues: Number((db.prepare(`SELECT COUNT(*) AS n FROM issues WHERE repo = ? AND state = 'open'${f.number ? " AND number = ?" : ""}`).get(...(f.number ? [f.repo, f.number] : [f.repo])) as { n: number }).n),
+      })),
+    };
+  },
+
+  "list_issues@1"(input: { repo?: string; state?: "open" | "closed" | "all" }, { db }: Ctx) {
+    const state = input.state ?? "open";
+    const where = [input.repo && "i.repo = ?", state !== "all" && "i.state = ?"].filter(Boolean);
+    const args = [input.repo && repoKey(input.repo), state !== "all" && state].filter((x): x is string => typeof x === "string");
+    const rows = db.prepare(`${SELECT} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY i.updated_at DESC, i.key`).all(...args) as Row[];
+    return { issues: rows.map(shape) };
+  },
+
+  "get_issue@1"(input: { repo: string; number: number }, { db }: Ctx) {
+    return shape(issueRow(db, input.repo, input.number));
+  },
+
+  "needs_attention@1"(_input: unknown, { db }: Ctx) {
+    const issues = attention(db);
+    return { count: issues.length, issues };
+  },
+
+  "widget_attention@1"(_input: unknown, { db }: Ctx) {
+    const all = attention(db);
+    const following = Number((db.prepare("SELECT COUNT(*) AS n FROM follows").get() as { n: number }).n);
+    const failed = Number((db.prepare("SELECT COUNT(*) AS n FROM follows WHERE error IS NOT NULL").get() as { n: number }).n);
+    const row = (i: Issue & { reasons: string[] }) => ({
+      key: i.key,
+      title: i.title,
+      at: `${i.repo.split("/")[1]}#${i.number}`,
+      why: i.reasons[0],
+      more: i.reasons.length > 1 ? `+${i.reasons.length - 1}` : "",
+      tone: i.state === "open" && i.priority === "urgent" ? "urgent" : i.state === "open" && i.priority === "high" ? "high" : TONE[i.changes[0]?.kind ?? "new"],
+    });
+    const rows = all.map(row);
+    const count = all.length;
+    const text =
+      following === 0
+        ? "Issue Tracker follows nothing yet."
+        : count === 0
+          ? `Issue Tracker: nothing needs your attention${failed ? `; ${plural(failed, "follow")} couldn't be fetched` : ""}.`
+          : `Issue Tracker: ${plural(count, "issue needs", "issues need")} your attention. ${all
+              .slice(0, 8)
+              .map((i) => `${i.repo}#${i.number} ${i.title} (${i.reasons.join(", ")})`)
+              .join("; ")}${count > 8 ? `; and ${count - 8} more` : ""}.`;
+    return {
+      count,
+      word: count === 1 ? "needs you" : "need you",
+      none: following > 0 && count === 0,
+      nothing: following === 0,
+      failed: failed > 0,
+      top: rows[0] ?? null,
+      m: rows.slice(0, 2),
+      mMore: count > 2 ? `+${count - 2} more` : "",
+      l: rows.slice(0, 6),
+      lMore: count > 6 ? `+${count - 6} more` : "",
+      text: text.slice(0, 2000),
+    };
+  },
+};
