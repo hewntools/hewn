@@ -537,8 +537,6 @@ input[type=range].hue-range { width: 100%; accent-color: var(--accent-ink); }
 /* Text selection that shows on every surface, including accent fills. */
 ::selection { background: color-mix(in oklch, var(--accent-ink) 35%, transparent); }
 .bubble.me::selection, .bubble.me *::selection, button.primary::selection { background: var(--accent-text); color: var(--accent); }
-/* The icon tile in a cap-ref stays a centred grid, inline. */
-.cap-ref > .app-icon { display: inline-grid; place-items: center; }
 
 /* ======================= widgets (see /_platform/widgets.js) ======================= */
 /* A widget is a card drawn from a view model: the same on Home and in agent chats. */
