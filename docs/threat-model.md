@@ -102,6 +102,7 @@ Versions are immutable, and migrations can't destroy data and are tested on a co
   - macOS: Keychain, readable by your user without a prompt (`security find-generic-password`)
   - Linux with a desktop session: libsecret
   - Linux without one: a 0600 `master.key` file in the Hewn home
+  - handed in at start (`HEWN_SECRETS_KEY_FILE`): the file you hand it in, and Hewn's memory while it runs
 - with that key, decrypt your stored secrets
 
 So an agent you run in a terminal with shell access isn't confined by its scopes: it can run `hewn` itself. Scopes and approvals confine agents that reach Hewn *only* over MCP, such as claude.ai and ChatGPT, or local agents without shell access.

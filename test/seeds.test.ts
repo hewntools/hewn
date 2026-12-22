@@ -284,7 +284,7 @@ describe("seeds", () => {
       }
     });
 
-    test("health on Accounts: no token needs setup, with the token's description saying where to make one; connected names the account; a token GitHub refuses is expired, saying what to do", async () => {
+    test("health on Connections: no token needs setup, with the token's description saying where to make one; connected names the account; a token GitHub refuses is expired, saying what to do", async () => {
       await installFrom(t.platform, join(SEEDS, "github"));
       t.platform.approveGrants(USER, "github");
       let status = 200;

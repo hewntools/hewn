@@ -2,7 +2,7 @@
 
 `hewn open` opens Hewn in your browser, signed in; `hewn open <tool>` opens it at that tool's page. Hewn's web client runs only on the machine Hewn runs on, unless you've set up [a public URL](remote-access.md).
 
-The top bar has Search, **Home · Agents · Accounts · Settings**, and the **Inbox** on the right.
+The top bar has Search, **Home · Agents · Connections · Settings**, and the **Inbox** on the right.
 
 ## Pages and sheets
 
@@ -163,10 +163,10 @@ A build's page lists its steps while it runs. So does the change panel while a c
 
 Each step shows how long it took. You can leave: it keeps building. A failed build says why, with its log, **Ask builder to fix** and **Retry**; a paused one has **Continue** and **Stop** ([When a build fails](building-tools.md#when-a-build-fails)).
 
-## Agents and Accounts
+## Agents and Connections
 
 - **Agents** lists the agents that use your tools, and the ones that work for Hewn. See [Connecting agents](agents.md).
-- **Accounts** lists your connections to other services, and their health. See [Connections](connections.md).
+- **Connections** lists your connections to other services, and their health. See [Connections](connections.md).
 
 ## Settings
 
@@ -185,6 +185,8 @@ On a narrow screen, Home has three columns (four at **Compact**), the menu folds
 ![Home on a phone: tools in a three-column grid, the menu folded into ☰ next to the Inbox, and widgets below as wide as the tools' row](images/phone-home.png)
 
 On a narrow screen, a tool's Info page and a connection's page stack their head: the icon and the name, then the rest at full width (the purpose and **Open**; a connection's status and **Set up**).
+
+A tool's page among [Hewn's tools](#hewns-own-tools) is one column.
 
 In Settings › AI, the choices for **Reading code** and **Second look for new tools** go under their words.
 
@@ -211,7 +213,7 @@ With reduce motion on, this H stands still too.
 | `a` | Activity |
 | `b` | Builds |
 | `g` | Agents |
-| `u` | Accounts |
+| `u` | Connections |
 | `,` | Settings |
 | `/` or `⌘K` | Search and commands |
 | `?` | Shortcuts |

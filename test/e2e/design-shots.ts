@@ -16,7 +16,7 @@ import { serve, setup } from "../helpers.ts";
 const OUT = process.env.SHOTS_DIR ?? "/tmp/design-shots";
 const PAGES = process.argv.slice(2).length
   ? process.argv.slice(2)
-  : ["/", "/new", "/new/tools", "/activity", "/agents", "/accounts", "/settings", "/settings/ai", "/c/{tool}", "/run/{tool}"];
+  : ["/", "/new", "/new/tools", "/activity", "/agents", "/connections", "/settings", "/settings/ai", "/c/{tool}", "/run/{tool}"];
 const SEEDS = resolve(import.meta.dirname, "../../seeds");
 const pw = createRequire(process.env.PLAYWRIGHT_NODE_MODULES ?? import.meta.url)("playwright-core");
 mkdirSync(OUT, { recursive: true });

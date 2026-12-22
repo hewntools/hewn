@@ -62,7 +62,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   // the grid on screen stays until the new one is ready instead.
   if (!document.querySelector("#app > main.home:not([aria-busy]) .home-grid"))
     view(topBar("home"), h("main", { class: "home", "aria-busy": "true" }, h("div", { class: "home-grid" }, Array.from({ length: 6 }, () => h("span", { class: "skeleton tile-skeleton" })))));
-  // Connections live under Accounts, not on Home.
+  // Connections live on their own page, not on Home.
   const onHome = (cs) => [...cs.values()].filter((c) => c.kind !== "connection");
   // Home first: where its question about changes starts (`changes`) comes before the tool list is read, so a tool
   // added in between is a change it hears of.

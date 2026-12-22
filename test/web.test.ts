@@ -1069,7 +1069,7 @@ describe("web client (owner surface)", () => {
       await api("/home/layout", { method: "PUT", body: { entries: [] } });
     });
 
-    test("Accounts: connections with health and users; config, approval and sign-in from the web", async () => {
+    test("Connections: connections with health and users; config, approval and sign-in from the web", async () => {
       await installFrom(platform, resolve(FIX, "login-connection"));
       await installFrom(platform, resolve(FIX, "site-connection"));
       assert.equal((await api("/capabilities")).json.find((c: any) => c.id === "login-connection").kind, "connection", "Home can leave connections out");
@@ -1092,7 +1092,7 @@ describe("web client (owner surface)", () => {
       assert.deepEqual(accounts.connections.find((c: any) => c.id === "site-connection").config[0].value, "https://example.com");
     });
 
-    test("Hewn's tools: the GitHub connection installs from + New under Accounts and asks for its host and its key, nothing granted by the file", async () => {
+    test("Hewn's tools: the GitHub connection installs from + New under Connections and asks for its host and its key, nothing granted by the file", async () => {
       const card = (await api("/hub")).json.tools.find((t: any) => t.id === "github");
       assert.deepEqual([card.official, card.needs.hosts, card.images], [true, ["api.github.com"], []], "no screen: its card shows its icon");
       const preview = (await api("/hub/github/stage", { method: "POST" })).json;
