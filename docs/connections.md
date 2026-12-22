@@ -12,7 +12,7 @@ To let a tool use your account with a service, mention the service when you ask 
 
 The proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it. Or start from the connection: **Connections → Add a connection**, name the service, and describe what you want from it.
 
-Three ship with Hewn, under **+ New** › **Or install** › **One of Hewn's tools**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection) and [Todoist](#hewns-todoist-connection).
+Four ship with Hewn, under **+ New** › **Or install** › **One of Hewn's tools**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection) and [Garmin](#hewns-garmin-connection).
 
 An agent you let make new tools can make a connection too. While it waits for [your approval](building-tools.md#your-approval), it's on Connections with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
 
@@ -77,6 +77,22 @@ Daily Brief, among Hewn's tools, sends you one short message a day through this 
 - **Each morning:** the brief goes only when you press **Send now** or a schedule runs it. On its page, under **Schedules**, press **+ Add schedule** and pick `send_brief`, daily at the time you want it.
 
 Tools you build yourself aren't in the brief. To add your own tools to it, open **Change…** on Daily Brief and describe what you'd like. A tool gives lines through an operation `brief_lines@1`, which takes no input and returns up to five lines, each `{ "id", "label", "text" }`, and Daily Brief names it in its `requires.capabilities` as optional.
+
+## Hewn's Garmin connection
+
+Hewn's own Garmin connection reads your own Garmin Connect data through Garmin's Personal API, and writes nothing to Garmin. Each operation takes a range of days, by default the last week up to today wherever you are:
+- **get_sleep:** sleep per night, up to 31 nights at a time
+- **list_activities:** your activities, newest first, with their kind, start, duration, distance, calories and heart rate
+- **get_steps:** steps per day, with the day's goal and distance, up to 28 days at a time
+- **get_recovery:** overnight heart rate variability and the daily Body Battery report, up to 31 days at a time
+
+It asks to reach `personal.connectapi.garmin.com` and for a Personal API key. Make one in Garmin Connect on the web, at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken), and paste it in the connection's **Set up** on Connections: Garmin shows it only once. No password is typed into Hewn. The connection trades the key for a short-lived token by itself and makes a new one when it runs out; that token stays in memory and is never stored.
+
+Garmin lets a key last a year at most. When it has run out (or you revoked it), the connection shows as **expired** on Connections, with where to make a new one. Open the connection from Connections and **Replace** its key with the new one: it works again without installing it again.
+
+Trading the key for a token is a POST, so with `HEWN_NETWORK=get` ([trying a backup](data.md#trying-a-backup-without-it-acting-for-you)) the connection can't read.
+
+On its own it shows nothing on Home. Ask for a tool that uses it ("Show last night's sleep from Garmin on Home"), or let an agent call it.
 
 ## Hewn's Todoist connection
 
