@@ -1,0 +1,178 @@
+{
+  "id": "telegram",
+  "name": "Telegram",
+  "purpose": "Send messages to you on Telegram, from your own bot to your own chat. It sends to that one chat and nowhere else, and reads no messages once it knows it.",
+  "description": "A connection to Telegram's Bot API through a bot you make with BotFather. A bot can only message someone who wrote to it first, and anyone can find a bot by its name, so the connection makes a one-time pairing code: only a message to the bot that carries it (/start and the code, which the bot's t.me link sends) sets the chat it sends to. Any other message is ignored and not kept. Its send operation takes no destination, and once the chat is set it reads no messages.",
+  "abi": "2.8",
+  "license": "Apache-2.0",
+  "kind": "connection",
+  "hue": 200,
+  "tags": [
+    "telegram",
+    "messages",
+    "notifications"
+  ],
+  "requires": {
+    "hosts": [
+      "api.telegram.org"
+    ],
+    "secrets": [
+      {
+        "name": "TELEGRAM_BOT_TOKEN",
+        "description": "Your bot's token. In Telegram, write /newbot to @BotFather, pick a name and a username for the bot, and paste the token it gives you (it looks like 123456789:AA…). The connection's health then shows a link with a pairing code: open it and press Start, and your chat is the one it sends to."
+      }
+    ]
+  },
+  "operations": [
+    {
+      "name": "health",
+      "description": "Whether Telegram takes the token, and which chat it sends to. Until a chat is set, it shows the owner the pairing code and the link to send it with (an agent or another tool gets no code). When it finds a message with the code, it sets that chat, marks the bot's messages read at Telegram and tells that chat once that it sends there: the one time this read changes anything. Once the chat is set it makes one request and changes nothing.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "expired",
+              "broken"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "send_message",
+      "description": "Send a message to your own chat with the bot, as plain text (no formatting, no link previews). It takes no destination: it can only reach your chat. `silent` sends it without a sound.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "silent": {
+            "type": "boolean"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "sent",
+          "message_id",
+          "to"
+        ],
+        "properties": {
+          "sent": {
+            "type": "boolean"
+          },
+          "message_id": {
+            "type": "integer"
+          },
+          "to": {
+            "type": "string",
+            "description": "Whose chat it went to."
+          }
+        }
+      }
+    },
+    {
+      "name": "pairing_code",
+      "description": "The pairing code that sets the chat it sends to, and how to send it: open `link` in Telegram and press Start, or write /start and the code to the bot. Only the owner's own calls get the code; an agent or another tool gets none. Once a chat is set, `bound` names it and there is no code.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "bound",
+          "code",
+          "link",
+          "how"
+        ],
+        "properties": {
+          "bound": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "link": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "how": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "forget_chat",
+      "description": "Forget the chat it sends to, and make a new pairing code: the next message that carries it sets the chat again.",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "forgot",
+          "code"
+        ],
+        "properties": {
+          "forgot": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The chat it forgot; null when none was set."
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The new pairing code; null for a call that isn't the owner's."
+          }
+        }
+      }
+    }
+  ]
+}

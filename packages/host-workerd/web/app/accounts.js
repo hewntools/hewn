@@ -16,12 +16,12 @@ const HEALTH = {
   needs_setup: ["warn", "Needs setup"],
 };
 
-/** I1 Accounts: one row per connection; a button only when it needs you. */
+/** I1 Connections (Accounts until 0.5.0): one row per connection; a button only when it needs you. */
 /** `auto`: redrawn by the page's own poll (a connection's build moved on), not by the owner: its requests are the page's own. */
 async function accountsPage({ auto = false } = {}) {
   const here = stillHere();
   const again = routeAgain();
-  page("accounts", 720, h("h1", { class: "flush" }, "Accounts"), skeleton("60%", "90%", "70%"));
+  page("accounts", 720, h("h1", { class: "flush" }, "Connections"), skeleton("60%", "90%", "70%"));
   const [{ connections }, all] = await Promise.all([api("/accounts", { refresh: auto }), caps(true, { poll: auto })]);
   if (!here()) return;
   setWallpaper(await hues([260, 200]));
@@ -71,7 +71,7 @@ async function accountsPage({ auto = false } = {}) {
   page(
     "accounts",
     720,
-    h("div", { class: "row between" }, h("h1", { class: "flush" }, "Accounts"), h("button", { onclick: () => addConnectionSheet() }, "Add a connection")),
+    h("div", { class: "row between" }, h("h1", { class: "flush" }, "Connections"), h("button", { onclick: () => addConnectionSheet() }, "Add a connection")),
     h("div", { class: "card list-card" }, h("ul", { class: "list" }, [...connections, ...newOnes].length ? [...connections, ...newOnes].map(row) : h("li", {}, h("span", { class: "grow muted" }, "No connections yet")))),
   );
   // While a connection builds, or a new one waits for approval (it's allowed or denied somewhere else too: the Inbox,
@@ -86,7 +86,7 @@ async function accountsPage({ auto = false } = {}) {
   // reads the list only when that says the list changed. The first check has no place to ask from yet, so it reads the list.
   const building = conns().some((c) => c.building);
   let since = "";
-  // A check whose answer comes after the page was left ends there, also when the owner is back on Accounts by then:
+  // A check whose answer comes after the page was left ends there, also when the owner is back on Connections by then:
   // that page has its own.
   const poll = async () => {
     if (!here()) return;

@@ -207,6 +207,9 @@
               "minVersion": {
                 "type": "integer",
                 "minimum": 1
+              },
+              "optional": {
+                "type": "boolean"
               }
             }
           }

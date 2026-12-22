@@ -62,7 +62,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   // the grid on screen stays until the new one is ready instead.
   if (!document.querySelector("#app > main.home:not([aria-busy]) .home-grid"))
     view(topBar("home"), h("main", { class: "home", "aria-busy": "true" }, h("div", { class: "home-grid" }, Array.from({ length: 6 }, () => h("span", { class: "skeleton tile-skeleton" })))));
-  // Connections live under Accounts, not on Home.
+  // Connections live on their own page, not on Home.
   const onHome = (cs) => [...cs.values()].filter((c) => c.kind !== "connection");
   // Home first: where its question about changes starts (`changes`) comes before the tool list is read, so a tool
   // added in between is a change it hears of.
@@ -2020,7 +2020,7 @@ async function firstRun() {
     api("/hub")
       .then(({ tools, firstRun }) => {
         const three = firstRun.map((id) => tools.find((t) => t.id === id)).filter(Boolean);
-        const draw = (list) => put(shelf, h("div", { class: "eyebrow" }, "Or start from one of Hewn's"), h("div", { class: "hub-grid" }, list.map((c) => hubCard(c))), list.length < tools.length && h("button", { class: "link sm self-start", onclick: () => draw(tools) }, `Show all ${tools.length}`));
+        const draw = (list) => put(shelf, h("div", { class: "eyebrow" }, "Or start from one of Hewn's"), h("div", { class: "hub-grid" }, list.map((c) => hubCard(c, { names: { shelf: tools } }))), list.length < tools.length && h("button", { class: "link sm self-start", onclick: () => draw(tools) }, `Show all ${tools.length}`));
         if (tools.length) draw(three.length ? three : tools.slice(0, 3));
       })
       .catch(() => {});

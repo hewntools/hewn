@@ -116,7 +116,7 @@ A capability that needs the network declares its hosts:
 - `fetch` reaches declared, owner-approved `hosts` only; anything else gets `403`.
 - Builders never see production credentials. At runtime a connection reads its secrets as `ctx.secrets.API_TOKEN` and saves a refreshed one with `ctx.updateSecret(name, value)`. Test cases pass fakes: `"secrets": { "API_TOKEN": "fake" }`. Never write anything shaped like a key into a tool's files, fakes included (`sk-…`, `ghp_…`, `AKIA…`, `xoxb-…`, a JWT, a private key block): validation fails it, naming the file and line. A long random string is a warning the owner sees on the build (a hash or an id can stay).
 - Operations that don't need the network work offline; network operations fail with a clear error when offline or missing secrets. Put pure logic (parsing, aggregation) in functions test cases can exercise.
-- **Readiness:** until every declared grant (hosts, other operations, model), secret and config value is in place, ordinary calls fail with `not_ready`, even for operations that don't use them. The owner approves new authority after promotion, so request the minimum and prefer other capabilities' read operations.
+- **Readiness:** until every declared grant (hosts, other operations, model), secret and config value is in place, ordinary calls fail with `not_ready`, even for operations that don't use them (an optional capability's operations aside, see below). The owner approves new authority after promotion, so request the minimum and prefer other capabilities' read operations.
 
 ### Calling other capabilities (composition)
 
@@ -135,6 +135,14 @@ Use another capability's public operations instead of duplicating its data (reco
    ```
 4. `ctx.caller` (`{ kind, id }`, e.g. `{ kind: "capability", id: "reading-stats" }`) says who called:
    use it for provenance (e.g. store `source`), not authorization.
+5. **A capability it can do without (ABI 2.9).** A capability you name is one yours needs: it isn't ready
+   until that one is installed and every operation allowed. When the other one only adds a part yours can
+   leave out (a weekly review that also lists books, if the owner keeps a reading list), mark the entry
+   `"optional": true`. Yours is then ready without it; a call to it fails, naming it, until it is installed
+   and the owner has allowed it, so catch that and go on without the part. The owner is asked for its
+   operations once it's installed, and the calls then work with no new version. Test the part both ways:
+   a case with the call mocked, and one whose mock is missing (the call fails). Don't mark a capability
+   optional that yours can't do its job without.
 
 ### Using a model (ABI 2.2)
 
@@ -259,14 +267,14 @@ A connection wraps **one** credentialed service (GitHub, Notion, a self-hosted s
 ```
 
 - **Generic API operations only** (`list_files`, `upload_file`, `create_issue`…). Use-case logic (a weekly digest) belongs in the capability calling the connection. Leave operations out to restrict it (no `delete_file`: nothing can delete).
-- **`health@1` is required:** a `read` operation with no required input, returning `{ "status": "connected" | "expired" | "broken", "detail"?: string }` for the owner's Accounts view. Keep it cheap: one authenticated request, or none without credentials.
+- **`health@1` is required:** a `read` operation with no required input, returning `{ "status": "connected" | "expired" | "broken", "detail"?: string }` for the owner's Connections page. Keep it cheap: one authenticated request, or none without credentials.
 - **Credentials live only in the secret store:** refreshed tokens go back via `ctx.updateSecret`, never the database.
 - **Config (any tool, ABI 2.1):** settings the owner fills in that aren't secret, with unique names matching `^[A-Z][A-Z0-9_]*$`, read as `ctx.config.SERVER_URL`. `"config:SERVER_URL"` in `requires.hosts` means the host in that value. Test cases pass fakes: `"config": { "SERVER_URL": "https://cloud.example.com" }`. A setting with an obvious answer gets `"suggested": "<value>"` (ABI 2.6: set `"abi": "2.6"`): the setup form opens with it and the owner confirms. Never `"default"` (refused), never in the description, and never on a setting `requires.hosts` names as `config:NAME` (the owner types the host).
 - **Sign-in step (optional):** for a login rather than a pasted key, add a `connect` operation (`write`). Only the owner runs it, in Hewn (never agents or schedules). It may run before secrets exist, but other grants, config and dependencies must be ready. Its input is the sign-in form (passwords `"format": "password"`); it signs in, stores tokens with `ctx.updateSecret` and returns `{ "status": "connected" }`. For a second step (a code from email or an app), return
   `{ "status": "needs_input", "message": "Enter the code we sent you", "inputSchema": { …the next fields… }, "state": "<opaque>" }`;
   the owner's next call carries your `state` plus the new fields. Ask only what's needed up front. Its secrets arrive only through it, so describe them as "stored by signing in".
   No OAuth: Hewn can't open a service's "Allow access" page or take its redirect, so OAuth-only services (Google Calendar, Spotify…) can't connect yet.
-- No UI or widgets; the owner sees it under Accounts.
+- No UI or widgets; the owner sees it under Connections.
 
 ### Deprecating and removing operations (ABI 2.1)
 

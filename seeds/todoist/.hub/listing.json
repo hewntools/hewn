@@ -13,7 +13,7 @@
     }
   ],
   "summary": {
-    "message": "A connection to Todoist, under Accounts once installed. It lists your tasks by a Todoist filter (today and overdue unless you say otherwise), reads one task and lists your projects. It completes a task and adds a task, and that's all it changes. Your tools and agents reach Todoist through it. It asks for your Todoist API token, from Settings › Integrations › Developer.",
+    "message": "A connection to Todoist, under Connections once installed. It lists your tasks by a Todoist filter (today and overdue unless you say otherwise), reads one task and lists your projects. It completes a task and adds a task, and that's all it changes. Your tools and agents reach Todoist through it. It asks for your Todoist API token, from Settings › Integrations › Developer.",
     "keeps": "Nothing of its own: its token is in Hewn's secret store, never in the tool.",
     "reaches": "Todoist's API (api.todoist.com) with your token, to read tasks and projects, complete a task and add one.",
     "findings": [

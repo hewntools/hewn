@@ -12,7 +12,8 @@ import { BUILDERS, cliIntake, isCliAgent } from "./builders/cli-agents.ts";
 import { startMetrics } from "./supervisor/metrics.ts";
 import { idleLine } from "./supervisor/idle.ts";
 import { connect, type PlatformClient, supervisorInfo } from "./cli-client.ts";
-import { initConfig, readConfig, unreadJobsLine, writeConfig } from "./config.ts";
+import { proxySteps } from "./url-steps.ts";
+import { initConfig, publicListenFromEnv, readConfig, unreadJobsLine, writeConfig } from "./config.ts";
 import { leftoverWorkerd, staleSupervisor, startMark } from "./pids.ts";
 import { CLAUDE_TERMS_ASK, CLAUDE_TERMS_URL, claudeSignedIn, claudeSignIn, claudeSignInCommand, claudeSignInUnclear } from "./builders/sign-in.ts";
 import { formatChecks, runDoctor } from "./doctor.ts";
@@ -76,7 +77,7 @@ Use it (as the owner; talks to the running Hewn)
                       refused if it holds one of your own keys or has no sample data
   connect <id>        give a tool what it needs: config, secrets (hidden prompt or --from <path>) + approval;
                       a connection with a sign-in step asks you to sign in (--again to sign in anew)
-  accounts            connections to external services: health and what uses them
+  connections         connections to external services: health and what uses them
   models              the model provider, tiers, budget and this month's spend
                       models key <provider> [--from <path>|--remove] [--expires <date>] | use <provider> | list
                       | tier <tier> <model-id>|--suggested | cap [<tool>] <usd>|none
@@ -184,7 +185,9 @@ async function wontRun(c: { call: (method: string, ...args: unknown[]) => Promis
     if (i.kind === "capability") return `${i.sideEffect === "read" ? "read" : "write to"} ${i.target}`;
     return i.kind === "model" ? "use a model" : null;
   };
-  const words = (r.pendingGrants as string[]).map(does).filter((x): x is string => !!x);
+  // An optional tool's operations aren't among what it can't run without.
+  const optional = new Set((r.optionalGrants ?? []) as string[]);
+  const words = (r.pendingGrants as string[]).filter((g) => !optional.has(g)).map(does).filter((x): x is string => !!x);
   // A connection that signs in gets its keys by signing in, not by filling them in.
   const detail = await c.call("get", id).catch(() => null);
   const signIn = detail?.kind === "connection" && (detail.operations ?? []).some((o: { name: string }) => o.name === "connect");
@@ -195,7 +198,7 @@ async function wontRun(c: { call: (method: string, ...args: unknown[]) => Promis
     r.missingDependencies?.length ? `${id} won't run until the operations it uses are there again: ${andWords(r.missingDependencies)}.` : "",
     words.length ? `${id} won't run until you allow it to ${andWords(words)}, on its Info page.` : "",
     unset.length ? `${id} won't run until ${andWords(unset)} ${unset.length === 1 ? "is" : "are"} filled in.` : "",
-    signIn && r.missingSecrets.length ? `${id} won't run until you sign in to it (Accounts in Hewn's web client).` : "",
+    signIn && r.missingSecrets.length ? `${id} won't run until you sign in to it (Connections in Hewn's web client).` : "",
     r.missingModel ? `${id} won't run until a model is set up (Settings › AI › Models).` : "",
   ].filter(Boolean);
 }
@@ -232,7 +235,7 @@ async function main() {
         home,
         port,
         publicPort: process.env.HEWN_PUBLIC_PORT ? Number(process.env.HEWN_PUBLIC_PORT) : undefined,
-        publicListen: readConfig(home).publicListen,
+        publicListen: publicListenFromEnv() ?? readConfig(home).publicListen,
         builders: remote ? { ...BUILDERS, remote: remoteBuilder(remote) } : BUILDERS,
         intake: (which, run, apiKey) => {
           if (which === "remote") {
@@ -524,6 +527,8 @@ async function main() {
       });
       return;
 
+    case "connections":
+    // Called accounts until 0.5.0: still works, unlisted.
     case "accounts":
       await owner(async (c) => {
         const { connections } = await c.call("accounts");
@@ -1005,7 +1010,8 @@ async function urlCommand(c: PlatformClient) {
     const before = readConfig(home).publicListen;
     const after = writeConfig(home, { publicListen: listen === "off" ? null : listen }).publicListen;
     console.log(after ? `The public listener will also answer on ${after}:${port + 1}, for a reverse proxy on another machine.` : "The public listener will answer on this machine only (127.0.0.1).");
-    if (after !== before) console.log("Restart Hewn to apply it: hewn service restart\n");
+    if (publicListenFromEnv()) console.log(`HEWN_PUBLIC_LISTEN (${publicListenFromEnv()}) is set in Hewn's environment, and it wins while set.\n`);
+    else if (after !== before) console.log("Restart Hewn to apply it: hewn service restart\n");
   }
   if (value || flag("clear")) {
     const r = await c.call("setPublicUrl", flag("clear") ? null : value);
@@ -1017,17 +1023,10 @@ async function urlCommand(c: PlatformClient) {
     console.log("No public URL: Hewn's web client is only on this machine (hewn open).\nTo use Hewn from your phone or another computer, give it an address you own:\n  hewn url https://hewn.example.com");
     return;
   }
-  const network = readConfig(home).publicListen;
-  const listener = network ? `${network}:${port + 1}` : `127.0.0.1:${port + 1}`;
-  const host = new URL(url).host;
   const [record] = dnsRecords(url);
   console.log(`Public URL: ${url}  (sign another device in to Hewn as you: hewn open --print, or hewn open <id> --print at a tool's page)\n`);
   console.log(`1. DNS: ${record.name} → ${record.value} (an A record at your DNS provider).\n`);
-  console.log(`2. HTTPS: a reverse proxy for ${host}, forwarding to ${listener} (keep the Host header). Caddy:\n`);
-  console.log(`     ${host} {\n       reverse_proxy ${listener}\n     }\n`);
-  if (!network) console.log("   Caddy on another machine? hewn url --listen <this machine's LAN address>, then restart Hewn.\n");
-  console.log("   (Or a named cloudflared tunnel for this name. See docs/remote-access.md.)\n");
-  console.log("3. Sign in from your phone or laptop: hewn open --print (here, over SSH), then add a passkey there.");
+  console.log(proxySteps(url, port, { docker: process.env.HEWN_CONTAINER === "docker", network: publicListenFromEnv() ?? readConfig(home).publicListen }));
 }
 
 async function tunnelCommand(c: PlatformClient) {

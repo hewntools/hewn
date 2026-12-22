@@ -213,7 +213,7 @@ describe("the sign-in step (connect)", () => {
   });
 });
 
-describe("Accounts", () => {
+describe("Connections page", () => {
   let t: ReturnType<typeof setup>;
   beforeEach(async () => {
     t = setup();
@@ -229,7 +229,7 @@ describe("Accounts", () => {
     t.platform.setSecret(USER, "site-connection", "API_KEY", "k");
     t.platform.approveGrants(USER, "site-connection");
     assert.deepEqual({ ...(await health()), checkedAt: "" }, { status: "connected", detail: "https://example.com", checkedAt: "" });
-    assert.equal(t.platform.registry.capabilityLogLines("site-connection", 50).filter((l) => /health/.test(l)).length, 0, "Accounts' checks aren't call-logged");
+    assert.equal(t.platform.registry.capabilityLogLines("site-connection", 50).filter((l) => /health/.test(l)).length, 0, "the Connections page's checks aren't call-logged");
     t.platform.setSecret(USER, "site-connection", "API_KEY", "expired");
     assert.equal((await health()).status, "expired");
     await assert.rejects(t.platform.connectionHealth(t.claude, "site-connection"), /owner actions/);
@@ -245,7 +245,7 @@ describe("Accounts", () => {
     assert.equal(a.connections[0].signIn, null);
   });
 
-  test("Accounts reuses a live health result; a direct check or a setup change runs it again", async () => {
+  test("the Connections page reuses a live health result; a direct check or a setup change runs it again", async () => {
     t.platform.setConfig(USER, "site-connection", "SITE_URL", "https://example.com");
     t.platform.setSecret(USER, "site-connection", "API_KEY", "k");
     t.platform.approveGrants(USER, "site-connection");
@@ -321,5 +321,32 @@ describe("review fixes", () => {
     } finally {
       f.remove();
     }
+  });
+});
+
+describe("a connection that works with a tool it doesn't need (optional, ABI 2.9)", () => {
+  let t: ReturnType<typeof setup>;
+  let copy: ReturnType<typeof fixtureCopy>;
+  beforeEach(async () => {
+    t = setup();
+    await installSeed(t.platform);
+    copy = fixtureCopy("login-connection");
+    copy.edit((m) => {
+      m.abi = "2.9";
+      m.requires.capabilities = [{ id: "running-log", operations: ["list_runs@1"], optional: true }];
+    });
+    await installFrom(t.platform, copy.dir);
+  });
+  afterEach(() => (t.cleanup(), copy.remove()));
+
+  test("its optional ask, still pending, neither stops the sign-in step nor reads as waiting for approval", async () => {
+    t.platform.approveGrant(USER, "login-connection", "host:login.example.com");
+    t.platform.approveGrant(USER, "login-connection", "secret:TOKENS");
+    const st = t.platform.readiness("login-connection");
+    assert.deepEqual(st.optionalGrants, ["capability:running-log/list_runs@1"]);
+    assert.deepEqual(st.pendingGrants, ["capability:running-log/list_runs@1"]);
+    assert.equal((await t.platform.connectionHealth(USER, "login-connection")).detail, "not signed in");
+    assert.deepEqual(await t.platform.connect(USER, "login-connection", { email: "a@example.com", password: "hunter2" }), { status: "connected" });
+    assert.equal(t.platform.readiness("login-connection").ready, true);
   });
 });
