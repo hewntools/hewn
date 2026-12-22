@@ -6,13 +6,16 @@ They have a page of their own: **Connections** in the top bar.
 
 ## Getting one
 
+Five ship with Hewn, under **+ New** › **Or install** › **One of Hewn's tools**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection), [Garmin](#hewns-garmin-connection) and [Notion](#hewns-notion-connection).
+
 To let a tool use your account with a service, mention the service when you ask for the tool:
 
 > Put my overdue Todoist tasks on Home.
 
-The proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it. Or start from the connection: **Connections → Add a connection**, name the service, and describe what you want from it.
+- **A service with a connection that ships with Hewn**, such as Todoist: if you haven't installed it, the answer names it, with a link to its page in **Official Tools**. Install it there, then ask again: the proposal builds a tool that uses it. The same goes for a whole tool that ships with Hewn, such as [Issue Tracker](#issue-tracker) when you ask to follow GitHub issues. To build your own instead, say so ("build my own Todoist connection").
+- **Any other service:** the proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it.
 
-Five ship with Hewn, under **+ New** › **Or install** › **One of Hewn's tools**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection), [Garmin](#hewns-garmin-connection) and [Notion](#hewns-notion-connection).
+Or start from the connection: **Connections → Add a connection**, name the service, and describe what you want from it.
 
 An agent you let make new tools can make a connection too. While it waits for [your approval](building-tools.md#your-approval), it's on Connections with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
 
@@ -37,15 +40,13 @@ Hewn's own GitHub connection reads issues and writes nothing to GitHub:
 
 It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in the connection's **Set up** on Connections. A token GitHub refuses (wrong, expired or revoked) shows as **expired** there, with where to make a new one.
 
-Every value has its own name and type, and one Garmin didn't record is null. Garmin's own numbering (its ids for your profile, your device and each summary) stays out.
-
 On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), ask for a tool that uses it ("Show the open issues of hewntools/hewn on Home"), or let an agent call it.
 
 ### Issue Tracker
 
 Issue Tracker, among Hewn's tools, follows issues on GitHub through this connection. Install the connection first: Issue Tracker's page among Hewn's tools says so, with a link to it, and its **Install** waits until you have it.
 - **Follow:** a repository (`owner/name`, its open issues) or one issue (`owner/name#12`), or paste its GitHub link. What is there when you start following doesn't count as new.
-- **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date.
+- **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date. Its sample data follows three public repositories (Hewn, workerd and the Model Context Protocol): Refresh fetches them like any you follow.
 - **Since you last looked:** each issue says what changed: new, closed, reopened, new comments, labels, a new title. **Looked at** clears it, for one issue or all.
 - **Yours:** a priority (urgent, high, normal, low) and a note on each issue. They stay in the tool: GitHub never sees them.
 - **Needs you:** every issue with something new since you looked, and every open one you marked urgent or high. The screen, the widget and your agents (`needs_attention`) get the same list.
@@ -69,6 +70,8 @@ Anyone can find a bot by its name and write to it, so only a message with the co
 
 The health check is what finds the code: it reads the bot's messages, and when one carries the code it keeps that chat. It is the one time this check changes anything: it keeps your chat, marks the bot's messages read at Telegram and sends your chat one message saying it sends there. It also makes more than one request then. Once your chat is set it makes one, reads no more messages and changes nothing. Telegram keeps a message for a day, so open the connection's page within a day of pressing **Start**.
 
+If you paste the token of another bot, the connection shows **expired** and names both bots: paste the token of the bot your chat is with, or use **forget_chat** and pair your chat with the new bot.
+
 Install [Daily Brief](#daily-brief), ask for a tool that uses it ("Message me on Telegram when a build fails"), or let an agent call it.
 
 ### Daily Brief
@@ -83,10 +86,12 @@ Tools you build yourself aren't in the brief. To add your own tools to it, open 
 ## Hewn's Garmin connection
 
 Hewn's own Garmin connection reads your own Garmin Connect data through Garmin's Personal API, and writes nothing to Garmin. Each operation takes a range of days, by default the last week up to today wherever you are:
-- **get_sleep:** sleep per night, up to 31 nights at a time. Each night has its seconds asleep, napping, in deep, light and REM sleep and awake, the sleep score, when it started and ended (in UTC and by the clock where you slept), and the night's average heart rate, breathing rate and stress
+- **get_sleep:** sleep per night, up to 31 nights at a time. Each night has its seconds asleep, napping, in deep, light and REM sleep and awake, how many times you woke, the sleep score, when it started and ended (in UTC and by the clock where you slept), and the night's average heart rate, breathing rate and stress
 - **list_activities:** your activities, newest first, with their kind, start, duration, distance, calories and heart rate
 - **get_steps:** steps per day, with the day's goal and distance, up to 28 days at a time
 - **get_recovery:** overnight heart rate variability (last night's average and highest 5 minutes, the weekly average and Garmin's status), and how much the Body Battery charged and drained each day, up to 31 days at a time
+
+Every value has its own name and type, and one Garmin didn't record is null (a night with no heart rate variability reading has no status). Garmin's own numbering (its ids for your profile, your device and each summary) stays out.
 
 It asks to reach `personal.connectapi.garmin.com` and for a Personal API key. Make one in Garmin Connect on the web, at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken), and paste it in the connection's **Set up** on Connections: Garmin shows it only once. No password is typed into Hewn. The connection trades the key for a short-lived token by itself and makes a new one when it runs out; that token stays in memory and is never stored.
 

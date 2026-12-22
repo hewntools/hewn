@@ -225,7 +225,8 @@ export const operations = {
       last_night_avg_ms: num(d.lastNightAvg),
       weekly_avg_ms: num(d.weeklyAvg),
       last_night_5min_high_ms: num(d.lastNight5MinHigh),
-      status: str(d.status),
+      // A night with no reading comes as "NONE": no status, as null like any value Garmin didn't record.
+      status: str(d.status) === "NONE" ? null : str(d.status),
     }));
     const body_battery = list(await get(ctx, "/wellness-service/wellness/bodyBattery/reports/daily", { startDate: r.start, endDate: r.end }, `Body Battery ${what}`), `Body Battery ${what}`).map((d) => ({
       date: str(d.date) ?? str(d.calendarDate),

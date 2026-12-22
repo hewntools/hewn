@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { type Agent, SCOPES, USER } from "@hewntools/core/auth.ts";
-import { packBundle, readSample, scanFiles, suggestedScheduleProblems, unpackBundle } from "@hewntools/core/bundle.ts";
+import { listingSecretProblems, packBundle, readSample, scanFiles, suggestedScheduleProblems, unpackBundle } from "@hewntools/core/bundle.ts";
 import { text } from "@hewntools/core/files.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
 import { BLUR_PAD, widgetData as auroraWidget } from "../seeds/aurora-watch/src/widget.ts";
@@ -113,6 +113,34 @@ describe("seeds", () => {
     const sheet = await t.platform.stageBundle(USER, packBundle(files, sidecar), { from: "file" });
     assert.deepEqual(sheet.schedules, []);
     await assert.rejects(t.platform.installBundle(USER, sheet.token, { name: "Aurora Watch", schedules: ["fetch_tonight"] }), /suggests no schedules/);
+  });
+
+  test("Official Tools: every connection that asks for a secret shows it, in its listing's words, on its card and its page; nothing else has one", () => {
+    const shelf = readShelf(SEEDS).tools;
+    for (const x of shelf) assert.deepEqual(listingSecretProblems(x.listing.secret, JSON.parse(text(x.files["capability.json"]))), [], x.id);
+    const keyed = shelf.filter((x) => x.listing.secret).map((x) => x.id).sort();
+    assert.ok(["garmin", "github", "notion", "telegram", "todoist"].every((id) => keyed.includes(id)), keyed.join());
+    const card = t.platform.hubCards(USER, shelf).find((c) => c.id === "github")!;
+    assert.deepEqual(card.secret, { chip: "Your GitHub token · read-only" });
+    assert.equal(t.platform.hubCards(USER, shelf).find((c) => c.id === "habits")!.secret, null);
+    const page = t.platform.hubDetail(USER, shelf, "github");
+    assert.equal(page.secretCard?.title, "A GitHub token");
+    assert.ok(page.secretCard?.can.some((r) => r.what === "Write anything" && r.word === "none" && r.tone === "no"));
+    assert.equal(t.platform.hubDetail(USER, shelf, "habits").secretCard, null);
+  });
+
+  test("Official Tools' own check refuses a secret on a tool that asks for none, a connection that asks for a secret with none, and a secret with a field missing or a link that isn't https", () => {
+    const github = JSON.parse(readFileSync(join(SEEDS, "github", "capability.json"), "utf8"));
+    const habits = JSON.parse(readFileSync(join(SEEDS, "habits", "capability.json"), "utf8"));
+    const key = { chip: "Your token", title: "A token", kind: "Yours", can: [{ what: "Read", word: "read", tone: "yes" }], where: "https://example.com/new" };
+    assert.deepEqual(listingSecretProblems(key, github), []);
+    assert.match(listingSecretProblems(undefined, github).join(), /has no secret in its listing/);
+    assert.match(listingSecretProblems(key, habits).join(), /only a connection that asks for a secret/);
+    assert.match(listingSecretProblems({ ...key, chip: " " }, github).join(), /secret\.chip/);
+    assert.match(listingSecretProblems({ ...key, where: "http://example.com" }, github).join(), /an https link/);
+    assert.match(listingSecretProblems({ ...key, can: [] }, github).join(), /a row each/);
+    assert.match(listingSecretProblems({ ...key, can: [{ what: "Read", word: "read", tone: "maybe" }] }, github).join(), /a tone/);
+    assert.deepEqual(listingSecretProblems(undefined, habits), []);
   });
 
   test("macOS metadata files (._*, .DS_Store) are ignored, not refused", async () => {
@@ -457,6 +485,30 @@ describe("seeds", () => {
         }
       });
 
+      test("sample data follows three real public repositories; Refresh fetches them like any follow, and what is there at first isn't new", async () => {
+        await connect();
+        await tracker();
+        const open = new Map<string, unknown[]>([
+          ["/repos/hewntools/hewn/issues", [issue(1, { title: "First" })]],
+          ["/repos/cloudflare/workerd/issues", [issue(2, { title: "Second" })]],
+          ["/repos/modelcontextprotocol/modelcontextprotocol/issues", []],
+        ]);
+        const fake = fakeGitHub((url) => (open.has(url.pathname) ? Response.json(open.get(url.pathname)) : new Response("[]", { status: 404 })));
+        try {
+          for (const c of JSON.parse(readFileSync(join(SEEDS, "issue-tracker", "sample", "calls.json"), "utf8"))) await call("issue-tracker", c.operation, c.input);
+          const follows = (await call("issue-tracker", "list_follows")).follows;
+          assert.deepEqual(follows.map((f: { repo: string; error: string | null }) => [f.repo, f.error]), [["cloudflare/workerd", null], ["hewntools/hewn", null], ["modelcontextprotocol/modelcontextprotocol", null]]);
+          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues, [], "what is there when they're followed isn't new");
+          // Refresh fetches them like any follow: what came since is new.
+          open.set("/repos/hewntools/hewn/issues", [issue(1, { title: "First" }), issue(3, { title: "Since" })]);
+          const r = await call("issue-tracker", "refresh");
+          assert.deepEqual([r.follows.length, r.changed], [3, 1]);
+          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues.map((i: { repo: string; number: number }) => `${i.repo}#${i.number}`), ["hewntools/hewn#3"]);
+        } finally {
+          fake.restore();
+        }
+      });
+
       test("before the connection has its token, a follow is kept and says why; a refresh once it has one brings the issues", async () => {
         await installFrom(t.platform, join(SEEDS, "github"));
         t.platform.approveGrants(USER, "github");
@@ -596,6 +648,31 @@ describe("seeds", () => {
         assert.deepEqual(await asAgent("pairing_code"), { bound: null, code: null, link: null, how: notYet });
         await assert.rejects(t.platform.invoke(agent, { capabilityId: "telegram", operation: "send_message", input: { text: "Hi" } }), (e: Error) => e.message.includes(notYet) && !e.message.includes(code));
         assert.match((await health()).detail!, new RegExp(`start=${code}`), "the owner's page still shows it");
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("a token for another bot than the chat was set with is expired, and says which token to paste", async () => {
+      await setUp();
+      let username = "hewn_test_bot";
+      let code = "";
+      const fake = fakeTelegram((method, body) => {
+        if (method === "getMe") return { username };
+        if (method === "getUpdates") return body.offset || !code ? [] : [{ update_id: 1, message: { chat: ada, text: `/start ${code}` } }];
+        if (method === "sendMessage" && username !== "hewn_test_bot") return new Response(JSON.stringify({ ok: false, error_code: 403, description: "Forbidden: bot can't initiate conversation with a user" }), { status: 403 });
+        return { message_id: 5, chat: { id: body.chat_id } };
+      });
+      try {
+        code = (await call("telegram", "pairing_code")).code;
+        assert.equal((await health()).status, "connected");
+        // The owner pastes the token of another bot of theirs.
+        username = "other_bot";
+        assert.deepEqual(await health(), { status: "expired", detail: "The token is for @other_bot, but your chat is with @hewn_test_bot. Paste @hewn_test_bot's token, or use forget_chat and pair your chat with @other_bot." });
+        // Pairing again with the new bot sets it right.
+        await call("telegram", "forget_chat");
+        code = (await call("telegram", "pairing_code")).code;
+        assert.deepEqual(await health(), { status: "connected", detail: "Sends to Ada Lovelace (@ada), as @other_bot." });
       } finally {
         fake.restore();
       }
@@ -996,7 +1073,7 @@ describe("seeds", () => {
         const recovery = await call("garmin", "get_recovery", { start: "2026-12-16", end: "2026-12-22" });
         assert.deepEqual(recovery.hrv, [
           { date: "2026-12-21", last_night_avg_ms: 52, weekly_avg_ms: 48, last_night_5min_high_ms: 71, status: "BALANCED" },
-          { date: "2026-12-22", last_night_avg_ms: null, weekly_avg_ms: 47, last_night_5min_high_ms: null, status: "NONE" },
+          { date: "2026-12-22", last_night_avg_ms: null, weekly_avg_ms: 47, last_night_5min_high_ms: null, status: null },
         ]);
         assert.deepEqual(recovery.body_battery, [{ date: "2026-12-21", charged: 61, drained: 55 }]);
         // Nothing of Garmin's own numbering comes out: not the summary's id, the profile or the device.

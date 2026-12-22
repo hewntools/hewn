@@ -34,5 +34,28 @@
         "title": "Requests go only to api.github.com, the one host allowed"
       }
     ]
+  },
+  "secret": {
+    "chip": "Your GitHub token · read-only",
+    "title": "A GitHub token",
+    "kind": "Fine-grained · you make it on GitHub",
+    "can": [
+      {
+        "what": "Public repositories",
+        "word": "read",
+        "tone": "yes"
+      },
+      {
+        "what": "Private repositories",
+        "word": "none",
+        "tone": "no"
+      },
+      {
+        "what": "Write anything",
+        "word": "none",
+        "tone": "no"
+      }
+    ],
+    "where": "https://github.com/settings/personal-access-tokens/new"
   }
 }

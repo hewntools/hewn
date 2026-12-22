@@ -22,7 +22,7 @@
         "title": "Messages go only to your chat",
         "detail": "send_message takes no destination: every message goes to the chat that sent the pairing code.",
         "file": "src/index.ts",
-        "line": 148
+        "line": 152
       },
       {
         "kind": "ok",
@@ -43,5 +43,24 @@
         "title": "Requests go only to api.telegram.org, the one host allowed"
       }
     ]
+  },
+  "secret": {
+    "chip": "Your bot's token · sends as your bot",
+    "title": "Your bot's token",
+    "kind": "From @BotFather · you make the bot in Telegram",
+    "can": [
+      {
+        "what": "Send as your bot",
+        "word": "yes",
+        "tone": "yes"
+      },
+      {
+        "what": "Your own Telegram account",
+        "word": "none",
+        "tone": "no"
+      }
+    ],
+    "note": "Messages go only to the chat you pair with a code, once the connection is installed.",
+    "where": "https://t.me/BotFather"
   }
 }

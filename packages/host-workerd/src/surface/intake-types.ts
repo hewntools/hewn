@@ -43,6 +43,8 @@ export interface IntakeRequest {
   messages: IntakeMessage[];
   /** Filled in by the platform: the owner's capabilities, and the current manifest when modifying. */
   catalog?: { id: string; name: string; purpose: string; operations: string[]; kind?: "connection" }[];
+  /** Filled in by the platform: Hewn's own tools (the Official shelf) the owner hasn't installed, offered instead of drafting them again. */
+  official?: { id: string; name: string; purpose: string; operations: string[]; kind?: "connection" }[];
   current?: CapabilityManifest;
   /** Filled in by the platform when modifying: the requests of its changes not live yet (queued or building), oldest first. */
   coming?: string[];
@@ -67,6 +69,12 @@ export interface IntakeInstruction {
 
 /** What a reply asks to remember or drop, and, filled in by the platform once applied, what was saved (for the owner to see and undo). */
 export interface IntakeMemory {
+  /**
+   * Hewn's own tools that cover the request, by id (from `official` in the request): the owner installs one from its
+   * page in Official Tools, and the client draws each as its name with its glyph, linked there. Hewn keeps only ids
+   * of tools that ship with it.
+   */
+  official?: string[];
   remember?: IntakeInstruction[];
   forget?: IntakeInstruction[];
   saved?: { remember: IntakeInstruction[]; forget: IntakeInstruction[] };

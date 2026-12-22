@@ -87,7 +87,7 @@ A **connection** is a tool that wraps one service you have an account with (Todo
 
 ## Schedules
 
-You can run an operation on a timetable, e.g. "daily 07:00", in your time zone. Agents can only **propose** a schedule; nothing runs until you enable it. Read and write operations only. A schedule pauses itself after three failures in a row. See [Schedules](using-hewn.md#schedules).
+You can run an operation on a timetable, e.g. "daily 07:00", in your time zone. Agents can only **propose** a schedule; nothing runs until you enable it. Read and write operations only. A schedule pauses itself after three failures in a row; a run skipped while its tool waits for you to authorize it isn't one. See [Schedules](using-hewn.md#schedules).
 
 ![Running Log's schedules: get_summary weekly on Sunday at 18:00, switched on, and list_runs daily at 07:00, proposed by Claude Code, with Enable](images/schedules.png)
 
