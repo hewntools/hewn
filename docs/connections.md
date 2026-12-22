@@ -6,13 +6,16 @@ They have a page of their own: **Connections** in the top bar.
 
 ## Getting one
 
+Five ship with Hewn, under **+ New** › **Or install** › **One of Hewn's tools**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection), [Garmin](#hewns-garmin-connection) and [Notion](#hewns-notion-connection).
+
 To let a tool use your account with a service, mention the service when you ask for the tool:
 
 > Put my overdue Todoist tasks on Home.
 
-The proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it. Or start from the connection: **Connections → Add a connection**, name the service, and describe what you want from it.
+- **A service with a connection that ships with Hewn**, such as Todoist: if you haven't installed it, the answer names it, with a link to its page in **Official Tools**. Install it there, then ask again: the proposal builds a tool that uses it. The same goes for a whole tool that ships with Hewn, such as [Issue Tracker](#issue-tracker) when you ask to follow GitHub issues. To build your own instead, say so ("build my own Todoist connection").
+- **Any other service:** the proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it.
 
-Five ship with Hewn, under **+ New** › **Or install** › **One of Hewn's tools**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection), [Garmin](#hewns-garmin-connection) and [Notion](#hewns-notion-connection).
+Or start from the connection: **Connections → Add a connection**, name the service, and describe what you want from it.
 
 An agent you let make new tools can make a connection too. While it waits for [your approval](building-tools.md#your-approval), it's on Connections with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
 

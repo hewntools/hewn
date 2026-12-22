@@ -571,6 +571,21 @@ export class Sharing extends Domain {
     return shelf.map((t) => this.card(t));
   }
 
+  /**
+   * Hewn's own tools the owner hasn't installed, for the intake: when one covers a request, it names that one (the
+   * owner installs it from its page) instead of drafting it again. Operations as `name@version`, the newest of each.
+   */
+  officialForIntake(owner: Agent, shelf: ShelfTool[]): { id: string; name: string; purpose: string; operations: string[]; kind?: "connection" }[] {
+    requireOwner(owner);
+    return shelf
+      .filter((t) => this.installedAs(t) === null)
+      .map((t) => {
+        const m = manifestOf(t.files);
+        const ops = [...newestByName(m.operations.filter((o) => !o.deprecated)).values()].map((o) => `${o.name}@${o.version}`);
+        return { id: t.id, name: m.name, purpose: m.purpose, operations: ops, ...(isConnection(m) ? { kind: "connection" as const } : {}) };
+      });
+  }
+
   /** One of Hewn's tools, its page: its card, Hewn's reading, its operations (the newest of each), its versions, and which of yours it is. */
   hubDetail(owner: Agent, shelf: ShelfTool[], id: string): HubDetail {
     requireOwner(owner);
