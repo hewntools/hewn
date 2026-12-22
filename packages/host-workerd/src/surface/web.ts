@@ -518,6 +518,14 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     const shelf = host.shelf ? (await host.shelf.tools()).tools : [];
     if (!id && method === "GET") return platform.hubUpdates(owner, shelf);
     if (id && !sub && method === "POST") return platform.hubUpdate(owner, shelf, id);
+    // Not now: out of the Inbox until Official Tools have a newer version of it.
+    if (id && sub === "not-now" && method === "POST") return platform.hubUpdateNotNow(owner, shelf, id), { ok: true };
+    // Offer updates for this tool, or not (Info has the way back).
+    if (id && sub === "offered" && method === "PUT") {
+      const b = await readJson(req);
+      if (typeof b.offered !== "boolean") throw new PlatformError("invalid_request", "offered must be true or false");
+      return platform.setHubUpdatesOffered(owner, id, b.offered), { ok: true };
+    }
   }
 
   // Install from a file or a link: upload or fetch (staged, read before anything is installed), its code, install, or drop it.
@@ -1426,7 +1434,8 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
  */
 async function updatesNotice(platform: Platform, host: SurfaceHost, owner: Agent): Promise<InboxItem[]> {
   if (!host.shelf) return [];
-  const updates = platform.hubUpdates(owner, (await host.shelf.tools()).tools);
+  // Those the owner said Not now to, or chose not to be offered, wait on the tool's page.
+  const updates = platform.hubUpdates(owner, (await host.shelf.tools()).tools).filter((u) => u.offered && !u.notNow);
   if (!updates.length) return [];
   return [{ kind: "updates", id: "updates", title: `Updates · ${updates.length}`, detail: andList(updates.map((u) => u.name)), severity: "info", action: "Review", capabilityIds: updates.map((u) => u.capabilityId) }];
 }

@@ -6,10 +6,11 @@
 import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
 import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, settings, stillHere, topBar, view } from "./frame.js";
 import { bundleTile, firstNotice, installFromFileOrLink, installSheet, sourceSheet, toolRef } from "./install.js";
+import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
 import { openCapability } from "./tool-actions.js";
 
-export { hubCard, hubPage, hubToolPage, updateTool, updatesSheet };
+export { hubCard, hubPage, hubToolPage, offerUpdatesAgain, updateTool, updatesNotNow, updatesSheet };
 
 const PER_PAGE = 9;
 
@@ -218,23 +219,46 @@ async function updateTool(u, button) {
  * button for all of them. Each keeps its data; the owner's press starts it.
  */
 async function updatesSheet() {
-  const updates = await api("/hub-updates");
+  // The Inbox row's: those not set aside (Not now) and still offered.
+  let updates = (await api("/hub-updates")).filter((u) => u.offered && !u.notNow);
   const all = await caps().catch(() => new Map());
   if (!updates.length) return toast("Your Official Tools are up to date", { dot: "" });
   return modal(
     (close) => {
+      const list = h("ul", { class: "list upd-list" });
+      const every = h("button", { class: "primary" });
+      const draw = () => {
+        if (!updates.length) return close(true);
+        put(list, updates.map(row));
+        every.textContent = updates.length === 2 ? "Update both" : `Update all ${updates.length}`;
+        every.hidden = updates.length < 2;
+      };
+      // Updates for this tool stop being offered: out of this list and the Inbox; its page turns them back on.
+      const stopOffering = async (u, button) => {
+        const waited = buttonWaits(button);
+        try {
+          await api(`/hub-updates/${enc(u.capabilityId)}/offered`, { method: "PUT", body: { offered: false } });
+        } catch (e) {
+          return waited(false), fail(e);
+        }
+        updates = updates.filter((x) => x !== u);
+        pollInbox();
+        toast(`Updates for ${u.name} are off. Its page has Offer updates again.`);
+        draw();
+      };
       const row = (u) => {
         const update = h("button", { class: "sm" }, "Update");
         update.addEventListener("click", async () => (await updateTool(u, update)) && close(true));
+        const off = h("button", { class: "link sm upd-off" }, "Don't offer updates for this tool");
+        off.addEventListener("click", () => stopOffering(u, off));
         return h(
           "li",
           {},
           appIcon(all.get(u.capabilityId) ?? { id: u.capabilityId, name: u.name }, { size: 36 }),
-          h("div", { class: "grow" }, h("span", {}, `${u.name} · v${u.from} → v${u.to}`), u.line && h("span", { class: "sub" }, u.line)),
+          h("div", { class: "grow col" }, h("span", {}, `${u.name} · v${u.from} → v${u.to}`), u.line && h("span", { class: "sub" }, u.line), off),
           update,
         );
       };
-      const every = h("button", { class: "primary" }, updates.length === 2 ? "Update both" : `Update all ${updates.length}`);
       every.addEventListener("click", async () => {
         const waited = buttonWaits(every, "Updating…");
         const started = [];
@@ -250,13 +274,26 @@ async function updatesSheet() {
         close(true);
         if (started.length) toast(`${andList(started)} ${started.length === 1 ? "is" : "are"} updating`);
       });
+      draw();
       return [
         h("div", { class: "row sheet-head" }, brandTile(48), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, "Updates"), h("div", { class: "small faint" }, "Official Tools you haven't changed"))),
-        h("ul", { class: "list upd-list" }, updates.map(row)),
-        h("div", { class: "small muted" }, `${updates.length === 1 ? "It keeps its" : "Each keeps its"} data, keys, settings and schedules.`),
-        sheetActions(h("button", { onclick: () => close() }, "Close"), updates.length > 1 && every),
+        list,
+        h("div", { class: "small muted" }, "Data, keys, settings and schedules stay as they are."),
+        sheetActions(h("button", { onclick: () => close() }, "Close"), every),
       ];
     },
     { width: 520, cls: "upd-sheet" },
   );
+}
+
+/** Not now: the Inbox's Updates row goes until Official Tools have a newer version of one of them. */
+async function updatesNotNow(capabilityIds) {
+  for (const id of capabilityIds) await api(`/hub-updates/${enc(id)}/not-now`, { method: "POST" }).catch(() => {});
+  pollInbox();
+}
+
+/** The way back, on the tool's page: its updates offered again. */
+async function offerUpdatesAgain(u) {
+  await api(`/hub-updates/${enc(u.capabilityId)}/offered`, { method: "PUT", body: { offered: true } });
+  pollInbox();
 }

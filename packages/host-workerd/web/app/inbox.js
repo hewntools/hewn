@@ -8,7 +8,7 @@ import { waitingPill } from "./build.js";
 import { brandTile, go, goAfter, put, routeAgain } from "./frame.js";
 import { BELL } from "./glyphs.js";
 import { grantsSheet, signInDialog } from "./grants.js";
-import { updatesSheet } from "./hub.js";
+import { updatesNotNow, updatesSheet } from "./hub.js";
 import { buildingLabel } from "./home.js";
 import { keySheet } from "./models.js";
 import { proposalSheet, schedulesSheet } from "./schedules.js";
@@ -186,6 +186,8 @@ async function renderInbox() {
         // Only a terminal can do it (Claude Code's sign-in): the command, whole, to copy without opening the row.
         n.command && h("div", { class: "inbox-command", onclick: (e) => e.stopPropagation(), onkeydown: (e) => e.stopPropagation() }, commandBlock(n.command)),
       ),
+      // Updates: Not now sets the row aside until Official Tools have a newer version (each tool's page still has Update).
+      n.kind === "updates" && h("button", { class: "ghost sm upd-not-now", onclick: (e) => (e.stopPropagation(), updatesNotNow(n.capabilityIds ?? [])), onkeydown: (e) => e.stopPropagation() }, "Not now"),
       h("span", { class: "faint", "aria-hidden": "true" }, "›"),
     );
   const buildRow = (b) => {

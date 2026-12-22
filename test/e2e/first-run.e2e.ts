@@ -669,7 +669,7 @@ try {
     const none = await okJson("updates", ownerApi("/hub-updates"));
     if (none.length) throw new Error(`offered at their version: ${JSON.stringify(none)}`);
     // A later version (Official Tools ship one version of each here): the page is told there is one.
-    const offer = { capabilityId: "kid-quotes", name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: 2, to: 3 }, line: "Says who said it" };
+    const offer = { capabilityId: "kid-quotes", name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: 2, to: 3 }, line: "Says who said it", notNow: false, offered: true };
     const install = (await sv.admin("status", {})).builds.find((b: any) => b.capabilityId === "kid-quotes");
     const posts: string[] = [];
     const LIST = /\/api\/hub-updates$/;
@@ -693,10 +693,14 @@ try {
       if ((await band.getByRole("link", { name: "What changed ›" }).getAttribute("href")) !== "#/new/tools/kid-quotes") throw new Error("What changed doesn't lead to its page in Official Tools");
       await page.goto(`${web}/#/`);
       await page.locator(".inbox-btn").click();
-      await page.locator(".inbox-row", { hasText: "Updates · 1" }).click();
+      const updRow = page.locator(".inbox-row", { hasText: "Updates · 1" });
+      await updRow.getByRole("button", { name: "Not now" }).waitFor();
+      await updRow.click();
       const sheet = page.locator("dialog.upd-sheet");
       await sheet.getByText("Kid Quotes · v1 → v2").waitFor();
       await sheet.getByText("Says who said it").waitFor();
+      await sheet.getByRole("button", { name: "Don't offer updates for this tool" }).waitFor();
+      await sheet.getByText("Data, keys, settings and schedules stay as they are.").waitFor();
       // One tool: its own Update, no button for all of them.
       if (await sheet.getByRole("button", { name: /^Update (both|all)/ }).count()) throw new Error("a button for all with one tool");
       if (posts.length) throw new Error(`sent before the press: ${posts.join(", ")}`);

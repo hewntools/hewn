@@ -7,7 +7,7 @@ import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
 import { backBar, go, goAfter, HEWNS_TOOLS, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { grantsSheet, grantText, kindPill, signInDialog, TIERS } from "./grants.js";
-import { updateTool } from "./hub.js";
+import { offerUpdatesAgain, updateTool } from "./hub.js";
 import { toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
 import { plural } from "./intake.js";
@@ -542,12 +542,27 @@ const updateOf = (id) => api("/hub-updates").then((us) => us.find((u) => u.capab
 
 /** #472, the owner's pick A: a band on the tool's page that says a later version is available, with Update. */
 function updateBand(u) {
+  // Updates for this tool were turned off (the Updates sheet): the way back, after which the band shows.
+  if (!u.offered) {
+    const again = h("button", { class: "sm" }, "Offer updates again");
+    const line = h("div", { class: "notice info info-notice upd-band upd-off-band" }, h("span", { class: "grow" }, "Updates from Official Tools are off for this tool."), again);
+    again.addEventListener("click", async () => {
+      const waited = buttonWaits(again);
+      try {
+        await offerUpdatesAgain(u);
+      } catch (e) {
+        return waited(false), fail(e);
+      }
+      line.replaceWith(updateBand({ ...u, offered: true }));
+    });
+    return line;
+  }
   const update = h("button", { class: "sm primary" }, "Update");
   update.addEventListener("click", () => updateTool(u, update));
   return h(
     "div",
     { class: "notice info info-notice upd-band" },
-    h("span", { class: "grow" }, h("span", { class: "upd-line" }, h("b", {}, `v${u.to} is available`), u.line && ` · ${u.line}`), h("span", { class: "upd-sub" }, "Its data, keys, settings and schedules stay as they are.")),
+    h("span", { class: "grow" }, h("span", { class: "upd-line" }, h("b", {}, `v${u.to} is available`), u.line && ` · ${u.line}`), h("span", { class: "upd-sub" }, "Data, keys, settings and schedules stay as they are.")),
     h("span", { class: "row tight" }, h("a", { class: "btn link sm", href: `${HEWNS_TOOLS}/${enc(u.id)}` }, "What changed ›"), update),
   );
 }

@@ -82,6 +82,9 @@ Home keeps itself up to date while it's open: a tool being built fills in as it 
 
 A newer Hewn can bring a later version of an Official tool you have. When you installed it from Official Tools and haven't changed it since, its page says so ("v2 is available", with what the new version brings) and offers **Update**, and the Inbox has one **Updates** row for every tool that has one. That row opens a list of them, each with **Update**, and one button that updates them all.
 
+- **Not now** on the Inbox's row sets it aside until Official Tools have a newer version. The tool's page still offers the update.
+- **Don't offer updates for this tool**, in that list, keeps one tool's updates out of the Inbox and off its page. Its page then says so, with **Offer updates again**.
+
 - **Update** makes the tool's next version, through the same checks as any new version. Its data, keys, settings, grants, schedules and place on Home stay. A connection keeps its key.
 - A new version that asks for more (another host, another tool) waits for you to allow it, as any new version does.
 - A tool you changed, through your builder, an agent or a quick change such as its model's tier, is yours: it gets no update. Rolled back to the version Official Tools made, it gets the update again.

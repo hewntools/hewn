@@ -56,7 +56,7 @@ describe("updates from Official Tools (#472)", () => {
 
     const shelf = later(SEEDS, "kid-quotes", "Says who said it", withManifest((m) => (m.purpose = `${m.purpose} Now with who said it.`)));
     const n = SEEDS.find((x) => x.id === "kid-quotes")!.listing.version;
-    assert.deepEqual(t.platform.hubUpdates(USER, shelf), [{ capabilityId: id, name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: n, to: n + 1 }, line: "Says who said it" }]);
+    assert.deepEqual(t.platform.hubUpdates(USER, shelf), [{ capabilityId: id, name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: n, to: n + 1 }, line: "Says who said it", notNow: false, offered: true }]);
     assert.throws(() => t.platform.hubUpdates(t.claude, shelf), /cannot perform owner actions/);
     await assert.rejects(t.platform.hubUpdate(t.claude, shelf, id), /cannot perform owner actions/);
     // Offered, not taken: nothing changed until the owner pressed Update.
@@ -125,17 +125,25 @@ describe("updates from Official Tools in the web client's API and the Inbox (#47
   let port: number;
   let cookie = "";
   const shelfDir = mkdtempSync(join(tmpdir(), "hewn-shelf-"));
-  const http = (path: string, method = "GET") =>
+  const http = (path: string, method = "GET", body?: unknown) =>
     new Promise<{ status: number; json: any; headers: Record<string, unknown> }>((res, rej) => {
-      const r = request({ host: "127.0.0.1", port, path, method, headers: { host: `hewn.localhost:${port}`, "x-hewn-ui": "1", ...(cookie ? { cookie } : {}) } }, (m) => {
+      const r = request({ host: "127.0.0.1", port, path, method, headers: { host: `hewn.localhost:${port}`, "x-hewn-ui": "1", ...(body === undefined ? {} : { "content-type": "application/json" }), ...(cookie ? { cookie } : {}) } }, (m) => {
         let body = "";
         m.on("data", (d) => (body += d));
         m.on("end", () => res({ status: m.statusCode!, json: body && /json/.test(String(m.headers["content-type"])) ? JSON.parse(body) : body, headers: m.headers }));
       });
       r.on("error", rej);
-      r.end();
+      r.end(body === undefined ? undefined : JSON.stringify(body));
     });
   const updatesRow = async () => (await http("/api/inbox")).json.needs.find((n: any) => n.kind === "updates");
+  /** Official Tools get one more version of Kid Quotes, bringing `line`. */
+  const bump = (line: string) => {
+    const f = join(shelfDir, "kid-quotes", ".hub", "listing.json");
+    const l = JSON.parse(readFileSync(f, "utf8"));
+    l.version += 1;
+    l.versions.push({ version: l.version, line, date: "2026-12-22" });
+    writeFileSync(f, JSON.stringify(l, null, 2));
+  };
 
   before(async () => {
     t = setup();
@@ -162,6 +170,25 @@ describe("updates from Official Tools in the web client's API and the Inbox (#47
     assert.deepEqual(await updatesRow(), { kind: "updates", id: "updates", title: "Updates · 1", detail: "Kid Quotes", severity: "info", action: "Review", capabilityIds: ["kid-quotes"] });
     // Told, not taken: nothing updated by itself.
     assert.equal(t.platform.registry.getCapability("kid-quotes")!.activeVersion, 1);
+
+    // Not now: the row goes; the update stays on the tool's page (the list), set aside.
+    assert.equal((await http("/api/hub-updates/kid-quotes/not-now", "POST")).status, 200);
+    assert.equal(await updatesRow(), undefined);
+    assert.deepEqual((await http("/api/hub-updates")).json.map((u: any) => [u.capabilityId, u.notNow, u.offered]), [["kid-quotes", true, true]]);
+    // Official Tools have a newer version again: the row is back.
+    bump("Keeps who said it, by name");
+    assert.deepEqual((await updatesRow())?.capabilityIds, ["kid-quotes"]);
+    assert.equal((await http("/api/hub-updates")).json[0].notNow, false);
+
+    // Not offered for this tool: out of the Inbox, whatever comes; its page turns them back on.
+    assert.equal((await http("/api/hub-updates/kid-quotes/offered", "PUT", { offered: false })).status, 200);
+    assert.equal(await updatesRow(), undefined);
+    bump("Sorts by who said it");
+    assert.equal(await updatesRow(), undefined);
+    assert.deepEqual((await http("/api/hub-updates")).json.map((u: any) => [u.offered, u.line]), [[false, "Sorts by who said it"]]);
+    assert.equal((await http("/api/hub-updates/kid-quotes/offered", "PUT", { offered: "no" })).status, 400);
+    assert.equal((await http("/api/hub-updates/kid-quotes/offered", "PUT", { offered: true })).status, 200);
+    assert.deepEqual((await updatesRow())?.capabilityIds, ["kid-quotes"]);
 
     const b = await http("/api/hub-updates/kid-quotes", "POST");
     assert.equal(b.status, 200, JSON.stringify(b.json));

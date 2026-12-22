@@ -321,6 +321,8 @@ export class Platform {
   hubStage(owner: Agent, shelf: ShelfTool[], id: string): Promise<BundlePreview> { return this.d.sharing.hubStage(owner, shelf, id); }
   hubUpdates(owner: Agent, shelf: ShelfTool[]): HubUpdate[] { return this.d.sharing.hubUpdates(owner, shelf); }
   hubUpdate(owner: Agent, shelf: ShelfTool[], capabilityId: string): Promise<BuildView> { return this.d.sharing.hubUpdate(owner, shelf, capabilityId); }
+  hubUpdateNotNow(owner: Agent, shelf: ShelfTool[], capabilityId: string): void { this.d.sharing.hubUpdateNotNow(owner, shelf, capabilityId); }
+  setHubUpdatesOffered(owner: Agent, capabilityId: string, offered: boolean): void { this.d.sharing.setHubUpdatesOffered(owner, capabilityId, offered); }
 
   // ---------- one version going live at a time, per tool ----------
 
