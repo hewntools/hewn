@@ -28,6 +28,12 @@ CI publishes from the tag, as a staged version that a maintainer approves with 2
 
 Don't re-run `publish` once it has staged: approve or reject what it staged. A tag whose run is red stages nothing.
 
+## Publish the Docker image
+
+The image ([Hewn in Docker](../docker.md)) is built and started on each pull request's full run and on the tag, for amd64 and arm64, each on its own runner: the `docker` job in `.github/workflows/ci.yml` builds `docker/Dockerfile` from the tree and runs `scripts/docker-check.sh` on it (both refusals, a start with `hewn doctor`'s lines, no key on any volume after a restart, a second Hewn refused, a backup restored into a new container). Under emulation (an amd64 image on an Apple silicon Mac) bubblewrap can't run, so check each architecture on its own.
+
+On a green tag, `docker-publish` waits in the `ghcr` environment for a maintainer to approve it (Actions › the run › Review deployments). It then pushes the images the tag's `docker` job checked to `ghcr.io/hewntools/hewn`: `<version>-amd64` and `<version>-arm64`, then one image for both as `<version>`, and for a release (no `-`) also `<major>.<minor>` and `latest`. The first push makes the package: set it to public, once (the organisation's Packages › hewn › Package settings).
+
 ## The listings
 
 Hewn's entry in the [official MCP Registry](https://registry.modelcontextprotocol.io) is `server.json`, published once the same version is on npm: the registry checks that the npm package's `mcpName` (added by `npm run build:npm`) names the server. Once the version's `@hewntools/cli` is approved, start the **MCP Registry** workflow (`.github/workflows/mcp-registry.yml`) for the tag: `gh workflow run mcp-registry.yml -f tag=v<version>`, or Actions › MCP Registry › Run workflow. It checks that `server.json` and npm have the tag's version, validates it, signs in with GitHub's OIDC token (`mcp-publisher login github-oidc`: no token exists anywhere, and it can publish under the organisation's `io.github.hewntools/` namespace; see the registry's [authentication docs](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/authentication.mdx)), then publishes. Releases only: a pre-release isn't published there. A version can't be published twice.
