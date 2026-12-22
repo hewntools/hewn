@@ -1167,7 +1167,7 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
     for (const i of items) {
       const secret = i.kind === "secret" ? i.grant.slice(7) : null;
       const value = secret ? (st.missingSecrets.includes(secret) ? " (value missing)" : " (value set)") : "";
-      console.log(`  ${i.approved ? "✔" : "·"} ${i.label}${value}${i.approved ? "" : st.declinedGrants?.includes(i.grant) ? "  [you said no]" : "  [not authorized]"}`);
+      console.log(`  ${i.approved ? "✔" : "·"} ${i.label}${value}${i.approved ? "" : st.declinedGrants?.includes(i.grant) ? "  [you said no]" : i.optional ? "  [optional]" : "  [not authorized]"}`);
     }
     for (const x of (await c.call("authorization", id)).config ?? []) console.log(`  ${x.value === null ? "·" : "✔"} config ${x.name}: ${x.value ?? (x.suggested !== undefined ? `(not set; suggested: ${x.suggested})` : "(not set)")}  ${x.description}`);
     for (const d of st.missingDependencies) console.log(`  ✖ depends on ${d}, which no longer exists`);

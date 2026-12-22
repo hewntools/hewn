@@ -18,7 +18,7 @@ import type { BuildReview, BuildRow, GrantKind } from "../registry.ts";
 import type { ApprovalMode } from "../agents.ts";
 import type { SampleCall, TestCase } from "@hewntools/spec/cases.ts";
 import { KEY_LOCKED, OWNERS_WORK_LOCKED } from "./builds.ts";
-import { askedGrants, hostOf, resolveHosts, wantedGrants } from "./grants.ts";
+import { askedGrants, hostOf, optionalGrants, resolveHosts, wantedGrants } from "./grants.ts";
 import { isPart, isPolish } from "../passes.ts";
 import { breather, Domain } from "./context.ts";
 import { codeKey, FUZZ_OLD_VIA, NO_LOSS_BASE_VIA, NO_LOSS_VIA, STALL_MS } from "./stalls.ts";
@@ -1128,7 +1128,11 @@ export class Validation extends Domain {
           const callee = this.activeManifest(call.capabilityId).operations.find((o) => o.name === name && o.version === Number(v));
           if (callee && callee.sideEffect !== "read") throw new PlatformError("forbidden", `widgets are read-only: ${key} is a ${callee.sideEffect} operation`);
         }
-        if (!c.calls || !(key in c.calls)) throw new PlatformError("operation_failed", `no mock for ${key} in test case '${c.name}' ("calls")`);
+        if (!c.calls || !(key in c.calls)) {
+          // An optional tool's call with no mock fails as it does while that tool isn't there: the case tests that path.
+          if (declared.filter((d) => d.id === call.capabilityId && d.operations.includes(call.operation)).every((d) => d.optional)) throw new PlatformError("forbidden", `${key} isn't installed, or ${manifest.id} isn't allowed to call it yet`);
+          throw new PlatformError("operation_failed", `no mock for ${key} in test case '${c.name}' ("calls")`);
+        }
         return c.calls[key];
       };
       const replies = [...(c.model ?? [])];
@@ -1257,6 +1261,7 @@ export { byOwner };
  */
 const allowOf = (m: CapabilityManifest, grants: string[]): NonNullable<BuildReview["allow"]> => ({
   grants,
+  ...(grants.some((g) => optionalGrants(m).has(g)) ? { optional: grants.filter((g) => optionalGrants(m).has(g)) } : {}),
   settings: (m.config ?? []).map((c) => ({ name: c.name, description: c.description, ...(c.suggested !== undefined ? { suggested: c.suggested } : {}) })),
   keys: connectOperation(m) ? [] : (m.requires?.secrets ?? []).map((s) => ({ name: s.name, description: s.description })),
   ...(connectOperation(m) ? { signIn: true as const } : {}),

@@ -142,8 +142,9 @@ export class Grants extends Domain {
       const callee = this.registry.getCapability(c.id);
       const calleeName = callee?.displayName ?? callee?.name ?? c.id;
       for (const op of c.operations) {
-        // An optional tool that isn't there (or lacks the operation) has nothing to allow yet.
-        if (c.optional && !this.offers(c.id, op)) continue;
+        // An optional tool that isn't there (or lacks the operation) has nothing to allow yet; one already allowed stays
+        // listed, so the owner can see it and revoke it while that tool is gone.
+        if (c.optional && !this.offers(c.id, op) && !granted.has(`capability:${c.id}/${op}`)) continue;
         const [name, v] = op.split("@");
         const m = this.offers(c.id, op) ? this.activeManifest(c.id).operations.find((o) => o.name === name && o.version === Number(v)) : undefined;
         items.push({

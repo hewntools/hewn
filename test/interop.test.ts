@@ -95,6 +95,8 @@ export const operations = {
       const { books } = await ctx.call("reading-list", "list_books@1", {});
       return { runs: runs.length, books: books.length };
     } catch (e) {
+      // As spec/tools.md shows: only "isn't installed" (missing, or not allowed yet) is left out; anything else fails.
+      if (!/isn't installed/.test(String(e))) throw e;
       return { runs: runs.length, books: null, why: (e as Error).message };
     }
   },
@@ -360,6 +362,8 @@ describe("capability ↔ capability interop", () => {
     t.platform.archive(USER, "reading-list");
     assert.equal(t.platform.readiness("run-reader").ready, true);
     assert.match((await summary()).why, /reading-list isn't installed any more/);
+    // Its grant is still listed while it's gone, so the owner can see it and revoke it.
+    assert.equal(t.platform.authorization("run-reader").items.find((i) => i.grant === "capability:reading-list/list_books@1")?.approved, true);
     t.platform.restore(USER, "reading-list");
 
     // Agents' requests are answered once only an optional ask is left.
