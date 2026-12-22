@@ -147,6 +147,8 @@ docker compose run --rm -v "$PWD/hewn-backup-2026-12-22.zip:/in/backup.zip:ro" h
 docker compose up -d
 ```
 
+The backup file may stay yours alone (mode 600): a file handed in like this, on its own, is read for Hewn as it starts. A path inside a volume is read only as Hewn's user.
+
 With the key of the Hewn that made the backup, its secrets work. With a new key, Hewn doesn't start until you say the new key is this home's, with `docker compose run --rm hewn secrets-key new --yes`. The backup's secrets then count as not set.
 
 ## When it doesn't start

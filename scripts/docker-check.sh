@@ -129,6 +129,17 @@ planted=$(dc "$P" exec -T hewn sh -c 'ls -l /etc/hewn-check-planted 2>/dev/null;
 [ "$planted" = looked ] || fail "a link at the lock was followed: $planted"
 ok "a link planted at the lock: removed at the next start, never followed"
 
+# A backup to restore that Hewn's user can't read is read as root only when the host handed it in on its own: a link
+# in the backups volume (the hewn user's doing) to a file only root may read is refused, and nothing is copied.
+dc "$P" exec -T -u 10001 hewn ln -sf /etc/shadow /hewn/home-backups/planted.zip
+rc=0
+out=$(dc "$P" exec -T -u 0 hewn /usr/local/sbin/hewn backup restore /hewn/home-backups/planted.zip 2>&1) || rc=$?
+[ "$rc" = 78 ] && grep -q "/hewn/home-backups/planted.zip can't be read by Hewn's user (uid 10001), and only a backup file handed in from the host" <<<"$out" || fail "a link to a root-only file, restored as root, said ($rc): $out"
+copied=$(dc "$P" exec -T -u 0 hewn sh -c 'ls /tmp/hewn-restore.* 2>/dev/null; echo looked' 2>&1 || true)
+[ "$copied" = looked ] || fail "a copy was made: $copied"
+dc "$P" exec -T -u 10001 hewn rm -f /hewn/home-backups/planted.zip
+ok "a link in the backups volume to a root-only file: refused, never read as root"
+
 # One Hewn per home.
 out=$(dc "$P" run --rm -T hewn 2>&1) && fail "a second Hewn started on the same home"
 grep -q "another Hewn runs on this home" <<<"$out" || fail "a second Hewn said: $out"
