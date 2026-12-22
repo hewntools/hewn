@@ -68,6 +68,15 @@ Another Hewn is probably running (`hewn doctor` says "something answers on port 
 **Hewn won't start: "this Hewn home holds … stored secrets but its secrets key isn't …"**
 The home holds secrets, and their key isn't where Hewn keeps it: the home was moved to another folder, restored on another machine, or its key file is gone. Hewn won't make a new key over them, as that would leave them unreadable. Bring the old key back ([Moving to a new machine](data.md#moving-to-a-new-machine)) and start Hewn again. If the key is lost for good, `hewn secrets-key new --yes` makes a new one, and each tool asks for its keys again.
 
+**Hewn won't start: "the secrets key handed in isn't this home's"**
+The key in `HEWN_SECRETS_KEY_FILE` opens none of the secrets the home holds, or the home was started with another key. Hand in the key they were stored with. If this key is meant to be the home's new one (a backup tried somewhere new, say), run `hewn secrets-key new --yes` with it handed in, and each tool asks for its keys again. In Docker, see [Hewn in Docker](docker.md#the-key).
+
+**Hewn won't start: "HEWN_SECRETS_KEY_FILE … is in the Hewn home" or "… can't be read"**
+Keep the key file outside the Hewn home, where its data and backups would hold it. It must be readable by the user Hewn runs as, and by no one else: `chmod 600` it.
+
+**Hewn in Docker doesn't start**
+`docker compose logs hewn` says why, and [Hewn in Docker](docker.md#when-it-doesnt-start) says what to do.
+
 **Hewn keeps restarting: "can't store the secrets key with secret-tool: … Could not connect"** (WSL, a server)
 Hewn 0.4.0 used `secret-tool` (from `libsecret-tools`) even with no keyring to talk to. Upgrade, or remove it or tell Hewn to use its key file, then restart:
 

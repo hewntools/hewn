@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Hewn in Docker (docs/docker.md). Beside this file, hewn.key: the secrets key, made once with
+#   (umask 077; head -c 32 /dev/urandom | base64 > hewn.key)
+# Keep it safe and keep a copy elsewhere: Hewn keeps none, and your backups' secrets need it.
+services:
+  hewn:
+    image: ghcr.io/hewntools/hewn:latest
+    restart: unless-stopped
+    # The sandbox Hewn runs tools and builders in needs these two, for this container only (docs/docker.md).
+    security_opt:
+      - seccomp=unconfined
+      - systempaths=unconfined
+    secrets:
+      - hewn_key
+    # The key and workerd's secret files, in memory only.
+    tmpfs:
+      - /run/hewn:mode=0700,uid=10001,gid=10001
+    volumes:
+      - home:/hewn/home
+      - backups:/hewn/home-backups
+      - builders:/hewn/builders
+    # The public listener, for a reverse proxy or tunnel on this machine (docs/remote-access.md).
+    ports:
+      - "127.0.0.1:7718:7718"
+
+secrets:
+  hewn_key:
+    file: ./hewn.key
+
+volumes:
+  home:
+  backups:
+  builders:

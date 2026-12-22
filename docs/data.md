@@ -100,13 +100,15 @@ Your stored secrets (a connection's keys and sign-ins) are encrypted with one ke
 - **macOS:** in your login Keychain.
 - **Linux with a desktop keyring** (GNOME Keyring, KWallet): in the keyring.
 - **Linux without one** (a server, WSL): in a file, `master.key`, in the Hewn home, readable by you alone.
-- **Handed in at start:** in a file you give Hewn each time it starts, as a container does with its secrets. Hewn reads it once, keeps it in memory, and never writes it to its data.
+- **Handed in at start:** in a file you give Hewn each time it starts, as a container does with its secrets ([Hewn in Docker](docker.md) always does). Hewn reads it once, keeps it in memory, and never writes it to its data.
 
 To hand the key in, make one with `hewn secrets-key new <file>`, outside the Hewn home, and set `HEWN_SECRETS_KEY_FILE` to that file in `hewn serve`'s environment. This is meant for a container or `hewn serve`: `hewn service install` doesn't carry the variable into the service. `HEWN_SECRETS_KEY` can hold the key itself, but other programs running as you can read a process's environment, so use the file where you can. The file is then the only copy of the key: without it, your stored secrets can't be read, so keep it as safe as they are.
 
 workerd reads the key from a short-lived file at each start. With a handed-in key, that file is never in the data folder: on Linux it goes to your runtime folder (in memory), and where there's none (a container) or on macOS, set `HEWN_SECRETS_DIR` to a folder in memory (tmpfs) outside the Hewn home. Hewn doesn't start otherwise ([details](remote-access.md#0-hewn-and-a-builder-on-the-server)).
 
 A home that keeps its key in `master.key` moves to a handed-in key with the same key: copy `master.key` outside the home, hand that copy in, and Hewn removes `master.key` at its next start. A different key is refused.
+
+A home started with a handed-in key notes that it was, in `secrets-key.json` (a check value made with the key, never the key itself), so its commands look for the key handed in, and a later start knows the key again. A key that isn't the home's doesn't start: one that opens none of the secrets the home holds, or another than the home started with. If it's meant to be the home's new key (a backup tried somewhere new, say), hand it in and run `hewn secrets-key new --yes`: the secrets the home holds then count as not set.
 
 Hewn makes a new key only for a home that holds no secrets yet. If a home holds secrets and its key isn't where it's kept (the home folder was moved or copied to another machine, or the key file is gone), Hewn doesn't start, and says why. Bring the key back (below). If the key is lost for good, `hewn secrets-key new --yes` makes a new one: the secrets the home holds stay unreadable, and each tool asks for its keys again.
 

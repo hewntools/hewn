@@ -17,6 +17,7 @@ New to Hewn? Read the [quickstart](quickstart.md), then [concepts](concepts.md).
 - [Your data](data.md): backups, export, restore, moving to a new machine
 - [Sharing tools](sharing.md): a tool as a file or a link, sample data, installing one someone shared, Hewn's own tools, starting over
 - [Using Hewn from anywhere](remote-access.md): a public URL, your phone, passkeys
+- [Hewn in Docker](docker.md): the image, its compose file, the key and backups
 
 ## Reference
 

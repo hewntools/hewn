@@ -1,0 +1,46 @@
+# syntax=docker/dockerfile:1
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Hewn's Docker image (docs/docker.md): Hewn, its sandbox (bubblewrap) and the browser for the visual check; no
+# builder. Built from the repo's root: docker build -f docker/Dockerfile -t hewn .
+ARG NODE=24-bookworm-slim
+
+FROM node:${NODE} AS build
+WORKDIR /src
+COPY . .
+RUN npm ci --no-audit --no-fund \
+ && npm run build:npm \
+ && mkdir /out && npm pack build/npm/cli --pack-destination /out
+
+FROM node:${NODE}
+# playwright-core at CI's version (ci.yml): it fetches the same headless shell, and the system libraries it needs.
+ARG PLAYWRIGHT_CORE=1.62.1
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends bubblewrap tini ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/hewn-browser
+RUN cd /tmp \
+ && npm i --no-audit --no-fund --no-save playwright-core@${PLAYWRIGHT_CORE} \
+ && npx playwright-core install --with-deps chromium-headless-shell \
+ && shell="$(find /opt/hewn-browser -type f \( -name chrome-headless-shell -o -name headless_shell \) | head -1)" \
+ && test -n "$shell" && ln -s "$shell" /usr/local/bin/hewn-browser \
+ && rm -rf /tmp/node_modules /tmp/package*.json /var/lib/apt/lists/* /root/.npm
+COPY --from=build /out/ /tmp/hewn/
+RUN npm install -g --no-audit --no-fund --allow-scripts=esbuild,workerd /tmp/hewn/*.tgz && rm -rf /tmp/hewn /root/.npm
+# Hewn runs as this user, never as root. A named volume takes its folder's owner from here.
+RUN useradd --uid 10001 --user-group --create-home --home-dir /home/hewn --shell /usr/sbin/nologin hewn \
+ && mkdir -p /hewn/home /hewn/home-backups /hewn/builders \
+ && chown hewn:hewn /hewn/home /hewn/home-backups /hewn/builders \
+ && chmod 700 /hewn/home /hewn/home-backups /hewn/builders
+COPY --chmod=755 docker/hewn /usr/local/sbin/hewn
+# The backups' default folder is beside the home (<home>-backups): its own volume.
+ENV HEWN_CONTAINER=docker \
+    HEWN_HOME=/hewn/home \
+    HEWN_BUILDER_HOME=/hewn/builders \
+    HEWN_PUBLIC_LISTEN=0.0.0.0 \
+    HEWN_BROWSER=/usr/local/bin/hewn-browser
+VOLUME ["/hewn/home", "/hewn/home-backups", "/hewn/builders"]
+EXPOSE 7718
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:7717/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/sbin/hewn"]
+CMD ["serve"]

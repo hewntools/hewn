@@ -4,7 +4,7 @@
 // (HEWN_SECRETS_KEY_FILE) is never written; no source makes a new key for a home that holds secrets.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createCipheriv, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -46,6 +46,8 @@ test("a home with a master.key file keeps using it; HEWN_KEY_SOURCE wins", { ski
 });
 
 const home = () => mkdtempSync(join(tmpdir(), "hewn-key-"));
+/** A key's result without its `settle`. */
+const ks = (r: { key: string; source: string }) => ({ key: r.key, source: r.source });
 const aKey = () => randomBytes(32).toString("base64");
 /** A home whose own database holds `n` encrypted secrets, as workerd's secret store keeps them. */
 function withSecrets(root: string, n: number) {
@@ -65,9 +67,11 @@ test("a key handed in by file is read, never written, and wins over the other so
     const env = { HEWN_SECRETS_KEY_FILE: join(outside, "hewn.key") };
     writeFileSync(env.HEWN_SECRETS_KEY_FILE, key + "\n", { mode: 0o600 });
     assert.equal(defaultKeySource(root, env), "given");
-    assert.deepEqual(masterKey(root, "given", { env }), { key, source: "given" });
+    const first = masterKey(root, "given", { env });
+    assert.deepEqual(ks(first), { key, source: "given" });
+    first.settle!();
     withSecrets(root, 2);
-    assert.deepEqual(masterKey(root, "given", { env }), { key, source: "given" }, "a home that holds secrets starts on it");
+    assert.deepEqual(ks(masterKey(root, "given", { env })), { key, source: "given" }, "a home that holds secrets starts on its own key (noted at the first start)");
     assert.ok(!existsSync(join(root, "master.key")), "no key file");
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -80,7 +84,7 @@ test("a key handed in through the environment is taken out of it once read", () 
   try {
     const key = aKey();
     const env: NodeJS.ProcessEnv = { HEWN_SECRETS_KEY: key };
-    assert.deepEqual(masterKey(root, defaultKeySource(root, env), { env }), { key, source: "given" });
+    assert.deepEqual(ks(masterKey(root, defaultKeySource(root, env), { env })), { key, source: "given" });
     assert.equal(env.HEWN_SECRETS_KEY, undefined, "gone from the environment, so no program Hewn starts inherits it");
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -126,7 +130,7 @@ test("a home moving from its key file to a handed-in key: the same key removes t
     const moved = masterKey(root, "given", { env: { HEWN_SECRETS_KEY_FILE: f }, log: (l) => said.push(l) });
     assert.deepEqual([moved.key, moved.source], [key, "given"]);
     assert.ok(existsSync(join(root, "master.key")), "kept until the start has passed its checks");
-    moved.retire!();
+    moved.settle!();
     assert.ok(!existsSync(join(root, "master.key")), "the move removes the file");
     assert.match(said.join("\n"), /master\.key is removed/);
   } finally {
@@ -169,7 +173,7 @@ test("hewn secrets-key new: a key file to hand in, or a new key for a home whose
     assert.deepEqual(replaceLostKey(root, "file"), { source: "file", held: 2 });
     assert.ok(masterKey(root, "file", { env: {} }).key, "Hewn starts on it");
     assert.throws(() => replaceLostKey(root, "file"), /has its secrets key in master\.key already/);
-    assert.throws(() => replaceLostKey(root, "given"), /handed in at start.*hewn secrets-key new <file>/);
+    assert.throws(() => replaceLostKey(root, "given", { env: {} }), /takes its secrets key handed in: hand in the new key \(HEWN_SECRETS_KEY_FILE\) and run this again/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -233,7 +237,7 @@ test("HEWN_SECRETS_KEY is taken out of the environment before Hewn starts anythi
     takeHandedInKey();
     assert.equal(process.env.HEWN_SECRETS_KEY, undefined);
     assert.equal(defaultKeySource(root), "given");
-    assert.deepEqual(masterKey(root), { key, source: "given" });
+    assert.deepEqual(ks(masterKey(root)), { key, source: "given" });
   } finally {
     delete process.env.HEWN_SECRETS_KEY;
     takeHandedInKey();
@@ -270,6 +274,66 @@ test("a restore with Hewn stopped: the home's key first, never a new one beside 
     assert.deepEqual(keyBeforeRestore(root, "file", { run: none.run, os: "linux", keyring: () => true, env: {} }), { made: true });
     assert.ok(existsSync(join(root, "master.key")));
     assert.deepEqual(keyBeforeRestore(root, "file", { run: none.run, os: "linux", keyring: () => true, env: {} }), { made: false }, "found");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+/** A secret sealed as workerd's store seals it (AES-256-GCM, the tag after the ciphertext, `capability/name` as AAD). */
+function sealedSecret(root: string, key: string, capability: string, name: string) {
+  const dir = join(root, "workerd", "do", STORAGE_KEYS.owner);
+  mkdirSync(dir, { recursive: true });
+  const db = new DatabaseSync(join(dir, "owner.sqlite"));
+  db.exec("CREATE TABLE IF NOT EXISTS secrets_enc (capability_id TEXT NOT NULL, name TEXT NOT NULL, iv TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (capability_id, name))");
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", Buffer.from(key, "base64"), iv);
+  c.setAAD(Buffer.from(`${capability}/${name}`));
+  const data = Buffer.concat([c.update("value", "utf8"), c.final(), c.getAuthTag()]);
+  db.prepare("INSERT INTO secrets_enc VALUES (?, ?, ?, ?)").run(capability, name, iv.toString("base64"), data.toString("base64"));
+  db.close();
+}
+
+test("a handed-in key that isn't the home's doesn't start; secrets-key new --yes makes it the home's new one", () => {
+  const root = home();
+  const outside = home();
+  try {
+    const old = aKey();
+    const fresh = aKey();
+    sealedSecret(root, old, "tool", "TOKEN");
+    sealedSecret(root, old, "tool", "OTHER");
+    const env = (key: string) => (writeFileSync(join(outside, "hewn.key"), key + "\n", { mode: 0o600 }), { HEWN_SECRETS_KEY_FILE: join(outside, "hewn.key") });
+    // A backup tried in a new container: its secrets were stored with another key.
+    assert.throws(() => masterKey(root, "given", { env: env(fresh) }), /the secrets key handed in isn't this home's: it opens none of the 2 secrets the home holds\. Hand in the key they were stored with, or, to make this key the home's new one .*: hewn secrets-key new --yes/);
+    const ok = masterKey(root, "given", { env: env(old) });
+    assert.equal(ok.key, old, "the key they were stored with starts");
+    // The way on: this key is the home's new one.
+    assert.throws(() => replaceLostKey(root, "given", { env: env(old) }), /is this home's already: nothing to do/, "the home's own key isn't made new");
+    assert.deepEqual(replaceLostKey(root, "given", { env: env(fresh) }), { source: "given", held: 2 });
+    assert.throws(() => replaceLostKey(root, "given", { env: env(fresh) }), /is this home's already: nothing to do/, "nor, once it is, the new one");
+    assert.equal(masterKey(root, "given", { env: env(fresh) }).key, fresh, "it starts now; the old secrets count as not set");
+    assert.throws(() => masterKey(root, "given", { env: env(old) }), /isn't this home's: it opens none of the 2/, "the home's key is the new one now, by its check value");
+    // Its record says so to a command run without the key, and in a container the way on is named as compose runs it.
+    assert.equal(defaultKeySource(root, {}), "given");
+    assert.throws(() => masterKey(root, defaultKeySource(root, {}), { env: {} }), /no secrets key is handed in, and this Hewn takes it at start: set HEWN_SECRETS_KEY_FILE/);
+    process.env.HEWN_CONTAINER = "docker";
+    try {
+      assert.throws(() => masterKey(root, "given", { env: env(aKey()) }), /: docker compose run --rm hewn secrets-key new --yes$/);
+    } finally {
+      delete process.env.HEWN_CONTAINER;
+    }
+    const record = readFileSync(join(root, "secrets-key.json"), "utf8");
+    assert.ok(!record.includes(fresh) && !record.includes(old), "the record holds a check value, never the key");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test("a key file in the Hewn home, or one Hewn's user can't read, is refused by name", () => {
+  const root = home();
+  try {
+    writeFileSync(join(root, "hewn.key"), aKey() + "\n", { mode: 0o600 });
+    assert.throws(() => masterKey(root, "given", { env: { HEWN_SECRETS_KEY_FILE: join(root, "hewn.key") } }), /is in the Hewn home, where its data \(and a volume, in a container\) would hold the key: keep it outside/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
