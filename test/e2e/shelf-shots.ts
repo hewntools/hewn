@@ -16,6 +16,14 @@ const pw = createRequire(process.env.PLAYWRIGHT_NODE_MODULES ?? import.meta.url)
 // A test host whose model provider answers key checks offline: tools that use a model are ready to draw (nothing here calls the model).
 const t = setup({ modelFetch: async () => new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "content-type": "application/json" } }) });
 const server = await serve(t.platform, t.home);
+// GitHub answers with nothing open, under a placeholder token: Issue Tracker's sample follows real public repositories,
+// and its picture shows them fetched, with none of anyone's issues in it.
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+  const url = new URL(input instanceof Request ? input.url : String(input));
+  if (url.host !== "api.github.com") return realFetch(input, init);
+  return Response.json(url.pathname === "/user" ? { login: "you" } : []);
+}) as typeof fetch;
 const web = `http://hewn.localhost:${(server.address() as AddressInfo).port}`;
 const browser = await pw.chromium.launch({ executablePath: findBrowser() });
 // The card's frame is 16:9: screens are taken at that size, at 1.5× for sharpness. A tool's own
@@ -64,6 +72,8 @@ const LIVED: Record<string, () => Promise<void>> = {
     const done = [[-9, -8, -7, -6, -5, -4, -3, -2, -1, 0], [-6, -5, -3, -2, -1], [-4, -3, -2, -1, 0], [-8, -2]];
     for (const [i, days] of done.entries()) for (const n of days) if (habits[i]) await call("habits", "check_in", { habitId: habits[i].habitId, date: day(n) });
   },
+  // Its sample follows are fetched on its first Refresh, once it may call the GitHub connection.
+  "issue-tracker": async () => void (await call("issue-tracker", "refresh", {})),
   "plant-log": async () => {
     const { plants } = await call("plant-log", "list_plants", {});
     const ago = [9, 3, 2, 1, 5, 4];
@@ -84,6 +94,7 @@ try {
     const b = await settle((await api(`/bundles/${preview.token}/install`, "POST", { name: preview.name, sample: true })).buildId);
     if (b.status !== "promoted") throw new Error(`${id}: ${b.log.join("\n")}`);
     await api(`/capabilities/${id}/grants/approve`, "POST");
+    if (id === "github") t.platform.setSecret(USER, "github", "GITHUB_TOKEN", "github_pat_placeholder_for_screenshots");
     await LIVED[id]?.();
     const status = (await api(`/capabilities/${id}`)).status;
     if (!status.ready) console.log(`  ${id} isn't ready:`, JSON.stringify(status));
