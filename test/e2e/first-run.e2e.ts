@@ -1486,6 +1486,42 @@ export const operations = {
     if (!ready.ready) throw new Error(`not ready after one Allow: ${JSON.stringify(ready)}`);
   });
 
+  if (!real)
+  await step("one Allow with an optional tool (ABI 2.9): its row says optional, switched off it warns of nothing, and Allow makes it live and ready", async () => {
+    const others = (await sv.admin("call", { method: "list", args: [] })).result.filter((c: any) => c.id !== "ui-counter" && c.kind !== "connection" && c.operations.length);
+    const other = others[0];
+    if (!other) throw new Error("no other tool installed to name");
+    const client = new Client({ name: "e2e", version: "0" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
+    const parse = (r: any) => JSON.parse(r.content[0].text);
+    const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "ui-counter" } }));
+    const files = pack.files
+      .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
+      .map((f: { path: string; content: string }) => {
+        if (f.path !== "capability.json") return f;
+        const m = JSON.parse(f.content);
+        m.requires = { ...(m.requires ?? {}), capabilities: [...(m.requires?.capabilities ?? []), { id: other.id, operations: [other.operations[0]], optional: true }] };
+        m.abi = "2.9";
+        return { ...f, content: JSON.stringify(m, null, 2) };
+      });
+    const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "ui-counter", request: `Show what ${other.name} has, when it's there`, baseVersion: pack.baseVersion } }));
+    const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
+    await client.close();
+    if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));
+    await page.goto(`${web}/#/b/${b.buildId}`);
+    const card = page.locator(".card", { hasText: "It wants to" });
+    const row = card.locator(".review-allow li", { hasText: other.name });
+    await row.getByText("· optional").waitFor();
+    await row.locator("input.switch").uncheck();
+    await page.waitForTimeout(300);
+    if (await card.getByText("stops working").count()) throw new Error("switching off an optional tool warns that it stops working");
+    if (await row.getByText("Switched off").count()) throw new Error("the optional row says what switching it off breaks");
+    await card.getByRole("button", { name: "Allow", exact: true }).click();
+    await page.locator(".card", { hasText: "UI Counter is ready" }).waitFor();
+    const ready = (await sv.admin("call", { method: "readiness", args: ["ui-counter"] })).result;
+    if (!ready.ready) throw new Error(`a no to an optional tool held it back: ${JSON.stringify(ready)}`);
+  });
+
   await step("a held change with a warning: the reading folds to its row, opens and stays open while the page does; a file and line, and the files it changes, open in the Source code sheet; Ask builder to fix opens the Change drawer with it in the box, says what it continues and sends nothing; closed unsent, the next Change is an ordinary one", async () => {
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));

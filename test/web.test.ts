@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
-import { appendFileSync, cpSync, readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
@@ -1151,6 +1152,40 @@ describe("web client (owner surface)", () => {
       assert.equal((await api("/capabilities")).json.find((c: any) => c.id === "run-feeder").saidNo, true, "Home doesn't badge it");
       assert.equal((await api("/capabilities/run-feeder/grants/decline", { method: "POST", body: { grant: "host:elsewhere.example" } })).status, 400);
       assert.equal((await api("/capabilities/run-feeder/grants/decline", { method: "POST", body: { grant: pendingGrants[0] }, cookie: "" })).status, 401, "owner only");
+    });
+
+    test("an optional tool (ABI 2.9): the Inbox headlines an ask it needs before one it only works with, and marks an optional one", async () => {
+      // Names UI Counter first, optional; Running Log second, needed.
+      const dir = mkdtempSync(join(tmpdir(), "hewn-optional-feeder-"));
+      try {
+        cpSync(resolve(FIX, "run-feeder"), dir, { recursive: true });
+        editJson(join(dir, "capability.json"), (m) => {
+          m.id = "optional-feeder";
+          m.name = "Optional Feeder";
+          m.abi = "2.9";
+          m.requires.capabilities.unshift({ id: "ui-counter", operations: ["get@1"], optional: true });
+        });
+        await installFrom(platform, dir);
+        const row = async () => (await api("/inbox")).json.needs.find((n: any) => n.capabilityId === "optional-feeder" && n.kind === "grant");
+        // Running Log's ask (a write; UI Counter's is a read), by whatever name an earlier test gave it.
+        assert.match((await row()).detail, /^wants to write to [^·]+$/);
+        for (const grant of ["capability:running-log/record_run@1", "capability:running-log/list_runs@1"]) await api("/capabilities/optional-feeder/grants/approve", { method: "POST", body: { grant } });
+        // Ready now: only the optional ask is left, and it says so wherever it's listed.
+        assert.equal((await api("/capabilities/optional-feeder")).json.status.ready, true);
+        assert.equal(platform.authorization("optional-feeder").items.find((i) => i.grant === "capability:ui-counter/get@1")?.optional, true);
+
+        // The same operation also named without "optional": it's needed, so nothing calls it optional.
+        editJson(join(dir, "capability.json"), (m) => {
+          m.id = "both-ways";
+          m.name = "Both Ways";
+          m.requires.capabilities.push({ id: "ui-counter", operations: ["get@1"] });
+        });
+        await installFrom(platform, dir);
+        assert.equal(platform.authorization("both-ways").items.find((i) => i.grant === "capability:ui-counter/get@1")?.optional, undefined);
+        assert.doesNotMatch((await api("/inbox")).json.needs.find((n: any) => n.capabilityId === "both-ways" && n.kind === "grant").detail, /optional/);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     });
 
     test("the Inbox: what needs the owner in one list, what builds, and recent Activity on request", async () => {

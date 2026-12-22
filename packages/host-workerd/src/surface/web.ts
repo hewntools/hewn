@@ -1342,7 +1342,9 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     // What the owner said no to isn't asked again; whatever else it needs is.
     const asking = st.pendingGrants.filter((g) => !st.declinedGrants?.includes(g));
     if (asking.length || st.missingConfig.length || (st.missingSecrets.length && !connection)) {
-      const first = platform.authorization(c.id).items.find((i) => !i.approved && asking.includes(i.grant));
+      // A required ask first: an optional one in the headline would read as one that can wait.
+      const unasked = platform.authorization(c.id).items.filter((i) => !i.approved && asking.includes(i.grant));
+      const first = unasked.find((i) => !i.optional) ?? unasked[0];
       // Held back by unset settings alone: name them (the grant sheet takes them). Anything else it lacks (a no, a
       // key, a model) keeps the general words, since setting them wouldn't be enough.
       const onlySettings = !asking.length && !st.declinedGrants?.length && !st.missingSecrets.length && !st.missingModel && st.missingConfig.length > 0;
