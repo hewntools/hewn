@@ -18,7 +18,7 @@ import type { BuildReview, BuildRow, GrantKind } from "../registry.ts";
 import type { ApprovalMode } from "../agents.ts";
 import type { SampleCall, TestCase } from "@hewntools/spec/cases.ts";
 import { KEY_LOCKED, OWNERS_WORK_LOCKED } from "./builds.ts";
-import { hostOf, resolveHosts, wantedGrants } from "./grants.ts";
+import { askedGrants, hostOf, resolveHosts, wantedGrants } from "./grants.ts";
 import { isPart, isPolish } from "../passes.ts";
 import { breather, Domain } from "./context.ts";
 import { codeKey, FUZZ_OLD_VIA, NO_LOSS_BASE_VIA, NO_LOSS_VIA, STALL_MS } from "./stalls.ts";
@@ -239,10 +239,11 @@ export class Validation extends Domain {
     }
 
     // 3b. declared callees exist and offer the pinned operation versions
-    const deps = (manifest.requires?.capabilities ?? []).flatMap((d) => d.operations.map((op) => ({ id: d.id, op })));
-    const badDeps = deps.filter((d) => d.id === id || !this.d.grants.offers(d.id, d.op)).map((d) => (d.id === id ? `${d.id}: a capability cannot call itself` : `${d.id}/${d.op} does not exist`));
+    // One marked optional (ABI 2.9) may be missing: the tool is ready without it, and its calls to it fail until it's there.
+    const deps = (manifest.requires?.capabilities ?? []).flatMap((d) => d.operations.map((op) => ({ id: d.id, op, optional: !!d.optional })));
+    const badDeps = deps.filter((d) => d.id === id || (!d.optional && !this.d.grants.offers(d.id, d.op))).map((d) => (d.id === id ? `${d.id}: a capability cannot call itself` : `${d.id}/${d.op} does not exist`));
     if (badDeps.length) softFail("requires.capabilities references unavailable operations", badDeps);
-    if (deps.length) step(`calls ${deps.map((d) => `${d.id}/${d.op}`).join(", ")}`);
+    if (deps.length) step(`calls ${deps.map((d) => `${d.id}/${d.op}${d.optional ? (this.d.grants.offers(d.id, d.op) ? " (optional)" : " (optional, not installed)") : ""}`).join(", ")}`);
 
     // 4. migrations are append-only and non-destructive
     const migrations = migrationsOf(files);
@@ -860,9 +861,11 @@ export class Validation extends Domain {
     const builtOn = this.registry.getBuild(build.id)?.baseVersion ?? build.baseVersion;
     const moved = mode === "live" && ((builtOn ?? null) !== (cap?.activeVersion ?? null) || !!cap?.archivedAt);
     const live = cap?.activeVersion ? this.registry.getVersion(build.capabilityId, cap.activeVersion)?.manifest : undefined;
-    const asks = mode === "live" ? asksOf(live, manifest) : undefined;
-    const held = mode === "wait" || asks || moved ? (base ? reviewOf(base, { manifest, files }, code.hash, views) : newToolReview(manifest, code.hash, views)) : undefined;
-    const review = held && { ...held, ...(mode === "wait" ? { approval: "wait" as const } : {}), ...(asks ? { asks } : {}), ...(moved ? { moved: true as const } : {}), allow: allowOf(manifest, asks?.grants ?? held.changes?.newGrants ?? wantedGrants(manifest)) };
+    // What the owner is asked for: an optional tool that isn't installed is left out (it's asked for once it is).
+    const asked = askedGrants(manifest, (callee, op) => this.d.grants.offers(callee, op));
+    const asks = mode === "live" ? asksOf(live, manifest, asked) : undefined;
+    const held = mode === "wait" || asks || moved ? (base ? reviewOf(base, { manifest, files }, code.hash, views, asked) : newToolReview(manifest, code.hash, views)) : undefined;
+    const review = held && { ...held, ...(mode === "wait" ? { approval: "wait" as const } : {}), ...(asks ? { asks } : {}), ...(moved ? { moved: true as const } : {}), allow: allowOf(manifest, asks?.grants ?? held.changes?.newGrants ?? asked) };
     if (review) {
       const shots = (candidate.shots ?? []).filter((s) => REVIEW_SHOTS.includes(s.name));
       for (const s of shots) await this.blobs.put(reviewShotKey(build.id, s.name), s.png);
@@ -1268,9 +1271,9 @@ const newToolReview = (manifest: CapabilityManifest, contentHash: string, views:
  * tool's operations, a model) and settings, a setting or a key whose description, label or kind changed among them
  * (its words ask the owner for a value). On Full auto these wait for the owner; undefined, nothing new.
  */
-function asksOf(live: CapabilityManifest | undefined, candidate: CapabilityManifest): BuildReview["asks"] {
+function asksOf(live: CapabilityManifest | undefined, candidate: CapabilityManifest, asked: string[] = wantedGrants(candidate)): BuildReview["asks"] {
   const had = new Set(live ? wantedGrants(live) : []);
-  const grants = wantedGrants(candidate).filter((g) => !had.has(g));
+  const grants = asked.filter((g) => !had.has(g));
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   const hadSettings = new Map((live?.config ?? []).map((c) => [c.name, c]));
   const hadKeys = new Map((live?.requires?.secrets ?? []).map((s) => [s.name, s]));
@@ -1290,7 +1293,7 @@ function reviewOps(ops: OperationManifest[], views: Map<string, unknown>): Build
 const sameBytes = (a?: Uint8Array, b?: Uint8Array) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** A change held for the owner, as its card shows it: what's new, and everything else that differs from the live version. */
-function reviewOf(base: { manifest: CapabilityManifest; files: Files }, candidate: { manifest: CapabilityManifest; files: Files }, contentHash: string, views: Map<string, unknown>): BuildReview {
+function reviewOf(base: { manifest: CapabilityManifest; files: Files }, candidate: { manifest: CapabilityManifest; files: Files }, contentHash: string, views: Map<string, unknown>, asked: string[] = wantedGrants(candidate.manifest)): BuildReview {
   const key = (o: OperationManifest) => opKey(o.name, o.version);
   const had = new Map(base.manifest.operations.map((o) => [key(o), o]));
   const newOperations = reviewOps(candidate.manifest.operations.filter((o) => !had.has(key(o))), views);
@@ -1307,7 +1310,7 @@ function reviewOf(base: { manifest: CapabilityManifest; files: Files }, candidat
     changes: {
       ui: uiChanged,
       migrations: migrationsOf(candidate.files).map((m) => m.name).filter((n) => !oldMigrations.has(n)),
-      newGrants: wantedGrants(candidate.manifest).filter((g) => !oldGrants.has(g)),
+      newGrants: asked.filter((g) => !oldGrants.has(g)),
       changedOperations: candidate.manifest.operations.filter((o) => had.has(key(o)) && strip(had.get(key(o))!) !== strip(o)).map(key),
       removedOperations: [...had.keys()].filter((k) => !now.has(k)),
     },

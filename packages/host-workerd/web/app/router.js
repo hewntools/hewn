@@ -78,7 +78,9 @@ async function route() {
     if (p === "b") return await buildPage(id);
     if (p === "activity") return await activityPage(q);
     if (p === "agents") return await agentsPage();
-    if (p === "accounts") return await accountsPage();
+    if (p === "connections") return await accountsPage();
+    // The page was called Accounts until 0.5.0: an old link opens it under its new address.
+    if (p === "accounts") return location.replace(location.hash.replace(/^#\/accounts/, "#/connections"));
     if (p === "settings") return await settingsPage(id, sub);
     if (p === "passkey") return await passkeyPage(q);
     page("", 680, empty("Not found", "That page doesn't exist."), h("a", { class: "btn self-center", href: "#/" }, "Home"));

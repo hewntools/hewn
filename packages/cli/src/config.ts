@@ -80,6 +80,18 @@ function stored(home: Home): Partial<Record<(typeof KEYS)[number], unknown>> {
 
 const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 
+/**
+ * Where the public listener answers, from `HEWN_PUBLIC_LISTEN` in `hewn serve`'s environment (Hewn's Docker image sets
+ * 0.0.0.0): over `hewn url --listen`'s setting while set. Not an IPv4 address: Hewn doesn't start. A loopback address
+ * is where the listener always answers, so it counts as unset, as `writeConfig` drops it.
+ */
+export function publicListenFromEnv(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const v = env.HEWN_PUBLIC_LISTEN;
+  if (!v) return undefined;
+  if (!IPV4.test(v)) throw new Error(`HEWN_PUBLIC_LISTEN must be an IPv4 address of this machine (e.g. 192.168.1.50), or 0.0.0.0 for every interface, not ${v}`);
+  return v.startsWith("127.") ? undefined : v;
+}
+
 /** Whether `dir` is /, `homeRoot` (Hewn's home, or another folder) or a folder holding it (links followed where they're there). */
 function holdsHome(dir: string, homeRoot: string): boolean {
   const real = (p: string) => {

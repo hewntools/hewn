@@ -9,6 +9,7 @@
     "running-log",
     "aurora-watch",
     "github",
+    "telegram",
     "notion"
   ],
   "firstRun": [

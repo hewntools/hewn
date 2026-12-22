@@ -13,7 +13,7 @@
     }
   ],
   "summary": {
-    "message": "A connection to Notion, under Accounts once installed. It lists the databases it can see and a database's items with their properties, marks an item done (its checkbox or its status) and adds an item. Your tools and agents reach Notion through it. It asks for an internal connection token, which sees only the databases you share with it, or a personal access token, which sees what you see and runs out within a year.",
+    "message": "A connection to Notion, under Connections once installed. It lists the databases it can see and a database's items with their properties, marks an item done (its checkbox or its status) and adds an item. Your tools and agents reach Notion through it. It asks for an internal connection token, which sees only the databases you share with it, or a personal access token, which sees what you see and runs out within a year.",
     "keeps": "Nothing of its own: its key is in Hewn's secret store, never in the tool.",
     "reaches": "Notion's API (api.notion.com) with your key, to read databases and items, mark items done and add items.",
     "findings": [

@@ -2,19 +2,19 @@
 
 A **connection** is a [tool](concepts.md#tools) that wraps one service you have an account with: Todoist, GitHub, Notion, YNAB, a server at home. It's the only kind of tool that holds credentials. Other tools reach the service through the connection's [operations](concepts.md#tools), so a tool can do exactly what those operations allow: a GitHub connection without `delete_repo` can't delete a repository.
 
-Connections are on **Accounts**.
+They have a page of their own: **Connections** in the top bar.
 
 ## Getting one
 
-Mention the service when you ask for a tool:
+To let a tool use your account with a service, mention the service when you ask for the tool:
 
 > Put my overdue Todoist tasks on Home.
 
-The proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it. Or start from the connection: **Accounts → Add a connection**, name the service, and describe what you want from it.
+The proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it. Or start from the connection: **Connections → Add a connection**, name the service, and describe what you want from it.
 
-Two ship with Hewn, [GitHub](#hewns-github-connection) and [Notion](#hewns-notion-connection), under **+ New** › **Or install** › **One of Hewn's tools**.
+Three ship with Hewn, under **+ New** › **Or install** › **One of Hewn's tools**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection) and [Notion](#hewns-notion-connection).
 
-An agent you let make new tools can make a connection too. While it waits for [your approval](building-tools.md#your-approval), it's on Accounts with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
+An agent you let make new tools can make a connection too. While it waits for [your approval](building-tools.md#your-approval), it's on Connections with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
 
 When it's built, the connection asks you for what it needs (its [grants](concepts.md#grants)):
 - **hosts** it may reach, such as `api.todoist.com`
@@ -35,9 +35,28 @@ Hewn's own GitHub connection reads issues and writes nothing to GitHub:
 - **get_issue:** one issue with its state, labels, milestone and comments
 - **get_account:** whose token it holds
 
-It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in the connection's **Set up** on Accounts. A token GitHub refuses (wrong, expired or revoked) shows as **expired** there, with where to make a new one.
+It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in the connection's **Set up** on Connections. A token GitHub refuses (wrong, expired or revoked) shows as **expired** there, with where to make a new one.
 
 On its own it shows nothing on Home. Ask for a tool that uses it ("Show the open issues of hewntools/hewn on Home"), or let an agent call it.
+
+## Hewn's Telegram connection
+
+Hewn's own Telegram connection sends messages to you, and does nothing else:
+- **send_message:** a message, as plain text, to your own chat with your bot. It takes no destination, so it can't reach any other chat. `silent` sends it without a sound.
+- **pairing_code:** the one-time code that sets your chat, and the link that sends it (only for you).
+- **forget_chat:** forgets your chat and makes a new code, for when it should send to another Telegram account.
+
+It asks to reach `api.telegram.org` and for a bot's token. To set it up:
+1. In Telegram, write `/newbot` to [@BotFather](https://t.me/BotFather), and pick a name and a username for your bot.
+2. Paste the token BotFather gives you in the connection's **Set up** on Connections.
+3. Click the connection on Connections. Its health, under **Operations**, shows a link with a pairing code in full (`t.me/<your bot>?start=<code>`). Open it in Telegram and press **Start**, or write `/start <code>` to your bot.
+4. Open the connection's page again. Your bot tells you in Telegram that it sends there now, and the page says **Sends to** and your name in Telegram ("Sends to Ada Lovelace (@ada), as @your_bot").
+
+Anyone can find a bot by its name and write to it, so only a message with the code sets your chat: any other is ignored and not kept. Only you see the code: an agent or another tool that asks for it gets none, and no error carries it. The name after **Sends to** is who it sends to.
+
+The health check is what finds the code: it reads the bot's messages, and when one carries the code it keeps that chat. It is the one time this check changes anything: it keeps your chat, marks the bot's messages read at Telegram and sends your chat one message saying it sends there. It also makes more than one request then. Once your chat is set it makes one, reads no more messages and changes nothing. Telegram keeps a message for a day, so open the connection's page within a day of pressing **Start**.
+
+Ask for a tool that uses it ("Message me on Telegram when a build fails"), or let an agent call it.
 
 ## Hewn's Notion connection
 
@@ -53,19 +72,19 @@ It asks to reach `api.notion.com` and for a key, of either kind:
 - **An internal connection token (recommended).** Make an internal connection for your workspace at [notion.so/profile/integrations](https://www.notion.so/profile/integrations) and copy its token. It sees only what you share with it: in Notion, open a database, then **•••** › **Connections**, and add the connection.
 - **A personal access token, the quick way.** Make one in Notion's settings. It sees what you see, with no sharing step, and runs out within a year.
 
-Paste it in the connection's **Set up** on Accounts. While nothing is shared with an internal connection token, the connection shows as **connected** with how to share, and so does its list of databases: an empty answer isn't a broken connection. A key Notion refuses (wrong, revoked or run out) shows as **expired**, with where to make a new one.
+Paste it in the connection's **Set up** on Connections. While nothing is shared with an internal connection token, the connection shows as **connected** with how to share, and so does its list of databases: an empty answer isn't a broken connection. A key Notion refuses (wrong, revoked or run out) shows as **expired**, with where to make a new one.
 
 On its own it shows nothing on Home. Ask for a tool that uses it ("Show my open Notion tasks on Home"), or let an agent call it.
 
 ## Health
 
-Each connection reports its health: **connected**, **expired** (sign in again) or **broken**. Accounts shows it for each, with the tools that use the connection. When one needs you, it's in the [Inbox](using-hewn.md#the-inbox) too.
+Each connection reports its health: **connected**, **expired** (sign in again) or **broken**. The **Connections** page shows it for each, with the tools that use the connection. When one needs you, it's in the [Inbox](using-hewn.md#the-inbox) too.
 
-![Accounts with two connections: Photo Library, expired and used by nothing yet, and Todo Service, connected and used by Tasks Today](images/accounts.png)
+![The Connections page with two connections: Photo Library, expired and used by nothing yet, and Todo Service, connected and used by Tasks Today](images/connections.png)
 
 ## A connection's page
 
-Click a connection on Accounts:
+Click a connection on the **Connections** page:
 - **Operations:** run any of them from a form, including `health`
 - **Used by:** the tools that call it
 - **Settings**, when it has any: sign in again, and its settings, with one Save
@@ -79,7 +98,7 @@ The page's head shows the connection's health and what it still needs (a key, a 
 ## From the terminal
 
 ```
-hewn accounts                  connections, their health, and what uses them
+hewn connections               connections, their health, and what uses them
 hewn connect <id>              give a tool its settings, keys and approval; sign in if it needs to
 hewn connect <id> --again      sign in anew
 hewn secrets list|set|rm <id> [NAME] [--from <path>]

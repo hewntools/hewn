@@ -168,3 +168,5 @@ The builder CLIs need their own sign-in as the `hewn` user (`claude`, `codex log
 Your own agents connect as usual (`http://127.0.0.1:<port>/mcp`), and you approve them in the web client.
 
 Backups then belong to the `hewn` account, readable by it alone, like the rest of its data. Put them in a folder that account syncs, or on a disk: a folder your own account syncs can't read them. To copy or restore one, use `sudo -iu hewn` (for example `sudo -iu hewn hewn backup list`).
+
+**Docker** does this too: [Hewn in Docker](docker.md) runs Hewn as its own user in the container, with no capabilities. Its two security options turn off Docker's system-call filter and its hidden `/proc` paths for that container, so Hewn's sandbox can run there. What runs in Hewn's sandbox is confined by it. Something that escaped it would meet the container without Docker's filter, as a normal user with no capabilities.

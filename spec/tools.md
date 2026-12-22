@@ -4,7 +4,7 @@ A tool is a small program its owner keeps: typed operations over its own private
 
 This page is for writing one by hand. On Hewn, a builder agent usually writes tools from a description; it gets the same contract as a prompt, [`builder-brief.md`](builder-brief.md). The concepts and invariants behind it are in [`capability-model.md`](capability-model.md). The exact types are in [`src/`](src) and the JSON Schemas in [`schemas/`](schemas).
 
-Everything here is [ABI](README.md#versions) 2.8. Anything added after 2.0 is marked with the version that added it ("since 2.1"); a tool may use it only if its manifest declares at least that version.
+Everything here is [ABI](README.md#versions) 2.9. Anything added after 2.0 is marked with the version that added it ("since 2.1"); a tool may use it only if its manifest declares at least that version.
 
 ## Layout
 
@@ -74,6 +74,7 @@ The `abi` field says which version of the contract the tool is written against. 
 | 2.6 | `config[].suggested` |
 | 2.7 | `license` (the host's to write, when the owner shares the tool) |
 | 2.8 | A widget's `layout` (a [widget the tool draws](#a-widget-the-tool-draws-since-28)), and the widget size `strip` |
+| 2.9 | `requires.capabilities[]` `optional`: [another tool it works with but doesn't need](#a-tool-it-can-do-without-since-29) |
 
 Declare the lowest version whose features you use. The history is also in [`src/abi.ts`](src/abi.ts) (`ABI_HISTORY`).
 
@@ -245,7 +246,7 @@ Nothing in `requires` is usable until the owner grants it. Until every grant is 
 | --- | --- | --- |
 | `requires.hosts: ["api.example.com"]` | network access to that host (`config:NAME`: the host in that config value) | 2.0 (`config:` since 2.1) |
 | `requires.secrets: [{ name, description }]` | the secret, and gives its value (or signs in, see `connect`) | 2.0 (only connections, which arrived in 2.1, may declare them) |
-| `requires.capabilities: [{ id, operations: ["op@N"] }]` | each listed operation of the other tool, one by one | 2.0 |
+| `requires.capabilities: [{ id, operations: ["op@N"] }]` | each listed operation of the other tool, one by one | 2.0 (`optional` since 2.9) |
 | `requires.model: { tier }` or `{ model }` | spending from the model budget | 2.2 |
 
 A new version that asks for more needs a fresh approval for the new items; what was approved before stays approved. Agents can't approve anything; they can only file a request (`capabilities_request_access`). Ask for as little as you can, and prefer other tools' read operations.
@@ -263,6 +264,32 @@ const { runs } = (await ctx.call("running-log", "list_runs@1", { from: "2026-10-
 ```
 
 Calls are pinned to a contract version, so the callee can evolve without breaking the caller. The callee sees `ctx.caller` as `{ kind: "capability", id: "<your id>" }`. Test with `calls` mocks. A tool can't call itself.
+
+A tool you name is one it needs: it isn't ready until every one of them is installed and the owner has allowed each operation, and a version that names one that isn't there fails validation.
+
+### A tool it can do without (since 2.9)
+
+When the other tool only adds something (a weekly review that also shows your reading, if you keep a reading list), mark it `"optional": true`:
+
+```json
+"abi": "2.9",
+"requires": { "capabilities": [{ "id": "reading-list", "operations": ["list_books@1"], "optional": true }] }
+```
+
+- The tool is ready without it, and a version that names it passes validation whether it is installed or not.
+- Until it is installed, and the owner has allowed the operation, a call to it fails with `forbidden` and an error that names the tool. It is the same error whether or not the tool is installed, so your tool can't learn which tools the owner keeps. Once the owner has allowed it, a call fails with `not_found` if the tool has since gone. Catch either and leave that part out:
+
+  ```ts
+  let books: Book[] = [];
+  try {
+    books = ((await ctx.call("reading-list", "list_books@1", {})) as { books: Book[] }).books;
+  } catch {
+    // Not there, or not allowed yet: the review goes on without reading.
+  }
+  ```
+
+- Once it is installed, Hewn asks the owner for each of its operations, as for any other, and the calls work with no new version of your tool. Until then the owner isn't asked.
+- Use it only for a part the tool can leave out. If the tool can't do its job without the other one, leave `optional` out. Give the optional part a test case with the call mocked and one where it fails.
 
 ## Connections (since 2.1)
 

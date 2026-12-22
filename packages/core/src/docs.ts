@@ -17,6 +17,7 @@ export const DOC_PAGES = [
   "docs/data.md",
   "docs/sharing.md",
   "docs/remote-access.md",
+  "docs/docker.md",
   "docs/capabilities.md",
   "docs/threat-model.md",
   "docs/troubleshooting.md",
