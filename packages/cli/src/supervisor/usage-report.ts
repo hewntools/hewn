@@ -95,16 +95,19 @@ export function startUsageReport(o: {
     } catch (e) {
       return failed(`Hewn didn't answer: ${(e as Error).message}`);
     }
-    if (!answer.send) return "off";
+    // Off is no failure: a look that failed before the yes mustn't hush the first real one after it.
+    if (!answer.send) return (failing = false), "off";
     let report: Report;
     try {
       report = makeReport(answer.counts, o.version, o.runs);
     } catch (e) {
       return failed((e as Error).message);
     }
+    // The very text that is sent: the log line below shows the owner the same, to check it against docs/what-hewn-sends.md.
+    const body = JSON.stringify(report);
     let res: Response;
     try {
-      res = await post(o.url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(report), signal: AbortSignal.timeout(15_000) });
+      res = await post(o.url, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(15_000) });
     } catch (e) {
       return failed((e as Error).message);
     }
@@ -112,13 +115,13 @@ export function startUsageReport(o: {
       const why = (await res.text().catch(() => "")).slice(0, 200);
       return failed(`HTTP ${res.status}${why ? `: ${why}` : ""}`);
     }
+    o.log(`usage counts: sent ${body}`);
     try {
       writeFileAtomic(o.file, JSON.stringify({ sentDay: today }) + "\n");
     } catch (e) {
       // Sent, but not noted: the next look may send today's again, which hewn.tools takes in place of this one.
       o.log(`usage counts: sent, but couldn't note it (${(e as Error).message})`);
     }
-    if (failing) o.log("usage counts: sent again");
     failing = false;
     return "sent";
   };
