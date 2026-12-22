@@ -1268,11 +1268,18 @@ export function inboxLink(n: InboxItem): string {
  * where there is one), and counts by kind. Read-only: nothing in it approves or changes anything.
  */
 export async function inboxList(platform: Platform, host: SurfaceHost, origin?: string) {
-  const items = (await needsOf(platform, host, WEB_USER, recentBuilds(platform, WEB_USER))).map((n) =>
-    // An agent locked out over a stored key: who, and nothing of which keys, which tool or when. An agent reads this,
-    // the locked one too, and the scan must never be an oracle on the owner's keys (security-and-authority.md).
+  const needs = await needsOf(platform, host, WEB_USER, recentBuilds(platform, WEB_USER));
+  // A key-lock row says no more than the rest of the list does (an agent reads this, the locked one too, and the scan
+  // must never be an oracle on the owner's keys: security-and-authority.md). Which keys: never. Which tool and when:
+  // only where the build the lock is about is a row of its own, which names its tool and time already; then the lock's
+  // row takes that build's time and stays where the owner's Inbox has it. Else who, and that it waits, at a fixed place.
+  const rows = new Map(needs.filter((n) => (n.kind === "build" || n.kind === "review") && n.buildId).map((n) => [n.buildId!, n]));
+  const shown = (n: InboxItem) => n.kind === "key-lock" && !!n.buildId && rows.has(n.buildId);
+  const items = needs.map((n) =>
     n.kind === "key-lock"
-      ? { kind: n.kind, title: n.agentName ?? "An agent", detail: KEY_LOCK_WORDS, severity: n.severity, link: `${origin ?? ""}${inboxLink(n)}` }
+      ? shown(n)
+        ? { kind: n.kind, title: n.title, detail: `${n.agentName ?? "An agent"} ${KEY_LOCK_WORDS}`, severity: n.severity, at: rows.get(n.buildId!)!.at, link: `${origin ?? ""}/#/b/${encodeURIComponent(n.buildId!)}`, cut: false }
+        : { kind: n.kind, title: n.agentName ?? "An agent", detail: KEY_LOCK_WORDS, severity: n.severity, link: `${origin ?? ""}${inboxLink(n)}`, cut: true }
       : {
           kind: n.kind,
           title: n.title,
@@ -1280,18 +1287,20 @@ export async function inboxList(platform: Platform, host: SurfaceHost, origin?: 
           severity: n.severity,
           ...(n.at ? { at: n.at } : {}),
           link: `${origin ?? ""}${inboxLink(n)}`,
+          cut: false,
         },
   );
-  // A key-lock row sits at a fixed place, last among the "danger" rows and in its agent's name's order, so that its place
-  // says nothing of when the lock began either.
-  const locks = items.filter((n) => n.kind === "key-lock").sort((a, b) => a.title.localeCompare(b.title));
-  const rest: typeof items = items.filter((n) => n.kind !== "key-lock");
+  // A cut key-lock row sits at a fixed place, last among the "danger" rows and in its agent's name's order, so that its
+  // place says nothing of when the lock began either.
+  const locks = items.filter((n) => n.cut).sort((a, b) => a.title.localeCompare(b.title));
+  const rest = items.filter((n) => !n.cut);
   let at = 0;
   rest.forEach((n, i) => n.severity === "danger" && (at = i + 1));
   rest.splice(at, 0, ...locks);
+  const listed = rest.map(({ cut: _, ...n }) => n);
   const counts: Record<string, number> = {};
-  for (const n of rest) counts[n.kind] = (counts[n.kind] ?? 0) + 1;
-  return { items: rest, counts, total: rest.length };
+  for (const n of listed) counts[n.kind] = (counts[n.kind] ?? 0) + 1;
+  return { items: listed, counts, total: listed.length };
 }
 
 /** The Inbox's "Needs you": everything that waits for the owner, most urgent first. */
