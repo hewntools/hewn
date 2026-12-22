@@ -37,6 +37,8 @@ Hewn's own GitHub connection reads issues and writes nothing to GitHub:
 
 It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in the connection's **Set up** on Connections. A token GitHub refuses (wrong, expired or revoked) shows as **expired** there, with where to make a new one.
 
+Every value has its own name and type, and one Garmin didn't record is null. Garmin's own numbering (its ids for your profile, your device and each summary) stays out.
+
 On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), ask for a tool that uses it ("Show the open issues of hewntools/hewn on Home"), or let an agent call it.
 
 ### Issue Tracker
@@ -81,10 +83,10 @@ Tools you build yourself aren't in the brief. To add your own tools to it, open 
 ## Hewn's Garmin connection
 
 Hewn's own Garmin connection reads your own Garmin Connect data through Garmin's Personal API, and writes nothing to Garmin. Each operation takes a range of days, by default the last week up to today wherever you are:
-- **get_sleep:** sleep per night, up to 31 nights at a time
+- **get_sleep:** sleep per night, up to 31 nights at a time. Each night has its seconds asleep, napping, in deep, light and REM sleep and awake, the sleep score, when it started and ended (in UTC and by the clock where you slept), and the night's average heart rate, breathing rate and stress
 - **list_activities:** your activities, newest first, with their kind, start, duration, distance, calories and heart rate
 - **get_steps:** steps per day, with the day's goal and distance, up to 28 days at a time
-- **get_recovery:** overnight heart rate variability and the daily Body Battery report, up to 31 days at a time
+- **get_recovery:** overnight heart rate variability (last night's average and highest 5 minutes, the weekly average and Garmin's status), and how much the Body Battery charged and drained each day, up to 31 days at a time
 
 It asks to reach `personal.connectapi.garmin.com` and for a Personal API key. Make one in Garmin Connect on the web, at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken), and paste it in the connection's **Set up** on Connections: Garmin shows it only once. No password is typed into Hewn. The connection trades the key for a short-lived token by itself and makes a new one when it runs out; that token stays in memory and is never stored.
 

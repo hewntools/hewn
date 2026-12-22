@@ -131,6 +131,37 @@ function list(body: unknown, what: string, field?: string): Record<string, unkno
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const str = (v: unknown) => (typeof v === "string" ? v : null);
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+/** A time Garmin gives in epoch milliseconds, as ISO 8601 in UTC. */
+const isoTime = (v: unknown) => (num(v) === null ? null : new Date(v as number).toISOString());
+/** A wall-clock time Garmin encodes as epoch milliseconds in UTC, as "YYYY-MM-DD HH:MM:SS" (as list_activities' start_local). */
+const localTime = (v: unknown) => (num(v) === null ? null : new Date(v as number).toISOString().slice(0, 19).replace("T", " "));
+
+/**
+ * A night from Garmin's daily sleep summary, by name. Garmin's own identifiers (the summary's id, the profile and
+ * device numbers in its sleep need) are left out.
+ */
+function night(n: Record<string, unknown>) {
+  const scores = obj(n.sleepScores);
+  return {
+    date: str(n.calendarDate),
+    sleep_s: num(n.sleepTimeSeconds),
+    nap_s: num(n.napTimeSeconds),
+    deep_s: num(n.deepSleepSeconds),
+    light_s: num(n.lightSleepSeconds),
+    rem_s: num(n.remSleepSeconds),
+    awake_s: num(n.awakeSleepSeconds),
+    score: num(obj(scores.overall).value),
+    start_gmt: isoTime(n.sleepStartTimestampGMT),
+    end_gmt: isoTime(n.sleepEndTimestampGMT),
+    start_local: localTime(n.sleepStartTimestampLocal),
+    end_local: localTime(n.sleepEndTimestampLocal),
+    avg_hr: num(n.avgHeartRate),
+    avg_respiration: num(n.averageRespirationValue),
+    avg_stress: num(n.avgSleepStress),
+    awake_count: num(n.awakeCount),
+  };
+}
 
 type Range = { start?: string; end?: string };
 
@@ -149,7 +180,7 @@ export const operations = {
   async "get_sleep@1"(input: Range, ctx: Ctx) {
     const r = range(input, 31);
     const what = `sleep from ${r.start} to ${r.end}`;
-    const nights = list(await get(ctx, "/sleep-service/sleep/dailySleepSummariesByDate", { startDate: r.start, endDate: r.end }, what), what);
+    const nights = list(await get(ctx, "/sleep-service/sleep/dailySleepSummariesByDate", { startDate: r.start, endDate: r.end }, what), what).map(night);
     return { ...r, nights };
   },
 
@@ -189,8 +220,18 @@ export const operations = {
   async "get_recovery@1"(input: Range, ctx: Ctx) {
     const r = range(input, 31);
     const what = `from ${r.start} to ${r.end}`;
-    const hrv = list(await get(ctx, `/hrv-service/hrv/daily/${r.start}/${r.end}`, {}, `HRV ${what}`), `HRV ${what}`, "hrvSummaries");
-    const body_battery = list(await get(ctx, "/wellness-service/wellness/bodyBattery/reports/daily", { startDate: r.start, endDate: r.end }, `Body Battery ${what}`), `Body Battery ${what}`).map(({ bodyBatteryValuesArray: _, ...day }) => day);
+    const hrv = list(await get(ctx, `/hrv-service/hrv/daily/${r.start}/${r.end}`, {}, `HRV ${what}`), `HRV ${what}`, "hrvSummaries").map((d) => ({
+      date: str(d.calendarDate),
+      last_night_avg_ms: num(d.lastNightAvg),
+      weekly_avg_ms: num(d.weeklyAvg),
+      last_night_5min_high_ms: num(d.lastNight5MinHigh),
+      status: str(d.status),
+    }));
+    const body_battery = list(await get(ctx, "/wellness-service/wellness/bodyBattery/reports/daily", { startDate: r.start, endDate: r.end }, `Body Battery ${what}`), `Body Battery ${what}`).map((d) => ({
+      date: str(d.date) ?? str(d.calendarDate),
+      charged: num(d.charged),
+      drained: num(d.drained),
+    }));
     return { ...r, hrv, body_battery };
   },
 };

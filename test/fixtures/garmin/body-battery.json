@@ -1,0 +1,13 @@
+[
+  {
+    "date": "2026-12-21",
+    "charged": 61,
+    "drained": 55,
+    "startTimestampGMT": "2026-12-20T23:00:00.0",
+    "endTimestampGMT": "2026-12-21T22:59:59.0",
+    "startTimestampLocal": "2026-12-21T00:00:00.0",
+    "endTimestampLocal": "2026-12-21T23:59:59.0",
+    "bodyBatteryValuesArray": [[1797807600000, 24], [1797835860000, 85], [1797893999000, 30]],
+    "endOfDayBodyBatteryDynamicFeedbackEvent": { "eventTimestampGmt": "2026-12-21T22:00:00.0", "bodyBatteryLevel": "MODERATE", "feedbackShortType": "NIGHT_RECHARGE", "feedbackLongType": "NIGHT_RECHARGE" }
+  }
+]
