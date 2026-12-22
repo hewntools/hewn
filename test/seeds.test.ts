@@ -370,7 +370,12 @@ describe("seeds", () => {
         const code = /start=([A-Z2-9]{8}) in Telegram/.exec(before.detail!)![1];
         assert.equal(before.detail, `Open t.me/hewn_test_bot?start=${code} in Telegram and press Start, or write /start ${code} to @hewn_test_bot. Only a message with this code sets the chat it sends to.`);
         assert.deepEqual(await call("telegram", "pairing_code"), { bound: null, code, link: `https://t.me/hewn_test_bot?start=${code}`, how: before.detail });
-        await assert.rejects(call("telegram", "send_message", { text: "Hi" }), /No chat to send to yet\. Open t\.me\/hewn_test_bot/);
+        // Not even the owner's error carries the code: errors go to the call log, which agents may read.
+        await assert.rejects(call("telegram", "send_message", { text: "Hi" }), (e: Error) => e.message.includes("No chat is set yet: the owner sends @hewn_test_bot its pairing code") && !e.message.includes(code));
+        const reader: Agent = { id: "log-reader", kind: "agent", scopes: new Set(SCOPES), capabilities: "*" };
+        const log = JSON.stringify(await t.platform.callLog(reader, "telegram"));
+        assert.match(log, /No chat is set yet/, "the failed send is in the log");
+        assert.ok(!log.includes(code), "and the code isn't");
 
         // A stranger who found the bot writes first, then guesses; someone posts the code in a group.
         updates = [msg(10, eve, "hi"), msg(11, eve, "/start ABCDEFGH"), msg(12, group, `/start ${code}`)];
@@ -380,6 +385,9 @@ describe("seeds", () => {
 
         updates = [msg(20, eve, "hello?"), msg(21, ada, `/start ${code}`), msg(22, eve, `/start ${code}`)];
         assert.deepEqual(await health(), { status: "connected", detail: "Sends to Ada Lovelace (@ada), as @hewn_test_bot." });
+        const confirm = fake.seen.filter((s) => s.method === "sendMessage");
+        assert.deepEqual(confirm.map((s) => [s.body.chat_id, s.body.text]), [[4242, "Hewn sends your messages here now, as @hewn_test_bot. If that isn't you, use forget_chat on this connection's page in Hewn."]], "the chat just bound hears that it is");
+        assert.ok(fake.seen.findIndex((s) => s.method === "sendMessage") > fake.seen.findIndex((s) => s.method === "getUpdates" && s.body.offset === 23), "bound and marked read, then told");
         assert.deepEqual(await call("telegram", "pairing_code"), { bound: "Ada Lovelace (@ada)", code: null, link: null, how: "Sends to Ada Lovelace (@ada), as @hewn_test_bot. forget_chat makes a new code." });
 
         const from = fake.seen.length;
@@ -410,7 +418,7 @@ describe("seeds", () => {
       const agent: Agent = { id: "some-agent", kind: "agent", scopes: new Set(SCOPES), capabilities: "*" };
       const asAgent = async (operation: string, input: Record<string, unknown> = {}) => (await t.platform.invoke(agent, { capabilityId: "telegram", operation, input })).result as any;
       const fake = fakeTelegram((method) => (method === "getMe" ? { username: "hewn_test_bot" } : []));
-      const notYet = "No chat is set yet: the owner sends @hewn_test_bot its pairing code, shown on this connection's page.";
+      const notYet = "No chat is set yet: the owner sends @hewn_test_bot its pairing code, shown on this connection's page in Hewn.";
       try {
         const code = (await call("telegram", "pairing_code")).code;
         assert.match(code, /^[A-Z2-9]{8}$/);

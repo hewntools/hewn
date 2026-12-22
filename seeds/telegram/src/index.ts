@@ -61,14 +61,19 @@ function pairingCode(db: DatabaseSync): string {
   const have = db.prepare("SELECT code FROM pairing WHERE id = 1").get() as { code: string } | undefined;
   if (have) return have.code;
   const code = Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
-  db.prepare("INSERT INTO pairing (id, code, made_at) VALUES (1, ?, ?)").run(code, new Date().toISOString());
-  return code;
+  // Two calls at once (the page's health check and a tool's send) may both make one: the first is kept.
+  db.prepare("INSERT OR IGNORE INTO pairing (id, code, made_at) VALUES (1, ?, ?)").run(code, new Date().toISOString());
+  return (db.prepare("SELECT code FROM pairing WHERE id = 1").get() as { code: string }).code;
 }
 /** "/start CODE" (what the t.me link sends), or the code on its own; any case, spaces around it. */
 const carries = (text: string | undefined, code: string) => new RegExp(`^(?:/start(?:@\\w+)?\\s+)?${code}$`, "i").test((text ?? "").trim());
 
-/** At most this many batches of 100 waiting messages are read to find the code. */
-const BATCHES = 5;
+/**
+ * At most this many batches of 100 waiting messages are read to find the code. While no chat is bound, health
+ * makes more than the one request spec/tools.md asks of it (getMe, then two per batch, and the confirmation):
+ * finding the code is that check's job until then. Once a chat is bound it makes one.
+ */
+const BATCHES = 2;
 
 /**
  * The owner's chat: the one bound, or, while none is, the first private chat whose message carries the
@@ -85,13 +90,19 @@ async function chat(ctx: Ctx): Promise<{ chat: Chat | null; bot: string; code: s
     const updates = await api<Update[]>(ctx, "getUpdates", { allowed_updates: ["message"], timeout: 0, limit: 100 });
     if (!updates.length) break;
     const sender = updates.find((u) => u.message?.chat.type === "private" && carries(u.message.text, code))?.message!.chat;
+    // The chat is kept before the messages are marked read: a call cut off in between leaves the code's message to the next.
+    let bound: Chat | null = null;
+    if (sender) {
+      ctx.db.prepare("INSERT OR IGNORE INTO chat (id, chat_id, name, bot, learned_at) VALUES (1, ?, ?, ?, ?)").run(sender.id, nameOf(sender), bot, new Date().toISOString());
+      ctx.db.prepare("DELETE FROM pairing").run();
+      bound = kept(ctx.db);
+    }
     // Mark them read: the next look starts after them.
     await api(ctx, "getUpdates", { offset: Math.max(...updates.map((u) => u.update_id)) + 1, limit: 1, timeout: 0 });
-    if (sender) {
-      const c: Chat = { chat_id: sender.id, name: nameOf(sender), bot };
-      ctx.db.prepare("INSERT INTO chat (id, chat_id, name, bot, learned_at) VALUES (1, ?, ?, ?, ?)").run(c.chat_id, c.name, bot, new Date().toISOString());
-      ctx.db.prepare("DELETE FROM pairing").run();
-      return { chat: c, bot, code: null };
+    if (bound) {
+      // Feedback where the owner pressed Start. It goes to the chat just bound, so it's still only to that chat.
+      if (bound.chat_id === sender!.id) await api(ctx, "sendMessage", { chat_id: bound.chat_id, text: `Hewn sends your messages here now, as ${bot}. If that isn't you, use forget_chat on this connection's page in Hewn.` }).catch(() => {});
+      return { chat: bound, bot, code: null };
     }
     if (updates.length < 100) break;
   }
@@ -103,7 +114,7 @@ async function chat(ctx: Ctx): Promise<{ chat: Chat | null; bot: string; code: s
  * agent or another tool that knew it could bind its own Telegram account before the owner does.
  */
 const owner = (ctx: Ctx) => ctx.caller?.kind === "user";
-const notYet = (bot: string) => `No chat is set yet: the owner sends ${bot} its pairing code, shown on this connection's page.`;
+const notYet = (bot: string) => `No chat is set yet: the owner sends ${bot} its pairing code, shown on this connection's page in Hewn.`;
 
 const link = (bot: string, code: string) => (bot.startsWith("@") ? `t.me/${bot.slice(1)}?start=${code}` : null);
 const sendCode = (bot: string, code: string) => {
@@ -126,8 +137,9 @@ export const operations = {
   },
 
   async "send_message@1"(input: { text: string; silent?: boolean }, ctx: Ctx) {
-    const { chat: c, bot, code } = await chat(ctx);
-    if (!c) throw new Error(owner(ctx) ? `No chat to send to yet. ${sendCode(bot, code!)}` : notYet(bot));
+    const { chat: c, bot } = await chat(ctx);
+    // Never the code in an error: errors go to the tool's call log, which agents may read.
+    if (!c) throw new Error(notYet(bot));
     const sent = await api<{ message_id: number }>(ctx, "sendMessage", {
       chat_id: c.chat_id,
       text: input.text,
