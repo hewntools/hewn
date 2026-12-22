@@ -50,7 +50,7 @@ export interface DoctorDeps {
   tunnel?: () => Promise<{ kind: string | null; state: string; url: string | null; error?: string } | undefined>;
   /** The public URL the owner set (hewn url), or null: from the running Hewn. */
   publicUrl?: () => Promise<string | null | undefined>;
-  /** Whether Hewn answers its own /health at that public address (through the tunnel or the proxy). */
+  /** Whether Hewn answers at that public address (through the tunnel or the proxy), as an agent's first request finds it. */
   publicHealth?: (address: string) => Promise<boolean>;
   /** Whether a command is on PATH. */
   which?: (bin: string) => boolean;
@@ -88,12 +88,18 @@ export interface DoctorDeps {
   now?: Date;
 }
 
-/** Hewn's own /health at its public address: what an agent in the cloud would reach. No token goes with it. */
+/**
+ * Hewn at its public address: MCP's resource metadata, the first thing an agent in the cloud asks for, and one of the
+ * few paths the public listener answers on any host. No token goes with it. Hewn names itself there, and its MCP.
+ */
 const publicHealth = (address: string) =>
-  fetch(`${address}/health`, { signal: AbortSignal.timeout(10_000) }).then(
-    async (r) => r.ok && ((await r.json()) as { ok?: unknown })?.ok === true,
-    () => false,
-  );
+  fetch(`${address}/.well-known/oauth-protected-resource/mcp`, { signal: AbortSignal.timeout(10_000) })
+    .then(async (r) => {
+      if (!r.ok) return false;
+      const m = (await r.json()) as { resource_name?: unknown; resource?: unknown };
+      return m?.resource_name === "Hewn" && typeof m.resource === "string" && m.resource.endsWith("/mcp");
+    })
+    .catch(() => false);
 
 /** `claude --help`, without a synchronous wait. */
 const claudeHelp = () => new Promise<string | undefined>((done) => execFile("claude", ["--help"], { encoding: "utf8", timeout: 20_000 }, (e, out) => done(e ? undefined : out)));

@@ -305,12 +305,6 @@ describe("remote web access: the public listener on the public URL", () => {
     assert.equal(mcp.status, 401);
     assert.match(String(mcp.headers["www-authenticate"]), /https:\/\/hewn\.example\.com\//);
     assert.equal((await http(pub, "/_admin/status")).status, 404);
-    // Hewn's own health, on every host: what hewn doctor asks to see whether agents in the cloud reach it.
-    for (const host of ["abc.trycloudflare.com", "hewn.example.com"]) {
-      const health = await http(pub, "/health", { host });
-      assert.equal(health.status, 200, host);
-      assert.deepEqual(JSON.parse(health.body), { ok: true });
-    }
   });
 
   test("passkeys are added on the public URL only; locally the sign-in stays hewn open", async () => {

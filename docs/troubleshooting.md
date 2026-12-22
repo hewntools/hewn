@@ -245,7 +245,7 @@ Add the Hewn pointer to its instructions (see [Connecting agents](agents.md)).
 A quick tunnel gets a new address when it starts. Check `hewn tunnel status`, and update the connector. Use a named tunnel for a stable address.
 
 **The public address doesn't answer** (`hewn doctor`: "Cloud agents: … doesn't answer from this machine")
-Doctor asks your public address for Hewn's `/health`, from the server itself. Check that the proxy or tunnel is running (`hewn tunnel status`), that the name's DNS points at it (`hewn url` shows the record), and, with `HEWN_PROXY_SECRET`, that the proxy sends the secret. If the address works from another network, this machine may just not reach itself by that name (a router without NAT loopback). See [Using Hewn from anywhere](remote-access.md).
+Doctor asks your public address for MCP's sign-in metadata (`/.well-known/oauth-protected-resource/mcp`), from the server itself. Check that the proxy or tunnel is running (`hewn tunnel status`), that the name's DNS points at it (`hewn url` shows the record), and, with `HEWN_PROXY_SECRET`, that the proxy sends the secret. If the address works from another network, this machine may just not reach itself by that name (a router without NAT loopback). See [Using Hewn from anywhere](remote-access.md).
 
 **OpenCode doesn't offer the model you expect**
 Hewn lists what `opencode models` lists: the providers you're signed in to (`opencode auth list`), those in `~/.config/opencode/opencode.json`, and its free tier. A model from your own `opencode.json` under a project folder isn't there: Hewn runs OpenCode with your global config only.

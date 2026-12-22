@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
@@ -285,6 +287,26 @@ describe("service and doctor", () => {
         const none = await runDoctor({ ...up, tunnel, publicUrl: async () => null, publicHealth: async () => assert.fail("asked") });
         assert.deepEqual(none.find((c) => c.name === "Cloud agents"), { name: "Cloud agents", state: "ok", detail: "no public address: this Hewn is reachable from this machine only (docs/remote-access.md)" });
       }
+      // The real probe: Hewn's MCP metadata at the address, not just any 200 (an access page, another server).
+      const answers: Record<string, [number, string]> = {
+        "/hewn/.well-known/oauth-protected-resource/mcp": [200, JSON.stringify({ resource: "https://hewn.example.com/mcp", resource_name: "Hewn" })],
+        "/page/.well-known/oauth-protected-resource/mcp": [200, "<html>sign in to your proxy</html>"],
+        "/other/.well-known/oauth-protected-resource/mcp": [200, JSON.stringify({ resource: "https://x.example/api", resource_name: "Other" })],
+      };
+      const srv = createServer((req, res) => {
+        const [code, body] = answers[req.url!] ?? [404, "{}"];
+        res.writeHead(code).end(body);
+      });
+      await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+      try {
+        const at = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+        for (const [path, state] of [["/hewn", "ok"], ["/page", "warn"], ["/other", "warn"], ["/gone", "warn"]] as const) {
+          assert.equal((await cloud({ publicUrl: async () => `${at}${path}` }))?.state, state, path);
+        }
+      } finally {
+        srv.close();
+      }
+
       // Hewn not running, or not answering with its address: no line.
       assert.equal(await cloud({ health: async () => false, publicUrl: async () => null }), undefined);
       assert.equal(await cloud({ publicUrl: async () => Promise.reject(new Error("401")) }), undefined);
