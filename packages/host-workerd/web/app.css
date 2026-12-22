@@ -701,6 +701,8 @@ a.inbox-row, .inbox-row.link { color: inherit; text-decoration: none; cursor: po
 /* An earlier conversation picked up in the chat, as it was; the offer to pick it up is a card in the chat. */
 .thread .earlier { margin-bottom: 8px; }
 .thread .earlier .bubble { opacity: 0.65; }
+/* The intake's side of the chat is glass, as the cards are: New's H, behind it, doesn't run through its text. */
+.thread .bubble.them, .thread .official-note { -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
 .composer .continue-offer { margin: 8px 8px 0; align-items: center; gap: 8px; }
 /* "Got what you asked for?": a toast when a tool is opened after a build went live. */
 .earlier-label { align-self: center; }
