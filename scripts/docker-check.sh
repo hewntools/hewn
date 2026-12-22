@@ -5,6 +5,7 @@
 #     and says what's missing;
 #   - with them, Hewn runs as uid 10001 with no capabilities and its sandbox on (hewn doctor says so), and nothing in
 #     the container runs as root, its health check included;
+#   - the browser for the visual check renders, with its own sandbox;
 #   - /proc/sys and /proc/sysrq-trigger stay unwritable (for root too, where Hewn's AppArmor profile applies);
 #   - after a start, a backup and a restart, no file on any volume holds the key;
 #   - a second Hewn on the same home is refused;
@@ -79,6 +80,10 @@ for line in "âœ” Docker        Hewn runs as uid 10001, with no capabilities" "âœ
 $doctor"
 done
 ok "started: hewn doctor says uid 10001, no capabilities, the sandbox on, the key handed in"
+# The visual check's browser renders in the container, as the hewn user, with its own sandbox on (no --no-sandbox).
+page=$(dc "$P" exec -T -u 10001 hewn sh -c 'd=$(mktemp -d) && HOME=$d timeout 90 hewn-browser --headless=new --disable-gpu --no-first-run --user-data-dir="$d/p" --dump-dom "data:text/html,<p>rendered-here</p>" 2>&1; rm -rf "$d"' || true)
+grep -q "<p>rendered-here</p>" <<<"$page" || fail "the browser didn't render: $(grep -E "FATAL|denied|not permitted" <<<"$page" | head -3)"
+ok "the browser for the visual check renders, with its own sandbox"
 # Every process in the container, by its real and effective uid (read as the hewn user, which adds none of root's).
 root=$(dc "$P" exec -T -u 10001 hewn sh -c 'for s in /proc/[0-9]*/status; do awk -v f="$s" '"'"'/^Name:/ { n = $2 } /^Uid:/ { if ($2 == 0 || $3 == 0) print f, n }'"'"' "$s" 2>/dev/null; done' || true)
 [ -z "$root" ] || fail "something runs as root: $root"
