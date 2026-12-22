@@ -588,7 +588,7 @@ describe("sharing: a tool as a file", () => {
     assert.equal(sidecar.summary?.message, shelf.find((x) => x.id === "plant-log")!.listing.summary.message);
   });
 
-  test("Hewn's tools: a tool it works with but doesn't need (optional) is on the card under worksWith, and optional in the install sheet's asks", async () => {
+  test("Hewn's tools: a tool it works with but doesn't need (optional) is on the card under worksWith, not missing, and optional in the install sheet's asks", async () => {
     const shelf = readShelf(resolve(import.meta.dirname, "../seeds")).tools.map((x) => {
       if (x.id !== "plant-log") return x;
       const m = JSON.parse(new TextDecoder().decode(x.files["capability.json"]));
@@ -601,7 +601,10 @@ describe("sharing: a tool as a file", () => {
     assert.deepEqual(card.worksWith, ["reading-list"]);
     assert.deepEqual(t.platform.hubCards(USER, readShelf(resolve(import.meta.dirname, "../seeds")).tools).find((c) => c.id === "plant-log")!.worksWith, []);
     const preview = await t.platform.hubStage(USER, shelf, "plant-log");
-    assert.deepEqual(preview.asks.tools, [{ id: "running-log", operations: ["list_runs@1"] }, { id: "reading-list", operations: ["list_books@1"], optional: true }]);
+    const has = (id: string) => preview.asks.tools.find((x) => x.id === id)!.installed;
+    assert.deepEqual(preview.asks.tools, [{ id: "running-log", operations: ["list_runs@1"], installed: has("running-log") }, { id: "reading-list", operations: ["list_books@1"], optional: true, installed: false }]);
+    // Only a tool it needs is installed first: one it works with, not here, doesn't hold Install.
+    assert.deepEqual(card.missing, has("running-log") ? [] : ["running-log"]);
   });
 
   test("sample data that doesn't replay fails the version, and says which call", async () => {

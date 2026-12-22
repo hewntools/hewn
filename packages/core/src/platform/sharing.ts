@@ -87,10 +87,14 @@ export interface HubCard {
   tags: string[];
   version: number;
   official: true;
+  /** A connection (it holds a service's sign-in) or any other tool. */
+  kind: "capability" | "connection";
   /** What it needs: hosts it reaches, a model tier, other tools. Nothing when it needs nothing. */
   needs: { hosts: string[]; model: string | null; tools: string[] };
   /** Other tools it works with but doesn't need (marked optional, ABI 2.9): it runs without them. */
   worksWith: string[];
+  /** The tools it needs (not those it works with) that you don't have yet, or not with the operations it calls: installed first, or its build fails. */
+  missing: string[];
   installed: boolean;
   icon: { hue: number | null; saturation: number | null; glyph: Cells | null };
   images: string[];
@@ -129,7 +133,8 @@ export interface BundlePreview {
   /** With the owner's own reading: what it left out or cut short (`SummaryInput.cut`); otherwise null. */
   unread: string[] | null;
   /** What it will ask for once installed (grants still happen then). */
-  asks: { hosts: string[]; model: { tier?: string; model?: string; images: boolean } | null; tools: { id: string; operations: string[]; optional?: true }[]; secrets: string[]; config: string[] };
+  /** `tools[].installed`: whether you have that tool with the operations it calls; one it needs that you don't have is installed first. */
+  asks: { hosts: string[]; model: { tier?: string; model?: string; images: boolean } | null; tools: { id: string; operations: string[]; optional?: true; installed: boolean }[]; secrets: string[]; config: string[] };
   /** Sample calls it ships with. */
   sample: number | null;
   /** The license it comes with (its manifest's SPDX id); null: none, all rights reserved. */
@@ -506,7 +511,7 @@ export class Sharing extends Domain {
       asks: {
         hosts: m.requires?.hosts ?? [],
         model: model ? { ...(model.tier ? { tier: model.tier } : {}), ...(model.model ? { model: model.model } : {}), images: !!model.input?.includes("image") } : null,
-        tools: (m.requires?.capabilities ?? []).map((c) => ({ id: c.id, operations: c.operations, ...(c.optional ? { optional: true as const } : {}) })),
+        tools: (m.requires?.capabilities ?? []).map((c) => ({ id: c.id, operations: c.operations, ...(c.optional ? { optional: true as const } : {}), installed: this.offersAll(c) })),
         secrets: (m.requires?.secrets ?? []).map((x) => x.name),
         config: (m.config ?? []).map((x) => x.name),
       },
@@ -603,17 +608,24 @@ export class Sharing extends Domain {
     return (active.find((c) => c.source?.from === "hub" && c.source.id === t.id) ?? active.find((c) => c.id === t.id))?.id ?? null;
   }
 
+  /** Whether you have this tool with every operation another one calls (what validation holds a build to). */
+  private offersAll(c: { id: string; operations: string[] }): boolean {
+    return c.operations.every((op) => this.d.grants.offers(c.id, op));
+  }
+
   private card(t: ShelfTool): HubCard {
     const m = manifestOf(t.files);
     return {
       id: t.id,
       name: m.name,
+      kind: isConnection(m) ? "connection" : "capability",
       line: t.listing.line,
       tags: t.listing.tags,
       version: t.listing.version,
       official: true,
       needs: { hosts: (m.requires?.hosts ?? []).filter((x) => !x.startsWith("config:")), model: m.requires?.model ? (m.requires.model.tier ?? "model") : null, tools: (m.requires?.capabilities ?? []).filter((c) => !c.optional).map((c) => c.id) },
       worksWith: (m.requires?.capabilities ?? []).filter((c) => c.optional).map((c) => c.id),
+      missing: (m.requires?.capabilities ?? []).filter((c) => !c.optional && !this.offersAll(c)).map((c) => c.id),
       installed: this.installedAs(t) !== null,
       icon: { hue: m.hue ?? null, saturation: m.saturation ?? null, glyph: t.files["ui/icon.svg"] ? (cellsFromSvg(text(t.files["ui/icon.svg"])) ?? null) : null },
       images: t.images,
