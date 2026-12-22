@@ -441,14 +441,14 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
           card,
           head(appIcon(c, { size: 56 }), `${c.name} is ready`, tests),
           h("div", { class: "notice warn-soft" }, h("span", { class: "grow" }, signIn ? "Sign in to finish setting it up." : "Set it up to finish.")),
-          h("div", { class: "row tight" }, h("a", { class: "btn", href: "#/accounts" }, "Later"), h("button", { class: "primary", onclick: () => { const goOn = goAfter(); (signIn && detail.status.pendingGrants.length === 0 ? signInDialog(c.id) : grantsSheet(c.id)).then(() => goOn(`#/c/${enc(c.id)}`)); } }, signIn ? "Sign in" : "Set up")),
+          h("div", { class: "row tight" }, h("a", { class: "btn", href: "#/connections" }, "Later"), h("button", { class: "primary", onclick: () => { const goOn = goAfter(); (signIn && detail.status.pendingGrants.length === 0 ? signInDialog(c.id) : grantsSheet(c.id)).then(() => goOn(`#/c/${enc(c.id)}`)); } }, signIn ? "Sign in" : "Set up")),
           logBlock(false),
         );
       // An agent's own tool that went live: what your builder read in it, or why it wasn't read and Check it yourself.
       const reading = b.builder === "submitted" && readingBlock(id);
       put(
         card,
-        head(appIcon(c, { size: 64 }), `${c.name} is ready`, b.kind === "create" ? `Added to ${connection ? "Accounts" : "Home"}${tests ? ` · ${tests}` : ""}` : `Updated to v${b.resultVersion ?? "?"}${tests ? ` · ${tests}` : ""}`, h("button", { class: "primary lg", onclick: () => openCapability({ ...c, ready: true }).catch(fail) }, "Open")),
+        head(appIcon(c, { size: 64 }), `${c.name} is ready`, b.kind === "create" ? `Added to ${connection ? "Connections" : "Home"}${tests ? ` · ${tests}` : ""}` : `Updated to v${b.resultVersion ?? "?"}${tests ? ` · ${tests}` : ""}`, h("button", { class: "primary lg", onclick: () => openCapability({ ...c, ready: true }).catch(fail) }, "Open")),
         reading,
         builtWith(b),
         b.screenshot && h("img", { class: "build-shot", src: shotUrl(id), alt: `${c.name}, as rendered during validation` }),

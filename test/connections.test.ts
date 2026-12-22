@@ -213,7 +213,7 @@ describe("the sign-in step (connect)", () => {
   });
 });
 
-describe("Accounts", () => {
+describe("Connections page", () => {
   let t: ReturnType<typeof setup>;
   beforeEach(async () => {
     t = setup();
@@ -229,7 +229,7 @@ describe("Accounts", () => {
     t.platform.setSecret(USER, "site-connection", "API_KEY", "k");
     t.platform.approveGrants(USER, "site-connection");
     assert.deepEqual({ ...(await health()), checkedAt: "" }, { status: "connected", detail: "https://example.com", checkedAt: "" });
-    assert.equal(t.platform.registry.capabilityLogLines("site-connection", 50).filter((l) => /health/.test(l)).length, 0, "Accounts' checks aren't call-logged");
+    assert.equal(t.platform.registry.capabilityLogLines("site-connection", 50).filter((l) => /health/.test(l)).length, 0, "the Connections page's checks aren't call-logged");
     t.platform.setSecret(USER, "site-connection", "API_KEY", "expired");
     assert.equal((await health()).status, "expired");
     await assert.rejects(t.platform.connectionHealth(t.claude, "site-connection"), /owner actions/);
@@ -245,7 +245,7 @@ describe("Accounts", () => {
     assert.equal(a.connections[0].signIn, null);
   });
 
-  test("Accounts reuses a live health result; a direct check or a setup change runs it again", async () => {
+  test("the Connections page reuses a live health result; a direct check or a setup change runs it again", async () => {
     t.platform.setConfig(USER, "site-connection", "SITE_URL", "https://example.com");
     t.platform.setSecret(USER, "site-connection", "API_KEY", "k");
     t.platform.approveGrants(USER, "site-connection");

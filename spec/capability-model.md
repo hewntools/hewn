@@ -349,7 +349,7 @@ A connection wraps one external service and is the only kind that holds credenti
 
 - must have `health@1`: `read`, no required input, output `{ status: "connected" | "expired" | "broken" }`. The platform calls it to show the owner the connection's state.
 - may have `connect@N`, the owner's sign-in step: `write`, output `{ status: "connected" | "needs_input" }`. `needs_input` asks for another step (`message`, `inputSchema` for the next fields, `state` sent back). Only the owner runs it; it can't be scheduled.
-- has no UI and no widgets: it serves other capabilities, and the owner sees it among their accounts rather than their tools.
+- has no UI and no widgets: it serves other capabilities, and the owner sees it among their connections rather than their tools.
 - stays a connection: a later version can't drop `"kind": "connection"`.
 
 ### Widgets (since 2.3)

@@ -83,7 +83,7 @@ describe("dependent builds", () => {
     assert.equal(done.status, "promoted", done.log.join("\n"));
   });
 
-  test("a new connection shows as a connection while it builds (Accounts, not Home)", async () => {
+  test("a new connection shows as a connection while it builds (Connections, not Home)", async () => {
     let release!: () => void;
     t.queue(async (ws) => {
       await new Promise<void>((r) => (release = r));

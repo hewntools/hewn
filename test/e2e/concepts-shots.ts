@@ -4,7 +4,7 @@
 // screen (docs/concepts.md#tools), its books table as concepts.md shows it (books.txt), Aurora Watch's host to
 // authorize (concepts.md#grants), Running Log's schedules (concepts.md#schedules), and
 // Settings › Data (data.md). Then, with made-up connections (test/fixtures/shots), an agent asking to connect and a
-// failed and a running build: Accounts and a connection's page (connections.md), Activity, the Inbox, Edit Home, the
+// failed and a running build: Connections and a connection's page (connections.md), Activity, the Inbox, Edit Home, the
 // command palette and Home on a phone (using-hewn.md), an agent's request (agents.md, quickstart.md), Settings › AI ›
 // Models (models.md), Activity › Builds (building-tools.md), and the passkey sign-in page (remote-access.md).
 // PLAYWRIGHT_NODE_MODULES=<playwright-core dir> node test/e2e/concepts-shots.ts → /tmp/shots/ (or SHOTS_DIR), then copy
@@ -21,7 +21,7 @@ import { startPublicServer } from "@hewntools/test-host/server.ts";
 import { FIXTURES, installFrom, serve, setup } from "../helpers.ts";
 
 const OUT = process.env.SHOTS_DIR ?? "/tmp/shots";
-// Made-up connections and a tool that uses one, for Accounts and a connection's page.
+// Made-up connections and a tool that uses one, for Connections and a connection's page.
 const SHOTS = join(FIXTURES, "shots");
 mkdirSync(OUT, { recursive: true });
 const pw = createRequire(process.env.PLAYWRIGHT_NODE_MODULES ?? import.meta.url)("playwright-core");
@@ -225,15 +225,15 @@ try {
     return { x: r.x - margin, y: r.y - margin, width: r.width + 2 * margin, height: r.height + 2 * margin };
   };
 
-  // Accounts, and Todo Service's page.
+  // Connections, and Todo Service's page.
   await page.setViewportSize({ width: 1280, height: 320 });
-  await page.goto(`${web}/#/accounts`);
+  await page.goto(`${web}/#/connections`);
   // The client keeps the tools it read as the page loaded: read them again.
   await page.reload();
   await page.locator(".account-row", { hasText: "Photo Library" }).waitFor();
   await page.locator(".account-row", { hasText: "Todo Service" }).getByText("connected").waitFor();
   await page.waitForTimeout(1200);
-  await shoot(page, "accounts.png");
+  await shoot(page, "connections.png");
   await page.setViewportSize({ width: 1280, height: 430 });
   await page.goto(`${web}/#/c/todo-service`);
   await page.getByText("list_tasks").first().waitFor();

@@ -76,7 +76,7 @@ Use it (as the owner; talks to the running Hewn)
                       refused if it holds one of your own keys or has no sample data
   connect <id>        give a tool what it needs: config, secrets (hidden prompt or --from <path>) + approval;
                       a connection with a sign-in step asks you to sign in (--again to sign in anew)
-  accounts            connections to external services: health and what uses them
+  connections         connections to external services: health and what uses them
   models              the model provider, tiers, budget and this month's spend
                       models key <provider> [--from <path>|--remove] [--expires <date>] | use <provider> | list
                       | tier <tier> <model-id>|--suggested | cap [<tool>] <usd>|none
@@ -195,7 +195,7 @@ async function wontRun(c: { call: (method: string, ...args: unknown[]) => Promis
     r.missingDependencies?.length ? `${id} won't run until the operations it uses are there again: ${andWords(r.missingDependencies)}.` : "",
     words.length ? `${id} won't run until you allow it to ${andWords(words)}, on its Info page.` : "",
     unset.length ? `${id} won't run until ${andWords(unset)} ${unset.length === 1 ? "is" : "are"} filled in.` : "",
-    signIn && r.missingSecrets.length ? `${id} won't run until you sign in to it (Accounts in Hewn's web client).` : "",
+    signIn && r.missingSecrets.length ? `${id} won't run until you sign in to it (Connections in Hewn's web client).` : "",
     r.missingModel ? `${id} won't run until a model is set up (Settings › AI › Models).` : "",
   ].filter(Boolean);
 }
@@ -524,6 +524,8 @@ async function main() {
       });
       return;
 
+    case "connections":
+    // Called accounts until 0.5.0: still works, unlisted.
     case "accounts":
       await owner(async (c) => {
         const { connections } = await c.call("accounts");
