@@ -12,6 +12,9 @@ RUN npm ci --no-audit --no-fund \
  && mkdir /out && npm pack build/npm/cli --pack-destination /out
 
 FROM node:${NODE}
+LABEL org.opencontainers.image.source="https://github.com/hewntools/hewn" \
+      org.opencontainers.image.description="Hewn: your own capabilities (small tools with their own data) that every agent you connect can use" \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later"
 # playwright-core at CI's version (ci.yml): it fetches the same headless shell, and the system libraries it needs.
 ARG PLAYWRIGHT_CORE=1.62.1
 RUN apt-get update \

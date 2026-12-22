@@ -104,7 +104,7 @@ Your stored secrets (a connection's keys and sign-ins) are encrypted with one ke
 
 To hand the key in, make one with `hewn secrets-key new <file>`, outside the Hewn home, and set `HEWN_SECRETS_KEY_FILE` to that file in `hewn serve`'s environment. This is meant for a container or `hewn serve`: `hewn service install` doesn't carry the variable into the service. `HEWN_SECRETS_KEY` can hold the key itself, but other programs running as you can read a process's environment, so use the file where you can. The file is then the only copy of the key: without it, your stored secrets can't be read, so keep it as safe as they are.
 
-workerd reads the key from a short-lived file at each start. With a handed-in key, that file is never in the data folder: on Linux it goes to your runtime folder (in memory), and where there's none (a container) or on macOS, set `HEWN_SECRETS_DIR` to a folder in memory (tmpfs) outside the Hewn home. Hewn doesn't start otherwise ([details](remote-access.md#0-hewn-and-a-builder-on-the-server)).
+workerd reads the key from a short-lived file at each start. With a handed-in key, that file is never in the data folder: on Linux it goes to your runtime folder (in memory), and where there's none (a container), set `HEWN_SECRETS_DIR` to a folder in memory (tmpfs) outside the Hewn home. macOS has no folder in memory Hewn will use: there, set it to a folder of yours outside the Hewn home, which only you can open. Hewn doesn't start otherwise ([details](remote-access.md#0-hewn-and-a-builder-on-the-server)).
 
 A home that keeps its key in `master.key` moves to a handed-in key with the same key: copy `master.key` outside the home, hand that copy in, and Hewn removes `master.key` at its next start. A different key is refused.
 
@@ -114,7 +114,7 @@ Hewn makes a new key only for a home that holds no secrets yet. If a home holds 
 
 ## Moving to a new machine
 
-Backups never contain the secrets key, so secrets restored on another machine (or in another home folder) can't be read. Hewn starts anyway: `hewn doctor` and the restore list them, and each tool asks for its keys again. A restore into a home that has no key yet gives it one first, before the backup's secrets come in.
+Backups never contain the secrets key, so secrets restored on another machine (or in another home folder) can't be read. Hewn starts anyway: `hewn doctor` and the restore list them, and each tool asks for its keys again. A Hewn that's handed its key at start (in [Docker](docker.md#the-key), say) doesn't start on a key that opens none of them, until `hewn secrets-key new --yes` makes that key the home's. A restore into a home that has no key yet gives it one first, before the backup's secrets come in.
 
 To keep them, bring the old key across before you restore:
 - **macOS:** on the old Mac, `security find-generic-password -s hewn-master -a <old home path> -w`. On the new one, `security add-generic-password -U -s hewn-master -a <new home path> -w <key>`. 

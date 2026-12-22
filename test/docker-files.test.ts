@@ -38,6 +38,12 @@ test("the compose file, the image and its hewn script agree: volumes, the key's 
   assert.match(image, new RegExp(`ARG PLAYWRIGHT_CORE=${ci?.replaceAll(".", "\\.")}\\n`));
 });
 
+test("doctor reads who the running Hewn is from its process: a pid that isn't there gives nothing", async () => {
+  const { processUser } = await import("@hewntools/cli/doctor.ts");
+  assert.equal(processUser(2 ** 22 + 12345), undefined);
+  if (process.platform === "linux") assert.deepEqual(processUser(process.pid)?.uid, process.getuid!());
+});
+
 test("the image's hewn script is sh that parses", () => {
   const r = spawnSync("sh", ["-n", join(ROOT, "docker", "hewn")], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
