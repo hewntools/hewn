@@ -110,6 +110,8 @@ describe("web client (owner surface)", () => {
         // A rule stated in passing is remembered (global, or for the tool when modifying); "forget" drops one.
         const last = req.messages.at(-1)?.content ?? "";
         const memory = /always Swedish/.test(last) ? { remember: [{ scope: "global" as const, text: "Swedish copy in every screen" }, { scope: "tool" as const, text: "One screen only" }] } : /drop the Swedish rule/.test(last) ? { forget: [{ scope: "global" as const, text: "Swedish copy in every screen" }] } : {};
+        // One of Hewn's own tools covers it, while it isn't installed: named (an id it made up too), not drafted.
+        if (/overdue Todoist tasks/.test(last) && req.official?.some((c) => c.id === "todoist")) return { kind: "answer", message: "Hewn's Todoist connection covers this: install it, then ask again.", official: ["todoist", "made-up-tool"] };
         // A question about Hewn itself is answered: nothing to build.
         if (/^how .*\?$/i.test(last)) return { kind: "answer", message: "Through a connection: it holds the sign-in." };
         if (req.mode === "modify") return { kind: "widgets", message: "", proposals: [{ title: "Runs this week", shows: "How far you ran.", template: "stat", sizes: ["small"] }], ...memory };
@@ -438,6 +440,19 @@ describe("web client (owner surface)", () => {
         body: { mode: "create", messages: [{ role: "user", content: "coffee beans" }, { role: "intake", content: "Track grind size too?" }, { role: "user", content: "yes" }] },
       });
       assert.equal(d.json.draft.name, "Coffee Log");
+    });
+
+    test("intake: one of Hewn's own tools that isn't installed is named, linked by id; an id it made up isn't; an installed one isn't offered", async () => {
+      const ask = { mode: "create", messages: [{ role: "user", content: "Put my overdue Todoist tasks on Home" }] };
+      const r = await api("/intake", { method: "POST", body: ask });
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      assert.deepEqual(r.json, { kind: "answer", message: "Hewn's Todoist connection covers this: install it, then ask again.", official: ["todoist"] });
+      // Told of the shelf's tools you don't have, with what they're for and their operations; not of those you have.
+      const offered = intakeCalls.at(-1)!.official!;
+      assert.deepEqual(offered.find((c) => c.id === "todoist"), { ...offered.find((c) => c.id === "todoist")!, name: "Todoist", kind: "connection" });
+      assert.ok(offered.find((c) => c.id === "todoist")!.operations.every((o) => /^[a-z_]+@\d+$/.test(o)));
+      assert.ok(offered.some((c) => c.id === "issue-tracker" && !c.kind));
+      assert.ok(!offered.some((c) => c.id === "running-log"), "installed: in the catalog, not offered");
     });
 
     test("instructions: the intake remembers a rule (the owner sees what was saved), reads them next time; the owner edits them", async () => {

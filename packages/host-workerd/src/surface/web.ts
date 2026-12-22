@@ -832,6 +832,9 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     const intake = host.intake;
     const body = (await readJson(req)) as IntakeRequest;
     const catalog = platform.list(owner).map((c) => ({ id: c.id, name: c.name, purpose: c.purpose, operations: c.operations, ...(c.kind ? { kind: c.kind } : {}) }));
+    // Hewn's own tools the owner hasn't installed: one that covers the request is named (and linked), not drafted again.
+    const shelf = body.mode === "summarize" || !host.shelf ? [] : (await host.shelf.tools()).tools;
+    const official = platform.officialForIntake(owner, shelf);
     if (body.mode === "modify" && !body.capabilityId) throw new PlatformError("invalid_request", "a change needs a capabilityId");
     if (body.session !== undefined && (typeof body.session !== "string" || !/^[\w-]{1,80}$/.test(body.session))) throw new PlatformError("invalid_request", "session must be a short id");
     // "Continue from here" on a version: that build's conversation, from the platform (the client only names the build).
@@ -854,9 +857,14 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     const messages = await Promise.all(body.messages.map(async (m) => (m?.attachments?.length ? { ...m, attachments: await platform.attachmentsWithData(owner, m.attachments) } : { ...m })));
     // Changes on their way: this one lands after them, so the intake builds on them rather than repeating them.
     const coming = currentManifest ? platform.changesComing(owner, body.capabilityId!).map((b) => b.request || `(${b.kind})`) : [];
-    const request = { ...body, messages, catalog, current: currentManifest, coming: coming.length ? coming : undefined, instructions, ...(earlier ? { earlier } : {}) } as IntakeRequest;
-    const kept = (reply: IntakeReply): IntakeReply => {
-      const { remember, forget, ...rest } = reply;
+    const request = { ...body, messages, catalog, ...(official.length ? { official } : {}), current: currentManifest, coming: coming.length ? coming : undefined, instructions, ...(earlier ? { earlier } : {}) } as IntakeRequest;
+    const kept = (whole: IntakeReply): IntakeReply => {
+      // Only Hewn's own tools are drawn as links to their page: an id the intake made up is dropped.
+      const { official: named, ...reply } = whole;
+      const ships = new Set(shelf.map((t) => t.id));
+      const linked = (named ?? []).filter((id) => ships.has(id));
+      if (linked.length) (reply as IntakeReply).official = linked;
+      const { remember, forget, ...rest } = reply as IntakeReply;
       const saved = platform.applyIntakeMemory(owner, body.capabilityId, remember, forget);
       return saved.remember.length || saved.forget.length ? { ...rest, saved } : rest;
     };
