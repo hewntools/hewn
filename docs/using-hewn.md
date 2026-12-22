@@ -74,7 +74,7 @@ Home keeps itself up to date while it's open: a tool being built fills in as it 
 
 **New** offers, under its box, **Or install**: **One of Hewn's tools**, or **A file or a link someone shared** ([Sharing tools](sharing.md#installing-a-tool-someone-shared)).
 
-**Hewn's tools** (**Official**) ship with Hewn, so they work offline. Each card shows what the tool is for, what it needs ("reaches api.met.no"), the tools it works with but doesn't need ("works with reading-list") and whether you have it; its page has screenshots, Hewn's reading of its code, its operations and **Source code**. **Install** opens the install sheet ([Sharing tools](sharing.md#hewns-own-tools)); one you have already offers **Open** and **Install a copy**.
+**Hewn's tools** (**Official**) ship with Hewn, so they work offline. Each card shows what the tool is for, what it needs ("reaches api.met.no"), the tools it works with but doesn't need ("works with reading-list") and whether you have it; its page has its screenshots (a connection has no screen: its card shows its icon), Hewn's reading of its code, its operations and **Source code**. **Install** opens the install sheet ([Sharing tools](sharing.md#hewns-own-tools)); one you have already offers **Open** and **Install a copy**.
 
 ![Hewn's tools: search, Install from a file or link, the Official and tag filters, and Hewn's eight own tools, each with a screenshot, what it needs and the Official mark (Running Log is Installed)](images/hewns-tools.png)
 
