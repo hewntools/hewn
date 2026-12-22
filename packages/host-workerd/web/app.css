@@ -77,14 +77,8 @@ body > .wallpaper { position: fixed; }
 .dialog .list .grow input { margin-top: var(--s1); }
 code.token { overflow-wrap: anywhere; }
 
-/* F1 first run: one moment screen */
-.first-run { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 20px; width: min(820px, 100%); padding: 0 120px 40px; }
-.first-run .first-display { font-size: var(--fs-3xl); }
-.first-card { padding: 6px 18px; }
+/* A card's eyebrow */
 .card-eyebrow { padding: 12px 0 4px; }
-.first-make.disabled { opacity: .5; }
-.first-make input { flex: 1; }
-@media (max-width: 720px) { .first-run { padding: 0 var(--s5) var(--s7); } .first-run .first-display { font-size: var(--fs-3xl); } }
 
 /* A2 Home: a grid of 68 × 60 px cells, centred */
 /* Grid starts just under the top bar (a band of empty wallpaper above it reads as a gap). */
@@ -467,7 +461,6 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .hub-cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 @media (max-width: 760px) { .hub-cols { grid-template-columns: minmax(0, 1fr); } .hub-shots { grid-template-columns: minmax(0, 1fr); } }
 .hub-what > .pretty, .hub-what > .small { padding-bottom: 6px; }
-.first-shelf { margin-top: var(--s4); }
 
 /* Top bar: four tabs + the Inbox; on a phone the tabs fold into ☰. */
 .nav-menu { display: none; }

@@ -664,6 +664,20 @@ export class Sharing extends Domain {
     return this.d.builds.submit(owner, { files, capabilityId, baseVersion: cap.activeVersion!, builder: "bundle", request: `Updated from Official Tools: ${source.name} v${u.official.from} to v${u.official.to}`, source });
   }
 
+  /**
+   * The Official tool a tool of yours is, as Official Tools made it: its active version came from an install or an
+   * update from them, not a builder's, an agent's or a quick change. Its id there, or null.
+   */
+  madeByOfficialTools(capabilityId: string): string | null {
+    const cap = this.registry.getCapability(capabilityId);
+    if (!cap?.activeVersion || cap.archivedAt) return null;
+    const row = this.registry.getVersion(capabilityId, cap.activeVersion);
+    const source = row?.manifest.source;
+    if (!row || source?.from !== "hub") return null;
+    const made = this.registry.getBuild(row.buildId);
+    return made?.builder === "bundle" && (made.request as { source?: ToolSource }).source?.from === "hub" ? source.id : null;
+  }
+
   /** Not now to the update a tool has: the Inbox leaves it out until Official Tools have a newer version of it. */
   hubUpdateNotNow(owner: Agent, shelf: ShelfTool[], capabilityId: string): void {
     requireOwner(owner);
@@ -691,9 +705,7 @@ export class Sharing extends Domain {
     if (!row || source?.from !== "hub") return null;
     const t = shelf.find((x) => x.id === source.id);
     if (!t || t.listing.version <= source.version) return null;
-    // Unchanged: its active version is one Official Tools made (an install or an update), not a builder's, an agent's or a quick change.
-    const made = this.registry.getBuild(row.buildId);
-    if (made?.builder !== "bundle" || (made.request as { source?: ToolSource }).source?.from !== "hub") return null;
+    if (!this.madeByOfficialTools(capabilityId)) return null;
     return { capabilityId, name: cap.displayName ?? cap.name, id: t.id, from: cap.activeVersion, to: this.registry.latestVersionNumber(capabilityId) + 1, official: { from: source.version, to: t.listing.version }, line: t.listing.versions.find((v) => v.version === t.listing.version)?.line ?? null, notNow: (this.registry.getKv<Record<string, number>>(UPDATES_NOT_NOW)?.[capabilityId] ?? 0) >= t.listing.version, offered: !(this.registry.getKv<string[]>(UPDATES_NOT_OFFERED) ?? []).includes(capabilityId) };
   }
 

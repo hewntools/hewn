@@ -46,8 +46,15 @@ export function requireOwner(principal: Agent): void {
   if (principal.kind !== "user") throw new PlatformError("forbidden", `'${principal.id}' cannot perform owner actions`);
 }
 
-/** Every tool but the ones it was switched off for, or only the ones on its list. */
+/** Get started, the tool Hewn opens on a new home: for the owner and its own screen only. */
+export const GET_STARTED = "get-started";
+
+/**
+ * Every tool but the ones it was switched off for, or only the ones on its list. Get started is no agent's and no
+ * other tool's: they don't see it, so they can't call it.
+ */
 export function canSee(agent: Agent, capabilityId: string): boolean {
+  if (capabilityId === GET_STARTED && (agent.kind === "agent" || agent.kind === "capability")) return false;
   return agent.capabilities === "*" ? !agent.except?.has(capabilityId) : agent.capabilities.has(capabilityId);
 }
 

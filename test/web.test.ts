@@ -575,7 +575,7 @@ describe("web client (owner surface)", () => {
       assert.equal(hub.status, 200, JSON.stringify(hub.json));
       const ids = hub.json.tools.map((t: any) => t.id);
       assert.ok(ids.includes("plant-log") && ids.includes("habits"), ids.join());
-      assert.deepEqual(hub.json.firstRun.length, 3);
+      assert.equal(hub.json.firstRun, undefined);
       const plant = hub.json.tools.find((t: any) => t.id === "plant-log");
       assert.equal(plant.official, true);
       assert.equal(plant.needs.model, "light");

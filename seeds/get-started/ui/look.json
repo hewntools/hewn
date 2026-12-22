@@ -1,0 +1,17 @@
+{
+  "hue": 130,
+  "palette": {
+    "leaf": "#3f9b2f / dark #8fd96b (accent: the step here, the doors' art)",
+    "leaf-ink": "#2b6e1f / dark #a9e88c",
+    "leaf-soft": "rgb(63 155 47 / 0.12) / dark rgb(143 217 107 / 0.14)",
+    "neutrals": "platform --bg / --surface-solid"
+  },
+  "type": {
+    "display": "system font, 700, 30-40px, tight",
+    "body": "system font stack (platform --font), 15-17px",
+    "small": "system 13px, sentence case"
+  },
+  "layout": "One question per screen in a centred column: a row of blocks for the steps of the path taken, with Back and Later; a heading; a lesson drawn as boxes and arrows (what happens, who does it); then the one thing to choose or do. The first screen shows what Hewn is above the three ways in.",
+  "signature": "The lesson strip: each screen teaches with a row of nodes joined by arrows before it asks anything.",
+  "mood": "Calm and clear: a guide for someone who knows nothing about Hewn yet."
+}

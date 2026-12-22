@@ -28,6 +28,7 @@ import { defaultPasses } from "@hewntools/core/passes.ts";
 import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type ModelCatalog, type Settings, settingsProblems, type SurfaceHost, TOOL_DATA_LIMIT_MB, toolDataLimitMB } from "./surface/host.ts";
 import { CLIENT_IP_HEADER, gatePublic, PROXY_CLIENT_IP_HEADER, PROXY_SECRET_HEADER, PUBLIC_HEADER, RateLimiter } from "./surface/public.ts";
 import { fetchLink } from "./surface/fetch-link.ts";
+import { installGetStarted } from "./surface/get-started.ts";
 import { inboxList, NO_READER } from "./surface/web.ts";
 // Text modules, embedded by the supervisor's config.
 // @ts-expect-error text module
@@ -201,7 +202,7 @@ class EncryptedSecretStore implements SecretStore {
 const aad = (capabilityId: string, name: string) => new TextEncoder().encode(`${capabilityId}/${name}`);
 
 /** The shelf, read once (it changes only with the release). */
-let shelfCache: Promise<{ tools: ShelfTool[]; firstRun: string[] }> | undefined;
+let shelfCache: Promise<{ tools: ShelfTool[] }> | undefined;
 
 /** Calls to the supervisor (token-authenticated, loopback only). */
 function supervisor(env: Env) {
@@ -721,6 +722,8 @@ export class HewnDO extends DurableObject<Env> {
       }
       // Not awaited: retried builds run in the background.
       void this.platform.recoverInterruptedBuilds().then(() => this.platform.cleanup());
+      // A new Hewn: Get started from Official Tools, in the background (Home opens it once it's there).
+      void installGetStarted(this.platform, this.surfaceHost(), (m) => console.log(`[${new Date().toISOString()}] ${m}`));
     });
   }
 
@@ -935,7 +938,7 @@ export class HewnDO extends DurableObject<Env> {
       // The release's Official shelf: the supervisor reads seeds/ (kept a while: it changes only with the release).
       shelf: {
         tools: async () => {
-          shelfCache ??= sv.json<{ tools: (Omit<ShelfTool, "files"> & { files: Record<string, string> })[]; firstRun: string[] }>("/shelf/tools", {}).then((r) => ({ firstRun: r.firstRun, tools: r.tools.map((t) => ({ ...t, files: Object.fromEntries(Object.entries(t.files).map(([p, b]) => [p, fromBase64(b)])) })) }));
+          shelfCache ??= sv.json<{ tools: (Omit<ShelfTool, "files"> & { files: Record<string, string> })[] }>("/shelf/tools", {}).then((r) => ({ tools: r.tools.map((t) => ({ ...t, files: Object.fromEntries(Object.entries(t.files).map(([p, b]) => [p, fromBase64(b)])) })) }));
           return shelfCache.catch((e) => ((shelfCache = undefined), Promise.reject(e)));
         },
         image: async (id, name) => {

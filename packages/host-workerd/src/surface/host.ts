@@ -208,7 +208,7 @@ export interface SurfaceHost {
   tunnel?: () => Promise<TunnelStatus>;
   /** Official Tools, as this release ships them. Absent: an empty shelf. */
   shelf?: {
-    tools(): Promise<{ tools: ShelfTool[]; firstRun: string[] }>;
+    tools(): Promise<{ tools: ShelfTool[] }>;
     image(id: string, name: string): Promise<Uint8Array | undefined>;
   };
   backups?: {

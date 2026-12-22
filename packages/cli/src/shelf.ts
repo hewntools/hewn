@@ -12,14 +12,13 @@ import { readTree } from "./workbench.ts";
 
 export interface Shelf {
   tools: ShelfTool[];
-  firstRun: string[];
 }
 
 /** The shelf in `dir` (default: the release's seeds/): tools listed in shelf.json that have a listing. */
 export function readShelf(dir = assetDirs().seeds): Shelf {
   const index = join(dir, "shelf.json");
-  if (!existsSync(index)) return { tools: [], firstRun: [] };
-  const { tools, firstRun } = JSON.parse(readFileSync(index, "utf8")) as { tools: string[]; firstRun?: string[] };
+  if (!existsSync(index)) return { tools: [] };
+  const { tools } = JSON.parse(readFileSync(index, "utf8")) as { tools: string[] };
   const out: ShelfTool[] = [];
   for (const id of tools) {
     const hub = join(dir, id, ".hub");
@@ -28,7 +27,7 @@ export function readShelf(dir = assetDirs().seeds): Shelf {
     // .hub/ isn't the tool's (and its images are large): not read with its files.
     out.push({ id, listing, files: versionFiles(readTree(join(dir, id), (p) => p === ".hub")), images: readdirSync(hub).filter((f) => /^[a-z]+\.png$/.test(f)).map((f) => f.slice(0, -4)) });
   }
-  return { tools: out, firstRun: (firstRun ?? []).filter((id) => out.some((t) => t.id === id)) };
+  return { tools: out };
 }
 
 /** A card image (`screen`, `widget`) of a tool on the shelf. */

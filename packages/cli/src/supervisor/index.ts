@@ -781,7 +781,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     // The Official shelf (seeds/, shipped with this release): every tool's listing and files, and a card image.
     "/shelf/tools": async () => {
       const s = readShelf();
-      return { firstRun: s.firstRun, tools: s.tools.map((t) => ({ ...t, files: Object.fromEntries(Object.entries(t.files).map(([p, b]) => [p, toBase64(b)])) })) };
+      return { tools: s.tools.map((t) => ({ ...t, files: Object.fromEntries(Object.entries(t.files).map(([p, b]) => [p, toBase64(b)])) })) };
     },
     "/shelf/image": async (b) => {
       const png = shelfImage(String(b.id), String(b.name));
