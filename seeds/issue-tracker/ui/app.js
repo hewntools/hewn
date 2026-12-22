@@ -85,14 +85,12 @@
         : "<span>Nothing changed since you last looked.</span>"
       : "<span>Follow a repository or an issue to begin.</span>";
     $("all-seen").hidden = !state.attention.some((i) => i.changes.length);
-    // Sample data's follows are never fetched: only real ones have a fetch to tell of.
-    const real = state.follows.filter((f) => !f.sample);
-    $("refresh").hidden = real.length === 0;
-    const times = real.map((f) => f.refreshed_at).filter(Boolean).sort();
-    const failed = real.filter((f) => f.error).length;
+    $("refresh").hidden = state.follows.length === 0;
+    const times = state.follows.map((f) => f.refreshed_at).filter(Boolean).sort();
+    const failed = state.follows.filter((f) => f.error).length;
     $("fetched").hidden = !state.follows.length;
     $("fetched").textContent = [
-      !real.length ? "Sample data: never fetched from GitHub" : times.length ? `Fetched from GitHub ${fmtWhen.format(new Date(times[0]))}` : "Not fetched from GitHub yet",
+      times.length ? `Fetched from GitHub ${fmtWhen.format(new Date(times[0]))}` : "Not fetched from GitHub yet",
       failed ? `${plural(failed, "follow")} couldn't be fetched: see Following` : "",
     ]
       .filter(Boolean)
@@ -174,9 +172,7 @@
     $("follows").innerHTML = state.follows
       .map((f) => {
         const what = f.number ? `${f.repo}#${f.number}` : f.repo;
-        const how = f.sample
-          ? `<span class="state">Sample data: never fetched from GitHub. Unfollow it, or follow it again yourself to fetch it.</span>`
-          : f.error
+        const how = f.error
           ? `<span class="state bad">Couldn't fetch: ${esc(f.error)}</span>`
           : `<span class="state">${f.number ? "One issue" : plural(f.issues, "open issue")}${f.refreshed_at ? ` · fetched ${fmtWhen.format(new Date(f.refreshed_at))}` : ""}</span>`;
         return `<li><span class="what">${esc(what)}</span>${how}<button type="button" class="sm" data-unfollow="${esc(f.repo)}"${f.number ? ` data-number="${f.number}"` : ""}>Unfollow</button></li>`;

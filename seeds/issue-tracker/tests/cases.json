@@ -385,34 +385,5 @@
    "number": 3
   },
   "expectError": true
- },
- {
-  "name": "sample data's follow is kept as a sample",
-  "operation": "save_issues",
-  "input": {
-   "repo": "demo/sample",
-   "sample": true,
-   "issues": [
-    {
-     "number": 1,
-     "title": "Made up",
-     "state": "open"
-    }
-   ]
-  },
-  "expect": {
-   "saved": 1
-  }
- },
- {
-  "name": "a refresh never asks GitHub for a sample's follow",
-  "operation": "refresh",
-  "input": {
-   "repo": "demo/sample"
-  },
-  "expect": {
-   "follows": [],
-   "left": 0
-  }
  }
 ]

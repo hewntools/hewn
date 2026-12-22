@@ -43,7 +43,7 @@ On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), as
 
 Issue Tracker, among Hewn's tools, follows issues on GitHub through this connection. Install the connection first: Issue Tracker's page among Hewn's tools says so, with a link to it, and its **Install** waits until you have it.
 - **Follow:** a repository (`owner/name`, its open issues) or one issue (`owner/name#12`), or paste its GitHub link. What is there when you start following doesn't count as new.
-- **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date. The repositories its sample data follows are made up, and Refresh never asks GitHub for them: Following marks them **Sample data**. Unfollow them, or follow one yourself to fetch it.
+- **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date. Its sample data follows three public repositories (Hewn, workerd and the Model Context Protocol): Refresh fetches them like any you follow.
 - **Since you last looked:** each issue says what changed: new, closed, reopened, new comments, labels, a new title. **Looked at** clears it, for one issue or all.
 - **Yours:** a priority (urgent, high, normal, low) and a note on each issue. They stay in the tool: GitHub never sees them.
 - **Needs you:** every issue with something new since you looked, and every open one you marked urgent or high. The screen, the widget and your agents (`needs_attention`) get the same list.

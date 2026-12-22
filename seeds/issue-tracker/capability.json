@@ -198,7 +198,7 @@
     },
     {
       "name": "refresh",
-      "description": "Fetch what you follow again through the GitHub connection: every repository and issue, or one repository's, the longest-unfetched first. A repository brings its first 300 open issues; when that's all of them, an issue it kept as open that is no longer among them is read again, to learn it was closed (one deleted on GitHub goes). Schedule it (say hourly) to have the widget up to date. One that fails keeps its last issues and says why in `error`; those not reached in time are counted in `left`, and the next refresh starts with them. Sample data's follows are never fetched.",
+      "description": "Fetch what you follow again through the GitHub connection: every repository and issue, or one repository's, the longest-unfetched first. A repository brings its first 300 open issues; when that's all of them, an issue it kept as open that is no longer among them is read again, to learn it was closed (one deleted on GitHub goes). Schedule it (say hourly) to have the widget up to date. One that fails keeps its last issues and says why in `error`; those not reached in time are counted in `left`, and the next refresh starts with them.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -370,10 +370,6 @@
                 }
               }
             }
-          },
-          "sample": {
-            "type": "boolean",
-            "description": "Sample data (made-up issues): the follow is kept as a sample, which a refresh never asks GitHub for. Following the repository yourself makes it a real follow."
           }
         }
       },
@@ -647,10 +643,6 @@
                 "issues": {
                   "type": "integer",
                   "description": "Open issues kept for it."
-                },
-                "sample": {
-                  "type": "boolean",
-                  "description": "Sample data's follow: never fetched from GitHub."
                 }
               }
             }
