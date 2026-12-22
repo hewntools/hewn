@@ -12,7 +12,7 @@ Mention the service when you ask for a tool:
 
 The proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it. Or start from the connection: **Accounts → Add a connection**, name the service, and describe what you want from it.
 
-One ships with Hewn: [GitHub](#hewns-github-connection), under **+ New** › **Or install** › **One of Hewn's tools**.
+Two ship with Hewn: [GitHub](#hewns-github-connection) and [Garmin](#hewns-garmin-connection), under **+ New** › **Or install** › **One of Hewn's tools**.
 
 An agent you let make new tools can make a connection too. While it waits for [your approval](building-tools.md#your-approval), it's on Accounts with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
 
@@ -38,6 +38,22 @@ Hewn's own GitHub connection reads issues and writes nothing to GitHub:
 It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in the connection's **Set up** on Accounts. A token GitHub refuses (wrong, expired or revoked) shows as **expired** there, with where to make a new one.
 
 On its own it shows nothing on Home. Ask for a tool that uses it ("Show the open issues of hewntools/hewn on Home"), or let an agent call it.
+
+## Hewn's Garmin connection
+
+Hewn's own Garmin connection reads your own Garmin Connect data through Garmin's Personal API, and writes nothing to Garmin. Each operation takes a range of days, the last week by default:
+- **get_sleep:** sleep per night, up to 31 nights at a time
+- **list_activities:** your activities, newest first, with their kind, start, duration, distance, calories and heart rate
+- **get_steps:** steps per day, with the day's goal and distance, up to 28 days at a time
+- **get_recovery:** overnight heart rate variability and the daily Body Battery report, up to 31 days at a time
+
+It asks to reach `personal.connectapi.garmin.com` and for a Personal API key. Make one in Garmin Connect on the web, at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken), and paste it in the connection's **Set up** on Accounts: Garmin shows it only once. No password is typed into Hewn. The connection trades the key for a short-lived token by itself and makes a new one when it runs out; that token stays in memory and is never stored.
+
+Garmin lets a key last a year at most. When it has run out (or you revoked it), the connection shows as **expired** on Accounts, with where to make a new one. Paste the new key in the same place: the connection works again without installing it again.
+
+Trading the key for a token is a POST, so with `HEWN_NETWORK=get` ([trying a backup](data.md#trying-a-backup-without-it-acting-for-you)) the connection can't read.
+
+On its own it shows nothing on Home. Ask for a tool that uses it ("Show last night's sleep from Garmin on Home"), or let an agent call it.
 
 ## Health
 

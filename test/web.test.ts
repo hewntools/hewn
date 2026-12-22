@@ -1107,6 +1107,21 @@ describe("web client (owner surface)", () => {
       assert.equal((await github()).secrets[0].set, false);
     });
 
+    test("Hewn's tools: the Garmin connection installs from + New under Accounts and asks for its host and its key, nothing granted by the file", async () => {
+      const card = (await api("/hub")).json.tools.find((t: any) => t.id === "garmin");
+      assert.deepEqual([card.official, card.needs.hosts, card.images], [true, ["personal.connectapi.garmin.com"], []], "no screen: its card shows its icon");
+      const preview = (await api("/hub/garmin/stage", { method: "POST" })).json;
+      assert.deepEqual([preview.kind, preview.asks.hosts, preview.asks.secrets, preview.sample], ["connection", ["personal.connectapi.garmin.com"], ["GARMIN_API_KEY"], null], "no sample data to offer");
+      const done = await platform.settle((await api(`/bundles/${preview.token}/install`, { method: "POST", body: { name: "Garmin" } })).json.buildId);
+      assert.equal(done.status, "promoted", done.log.join("\n"));
+      const garmin = async () => (await api("/accounts")).json.connections.find((c: any) => c.id === "garmin");
+      assert.deepEqual((await garmin()).health.detail, "waiting for your approval");
+      assert.deepEqual((await garmin()).status.pendingGrants.sort(), ["host:personal.connectapi.garmin.com", "secret:GARMIN_API_KEY"]);
+      await api("/capabilities/garmin/grants/approve", { method: "POST" });
+      assert.deepEqual((await garmin()).health.detail, "needs GARMIN_API_KEY", "approved: the key is still the owner's to paste");
+      assert.equal((await garmin()).secrets[0].set, false);
+    });
+
     test("Settings → Models: keys are write-only; one active provider; tiers and the cap round-trip", async () => {
       // No network here: the key can't be checked, so it's kept with that reason (only a refused key isn't).
       const set = await api("/models/keys/anthropic", { method: "PUT", body: { key: "sk-ant-web-test-1" } });

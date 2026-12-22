@@ -1,0 +1,8 @@
+[
+  { "name": "no key yet: broken, and says where to make one", "operation": "health", "expect": { "status": "broken", "detail": "$any" } },
+  { "name": "no key yet: reading sleep fails", "operation": "get_sleep", "expectError": true },
+  { "name": "no key yet: reading activities fails", "operation": "list_activities", "expectError": true },
+  { "name": "a day is YYYY-MM-DD", "operation": "get_steps", "input": { "end": "22/12/2026" }, "secrets": { "GARMIN_API_KEY": "garmin-test-key" }, "expectError": true },
+  { "name": "steps come 28 days at a time at most", "operation": "get_steps", "input": { "start": "2026-11-01", "end": "2026-11-29" }, "secrets": { "GARMIN_API_KEY": "garmin-test-key" }, "expectError": true },
+  { "name": "start is not after end", "operation": "get_recovery", "input": { "start": "2026-12-10", "end": "2026-12-01" }, "secrets": { "GARMIN_API_KEY": "garmin-test-key" }, "expectError": true }
+]
