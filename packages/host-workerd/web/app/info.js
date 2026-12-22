@@ -160,6 +160,7 @@ async function infoPage(id) {
   const worksWith = [...new Set((cap.requires?.capabilities ?? []).filter((u) => u.optional).map((u) => u.id))].filter((x) => !uses.includes(x));
   // One it works with that you don't have: by the name and glyph Hewn's tools give it (toolRef), not its id.
   const shelfNames = { all, ...(await toolNames(worksWith.filter((x) => !all.has(x)))) };
+  if (!here()) return;
   const usedBy = (cap.usedBy ?? []).map((u) => u.id);
   const version = c.version ?? cap.versions[0]?.version;
   const mine = scheds.filter((x) => x.capabilityId === id);
@@ -210,12 +211,12 @@ async function infoPage(id) {
   if (shownPending.length === 1 && oneTap(shownPending[0]) && !missingConfig.length) {
     const i = shownPending[0];
     // One sentence that wraps as a whole, the operation in brackets kept on one line; on a phone, Deny and Authorize go below.
-    notices.push(h("div", { class: "notice warn info-notice info-ask-notice" }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all), i.kind === "capability" && [" ", h("span", { class: "mono faint" }, `(${i.grant.split("/").at(-1).split("@")[0]}${i.optional ? " · optional" : ""})`)]), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Authorize"))));
+    notices.push(h("div", { class: `notice ${i.optional ? "info" : "warn"} info-notice info-ask-notice` }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all), i.kind === "capability" && [" ", h("span", { class: "mono faint" }, `(${i.grant.split("/").at(-1).split("@")[0]})`)], i.optional && h("span", { class: "faint" }, " · optional")), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Authorize"))));
   } else if (shownNeeded.length || missingConfig.length) {
     const n = shownNeeded.length + missingConfig.length;
     notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `Needs ${plural(n, "thing")} from you before it can run`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Give it what it needs")));
   } else if (shownPending.length) {
-    notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `Asks for ${plural(shownPending.length, "optional thing")}`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Review")));
+    notices.push(h("div", { class: "notice info info-notice" }, h("span", { class: "grow" }, `Asks for ${plural(shownPending.length, "optional thing")}`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Review")));
   }
   // What the owner said no to: the tool can't run without it, so the way on is allowing it or a change that works without it.
   // A no to an optional tool's operation isn't: it runs without it.

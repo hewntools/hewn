@@ -1211,6 +1211,29 @@ describe("web client (owner surface)", () => {
         await api("/capabilities/maybe-setting/config/GREETING", { method: "PUT", body: { value: "Hi" } });
         assert.equal(platform.readiness("maybe-setting").ready, true);
         assert.match((await row("maybe-setting")).detail, /^wants to read .+ · optional$/);
+        // It runs without it: told, not warned.
+        assert.equal((await row("maybe-setting")).severity, "info");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    test("an optional tool (ABI 2.9): a connection still without its key gets its own row, not the optional ask's", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-optional-key-"));
+      try {
+        cpSync(resolve(FIX, "secret-echo"), dir, { recursive: true });
+        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-key", name: "Maybe Key", abi: "2.9", requires: { ...m.requires, capabilities: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
+        await installFrom(platform, dir);
+        const rows = async () => (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "maybe-key");
+        // Its key allowed, but not given yet: what's left is the key and the optional ask.
+        await api("/capabilities/maybe-key/grants/approve", { method: "POST", body: { grant: "secret:API_TOKEN" } });
+        const st = platform.readiness("maybe-key");
+        assert.deepEqual([st.missingSecrets, st.pendingGrants], [["API_TOKEN"], ["capability:running-log/list_runs@1"]]);
+        // The key it needs: one row, the connection's own, with nothing about the optional ask.
+        assert.deepEqual((await rows()).map((n: any) => [n.kind, n.detail, n.action]), [["connection", "needs API_TOKEN", "Set up"]]);
+        // Its key given: only the optional ask is left, told and not warned.
+        assert.equal((await api("/capabilities/maybe-key/secrets/API_TOKEN", { method: "PUT", body: { value: "s3cret" } })).status, 200);
+        assert.deepEqual((await rows()).map((n: any) => [n.detail.endsWith("· optional"), n.severity]), [[true, "info"]]);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
@@ -1221,8 +1244,10 @@ describe("web client (owner surface)", () => {
       assert.ok(Array.isArray(r.needs) && Array.isArray(r.building));
       assert.equal(r.recent, undefined, "recent only when asked for");
       for (const n of r.needs) {
-        // What needs the owner is a warning or worse; only the notice after an upgrade just tells (info).
-        assert.ok(n.kind === "release" ? n.severity === "info" : ["warn", "danger"].includes(n.severity), JSON.stringify(n));
+        // What needs the owner is a warning or worse; only the notice after an upgrade and an optional ask (it runs
+        // without it) just tell (info).
+        const tells = n.kind === "release" || / · optional$/.test(n.detail);
+        assert.ok(tells ? n.severity === "info" : ["warn", "danger"].includes(n.severity), JSON.stringify(n));
         assert.ok(n.title && n.detail && n.action && n.kind && n.id, JSON.stringify(n));
       }
       // Secret Echo is a connection waiting for its secret: one row, to set it up.

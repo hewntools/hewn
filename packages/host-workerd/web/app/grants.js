@@ -243,7 +243,7 @@ async function grantsSheet(capId) {
           const saidNo = !yes && left.length > 0;
           // A no to an optional ask holds nothing back: only the ones it needs are "won't run until you allow".
           const needed = left.filter((g) => !pending.find((i) => i.grant === g)?.optional);
-          const wontRun = !needed.length ? "" : ` ${c.name} won't run until you allow ${needed.length < left.length ? "the ones it needs" : left.length === 1 ? "it" : "them"}.`;
+          const wontRun = !needed.length ? "" : ` ${c.name} won't run until you allow ${needed.length < left.length ? (needed.length === 1 ? "the one it needs" : "the ones it needs") : left.length === 1 ? "it" : "them"}.`;
           const said = saidNo ? `Said no to ${left.length === 1 ? "it" : `${left.length} things`}.${wontRun}` : left.length ? `Authorized. Said no to ${left.length === 1 ? "one thing" : `${left.length} things`}.` : pending.length ? "Authorized" : "Saved";
           // The settings still to set, unless it was a no to everything it needs (they wouldn't make it run).
           const rest = stillUnset.length && !(saidNo && needed.length) ? `${said.endsWith(".") ? "" : "."} Set ${andList(stillUnset)} before it runs.` : "";
