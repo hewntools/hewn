@@ -54,7 +54,7 @@ Run Hewn
                       somewhere new. Secrets this key can't open count as not set; their tools ask for them again
   builder fetch claude|codex|opencode
                       in Hewn's Docker image: download that builder into the builders' volume (picking it in
-                      the web client does it too); Hewn keeps it current
+                      the web client does it too); it's kept current
   builder sign-in claude [--yes] [claude auth login's own options]
                       sign Claude Code in for this Hewn, once, by Anthropic's own sign-in, in a home of its own
                       (your own Claude Code stays as it is; asks once for Anthropic's Commercial Terms, --yes
@@ -480,7 +480,7 @@ async function main() {
       // Hewn's Docker image: download a builder now (Hewn does it too when it's picked in the web client).
       if (sub === "fetch") {
         const { inImage, PACKAGES } = await import("./builders/fetch.ts");
-        if (!inImage()) throw new Error(`Hewn downloads a builder only in its Docker image: install it yourself (${which && isCliAgent(which) ? CLI_AGENTS[which].install : "see hewn doctor"})`);
+        if (!inImage()) throw new Error(`A builder is downloaded only in Hewn's Docker image: install it yourself (${which && isCliAgent(which) ? CLI_AGENTS[which].install : "see hewn doctor"})`);
         if (!which || !isCliAgent(which)) throw new Error("usage: hewn builder fetch claude|codex|opencode");
         const info = supervisorInfo(home);
         if (!info) throw new Error("Hewn isn't running: start it (docker compose up -d), then fetch again");

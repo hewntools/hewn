@@ -25,7 +25,7 @@ test("in Hewn's Docker image: a builder that isn't there is downloaded when pick
     { name: "claude", label: "Claude Code", harnessId: "claude-code", found: false, fetchable: true, fetchFailed: "the builders' volume is full", fix: "Couldn't download: the builders' volume is full" },
     // Downloading: not found yet, even where npm has already put a part of it.
     { name: "codex", label: "Codex", harnessId: "codex", found: false, fetchable: true, fetching: true, fix: "Downloading…" },
-    { name: "opencode", label: "OpenCode", harnessId: "opencode", found: false, fetchable: true, fix: "Hewn downloads it when you pick it" },
+    { name: "opencode", label: "OpenCode", harnessId: "opencode", found: false, fetchable: true, fix: "Downloaded when you pick it" },
   ]);
   const there = await toolStatus("/nowhere", () => true, () => false, { status: () => ({ state: "done", version: "1.0.0" }) }, true);
   assert.deepEqual(

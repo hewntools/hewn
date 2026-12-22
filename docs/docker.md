@@ -2,7 +2,7 @@
 
 Hewn as a container, on a machine that stays on: a Linux server, a NAS, a VM. The image, `ghcr.io/hewntools/hewn`, is built for amd64 and arm64 with each release. It carries Hewn, its sandbox and the browser for the [visual check](building-tools.md). Hewn runs as a normal user in the container (uid 10001), with no capabilities, and with its sandbox on. `hewn doctor` says so. Once it has started, nothing in the container runs as root.
 
-**Its builder comes when you pick it.** The image carries none. When you pick one in the web client (Settings › AI › Builds tools), Hewn downloads it from its publisher (Claude Code, Codex or OpenCode, from npm) into the `builders` volume, and keeps it current. Then you sign it in once, from the terminal (below). Until then:
+**Its builder comes when you pick it.** The image carries none. When you pick one in the web client (Settings › AI › Builds tools), it's downloaded from its publisher (Claude Code, Codex or OpenCode, from npm) into the `builders` volume, and kept current. Then you sign it in once, from the terminal (below). Until then:
 - **What works:** an agent you run elsewhere ([Claude Code, Codex, claude.ai and others](agents.md)) connects through your public URL's `/mcp`, [writes tools itself](building-tools.md#tools-an-agent-writes-itself), and uses them; you approve them in the web client.
 - **What doesn't:** asking Hewn's own builder for a tool or a change in the web client. A tool an agent writes still goes live, and its card says its code wasn't read, as [when the reading fails](building-tools.md#what-the-code-does).
 
@@ -107,16 +107,16 @@ A command run this way starts as root and runs as the hewn user. `docker compose
 
 ## Its builder
 
-Pick the one that builds your tools in Settings › AI › Builds tools. Hewn downloads it into the `builders` volume: the row says "Downloading…", then how to sign it in. When a download fails, the row says why (most often, the container can't reach the npm registry), with **Try again**. From the terminal, `docker compose exec hewn hewn builder fetch codex` (or `claude`, `opencode`) does the same.
+Pick the one that builds your tools in Settings › AI › Builds tools. It's downloaded into the `builders` volume: the row says "Downloading…", then how to sign it in. When a download fails, the row says why (most often, the container can't reach the npm registry), with **Try again**. From the terminal, `docker compose exec hewn hewn builder fetch codex` (or `claude`, `opencode`) does the same.
 
 Sign it in once, on the machine that runs Docker. Settings shows the command for the one you picked, and the row says "signed in" once it is:
 - **Claude Code:** `docker compose exec hewn hewn builder sign-in claude`
 - **Codex:** `docker compose exec -u hewn hewn /hewn/builders/cli/bin/codex login --device-auth` (it shows a code to enter in any browser)
 - **OpenCode:** `docker compose exec -u hewn hewn /hewn/builders/cli/bin/opencode auth login`
 
-The builder and its sign-in are in the `builders` volume, so a new image or a container made again keeps both. Hewn updates the builder 2 minutes after it starts, then once a day. An update never runs while a build, or a request for a tool, is running: it's tried again 10 minutes later. Its log says which version each download or update installed.
+The builder and its sign-in are in the `builders` volume, so a new image or a container made again keeps both. The builder is updated 2 minutes after Hewn starts, then once a day. An update never runs while a build, or a request for a tool, is running: it's tried again 10 minutes later. Its log says which version each download or update installed.
 
-Claude Code and OpenCode run an install script of their publisher's, which fetches the program for this machine. It runs in a sandbox of its own, with the network: it can write only its own package's folder, and can't see the secrets key, your Hewn's data or the builders' sign-ins. Builds run the builder in Hewn's sandbox. To ask whether it's signed in and which models it has, Hewn runs it as its own user, outside a sandbox: picking a builder trusts its publisher, as installing it on your own machine does. Codex has no install script. The builders' folder is on PATH for Hewn's user only, never for root, which is why the sign-in commands above name it in full. It holds the three builders' commands and nothing else.
+Claude Code and OpenCode run an install script of their publisher's, which fetches the program for this machine. It runs in a sandbox of its own, with the network: it can write only its own package's folder, and can't see the secrets key, your Hewn's data or the builders' sign-ins. Builds run the builder in Hewn's sandbox. To ask whether it's signed in and which models it has, it runs as Hewn's user, outside a sandbox: picking a builder trusts its publisher, as installing it on your own machine does. Codex has no install script. The builders' folder is on PATH for Hewn's user only, never for root, which is why the sign-in commands above name it in full. It holds the three builders' commands and nothing else.
 
 ## The key
 

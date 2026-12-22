@@ -738,7 +738,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   };
   /** In the image: download a builder; `wait`: answer once it's done (the terminal), else at once (the web). */
   const fetchBuilder = async (name: unknown, wait: boolean) => {
-    if (!fetcher) throw new Error("Hewn downloads a builder only in its Docker image");
+    if (!fetcher) throw new Error("A builder is downloaded only in Hewn's Docker image");
     if (!isCliAgent(String(name))) throw new Error(`no builder named ${String(name)}`);
     const n = name as CliAgentName;
     const done = fetcher.fetch(n);
@@ -747,7 +747,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     return wait ? await done : fetcher.status(n);
   };
   const fetchState = (name: unknown) => {
-    if (!fetcher) throw new Error("Hewn downloads a builder only in its Docker image");
+    if (!fetcher) throw new Error("A builder is downloaded only in Hewn's Docker image");
     if (!isCliAgent(String(name))) throw new Error(`no builder named ${String(name)}`);
     return fetcher.status(name as CliAgentName) ?? null;
   };
