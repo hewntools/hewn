@@ -74,7 +74,7 @@ Home keeps itself up to date while it's open: a tool being built fills in as it 
 
 **New** offers, under its box, **Or install**: **One of Hewn's tools**, or **A file or a link someone shared** ([Sharing tools](sharing.md#installing-a-tool-someone-shared)).
 
-**Hewn's tools** (**Official**) ship with Hewn, so they work offline. Each card shows what the tool is for, what it needs ("reaches api.met.no") and whether you have it; its page has its screenshots (a connection has no screen: its card shows its icon), Hewn's reading of its code, its operations and **Source code**, in one column on a phone, where an operation's description is cut to a line. **Install** opens the install sheet ([Sharing tools](sharing.md#hewns-own-tools)); one you have already offers **Open** and **Install a copy**.
+**Hewn's tools** (**Official**) ship with Hewn, so they work offline. Each card shows what the tool is for, what it needs ("reaches api.met.no") and whether you have it; its page has its screenshots (a connection has no screen: its card shows its icon), Hewn's reading of its code, its operations and **Source code**. **Install** opens the install sheet ([Sharing tools](sharing.md#hewns-own-tools)); one you have already offers **Open** and **Install a copy**.
 
 ![Hewn's tools: search, Install from a file or link, the Official and tag filters, and Hewn's eight own tools, each with a screenshot, what it needs and the Official mark (Running Log is Installed)](images/hewns-tools.png)
 
@@ -185,6 +185,8 @@ On a narrow screen, Home has three columns (four at **Compact**), the menu folds
 ![Home on a phone: tools in a three-column grid, the menu folded into ☰ next to the Inbox, and widgets below as wide as the tools' row](images/phone-home.png)
 
 On a narrow screen, a tool's Info page and a connection's page stack their head: the icon and the name, then the rest at full width (the purpose and **Open**; a connection's status and **Set up**).
+
+A tool's page among [Hewn's tools](#hewns-own-tools) is one column.
 
 In Settings › AI, the choices for **Reading code** and **Second look for new tools** go under their words.
 
