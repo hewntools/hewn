@@ -34,7 +34,9 @@ RUN useradd --uid 10001 --user-group --create-home --home-dir /home/hewn --shell
  && mkdir -p /hewn/home /hewn/home-backups /hewn/builders \
  && chown hewn:hewn /hewn/home /hewn/home-backups /hewn/builders \
  && chmod 700 /hewn/home /hewn/home-backups /hewn/builders
-COPY --chmod=755 docker/hewn /usr/local/sbin/hewn
+COPY --chmod=755 docker/hewn docker/hewn-health /usr/local/sbin/
+# The AppArmor profile an Ubuntu or Debian host loads for it (docs/docker.md), at this image's version.
+COPY --chmod=644 docker/apparmor/hewn /usr/local/share/hewn/apparmor
 # The backups' default folder is beside the home (<home>-backups): its own volume.
 ENV HEWN_CONTAINER=docker \
     HEWN_HOME=/hewn/home \
@@ -43,7 +45,7 @@ ENV HEWN_CONTAINER=docker \
     HEWN_BROWSER=/usr/local/bin/hewn-browser
 VOLUME ["/hewn/home", "/hewn/home-backups", "/hewn/builders"]
 EXPOSE 7718
-HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:7717/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
-ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/sbin/hewn"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD ["/usr/local/sbin/hewn-health"]
+# Not tini first: the script does its root steps, then starts tini as the hewn user, so nothing stays root (it).
+ENTRYPOINT ["/usr/local/sbin/hewn"]
 CMD ["serve"]
