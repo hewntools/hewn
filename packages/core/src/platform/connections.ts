@@ -52,7 +52,7 @@ export class Connections extends Domain {
         ? `this version ${status.unsupportedAbi}`
         : status.missingDependencies.length
           ? "it depends on operations that no longer exist"
-          : status.pendingGrants.length
+          : status.pendingGrants.length > (status.optionalGrants?.length ?? 0)
             ? "waiting for your approval"
             : status.missingConfig.length
               ? `needs ${status.missingConfig.join(", ")}`

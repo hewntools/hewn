@@ -6,7 +6,7 @@ import { cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { USER } from "@hewntools/core/auth.ts";
+import { type Agent, SCOPES, USER } from "@hewntools/core/auth.ts";
 import { readSample, scanFiles } from "@hewntools/core/bundle.ts";
 import { text } from "@hewntools/core/files.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
@@ -284,7 +284,7 @@ describe("seeds", () => {
       }
     });
 
-    test("health on Accounts: no token needs setup, with the token's description saying where to make one; connected names the account; a token GitHub refuses is expired, saying what to do", async () => {
+    test("health on Connections: no token needs setup, with the token's description saying where to make one; connected names the account; a token GitHub refuses is expired, saying what to do", async () => {
       await installFrom(t.platform, join(SEEDS, "github"));
       t.platform.approveGrants(USER, "github");
       let status = 200;
@@ -306,6 +306,164 @@ describe("seeds", () => {
         assert.equal(refused.status, "expired");
         assert.match(refused.detail!, /wrong, expired or revoked\. Make a fine-grained token at github\.com\/settings\/personal-access-tokens\/new/);
         await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub refused the token/);
+      } finally {
+        fake.restore();
+      }
+    });
+  });
+  describe("telegram", () => {
+    const TOKEN = "123456789:AAtest0token0only";
+    type Seen = { method: string; body: Record<string, unknown> };
+    /** A fake api.telegram.org: `answer` gives each Bot API method's reply; every call is recorded. */
+    const fakeTelegram = (answer: (method: string, body: Record<string, unknown>) => Response | unknown) => {
+      const seen: Seen[] = [];
+      const real = globalThis.fetch;
+      globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const req = new Request(input, init);
+        const url = new URL(req.url);
+        assert.equal(url.host, "api.telegram.org");
+        assert.ok(url.pathname.startsWith(`/bot${TOKEN}/`), "the token goes in the path");
+        const method = url.pathname.split("/").at(-1)!;
+        const body = JSON.parse((await req.text()) || "{}");
+        seen.push({ method, body });
+        const out = answer(method, body);
+        return out instanceof Response ? out : Response.json({ ok: true, result: out });
+      }) as typeof fetch;
+      return { seen, restore: () => (globalThis.fetch = real) };
+    };
+    const ada = { id: 4242, type: "private", first_name: "Ada", last_name: "Lovelace", username: "ada" };
+    const eve = { id: 6666, type: "private", first_name: "Eve" };
+    const group = { id: -100, type: "group", title: "Friends" };
+    const setUp = async () => {
+      await installFrom(t.platform, join(SEEDS, "telegram"));
+      t.platform.setSecret(USER, "telegram", "TELEGRAM_BOT_TOKEN", TOKEN);
+      t.platform.approveGrants(USER, "telegram");
+    };
+    const health = async () => {
+      const { status, detail } = await t.platform.connectionHealth(USER, "telegram");
+      return { status, detail };
+    };
+
+    test("a connection that sends to one chat: its send takes no destination, and it reaches api.telegram.org alone", () => {
+      const m = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "telegram")!.files["capability.json"]));
+      assert.equal(m.kind, "connection");
+      assert.deepEqual(m.requires.hosts, ["api.telegram.org"]);
+      const send = m.operations.find((o: { name: string }) => o.name === "send_message");
+      assert.deepEqual(Object.keys(send.inputSchema.properties).sort(), ["silent", "text"]);
+      assert.equal(send.inputSchema.additionalProperties, false);
+      assert.deepEqual(m.operations.map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`), ["health:read", "send_message:write", "pairing_code:read", "forget_chat:destructive"]);
+    });
+
+    test("only a private message with the pairing code sets the chat: a stranger first, a wrong code and a group are ignored; then it sends there and reads no more", async () => {
+      await setUp();
+      let updates: unknown[] = [];
+      const fake = fakeTelegram((method, body) => {
+        if (method === "getMe") return { id: 1, is_bot: true, username: "hewn_test_bot" };
+        if (method === "getUpdates") return body.offset ? [] : updates;
+        if (method === "sendMessage") return { message_id: 77, chat: { id: body.chat_id } };
+        return new Response(JSON.stringify({ ok: false, error_code: 400, description: "Bad Request" }), { status: 400 });
+      });
+      const msg = (update_id: number, chat: object, text: string) => ({ update_id, message: { chat, text } });
+      try {
+        const before = await health();
+        assert.equal(before.status, "broken");
+        const code = /start=([A-Z2-9]{8}) in Telegram/.exec(before.detail!)![1];
+        assert.equal(before.detail, `Open t.me/hewn_test_bot?start=${code} in Telegram and press Start, or write /start ${code} to @hewn_test_bot. Only a message with this code sets the chat it sends to.`);
+        assert.deepEqual(await call("telegram", "pairing_code"), { bound: null, code, link: `https://t.me/hewn_test_bot?start=${code}`, how: before.detail });
+        // Not even the owner's error carries the code: errors go to the call log, which agents may read.
+        await assert.rejects(call("telegram", "send_message", { text: "Hi" }), (e: Error) => e.message.includes("No chat is set yet: the owner sends @hewn_test_bot its pairing code") && !e.message.includes(code));
+        const reader: Agent = { id: "log-reader", kind: "agent", scopes: new Set(SCOPES), capabilities: "*" };
+        const log = JSON.stringify(await t.platform.callLog(reader, "telegram"));
+        assert.match(log, /No chat is set yet/, "the failed send is in the log");
+        assert.ok(!log.includes(code), "and the code isn't");
+
+        // A stranger who found the bot writes first, then guesses; someone posts the code in a group.
+        updates = [msg(10, eve, "hi"), msg(11, eve, "/start ABCDEFGH"), msg(12, group, `/start ${code}`)];
+        assert.equal((await health()).status, "broken", "nothing without the code in a private chat binds");
+        assert.deepEqual(fake.seen.filter((s) => s.method === "getUpdates").at(-1)!.body, { offset: 13, limit: 1, timeout: 0 }, "what it read is marked read");
+        assert.equal((await call("telegram", "pairing_code")).code, code, "the same code until a chat is set");
+
+        updates = [msg(20, eve, "hello?"), msg(21, ada, `/start ${code}`), msg(22, eve, `/start ${code}`)];
+        assert.deepEqual(await health(), { status: "connected", detail: "Sends to Ada Lovelace (@ada), as @hewn_test_bot." });
+        const confirm = fake.seen.filter((s) => s.method === "sendMessage");
+        assert.deepEqual(confirm.map((s) => [s.body.chat_id, s.body.text]), [[4242, "Hewn sends your messages here now, as @hewn_test_bot. If that isn't you, use forget_chat on this connection's page in Hewn."]], "the chat just bound hears that it is");
+        assert.ok(fake.seen.findIndex((s) => s.method === "sendMessage") > fake.seen.findIndex((s) => s.method === "getUpdates" && s.body.offset === 23), "bound and marked read, then told");
+        assert.deepEqual(await call("telegram", "pairing_code"), { bound: "Ada Lovelace (@ada)", code: null, link: null, how: "Sends to Ada Lovelace (@ada), as @hewn_test_bot. forget_chat makes a new code." });
+
+        const from = fake.seen.length;
+        assert.deepEqual(await call("telegram", "send_message", { text: "Build done." }), { sent: true, message_id: 77, to: "Ada Lovelace (@ada)" });
+        await call("telegram", "send_message", { text: "Quietly.", silent: true });
+        await health();
+        const after = fake.seen.slice(from);
+        assert.deepEqual(after.map((s) => s.method), ["sendMessage", "sendMessage", "getMe"], "once it knows the chat, it reads no messages");
+        assert.deepEqual(after[0].body, { chat_id: 4242, text: "Build done.", link_preview_options: { is_disabled: true } });
+        assert.equal(after[1].body.disable_notification, true);
+        await assert.rejects(call("telegram", "send_message", { text: "x", chat_id: 6666 }), /does not match send_message@1 inputSchema/);
+
+        const forgot = await call("telegram", "forget_chat");
+        assert.equal(forgot.forgot, "Ada Lovelace (@ada)");
+        assert.match(forgot.code, /^[A-Z2-9]{8}$/);
+        assert.notEqual(forgot.code, code, "a new code");
+        updates = [msg(30, ada, `/start ${code}`)];
+        assert.equal((await health()).status, "broken", "the old code sets nothing");
+        updates = [msg(31, eve, ` ${forgot.code.toLowerCase()} `)];
+        assert.deepEqual(await health(), { status: "connected", detail: "Sends to Eve, as @hewn_test_bot." }, "the code alone, in any case, works too");
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("only the owner's own calls see the pairing code: an agent's health, pairing_code and send get none", async () => {
+      await setUp();
+      const agent: Agent = { id: "some-agent", kind: "agent", scopes: new Set(SCOPES), capabilities: "*" };
+      const asAgent = async (operation: string, input: Record<string, unknown> = {}) => (await t.platform.invoke(agent, { capabilityId: "telegram", operation, input })).result as any;
+      const fake = fakeTelegram((method) => (method === "getMe" ? { username: "hewn_test_bot" } : []));
+      const notYet = "No chat is set yet: the owner sends @hewn_test_bot its pairing code, shown on this connection's page in Hewn.";
+      try {
+        const code = (await call("telegram", "pairing_code")).code;
+        assert.match(code, /^[A-Z2-9]{8}$/);
+        assert.deepEqual(await asAgent("health"), { status: "broken", detail: notYet });
+        assert.deepEqual(await asAgent("pairing_code"), { bound: null, code: null, link: null, how: notYet });
+        await assert.rejects(t.platform.invoke(agent, { capabilityId: "telegram", operation: "send_message", input: { text: "Hi" } }), (e: Error) => e.message.includes(notYet) && !e.message.includes(code));
+        assert.match((await health()).detail!, new RegExp(`start=${code}`), "the owner's page still shows it");
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("a refused token is expired; a blocked bot, a webhook, another reader, Hewn's refusal and a rate limit say what to do", async () => {
+      await setUp();
+      let fail: Response | null = null;
+      let code = "";
+      const fake = fakeTelegram((method, body) => {
+        if (fail && method === "getMe") return fail;
+        if (method === "getMe") return { username: "hewn_test_bot" };
+        if (method === "getUpdates") return fail ?? (body.offset || !code ? [] : [{ update_id: 1, message: { chat: ada, text: `/start ${code}` } }]);
+        return new Response(JSON.stringify({ ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" }), { status: 403 });
+      });
+      try {
+        code = (await call("telegram", "pairing_code")).code;
+        assert.equal((await health()).status, "connected");
+        await assert.rejects(call("telegram", "send_message", { text: "Hi" }), /you blocked the bot or deleted its chat/);
+        fail = new Response(JSON.stringify({ ok: false, error_code: 401, description: "Unauthorized" }), { status: 401 });
+        const refused = await health();
+        assert.equal(refused.status, "expired");
+        assert.match(refused.detail!, /Telegram refused the token.*@BotFather/);
+        await call("telegram", "forget_chat");
+        // A webhook makes getUpdates answer 409; getMe answers it here too.
+        fail = new Response(JSON.stringify({ ok: false, error_code: 409, description: "Conflict: can't use getUpdates method while webhook is active" }), { status: 409 });
+        assert.match((await health()).detail!, /gets its messages somewhere else/);
+        // Another reader at the same moment: not a webhook, so no new bot for it.
+        fail = new Response(JSON.stringify({ ok: false, error_code: 409, description: "Conflict: terminated by other getUpdates request; make sure that only one bot instance is running" }), { status: 409 });
+        assert.match((await health()).detail!, /Another reader was looking at the bot's messages at the same moment: try again/);
+        // Not a token at all: 404, read as expired too.
+        fail = new Response(JSON.stringify({ ok: false, error_code: 404, description: "Not Found" }), { status: 404 });
+        assert.equal((await health()).status, "expired");
+        // Hewn's own refusal isn't Telegram's answer.
+        fail = new Response("egress denied: api.telegram.org is not in this capability's approved hosts", { status: 403 });
+        assert.match((await health()).detail!, /^Hewn didn't send the request: api\.telegram\.org is not in this capability's approved hosts\.$/);
+        fail = new Response(JSON.stringify({ ok: false, error_code: 429, description: "Too Many Requests", parameters: { retry_after: 7 } }), { status: 429 });
+        assert.match((await health()).detail!, /try again in 7 s/);
       } finally {
         fake.restore();
       }
@@ -417,7 +575,7 @@ describe("seeds", () => {
       }
     });
 
-    test("health on Accounts: no key needs setup; a key Garmin takes is connected; one that has run out is expired, saying where to make a new one; a new key brings it back", async () => {
+    test("health on Connections: no key needs setup; a key Garmin takes is connected; one that has run out is expired, saying where to make a new one; a new key brings it back", async () => {
       await installFrom(t.platform, join(SEEDS, "garmin"));
       t.platform.approveGrants(USER, "garmin");
       let refused = false;

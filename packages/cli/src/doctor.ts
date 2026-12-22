@@ -72,6 +72,10 @@ export interface DoctorDeps {
   bundle?: () => Promise<string | undefined>;
   /** Can processes be confined here (and does it actually work)? */
   sandbox?: () => { ok: boolean; how: string; detail?: string };
+  /** Hewn's environment (HEWN_CONTAINER). */
+  env?: NodeJS.ProcessEnv;
+  /** Who Hewn runs as in its container, and its effective capabilities. */
+  container?: () => { uid: number; capabilities: bigint };
   /** The OS, for what depends on it (a run's socket path, Linux's). */
   platform?: NodeJS.Platform;
   keySource?: () => KeySource;
@@ -116,6 +120,18 @@ function sandboxWorks(): { ok: boolean; how: string; detail?: string } {
 }
 
 
+/** Who Hewn runs as here, and its effective capabilities (Linux; none known elsewhere). */
+function containerUser(): { uid: number; capabilities: bigint } {
+  let capabilities = 0n;
+  try {
+    const m = /^CapEff:\s*([0-9a-f]+)$/m.exec(readFileSync("/proc/self/status", "utf8"));
+    if (m) capabilities = BigInt(`0x${m[1]}`);
+  } catch {
+    // Not Linux.
+  }
+  return { uid: process.getuid?.() ?? -1, capabilities };
+}
+
 export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
   // A supervisor.json left by a Hewn that died: nothing in it is this Hewn now, and its tokens go to no one else (#334).
   const dead = deps.deadSupervisor?.();
@@ -150,7 +166,9 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
         { name: "Hewn", state: "fail", detail: `not running: ${status.portTaken}`, fix: "stop what holds the port, or start Hewn on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)" }
       : { name: "Hewn", state: "fail", detail: "not running", fix: "hewn service install (or hewn serve in a terminal)" },
   );
-  if (d.service) {
+  // In Hewn's Docker image, Docker keeps it running (the compose file's restart policy): no service of its own.
+  if ((d.env ?? process.env).HEWN_CONTAINER === "docker") add({ name: "Service", state: "ok", detail: "Docker keeps it running (the compose file's restart: unless-stopped)" });
+  else if (d.service) {
     const s = d.service();
     add(
       s.busLost
@@ -180,12 +198,22 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
         : { name: "Sandbox", state: "fail", detail: sb.detail ?? `${sb.how} isn't available`, fix: sb.how === "Seatbelt" ? "sandbox-exec is part of macOS; check this Mac's security settings" : "install bubblewrap (sudo apt install bubblewrap); on Ubuntu 24.04, also allow it in AppArmor (docs/troubleshooting.md → Sandbox)" },
     );
 
+  // Hewn's Docker image: as a normal user, with no capabilities.
+  if ((d.env ?? process.env).HEWN_CONTAINER === "docker") {
+    const c = (d.container ?? containerUser)();
+    add(
+      c.uid !== 0 && c.capabilities === 0n
+        ? { name: "Docker", state: "ok", detail: `Hewn runs as uid ${c.uid}, with no capabilities` }
+        : { name: "Docker", state: "warn", detail: c.uid === 0 ? "Hewn runs as root in its container" : "Hewn runs with capabilities in its container", fix: "start it with the image's own command (docs/docker.md), with no user or cap_add in the compose file" },
+    );
+  }
+
   // Secrets key
   const key = status?.keySource ?? (d.keySource ?? (() => defaultKeySource(d.home.root)))();
   add(
     key === "file"
       ? { name: "Secrets key", state: "warn", detail: "kept in a file (master.key) in the Hewn home: anyone who can read the home as you can decrypt secrets", fix: "keep the Hewn home private to you (chmod 700). On a Linux desktop with a keyring (GNOME Keyring, KWallet), a new Hewn home keeps its key there if libsecret-tools is installed before its first start; not on WSL or a server" }
-      : { name: "Secrets key", state: "ok", detail: key === "keychain" ? "in the macOS Keychain" : key === "given" ? "handed in at start; Hewn keeps no copy (its file is the only one: keep it safe)" : "in the desktop keyring (libsecret)" },
+      : { name: "Secrets key", state: "ok", detail: key === "keychain" ? "in the macOS Keychain" : key === "given" ? "handed in at start; Hewn keeps no copy of it, so keep yours safe" : "in the desktop keyring (libsecret)" },
   );
   add(secretFiles(d.home.root, supervisor?.secrets));
   const lost = up ? await d.unreadableSecrets?.().catch(() => []) : [];

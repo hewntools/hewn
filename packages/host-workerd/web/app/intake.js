@@ -31,7 +31,7 @@ async function intakePage(q) {
   if (!here()) return;
   const intake = intakeView({ mode: "create", q, connection: service, onBuilt: (b) => goHere(`#/b/${enc(b.buildId)}`) });
   // The normal top bar, its back button where the brand is.
-  const [field, ...rest] = moment({ class: "new-ascii" }, topBar(service ? "accounts" : "", { back: service ? ["Accounts", "#/accounts"] : ["Home", "#/"] }), h("div", { class: "moment-col" }, intake.el));
+  const [field, ...rest] = moment({ class: "new-ascii" }, topBar(service ? "accounts" : "", { back: service ? ["Connections", "#/connections"] : ["Home", "#/"] }), h("div", { class: "moment-col" }, intake.el));
   view(field, ...rest);
   markBelowSmallLines(field.querySelector("pre"), intake.el);
   intake.focus();
@@ -1256,5 +1256,5 @@ const connectionLine = (conn, all) =>
     "div",
     { class: "small row tight wrap" },
     h("span", { class: "dot warn" }),
-    conn.mode === "create" ? h("span", { class: "grow row tight wrap" }, "First builds the connection", capRef({ id: slug(conn.name), name: conn.name }), "(it holds the sign-in; set up under Accounts)") : ["First changes the connection ", capRef(all.get(conn.capabilityId), conn.capabilityId), `: ${conn.request}`],
+    conn.mode === "create" ? h("span", { class: "grow row tight wrap" }, "First builds the connection", capRef({ id: slug(conn.name), name: conn.name }), "(it holds the sign-in; set up under Connections)") : ["First changes the connection ", capRef(all.get(conn.capabilityId), conn.capabilityId), `: ${conn.request}`],
   );

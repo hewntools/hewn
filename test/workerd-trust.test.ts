@@ -236,6 +236,39 @@ describe("a backup tried in a new home (hewn backup restore with Hewn not runnin
       assert.ok(existsSync(join(fresh, "master.key")), "a key of its own, made before the restore");
       sv = await startSupervisor({ home: openHome(fresh), port: await freePort(), publicPort: await freePort(), builders: {}, log: () => {}, keySource: "file" });
       assert.deepEqual((await sv.admin("call", { method: "unreadableSecrets", args: [] })).result, [{ capabilityId: "secret-echo", name: "API_TOKEN" }]);
+      await sv.stop();
+
+      // The same backup tried in a new home on a key handed in, as in a container: refused at start, until the one
+      // command makes that key the home's new one.
+      const given = mkdtempSync(join(tmpdir(), "hewn-try-given-"));
+      const outside = mkdtempSync(join(tmpdir(), "hewn-try-key-"));
+      writeFileSync(join(outside, "hewn.key"), randomBytes(32).toString("base64") + "\n", { mode: 0o600 });
+      const { HEWN_KEY_SOURCE: _, ...inherited } = process.env;
+      const env = { ...inherited, HEWN_HOME: given, HEWN_SECRETS_KEY_FILE: join(outside, "hewn.key"), HEWN_SECRETS_DIR: join(outside, "run"), HEWN_PORT: String(await freePort()) };
+      const hewn = (...a: string[]) => spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", resolve(import.meta.dirname, "../packages/cli/src/cli.ts"), ...a], { encoding: "utf8", env });
+      const startGiven = async () => {
+        process.env.HEWN_SECRETS_KEY_FILE = env.HEWN_SECRETS_KEY_FILE;
+        process.env.HEWN_SECRETS_DIR = env.HEWN_SECRETS_DIR;
+        try {
+          return await startSupervisor({ home: openHome(given), port: await freePort(), publicPort: await freePort(), builders: {}, log: () => {}, keySource: "given" });
+        } finally {
+          delete process.env.HEWN_SECRETS_KEY_FILE;
+          delete process.env.HEWN_SECRETS_DIR;
+        }
+      };
+      try {
+        assert.equal(hewn("backup", "restore", zip).status, 0);
+        await assert.rejects(startGiven(), /the secrets key handed in isn't this home's: it opens none of the 1 secret the home holds.*hewn secrets-key new --yes/);
+        const yes = hewn("secrets-key", "new", "--yes");
+        assert.equal(yes.status, 0, yes.stderr);
+        assert.match(yes.stdout, /The 1 secret it holds can't be read: each tool asks for its keys again/);
+        sv = await startGiven();
+        assert.deepEqual((await sv.admin("call", { method: "unreadableSecrets", args: [] })).result, [{ capabilityId: "secret-echo", name: "API_TOKEN" }]);
+      } finally {
+        await sv.stop();
+        rmSync(given, { recursive: true, force: true });
+        rmSync(outside, { recursive: true, force: true });
+      }
     } finally {
       await sv.stop();
       for (const d of [root, fresh, join(root, "..", `${basename(root)}-backups`)]) rmSync(d, { recursive: true, force: true });

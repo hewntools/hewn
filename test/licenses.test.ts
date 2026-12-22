@@ -11,9 +11,10 @@ const APACHE = ["spec/", "packages/ui/", "seeds/", "skills/", "plugins/"];
 const expected = (path: string) => (APACHE.some((p) => path.startsWith(p)) ? "Apache-2.0" : "AGPL-3.0-or-later");
 
 test("every source file names its licence in an SPDX header, matching its folder", () => {
-  const files = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "packages", "spec", "seeds", "test", "scripts", "install.sh"], { cwd: ROOT, encoding: "utf8" })
+  const files = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "packages", "spec", "seeds", "test", "scripts", "install.sh", "docker", ".dockerignore"], { cwd: ROOT, encoding: "utf8" })
     .split("\n")
-    .filter((f) => /\.(ts|js|mjs|css|sh)$/.test(f) && existsSync(join(ROOT, f)));
+    // docker/: every file (its Dockerfile, compose file and the image's hewn script have no source extension).
+    .filter((f) => (/\.(ts|js|mjs|css|sh)$/.test(f) || f.startsWith("docker/") || f === ".dockerignore") && existsSync(join(ROOT, f)));
   assert.ok(files.length > 100);
   const wrong = files.flatMap((f) => {
     const head = readFileSync(join(ROOT, f), "utf8").split("\n").slice(0, 2).join("\n");

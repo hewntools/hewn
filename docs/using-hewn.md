@@ -2,7 +2,7 @@
 
 `hewn open` opens Hewn in your browser, signed in; `hewn open <tool>` opens it at that tool's page. Hewn's web client runs only on the machine Hewn runs on, unless you've set up [a public URL](remote-access.md).
 
-The top bar has Search, **Home · Agents · Accounts · Settings**, and the **Inbox** on the right.
+The top bar has Search, **Home · Agents · Connections · Settings**, and the **Inbox** on the right.
 
 ## Pages and sheets
 
@@ -74,7 +74,7 @@ Home keeps itself up to date while it's open: a tool being built fills in as it 
 
 **New** offers, under its box, **Or install**: **One of Hewn's tools**, or **A file or a link someone shared** ([Sharing tools](sharing.md#installing-a-tool-someone-shared)).
 
-**Hewn's tools** (**Official**) ship with Hewn, so they work offline. Each card shows what the tool is for, what it needs ("reaches api.met.no") and whether you have it; its page has its screenshots (a connection has no screen: its card shows its icon), Hewn's reading of its code, its operations and **Source code**. **Install** opens the install sheet ([Sharing tools](sharing.md#hewns-own-tools)); one you have already offers **Open** and **Install a copy**.
+**Hewn's tools** (**Official**) ship with Hewn, so they work offline. Each card shows what the tool is for, what it needs ("reaches api.met.no"), the tools it works with but doesn't need ("works with Reading List") and whether you have it; its page has its screenshots (a connection has no screen: its card shows its icon), Hewn's reading of its code, its operations and **Source code**. **Install** opens the install sheet ([Sharing tools](sharing.md#hewns-own-tools)); one you have already offers **Open** and **Install a copy**.
 
 ![Hewn's tools: search, Install from a file or link, the Official and tag filters, and Hewn's eight own tools, each with a screenshot, what it needs and the Official mark (Running Log is Installed)](images/hewns-tools.png)
 
@@ -109,7 +109,7 @@ One thing doesn't wait in the Inbox: an agent's call to a *destructive* operatio
 **Info** (in the tool's menu) is one page about the tool: what it's for, its status, and each part of it as a section you act on right there:
 - **Operations:** each with **Run**, which opens it as a form and shows the result; the first five, then **Show all**
 - **Allowed to:** the hosts, keys, other tools and model it may use: its [grants](concepts.md#grants).
-  - **Authorize** or **Deny** a host, another tool or the model it asks for. A no is kept until its next version, and through a quick change such as another [tier](models.md#tiers); it can't run without it, so Info offers **Ask builder to work without it**.
+  - **Authorize** or **Deny** a host, another tool or the model it asks for. A no is kept until its next version, and through a quick change such as another [tier](models.md#tiers); it can't run without it, so Info offers **Ask builder to work without it**. A tool it only works with (marked "Optional") is different: a no there holds nothing back.
   - **Set…** a key it asks for, **Revoke** what it has.
   - A site the tool tried to reach but wasn't built for shows here too, marked **blocked**: its name, then "Tried to reach it · 3 times today". **Allow…** saves a new version of the tool that declares the site, so its next call can reach it. The version is in its [versions](building-tools.md#versions), and going back to the one before undoes it. **Revoke** on the site's row stops the tool, as for any host it declares, so go back a version instead. Later versions keep the site like any host the tool declares. **Ignore** puts the row away (a tool keeps at most 20 of these rows, so an old ignored one can come back once all are ignored). Allow never takes a pattern, a bare `*`, an address or a name on your own network. If the tool should reach sites you pick, a setting for the site is the better fix: **Change it** and ask for one.
   - The model's row has its tier (or **A specific model…**) in a menu, what it spent this month, and its own monthly cap ([Models](models.md))
@@ -163,10 +163,10 @@ A build's page lists its steps while it runs. So does the change panel while a c
 
 Each step shows how long it took. You can leave: it keeps building. A failed build says why, with its log, **Ask builder to fix** and **Retry**; a paused one has **Continue** and **Stop** ([When a build fails](building-tools.md#when-a-build-fails)).
 
-## Agents and Accounts
+## Agents and Connections
 
 - **Agents** lists the agents that use your tools, and the ones that work for Hewn. See [Connecting agents](agents.md).
-- **Accounts** lists your connections to other services, and their health. See [Connections](connections.md).
+- **Connections** lists your connections to other services, and their health. See [Connections](connections.md).
 
 ## Settings
 
@@ -185,6 +185,8 @@ On a narrow screen, Home has three columns (four at **Compact**), the menu folds
 ![Home on a phone: tools in a three-column grid, the menu folded into ☰ next to the Inbox, and widgets below as wide as the tools' row](images/phone-home.png)
 
 On a narrow screen, a tool's Info page and a connection's page stack their head: the icon and the name, then the rest at full width (the purpose and **Open**; a connection's status and **Set up**).
+
+A tool's page among [Hewn's tools](#hewns-own-tools) is one column.
 
 In Settings › AI, the choices for **Reading code** and **Second look for new tools** go under their words.
 
@@ -211,7 +213,7 @@ With reduce motion on, this H stands still too.
 | `a` | Activity |
 | `b` | Builds |
 | `g` | Agents |
-| `u` | Accounts |
+| `u` | Connections |
 | `,` | Settings |
 | `/` or `⌘K` | Search and commands |
 | `?` | Shortcuts |

@@ -145,7 +145,8 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
   return {
     pill: kindPill(i),
     main: grantText(i, all),
-    sub: i.kind === "capability" ? i.grant.split("/").at(-1).split("@")[0] : i.kind === "secret" ? i.description : null,
+    // An optional tool's operation (one it works with but doesn't need) says so, as on its page and in the install sheet.
+    sub: i.kind === "capability" ? `${i.grant.split("/").at(-1).split("@")[0]}${i.optional ? " · optional" : ""}` : i.kind === "secret" ? i.description : null,
     mono: i.kind === "capability",
     extra: secretName ? keyField(secretName) : null,
     control: sw,

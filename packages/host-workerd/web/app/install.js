@@ -4,14 +4,14 @@
 // fills in with what it found); R3 the sheet: what it does, its flags, Source code, what it will
 // ask for (a preview: grants still happen after install), Name, Start with sample data; R4 the
 // build page; R7 one reason and one way forward when it can't be installed.
-import { api, appIcon, builderLabel, buttonWaits, commandBlock, enc, fail, h, hueOf, kindTag, modal, pixelGlyph, postStream, satOf, sheetActions, sheetHead } from "../kit.js";
+import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, pixelGlyph, postStream, satOf, sheetActions, sheetHead } from "../kit.js";
 import { goAfter, put, settings } from "./frame.js";
 import { codeBrowser } from "./files.js";
 import { reachText } from "./grants.js";
 import { titleCase } from "./models.js";
 import { licenseWords } from "./share.js";
 
-export { bundleTile, installFromFileOrLink, installSheet, sourceSheet };
+export { bundleTile, installFromFileOrLink, installSheet, sourceSheet, toolNames, toolRef };
 
 /** A file may be at most this big (Hewn says so too). */
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -21,6 +21,21 @@ function bundleTile(p, size = 48) {
   const cap = { id: p.id, name: p.name, hue: p.icon?.hue ?? undefined, saturation: p.icon?.saturation ?? undefined };
   if (!p.icon?.glyph?.length) return appIcon(cap, { size });
   return h("span", { class: "app-icon", style: { "--size": `${size}px`, "--hue": hueOf(cap), "--s": satOf(cap) }, "aria-hidden": "true" }, pixelGlyph(p.icon.glyph.map(([x, y]) => ({ x, y }))));
+}
+
+/** Where toolRef looks up a tool another one names: your tools, then Hewn's. Nothing is fetched when none is named. */
+async function toolNames(ids) {
+  if (!ids.length) return {};
+  const [all, hub] = await Promise.all([caps().catch(() => new Map()), api("/hub").catch(() => ({ tools: [] }))]);
+  return { all, shelf: hub.tools };
+}
+
+/** A tool another one names, by its name with its glyph: yours, else the one in Hewn's tools, else its id. */
+function toolRef(id, { all, shelf } = {}) {
+  const mine = all?.get(id);
+  if (mine) return capRef(mine, id);
+  const card = shelf?.find((t) => t.id === id);
+  return card ? h("span", { class: "cap-ref" }, bundleTile(card, 20), h("span", {}, card.name)) : capRef(null, id);
 }
 
 /**
@@ -197,12 +212,12 @@ function refusal(e) {
 }
 
 /** What it will ask for, as the grants sheet will show it after install. */
-function asksRows(a) {
+function asksRows(a, names) {
   const row = (tag, main, sub) => h("li", {}, kindTag(tag, tag === "model" ? "accent" : ""), h("div", { class: "grow" }, h("span", {}, main), sub && h("span", { class: "sub" }, sub)));
   const rows = [
     ...a.hosts.map((x) => row("host", `Reach ${reachText(x)}`)),
     a.model && row("model", "Use a model", [a.model.tier ? `${titleCase(a.model.tier)} tier` : a.model.model, a.model.images && "with images", "asked on first use"].filter(Boolean).join(", ").replace(/, asked/, " · asked")),
-    ...a.tools.map((x) => row("write", `Use ${x.id}`, x.operations.join(", "))),
+    ...a.tools.map((x) => (x.optional ? row("write", ["Works with ", toolRef(x.id, names)], `${x.operations.join(", ")} · optional`) : row("write", ["Use ", toolRef(x.id, names)], x.operations.join(", ")))),
     ...a.secrets.map((x) => row("key", x)),
     ...a.config.map((x) => row("setting", x)),
   ].filter(Boolean);
@@ -233,7 +248,8 @@ async function sourceSheet(p, { code = p && `/bundles/${enc(p.token)}/code`, at,
 }
 
 /** R3 the install sheet. `from`: the line under the title ("From a file · plant-log.hewn.zip"). */
-function installSheet(p, { from }) {
+async function installSheet(p, { from }) {
+  const names = await toolNames(p.asks.tools.map((x) => x.id));
   let installed = false;
   let checking = false;
   return modal(
@@ -271,7 +287,7 @@ function installSheet(p, { from }) {
         flags.map((f) => h("div", { class: "notice warn" }, h("span", { class: "grow" }, f.title, f.file && h("span", { class: "mono faint" }, ` · ${findingAt(f)}`)))),
         p.summaryBy === "yours" && unreadNote(p.unread),
         sourceLink(p),
-        h("div", {}, h("div", { class: "eyebrow share-eyebrow" }, "It will ask for"), h("ul", { class: "list" }, asksRows(p.asks))),
+        h("div", {}, h("div", { class: "eyebrow share-eyebrow" }, "It will ask for"), h("ul", { class: "list" }, asksRows(p.asks, names))),
         // The license it comes with (its LICENSE file says the rest).
         h("div", { class: "small faint" }, p.license ? `License: ${licenseWords(p.license)}` : "No license: all rights reserved by its authors"),
         h("label", { class: "field flush" }, h("span", { class: "label" }, "Name"), name),
