@@ -572,7 +572,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
 
 /**
  * Hewn's own tools the intake named as covering the request: each by its name with its glyph, linked to its page among
- * Hewn's tools, where the owner installs it. Only tools on the shelf are drawn: Hewn kept only those, and an id it
+ * Official Tools, where the owner installs it. Only tools on the shelf are drawn: Hewn kept only those, and an id it
  * doesn't find there (a shelf changed since) isn't shown.
  */
 function officialNote(ids) {
@@ -583,7 +583,7 @@ function officialNote(ids) {
       if (!cards.length) return;
       const named = (c) => h("a", { href: `#/new/tools/${enc(c.id)}` }, toolRef(c.id, { shelf: r.tools }), c.kind === "connection" ? " connection" : "");
       const list = cards.map(named).flatMap((w, i) => (i === 0 ? [w] : [i === cards.length - 1 ? " and " : ", ", w]));
-      put(box, h("span", { class: "grow" }, "In Hewn's tools: ", list, cards.length === 1 ? ". Open its page to install it." : ". Open their pages to install them."));
+      put(box, h("span", { class: "grow" }, "In Official Tools: ", list, cards.length === 1 ? ". Open its page to install it." : ". Open their pages to install them."));
       box.hidden = false;
     },
     () => {},

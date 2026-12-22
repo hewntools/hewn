@@ -71,7 +71,7 @@ export interface IntakeInstruction {
 export interface IntakeMemory {
   /**
    * Hewn's own tools that cover the request, by id (from `official` in the request): the owner installs one from its
-   * page among Hewn's tools, and the client draws each as its name with its glyph, linked there. Hewn keeps only ids
+   * page in Official Tools, and the client draws each as its name with its glyph, linked there. Hewn keeps only ids
    * of tools that ship with it.
    */
   official?: string[];

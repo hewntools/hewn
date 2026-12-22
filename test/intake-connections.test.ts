@@ -28,7 +28,7 @@ test("intake: Hewn's own tools the owner hasn't installed are listed, and one th
   const official = [{ id: "todoist", name: "Todoist", purpose: "Your Todoist tasks.", operations: ["list_tasks@1"], kind: "connection" as const }];
   for (const mode of ["create", "modify"] as const) {
     const p = intakePrompt({ mode, capabilityId: "x", messages: ask, official });
-    assert.match(p, /Hewn's Official Tools the owner hasn't installed[^\n]*\n- Todoist \(todoist\) \[connection\]: Your Todoist tasks\. \[list_tasks@1\]/);
+    assert.match(p, /Official Tools the owner hasn't installed[^\n]*\n- Todoist \(todoist\) \[connection\]: Your Todoist tasks\. \[list_tasks@1\]/);
     assert.match(p, /don't draft it again, and don't draft a connection of your own to that service: reply kind "answer"[^\n]*Put its id in "official"/);
     assert.match(p, /Only when the owner asks to build their own[^\n]*draft it as usual/);
   }
