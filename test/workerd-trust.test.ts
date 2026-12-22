@@ -232,6 +232,7 @@ describe("a backup tried in a new home (hewn backup restore with Hewn not runnin
       const zip = backupNow(openHome(root), join(root, "..", `${basename(root)}-backups`)).file;
       const restore = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", resolve(import.meta.dirname, "../packages/cli/src/cli.ts"), "backup", "restore", zip], { encoding: "utf8", env: { ...process.env, HEWN_HOME: fresh, HEWN_KEY_SOURCE: "file", HEWN_PORT: String(await freePort()) } });
       assert.equal(restore.status, 0, restore.stderr);
+      assert.match(restore.stdout, /This home got a new secrets key, so the backup's 1 secret \(stored with the key of the Hewn that made it\) count as not set/);
       assert.ok(existsSync(join(fresh, "master.key")), "a key of its own, made before the restore");
       sv = await startSupervisor({ home: openHome(fresh), port: await freePort(), publicPort: await freePort(), builders: {}, log: () => {}, keySource: "file" });
       assert.deepEqual((await sv.admin("call", { method: "unreadableSecrets", args: [] })).result, [{ capabilityId: "secret-echo", name: "API_TOKEN" }]);

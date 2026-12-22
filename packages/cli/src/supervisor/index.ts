@@ -397,6 +397,8 @@ const tools :Workerd.Worker = (
  * is read to make it, at this start or the next.
  */
 export function sandboxed(cmd: string[], o: { readable: string[]; writable: string[]; hidden?: string[]; listable?: string[] }): string[] {
+  // A hidden file (the file a secrets key is handed in by) stays hidden even inside a folder that's open.
+  const hiddenFiles = (o.hidden ?? []).filter(isFile);
   if (osPlatform() === "darwin") {
     const home = process.env.HOME!;
     // A file as itself; a directory, or one made later, with what's in it.
@@ -405,7 +407,7 @@ export function sandboxed(cmd: string[], o: { readable: string[]; writable: stri
     const profile = `(version 1)
 (allow default)
 (deny file-read* (subpath "${home}")${(o.hidden ?? []).map((p) => ` (subpath "${p}")`).join("")})
-(allow file-read* ${[...o.readable, ...o.writable].map(path).join(" ")}${(o.listable ?? []).map((p) => ` (literal "${p}")`).join("")})
+(allow file-read* ${[...o.readable, ...o.writable].map(path).join(" ")}${(o.listable ?? []).map((p) => ` (literal "${p}")`).join("")})${hiddenFiles.length ? `\n(deny file-read* ${hiddenFiles.map((p) => `(literal "${p}")`).join(" ")})` : ""}
 (deny file-write* (subpath "/"))
 (allow file-write* ${o.writable.map(path).join(" ")} (subpath "/private/var/folders") (subpath "/private/tmp") (literal "/dev/null"))
 `;
@@ -418,9 +420,13 @@ export function sandboxed(cmd: string[], o: { readable: string[]; writable: stri
     "--ro-bind-try", "/etc/hosts", "/etc/hosts", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
     // A readable path that isn't there (the tools' secrets, gone once workerd has read them) is left out, as on macOS.
     ...o.readable.flatMap((p) => ["--ro-bind-try", p, p]), ...o.writable.flatMap((p) => ["--bind", p, p]),
+    ...hiddenFiles.filter((f) => [...LINUX_TOOLS_BOUND, ...o.readable, ...o.writable].some((d) => f === d || f.startsWith(`${d}/`))).flatMap((f) => ["--ro-bind", "/dev/null", f]),
     "--unshare-all", "--share-net", "--die-with-parent", ...cmd,
   ];
 }
+
+/** What the tools' bubblewrap binds of the system (`sandboxed`). */
+const LINUX_TOOLS_BOUND = ["/usr", "/lib", "/lib64", "/bin", "/etc/resolv.conf", "/etc/ssl", "/etc/ca-certificates", "/etc/hosts"];
 
 /**
  * The proxy's secret from its file: refused when the file is empty (the check would be off) or others can read it.
@@ -455,12 +461,13 @@ export function writeSecrets(dir: string, files: Record<string, string>) {
  * elsewhere) and the sockets; nothing else of the data dir (not the owner's DO, the blobs, the platform's files), nor
  * of the folder their secret files are kept in elsewhere (the platform's are there too). Exported for tests.
  */
-export const toolsSandbox = (home: string, data: string, binDir: string, secrets = join(data, "tools-secrets")) => ({
+export const toolsSandbox = (home: string, data: string, binDir: string, secrets = join(data, "tools-secrets"), keyFile?: string) => ({
   // The data dir's too: a start whose runtime folder has gone writes them there (`secretsHome`).
   readable: [binDir, ...["tools.capnp", ...TOOLS_FILES, "tools-secrets"].map((f) => join(data, f)), ...(secrets === join(data, "tools-secrets") ? [] : [secrets])],
   listable: [join(data, "do")],
   writable: [join(data, "do", STORAGE_KEYS.capability), join(data, "run")],
-  hidden: [realpathSync(home), data, ...(secrets === join(data, "tools-secrets") ? [] : [dirname(secrets)])],
+  // The file a secrets key is handed in by, wherever it is (HEWN_SECRETS_KEY_FILE): the tools never read it.
+  hidden: [realpathSync(home), data, ...(secrets === join(data, "tools-secrets") ? [] : [dirname(secrets)]), ...(keyFile ? [keyFile] : [])],
 });
 
 /**
@@ -984,7 +991,8 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   const ownerStorage = join(data, "do", STORAGE_KEYS.owner);
   const platformRules = platformSandbox(data, [binDir, ...Object.values(assetDirs()).map((d) => realpathSync(d)), ...(secretsPlace ? [join(secretsPlace, "secrets")] : [])]);
   const platformCommand = o.sandbox ? sandboxed(platformBase, platformRules) : platformBase;
-  const toolsRules = toolsSandbox(o.home.root, data, binDir, secretsPlace ? join(secretsPlace, "tools-secrets") : undefined);
+  const keyFile = handedIn && process.env.HEWN_SECRETS_KEY_FILE ? realpathSync(resolve(process.env.HEWN_SECRETS_KEY_FILE)) : undefined;
+  const toolsRules = toolsSandbox(o.home.root, data, binDir, secretsPlace ? join(secretsPlace, "tools-secrets") : undefined, keyFile);
   const toolsCommand = o.sandbox ? sandboxed(toolsBase, toolsRules) : toolsBase;
   const url = `http://127.0.0.1:${o.port}`;
   /** The admin channel to the platform (as the owner). */

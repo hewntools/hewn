@@ -252,17 +252,38 @@ export function replaceLostKey(
 ): { source: KeySource; held: number } {
   if (source === "given") throw new Error("this Hewn's secrets key is handed in at start: make a new one with hewn secrets-key new <file>");
   const run = o.run ?? spawned;
-  const os = o.os ?? platform();
   const store = storeOf(root, source, run);
   if (store.read() !== undefined) throw new Error(`this Hewn home has its secrets key ${WHERE[source]} already: nothing to do`);
-  // The key may be in the other place this machine keeps one (a keyring that doesn't answer in this shell, say): never a new key over it.
-  const other: Exclude<KeySource, "given" | "file"> | undefined = os === "darwin" && source !== "keychain" ? "keychain" : os === "linux" && source !== "libsecret" && (o.keyring ?? keyringAnswers)() ? "libsecret" : undefined;
-  if (other && storeOf(root, other, run).read() !== undefined) {
-    throw new Error(`this Hewn home's secrets key is ${WHERE[other]}: start Hewn with HEWN_KEY_SOURCE=${other}, not a new key`);
-  }
+  notElsewhere(root, source, { ...o, run }, "start Hewn");
   const held = secretsHeld(root);
   store.store(fresh());
   return { source, held };
+}
+
+/**
+ * Refuses when this home's key is in the other place this machine keeps one (a keyring that doesn't answer in this
+ * shell picks the file, say): a new key is never made beside it.
+ */
+function notElsewhere(root: string, source: Exclude<KeySource, "given">, o: { run: Run; os?: NodeJS.Platform; keyring?: () => boolean }, then: string) {
+  const os = o.os ?? platform();
+  const other: Exclude<KeySource, "given" | "file"> | undefined = os === "darwin" && source !== "keychain" ? "keychain" : os === "linux" && source !== "libsecret" && (o.keyring ?? keyringAnswers)() ? "libsecret" : undefined;
+  if (other && storeOf(root, other, o.run).read() !== undefined) {
+    throw new Error(`this Hewn home's secrets key is ${WHERE[other]}: ${then} with HEWN_KEY_SOURCE=${other}, not a new key`);
+  }
+}
+
+/**
+ * `hewn backup restore` with Hewn not running: the home's key found, or made while it holds no secrets yet, before the
+ * backup's come in (so Hewn starts after, those stored with another key counting as not set). Never a new key while
+ * this home's is in the other place this machine keeps one. Whether a key was made.
+ */
+export function keyBeforeRestore(root: string, source: KeySource = defaultKeySource(root), o: { run?: Run; os?: NodeJS.Platform; keyring?: () => boolean; env?: NodeJS.ProcessEnv } = {}): { made: boolean } {
+  const run = o.run ?? spawned;
+  if (source === "given") return (masterKey(root, source, { env: o.env, run }), { made: false });
+  if (storeOf(root, source, run).read() !== undefined) return { made: false };
+  notElsewhere(root, source, { ...o, run }, "restore");
+  masterKey(root, source, { env: o.env, run, os: o.os });
+  return { made: true };
 }
 
 /** `hewn secrets-key new <file>`: a new key in a new file, yours alone, to hand in at start. Never over a file. */

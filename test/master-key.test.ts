@@ -11,7 +11,7 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { STORAGE_KEYS } from "@hewntools/cli/supervisor/format.ts";
-import { defaultKeySource, keyringAnswers, masterKey, newKeyFile, replaceLostKey, type Run, secretsHeld, takeHandedInKey } from "@hewntools/cli/supervisor/master-key.ts";
+import { defaultKeySource, keyBeforeRestore, keyringAnswers, masterKey, newKeyFile, replaceLostKey, type Run, secretsHeld, takeHandedInKey } from "@hewntools/cli/supervisor/master-key.ts";
 
 const withEnv = <T>(env: Record<string, string | undefined>, fn: () => T): T => {
   const old = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
@@ -255,6 +255,21 @@ test("the command: hewn secrets-key new <file>, and --yes for a home whose key i
     assert.equal(lost.status, 0, lost.stderr);
     assert.match(lost.stdout, /a new secrets key for this home \(file\)\. The 2 secrets it holds can't be read: each tool asks for its keys again/);
     assert.match(cli("new", "--yes").stderr, /has its secrets key in master\.key already/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a restore with Hewn stopped: the home's key first, never a new one beside this home's key elsewhere", () => {
+  const root = home();
+  try {
+    const there = answers({ status: 0, stdout: aKey() });
+    assert.throws(() => keyBeforeRestore(root, "file", { run: there.run, os: "linux", keyring: () => true, env: {} }), /secrets key is in the desktop keyring: restore with HEWN_KEY_SOURCE=libsecret/);
+    assert.ok(!existsSync(join(root, "master.key")), "no key made");
+    const none = answers({ status: 1 });
+    assert.deepEqual(keyBeforeRestore(root, "file", { run: none.run, os: "linux", keyring: () => true, env: {} }), { made: true });
+    assert.ok(existsSync(join(root, "master.key")));
+    assert.deepEqual(keyBeforeRestore(root, "file", { run: none.run, os: "linux", keyring: () => true, env: {} }), { made: false }, "found");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

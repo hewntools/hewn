@@ -756,9 +756,11 @@ async function main() {
         // found, or made while the home holds no secrets yet: a Hewn then starts on the restored ones (any stored with
         // another key count as not set), as one that was running does. A home that holds secrets and has lost its key
         // is refused here as it is at start.
-        if (!running) (await import("./supervisor/master-key.ts")).masterKey(home.root);
+        const key = running ? undefined : (await import("./supervisor/master-key.ts")).keyBeforeRestore(home.root);
         const r = running ? await ctl("/control/restore", { file }) : restoreBackup(home, file);
         console.log(`✔ restored ${file}\n  what it replaced is kept at ${r.aside}`);
+        const held = key?.made ? (await import("./supervisor/master-key.ts")).secretsHeld(home.root) : 0;
+        if (held) console.log(`! This home got a new secrets key, so the backup's ${held} secret${held === 1 ? "" : "s"} (stored with the key of the Hewn that made it) count as not set. To keep them, bring that key (docs/data.md, "Moving to a new machine").`);
         if (running) {
           const lost = ((await owner((c) => c.call("unreadableSecrets"))) ?? []) as { capabilityId: string; name: string }[];
           if (lost.length) console.log(`! ${lost.length} secret(s) were stored with another secrets key (another machine or home) and count as not set: ${lost.map((s) => `${s.capabilityId} ${s.name}`).join(", ")}\n  Set them again (open each tool), or see docs/data.md to bring the old key.`);
