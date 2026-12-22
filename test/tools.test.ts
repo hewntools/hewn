@@ -30,7 +30,10 @@ test("in Hewn's Docker image: a builder that isn't there is downloaded when pick
   const there = await toolStatus("/nowhere", () => true, () => false, { status: () => ({ state: "done", version: "1.0.0" }) }, true);
   assert.deepEqual(
     there.map((t) => t.command),
-    ["docker compose exec hewn hewn builder sign-in claude", "docker compose exec -u hewn hewn codex login --device-auth", "docker compose exec -u hewn hewn opencode auth login"],
+    ["docker compose exec hewn hewn builder sign-in claude", "docker compose exec -u hewn hewn /hewn/builders/cli/bin/codex login --device-auth", "docker compose exec -u hewn hewn /hewn/builders/cli/bin/opencode auth login"],
   );
-  assert.ok(there.every((t) => t.fix === "Not signed in · sign it in from the terminal on the machine that runs Docker" && !t.fetchable));
+  // The web looks again while it waits for the sign-in in the terminal; only here, never outside the image.
+  assert.ok(there.every((t) => t.fix === "Not signed in · sign it in from the terminal on the machine that runs Docker" && !t.fetchable && t.signInWaits));
+  const outside = await toolStatus("/nowhere", () => true, () => false, undefined, false);
+  assert.ok(outside.every((t) => !t.signInWaits));
 });

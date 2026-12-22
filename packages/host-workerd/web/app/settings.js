@@ -240,8 +240,8 @@ async function aiSection() {
     ),
   );
   if (!here()) return;
-  // Downloading, or waiting for the sign-in in the terminal: look again, so the row changes once it's done.
-  if (buildsChosen(s) && builder && (builder.fetching || (!builder.fetchable && !ready(builder) && fixCommand(builder)))) setTimeout(() => here() && again(), builder.fetching ? 3000 : 5000);
+  // Hewn's Docker image, downloading, or waiting for the sign-in in the terminal: look again, so the row changes once it's done.
+  if (buildsChosen(s) && builder && (builder.fetching || builder.signInWaits)) setTimeout(() => here() && again(), builder.fetching ? 3000 : 5000);
   settingsFrame(
     "ai",
     h("div", { class: "row between" }, h("h1", { class: "flush" }, "AI"), h("button", { onclick: () => addSheet().then(again) }, "Add…")),

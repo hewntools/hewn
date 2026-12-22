@@ -88,10 +88,13 @@ test("hewn url's proxy steps: a Caddy block to copy as it is; in Docker the publ
   assert.match(proxySteps("https://hewn.example.com", 7717, { docker: false }), /Caddy on another machine\? hewn url --listen/);
 });
 
-test("the builder Hewn downloads lives in the builders' volume: first on PATH, and the hewn user's home (its logins) is there too", () => {
+test("the builder Hewn downloads lives in the builders' volume: on the hewn user's PATH only, never root's, and the hewn user's home (its logins) is there too", () => {
   const image = read("docker/Dockerfile");
   const script = read("docker/hewn");
-  assert.match(image, /ENV PATH=\/hewn\/builders\/cli\/bin:\$PATH \\/);
+  // Root runs both scripts: its PATH holds the system's folders only, set before anything runs by name.
+  assert.doesNotMatch(image, /ENV PATH/);
+  for (const f of ["docker/hewn", "docker/hewn-health"]) assert.match(read(f), /\nset -eu\n(#[^\n]*\n)*PATH=\/usr\/local\/sbin:\/usr\/local\/bin:\/usr\/sbin:\/usr\/bin:\/sbin:\/bin\nexport PATH\n/, f);
+  assert.match(script, /exec env PATH="\$HEWN_BUILDER_HOME\/cli\/bin:\$PATH" "\$HEWN" "\$@"\n$/);
   assert.match(image, /useradd --uid 10001 [^\n]*--home-dir \/hewn\/builders\/home /);
   assert.match(script, /exec env HOME="\$HEWN_BUILDER_HOME\/home" /);
   assert.doesNotMatch(image + script + read("docker/hewn-health"), /\/home\/hewn\b/);

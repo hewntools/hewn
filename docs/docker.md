@@ -111,10 +111,12 @@ Pick the one that builds your tools in Settings › AI › Builds tools. Hewn do
 
 Sign it in once, on the machine that runs Docker. Settings shows the command for the one you picked, and the row says "signed in" once it is:
 - **Claude Code:** `docker compose exec hewn hewn builder sign-in claude`
-- **Codex:** `docker compose exec -u hewn hewn codex login --device-auth` (it shows a code to enter in any browser)
-- **OpenCode:** `docker compose exec -u hewn hewn opencode auth login`
+- **Codex:** `docker compose exec -u hewn hewn /hewn/builders/cli/bin/codex login --device-auth` (it shows a code to enter in any browser)
+- **OpenCode:** `docker compose exec -u hewn hewn /hewn/builders/cli/bin/opencode auth login`
 
-The builder and its sign-in are in the `builders` volume, so a new image or a container made again keeps both. Hewn updates the builder when it starts and once a day, never while a build or a request is running; its log says which version each download or update installed.
+The builder and its sign-in are in the `builders` volume, so a new image or a container made again keeps both. Hewn updates the builder 2 minutes after it starts, then once a day. An update never runs while a build or a request is running: it's tried again 10 minutes later. Its log says which version each download or update installed.
+
+Claude Code and OpenCode run an install script of their publisher's, which fetches the program for this machine. It runs in a sandbox of its own, with the network: it can write only its own package's folder, and can't see the secrets key, your Hewn's data or the builders' sign-ins. Codex has no install script. The builders' folder is on PATH for Hewn's user only, never for root, which is why the sign-in commands above name it in full.
 
 ## The key
 

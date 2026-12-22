@@ -34,7 +34,7 @@ import { readConfig } from "../config.ts";
 import { type KeySource, masterKey } from "./master-key.ts";
 import { Tunnel, validTunnelConfig } from "./tunnel.ts";
 import { type ToolStatus, toolStatus } from "../setup/tools.ts";
-import { builderFetcher, fetchPrefix, inImage } from "../builders/fetch.ts";
+import { builderFetcher, fetchPrefix, inImage, npmRun, rebuildJail } from "../builders/fetch.ts";
 import { type CliAgentName, isCliAgent } from "../builders/cli-agents.ts";
 import { claudeSignInCommand } from "../builders/sign-in.ts";
 import { builderSandboxAvailable } from "../builders/sandbox.ts";
@@ -724,11 +724,13 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   // Hewn's Docker image: the builder the owner picks is downloaded into the builders' volume and kept current (fetch.ts).
   // Builds and intakes are counted, so an update never runs under one, and one that starts meanwhile waits for it.
   let builderRuns = 0;
-  const fetcher = !o.hosted && inImage() ? builderFetcher({ prefix: fetchPrefix(), log }) : undefined;
+  // The publisher's install script runs in a sandbox of its own (rebuildJail): it can't read the key or Hewn's data.
+  const fetcher = !o.hosted && inImage() ? builderFetcher({ prefix: fetchPrefix(), log, run: (steps, signal) => npmRun(steps, { jail: rebuildJail(fetchPrefix()), signal }) }) : undefined;
   const builderRun = async <T>(body: () => Promise<T>): Promise<T> => {
-    await fetcher?.settled();
+    // Counted while it waits too, so an update queued behind a running download doesn't start under it.
     builderRuns++;
     try {
+      await fetcher?.settled();
       return await body();
     } finally {
       builderRuns--;
@@ -740,12 +742,26 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     if (!isCliAgent(String(name))) throw new Error(`no builder named ${String(name)}`);
     const n = name as CliAgentName;
     const done = fetcher.fetch(n);
+    // The web and the terminal read its state as it goes (fetchState): the outcome is in it, never thrown here.
+    done.catch(() => {});
     return wait ? await done : fetcher.status(n);
   };
+  const fetchState = (name: unknown) => {
+    if (!fetcher) throw new Error("Hewn downloads a builder only in its Docker image");
+    if (!isCliAgent(String(name))) throw new Error(`no builder named ${String(name)}`);
+    return fetcher.status(name as CliAgentName) ?? null;
+  };
+  // Updates: 2 minutes after the start, then daily; one that met a build is tried again 10 minutes later.
+  const updateTimers: ReturnType<typeof setTimeout>[] = [];
   if (fetcher) {
-    const update = () => void fetcher.update(() => builderRuns > 0).catch((e) => log(`builder: updates failed: ${(e as Error).message}`));
-    setTimeout(update, 2 * 60_000).unref();
-    setInterval(update, 24 * 60 * 60_000).unref();
+    const update = () =>
+      void fetcher.update(() => builderRuns > 0).then(
+        (all) => {
+          if (!all) updateTimers.push(setTimeout(update, 10 * 60_000).unref());
+        },
+        (e) => log(`builder: updates failed: ${(e as Error).message}`),
+      );
+    updateTimers.push(setTimeout(update, 2 * 60_000).unref(), setInterval(update, 24 * 60 * 60_000).unref());
   }
   const routes: Record<string, (body: any, req: IncomingMessage, res: ServerResponse) => Promise<unknown>> = {
     "/workbench/open": async (b) => workbench.open(buildIdOf(b.buildId, o.home.builds), decodeFiles(b.files)),
@@ -942,7 +958,8 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     }),
     "/control/backup": async () => backupNow(o.home, backupDir()),
     // `hewn builder fetch <name>` (the image): answers once the download is done or failed.
-    "/control/fetch-builder": async (b) => fetchBuilder(b.name, true),
+    // The terminal starts a download, then asks how it goes: npm can take longer than a request may wait for headers.
+    "/control/fetch-builder": async (b) => (b.poll ? fetchState(b.name) : fetchBuilder(b.name, false)),
     "/control/backups": async () => ({ dir: backupDir(), backups: listBackups(backupDir()) }),
     "/control/restore": async (b) => {
       // Stop both workerd processes, swap the data in, start them again.
@@ -1572,6 +1589,8 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       clearInterval(gcTimer);
       if (resumeTimer) clearInterval(resumeTimer);
       for (const t of recheckTimers) clearTimeout(t);
+      for (const t of updateTimers) clearTimeout(t);
+      fetcher?.stop();
       for (const t of backupTimers) clearTimeout(t as ReturnType<typeof setTimeout>);
       usage?.stop();
       await shutdown();

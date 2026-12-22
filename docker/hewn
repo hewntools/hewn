@@ -7,6 +7,9 @@
 # process it starts tini (which reaps and passes signals on) as that user too, so nothing in the container stays root.
 # `serve` doesn't start without the key or the sandbox, nor beside another Hewn on the same home.
 set -eu
+# Root finds its programs in the system's folders only, never in one the hewn user can write (the builders' volume).
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
 HEWN=/usr/local/bin/hewn
 SELF=/usr/local/sbin/hewn
 ID=10001
@@ -70,18 +73,41 @@ if [ "$(id -u)" = 0 ]; then
   # A backup handed in from the host (a file bind-mounted on its own, as docs/docker.md does) is often the host user's
   # alone, mode 600: read here, it's restored from a copy of the hewn user's own in the container's /tmp, which goes
   # with the container. Only such a file: a mount point of its own (the hewn user can't make or move one), named by
-  # its real path (no link on the way), a regular file, and outside Docker's and the system's own (/run, /etc, /proc,
+  # its real path (no link or rename on the way), a regular file, and outside Docker's and the system's own (/run, /etc, /proc,
   # /sys, /dev, where Docker mounts the key, the hosts file and the like). Anything else the hewn user can't read is
   # refused, never read as root: a link in a volume (the hewn user's doing) is one.
   if [ "$cmd" = backup ] && [ "${2:-}" = restore ] && [ -e "${3:-}" ] && ! as_hewn -- test -r "$3"; then
+    NOTHANDED="$3 can't be read by Hewn's user (uid $ID), and only a backup file handed in from the host on its own (docker compose run --rm -v \"\$PWD/<backup>.zip:/in/backup.zip:ro\" hewn backup restore /in/backup.zip) is read for it: docs/docker.md"
     case "$3" in
-      /run/* | /etc/* | /proc/* | /sys/* | /dev/*) handed=no ;;
-      /*) [ ! -L "$3" ] && [ -f "$3" ] && [ "$(realpath -e -- "$3" 2>/dev/null)" = "$3" ] && on "$3" && handed=yes || handed=no ;;
-      *) handed=no ;;
+      /run/* | /etc/* | /proc/* | /sys/* | /dev/*) refuse "$NOTHANDED" ;;
+      /*) ;;
+      *) refuse "$NOTHANDED" ;;
     esac
-    [ "$handed" = yes ] || refuse "$3 can't be read by Hewn's user (uid $ID), and only a backup file handed in from the host on its own (docker compose run --rm -v \"\$PWD/<backup>.zip:/in/backup.zip:ro\" hewn backup restore /in/backup.zip) is read for it: docs/docker.md"
     copy=$(as_hewn -- mktemp --suffix=.zip /tmp/hewn-restore.XXXXXX)
-    as_hewn -- sh -c 'cat >"$1"' sh "$copy" <"$3"
+    # Opened first, then what was opened is checked, so nothing renamed on the way between a check and the open counts:
+    # as root, no link followed at its end, no terminal taken, no wait on a pipe. It must be a regular file, the kernel
+    # must name it by exactly this path (no link or rename on the way), and it must be the root of a mount of its own.
+    # Only then the hewn user copies it, from that open file alone (its stdin).
+    rc=0
+    perl -e '
+      use Fcntl qw(O_RDONLY O_NOFOLLOW O_NOCTTY O_NONBLOCK);
+      my ($p, $id, $copy) = @ARGV;
+      sysopen(my $fh, $p, O_RDONLY | O_NOFOLLOW | O_NOCTTY | O_NONBLOCK) or exit 3;
+      -f $fh or exit 3;
+      my $fd = fileno($fh);
+      (readlink("/proc/self/fd/$fd") // "") eq $p or exit 3;
+      open(my $info, "<", "/proc/self/fdinfo/$fd") or exit 3;
+      my ($mnt) = map { /^mnt_id:\s*(\d+)/ ? $1 : () } <$info>;
+      defined $mnt or exit 3;
+      open(my $mounts, "<", "/proc/self/mountinfo") or exit 3;
+      my $own = grep { my @f = split / /; (my $at = $f[4]) =~ s/\\([0-7]{3})/chr(oct($1))/ge; $f[0] eq $mnt && $at eq $p } <$mounts>;
+      $own or exit 3;
+      open(STDIN, "<&", $fh) or exit 3;
+      exec("setpriv", "--reuid=$id", "--regid=$id", "--init-groups", "--", "sh", "-c", q{cat >"$1"}, "sh", $copy);
+      exit 4;
+    ' "$3" "$ID" "$copy" || rc=$?
+    [ "$rc" != 3 ] || { as_hewn -- rm -f "$copy"; refuse "$NOTHANDED"; }
+    [ "$rc" = 0 ] || { as_hewn -- rm -f "$copy"; refuse "$3 couldn't be copied for the restore (exit $rc)"; }
     shift 3
     set -- backup restore "$copy" "$@"
   fi
@@ -124,4 +150,5 @@ if [ -d "$HEWN_HOME" ]; then
   fi
 fi
 
-exec "$HEWN" "$@"
+# The hewn user's PATH: the builders Hewn downloads come first (builders/fetch.ts).
+exec env PATH="$HEWN_BUILDER_HOME/cli/bin:$PATH" "$HEWN" "$@"

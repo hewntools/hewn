@@ -25,6 +25,8 @@ export interface ToolStatus {
   fetchable?: true;
   fetching?: true;
   fetchFailed?: string;
+  /** Hewn's Docker image: downloaded, and its sign-in waits for the owner's terminal (the web looks again for it). */
+  signInWaits?: true;
 }
 
 export { onPath };
@@ -47,7 +49,7 @@ export async function toolStatus(platformHome: string, which = onPath, signedIn:
         const fix = !found ? (fetch?.state === "fetching" ? "Downloading…" : fetch?.state === "failed" ? `Couldn't download: ${fetch.why}` : "Hewn downloads it when you pick it") : li === false ? "Not signed in · sign it in from the terminal on the machine that runs Docker" : undefined;
         const command = found && li === false ? DOCKER_SIGN_IN[name] : undefined;
         const state = found ? {} : fetch?.state === "fetching" ? { fetching: true as const } : fetch?.state === "failed" ? { fetchFailed: fetch.why } : {};
-        return { name, label: a.label, harnessId: a.harnessId, found, ...(li === undefined ? {} : { loggedIn: li }), ...(found ? {} : { fetchable: true as const }), ...state, ...(fix ? { fix } : {}), ...(command ? { command } : {}) };
+        return { name, label: a.label, harnessId: a.harnessId, found, ...(li === undefined ? {} : { loggedIn: li }), ...(found ? {} : { fetchable: true as const }), ...state, ...(fix ? { fix } : {}), ...(command ? { command, signInWaits: true as const } : {}) };
       }
       const fix = !found ? `Install it: ${a.install}` : li === false ? (name === "claude" ? SIGN_IN_FIX : `Sign in: ${a.login}`) : undefined;
       const command = !found ? a.install : li === false ? (name === "claude" ? claudeSignInCommand(platformHome) : a.login.replace(/^run /, "")) : undefined;

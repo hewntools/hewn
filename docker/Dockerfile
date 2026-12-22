@@ -46,9 +46,9 @@ COPY --chmod=755 docker/hewn docker/hewn-health /usr/local/sbin/
 # The AppArmor profile an Ubuntu or Debian host loads for it (docs/docker.md), at this image's version.
 COPY --chmod=644 docker/apparmor/hewn /usr/local/share/hewn/apparmor
 # The backups' default folder is beside the home (<home>-backups): its own volume. The builder Hewn downloads
-# (builders/fetch.ts) is first on PATH.
-ENV PATH=/hewn/builders/cli/bin:$PATH \
-    HEWN_CONTAINER=docker \
+# (builders/fetch.ts) is on the hewn user's PATH only, which docker/hewn sets: the image's PATH, root's, holds no folder
+# the hewn user can write.
+ENV HEWN_CONTAINER=docker \
     HEWN_HOME=/hewn/home \
     HEWN_BUILDER_HOME=/hewn/builders \
     HEWN_PUBLIC_LISTEN=0.0.0.0 \

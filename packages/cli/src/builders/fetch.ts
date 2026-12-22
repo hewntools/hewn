@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Hewn's Docker image carries no builder (docs/docker.md): the one the owner picks is downloaded from its publisher's
-// npm package into the builders' volume (HEWN_BUILDER_HOME/cli, on the image's PATH), and kept current. One download at
+// npm package into the builders' volume (HEWN_BUILDER_HOME/cli, on the hewn user's PATH only), and kept current. One download at
 // a time; an update never runs while a build or an intake does, and one that starts meanwhile waits for it. Outside
 // the image nothing here runs.
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CliAgentName } from "./cli-agents.ts";
@@ -25,12 +25,16 @@ export const PACKAGES: Record<CliAgentName, { pkg: string; scripts: boolean }> =
   opencode: { pkg: "opencode-ai", scripts: true },
 };
 
-/** The commands that sign a downloaded builder in, run on the machine that runs Docker (the web shows them to copy). */
+/**
+ * The commands that sign a downloaded builder in, run on the machine that runs Docker (the web shows them to copy). By
+ * its full path: the builders' folder is on the hewn user's PATH only (docker/hewn), never on root's, and `exec -u`
+ * doesn't go through docker/hewn.
+ */
 export const DOCKER_SIGN_IN: Record<CliAgentName, string> = {
   claude: "docker compose exec hewn hewn builder sign-in claude",
   // Codex's browser sign-in answers on a port inside the container, which the browser can't reach: its device code can.
-  codex: "docker compose exec -u hewn hewn codex login --device-auth",
-  opencode: "docker compose exec -u hewn hewn opencode auth login",
+  codex: "docker compose exec -u hewn hewn /hewn/builders/cli/bin/codex login --device-auth",
+  opencode: "docker compose exec -u hewn hewn /hewn/builders/cli/bin/opencode auth login",
 };
 
 export type FetchState = { state: "fetching" } | { state: "failed"; why: string } | { state: "done"; version: string };
@@ -43,12 +47,55 @@ export interface RunResult {
 
 export const FETCH_TIMEOUT_MS = 15 * 60_000;
 
+/** How a step runs in a sandbox instead: the command and its arguments, given the step's npm arguments and its folder. */
+export type Jail = (npmArgs: string[], dir: string) => { cmd: string; args: string[]; env: NodeJS.ProcessEnv } | undefined;
+
+/** What of the container's environment npm in the sandbox still gets: the registry and a proxy, if set. */
+const NPM_ENV = /^(npm_config_registry|NPM_CONFIG_REGISTRY|https?_proxy|HTTPS?_PROXY|no_proxy|NO_PROXY)$/;
+
+/**
+ * The publisher's own install script (`rebuild`, Claude Code's and OpenCode's) in bubblewrap: it downloads the binary
+ * for this machine, so it has the network, and it writes only its own package's folder (and its npm folder's cache).
+ * It sees the system's folders and the downloaded builders read-only, and nothing of Hewn's: not the secrets key
+ * (/run/hewn), the home, the backups or the hewn user's home with the builders' sign-ins. Its environment is npm's alone.
+ * The download itself (`install --ignore-scripts`) runs no code of the package's, so it stays outside.
+ */
+export function rebuildJail(prefix: string, bwrap = "bwrap"): Jail {
+  return (npmArgs, dir) => {
+    if (npmArgs[0] !== "rebuild") return undefined;
+    const pkg = npmArgs.find((a) => a.startsWith("--allow-scripts="))?.slice("--allow-scripts=".length);
+    if (!pkg) throw new Error("a rebuild names the one package whose script runs");
+    for (const d of ["home", "tmp"]) mkdirSync(join(dir, d), { recursive: true });
+    // The root's own links (bin -> usr/bin on Debian) as links, its other folders read-only.
+    const root = ["bin", "lib", "lib32", "lib64", "libx32", "sbin"].flatMap((d) => {
+      try {
+        const st = lstatSync(`/${d}`);
+        return st.isSymbolicLink() ? ["--symlink", readlinkSync(`/${d}`), `/${d}`] : st.isDirectory() ? ["--ro-bind", `/${d}`, `/${d}`] : [];
+      } catch {
+        return [];
+      }
+    });
+    const own = join(prefix, "lib", "node_modules", pkg);
+    const env: NodeJS.ProcessEnv = { PATH: "/usr/local/bin:/usr/bin:/bin", HOME: join(dir, "home"), TMPDIR: join(dir, "tmp"), npm_config_update_notifier: "false", npm_config_fund: "false", npm_config_audit: "false" };
+    for (const [k, v] of Object.entries(process.env)) if (NPM_ENV.test(k) && v !== undefined) env[k] = v;
+    // prettier-ignore
+    const args = [
+      "--die-with-parent", "--new-session", "--unshare-all", "--share-net",
+      "--ro-bind", "/usr", "/usr", ...root, "--ro-bind", "/etc", "/etc", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+      "--ro-bind", prefix, prefix, "--bind", own, own, "--bind", dir, dir, "--chdir", "/",
+      "--", "npm", ...npmArgs,
+    ];
+    return { cmd: bwrap, args, env };
+  };
+}
+
 /**
  * npm, as the builders' downloads run it: each step in turn, until one fails. npm reads no settings file of the volume's
  * (its user's ~/.npmrc, the prefix's etc/npmrc: empty ones of its own instead) and keeps a cache of its own, removed
- * after. The container's environment (npm_config_registry) still applies.
+ * after. The container's environment (npm_config_registry) still applies. A `jail` runs a step in a sandbox.
  */
-export function npmRun(steps: string[][], timeoutMs = FETCH_TIMEOUT_MS): Promise<RunResult> {
+export function npmRun(steps: string[][], o: { timeoutMs?: number; jail?: Jail; signal?: AbortSignal } = {}): Promise<RunResult> {
+  const timeoutMs = o.timeoutMs ?? FETCH_TIMEOUT_MS;
   const dir = mkdtempSync(join(tmpdir(), "hewn-npm-"));
   const own = ["--userconfig", join(dir, "user-npmrc"), "--globalconfig", join(dir, "global-npmrc"), "--cache", join(dir, "cache")];
   writeFileSync(join(dir, "user-npmrc"), "");
@@ -56,7 +103,10 @@ export function npmRun(steps: string[][], timeoutMs = FETCH_TIMEOUT_MS): Promise
   const deadline = Date.now() + timeoutMs;
   const one = (args: string[], out: string): Promise<RunResult> =>
     new Promise((resolve) => {
-      const child = spawn("npm", [...args, ...own], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, npm_config_update_notifier: "false", npm_config_fund: "false", npm_config_audit: "false" } });
+      const jailed = o.jail?.([...args, ...own], dir);
+      const child = jailed
+        ? spawn(jailed.cmd, jailed.args, { stdio: ["ignore", "pipe", "pipe"], env: jailed.env, signal: o.signal })
+        : spawn("npm", [...args, ...own], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, npm_config_update_notifier: "false", npm_config_fund: "false", npm_config_audit: "false" }, signal: o.signal });
       const keep = (d: Buffer) => {
         out = (out + d.toString()).slice(-8000);
       };
@@ -100,11 +150,12 @@ export function npmRun(steps: string[][], timeoutMs = FETCH_TIMEOUT_MS): Promise
 /**
  * The steps that download (or update) a builder into `prefix`: the package and what it needs, with no install script
  * run (npm 11 runs a dependency's even outside --allow-scripts, with a warning); then, for Claude Code and OpenCode,
- * that one package's own (it fetches the binary for this machine), and no other's.
+ * that one package's own (it fetches the binary for this machine), and no other's, with no links made again (the
+ * install made them): in the image it runs in a sandbox that may write only that package's folder (rebuildJail).
  */
 export function installSteps(name: CliAgentName, prefix: string): string[][] {
   const { pkg, scripts } = PACKAGES[name];
-  return [["install", "--global", "--prefix", prefix, "--ignore-scripts", `${pkg}@latest`], ...(scripts ? [["rebuild", "--global", "--prefix", prefix, `--allow-scripts=${pkg}`, pkg]] : [])];
+  return [["install", "--global", "--prefix", prefix, "--ignore-scripts", `${pkg}@latest`], ...(scripts ? [["rebuild", "--global", "--prefix", prefix, "--bin-links=false", `--allow-scripts=${pkg}`, pkg]] : [])];
 }
 
 /** The npm registry downloads come from: npm's default, or the one set for the container (npm_config_registry). */
@@ -144,14 +195,17 @@ export interface BuilderFetcher {
   status(name: CliAgentName): FetchState | undefined;
   /** Download it (again): one at a time, after any running. Resolves with the outcome. */
   fetch(name: CliAgentName): Promise<FetchState>;
-  /** Update every builder downloaded before, when nothing runs (`busy`): what changed goes to the log. */
-  update(busy: () => boolean): Promise<void>;
+  /** Update every builder downloaded before, when nothing runs (`busy`): what changed goes to the log. False when it waited for a build: try again soon. */
+  update(busy: () => boolean): Promise<boolean>;
   /** Resolves once no download or update runs: a build or an intake waits for it before it starts. */
   settled(): Promise<void>;
+  /** Hewn stops: npm, if it runs, is stopped too. */
+  stop(): void;
 }
 
-export function builderFetcher(o: { prefix: string; log: (line: string) => void; run?: (steps: string[][]) => Promise<RunResult> }): BuilderFetcher {
-  const run = o.run ?? ((steps) => npmRun(steps));
+export function builderFetcher(o: { prefix: string; log: (line: string) => void; run?: (steps: string[][], signal: AbortSignal) => Promise<RunResult> }): BuilderFetcher {
+  const stopped = new AbortController();
+  const run = o.run ?? ((steps, signal) => npmRun(steps, { signal }));
   const states = new Map<CliAgentName, FetchState>();
   let chain: Promise<unknown> = Promise.resolve();
   const queue = <T>(job: () => Promise<T>): Promise<T> => {
@@ -162,7 +216,8 @@ export function builderFetcher(o: { prefix: string; log: (line: string) => void;
   const install = async (name: CliAgentName, why: "fetch" | "update"): Promise<FetchState> => {
     const before = installedVersion(o.prefix, name);
     if (why === "fetch") states.set(name, { state: "fetching" });
-    const r = await run(installSteps(name, o.prefix));
+    // npm that can't even start (no room for its folder in /tmp) is a failed download too, never an unhandled error.
+    const r = await run(installSteps(name, o.prefix), stopped.signal).catch((e): RunResult => ({ code: null, out: (e as Error).message }));
     const version = installedVersion(o.prefix, name);
     if (r.code === 0 && version) {
       if (why === "fetch") o.log(`builder: downloaded ${PACKAGES[name].pkg} ${version}`);
@@ -187,10 +242,15 @@ export function builderFetcher(o: { prefix: string; log: (line: string) => void;
       queue(async () => {
         for (const name of Object.keys(PACKAGES) as CliAgentName[]) {
           if (!installedVersion(o.prefix, name)) continue;
-          if (busy()) return o.log("builder: updates wait, a build or an intake runs");
+          if (busy()) {
+            o.log("builder: updates wait, a build or an intake runs");
+            return false;
+          }
           await install(name, "update");
         }
+        return true;
       }),
     settled: () => chain.then(() => {}),
+    stop: () => stopped.abort(),
   };
 }

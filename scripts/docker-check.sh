@@ -93,7 +93,8 @@ root=$(dc "$P" exec -T -u 10001 hewn sh -c 'for s in /proc/[0-9]*/status; do awk
 [ "$(dc "$P" exec -T -u 10001 hewn awk '/^Name:/ { n = $2 } /^Uid:/ { print n, $2 }' /proc/1/status)" = "tini 10001" ] || fail "the container's first process isn't tini as the hewn user"
 # The health check, as Docker runs it (as root): it asks as the hewn user, with no capabilities.
 [[ "$(docker inspect -f '{{json .Config.Healthcheck.Test}}' "$(dc "$P" ps -q hewn)")" == *'"/usr/local/sbin/hewn-health"'* ]] || fail "the health check isn't hewn-health"
-asked=$(dc "$P" exec -T -u 0 hewn sh -c 'mkdir -p /tmp/hc && printf "#!/bin/sh\nid -u; grep ^CapEff /proc/self/status\n" >/tmp/hc/node && chmod 755 /tmp/hc/node && PATH=/tmp/hc:$PATH /usr/local/sbin/hewn-health; rm -rf /tmp/hc' 2>&1 | tr -s ' \t\n' ' ')
+# Its node replaced by one that says who runs it: in a copy whose own PATH starts with it (the script sets root's).
+asked=$(dc "$P" exec -T -u 0 hewn sh -c 'mkdir -p /tmp/hc && printf "#!/bin/sh\nid -u; grep ^CapEff /proc/self/status\n" >/tmp/hc/node && chmod 755 /tmp/hc/node && sed "s|^PATH=|PATH=/tmp/hc:|" /usr/local/sbin/hewn-health >/tmp/hc/health && sh /tmp/hc/health; rm -rf /tmp/hc' 2>&1 | tr -s ' \t\n' ' ')
 [ "$asked" = "10001 CapEff: 0000000000000000 " ] || fail "the health check asks as: $asked"
 ok "nothing runs as root: tini and the health check are the hewn user's"
 
@@ -116,19 +117,42 @@ ok "/proc/sys and /proc/sysrq-trigger: not writable${profile:+ (profile: $profil
 # The builder Hewn downloads (Codex: the smallest risk, no install script): into the builders' volume, on PATH for the
 # hewn user, and still there in a container made again.
 fetched=$(dc "$P" exec -T hewn hewn builder fetch codex 2>&1) || fail "hewn builder fetch codex failed: $fetched"
-grep -qF "Sign it in: docker compose exec -u hewn hewn codex login --device-auth" <<<"$fetched" || fail "the fetch said: $fetched"
-[ "$(dc "$P" exec -T -u 10001 hewn sh -c 'command -v codex')" = /hewn/builders/cli/bin/codex ] || fail "codex isn't the one in the builders' volume"
-dc "$P" exec -T -u 10001 hewn codex --version >/dev/null 2>&1 || fail "the downloaded codex doesn't run"
+grep -qF "Sign it in: docker compose exec -u hewn hewn /hewn/builders/cli/bin/codex login --device-auth" <<<"$fetched" || fail "the fetch said: $fetched"
+# Hewn's own process (hewn serve, as the hewn user) has the builders' folder first on its PATH.
+hewnpath=$(dc "$P" exec -T -u 10001 hewn sh -c 'for p in /proc/[0-9]*; do case "$(tr "\0" " " <"$p/cmdline" 2>/dev/null)" in *"/usr/local/bin/hewn serve"*) tr "\0" "\n" <"$p/environ" | grep "^PATH=" && break ;; esac; done; :' | tr -d '\r' || true)
+case "$hewnpath" in PATH=/hewn/builders/cli/bin:*) ;; *) fail "Hewn's PATH doesn't start with the builders' folder: $hewnpath" ;; esac
+dc "$P" exec -T -u 10001 hewn /hewn/builders/cli/bin/codex --version >/dev/null 2>&1 || fail "the downloaded codex doesn't run"
 dc "$P" up -d --force-recreate >/dev/null 2>&1 || fail "the container wasn't made again"
 healthy "$P"
-dc "$P" exec -T -u 10001 hewn codex --version >/dev/null 2>&1 || fail "the downloaded codex is gone in a container made again"
-ok "a builder Hewn downloads: on PATH from the builders' volume, and still there in a container made again"
+dc "$P" exec -T -u 10001 hewn /hewn/builders/cli/bin/codex --version >/dev/null 2>&1 || fail "the downloaded codex is gone in a container made again"
+ok "a builder Hewn downloads: on Hewn's PATH from the builders' volume, and still there in a container made again"
+
+# Root never runs a program from a folder the hewn user can write: programs planted in the builders' folder under the
+# names root's scripts call (each notes who ran it, then runs the real one) are never run as root, by the health check,
+# the entrypoint (docker compose exec hewn hewn …) or a root shell's PATH.
+dc "$P" exec -T -u 10001 hewn sh -c 'for n in id awk stat chown setpriv bwrap mkdir env node cat flock perl od tr head rm sh realpath; do
+  printf "%s\n" "#!/bin/sh" "echo \"\$(/usr/bin/id -u) $n\" >>/hewn/builders/ran" "for d in /usr/local/sbin /usr/local/bin /usr/sbin /usr/bin /sbin /bin; do [ -x \"\$d/$n\" ] && exec \"\$d/$n\" \"\$@\"; done" >"/hewn/builders/cli/bin/$n"
+  chmod 755 "/hewn/builders/cli/bin/$n"; done'
+docker exec -u 0 "$(dc "$P" ps -q hewn)" /usr/local/sbin/hewn-health >/dev/null 2>&1 || fail "the health check failed with the planted programs"
+dc "$P" exec -T hewn hewn doctor >/dev/null 2>&1 || :
+rootpath=$(dc "$P" exec -T -u 0 hewn sh -c 'echo "$PATH"' | tr -d '\r')
+ran=$(dc "$P" exec -T -u 0 hewn sh -c 'cat /hewn/builders/ran 2>/dev/null; rm -f /hewn/builders/ran' | tr -d '\r')
+grep -q '^0 ' <<<"$ran" && fail "root ran a planted program: $(grep '^0 ' <<<"$ran" | sort -u | tr '\n' ' ')"
+case ":$rootpath:" in *:/hewn/*) fail "root's PATH holds a folder of the volumes: $rootpath" ;; esac
+dc "$P" exec -T -u 10001 hewn sh -c 'cd /hewn/builders/cli/bin && /bin/rm -f id awk stat chown setpriv bwrap mkdir env node cat flock perl od tr head rm sh realpath'
+ok "programs planted in the builders' folder: never run as root (health check, entrypoint, a root shell's PATH)"
 # A build can't change what runs outside its sandbox later: the downloaded builders, the hewn user's home and npm's
 # settings in that volume (scripts/docker-sandbox-probe.ts, in the builder sandbox as a build starts it).
 probe=$(docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} -u 10001:10001 -e HOME=/hewn/builders/home \
   -v "${P}_builders:/hewn/builders" -v "${P}_home:/hewn/home" -v "$ROOT/packages:/src/packages:ro" -v "$ROOT/scripts:/src/scripts:ro" \
   --entrypoint node "$IMAGE" /src/scripts/docker-sandbox-probe.ts 2>&1) || fail "a build could change what runs outside its sandbox: $probe"
 ok "in the builder sandbox, a build can't write the downloaded builders, the hewn user's home or npm's settings"
+# A builder's install script (Claude Code's, OpenCode's) can't read the key or Hewn's data, nor write outside its own
+# package's folder (scripts/docker-jail-probe.ts: a package of its own, its script run as a download runs theirs).
+probe=$(docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} -u 10001:10001 -e HOME=/hewn/builders/home \
+  --tmpfs /run/hewn:uid=10001,gid=10001 -v "${P}_builders:/hewn/builders" -v "${P}_home:/hewn/home" -v "$ROOT/packages:/src/packages:ro" -v "$ROOT/scripts:/src/scripts:ro" \
+  --entrypoint node "$IMAGE" /src/scripts/docker-jail-probe.ts 2>&1) || fail "a builder's install script got out of its sandbox: $probe"
+ok "a builder's install script: no key, no data of Hewn's, writes only its own package's folder"
 
 # No file on any volume holds the key, after a backup and a restart.
 dc "$P" exec -T hewn hewn backup now >/dev/null || fail "hewn backup now failed"
@@ -173,6 +197,19 @@ chmod 600 "$WORK/backup.zip"
 dc "$P" stop >/dev/null 2>&1
 project "${P}b"
 cp "$WORK/$P/hewn.key" "$WORK/${P}b/hewn.key"
+# A way to that handed-in file through a link of the hewn user's (as a parent folder renamed between a check and the
+# open would make it): refused, and nothing copied. What was opened is checked, so the order of a race can't matter;
+# this is the state such a rename leaves.
+rc=0
+# Where the hewn user can read the handed-in file anyway (OrbStack lets any uid read a shared file), nothing is read as
+# root, so there's nothing to check: said, not failed. A Linux host keeps the file to its owner.
+out=$(dc "${P}b" run --rm -T -v "$WORK/backup.zip:/in/backup.zip:ro" --entrypoint sh hewn -c 'if setpriv --reuid=10001 --regid=10001 --init-groups test -r /in/backup.zip; then echo READABLE; exit 0; fi; setpriv --reuid=10001 --regid=10001 --init-groups ln -s /in /hewn/home-backups/via && /usr/local/sbin/hewn backup restore /hewn/home-backups/via/backup.zip; rc=$?; ls /tmp/hewn-restore.* 2>/dev/null; rm -f /hewn/home-backups/via; exit $rc' 2>&1) || rc=$?
+if grep -qx READABLE <<<"$(tr -d '\r' <<<"$out")"; then
+  echo "! the hewn user can read a file handed in from this host (mode 600 not kept): the link step can't be checked here"
+else
+  [ "$rc" = 78 ] && grep -q "/hewn/home-backups/via/backup.zip can't be read by Hewn's user (uid 10001), and only a backup file handed in from the host" <<<"$out" && ! grep -q hewn-restore <<<"$out" || fail "the handed-in backup through a link said ($rc): $out"
+  ok "a handed-in backup reached through a link: refused, nothing copied"
+fi
 dc "${P}b" run --rm -T -v "$WORK/backup.zip:/in/backup.zip:ro" hewn backup restore /in/backup.zip >/dev/null 2>&1 || fail "the restore failed"
 dc "${P}b" up -d >/dev/null 2>&1 || fail "the restored home didn't come up"
 healthy "${P}b"

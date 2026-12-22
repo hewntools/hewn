@@ -3,8 +3,11 @@
 # The image's health check (docs/docker.md). Docker runs it as the container's user, root unless one is set: it asks
 # as the hewn user, with no capabilities, so nothing in the container runs as root once Hewn is up.
 set -eu
+# Root's programs from the system's folders only (as docker/hewn): none from a folder the hewn user can write.
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
 probe='fetch("http://127.0.0.1:7717/health").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))'
 if [ "$(id -u)" = 0 ]; then
-  exec env HOME=/hewn/builders/home setpriv --reuid=10001 --regid=10001 --init-groups --bounding-set=-all --no-new-privs -- node -e "$probe"
+  exec env HOME="$HEWN_BUILDER_HOME/home" setpriv --reuid=10001 --regid=10001 --init-groups --bounding-set=-all --no-new-privs -- node -e "$probe"
 fi
 exec node -e "$probe"

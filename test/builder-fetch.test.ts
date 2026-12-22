@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { builderFetcher, failedWhy, inImage, installSteps, npmRun, type RunResult } from "@hewntools/cli/builders/fetch.ts";
+import { builderFetcher, failedWhy, inImage, installSteps, npmRun, rebuildJail, type RunResult } from "@hewntools/cli/builders/fetch.ts";
 
 /** npm, pretend: puts `version` of the package the arguments name under the prefix, or fails with `fail`. */
 function fakeNpm(prefix: string) {
@@ -35,10 +35,10 @@ const setup = () => {
 test("the download: the publisher's latest into the volume's prefix, no install script; then only Claude Code's or OpenCode's own", () => {
   assert.deepEqual(installSteps("claude", "/hewn/builders/cli"), [
     ["install", "--global", "--prefix", "/hewn/builders/cli", "--ignore-scripts", "@anthropic-ai/claude-code@latest"],
-    ["rebuild", "--global", "--prefix", "/hewn/builders/cli", "--allow-scripts=@anthropic-ai/claude-code", "@anthropic-ai/claude-code"],
+    ["rebuild", "--global", "--prefix", "/hewn/builders/cli", "--bin-links=false", "--allow-scripts=@anthropic-ai/claude-code", "@anthropic-ai/claude-code"],
   ]);
   assert.deepEqual(installSteps("codex", "/p"), [["install", "--global", "--prefix", "/p", "--ignore-scripts", "@openai/codex@latest"]]);
-  assert.deepEqual(installSteps("opencode", "/p")[1], ["rebuild", "--global", "--prefix", "/p", "--allow-scripts=opencode-ai", "opencode-ai"]);
+  assert.deepEqual(installSteps("opencode", "/p")[1], ["rebuild", "--global", "--prefix", "/p", "--bin-links=false", "--allow-scripts=opencode-ai", "opencode-ai"]);
   assert.equal(inImage({ HEWN_CONTAINER: "docker", HEWN_BUILDER_HOME: "/hewn/builders" }), true);
   assert.equal(inImage({ HEWN_BUILDER_HOME: "/x" }), false);
 });
@@ -70,11 +70,11 @@ test("updates: only the builders downloaded before, never while a build or an in
     await fetcher.fetch("claude");
     npm.calls.length = 0;
     log.length = 0;
-    await fetcher.update(() => true);
+    assert.equal(await fetcher.update(() => true), false);
     assert.equal(npm.calls.length, 0);
     assert.deepEqual(log, ["builder: updates wait, a build or an intake runs"]);
     npm.next.version = "1.1.0";
-    await fetcher.update(() => false);
+    assert.equal(await fetcher.update(() => false), true);
     assert.deepEqual(npm.calls.map((a) => a.at(-1)), ["@anthropic-ai/claude-code@latest"]);
     assert.equal(log.at(-1), "builder: updated @anthropic-ai/claude-code from 1.0.0 to 1.1.0");
     npm.next.fail = { code: 1, out: "npm error code ENOSPC" };
@@ -83,6 +83,41 @@ test("updates: only the builders downloaded before, never while a build or an in
     assert.deepEqual(fetcher.status("claude"), { state: "done", version: "1.1.0" });
   } finally {
     done();
+  }
+});
+
+test("npm that can't even start is a failed download, never an error thrown at the caller", async () => {
+  const prefix = mkdtempSync(join(tmpdir(), "hewn-fetch-"));
+  try {
+    const fetcher = builderFetcher({ prefix, log: () => {}, run: () => Promise.reject(new Error("ENOSPC: no space left on device, mkdtemp '/tmp/hewn-npm-XXXXXX'")) });
+    assert.deepEqual(await fetcher.fetch("codex"), { state: "failed", why: "the builders' volume is full" });
+    assert.equal(fetcher.status("codex")?.state, "failed");
+  } finally {
+    rmSync(prefix, { recursive: true, force: true });
+  }
+});
+
+test("the publisher's install script runs in bubblewrap: the network, its own package's folder writable, nothing of Hewn's", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hewn-npm-"));
+  try {
+    const jail = rebuildJail("/hewn/builders/cli", "/usr/bin/bwrap");
+    assert.equal(jail(["install", "--global"], dir), undefined);
+    const j = jail(["rebuild", "--global", "--prefix", "/hewn/builders/cli", "--bin-links=false", "--allow-scripts=opencode-ai", "opencode-ai"], dir)!;
+    assert.equal(j.cmd, "/usr/bin/bwrap");
+    const a = j.args.join(" ");
+    assert.match(a, /--unshare-all --share-net /);
+    assert.match(a, /--ro-bind \/hewn\/builders\/cli \/hewn\/builders\/cli --bind \/hewn\/builders\/cli\/lib\/node_modules\/opencode-ai \/hewn\/builders\/cli\/lib\/node_modules\/opencode-ai /);
+    assert.match(a, / -- npm rebuild /);
+    // Writable: that package's folder and its npm folder (configs, cache); bound: the system's folders, read-only.
+    const writable = j.args.flatMap((x, i) => (x === "--bind" ? [j.args[i + 1]] : []));
+    assert.deepEqual(writable, ["/hewn/builders/cli/lib/node_modules/opencode-ai", dir]);
+    for (const p of ["/run", "/hewn/home", "/hewn/home-backups", "/hewn/builders/home"]) assert.ok(!j.args.includes(p), p);
+    // Its environment: npm's own, and from the container's only a registry or a proxy (none of Hewn's).
+    const passed = /^(npm_config_registry|NPM_CONFIG_REGISTRY|https?_proxy|HTTPS?_PROXY|no_proxy|NO_PROXY)$/;
+    assert.deepEqual(Object.keys(j.env).filter((k) => !passed.test(k)).sort(), ["HOME", "PATH", "TMPDIR", "npm_config_audit", "npm_config_fund", "npm_config_update_notifier"]);
+    assert.throws(() => jail(["rebuild", "x"], dir), /names the one package/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

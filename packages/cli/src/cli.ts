@@ -485,10 +485,18 @@ async function main() {
         const info = supervisorInfo(home);
         if (!info) throw new Error("Hewn isn't running: start it (docker compose up -d), then fetch again");
         console.log(`Downloading ${CLI_AGENTS[which].label} (${PACKAGES[which].pkg} from npm)…`);
-        const r = await tokenFetch(`${info.control.url}/control/fetch-builder`, "x-hewn-control", info.control.token, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: which, wait: true }) });
-        const s = (await r.json().catch(() => ({}))) as { state?: string; version?: string; why?: string; error?: string };
+        // Started, then asked how it goes every 2 s: a download can outlast how long a request waits for an answer.
+        const ask = async (poll: boolean) => {
+          const r = await tokenFetch(`${info.control.url}/control/fetch-builder`, "x-hewn-control", info.control.token, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: which, poll }) });
+          return { status: r.status, ...((await r.json().catch(() => ({}))) as { state?: string; version?: string; why?: string; error?: string }) };
+        };
+        let s = await ask(false);
+        while (s.state === "fetching") {
+          await new Promise((ok) => setTimeout(ok, 2000));
+          s = await ask(true);
+        }
         if (s.state === "done") return console.log(`✔ ${CLI_AGENTS[which].label} ${s.version}. Sign it in: ${(await import("./builders/fetch.ts")).DOCKER_SIGN_IN[which]}`);
-        throw new Error(`couldn't download ${CLI_AGENTS[which].label}: ${s.why ?? s.error ?? `HTTP ${r.status}`}`);
+        throw new Error(`couldn't download ${CLI_AGENTS[which].label}: ${s.why ?? s.error ?? `HTTP ${s.status}`}`);
       }
       if (sub === undefined || sub === "status") {
         const s = await claudeSignedIn(home.root);

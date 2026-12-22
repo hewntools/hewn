@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home: the first run, the grid of tools and widgets, and Edit Home; and who builds tools.
 import { api, appIcon, caps, closeMenu, commandBlock, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, quietFocus, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
-import { agentTile, agentTileOf, buildJobs, jobPicker } from "./agents.js";
+import { agentTile, agentTileOf, buildJobs, fetchBuilder, jobPicker } from "./agents.js";
 import { connectDialog } from "./connect.js";
 import { PALETTE_GLYPHS } from "./glyphs.js";
 import { grantsSheet } from "./grants.js";
@@ -1965,12 +1965,16 @@ async function firstRun() {
           { class: chosen && t && fixCommand(t) ? "with-command" : "" },
           chosen && t ? agentTileOf(t, 28) : null,
           h("div", { class: "grow" }, h("span", {}, "Builds tools"), h("span", { class: "sub" }, chosen && t ? `${t.label} · ${ready(t) ? "signed in" : t.fix ?? "not ready"}` : "Not chosen")),
+          // Hewn's Docker image: a builder not downloaded yet, or whose download failed, is downloaded here (as in Settings › AI).
+          chosen && t?.fetchable && !t.fetching && h("button", { class: "sm", onclick: () => fetchBuilder(t).then(renderJobs) }, t.fetchFailed ? "Try again" : "Download"),
           h("button", { class: "sm", onclick: () => jobPicker().then(renderAll) }, "Choose…"),
           // Only a terminal can sign Claude Code in: the command, to copy, the row's width (as in Settings › AI).
           chosen && t && fixCommand(t) && commandBlock(fixCommand(t)),
         ),
       ),
     );
+    // Downloading, or waiting for the sign-in in the terminal: look again while Home shows, so Send comes on once it's done.
+    if (chosen && t && (t.fetching || t.signInWaits)) setTimeout(() => jobsCard.isConnected && renderJobs(), t.fetching ? 3000 : 5000);
     renderMake();
   };
   const renderMake = () => {
