@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { hewnProfile, SANDBOX_CALLS } from "../scripts/seccomp-profile.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
@@ -31,7 +32,7 @@ test("the compose file, the image and its hewn script agree: volumes, the key's 
   assert.match(compose, /- \/run\/hewn:mode=0700,uid=10001,gid=10001\n/);
   assert.match(script, /^SOURCE=\/run\/secrets\/hewn_key /m);
   assert.match(compose, /secrets:\n {6}- hewn_key\n/);
-  assert.match(compose, /- seccomp=unconfined\n {6}- systempaths=unconfined\n {6}- apparmor=hewn\n/);
+  assert.match(compose, /- seccomp=\.\/seccomp\.json\n {6}- systempaths=unconfined\n {6}- apparmor=hewn\n/);
   // Nothing stays root: the script starts tini as the hewn user, and the health check asks as that user.
   assert.match(image, /^ENTRYPOINT \["\/usr\/local\/sbin\/hewn"\]$/m);
   assert.match(image, /^HEALTHCHECK .*CMD \["\/usr\/local\/sbin\/hewn-health"\]$/m);
@@ -86,4 +87,24 @@ test("hewn url's proxy steps: a Caddy block to copy as it is; in Docker the publ
   const lan = proxySteps("https://hewn.example.com", 7717, { docker: false, network: "192.168.1.50" });
   assert.match(lan, /reverse_proxy 192\.168\.1\.50:7718\n/);
   assert.match(proxySteps("https://hewn.example.com", 7717, { docker: false }), /Caddy on another machine\? hewn url --listen/);
+});
+
+test("the seccomp profile is Docker's default with the sandbox's calls allowed: its licence and source in its comment, the image carries it, the docs fetch it", () => {
+  const profile = JSON.parse(read("docker/seccomp.json"));
+  assert.equal(profile.comment[0], "SPDX-License-Identifier: Apache-2.0");
+  assert.match(profile.comment[1], /moby\/profiles\) at [0-9a-f]{40}, licensed under the Apache License 2\.0/);
+  assert.equal(profile.defaultAction, "SCMP_ACT_ERRNO");
+  assert.deepEqual(profile.syscalls.at(-1), { names: SANDBOX_CALLS, action: "SCMP_ACT_ALLOW", comment: "Hewn's sandbox (bubblewrap): its namespaces and mounts, without CAP_SYS_ADMIN" });
+  // Docker's clone rules for a container without CAP_SYS_ADMIN are gone; clone3 still answers ENOSYS.
+  assert.ok(!profile.syscalls.some((r: { names: string[]; args?: unknown[] }) => r.names.includes("clone") && r.args?.length));
+  assert.ok(profile.syscalls.some((r: { names: string[]; errnoRet?: number }) => r.names.length === 1 && r.names[0] === "clone3" && r.errnoRet === 38));
+  // Made again from what it was made from (the two rules put back), it comes out the same.
+  const clone = (index: number, s390: boolean) => ({ names: ["clone"], action: "SCMP_ACT_ALLOW", args: [{ index, value: 2114060288, op: "SCMP_CMP_MASKED_EQ" }], excludes: { caps: ["CAP_SYS_ADMIN"], ...(s390 ? {} : { arches: ["s390", "s390x"] }) } });
+  const { comment, ...made } = profile;
+  const base = { ...made, syscalls: [clone(0, false), clone(1, true), ...made.syscalls.slice(0, -1)] };
+  assert.deepEqual(hewnProfile(base, /at ([0-9a-f]{40})/.exec(comment[1])![1]), profile);
+  assert.throws(() => hewnProfile({ defaultAction: "SCMP_ACT_ERRNO", syscalls: [] }, "x"), /two clone rules/);
+  assert.match(read("docker/Dockerfile"), /COPY --chmod=644 docker\/seccomp\.json \/usr\/local\/share\/hewn\/seccomp\.json/);
+  const fetch = "docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json";
+  for (const f of ["docs/docker.md", "docker/compose.yaml", "docker/hewn"]) assert.ok(read(f).includes(f === "docker/hewn" ? fetch.replace("ghcr.io/hewntools/hewn", "$IMAGE") : fetch), f);
 });

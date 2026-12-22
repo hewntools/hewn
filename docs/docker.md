@@ -18,9 +18,10 @@ sudo apparmor_parser -r -W /etc/apparmor.d/hewn
 
 On a machine without AppArmor (Docker Desktop, OrbStack, Fedora), skip this.
 
-In a folder of its own, put the compose file below in `compose.yaml`, then make the secrets key and start Hewn:
+In a folder of its own, put the compose file below in `compose.yaml`. Beside it, fetch Hewn's seccomp profile from the image and make the secrets key, then start Hewn:
 
 ```sh
+docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json
 (umask 077; head -c 32 /dev/urandom | base64 > hewn.key)
 docker compose up -d
 docker compose logs -f
@@ -41,7 +42,9 @@ The compose file:
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Hewn in Docker (docs/docker.md). Beside this file, hewn.key: the secrets key, made once with
 #   (umask 077; head -c 32 /dev/urandom | base64 > hewn.key)
-# Keep it safe and keep a copy elsewhere: Hewn keeps none, and your backups' secrets need it.
+# Keep it safe and keep a copy elsewhere: Hewn keeps none, and your backups' secrets need it. And seccomp.json, from
+# the image you run (again after an update):
+#   docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json
 services:
   hewn:
     image: ghcr.io/hewntools/hewn:latest
@@ -50,7 +53,7 @@ services:
     # with AppArmor (Ubuntu, Debian), load Hewn's profile once first, as the docs say; where AppArmor is off, Docker
     # leaves the third one aside.
     security_opt:
-      - seccomp=unconfined
+      - seccomp=./seccomp.json
       - systempaths=unconfined
       - apparmor=hewn
     secrets:
@@ -76,12 +79,12 @@ volumes:
   builders:
 ```
 
-To stay on one version, name it in place of `latest`, as in `ghcr.io/hewntools/hewn:0.5.0`. To upgrade: `docker compose pull`, then `docker compose up -d`. On Ubuntu or Debian, load the profile again from the new image first (above), naming the same version.
+To stay on one version, name it in place of `latest`, as in `ghcr.io/hewntools/hewn:0.5.0`. To upgrade: `docker compose pull`, fetch `seccomp.json` again from the new image (above), then `docker compose up -d`. On Ubuntu or Debian, load the AppArmor profile again from the new image too (above). Name the same version in both commands.
 
 ## What the compose file sets
 
 - **The three security options.** Hewn runs your tools and its builders in a sandbox (bubblewrap), which makes namespaces and mounts `/proc` inside the container. Docker's defaults stop both, so the compose file changes them for this one container:
-  - `seccomp=unconfined` drops Docker's filter of system calls. The kernel's own checks stay, and Hewn runs without root or capabilities.
+  - `seccomp=./seccomp.json`, Hewn's filter of system calls: Docker's own default, with the calls the sandbox makes its namespaces and mounts with allowed (Docker allows them only with a capability Hewn doesn't have). Nothing else differs, and the file's `comment` says so; Hewn refreshes it from Docker's newest default at each release.
   - `systempaths=unconfined` stops Docker hiding parts of `/proc` and `/sys`, and making `/proc/sys` read-only. Their own permissions still apply: a normal user can't change them, but root in the container could change some of the kernel's settings (`/proc/sys`). So nothing in the container runs as root once Hewn has started, its health check included.
   - `apparmor=hewn`, on a machine with AppArmor: Docker's own profile, with what the sandbox needs, and with all of `/proc/sys` out of reach, for root in the container too. Where AppArmor is off, Docker leaves it aside.
 
@@ -155,8 +158,9 @@ With the key of the Hewn that made the backup, its secrets work. With a new key,
 
 `docker compose logs hewn` says why:
 
+- **Docker says "opening seccomp profile (./seccomp.json) failed"** before Hewn starts: `seccomp.json` isn't beside the compose file. Fetch it as in [Start it](#start-it).
 - **Docker says "unable to apply apparmor profile"** before Hewn starts: Hewn's AppArmor profile isn't loaded on this machine. Load it as in [Start it](#start-it).
-- **"Hewn's sandbox can't run in this container":** the security options are missing; it names which. On Ubuntu or Debian, it names the step that loads Hewn's AppArmor profile, too (above).
+- **"Hewn's sandbox can't run in this container":** the security options are missing; it names which. Without Hewn's seccomp profile, it names the command that fetches it; on Ubuntu or Debian, the step that loads Hewn's AppArmor profile, too (above).
 - **"no secrets key is handed in":** make `hewn.key` beside the compose file (above).
 - **"others can read the secrets key's file on the host":** `chmod 600 hewn.key`. On Windows, keep the compose folder on WSL's own disk, where that works.
 - **"the secrets key handed in isn't this home's":** see [The key](#the-key).

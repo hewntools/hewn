@@ -36,6 +36,7 @@ project() {
   sed "s|image: ghcr.io/hewntools/hewn:latest|image: $IMAGE|" "$ROOT/docker/compose.yaml" >"$WORK/$1/compose.yaml"
   grep -q "image: $IMAGE" "$WORK/$1/compose.yaml" || fail "the compose file names no image to replace"
   (umask 077 && head -c 32 /dev/urandom | base64 >"$WORK/$1/hewn.key")
+  cp "$WORK/seccomp.json" "$WORK/$1/seccomp.json"
 }
 dc() {
   local p=$1
@@ -50,10 +51,15 @@ healthy() {
   fail "$1: Hewn isn't healthy after 3 minutes"
 }
 
-# Refused: no security options; then the options but no key.
+# The seccomp profile, as the docs fetch it from the image: the one in the repository.
+docker run --rm --entrypoint cat "$IMAGE" /usr/local/share/hewn/seccomp.json >"$WORK/seccomp.json" || fail "the image carries no seccomp.json"
+cmp -s "$WORK/seccomp.json" "$ROOT/docker/seccomp.json" || fail "the image's seccomp.json isn't docker/seccomp.json"
+
+# Refused: no security options; then Hewn's seccomp profile alone; then the options but no key.
 out=$(docker run --rm "$IMAGE" 2>&1) && fail "it started without the security options: $out"
-grep -q "missing security_opt: seccomp=unconfined, systempaths=unconfined" <<<"$out" || fail "without the options it said: $out"
-ok "without the security options: refused, naming both"
+grep -q "missing security_opt: seccomp=./seccomp.json, systempaths=unconfined" <<<"$out" || fail "without the options it said: $out"
+grep -qF "docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json" <<<"$out" || fail "without the options it named no way to the seccomp profile: $out"
+ok "without the security options: refused, naming both and the command that fetches the seccomp profile"
 # A host whose Docker confines containers with AppArmor (Ubuntu, Debian): without apparmor=hewn, refused, naming the
 # one step that loads Hewn's profile.
 if grep -q "missing security_opt: [^;]*apparmor=hewn" <<<"$out"; then
@@ -61,7 +67,11 @@ if grep -q "missing security_opt: [^;]*apparmor=hewn" <<<"$out"; then
   ok "under Docker's own AppArmor profile: refused, naming the step that loads Hewn's"
   apparmor=1
 fi
-out=$(docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} "$IMAGE" 2>&1) && fail "it started without the key: $out"
+# Under Hewn's seccomp profile, Docker's filter isn't named: only what's still missing.
+out=$(docker run --rm --security-opt seccomp="$WORK/seccomp.json" ${apparmor:+--security-opt apparmor=hewn} "$IMAGE" 2>&1) && fail "it started without systempaths=unconfined: $out"
+grep -q "missing security_opt: systempaths=unconfined;" <<<"$out" || fail "under Hewn's seccomp profile, without systempaths=unconfined, it said: $out"
+ok "under Hewn's seccomp profile: its filter passes, only what's missing is named"
+out=$(docker run --rm --security-opt seccomp="$WORK/seccomp.json" --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} "$IMAGE" 2>&1) && fail "it started without the key: $out"
 grep -qF "no secrets key is handed in: make one next to the compose file with (umask 077; head -c 32 /dev/urandom | base64 > hewn.key)" <<<"$out" || fail "without the key it said: $out"
 ok "without the key: refused, naming the command that makes one"
 
@@ -79,7 +89,8 @@ for line in "âœ” Docker        Hewn runs as uid 10001, with no capabilities" "âœ
   grep -qF "$line" <<<"$doctor" || fail "hewn doctor doesn't say \"$line\":
 $doctor"
 done
-ok "started: hewn doctor says uid 10001, no capabilities, the sandbox on, the key handed in"
+grep -Eq '^Seccomp:[[:space:]]*2' <<<"$(dc "$P" exec -T hewn cat /proc/1/status)" || fail "no seccomp filter on Hewn's processes"
+ok "started: hewn doctor says uid 10001, no capabilities, the sandbox on (under Hewn's seccomp profile), the key handed in"
 # The visual check's browser renders in the container, as the hewn user, with its own sandbox on (no --no-sandbox).
 page=$(dc "$P" exec -T -u 10001 hewn sh -c 'd=$(mktemp -d) && HOME=$d timeout 90 hewn-browser --headless=new --disable-gpu --no-first-run --user-data-dir="$d/p" --dump-dom "data:text/html,<p>rendered-here</p>" 2>&1; rm -rf "$d"' || true)
 grep -q "<p>rendered-here</p>" <<<"$page" || fail "the browser didn't render: $(grep -E "FATAL|denied|not permitted" <<<"$page" | head -3)"

@@ -34,17 +34,26 @@ sandbox() {
     out=$($probe 2>&1) && return 0
   fi
   missing=""
-  grep -Eq '^Seccomp:[[:space:]]*2' /proc/self/status && missing="seccomp=unconfined"
+  # A filter on system calls that stops the sandbox: Docker's default profile, in place of Hewn's (seccomp.json). Both
+  # filter (Seccomp: 2), so it's asked: setns on no file is refused by Docker's (EPERM), and fails on the file with
+  # Hewn's or none (EBADF). The image is built for amd64 and arm64 only.
+  step=""
+  setns=""
+  [ "$(uname -m)" != x86_64 ] || setns=308
+  [ "$(uname -m)" != aarch64 ] || setns=268
+  if [ -n "$setns" ] && [ "$(perl -e "syscall($setns, -1, 0); print \$! + 0")" = 1 ]; then
+    missing="seccomp=./seccomp.json"
+    step=". Hewn's seccomp profile goes beside the compose file: docker run --rm --entrypoint cat $IMAGE /usr/local/share/hewn/seccomp.json > seccomp.json"
+  fi
   if on /proc/kcore || awk '$2 == "/proc/sys" && $4 ~ /(^|,)ro(,|$)/ { f = 1 } END { exit !f }' /proc/mounts; then
     missing="${missing:+$missing, }systempaths=unconfined"
   fi
   # A host that confines Docker with AppArmor (Ubuntu, Debian): Docker's own profile stops bubblewrap, Hewn's doesn't.
-  step=""
   if cat /proc/self/attr/apparmor/current /proc/self/attr/current 2>/dev/null | grep -q docker-default; then
     missing="${missing:+$missing, }apparmor=hewn"
-    step=". Hewn's AppArmor profile is loaded on the host once: docker run --rm --entrypoint cat $IMAGE /usr/local/share/hewn/apparmor | sudo tee /etc/apparmor.d/hewn >/dev/null && sudo apparmor_parser -r -W /etc/apparmor.d/hewn"
+    step="$step. Hewn's AppArmor profile is loaded on the host once: docker run --rm --entrypoint cat $IMAGE /usr/local/share/hewn/apparmor | sudo tee /etc/apparmor.d/hewn >/dev/null && sudo apparmor_parser -r -W /etc/apparmor.d/hewn"
   fi
-  refuse "Hewn's sandbox can't run in this container (${missing:+missing security_opt: $missing; }$(echo "$out" | head -1)): the compose file sets seccomp=unconfined, systempaths=unconfined and apparmor=hewn, for this container only; docs/docker.md says what they switch off$step"
+  refuse "Hewn's sandbox can't run in this container (${missing:+missing security_opt: $missing; }$(echo "$out" | head -1)): the compose file sets seccomp=./seccomp.json, systempaths=unconfined and apparmor=hewn, for this container only; docs/docker.md says what they switch off$step"
 }
 
 if [ "$(id -u)" = 0 ]; then

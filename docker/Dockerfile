@@ -37,6 +37,8 @@ RUN useradd --uid 10001 --user-group --create-home --home-dir /home/hewn --shell
 COPY --chmod=755 docker/hewn docker/hewn-health /usr/local/sbin/
 # The AppArmor profile an Ubuntu or Debian host loads for it (docs/docker.md), at this image's version.
 COPY --chmod=644 docker/apparmor/hewn /usr/local/share/hewn/apparmor
+# The seccomp profile its compose file names (docs/docker.md): Docker's default, with what the sandbox needs.
+COPY --chmod=644 docker/seccomp.json /usr/local/share/hewn/seccomp.json
 # The backups' default folder is beside the home (<home>-backups): its own volume.
 ENV HEWN_CONTAINER=docker \
     HEWN_HOME=/hewn/home \
