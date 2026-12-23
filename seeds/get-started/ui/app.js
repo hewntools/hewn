@@ -227,7 +227,7 @@ const SCREENS = {
       el("div", { class: "tries" }, el("span", { class: "small muted" }, "Or try one:"), chips),
       el("div", { class: "band" }, "A build takes a few minutes. Go on with the rest meanwhile. The tool shows up on Home when it's done."),
       said,
-      el("div", { class: "foot" }, el("span", { class: "small faint grow" }, "You write it in Hewn's box, beside this screen. Send starts the build."), open),
+      el("div", { class: "foot" }, el("span", { class: "small faint grow" }, "You write it in the box beside this screen. Send starts the build."), open),
     ];
   },
 
