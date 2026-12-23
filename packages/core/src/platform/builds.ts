@@ -25,7 +25,7 @@ import { ownerInstructionFiles, ownerInstructionsNote } from "./instructions.ts"
 import type { ApprovedSchedule } from "./schedules.ts";
 import { Domain, type Shared } from "./context.ts";
 import { byOwner, type Candidate, reviewShotKey, SCRATCH_KINDS, warningText } from "./validation.ts";
-import { ownersAsk } from "./hands.ts";
+import { agentBehind } from "./hands.ts";
 import { candidateFiles } from "./submissions.ts";
 import { placed, readable, type SummaryInput } from "./sharing.ts";
 import { skillText } from "../skill.ts";
@@ -822,13 +822,17 @@ export class Builds extends Domain {
   /**
    * Changes to a capability on their way (queued or building), oldest first: a new
    * change lands after them, so whoever drafts it (the intake, an agent) builds on them. `ownersAsk`: the owner alone
-   * asked for it (`ownersAsk`), so its request is the owner's words.
+   * asked for it, so its request is the owner's words; else `agent` is the agent whose request it carries (`agentBehind`).
    */
-  changesComing(agent: Agent, capabilityId: string): { buildId: string; kind: BuildKind; status: BuildRow["status"]; request: string; requestedBy: string; ownersAsk: boolean }[] {
+  changesComing(agent: Agent, capabilityId: string): { buildId: string; kind: BuildKind; status: BuildRow["status"]; request: string; requestedBy: string; ownersAsk: boolean; agent?: string }[] {
     requireScope(agent, "modify");
     this.visibleActive(agent, capabilityId);
     const get = (id: string) => this.registry.getBuild(id);
-    return this.registry.pendingChanges(capabilityId).map((b) => ({ buildId: b.id, kind: b.kind, status: b.status, request: String(b.request.request ?? ""), requestedBy: b.requestedBy, ownersAsk: ownersAsk(b, get) }));
+    const asked = (b: BuildRow) => {
+      const by = agentBehind(b, get);
+      return by === undefined ? { ownersAsk: true } : { ownersAsk: false, agent: by };
+    };
+    return this.registry.pendingChanges(capabilityId).map((b) => ({ buildId: b.id, kind: b.kind, status: b.status, request: String(b.request.request ?? ""), requestedBy: b.requestedBy, ...asked(b) }));
   }
 
   /** Waiting its turn behind an earlier change to the same capability, not for a build it needs (`after`). */

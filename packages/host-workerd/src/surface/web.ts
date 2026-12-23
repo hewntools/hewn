@@ -1161,14 +1161,19 @@ async function readBundle(platform: Platform, host: SurfaceHost, owner: Agent, t
   );
 }
 
-/** The conversation that led to a build (and the version it made), for the intake to continue from. */
-/** A change on its way that an agent asked for, as the intake is told of it: who, never its words. */
-function comingFromAgent(b: { kind: string; requestedBy: string }): string {
+/**
+ * A change on its way that an agent asked for, as the intake is told of it: who, never its words. The agent is the one
+ * whose request it carries, also through the owner's retry or fix of its build.
+ */
+function comingFromAgent(b: { kind: string; requestedBy: string; agent?: string }): string {
   const what = b.kind === "widgets" ? "widgets build" : "change";
+  const agent = JSON.stringify(b.agent ?? b.requestedBy);
   return b.requestedBy === USER.id || b.requestedBy === WEB_USER.id
-    ? `(a ${what} that carries on from one an agent asked for; its words aren't given here)`
-    : `(a ${what} the agent ${JSON.stringify(b.requestedBy)} asked for; its words aren't given here)`;
+    ? `(the owner's ${what} that carries on from one the agent ${agent} asked for; its words aren't given here)`
+    : `(a ${what} the agent ${agent} asked for; its words aren't given here)`;
 }
+
+/** The conversation that led to a build (and the version it made), for the intake to continue from. */
 
 function earlierConversation(platform: Platform, owner: Agent, buildId: unknown): NonNullable<IntakeRequest["earlier"]> {
   if (typeof buildId !== "string") throw new PlatformError("invalid_request", "earlier.buildId must be a build id");
