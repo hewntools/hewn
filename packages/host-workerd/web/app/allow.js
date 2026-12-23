@@ -94,9 +94,9 @@ function whyNot(r, e) {
 /** Where the changes that weren't set can be made: links to Settings › AI and to Agents that close the report and go there. */
 function whereToChange(rows, close) {
   const go = (label, href) => h("a", { href, onclick: () => close() }, label);
-  // The later agents' choice has no place of its own outside the tool that asked: only trying again sets it.
+  // The later agents' choice has no place of its own outside Get started (the only tool Allow answers): only trying again there sets it.
   const places = [rows.some((r) => r.setting && !r.setting.agentApprovalMode) && go("Settings", "#/settings/ai"), rows.some((r) => r.agent) && go("Agents", "#/agents")].filter(Boolean);
-  if (!places.length) return ["Ask again from the tool to try once more."];
+  if (!places.length) return ["Press Set it up in ", go("Get started", "#/app/get-started"), " to try again."];
   return [`Change ${rows.length > 1 ? "them" : "it"} in `, ...places.flatMap((p, i) => (i ? [" or ", p] : [p])), "."];
 }
 const changeList = (rows) =>
