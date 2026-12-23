@@ -628,36 +628,34 @@ try {
     await row("Usage counts: your answer").waitFor({ state: "detached" });
   });
 
-  await step("Get started's steps open Hewn's own sheets over it, on top and the frame inert; a sheet closed is not now and saves nothing, even after typing; finished, the step is done; the tool hears no value (#498)", async () => {
+  await step("Get started's steps open Hewn's own sheets over it, on top and the frame inert; a sheet closed is not now and saves nothing, even after typing; finished, the step leaves Left for later; the tool hears no value (#498)", async () => {
+    // On Done for now, whose Left for later list opens each step's sheet.
+    await page.goto(`${web}/#/app/get-started`);
     const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
-    // Get started on one of its screens (where the owner is stays in the tool).
-    const onScreen = async (screen: string, heading: string) => {
-      await page.goto(`${web}/#/app/get-started`);
-      await getStarted().locator("h1").first().waitFor();
-      await gs().evaluate((x: string) => (window as any).hewn.call("save_progress", { path: "build", screen: x }), screen);
-      await page.reload();
-      await getStarted().getByRole("heading", { name: heading }).waitFor();
-      // Everything the web client posts to Get started's frame, kept there: answers, and anything else.
-      await gs().evaluate(() => {
-        const w = window as any;
-        w.__heard = w.__heard ?? [];
-        addEventListener("message", (e) => e.source === parent && w.__heard.push(JSON.stringify(e.data)));
-      });
-    };
+    await getStarted().locator("h1").first().waitFor();
+    await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "done" }));
+    await page.reload();
+    await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
+    await getStarted().getByRole("list", { name: "Set up" }).locator("li").first().waitFor();
+    // Everything the web client posts to Get started's frame, kept there: answers, and anything else.
+    await gs().evaluate(() => {
+      const w = window as any;
+      w.__heard = [];
+      addEventListener("message", (e) => e.source === parent && w.__heard.push(JSON.stringify(e.data)));
+    });
     const heard = (): Promise<string[]> => gs().evaluate(() => (window as any).__heard);
     const answers = async () => (await heard()).map((x) => JSON.parse(x)).filter((m) => m.type === "answer").map((m) => m.result);
-    // The web client answers once it has read the setup state again: wait for the n-th answer on this page.
+    // The web client answers once it has read the setup state again: wait for the n-th answer.
     const nth = async (n: number) => {
       await gs().waitForFunction((k: number) => (window as any).__heard.filter((x: string) => JSON.parse(x).type === "answer").length >= k, n, { timeout: 10_000 });
       return (await answers())[n - 1];
     };
+    const setUp = (label: string) => getStarted().getByRole("button", { name: `Set up: ${label}` });
     const dialog = (title: string) => page.locator("dialog[open]", { hasText: title });
     const settingsNow = () => page.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
-    const everything: string[] = [];
 
-    // The backup folder, on Keep a copy of your data: Hewn's sheet, over the tool, where the tool can't reach.
-    await onScreen("backups", "Keep a copy of your data");
-    await getStarted().getByRole("button", { name: "Pick a folder…" }).click();
+    // The backup folder: Hewn's sheet, over the tool, where the tool can't reach.
+    await setUp("A backup folder").click();
     const folder = dialog("Backup folder");
     await folder.waitFor();
     const reach = await gs().evaluate(() => {
@@ -687,60 +685,50 @@ try {
     await folder.getByRole("textbox", { name: "Backup folder" }).fill(dir.slice(0, 12));
     await folder.getByRole("button", { name: "Cancel" }).click();
     await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+    await setUp("A backup folder").waitFor();
     if ((await nth(1)) !== "not-now") throw new Error(`closed: ${JSON.stringify(await answers())}`);
     if ((await settingsNow()).backupDir) throw new Error("a closed sheet saved the folder");
-    // Saved: done, and the screen says so.
+    // Saved: done, and the row says so.
     await gs().evaluate(() => document.querySelectorAll("div[style*='2147483647']").forEach((d) => d.remove()));
-    await getStarted().getByRole("button", { name: "Pick a folder…" }).click();
+    await setUp("A backup folder").click();
     await folder.getByRole("textbox", { name: "Backup folder" }).fill(dir);
     await folder.getByRole("button", { name: "Save" }).click();
-    await getStarted().getByText("A folder of yours is chosen.").waitFor();
-    await getStarted().getByRole("button", { name: "Change the folder…" }).waitFor();
+    await setUp("A backup folder").waitFor({ state: "detached" });
     if ((await nth(2)) !== "done") throw new Error(`saved: ${JSON.stringify(await answers())}`);
     if ((await settingsNow()).backupDir !== dir) throw new Error("the folder wasn't saved");
-    everything.push(...(await heard()));
 
-    // The address, on Reach Hewn from outside, on this machine without one: its sheet says how; Done is not now.
-    await onScreen("reach", "Reach Hewn from outside");
-    await getStarted().getByRole("button", { name: /An address of my own/ }).click();
-    await getStarted().getByRole("button", { name: "Set up the address…" }).click();
-    await dialog("Public address").getByText("url https://hewn.example.com").waitFor();
-    await dialog("Public address").getByRole("button", { name: "Done" }).click();
-    await page.waitForFunction(() => !document.querySelector("dialog[open]"));
-    if ((await nth(1)) !== "not-now") throw new Error(`address: ${JSON.stringify(await answers())}`);
-    everything.push(...(await heard()));
-
-    // Left for later, on Done for now: a model key and a passkey, each with Set it up.
-    await onScreen("done", "Done for now");
-    const row = (label: string) => getStarted().getByRole("list", { name: "Set up" }).locator("li", { hasText: label });
     // A model key: the provider, then its key sheet. A key typed and cancelled: not now, no key kept.
-    await row("A model key, for tools that think").getByRole("button", { name: "Set it up" }).click();
+    await setUp("A model key, for tools that think").click();
     await dialog("A model key").getByText("Anthropic").click();
     const key = dialog("API key");
     await key.getByRole("textbox", { name: "API key" }).or(key.locator("input[type=password]")).first().fill("sk-ant-e2e-partial");
     await page.screenshot({ path: shot("get-started-sheet-key") });
     await key.getByRole("button", { name: "Cancel" }).click();
     await page.waitForFunction(() => !document.querySelector("dialog[open]"));
-    if ((await nth(1)) !== "not-now") throw new Error(`key cancelled: ${JSON.stringify(await answers())}`);
+    if ((await nth(3)) !== "not-now") throw new Error(`key cancelled: ${JSON.stringify(await answers())}`);
     const models = await page.evaluate(() => fetch("/api/models", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
     if (models.providers.some((p: any) => p.keySet)) throw new Error("a cancelled key sheet kept a key");
-    // A passkey with no public address yet: the sheet says where, and leads to the address's sheet; the step stays open.
-    await row("A passkey").getByRole("button", { name: "Set it up" }).click();
+
+    // A passkey and the public address, on this machine without one: the sheets say where, and closing is not now.
+    await setUp("A passkey").click();
     await dialog("A passkey").getByText("Passkeys work on the public address").waitFor();
     await page.screenshot({ path: shot("get-started-sheet-passkey") });
+    // No public address yet: the passkey sheet leads to its sheet, and the passkey step stays open after it.
     await dialog("A passkey").getByRole("button", { name: "Set up the public address" }).click();
     await dialog("Public address").getByText("url https://hewn.example.com").waitFor();
     await dialog("Public address").getByRole("button", { name: "Done" }).click();
+    await setUp("Reach Hewn from anywhere").click();
+    await dialog("Public address").getByText("url https://hewn.example.com").waitFor();
+    await dialog("Public address").getByRole("button", { name: "Done" }).click();
     await page.waitForFunction(() => !document.querySelector("dialog[open]"));
-    if ((await nth(2)) !== "not-now") throw new Error(`passkey: ${JSON.stringify(await answers())}`);
-    await row("A passkey").waitFor();
+    if ((await nth(5)) !== "not-now" || (await answers())[3] !== "not-now") throw new Error(`passkey, address: ${JSON.stringify(await answers())}`);
     // What the frame heard, all of it: answers only, and never the folder, a key or an address.
-    const all = [...everything, ...(await heard())].join("\n");
+    const all = (await heard()).join("\n");
     if (all.includes(dir) || all.includes("sk-ant") || /hewn\.example|backups-from/.test(all)) throw new Error(`the tool heard a value: ${all.slice(0, 300)}`);
 
     // Without a click (after a reload, before any): refused, and no sheet. Raced: a sheet left open would hang the call.
     await page.reload();
-    await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
+    await getStarted().getByRole("list", { name: "Set up" }).locator("li").first().waitFor();
     const unasked = await Promise.race([gs().evaluate(() => (window as any).hewn.ask("passkey")), new Promise((r) => setTimeout(() => r("timeout"), 5000))]);
     if (unasked !== "refused" || (await page.locator("dialog[open]").count())) throw new Error(`an ask without a click: ${unasked}`);
     // Put back: later steps expect the default folder.

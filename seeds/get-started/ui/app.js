@@ -33,24 +33,6 @@ const el = (tag, attrs = {}, ...kids) => {
   return e;
 };
 
-/**
- * A button that opens Hewn's own sheet for a step over this screen (hewn.ask): what's entered there stays in Hewn, and
- * this screen learns only whether the step is done. Then `after` draws again with what Hewn says now. Where Hewn has no
- * such sheet here, the button becomes a link to where the step is done.
- */
-const askButton = (label, sheet, href, cls, after) => {
-  const b = el("button", { class: cls }, label);
-  b.addEventListener("click", async () => {
-    b.disabled = true;
-    const answer = await window.hewn.ask(sheet);
-    b.disabled = false;
-    if (answer === "refused" && href) return b.replaceWith(el("a", { class: cls, href }, label));
-    await readSetup();
-    after(answer);
-  });
-  return b;
-};
-
 const call = (operation, input = {}) => window.hewn.call(operation, input).catch(() => ({ error: "network" }));
 const save = async (next) => {
   progress = { ...progress, ...next, done: [...new Set([...progress.done, ...(next.done ?? [])])] };
@@ -60,6 +42,17 @@ const go = async (next) => {
   await save(next);
   draw();
   scrollTo(0, 0);
+};
+/**
+ * A step done in Hewn's own sheet, opened over this screen (hewn.ask): Get started never sees an address, a key or a
+ * folder. Once the sheet closes, what's set up is read again and the screen drawn again.
+ */
+const askHewn = (sheet) => async (e) => {
+  const b = e.currentTarget;
+  b.disabled = true;
+  await window.hewn.ask(sheet);
+  await readSetup();
+  draw();
 };
 
 // ---------- pictures: 5×5 glyphs on tiles (ui.css .app-icon), agents' marks, pixel art ----------
@@ -272,7 +265,7 @@ const SCREENS = {
           { class: "agent-row" },
           el("div", { class: "pics" }, logo("claude", 36), logo("openai", 36)),
           el("div", { class: "col grow" }, el("span", {}, connected ? "An agent is connected" : "No agent is connected yet"), el("span", { class: "small muted" }, connected ? "Connect another in Agents: Claude Code, Codex, ChatGPT and others." : "Connect Claude Code, Codex, ChatGPT or another in Agents. It asks you to approve what it may do.")),
-          connected ? el("span", { class: "chip-ok" }, "connected") : askButton("Connect one…", "agent", "/#/agents", "btn", draw),
+          connected ? el("span", { class: "chip-ok" }, "connected") : el("button", { class: "btn", onclick: askHewn("agent") }, "Connect one…"),
         ),
       ),
       el("div", { class: "foot" }, el("button", { class: "btn primary", onclick: () => go({ screen: nextAfter("agents") }) }, "Next")),
@@ -296,8 +289,7 @@ const SCREENS = {
       );
       foot.replaceChildren(
         el("span", { class: "small faint grow" }, "A Mac that sleeps can't answer. A machine that stays on can: a Mac mini, a home server."),
-        ...(own && !setup.publicAddress ? [askButton("Set up the address…", "publicAddress", "/#/settings/remote", "btn", drawCards)] : []),
-        ...(own && setup.publicAddress && setup.passkey === false ? [askButton("Add a passkey…", "passkey", "/#/settings/remote", "btn", drawCards)] : []),
+        ...(own && !(setup.publicAddress && setup.passkey) ? [el("button", { class: "btn", onclick: askHewn(setup.publicAddress ? "passkey" : "publicAddress") }, setup.publicAddress ? "Add a passkey…" : "Set it up…")] : []),
         el("button", { class: "btn primary", onclick: () => go({ screen: nextAfter("reach") }) }, "Next"),
       );
     };
@@ -336,7 +328,7 @@ const SCREENS = {
       "div",
       { class: "card" },
       setup.backupFolder
-        ? el("div", { class: "col" }, el("span", {}, "Your own folder"), el("span", { class: "small ok-ink" }, "A folder of yours is chosen."))
+        ? el("div", { class: "col" }, el("span", {}, "Your own folder"), el("span", { class: "small ok-ink" }, "A folder of your own is chosen."))
         : el("div", { class: "col" }, el("span", {}, "The default folder"), el("span", { class: "small muted mono" }, "~/.hewn-backups"), el("span", { class: "small warn-ink" }, "It's on the same disk as your data: if the disk dies, both are lost.")),
     ),
     el(
@@ -345,7 +337,7 @@ const SCREENS = {
       grey("..#../.#.#./.#.#./#####/#####", 28),
       el("div", { class: "col" }, el("b", {}, "Your keys aren't in the copy"), el("span", { class: "small muted" }, "Tokens and keys are locked with Hewn's secrets key, kept in this Mac's Keychain. A copy restored on another machine needs that key, or you paste your tokens again.")),
     ),
-    el("div", { class: "foot" }, askButton(setup.backupFolder ? "Change the folder…" : "Pick a folder…", "backupFolder", "/#/settings/data", "btn", draw), el("button", { class: "btn primary", onclick: () => go({ screen: "done" }) }, "Next")),
+    el("div", { class: "foot" }, el("button", { class: "btn", onclick: askHewn("backupFolder") }, setup.backupFolder ? "Change the folder…" : "Pick a folder…"), el("button", { class: "btn primary", onclick: () => go({ screen: "done" }) }, "Next")),
   ],
 
   // Done: where things are now, and what's left (each step Hewn tells of), with where it's done in Hewn.
@@ -367,15 +359,16 @@ const SCREENS = {
   ],
 };
 
-/** The setup steps Hewn tells of (hewn.setup): each with the sheet that does it over this screen (none: a link), and where it's done in Hewn. */
+/** The setup steps Hewn tells of (hewn.setup): each with Hewn's own sheet for it, or the page where it's answered. */
 const SETUP = [
-  ["builder", "Who builds your tools", "Pick a coding agent that writes the tools you describe.", "/#/settings/ai", "builder"],
-  ["modelKey", "A model key, for tools that think", "A key from Anthropic, OpenAI or another, for tools that call a model.", "/#/settings/ai", "modelKey"],
-  ["agents", "An agent connected", "Claude Code, Codex, ChatGPT or another, using your tools for you.", "/#/agents", "agent"],
-  ["publicAddress", "Reach Hewn from anywhere", "For your phone, claude.ai and ChatGPT: an address of your own.", "/#/settings/remote", "publicAddress"],
-  ["passkey", "A passkey", "Signs you in from your phone and other devices.", "/#/settings/remote", "passkey"],
-  ["backupFolder", "A backup folder", "A copy of your data every night, best on another disk.", "/#/settings/data", "backupFolder"],
-  ["usageCounts", "Usage counts: your answer", "Whether this Hewn sends a few counts. Your data stays here.", "/#/settings/about", null],
+  ["builder", "Who builds your tools", "Pick a coding agent that writes the tools you describe.", "builder"],
+  ["modelKey", "A model key, for tools that think", "A model provider's key, for tools that summarise or answer.", "modelKey"],
+  ["agents", "An agent connected", "Claude Code, Codex, ChatGPT or another, using your tools for you.", "agent"],
+  ["publicAddress", "Reach Hewn from anywhere", "For your phone, claude.ai and ChatGPT: an address of your own.", "publicAddress"],
+  ["passkey", "A passkey", "Signs you in from your phone and other devices.", "passkey"],
+  ["backupFolder", "A backup folder", "A copy of your data every night, best on another disk.", "backupFolder"],
+  // Not a sheet: answered in Settings › About.
+  ["usageCounts", "Usage counts: your answer", "Whether this Hewn sends a few counts. Your data stays here.", null, "/#/settings/about"],
 ];
 
 /** What's left: only the steps still open. Read again whenever this screen is shown again. */
@@ -387,7 +380,15 @@ function setupList() {
     if (!steps.length) return list.replaceChildren(el("li", { class: "note" }, "Hewn's setup can't be read here."));
     const open = steps.filter(([key]) => !setup[key]);
     list.replaceChildren(
-      ...open.map(([, label, why, href, sheet]) => el("li", {}, el("span", { class: "dot", "aria-hidden": "true" }), el("div", { class: "col" }, el("span", {}, label), el("span", { class: "small muted" }, why)), sheet ? askButton("Set it up", sheet, href, "btn sm", fill) : el("a", { class: "btn sm", href }, "Set it up"))),
+      ...open.map(([, label, why, sheet, href]) =>
+        el(
+          "li",
+          {},
+          el("span", { class: "dot", "aria-hidden": "true" }),
+          el("div", { class: "col" }, el("span", {}, label), el("span", { class: "small muted" }, why)),
+          sheet ? el("button", { class: "btn sm", "aria-label": `Set up: ${label}`, onclick: askHewn(sheet) }, "Set it up") : el("a", { class: "btn sm", href }, "Set it up"),
+        ),
+      ),
       ...(open.length ? [] : [el("li", { class: "note" }, "Nothing left: everything Hewn asks about is set up.")]),
     );
   };
