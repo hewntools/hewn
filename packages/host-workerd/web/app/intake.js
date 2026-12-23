@@ -7,6 +7,7 @@ import { installFromFileOrLink, toolRef } from "./install.js";
 import { jobModelOf, saveBuildModel } from "./home.js";
 import { cadenceText } from "./schedules.js";
 import { memoryNotice } from "./tool-actions.js";
+import { draftText, scheduleText, turnOf } from "./turns.js";
 import { sizeList, TEMPLATE_LABEL } from "./widgets.js";
 
 export { askFeedbackOnOpen, conversationThread, inThread, intakePage, intakeView, modelChip, plural };
@@ -57,27 +58,6 @@ function markBelowSmallLines(pre, col) {
   place();
 }
 
-/** A reply as a turn of the conversation: its text, as the intake reads it back next turn, and the reply (for its card). */
-const turnOf = (reply) => ({
-  role: "intake",
-  content:
-    reply.kind === "questions"
-      ? [reply.message, ...reply.questions].filter(Boolean).join("\n")
-    : reply.kind === "answer"
-      ? reply.message
-    : reply.kind === "widgets"
-      ? [reply.message, ...reply.proposals.map((p, i) => `${i + 1}. ${p.title} (${p.template ?? "own"}; ${p.sizes.join(", ")}${p.replaces ? `; replaces ${p.replaces}` : ""}): ${p.shows}`)].filter(Boolean).join("\n")
-    : reply.kind === "ideas"
-      ? [reply.message, `IDEAS\n${reply.ideas.map((d, i) => `${i + 1}. ${draftText(d)}`).join("\n\n")}`].filter(Boolean).join("\n\n")
-    : reply.kind === "schedules"
-      ? [reply.message, `SCHEDULES\n${scheduleText(reply.schedules)}`].filter(Boolean).join("\n\n")
-    : reply.kind === "polish"
-      ? [reply.message, `POLISH${reply.polish.note ? `\nNote: ${reply.polish.note}` : ""}`].filter(Boolean).join("\n\n")
-    : reply.kind === "new_tool"
-      ? [reply.message, `NEW TOOL (not built from here: the owner starts it from New tool)\n${draftText(reply.draft)}`].filter(Boolean).join("\n\n")
-    : [reply.message, `DRAFT\n${draftText(reply.draft)}`].filter(Boolean).join("\n\n"),
-  reply,
-});
 
 /** Replies on their way, per kept conversation, so a view of it opened meanwhile picks them up. */
 const inflight = new Map();
@@ -420,7 +400,9 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     syncSend();
     // The request outlives this view: leave and come back, and the view then showing this conversation takes the reply.
     const stop = new AbortController();
-    const flight = { session, listeners: new Set(), last: null, stop: () => stop.abort() };
+    // In the thread, the reply goes on in Hewn if this page goes (a reload, a closed tab): Stop tells Hewn first.
+    const stopThread = () => api(`/capabilities/${enc(capId)}/thread/reply`, { method: "DELETE" }).catch(() => {});
+    const flight = { session, listeners: new Set(), last: null, stop: () => (threadMode ? stopThread().finally(() => stop.abort()) : stop.abort()) };
     sending = true;
     if (keeps) inflight.set(keepKey, flight);
     const settle = awaitReply(flight);
@@ -731,9 +713,8 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     el,
     // In a drawer, its head holds + New (the page has it in its heading).
     startOver: embedded && !threadMode ? startOver : null,
-    // The drawer is the tool's thread; `following()`: it shows a build it drew (and says itself when that one is ready).
+    // The drawer is the tool's thread.
     inThread: threadMode,
-    following: () => drawnBuilds.size > 0,
     focus: () => (input.focus(), grow()),
     setText: (t) => ((input.value = t), syncSend(), input.focus(), grow()),
   };
@@ -925,7 +906,6 @@ function modelChip() {
   return { el: chip, choice };
 }
 
-const scheduleText = (list) => list.map((x) => `- ${x.operation} ${x.cadence}${x.why ? ` (${x.why})` : ""}`).join("\n");
 
 
 /** Attachments as a message shows them: thumbnails, file names. */
@@ -1136,16 +1116,6 @@ function newToolNote(d, readOnly = false, kept = true) {
   return el;
 }
 
-/** A draft (or one idea) in full, as the intake's own turn in the conversation. */
-const draftText = (d) =>
-  [
-    d.name && `${d.name}: ${d.purpose}`,
-    d.requirements ?? d.request,
-    d.connection && (d.connection.mode === "create" ? `First builds the connection ${d.connection.name}: ${d.connection.purpose}\n${d.connection.requirements}` : `First changes the connection ${d.connection.capabilityId}: ${d.connection.request}`),
-    d.schedules?.length && `Schedules:\n${scheduleText(d.schedules)}`,
-  ]
-    .filter(Boolean)
-    .join("\n");
 
 /** Suggested schedules, ticked: leaving one ticked is the owner's approval. */
 function scheduleTicks(list = []) {

@@ -426,7 +426,8 @@ CREATE TABLE IF NOT EXISTS attachments (
   created_at     TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS attachments_by_session ON attachments (session);
--- A tool's thread, kept in this Hewn for the tool's life (never in a shared file): the owner's turns
+-- A tool's thread, kept in this Hewn for the tool's life, its newest 1,000 entries (never in a shared file; Delete
+-- keeps it for Restore, Delete forever removes it): the owner's turns
 -- with the intake ("user", "intake"), each build started from it ("build", its id) and a line that
 -- ends a conversation without a build ("note"), in order (seq). body is JSON.
 CREATE TABLE IF NOT EXISTS thread_entries (

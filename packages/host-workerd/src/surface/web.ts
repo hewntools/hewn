@@ -11,8 +11,8 @@ import { ABI, sourceWords, type ToolSource } from "@hewntools/core/manifest.ts";
 import { fromBase64 } from "@hewntools/core/files.ts";
 import { cellsFromRows, cellsFromSvg } from "@hewntools/core/glyph.ts";
 import type { CallLogEntry, Platform } from "@hewntools/core/platform.ts";
-import { failureOf } from "@hewntools/core/platform/builds.ts";
-import { type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
+import { failureOf, MAX_TURN_CHARS } from "@hewntools/core/platform/builds.ts";
+import { type BuildTurn, type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
 import { SKILL_URL } from "@hewntools/core/skill.ts";
 import type { IntakeProgress, IntakeReply, IntakeRequest } from "./intake-types.ts";
 import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type Hosted, type SurfaceHost, type TunnelStatus } from "./host.ts";
@@ -123,7 +123,7 @@ const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your ac
  */
 export const WEB_CODE = [
   ...["index.html", "boot.js", "app.js", "kit.js", "passkey.js", "app.css"],
-  ...["accounts", "activity", "add-passkey", "agents", "appearance", "brief", "build", "builder-watch", "connect", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "versions", "widgets"].map((m) => `app/${m}.js`),
+  ...["accounts", "activity", "add-passkey", "agents", "appearance", "brief", "build", "builder-watch", "connect", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "turns", "versions", "widgets"].map((m) => `app/${m}.js`),
 ];
 let webBuild: Promise<string> | undefined;
 
@@ -327,21 +327,26 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       case "POST modify": {
         const body = await readJson(req);
         // `held`: a change to the held change with that build id (its card's "Ask builder to fix"), not to the live version.
-        const start = (conversation = body.conversation) =>
+        const start = (conversation: BuildTurn[] | undefined) =>
           platform.modify(owner, { capabilityId: id, request: body.request, ...(body.after ? { after: String(body.after) } : {}), ...(body.schedules !== undefined ? { schedules: body.schedules } : {}), ...(body.held !== undefined ? { held: body.held } : {}), ...(body.failed !== undefined ? { failed: body.failed } : {}), ...pick(body, ["model", "effort"]), ...(conversation !== undefined ? { conversation } : {}) });
         // `thread`: built from the tool's thread, with the conversation going on there (not the client's copy of it).
-        return body.thread === true && body.held === undefined && body.failed === undefined ? platform.buildFromThread(owner, id, start) : start();
+        return body.thread === true && body.held === undefined && body.failed === undefined ? platform.buildFromThread(owner, id, start) : start(body.conversation);
       }
       // Polish: the passes on a tool already live (owner only). `realData`: the builder sees a copy of the tool's own data.
       case "POST polish": {
         const body = await readJson(req);
-        const start = (conversation = body.conversation) =>
+        const start = (conversation: BuildTurn[] | undefined) =>
           platform.polish(owner, { capabilityId: id, ...(body.note !== undefined ? { note: body.note } : {}), ...(body.realData !== undefined ? { realData: body.realData } : {}), ...pick(body, ["model", "effort"]), ...(conversation !== undefined ? { conversation } : {}) });
-        return body.thread === true ? platform.buildFromThread(owner, id, start) : start();
+        return body.thread === true ? platform.buildFromThread(owner, id, start) : start(body.conversation);
       }
       // The tool's thread (#482): its turns, its builds and the versions they made, and a reply on its way.
       case "GET thread":
         return { ...platform.thread(owner, id), pending: threadReplies.get(id)?.view() ?? null };
+      // Stop: the reply on its way in the thread stops, and the owner's turn it answers goes (back to their box).
+      case "DELETE thread":
+        if (arg !== undefined && arg !== "reply") break;
+        threadReplies.get(id)?.stop.abort();
+        return { ok: true };
       // A line that ends the conversation going on without a build (schedules set from it).
       case "POST thread":
         platform.threadNote(owner, id, (await readJson(req)).note);
@@ -350,9 +355,9 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         return platform.removeWidget(owner, id, arg);
       case "POST widgets": {
         const body = await readJson(req);
-        const start = (conversation = body.conversation) =>
+        const start = (conversation: BuildTurn[] | undefined) =>
           platform.addWidgets(owner, { capabilityId: id, ...(body.request ? { request: String(body.request) } : {}), ...(body.after ? { after: String(body.after) } : {}), ...pick(body, ["model", "effort"]), ...(conversation !== undefined ? { conversation } : {}) });
-        return body.thread === true ? platform.buildFromThread(owner, id, start) : start();
+        return body.thread === true ? platform.buildFromThread(owner, id, start) : start(body.conversation);
       }
       // A renewal for the open page's frame whose session ran out (only its api/session, under the UI key, takes it).
       case "POST renew":
@@ -959,10 +964,13 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         throw e;
       }
     }
-    // The owner can stop it (Stop in the chat closes the request): the intake's CLI is stopped too.
+    // The owner can stop it (Stop in the chat closes the request): the intake's CLI is stopped too. A thread's reply
+    // goes on when the request closes (a reload, a closed tab) and joins the thread: only Stop (DELETE …/thread/reply)
+    // stops it there.
     return sse(
       { "content-security-policy": WEB_CSP },
-      async (event, signal) => {
+      async (event, closed) => {
+        const signal = thread ? thread.stop.signal : closed;
         try {
           const reply = kept(await intake(request, (p) => ((p as IntakeProgress).charge !== undefined ? platform.recordHostCharge(owner, "intake", (p as IntakeProgress).charge) : (thread?.progress(p as IntakeProgress), event("progress", p))), signal));
           // Into the thread first: a tab told of it now finds it there.
@@ -986,6 +994,8 @@ class ThreadReply {
   private last: IntakeProgress | null = null;
   private readonly since = new Date().toISOString();
   private done = false;
+  /** Stop: aborted by the owner's Stop only, not by the request closing. */
+  readonly stop = new AbortController();
   readonly capabilityId: string;
   readonly seq: number;
   constructor(capabilityId: string, seq: number) {
@@ -1005,10 +1015,12 @@ class ThreadReply {
     this.done = true;
     if (threadReplies.get(this.capabilityId) === this) threadReplies.delete(this.capabilityId);
     try {
-      if (reply) platform.addThreadTurn(owner, this.capabilityId, { role: "intake", content: intakeTurnText(reply), reply });
+      // A reply longer than a turn keeps (a very long answer) is cut to fit: the thread still has it, as the tab does.
+      if (reply) platform.addThreadTurn(owner, this.capabilityId, { role: "intake", content: intakeTurnText(reply).slice(0, MAX_TURN_CHARS), reply });
       else platform.dropThreadTurn(owner, this.capabilityId, this.seq);
-    } catch {
-      // The tool was deleted meanwhile: its thread went with it.
+    } catch (e) {
+      // The tool was deleted meanwhile: its thread went with it. Anything else is a fault, said as one.
+      if (!(e instanceof PlatformError && e.code === "not_found")) throw e;
     }
   }
 }
@@ -1016,7 +1028,8 @@ const threadReplies = new Map<string, ThreadReply>();
 
 /**
  * A reply as the intake reads it back next turn: its message, and what it proposed in full. The web client's turnOf
- * (app/intake.js) writes the same for a conversation it keeps itself (New tool's): the two say the same.
+ * (web/app/turns.js) writes the same for a conversation it keeps itself (New tool's): test/thread.test.ts keeps the
+ * two saying the same.
  */
 export function intakeTurnText(reply: IntakeReply): string {
   const r = reply as any;
