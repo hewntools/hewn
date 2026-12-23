@@ -1,0 +1,61 @@
+[
+ {
+  "operation": "save_backlog",
+  "input": {
+   "database": {
+    "title": "Home projects",
+    "title_property": "Name",
+    "done_property": "Status",
+    "tag_property": "Room",
+    "tag_type": "select"
+   },
+   "items": [
+    {
+     "title": "Fix the squeaky hallway door",
+     "tag": "Hallway",
+     "days_ago": 2
+    },
+    {
+     "title": "Paint the bedroom window frame",
+     "tag": "Bedroom",
+     "days_ago": 12
+    },
+    {
+     "title": "Put up the shelf above the desk",
+     "tag": "Office",
+     "days_ago": 5
+    },
+    {
+     "title": "Replace the bathroom extractor fan filter",
+     "tag": "Bathroom",
+     "days_ago": 21
+    },
+    {
+     "title": "Sort the cables behind the TV",
+     "tag": "Living room",
+     "days_ago": 1
+    },
+    {
+     "title": "Reseal around the kitchen sink",
+     "tag": "Kitchen",
+     "days_ago": 30
+    },
+    {
+     "title": "Hang the framed map in the stairwell",
+     "tag": "Hallway",
+     "days_ago": 9
+    },
+    {
+     "title": "Clear the gutters before winter",
+     "tag": "Outside",
+     "days_ago": 40
+    },
+    {
+     "title": "Oil the garden bench",
+     "tag": "Outside",
+     "days_ago": 64
+    }
+   ]
+  }
+ }
+]

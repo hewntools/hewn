@@ -392,6 +392,10 @@ try {
     // The agent's sheet just closed on Agents, whose page used to draw itself again once the sheet's promise settled,
     // on whatever page was shown by then, closing the picker opened in between (hewn #327).
     await page.goto(`${web}/#/app/get-started`);
+    // Its start, before any path is taken: a part left out shows no word ("false" once showed under the doors).
+    await getStarted().getByText("What first?").waitFor();
+    const stray = (await getStarted().locator("body").innerText()).match(/^(false|null|undefined)$/m);
+    if (stray) throw new Error(`Get started's start shows "${stray[0]}"`);
     await getStarted().getByRole("button", { name: /Build something/ }).click();
     await getStarted().getByText("Who builds your tools?").waitFor();
     await getStarted().getByRole("button", { name: "Choose who builds…" }).click();
@@ -637,6 +641,112 @@ try {
     }
   });
 
+  await step("the usage counts' question, once: in Get started its own step after Backups, in Hewn's own dialog, Not now sends nothing and the step doesn't come back; under the Inbox's notice of an update, the same (#492)", async () => {
+    // On the Install path, where a tool installed from Official Tools leaves Get started (its first screen after the
+    // door: the Install itself is the Official Tools step below), Next through the screens after it reaches the
+    // question: after Backups, before Done for now.
+    // Whatever screen the steps before left it on: its progress is set here.
+    await page.goto(`${web}/#/app/get-started`);
+    await getStarted().locator("h1").first().waitFor();
+    const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: "ready", screen: "agents" }));
+    await page.reload();
+    await getStarted().getByRole("heading", { name: "Let your agents use it" }).waitFor();
+    for (let i = 0; i < 4 && !(await getStarted().getByRole("heading", { name: "Send anonymous usage counts?" }).isVisible()); i++) {
+      await getStarted().getByRole("button", { name: "Next", exact: true }).click();
+      await page.waitForTimeout(300);
+    }
+    await getStarted().getByRole("heading", { name: "Send anonymous usage counts?" }).waitFor({ timeout: 2000 });
+    const shots = async (name: string, show: (p: any) => Promise<void>) => {
+      for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const)
+        for (const scheme of ["light", "dark"] as const) {
+          const ctx = await browser.newContext({ viewport, isMobile: form === "phone", hasTouch: form === "phone", deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: "reduce" });
+          try {
+            await ctx.addCookies(await page.context().cookies());
+            const p = await ctx.newPage();
+            await show(p);
+            await p.screenshot({ path: shot(`${name}-${form}-${scheme}`) });
+          } finally {
+            await ctx.close();
+          }
+        }
+    };
+    await shots("usage-step", async (p) => {
+      await p.goto(`${web}/#/app/get-started`);
+      await p.frameLocator(".app-frame").getByRole("region", { name: "Usage counts" }).getByRole("button", { name: "Answer…" }).waitFor();
+    });
+    await page.reload();
+    await getStarted().getByRole("heading", { name: "Send anonymous usage counts?" }).waitFor();
+    // The bar counts the screens that apply: here all 8, the usage counts' the 7th.
+    const bar = async () => getStarted().locator(".prog").getAttribute("aria-label");
+    if ((await bar()) !== "Step 7 of 8") throw new Error(`the bar on the usage counts' step: ${await bar()}`);
+    const card = getStarted().getByRole("region", { name: "Usage counts" });
+    await card.getByText("Only counts are sent, not what's in your tools. They stay off until you say yes.").waitFor();
+    await card.getByRole("button", { name: "Answer…" }).click();
+    const dlg = page.locator("dialog[open]", { hasText: "Send anonymous usage counts?" });
+    await dlg.getByRole("link", { name: "What Hewn sends ›" }).waitFor();
+    await page.screenshot({ path: shot("usage-dialog") });
+    await dlg.getByRole("button", { name: "Not now" }).click();
+    // Asked: on to the last screen, and the step isn't counted any more.
+    await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
+    if ((await bar()) !== "Step 7 of 7") throw new Error(`the bar on Done for now, the usage counts asked: ${await bar()}`);
+    const s = await page.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
+    if (s.usageCounts !== undefined) throw new Error(`Not now set usageCounts: ${s.usageCounts}`);
+    // Hewn keeps it as asked, so no other place asks again (an update's notice: upgrade-notice.test).
+    if (s.usageAsked !== true) throw new Error("Get started's Not now wasn't kept as asked");
+    // Asked once: Backups' Next goes past it now.
+    await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: "connect", screen: "backups" }));
+    await page.reload();
+    await getStarted().getByRole("heading", { name: "Keep a copy of your data" }).waitFor();
+    await getStarted().getByRole("button", { name: "Next", exact: true }).click();
+    await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
+
+    // Under the Inbox's notice of an update (the notice made for the picture: Hewn's side is in upgrade-notice.test).
+    // Any /api/inbox, with its query too (the open panel asks with ?recent=1).
+    const inboxUrl = (u: URL) => u.pathname === "/api/inbox";
+    const fake = async (p: any) =>
+      p.route(inboxUrl, async (route: any) => {
+        // To 127.0.0.1, named hewn.localhost: Node, which fetches here, can't resolve that name everywhere (macOS runners).
+        const u = new URL(route.request().url());
+        const r = await route.fetch({ url: `${base}${u.pathname}${u.search}`, headers: { ...route.request().headers(), host: u.host } });
+        const j = await r.json();
+        j.needs.unshift({ kind: "release", id: "0.5.0", title: "Hewn is updated to 0.5.0", detail: "What's new ›", severity: "info", action: "What's new ›", askUsage: true });
+        await route.fulfill({ response: r, json: j });
+      });
+    // Get started is the only tool: a visit opens it once by itself (a new page, or this one after the step
+    // before cleared its session), and Home, with the Inbox, comes after.
+    const toHome = async (p: any) => {
+      await p.goto(`${web}/#/`);
+      const opened = await p.waitForURL(/#\/app\/get-started/, { timeout: 5000 }).then(() => true, () => false);
+      if (opened) await p.goto(`${web}/#/`);
+      await p.locator(".inbox-btn").waitFor();
+    };
+    await shots("usage-inbox", async (p) => {
+      await fake(p);
+      await toHome(p);
+      await p.locator(".inbox-btn").click();
+      await p.locator(".usage-ask").getByRole("button", { name: "Send them" }).waitFor();
+    });
+    await fake(page);
+    await toHome(page);
+    await page.locator(".inbox-btn").click();
+    const ask = page.locator(".usage-ask");
+    await ask.getByText("Send anonymous usage counts?").waitFor();
+    const told = page.waitForRequest((r: any) => r.url().endsWith("/api/inbox/release") && r.method() === "POST");
+    await ask.getByRole("button", { name: "Not now" }).click();
+    await ask.waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    const body = JSON.parse((await told).postData() ?? "{}");
+    if (body.askedUsage !== true) throw new Error(`the notice's seen said ${JSON.stringify(body)}`);
+    await page.unroute(inboxUrl);
+    // Get started as the step before left it: on the Build path's describe step.
+    await page.goto(`${web}/#/app/get-started`);
+    await getStarted().getByRole("heading", { name: "Done for now" }).or(getStarted().getByRole("button", { name: "Describe a tool…" })).first().waitFor();
+    await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: "build", screen: "describe" }));
+    await page.reload();
+    await getStarted().getByRole("button", { name: "Describe a tool…" }).waitFor();
+  });
+
   await step("Get started's last screen lists only what's left for later: who builds and an agent connected aren't listed; a step done in Settings leaves the list on coming back; yes or no only (#490)", async () => {
     // On its last screen, Done for now (where the owner left it is the describe step).
     await page.goto(`${web}/#/app/get-started`);
@@ -763,11 +873,13 @@ try {
       await page.reload();
       await getStarted().getByRole("button", { name: /Connect something you already use/ }).click();
       await getStarted().getByRole("heading", { name: "What do you already use?" }).waitFor();
-      // GitHub is picked: it has a tool made for it, as Todoist and Garmin do. Another service opens Connections instead.
+      // GitHub is picked: it has a tool made for it, as Todoist, Garmin and Notion do. Telegram opens Connections instead.
       if ((await getStarted().getByRole("button", { name: /^GitHub/ }).getAttribute("aria-pressed")) !== "true") throw new Error("GitHub isn't picked");
       await getStarted().getByRole("button", { name: /^Todoist/ }).click();
       await getStarted().getByRole("button", { name: "Connect Todoist", exact: true }).waitFor();
       await getStarted().getByRole("button", { name: /^Notion/ }).click();
+      await getStarted().getByRole("button", { name: "Connect Notion", exact: true }).waitFor();
+      await getStarted().getByRole("button", { name: /^Telegram/ }).click();
       await getStarted().getByRole("button", { name: "Open Connections" }).waitFor();
       await getStarted().getByRole("button", { name: /^GitHub/ }).click();
       await getStarted().getByRole("button", { name: "Connect GitHub", exact: true }).click();
@@ -822,7 +934,7 @@ try {
       await okJson("Get started on its services", ownerApi("/capabilities/get-started/invoke", "POST", { operation: "save_progress", input: { path: null, screen: "services" } }));
       await page.goto(`${web}/#/app/get-started`);
       await page.reload();
-      await getStarted().getByRole("button", { name: /^Notion/ }).click();
+      await getStarted().getByRole("button", { name: /^Telegram/ }).click();
       await getStarted().getByRole("button", { name: "Open Connections" }).click();
       await page.waitForURL(/#\/connections/);
       await page.goto(`${web}/#/app/get-started`);

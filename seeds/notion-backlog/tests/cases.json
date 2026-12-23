@@ -1,0 +1,799 @@
+[
+ {
+  "name": "nothing picked yet",
+  "operation": "backlog",
+  "expect": {
+   "database": null,
+   "count": 0,
+   "items": []
+  }
+ },
+ {
+  "name": "nothing picked yet: the widget says so",
+  "operation": "widget_backlog",
+  "expect": {
+   "unpicked": true,
+   "text": "Notion Backlog has no database picked yet."
+  }
+ },
+ {
+  "name": "nothing picked yet: no brief lines",
+  "operation": "brief_lines",
+  "expect": {
+   "lines": []
+  }
+ },
+ {
+  "name": "a tick before a database is picked is refused",
+  "operation": "tick",
+  "input": {
+   "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0101"
+  },
+  "expectError": true
+ },
+ {
+  "name": "the databases to pick from, with what can mark an item done and what can show beside it",
+  "operation": "databases",
+  "calls": {
+   "notion/list_databases@1": {
+    "databases": [
+     {
+      "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0001",
+      "title": "Reading list",
+      "url": "https://www.notion.so/1a2b3c4d000040008000000000000001",
+      "properties": [
+       {
+        "name": "Name",
+        "type": "title"
+       },
+       {
+        "name": "Read",
+        "type": "checkbox"
+       },
+       {
+        "name": "Stage",
+        "type": "status",
+        "options": [
+         "Not started",
+         "Reading",
+         "Done"
+        ],
+        "groups": [
+         {
+          "name": "To-do",
+          "options": [
+           "Not started"
+          ]
+         },
+         {
+          "name": "In progress",
+          "options": [
+           "Reading"
+          ]
+         },
+         {
+          "name": "Complete",
+          "options": [
+           "Done"
+          ]
+         }
+        ]
+       },
+       {
+        "name": "Genre",
+        "type": "select",
+        "options": [
+         "Novel",
+         "Essays"
+        ]
+       },
+       {
+        "name": "Cover",
+        "type": "files"
+       }
+      ]
+     },
+     {
+      "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0002",
+      "title": "Meeting notes",
+      "url": "https://www.notion.so/x",
+      "properties": [
+       {
+        "name": "Title",
+        "type": "title"
+       },
+       {
+        "name": "Date",
+        "type": "date"
+       }
+      ]
+     }
+    ],
+    "next_cursor": null,
+    "hint": null
+   }
+  },
+  "expect": {
+   "hint": null,
+   "databases": [
+    {
+     "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0001",
+     "title": "Reading list",
+     "title_property": "Name",
+     "done_properties": [
+      {
+       "name": "Read",
+       "type": "checkbox"
+      },
+      {
+       "name": "Stage",
+       "type": "status"
+      }
+     ],
+     "tag_properties": [
+      {
+       "name": "Stage",
+       "type": "status"
+      },
+      {
+       "name": "Genre",
+       "type": "select"
+      }
+     ]
+    },
+    {
+     "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0002",
+     "title": "Meeting notes",
+     "title_property": "Title",
+     "done_properties": [],
+     "tag_properties": [
+      {
+       "name": "Date",
+       "type": "date"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "a property that can't mark an item done is refused",
+  "operation": "choose",
+  "input": {
+   "database_id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0001",
+   "done_property": "Genre"
+  },
+  "calls": {
+   "notion/list_databases@1": {
+    "databases": [
+     {
+      "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0001",
+      "title": "Reading list",
+      "url": "https://www.notion.so/1a2b3c4d000040008000000000000001",
+      "properties": [
+       {
+        "name": "Name",
+        "type": "title"
+       },
+       {
+        "name": "Read",
+        "type": "checkbox"
+       },
+       {
+        "name": "Stage",
+        "type": "status",
+        "options": [
+         "Not started",
+         "Reading",
+         "Done"
+        ],
+        "groups": [
+         {
+          "name": "To-do",
+          "options": [
+           "Not started"
+          ]
+         },
+         {
+          "name": "In progress",
+          "options": [
+           "Reading"
+          ]
+         },
+         {
+          "name": "Complete",
+          "options": [
+           "Done"
+          ]
+         }
+        ]
+       },
+       {
+        "name": "Genre",
+        "type": "select",
+        "options": [
+         "Novel",
+         "Essays"
+        ]
+       },
+       {
+        "name": "Cover",
+        "type": "files"
+       }
+      ]
+     },
+     {
+      "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0002",
+      "title": "Meeting notes",
+      "url": "https://www.notion.so/x",
+      "properties": [
+       {
+        "name": "Title",
+        "type": "title"
+       },
+       {
+        "name": "Date",
+        "type": "date"
+       }
+      ]
+     }
+    ],
+    "next_cursor": null,
+    "hint": null
+   }
+  },
+  "expectError": true
+ },
+ {
+  "name": "a database the connection can't see is refused",
+  "operation": "choose",
+  "input": {
+   "database_id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0009",
+   "done_property": "Read"
+  },
+  "calls": {
+   "notion/list_databases@1": {
+    "databases": [
+     {
+      "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0001",
+      "title": "Reading list",
+      "url": "https://www.notion.so/1a2b3c4d000040008000000000000001",
+      "properties": [
+       {
+        "name": "Name",
+        "type": "title"
+       },
+       {
+        "name": "Read",
+        "type": "checkbox"
+       },
+       {
+        "name": "Stage",
+        "type": "status",
+        "options": [
+         "Not started",
+         "Reading",
+         "Done"
+        ],
+        "groups": [
+         {
+          "name": "To-do",
+          "options": [
+           "Not started"
+          ]
+         },
+         {
+          "name": "In progress",
+          "options": [
+           "Reading"
+          ]
+         },
+         {
+          "name": "Complete",
+          "options": [
+           "Done"
+          ]
+         }
+        ]
+       },
+       {
+        "name": "Genre",
+        "type": "select",
+        "options": [
+         "Novel",
+         "Essays"
+        ]
+       },
+       {
+        "name": "Cover",
+        "type": "files"
+       }
+      ]
+     },
+     {
+      "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0002",
+      "title": "Meeting notes",
+      "url": "https://www.notion.so/x",
+      "properties": [
+       {
+        "name": "Title",
+        "type": "title"
+       },
+       {
+        "name": "Date",
+        "type": "date"
+       }
+      ]
+     }
+    ],
+    "next_cursor": null,
+    "hint": null
+   }
+  },
+  "expectError": true
+ },
+ {
+  "name": "picking one reads its open items, in Notion's order, with the property shown beside each; a link is made from its id, never the one given",
+  "operation": "choose",
+  "input": {
+   "database_id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0001",
+   "done_property": "Stage",
+   "tag_property": "Genre"
+  },
+  "calls": {
+   "notion/list_databases@1": {
+    "databases": [
+     {
+      "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0001",
+      "title": "Reading list",
+      "url": "https://www.notion.so/1a2b3c4d000040008000000000000001",
+      "properties": [
+       {
+        "name": "Name",
+        "type": "title"
+       },
+       {
+        "name": "Read",
+        "type": "checkbox"
+       },
+       {
+        "name": "Stage",
+        "type": "status",
+        "options": [
+         "Not started",
+         "Reading",
+         "Done"
+        ],
+        "groups": [
+         {
+          "name": "To-do",
+          "options": [
+           "Not started"
+          ]
+         },
+         {
+          "name": "In progress",
+          "options": [
+           "Reading"
+          ]
+         },
+         {
+          "name": "Complete",
+          "options": [
+           "Done"
+          ]
+         }
+        ]
+       },
+       {
+        "name": "Genre",
+        "type": "select",
+        "options": [
+         "Novel",
+         "Essays"
+        ]
+       },
+       {
+        "name": "Cover",
+        "type": "files"
+       }
+      ]
+     },
+     {
+      "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0002",
+      "title": "Meeting notes",
+      "url": "https://www.notion.so/x",
+      "properties": [
+       {
+        "name": "Title",
+        "type": "title"
+       },
+       {
+        "name": "Date",
+        "type": "date"
+       }
+      ]
+     }
+    ],
+    "next_cursor": null,
+    "hint": null
+   },
+   "notion/list_items@1": {
+    "database_id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0001",
+    "done_property": "Stage",
+    "items": [
+     {
+      "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0101",
+      "title": "Middlemarch",
+      "url": "javascript:alert(document.cookie)",
+      "properties": {
+       "Name": "Middlemarch",
+       "Read": false,
+       "Stage": "Not started",
+       "Genre": "Novel"
+      },
+      "created_time": "2026-12-01T10:00:00.000Z",
+      "last_edited_time": "2026-12-02T10:00:00.000Z",
+      "done": false
+     },
+     {
+      "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0102",
+      "title": "The Wild Places",
+      "url": "https://www.notion.so/item2",
+      "properties": {
+       "Name": "The Wild Places",
+       "Read": false,
+       "Stage": "Not started",
+       "Genre": null
+      },
+      "created_time": "2026-12-01T10:00:00.000Z",
+      "last_edited_time": "2026-12-02T10:00:00.000Z",
+      "done": false
+     },
+     {
+      "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0103",
+      "title": "Pale Fire",
+      "url": "https://www.notion.so/item3",
+      "properties": {
+       "Name": "Pale Fire",
+       "Read": false,
+       "Stage": "Not started",
+       "Genre": "Novel"
+      },
+      "created_time": "2026-12-01T10:00:00.000Z",
+      "last_edited_time": "2026-12-02T10:00:00.000Z",
+      "done": false
+     }
+    ],
+    "next_cursor": null
+   }
+  },
+  "expect": {
+   "database": {
+    "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0001",
+    "title": "Reading list",
+    "title_property": "Name",
+    "done_property": "Stage",
+    "tag_property": "Genre",
+    "tag_type": "select",
+    "url": "https://www.notion.so/1a2b3c4daaaa4aaa8aaaaaaaaaaa0001"
+   },
+   "error": null,
+   "count": 3,
+   "items": [
+    {
+     "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0101",
+     "title": "Middlemarch",
+     "tag": "Novel",
+     "url": "https://www.notion.so/1a2b3c4daaaa4aaa8aaaaaaaaaaa0101"
+    },
+    {
+     "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0102",
+     "title": "The Wild Places",
+     "tag": null
+    },
+    {
+     "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0103",
+     "title": "Pale Fire",
+     "tag": "Novel"
+    }
+   ],
+   "saved": false
+  }
+ },
+ {
+  "name": "ticking one off marks it done in Notion, and it leaves the list",
+  "operation": "tick",
+  "input": {
+   "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0102"
+  },
+  "calls": {
+   "notion/mark_done@1": {
+    "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0102",
+    "property": "Stage",
+    "value": "Done"
+   }
+  },
+  "expect": {
+   "count": 2,
+   "items": [
+    {
+     "title": "Middlemarch"
+    },
+    {
+     "title": "Pale Fire"
+    }
+   ],
+   "done_today": [
+    {
+     "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0102",
+     "title": "The Wild Places"
+    }
+   ]
+  }
+ },
+ {
+  "name": "the widget: the count and the first items, a box each",
+  "operation": "widget_backlog",
+  "expect": {
+   "unpicked": false,
+   "unread": false,
+   "name": "Reading list",
+   "count": 2,
+   "word": "open items",
+   "doneWord": "1 done today",
+   "top": {
+    "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0101",
+    "title": "Middlemarch",
+    "tag": "Novel"
+   },
+   "lMore": ""
+  }
+ },
+ {
+  "name": "adding one adds it in Notion, then reads the list again",
+  "operation": "add",
+  "input": {
+   "title": "  Austerlitz "
+  },
+  "calls": {
+   "notion/add_item@1": {
+    "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0104",
+    "url": "https://www.notion.so/item4"
+   },
+   "notion/list_items@1": {
+    "database_id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0001",
+    "done_property": "Stage",
+    "items": [
+     {
+      "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0101",
+      "title": "Middlemarch",
+      "url": "https://www.notion.so/item1",
+      "properties": {
+       "Name": "Middlemarch",
+       "Read": false,
+       "Stage": "Not started",
+       "Genre": "Novel"
+      },
+      "created_time": "2026-12-01T10:00:00.000Z",
+      "last_edited_time": "2026-12-02T10:00:00.000Z",
+      "done": false
+     },
+     {
+      "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0103",
+      "title": "Pale Fire",
+      "url": "https://www.notion.so/item3",
+      "properties": {
+       "Name": "Pale Fire",
+       "Read": false,
+       "Stage": "Not started",
+       "Genre": "Novel"
+      },
+      "created_time": "2026-12-01T10:00:00.000Z",
+      "last_edited_time": "2026-12-02T10:00:00.000Z",
+      "done": false
+     },
+     {
+      "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0104",
+      "title": "Austerlitz",
+      "url": "https://www.notion.so/item4",
+      "properties": {
+       "Name": "Austerlitz",
+       "Read": false,
+       "Stage": "Not started",
+       "Genre": null
+      },
+      "created_time": "2026-12-01T10:00:00.000Z",
+      "last_edited_time": "2026-12-02T10:00:00.000Z",
+      "done": false
+     }
+    ],
+    "next_cursor": null
+   }
+  },
+  "expect": {
+   "added": {
+    "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0104",
+    "title": "Austerlitz"
+   },
+   "count": 3
+  }
+ },
+ {
+  "name": "an item Notion doesn't list yet stays at the end",
+  "operation": "add",
+  "input": {
+   "title": "Rings of Saturn"
+  },
+  "calls": {
+   "notion/add_item@1": {
+    "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0105",
+    "url": "https://www.notion.so/item5"
+   },
+   "notion/list_items@1": {
+    "database_id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0001",
+    "done_property": "Stage",
+    "items": [
+     {
+      "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0101",
+      "title": "Middlemarch",
+      "url": "https://www.notion.so/item1",
+      "properties": {
+       "Name": "Middlemarch",
+       "Read": false,
+       "Stage": "Not started",
+       "Genre": "Novel"
+      },
+      "created_time": "2026-12-01T10:00:00.000Z",
+      "last_edited_time": "2026-12-02T10:00:00.000Z",
+      "done": false
+     }
+    ],
+    "next_cursor": null
+   }
+  },
+  "expect": {
+   "count": 2,
+   "items": [
+    {
+     "title": "Middlemarch"
+    },
+    {
+     "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0105",
+     "title": "Rings of Saturn"
+    }
+   ]
+  }
+ },
+ {
+  "name": "a brief line: how many are open, and the next ones",
+  "operation": "brief_lines",
+  "expect": {
+   "lines": [
+    {
+     "id": "backlog",
+     "label": "Backlog",
+     "text": "Reading list in Notion: 2 items open. Next: Middlemarch, Rings of Saturn."
+    }
+   ]
+  }
+ },
+ {
+  "name": "a refresh that fails keeps the list, with why",
+  "operation": "refresh",
+  "calls": {},
+  "expect": {
+   "error": "$any",
+   "count": 2
+  }
+ },
+ {
+  "name": "an empty title is refused",
+  "operation": "add",
+  "input": {
+   "title": "   "
+  },
+  "expectError": true
+ },
+ {
+  "name": "the sample's backlog: not taken for Notion's, and no Notion links",
+  "operation": "save_backlog",
+  "input": {
+   "database": {
+    "title": "Home projects",
+    "done_property": "Done",
+    "tag_property": "Room",
+    "tag_type": "select"
+   },
+   "items": [
+    {
+     "title": "Fix the squeaky door",
+     "tag": "Hallway",
+     "days_ago": 2
+    },
+    {
+     "title": "Paint the window frame",
+     "tag": "Bedroom",
+     "days_ago": 12
+    }
+   ]
+  },
+  "expect": {
+   "saved": true,
+   "refreshed_at": null,
+   "database": {
+    "title": "Home projects",
+    "url": null
+   },
+   "count": 2,
+   "items": [
+    {
+     "id": "5a5a5a5a-aaaa-4aaa-8aaa-aaaaaaaa0001",
+     "url": null
+    },
+    {
+     "url": null
+    }
+   ]
+  }
+ },
+ {
+  "name": "the sample's backlog: no brief lines (it isn't Notion's)",
+  "operation": "brief_lines",
+  "expect": {
+   "lines": []
+  }
+ },
+ {
+  "name": "the sample's backlog: the widget shows it, saying it isn't Notion's",
+  "operation": "widget_backlog",
+  "expect": {
+   "unpicked": false,
+   "unread": false,
+   "count": 2,
+   "text": "Home projects, saved here, not read from Notion: 2 items open."
+  }
+ },
+ {
+  "name": "ticking off a sample item stays here: Notion isn't asked",
+  "operation": "tick",
+  "input": {
+   "id": "5a5a5a5a-aaaa-4aaa-8aaa-aaaaaaaa0001"
+  },
+  "calls": {},
+  "expect": {
+   "saved": true,
+   "count": 1,
+   "done_today": [
+    {
+     "id": "5a5a5a5a-aaaa-4aaa-8aaa-aaaaaaaa0001",
+     "title": "Fix the squeaky door"
+    }
+   ]
+  }
+ },
+ {
+  "name": "adding to the sample's backlog is refused: it's in no Notion",
+  "operation": "add",
+  "input": {
+   "title": "Clear the gutters"
+  },
+  "calls": {},
+  "expectError": true
+ },
+ {
+  "name": "the owner's zone from the browser is kept; what was done today stays today's",
+  "operation": "backlog",
+  "input": {
+   "timezone": "Europe/Stockholm"
+  },
+  "expect": {
+   "saved": true,
+   "done_today": [
+    {
+     "title": "Fix the squeaky door"
+    }
+   ]
+  }
+ }
+]

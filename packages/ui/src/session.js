@@ -202,10 +202,11 @@
 
   /**
    * How far Hewn is set up (since Hewn 0.5.0; Get started as shipped with Hewn only): each step true (done) or false,
-   * never a value. Besides the steps: `builderSignIn` (what's left of the builder is its sign-in in a terminal) and
-   * `docker` (that terminal's command goes through Docker). "refused" for any other tool, and outside the web client.
+   * never a value. Besides the steps: `builderSignIn` (what's left of the builder is its sign-in in a terminal),
+   * `docker` (that terminal's command goes through Docker) and `usageAsked` (the usage counts' question was asked, here
+   * or in the Inbox). "refused" for any other tool, and outside the web client.
    */
-  const SETUP_STEPS = ["background", "builder", "builderSignIn", "modelKey", "agents", "publicAddress", "passkey", "backupFolder", "usageCounts", "docker", "mac"];
+  const SETUP_STEPS = ["background", "builder", "builderSignIn", "modelKey", "agents", "publicAddress", "passkey", "backupFolder", "usageCounts", "docker", "mac", "usageAsked"];
   // Where the secrets key is kept: a kind of place, one of these, never a value.
   const KEY_PLACES = ["keychain", "libsecret", "file", "given"];
   const setups = new Map();

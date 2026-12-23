@@ -8,7 +8,7 @@ import { readShelf } from "@hewntools/cli/shelf.ts";
 import { readFileSync, readdirSync } from "node:fs";
 import { getStartedInstall, installGetStarted } from "@hewntools/host-workerd/surface/get-started.ts";
 import { toolsFor } from "@hewntools/host-workerd/mcp.ts";
-import { setup } from "./helpers.ts";
+import { installSeed, setup } from "./helpers.ts";
 
 const shelf = readShelf(resolve(import.meta.dirname, "../seeds"));
 const host = { shelf: { tools: async () => shelf, image: async () => undefined } };
@@ -60,6 +60,34 @@ describe("Get started (#478)", () => {
     assert.equal(t.platform.registry.getCapability(GET_STARTED)?.activeVersion, 1);
     // Installed: nothing more to say.
     assert.equal(getStartedInstall(t.platform), null);
+  });
+
+  test("it never counts in the usage counts: not as a tool, its install not as a build, its use not as a call; an ordinary tool's use counts (#492)", async () => {
+    const t = fresh();
+    await installGetStarted(t.platform, host);
+    // The owner, and its own screen, use it: on the first day and again.
+    const page: Agent = { id: `ui:${GET_STARTED}`, kind: "ui", scopes: new Set(["discover", "invoke"]), capabilities: new Set([GET_STARTED]) };
+    for (const who of [USER, page]) {
+      await t.platform.invoke(who, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} });
+      await t.platform.invoke(who, { capabilityId: GET_STARTED, operation: "save_progress", operationVersion: 1, input: { path: "build", screen: "sent", done: ["sent", "usage"] } });
+    }
+    const only = t.platform.usageCounts(USER);
+    assert.deepEqual(
+      { tools: only.tools, builds: only.builderBuilds + only.agentBuilds + only.installs + only.quickChanges, personCalls24h: only.personCalls24h, personCalls7d: only.personCalls7d, agentCalls24h: only.agentCalls24h, agentCalls7d: only.agentCalls7d },
+      { tools: 0, builds: 0, personCalls24h: 0, personCalls7d: 0, agentCalls24h: 0, agentCalls7d: 0 },
+    );
+    // Used again: still nothing.
+    await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} });
+    const again = t.platform.usageCounts(USER);
+    assert.deepEqual([again.tools, again.personCalls24h, again.personCalls7d], [0, 0, 0]);
+    // The owner's own metrics still have it, as before.
+    assert.equal(t.platform.metrics(USER).tools.active, 1);
+
+    // An ordinary tool after it: it, its install (from a folder) and its use count.
+    await installSeed(t.platform);
+    await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs" });
+    const after = t.platform.usageCounts(USER);
+    assert.deepEqual([after.tools, after.installs, after.personCalls24h], [1, 1, 1]);
   });
 
   test("a Hewn updated from an earlier version doesn't get it by itself", async () => {

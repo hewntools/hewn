@@ -602,9 +602,14 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   // lowering what was told. A page that doesn't say which tells nothing.
   if (resource === "inbox" && id === "release" && method === "POST") {
     platform.agents(owner); // owner only
-    const shown: unknown = (await readJson(req)).version;
+    const body = await readJson(req);
+    const shown: unknown = body.version;
     const running = host.version ? await host.version().catch(() => undefined) : undefined;
-    if (typeof shown === "string" && parseVersion(shown) && running && (cmpVersion(shown, running) ?? 1) <= 0) tell(platform, shown);
+    if (typeof shown === "string" && parseVersion(shown) && running && (cmpVersion(shown, running) ?? 1) <= 0) {
+      tell(platform, shown);
+      // The question went with it: asked, answered or not (no answer is a no), and not asked again.
+      if (body.askedUsage === true && platform.registry.getKv(USAGE_ASKED) === undefined) platform.registry.setKv(USAGE_ASKED, shown);
+    }
     return { ok: true };
   }
 
@@ -733,6 +738,13 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     });
   }
 
+  // The usage counts' question, asked in Hewn's own dialog (Get started's step): kept, so no other place asks it again.
+  if (resource === "settings" && id === "usage-asked" && method === "POST") {
+    platform.agents(owner); // owner only
+    if (platform.registry.getKv(USAGE_ASKED) === undefined) platform.registry.setKv(USAGE_ASKED, "get-started");
+    return { ok: true };
+  }
+
   // Hewn's Allow (#497): the ask Get started's screen had Hewn record, for the confirm the page draws over it, and on
   // the owner's Allow, exactly that change, once. Only this, the owner's own session, reads or confirms one.
   if (resource === "allow" && id) {
@@ -743,15 +755,17 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
 
   if (resource === "settings") {
     platform.agents(owner); // owner only
+    // Whether the usage counts' question was asked, wherever (Get started reads it through hewn.setup()).
+    const asked = { usageAsked: platform.registry.getKv(USAGE_ASKED) !== undefined };
     if (method === "PUT") {
       const change = await readJson(req);
       // Hosted: the host manages how long an untouched Home keeps asking (HOSTED_HOME_IDLE_MINUTES).
       if (host.hosted && change?.homeIdleMinutes !== undefined) throw new PlatformError("invalid_request", `the host sets how long an untouched Home keeps asking for changes (${HOSTED_HOME_IDLE_MINUTES} minutes)`);
       const next = await host.settings.write(pick(change, ["builder", "intake", "maxBuildAttempts", "sandbox", "backupDir", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "agentApprovalMode", "releaseCheck", "usageCounts", "claudeRunsOn", "homeIdleMinutes"]));
       host.log(`web settings changed: ${JSON.stringify(next)}`);
-      return { ...next, ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
+      return { ...next, ...asked, ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
     }
-    return { ...(await host.settings.read()), ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
+    return { ...(await host.settings.read()), ...asked, ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
   }
 
   // Settings → Models: provider keys (write-only), tiers, budget, the model catalog, spend.
@@ -1405,6 +1419,8 @@ export interface InboxItem {
   command?: string;
   /** "updates": the tools that have one, for the row's icons. */
   capabilityIds?: string[];
+  /** "release": the usage counts' question goes with it (asked once after an update, never on a hosted Hewn: #492). */
+  askUsage?: boolean;
   /**
    * "get-started": the update brought Get started, which this Hewn doesn't have (it came from before 0.5.0): a row that
    * opens its page in Official Tools to install it. Nothing is installed by itself.
@@ -1419,6 +1435,11 @@ export interface InboxItem {
 
 /** The version of Hewn the owner was last told about (the Inbox's notice after an upgrade), in platform_kv. */
 export const RELEASE_TOLD = "inbox:release-told";
+/**
+ * Where the usage counts' question was asked (#492), in platform_kv: "get-started" (its step, in Hewn's own dialog) or
+ * the version whose notice asked it in the Inbox. One record for both places: once asked, neither asks again.
+ */
+export const USAGE_ASKED = "usage-counts:asked";
 /** The first version that says so: a Hewn on an older one runs a checkout ahead of its release, and says nothing. */
 const RELEASE_TOLD_FROM = "0.4.14";
 /** A release version: its numbers and pre-release identifiers ("0.4.14-rc.2+abc" → [0, 4, 14], ["rc", 2]); null for anything else ("unknown", a number). */
@@ -1528,11 +1549,15 @@ async function getStartedRow(platform: Platform, host: Partial<Pick<SurfaceHost,
   // Its tile, as Official Tools show it: the row is drawn before it's installed.
   return [{ kind: "get-started", id: GET_STARTED, title: `${card.name} is in Official Tools`, detail: "Set up Hewn step by step.", severity: "info", action: `Add ${card.name} ›`, getStarted: { id: card.id, name: card.name, icon: card.icon } }];
 }
-export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, "version"> & Partial<Pick<SurfaceHost, "shelf">>): Promise<InboxItem[]> {
+export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, "version"> & Partial<Pick<SurfaceHost, "settings" | "hosted" | "shelf">>): Promise<InboxItem[]> {
   const version = host.version ? await host.version().catch(() => undefined) : undefined;
   // Not a release's version ("unknown"): nothing to say, nothing kept.
   if (!version || !parseVersion(version)) return [];
-  return [...noticeFor(platform, version), ...(await getStartedRow(platform, host))];
+  const notice = noticeFor(platform, version);
+  // The usage counts' question, once, with the first notice after an update while it's unanswered (a hosted Hewn sends none).
+  const askUsage =
+    notice.length > 0 && !host.hosted && !!host.settings && platform.registry.getKv(USAGE_ASKED) === undefined && (await host.settings.read().catch(() => ({ usageCounts: false }))).usageCounts === undefined;
+  return [...(askUsage ? notice.map((n) => ({ ...n, askUsage })) : notice), ...(await getStartedRow(platform, host))];
 }
 /** The notice for `version`, the one Hewn runs, if the owner wasn't told of it yet. */
 function noticeFor(platform: Platform, version: string): InboxItem[] {

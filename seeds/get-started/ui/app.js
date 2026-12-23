@@ -7,11 +7,11 @@
 
 const root = document.getElementById("screen");
 /** Every path's steps, as the blocks at the top: the first screen, the path's own, then the rest of the setup. */
-const STEPS = 7;
-const AT = { start: 0, builder: 1, describe: 1, sent: 1, services: 1, connect: 1, agents: 2, approve: 3, reach: 4, backups: 5, done: 6 };
+const ALL_STEPS = 8;
+const AT = { start: 0, builder: 1, describe: 1, sent: 1, services: 1, connect: 1, agents: 2, approve: 3, reach: 4, backups: 5, usage: 6, done: 7 };
 /** After the path, the same screens for everyone: each one Hewn has a step for (hewn.setup), in this order. */
-const AFTER = ["agents", "approve", "reach", "backups", "done"];
-const NEEDS = { reach: "publicAddress", backups: "backupFolder" };
+const AFTER = ["agents", "approve", "reach", "backups", "usage", "done"];
+const NEEDS = { reach: "publicAddress", backups: "backupFolder", usage: "usageCounts" };
 let progress = { path: null, screen: "start", done: [], style: null };
 /** What Hewn says is set up: each step true or false ("refused" when it can't be read). Read again on coming back. */
 let setup = {};
@@ -19,8 +19,15 @@ const readSetup = async () => {
   const state = await window.hewn.setup();
   setup = state && typeof state === "object" ? state : {};
 };
-/** The screen after this one: the next of AFTER that applies here (a hosted Hewn has no address or backup steps). */
-const nextAfter = (screen) => AFTER.slice(AFTER.indexOf(screen) + 1).find((x) => !NEEDS[x] || NEEDS[x] in setup) ?? "done";
+/**
+ * Whether a screen of AFTER applies here: a hosted Hewn has no address, backup or usage counts steps. The usage counts'
+ * question is asked once (#492): not again once asked here, or once answered (in Settings, or under an update's notice).
+ */
+const applies = (x) => (!NEEDS[x] || NEEDS[x] in setup) && (x !== "usage" || (!setup.usageCounts && !setup.usageAsked && !progress.done.includes("usage")));
+/** The screen after this one: the next of AFTER that applies here. */
+const nextAfter = (screen) => AFTER.slice(AFTER.indexOf(screen) + 1).find(applies) ?? "done";
+/** The screen before this one, for its Back: the last of AFTER before it that applies here. */
+const before = (screen) => AFTER.slice(0, AFTER.indexOf(screen)).reverse().find(applies);
 
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -114,9 +121,10 @@ const SERVICES = [
     toolGlyph: "#.#.#/...../#.#.#/...../#.###",
     toolHue: 260,
     shows: "Issues across the repositories you follow, with your own notes and priorities.",
-    lede: "Your GitHub issues show up in a tool on Home. The connection only reads them.",
+    lede: "Your GitHub issues show up in a tool on Home.",
     key: "a read-only token",
     reaches: "api.github.com",
+    access: "Issues in the repositories you follow are read, and nothing is changed.",
     data: "Your repositories",
     keeps: "Your notes and priorities",
   },
@@ -134,7 +142,7 @@ const SERVICES = [
     lede: "Your Todoist tasks for today show up in a tool on Home.",
     key: "a personal token",
     reaches: "api.todoist.com",
-    access: "It reads your tasks, and ticks one off or adds one when you do.",
+    access: "Your tasks are read, and one is ticked off or added only when you do it.",
     data: "Your tasks",
     keeps: "The last list read, and what you ticked off today",
     widget: "A widget of today's tasks",
@@ -150,14 +158,33 @@ const SERVICES = [
     toolGlyph: "....#/...#./.#.#./#.#../#####",
     toolHue: 205,
     shows: "How your training, sleep and recovery are trending over four weeks.",
-    lede: "Your Garmin data shows up as a four-week trend in a tool on Home. The connection only reads it.",
+    lede: "Your Garmin data shows up as a four-week trend in a tool on Home.",
     key: "a Personal API key",
     reaches: "personal.connectapi.garmin.com",
+    access: "Your activities, sleep and recovery are read, and nothing is changed.",
     data: "Your activities, sleep and recovery",
     keeps: "The last 28 days read, a row a day",
     widget: "A widget of the last 7 days",
   },
-  { id: "notion", name: "Notion", glyph: "#...#/##..#/#.#.#/#..##/#...#", hue: 0, s: 0, key: "an integration token", reaches: "api.notion.com" },
+  {
+    id: "notion",
+    name: "Notion",
+    glyph: "#...#/##..#/#.#.#/#..##/#...#",
+    hue: 0,
+    s: 0,
+    tool: "Notion Backlog",
+    toolId: "notion-backlog",
+    toolGlyph: "##.##/##.#./...../#.###/..##.",
+    toolHue: 30,
+    shows: "One Notion database as a backlog, to tick items off or add one on its screen or on Home.",
+    lede: "One of your Notion databases shows up as a backlog in a tool on Home.",
+    key: "an integration token",
+    reaches: "api.notion.com",
+    access: "The databases you share are read, and an item is ticked off or added only when you do it.",
+    data: "Your databases",
+    keeps: "The last list read, and what you ticked off today",
+    widget: "A widget of the open items",
+  },
   { id: "telegram", name: "Telegram", glyph: "....#/..###/####./..##./..#..", hue: 210, s: 1, key: "a bot token", reaches: "api.telegram.org" },
 ];
 /** A service's screen carries its id ("connect-github"): the service, if it's one Get started connects. */
@@ -172,9 +199,15 @@ const arrow = (a = "→") => el("span", { class: "arrow", "aria-hidden": "true" 
 const lesson = (...parts) => el("div", { class: "lesson" }, parts);
 const you = () => el("span", { class: "you", "aria-hidden": "true" }, "you");
 
-/** Back, the steps as blocks, and Later (Home). */
+/**
+ * Back, the steps as blocks, and Later (Home). The blocks count the screens that apply: a step skipped here (one a
+ * hosted Hewn doesn't have, the usage counts once asked or answered) isn't a block, on any screen.
+ */
 function stepsBar(back) {
-  const at = AT[progress.screen] ?? AT[progress.screen.split("-")[0]] ?? 0;
+  const skipped = AFTER.filter((x) => !applies(x)).map((x) => AT[x]);
+  const here = AT[progress.screen] ?? AT[progress.screen.split("-")[0]] ?? 0;
+  const at = here - skipped.filter((n) => n < here).length;
+  const STEPS = ALL_STEPS - skipped.length;
   return el(
     "div",
     { class: "top" },
@@ -345,7 +378,7 @@ const SCREENS = {
         el(
           "ol",
           { class: "num-steps" },
-          step(1, `Install the ${x.name} connection`, `${x.access ?? "Read-only."} It reaches ${x.reaches} and nothing else.`),
+          step(1, `Install the ${x.name} connection`, `${x.access} Only ${x.reaches} is reached, nothing else.`),
           step(2, `Give it ${x.key}`, "You paste it in the sheet that opens next, not here."),
           step(3, `Install ${x.tool}`, "An Official Tool, with a screen and a widget for Home."),
         ),
@@ -594,7 +627,7 @@ const SCREENS = {
 
   // A copy of the data: what's in it, what isn't, and the same-disk risk.
   backups: () => [
-    stepsBar({ screen: AFTER.slice(0, AFTER.indexOf("backups")).reverse().find((x) => !NEEDS[x] || NEEDS[x] in setup) }),
+    stepsBar({ screen: before("backups") }),
     el("h1", {}, "Keep a copy of your data"),
     el("p", { class: "lede" }, "Your tools and their data are copied to a folder every night."),
     lesson(
@@ -612,12 +645,38 @@ const SCREENS = {
         : el("div", { class: "col" }, el("span", {}, "The default folder, next to your data"), el("span", { class: "small warn-ink" }, "It's on the same disk as your data: if the disk dies, both are lost.")),
     ),
     el("details", { class: "fine" }, el("summary", {}, "Your keys aren't in the copy"), el("p", { class: "small muted" }, `Tokens and keys are locked with the secrets key${KEY_KEPT[setup.secretsKey] ?? `, kept on ${here()}.`} A copy restored on another machine needs that key, or you paste your tokens again.`)),
-    el("div", { class: "foot" }, el("button", { class: "btn", onclick: askHewn("backupFolder") }, setup.backupFolder ? "Change the folder…" : "Pick a folder…"), el("button", { class: "btn primary", onclick: () => go({ screen: "done" }) }, "Next")),
+    el("div", { class: "foot" }, el("button", { class: "btn", onclick: askHewn("backupFolder") }, setup.backupFolder ? "Change the folder…" : "Pick a folder…"), el("button", { class: "btn primary", onclick: () => go({ screen: nextAfter("backups") }) }, "Next")),
   ],
+
+  // The usage counts' question, once (#492): asked in Hewn's own dialog, which this screen only opens.
+  usage: () => {
+    const said = el("p", { class: "said", role: "status" });
+    const answer = el("button", { class: "btn primary" }, "Answer…");
+    answer.addEventListener("click", async () => {
+      const result = await window.hewn.ask("usage-counts");
+      if (result === "refused") return (said.textContent = "Answer it in Settings › About.");
+      // Asked: answered, or not (no answer is a no). It isn't asked again.
+      await go({ screen: nextAfter("usage"), done: ["usage"] });
+    });
+    return [
+      stepsBar({ screen: before("usage") }),
+      el("h1", {}, "Send anonymous usage counts?"),
+      el("p", { class: "lede" }, "With your yes, anonymous usage counts go to hewn.tools once a day: how many tools, builds, agents and calls. They help guide Hewn's development."),
+      el(
+        "section",
+        { class: "card usage-card", "aria-label": "Usage counts" },
+        el("div", { class: "usage-head" }, el("span", { class: "eyebrow" }, "Usage counts"), el("span", { class: "small faint" }, "asked once")),
+        el("p", {}, "Only counts are sent, not what's in your tools. They stay off until you say yes."),
+        answer,
+        said,
+      ),
+      el("div", { class: "foot" }, el("button", { class: "btn", onclick: () => go({ screen: nextAfter("usage") }) }, "Next")),
+    ];
+  },
 
   // Done: where things are now, and what's left (each step Hewn tells of), with where it's done in Hewn.
   done: () => [
-    stepsBar({ screen: [...AFTER.slice(0, -1)].reverse().find((x) => !NEEDS[x] || NEEDS[x] in setup) }),
+    stepsBar({ screen: before("done") }),
     el("h1", {}, "Done for now"),
     el("p", { class: "lede" }, "Here's where things are. Get started stays on Home until you delete it."),
     el(
@@ -645,7 +704,7 @@ const SETUP = [
   ["passkey", "A passkey", "Signs you in from your phone and other devices.", "passkey"],
   ["backupFolder", "A backup folder", "A copy of your data every night, best on another disk.", "backupFolder"],
   // Not a sheet: answered in Settings › About.
-  ["usageCounts", "Usage counts: your answer", "Whether this Hewn sends a few counts. Your data stays here.", null, "/#/settings/about"],
+  ["usageCounts", "Usage counts: your answer", "Whether anonymous usage counts are sent. Your data stays here.", null, "/#/settings/about"],
 ];
 
 /** A step only a terminal does: its exact command, or nothing when it isn't one (it's done in Hewn, at its link). */

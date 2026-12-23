@@ -518,6 +518,11 @@ dialog .sheet-steps { flex-wrap: wrap; }
 .inbox-btn svg.glyph { fill: currentColor; color: var(--text); }
 .inbox-panel .inbox-row .grow { gap: 1px; }
 .inbox-panel .inbox-row > .app-icon { flex: none; }
+/* The usage counts' question (#492): when the panel is narrow, its buttons go under the text (lined up with it),
+   not beside a title squeezed to a word a line. */
+.inbox-panel .inbox-row.usage-ask { flex-wrap: wrap; row-gap: var(--s2); }
+.inbox-panel .inbox-row.usage-ask > .grow { flex-basis: 15rem; }
+.inbox-panel .inbox-row.usage-ask > .row { margin-left: calc(8px + var(--s3)); }
 .inbox-panel hr { width: auto; }
 .blocking-banner .dot { flex: none; }
 
