@@ -620,6 +620,11 @@ try {
     });
     const heard = (): Promise<string[]> => gs().evaluate(() => (window as any).__heard);
     const answers = async () => (await heard()).map((x) => JSON.parse(x)).filter((m) => m.type === "answer").map((m) => m.result);
+    // The web client answers once it has read the setup state again: wait for the n-th answer.
+    const nth = async (n: number) => {
+      await gs().waitForFunction((k: number) => (window as any).__heard.filter((x: string) => JSON.parse(x).type === "answer").length >= k, n, { timeout: 10_000 });
+      return (await answers())[n - 1];
+    };
     const setUp = (label: string) => getStarted().getByRole("button", { name: `Set up: ${label}` });
     const dialog = (title: string) => page.locator("dialog[open]", { hasText: title });
     const settingsNow = () => page.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
@@ -656,7 +661,7 @@ try {
     await folder.getByRole("button", { name: "Cancel" }).click();
     await page.waitForFunction(() => !document.querySelector("dialog[open]"));
     await getStarted().locator(".setup-row", { hasText: "A backup folder" }).getByRole("button").waitFor();
-    if ((await answers()).at(-1) !== "not-now") throw new Error(`closed: ${JSON.stringify(await answers())}`);
+    if ((await nth(1)) !== "not-now") throw new Error(`closed: ${JSON.stringify(await answers())}`);
     if ((await settingsNow()).backupDir) throw new Error("a closed sheet saved the folder");
     // Saved: done, and the row says so.
     await gs().evaluate(() => document.querySelectorAll("div[style*='2147483647']").forEach((d) => d.remove()));
@@ -664,7 +669,7 @@ try {
     await folder.getByRole("textbox", { name: "Backup folder" }).fill(dir);
     await folder.getByRole("button", { name: "Save" }).click();
     await getStarted().locator(".setup-row.done", { hasText: "A backup folder" }).waitFor();
-    if ((await answers()).at(-1) !== "done") throw new Error(`saved: ${JSON.stringify(await answers())}`);
+    if ((await nth(2)) !== "done") throw new Error(`saved: ${JSON.stringify(await answers())}`);
     if ((await settingsNow()).backupDir !== dir) throw new Error("the folder wasn't saved");
 
     // A model key: the provider, then its key sheet. A key typed and cancelled: not now, no key kept.
@@ -675,8 +680,7 @@ try {
     await page.screenshot({ path: shot("get-started-sheet-key") });
     await key.getByRole("button", { name: "Cancel" }).click();
     await page.waitForFunction(() => !document.querySelector("dialog[open]"));
-    await page.waitForTimeout(400);
-    if ((await answers()).at(-1) !== "not-now") throw new Error(`key cancelled: ${JSON.stringify(await answers())}`);
+    if ((await nth(3)) !== "not-now") throw new Error(`key cancelled: ${JSON.stringify(await answers())}`);
     const models = await page.evaluate(() => fetch("/api/models", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
     if (models.providers.some((p: any) => p.keySet)) throw new Error("a cancelled key sheet kept a key");
 
@@ -689,8 +693,7 @@ try {
     await dialog("Public address").getByText("url https://hewn.example.com").waitFor();
     await dialog("Public address").getByRole("button", { name: "Done" }).click();
     await page.waitForFunction(() => !document.querySelector("dialog[open]"));
-    await page.waitForTimeout(400);
-    if (JSON.stringify((await answers()).slice(-2)) !== '["not-now","not-now"]') throw new Error(`passkey, address: ${JSON.stringify(await answers())}`);
+    if ((await nth(5)) !== "not-now" || (await answers())[3] !== "not-now") throw new Error(`passkey, address: ${JSON.stringify(await answers())}`);
     // What the frame heard, all of it: answers only, and never the folder, a key or an address.
     const all = (await heard()).join("\n");
     if (all.includes(dir) || all.includes("sk-ant") || /hewn\.example|backups-from/.test(all)) throw new Error(`the tool heard a value: ${all.slice(0, 300)}`);
