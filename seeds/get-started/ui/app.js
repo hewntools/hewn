@@ -8,6 +8,9 @@
 const root = document.getElementById("screen");
 const PATHS = { build: ["builder", "describe", "sent"] };
 let progress = { path: null, screen: "start", done: [] };
+// A hosted Hewn (hewn.setup's `hosted`): its builder is given, so Build goes straight to describing a tool, and Set up
+// lists only what applies there (#491).
+let hosted = false;
 
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -37,7 +40,7 @@ const lesson = (...parts) => el("div", { class: "lesson" }, parts);
 
 /** The steps of the path taken, with Back and Later (Home). */
 function stepsBar(back) {
-  const steps = PATHS[progress.path] ?? [];
+  const steps = (PATHS[progress.path] ?? []).filter((s) => !(hosted && s === "builder"));
   const at = steps.indexOf(progress.screen);
   return el(
     "div",
@@ -65,7 +68,7 @@ function setupList() {
     const state = await window.hewn.setup();
     if (state === "refused") return list.replaceChildren(el("li", { class: "setup-row note" }, "Hewn's setup can't be read here."));
     list.replaceChildren(
-      ...STEPS.filter(([key]) => key in state).map(([key, label, href]) =>
+      ...STEPS.filter(([key]) => key in state && !(state.hosted && key === "builder")).map(([key, label, href]) =>
         el("li", { class: state[key] ? "setup-row done" : "setup-row" }, el("span", { class: "mark", "aria-hidden": "true" }, state[key] ? "✓" : ""), el("span", { class: "label" }, label), state[key] ? el("span", { class: "done-word" }, "Done") : el("a", { href }, "Set up ›")),
       ),
     );
@@ -117,7 +120,7 @@ const SCREENS = {
       "div",
       { class: "doors" },
       el("a", { class: "door", href: "/#/new/tools", onclick: () => save({ path: "ready", screen: "start" }) }, el("span", { class: "art", "aria-hidden": "true" }, "▦"), el("h3", {}, "Start with something ready"), el("p", {}, "One of the Official Tools: habits, a reading list, plants. You have it in a moment.")),
-      el("button", { class: "door", onclick: () => go({ path: "build", screen: "builder" }) }, el("span", { class: "art", "aria-hidden": "true" }, "✎"), el("h3", {}, "Build something"), el("p", {}, "Describe a tool in a sentence. A coding agent writes it for you.")),
+      el("button", { class: "door", onclick: () => go({ path: "build", screen: hosted ? "describe" : "builder" }) }, el("span", { class: "art", "aria-hidden": "true" }, "✎"), el("h3", {}, "Build something"), el("p", {}, "Describe a tool in a sentence. A coding agent writes it for you.")),
       el("a", { class: "door", href: "/#/connections", onclick: () => save({ path: "connect", screen: "start" }) }, el("span", { class: "art", "aria-hidden": "true" }, "⇄"), el("h3", {}, "Connect something you already use"), el("p", {}, "Your GitHub, Todoist, Garmin, Notion or Telegram, with your own data in a tool of yours.")),
     ),
     pathTaken() && usageCard(),
@@ -154,7 +157,7 @@ const SCREENS = {
       said.textContent = answer === "not-now" ? "No build started. Describe one when you're ready." : "Describe a tool from + New on Home.";
     });
     return [
-      stepsBar({ screen: "builder" }),
+      stepsBar(hosted ? { path: null, screen: "start" } : { screen: "builder" }),
       el("h1", {}, "Describe a tool"),
       el("p", { class: "lede" }, "Say what you want to keep track of. The builder asks if something is unclear, then writes it."),
       el(
@@ -189,7 +192,10 @@ document.addEventListener("visibilitychange", () => document.visibilityState ===
 addEventListener("focus", () => document.querySelector(".setup-list")?.refresh?.());
 
 (async () => {
-  const r = await call("get_progress");
+  const [r, state] = await Promise.all([call("get_progress"), window.hewn.setup().catch(() => "refused")]);
   if (r.result) progress = r.result;
+  hosted = state !== "refused" && state?.hosted === true;
+  // Left on the builder step before (or a link): a hosted Hewn has none.
+  if (hosted && progress.screen === "builder") progress = { ...progress, screen: "describe" };
   draw();
 })();

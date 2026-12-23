@@ -132,7 +132,7 @@ Hewn sends your builder's service each build as `POST /v1/builds` ([the request]
 Then Hewn never sends the owner to a command:
 
 - Signed out, they get **Sign in** (to `HEWN_HOST_SIGNIN_URL`) or a passkey.
-- Get started has no builder to choose: its **Choose who builds…** goes straight on.
+- Get started shows only what applies: **Build something** goes straight to describing a tool, and **Set up** lists no builder, public address, backup folder or usage counts. The usage counts' question isn't asked, and none are sent.
 - Settings hides what you manage (address, sandbox, backup folder, upgrades, builder), and how long an untouched Home keeps updating: on a hosted Hewn it's always 10 minutes, and a change to it is refused.
 - Agents connect through the public address only.
 - Agents get no standing stream (MCP's GET on a session is answered with 405), since Hewn may be suspended when idle and an agent asking for its stream again would wake it. An agent hears of a changed tool list the next time it lists the tools or connects, not by a push.
