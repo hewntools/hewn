@@ -78,7 +78,12 @@
   function noLines(tool) {
     const p = el("p", "group-none");
     const old = BEFORE_05.has(tool.id);
-    p.append(`No lines from ${tool.name} yet. Install ${tool.name}${old ? "," : " and"} allow it under `, el("b", "", "Allowed to"), ` on this page${old ? `, or update ${tool.name} on its own page.` : "."}`);
+    // Allowed to is on Daily Brief's Info page (••• › Info), not on this screen.
+    p.append(
+      `No lines from ${tool.name} yet. Install ${tool.name} from Official Tools${old ? "," : " and"} allow it under `,
+      el("b", "", "Allowed to"),
+      ` on Daily Brief's Info page${old ? `, or update ${tool.name} on its own page.` : "."}`,
+    );
     return p;
   }
   function renderGroups() {
