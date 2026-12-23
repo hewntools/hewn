@@ -861,7 +861,8 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       try {
         shelf = (await host.shelf.tools()).tools;
         official = platform.officialForIntake(owner, shelf);
-      } catch {
+      } catch (e) {
+        host.log(`web intake: Official Tools not read (${e instanceof Error ? e.message : e})`);
         shelf = [];
         official = [];
       }
