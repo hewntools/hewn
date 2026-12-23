@@ -391,9 +391,9 @@ async function answerAsk(m, frame, shipped, drawerApi) {
  * from the owner's click in its frame, and only for what Hewn knows; anything else is refused. The tool hears "done"
  * or "not-now", never a value.
  */
-async function answerAllow(m, frame, c, shipped, loadNow) {
+async function answerAllow(m, frame, c, shipped, loadNow, clicked) {
   const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "allowed", id: m.id, result }, "*");
-  if (typeof m.ask !== "string" || document.activeElement !== frame || navigator.userActivation?.isActive === false || !(await shipped())) return answer("refused");
+  if (typeof m.ask !== "string" || !clicked || !(await shipped())) return answer("refused");
   // What was asked is what was recorded on the server for the screen's load (Get started as shipped only), never what
   // the message says: an ask another screen or an earlier load had recorded isn't found.
   const load = loadNow();
@@ -405,6 +405,8 @@ async function answerAllow(m, frame, c, shipped, loadNow) {
 
 /** The least time between two renewals of a tool screen's session (one page, one frame). */
 const RENEW_GAP_MS = 3000;
+/** How long after its click Get started's Allow may come: the ask is recorded first, a round trip. */
+const ALLOW_ROUND_TRIP_MS = 30_000;
 /**
  * How long a tool's page has to come once its way in has answered, before the loader over its screen goes. The way
  * in's own page sends the frame on at once, so nothing more for this long is a way in that failed.
@@ -521,6 +523,8 @@ async function appPage(id, q) {
     }
     frame.contentWindow?.postMessage({ hewn: 1, type: "session", ticket }, "*");
   };
+  // Get started's Allow, started by the owner's click in the frame (the ask follows once recorded).
+  let allowStart = null;
   const onMessage = (e) => {
     if (e.origin !== "null" || e.source !== frame.contentWindow || e.data?.hewn !== 1) return;
     const m = e.data;
@@ -543,7 +547,14 @@ async function appPage(id, q) {
     // Get started reads how far Hewn is set up (session.js hewn.setup).
     if (m.type === "setup") answerSetup(m, frame, () => shipped({ settled: true }));
     // Get started asks Hewn to change some of its settings: Hewn's own confirm, and only its Allow sets them (session.js hewn.allow).
-    if (m.type === "allow") answerAllow(m, frame, c, shipped, () => gate.opened?.load ?? null);
+    // Its click is checked as it starts (the frame has the focus, from the owner's click); the ask comes a round trip
+    // later, once recorded, and is answered only for the start just before it.
+    if (m.type === "allow-start") allowStart = document.activeElement === frame && navigator.userActivation?.isActive !== false ? { id: m.id, at: Date.now() } : null;
+    if (m.type === "allow") {
+      const clicked = allowStart?.id === m.id && Date.now() - allowStart.at < ALLOW_ROUND_TRIP_MS;
+      allowStart = null;
+      answerAllow(m, frame, c, shipped, () => gate.opened?.load ?? null, clicked);
+    }
     // Its session ran out (session.js asks, on a call): a new ticket for the page that's open.
     if (m.type === "session") renewSession();
     if (m.type === "ready") {

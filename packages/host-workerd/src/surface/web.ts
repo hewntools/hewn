@@ -19,6 +19,7 @@ import { SKILL_URL } from "@hewntools/core/skill.ts";
 import type { IntakeProgress, IntakeReply, IntakeRequest } from "./intake-types.ts";
 import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type Hosted, type SurfaceHost, type TunnelStatus } from "./host.ts";
 import { loadOfTicket, passesOf, readAsk, rememberRenewal } from "./allow-asks.ts";
+import { recordProposals, takeProposal } from "./rule-proposals.ts";
 import { body, cookieValue, errorBody, esc, hexDigest, json, readJson, sse, STATUS, typeOf, validated } from "./http.ts";
 import { fetchLink } from "./fetch-link.ts";
 import { SHARE_PREFIX } from "./public.ts";
@@ -631,7 +632,18 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     }
   }
 
-  // The owner's standing rules for building, for every tool (one per line; the intake adds to them, the builder reads them).
+  // A rule the intake proposed (rule-proposals.ts): the owner keeps it, or not, once, from this session only. Keep
+  // saves exactly what was proposed; Not now drops it.
+  if (resource === "instructions" && id === "proposals" && sub && method === "POST" && (arg === "keep" || arg === "not-now")) {
+    const p = takeProposal(platform, sub, (await readJson(req))?.session);
+    if (arg === "not-now") return { kept: false };
+    const entry = [{ scope: p.scope, text: p.text }];
+    const done = platform.applyIntakeMemory(owner, p.capabilityId, p.what === "remember" ? entry : [], p.what === "forget" ? entry : []);
+    return { kept: true, changed: done[p.what].length > 0 };
+  }
+
+  // The owner's standing rules for building, for every tool (one per line; the builder reads them; a rule the intake
+  // proposes is added once the owner keeps it).
   if (resource === "instructions" && !id) {
     if (method === "PUT") return { lines: platform.setInstructions(owner, undefined, (await readJson(req)).text) };
     return { lines: platform.instructions(owner) };
@@ -906,6 +918,8 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     // A turn of the tool's thread: the owner's message joins the thread now (another tab sees it on its way), the
     // conversation the intake reads is the thread's, and the reply joins it once it comes. One at a time per tool.
     let thread: ThreadReply | undefined;
+    // Hewn's to fill in, never the client's.
+    delete body.threadBefore;
     if (body.thread === true) {
       if (body.mode !== "modify" || !body.capabilityId || body.polish) throw new PlatformError("invalid_request", "a thread is a tool's: mode modify, with its capabilityId");
       if (typeof body.turn?.content !== "string" || !body.turn.content.trim()) throw new PlatformError("invalid_request", "turn: the owner's message, as text");
@@ -915,9 +929,9 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       thread = new ThreadReply(capabilityId, seq);
       threadReplies.set(capabilityId, thread);
       body.messages = platform.threadTurns(capabilityId);
-      // What led to the thread's last version goes along, as "Continue the last conversation" sent it.
-      const last = platform.threadLastBuild(capabilityId);
-      if (body.earlier === undefined && last) body.earlier = { buildId: last };
+      // What came before it in the thread: its last entries, as a build gets them (THREAD.md), not one earlier conversation.
+      const before = platform.threadRecent(capabilityId);
+      if (before.length) body.threadBefore = before;
     }
     // Nothing may leave the thread waiting: a request refused before the intake runs ends its turn there too.
     const prepare = async () => {
@@ -952,7 +966,8 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         // The owner's intake conversations, for their own reference/debugging (never shown to agents).
         host.intakeLog?.({ at: new Date().toISOString(), mode: body.mode, capabilityId: body.capabilityId, messages: body.messages, reply, error }).catch(() => {});
       };
-      // The owner's standing rules, for the intake to follow (and add to: what it remembers is saved below, and shown as saved).
+      // The owner's standing rules, for the intake to follow (and to propose more: what it asks to remember is recorded
+      // below, for the owner to keep or not).
       const instructions = { global: platform.instructions(owner), ...(currentManifest ? { tool: platform.instructions(owner, body.capabilityId!) } : {}) };
       // What the owner attached (the client sends refs): the bytes come from the store, for the intake to read.
       if (!Array.isArray(body.messages)) throw new PlatformError("invalid_request", "messages must be a list");
@@ -977,9 +992,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       const ships = new Set(shelf.map((t) => t.id));
       const linked = (named ?? []).filter((id) => ships.has(id));
       if (linked.length) (reply as IntakeReply).official = linked;
+      // What it asks to remember or drop: proposed, saved only when the owner keeps it (rule-proposals.ts).
       const { remember, forget, ...rest } = reply as IntakeReply;
-      const saved = platform.applyIntakeMemory(owner, body.capabilityId, remember, forget);
-      return saved.remember.length || saved.forget.length ? { ...rest, saved } : rest;
+      const turn = Array.isArray(body.messages) ? body.messages.filter((m) => m?.role === "user").length : 0;
+      const proposed = recordProposals(platform, owner, { capabilityId: body.capabilityId, session: body.session, turn }, remember, forget);
+      return proposed.remember.length || proposed.forget.length ? { ...rest, proposed } : rest;
     };
     // With Accept: text/event-stream the answer streams as it is written: progress events, then reply (or error).
     if (!/text\/event-stream/.test(req.headers.get("accept") ?? "")) {
@@ -1463,9 +1480,14 @@ const shippedGetStarted = (platform: Platform, id: string) => id === GET_STARTED
  * The owner's Allow on an ask (allow-asks.ts): used up whatever happens next, then exactly its change. Hewn's own
  * settings in one write; each agent the confirm listed (`agents`), one at a time. What was set and what wasn't, with why.
  */
-async function confirmAsk(platform: Platform, host: SurfaceHost, owner: Agent, id: string, body: { load?: unknown; agents?: unknown } | undefined) {
+async function confirmAsk(platform: Platform, host: SurfaceHost, owner: Agent, id: string, body: { load?: unknown; agents?: unknown; settings?: unknown } | undefined) {
   const { change } = readAsk(platform, id, String(body?.load ?? ""), { take: true });
-  const { approvalMode, codeReading, secondLook } = change.set;
+  // Only what the confirm listed: its own settings by name (`settings`), and the agents (`agents`). A recorded setting
+  // the confirm didn't show (it was already so when the confirm opened) is left as it is now.
+  const listed = new Set(Array.isArray(body?.settings) ? body.settings.filter((k): k is string => typeof k === "string") : []);
+  const { approvalMode } = change.set;
+  const codeReading = listed.has("codeReading") ? change.set.codeReading : undefined;
+  const secondLook = listed.has("secondLook") ? change.set.secondLook : undefined;
   const out: { settings: Record<string, unknown> | null; settingsError?: { status: number; message: string }; agents: { id: string; ok: boolean; status?: number; message?: string }[] } = { settings: null, agents: [] };
   const settings = { ...(codeReading ? { codeReading } : {}), ...(secondLook ? { buildPasses: passesOf(secondLook) } : {}) };
   if (Object.keys(settings).length) {

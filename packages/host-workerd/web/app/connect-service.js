@@ -33,9 +33,10 @@ const linkIn = (text) => {
 
 /**
  * A connection's key, in one sheet: where to make it, the field, and what Save allows (the hosts it reaches with it).
- * Save keeps it and approves the connection's grants, then asks the service: a key it refuses says why under the
- * field, which is empty for the next paste; the sheet stays. True once the service takes it. `steps`: the path's
- * steps over the sheet, this one marked.
+ * Save keeps it and approves the connection's grants, then asks the service: a key it refuses (health "expired", a
+ * 401 or 403 there) says why under the field, which is empty for the next paste. When the service can't be reached
+ * (another answer, a 5xx, a timeout, offline), the key stays in the field and saved, and Save asks again. The sheet
+ * stays either way. True once the service takes it. `steps`: the path's steps over the sheet, this one marked.
  */
 function keySheet(cap, { steps, tile } = {}) {
   const secret = cap.requires?.secrets?.find((s) => cap.status.missingSecrets.includes(s.name)) ?? cap.requires?.secrets?.[0];
@@ -55,17 +56,20 @@ function keySheet(cap, { steps, tile } = {}) {
           await api(`/capabilities/${id}/secrets/${enc(secret.name)}`, { method: "PUT", body: { value: input.value.trim() } });
           if (cap.status.pendingGrants?.length) await api(`/capabilities/${id}/grants/approve`, { method: "POST" });
           invalidateCaps();
-          const health = await api(`/capabilities/${id}/health`);
+          // No answer at all (offline, a timeout) is one that couldn't reach the service: nothing more to say than that.
+          const health = await api(`/capabilities/${id}/health`).catch(() => ({ status: "unreached" }));
           if (health.status === "connected") {
             waited(false);
             toast(`${cap.name} is connected`, { dot: "ok" });
             return close(true);
           }
-          // Refused: what the service said, and the field ready for the next paste.
           waited();
-          said.textContent = health.detail ?? `${cap.name} didn't take it.`;
-          input.value = "";
-          save.disabled = true;
+          if (health.status === "expired") {
+            // Refused: what the service said, and the field ready for the next paste.
+            said.textContent = health.detail ?? `${cap.name} didn't take it.`;
+            input.value = "";
+            save.disabled = true;
+          } else said.textContent = `${cap.name} couldn't be reached to check the ${word}. It's saved: press Save to check again.${health.detail ? ` ${health.detail}` : ""}`;
           input.focus();
         } catch (e) {
           waited();

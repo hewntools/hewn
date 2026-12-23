@@ -488,28 +488,59 @@ describe("web client (owner surface)", () => {
       }
     });
 
-    test("instructions: the intake remembers a rule (the owner sees what was saved), reads them next time; the owner edits them", async () => {
-      // Creating: only the rule for every tool is kept (there is no tool yet).
-      const r = await api("/intake", { method: "POST", body: { mode: "create", messages: [{ role: "user", content: "a coffee log; always Swedish copy please" }] } });
+    test("instructions: a rule the intake proposes is saved only when the owner keeps it, once, from that conversation; the owner edits them", async () => {
+      const keep = (id: string, session: unknown, o: Parameters<typeof http>[1] = {}) => api(`/instructions/proposals/${id}/keep`, { method: "POST", body: { session }, ...o });
+      // Creating: only the rule for every tool is proposed (there is no tool yet). Nothing is saved by the reply.
+      const r = await api("/intake", { method: "POST", body: { mode: "create", session: "s-1", messages: [{ role: "user", content: "a coffee log; always Swedish copy please" }] } });
       assert.equal(r.status, 200, JSON.stringify(r.json));
-      assert.deepEqual(r.json.saved, { remember: [{ scope: "global", text: "Swedish copy in every screen" }], forget: [] });
-      assert.ok(!("remember" in r.json), "the raw ask isn't sent back, only what was saved");
+      assert.deepEqual(r.json.proposed.remember.map(({ scope, text }: any) => ({ scope, text })), [{ scope: "global", text: "Swedish copy in every screen" }]);
+      assert.deepEqual(r.json.proposed.forget, []);
+      assert.ok(!("remember" in r.json) && !("saved" in r.json), "the raw ask isn't sent back, only what's proposed");
+      assert.deepEqual((await api("/instructions")).json, { lines: [] }, "proposed, not saved");
+      const swedish = r.json.proposed.remember[0].id as string;
+      // A tool's screen can't keep it (its session isn't the owner's); nor can a page without the web client's header.
+      const ticket = platform.createUiTicket("ui-counter");
+      const uiToken = /#hewn_session=([\w-]+)/.exec((await http(`/tools/ui-counter/auth?ticket=${ticket}`, { cookie: "" })).body)![1];
+      assert.equal((await keep(swedish, "s-1", { cookie: "", headers: { authorization: `Hewn ${uiToken}` } })).status, 401);
+      assert.equal((await keep(swedish, "s-1", { cookie: `hewn_web=${uiToken}` })).status, 401);
+      assert.equal((await http(`/api/instructions/proposals/${swedish}/keep`, { method: "POST", body: { session: "s-1" } })).status, 403);
+      assert.equal((await http(`/tools/ui-counter/~${platform.uiKey("ui-counter")}/api/instructions/proposals/${swedish}/keep`, { method: "POST", cookie: "", body: { session: "s-1" }, headers: { authorization: `Hewn ${uiToken}`, "x-hewn-ui": "1", origin: "null" } })).status, 404);
+      assert.deepEqual((await api("/instructions")).json, { lines: [] });
+      // The owner keeps it: saved. Kept again (a replay): not there.
+      assert.deepEqual((await keep(swedish, "s-1")).json, { kept: true, changed: true });
       assert.deepEqual((await api("/instructions")).json, { lines: ["Swedish copy in every screen"] });
-      // Modifying: the tool's rule is kept too, and the intake sees both scopes.
-      const m = await api("/intake", { method: "POST", body: { mode: "modify", capabilityId: "running-log", messages: [{ role: "user", content: "always Swedish" }] } });
-      assert.deepEqual(m.json.saved.remember, [{ scope: "tool", text: "One screen only" }]);
+      assert.equal((await keep(swedish, "s-1")).status, 404, "a replayed Keep");
+      // Modifying: the tool's rule is proposed too, and the intake sees both scopes. From another conversation, or
+      // after Not now, nothing is saved.
+      const m = await api("/intake", { method: "POST", body: { mode: "modify", capabilityId: "running-log", session: "s-2", messages: [{ role: "user", content: "always Swedish" }] } });
+      assert.deepEqual(m.json.proposed.remember.map(({ scope, text }: any) => ({ scope, text })), [{ scope: "tool", text: "One screen only" }]);
       assert.deepEqual(intakeCalls.at(-1)!.instructions, { global: ["Swedish copy in every screen"], tool: [] });
+      const oneScreen = m.json.proposed.remember[0].id as string;
+      assert.equal((await keep(oneScreen, "s-1")).status, 404, "another conversation's Keep");
+      assert.equal((await keep(oneScreen, "s-2")).status, 404, "used up by the wrong conversation's try");
+      const again = await api("/intake", { method: "POST", body: { mode: "modify", capabilityId: "running-log", session: "s-2", messages: [{ role: "user", content: "always Swedish" }] } });
+      const later = again.json.proposed.remember[0].id as string;
+      assert.deepEqual((await api(`/instructions/proposals/${later}/not-now`, { method: "POST", body: { session: "s-2" } })).json, { kept: false });
+      assert.equal((await keep(later, "s-2")).status, 404, "Not now uses it up");
+      assert.deepEqual((await api("/capabilities/running-log/instructions")).json, { lines: [] });
+      const third = await api("/intake", { method: "POST", body: { mode: "modify", capabilityId: "running-log", session: "s-2", messages: [{ role: "user", content: "always Swedish" }] } });
+      assert.deepEqual((await keep(third.json.proposed.remember[0].id, "s-2")).json, { kept: true, changed: true });
       assert.deepEqual((await api("/capabilities/running-log/instructions")).json, { lines: ["One screen only"] });
       // A build records them (its builder reads them in owner-instructions/).
       const b = await api("/capabilities/running-log/modify", { method: "POST", body: { request: "add a note field" } });
       await platform.settle(b.json.buildId);
       assert.deepEqual((await api(`/builds/${b.json.buildId}/context`)).json.ownerInstructions, { everyTool: ["Swedish copy in every screen"], thisTool: ["One screen only"] });
-      // Dropping one, and editing by hand (a text, one per line; blanks and bullets cleaned up).
-      const f = await api("/intake", { method: "POST", body: { mode: "create", messages: [{ role: "user", content: "drop the Swedish rule" }] } });
-      assert.deepEqual(f.json.saved, { remember: [], forget: [{ scope: "global", text: "Swedish copy in every screen" }] });
+      // Dropping one is proposed the same way, and Remove (keep) drops it.
+      const f = await api("/intake", { method: "POST", body: { mode: "create", session: "s-3", messages: [{ role: "user", content: "drop the Swedish rule" }] } });
+      assert.deepEqual(f.json.proposed.forget.map(({ scope, text }: any) => ({ scope, text })), [{ scope: "global", text: "Swedish copy in every screen" }]);
+      assert.deepEqual((await api("/instructions")).json, { lines: ["Swedish copy in every screen"] }, "proposed, not dropped");
+      assert.deepEqual((await keep(f.json.proposed.forget[0].id, "s-3")).json, { kept: true, changed: true });
+      assert.deepEqual((await api("/instructions")).json, { lines: [] });
+      // Edited by hand (a text, one per line; blanks and bullets cleaned up).
       assert.deepEqual((await api("/instructions", { method: "PUT", body: { text: "- Dates as 2026-10-22\n\n  Metric units  \n" } })).json, { lines: ["Dates as 2026-10-22", "Metric units"] });
       assert.equal((await api("/instructions", { method: "PUT", body: { text: 42 } })).status, 400);
       assert.equal((await api("/capabilities/nope/instructions")).status, 404);
+      assert.equal((await keep("nope", "s-1")).status, 404);
     });
 
     test("a change can come back as widget proposals; the intake sees the current manifest", async () => {
