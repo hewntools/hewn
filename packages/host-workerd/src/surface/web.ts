@@ -3,7 +3,7 @@
 // URL is set (see site.ts; passkey sign-in exists only there). Principal = the owner (kind "user"), so
 // owner actions (secrets, grants, agents, settings, connecting local agent harnesses) are
 // available here, unlike for agents. Install and service management stay CLI-only.
-import { type Agent, type Scope, WEB_USER } from "@hewntools/core/auth.ts";
+import { type Agent, canSee, type Scope, WEB_USER } from "@hewntools/core/auth.ts";
 import { AGENT_POINTER } from "../pointer.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { readSummary } from "@hewntools/core/bundle.ts";
@@ -1308,7 +1308,7 @@ export function inboxLink(n: InboxItem): string {
  * ones in the same order, each with a link into the web client (on `origin`, the address the agent reached Hewn at,
  * where there is one), and counts by kind. Read-only: nothing in it approves or changes anything.
  */
-export async function inboxList(platform: Platform, host: SurfaceHost, origin?: string) {
+export async function inboxList(platform: Platform, host: SurfaceHost, origin?: string, agent?: Agent, etag?: string) {
   const needs = await needsOf(platform, host, WEB_USER, recentBuilds(platform, WEB_USER));
   // A key-lock row says no more than the rest of the list does (an agent reads this, the locked one too, and the scan
   // must never be an oracle on the owner's keys: security-and-authority.md). Which keys: never. Which tool and when:
@@ -1320,9 +1320,10 @@ export async function inboxList(platform: Platform, host: SurfaceHost, origin?: 
   const items = needs.map((n) =>
     n.kind === "key-lock"
       ? shown(n)
-        ? { kind: n.kind, title: n.title, detail: `${n.agentName ?? "An agent"} ${KEY_LOCK_WORDS}`, severity: n.severity, at: rows.get(n.buildId!)!.at, link: `${origin ?? ""}${inboxLink(n)}`, cut: false }
-        : { kind: n.kind, title: n.agentName ?? "An agent", detail: KEY_LOCK_WORDS, severity: n.severity, link: `${origin ?? ""}${inboxLink(n)}`, cut: true }
+        ? { kind: n.kind, title: n.title, detail: `${n.agentName ?? "An agent"} ${KEY_LOCK_WORDS}`, severity: n.severity, at: rows.get(n.buildId!)!.at, link: `${origin ?? ""}${inboxLink(n)}`, cut: false, tool: n.capabilityId }
+        : { kind: n.kind, title: n.agentName ?? "An agent", detail: KEY_LOCK_WORDS, severity: n.severity, link: `${origin ?? ""}${inboxLink(n)}`, cut: true, tool: n.capabilityId }
       : {
+          tool: n.capabilityId,
           kind: n.kind,
           title: n.title,
           detail: n.detail,
@@ -1339,10 +1340,24 @@ export async function inboxList(platform: Platform, host: SurfaceHost, origin?: 
   let at = 0;
   rest.forEach((n, i) => n.severity === "danger" && (at = i + 1));
   rest.splice(at, 0, ...locks);
-  const listed = rest.map(({ cut: _, ...n }) => n);
   const counts: Record<string, number> = {};
-  for (const n of listed) counts[n.kind] = (counts[n.kind] ?? 0) + 1;
-  return { items: listed, counts, total: listed.length };
+  for (const n of rest) counts[n.kind] = (counts[n.kind] ?? 0) + 1;
+  // An agent limited to some tools (hewn #496): rows about its tools; the rest, a row about another tool or about none
+  // (an agent waiting to connect, a setting, the spend), only in the counts. Nothing of another tool's: no title, no
+  // detail, no link. An agent that may see every tool gets every row.
+  const limited = !!agent && (agent.capabilities !== "*" || !!agent.except?.size);
+  const listed = rest.filter((n) => !limited || (!!n.tool && canSee(agent!, n.tool))).map(({ cut: _, tool: __, ...n }) => n);
+  const answer = { items: listed, counts, total: rest.length, shown: listed.length };
+  // Cheap polling: the same answer has the same etag, made from this agent's answer only (so a change to a row it
+  // doesn't get shows only where a count moves). A call with the current one gets `unchanged` and no rows.
+  const tag = await inboxEtag(answer);
+  return etag === tag ? { unchanged: true, etag: tag } : { ...answer, unchanged: false, etag: tag };
+}
+
+/** An `inbox_list` answer's etag: a short hash of what it says. */
+async function inboxEtag(answer: unknown): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(answer))));
+  return `"${[...digest.slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join("")}"`;
 }
 
 /** The Inbox's "Needs you": everything that waits for the owner, most urgent first. */

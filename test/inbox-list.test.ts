@@ -12,7 +12,7 @@ import { AgentStore } from "@hewntools/core/agents.ts";
 import { USER } from "@hewntools/core/auth.ts";
 import { nodeSql } from "@hewntools/test-host/sql.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
-import { installSeed, serve, setup, TOKENS } from "./helpers.ts";
+import { FIXTURES, installFrom, installSeed, serve, setup, TOKENS } from "./helpers.ts";
 
 async function connect(url: string, token: string) {
   const client = new Client({ name: "test", version: "0" });
@@ -45,7 +45,8 @@ describe("inbox_list: what waits for the owner, over MCP", () => {
     server = await serve(t.platform, t.home);
     url = serverUrl(server);
     const store = t.platform.agentStore;
-    reader = store.issue(store.approveDirect("reader", ["inbox"], ["something-else"])).access_token;
+    // An agent that may use every tool: the whole Inbox (one limited to some: below, hewn #496).
+    reader = store.issue(store.approveDirect("reader", ["inbox"])).access_token;
     cookie = String((await get(`/auth?ticket=${t.platform.createWebTicket(USER)}`)).headers["set-cookie"]).split(";")[0];
     // Something of several kinds waits: an agent's schedule, a failed build, an agent asking to connect.
     t.platform.proposeSchedule(t.codex, { capabilityId: "running-log", operation: "get_summary", cadence: "daily 07:00", note: "morning" });
@@ -77,8 +78,8 @@ describe("inbox_list: what waits for the owner, over MCP", () => {
     assert.equal(r.isError, undefined);
     const got = r.structuredContent as { items: Record<string, any>[]; counts: Record<string, number>; total: number };
     assert.deepEqual(JSON.parse((r.content as { text: string }[])[0].text), got, "the same as text");
-    // Rows for tools the agent can't see too: the Inbox is the owner's whole one. A key lock's, only who and that it
-    // waits: never which keys, which tool or when (an agent, the locked one too, reads this).
+    // Every row, for an agent that may use every tool. A key lock's, only who and that it waits: never which keys,
+    // which tool or when (an agent, the locked one too, reads this).
     const plain = ({ kind, title, detail, severity, at }: Record<string, any>) => ({ kind, title, detail, severity, ...(at ? { at } : {}) });
     assert.deepEqual(got.items.map((n) => n.kind).sort(), before.map((n) => n.kind).sort(), "the same rows");
     assert.deepEqual(got.items.filter((n) => n.kind !== "key-lock").map(plain), before.filter((n) => n.kind !== "key-lock").map(plain), "in the same order");
@@ -169,6 +170,121 @@ describe("inbox_list: what waits for the owner, over MCP", () => {
     // The owner may still give it: it asked.
     t.platform.updateAgent(USER, agentId!, { scopes: ["discover", "inbox"] });
     assert.deepEqual([...store.get(agentId!)!.scopes], ["discover", "inbox"]);
+  });
+});
+
+// hewn #496: an agent limited to some tools, and polling with an etag.
+describe("inbox_list for an agent limited to some tools, and its etag", () => {
+  let t: ReturnType<typeof setup>;
+  let server: Server;
+  let url: string;
+  type Answer = { items: Record<string, any>[]; counts: Record<string, number>; total: number; shown: number; etag: string; unchanged: boolean };
+  const call = async (token: string, args: Record<string, unknown> = {}) => {
+    const agent = await connect(url, token);
+    try {
+      const r = await agent.callTool({ name: "inbox_list", arguments: args });
+      assert.equal(r.isError, undefined, JSON.stringify(r.content));
+      return { answer: r.structuredContent as Answer, text: (r.content as { text: string }[])[0].text };
+    } finally {
+      await agent.close();
+    }
+  };
+  let everything: string;
+  let runsOnly: string;
+
+  before(async () => {
+    t = setup();
+    await installSeed(t.platform);
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"), "UI Counter");
+    server = await serve(t.platform, t.home);
+    url = serverUrl(server);
+    const store = t.platform.agentStore;
+    everything = store.issue(store.approveDirect("everything", ["inbox"])).access_token;
+    runsOnly = store.issue(store.approveDirect("runs-only", ["inbox"], ["running-log"])).access_token;
+    // Rows about Running Log, about UI Counter, and about no tool (an agent asking to connect).
+    t.platform.proposeSchedule(t.codex, { capabilityId: "running-log", operation: "get_summary", cadence: "daily 07:00", note: "morning" });
+    for (const [id, cap] of [["b-runs", "running-log"], ["b-counter", "ui-counter"]]) {
+      t.platform.registry.insertBuild({ id, capabilityId: cap, kind: "modify", request: { request: "x" }, requestedBy: "user", baseVersion: 1, builder: "script" });
+      t.platform.registry.updateBuild(id, { status: "failed", log: ["FAILED: 1 of 3 tests didn't pass"] });
+    }
+    const client = store.register({ client_name: "Asking Agent", redirect_uris: ["http://127.0.0.1:5000/callback"], token_endpoint_auth_method: "none" }) as { client_id: string };
+    store.startAuthorization({ client_id: client.client_id, response_type: "code", code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", code_challenge_method: "S256", redirect_uri: "http://127.0.0.1:5000/callback", state: "s" }, { via: "local", issuer: "http://127.0.0.1:1" });
+  });
+  after(async () => {
+    await new Promise((r) => server.close(r));
+    t.cleanup();
+  });
+
+  test("a tool-limited agent gets full rows for its tools and counts for the rest: its answer names no other tool, and no agent", async () => {
+    const all = (await call(everything)).answer;
+    const kinds = all.items.map((n) => n.kind);
+    for (const k of ["schedule", "build", "agent"]) assert.ok(kinds.includes(k), k);
+    assert.equal(all.shown, all.total, "every row, for an agent that may use every tool");
+    assert.ok(all.items.some((n) => n.title === "UI Counter"));
+
+    const { answer, text } = await call(runsOnly);
+    // Its tool's rows, as the whole list has them, in its order.
+    const ours = all.items.filter((n) => n.title === "Running Log");
+    assert.deepEqual(answer.items, ours);
+    assert.deepEqual(answer.items.map((n) => n.kind).sort(), ["build", "schedule"]);
+    assert.equal(answer.shown, 2);
+    // The rest only as counts: the whole Inbox's.
+    assert.deepEqual(answer.counts, all.counts);
+    assert.equal(answer.total, all.total);
+    // Serialised, it holds no other tool's id or name, and nothing of the rows about no tool.
+    for (const words of [text, JSON.stringify(answer)]) {
+      assert.doesNotMatch(words, /ui-counter|UI Counter|b-counter/i, "no other tool's id or name");
+      assert.doesNotMatch(words, /Asking Agent|#\/agents/, "nothing of a row about no tool");
+    }
+    // An agent switched off for one tool is limited too: that tool's rows are counts only.
+    const store = t.platform.agentStore;
+    const id = store.approveDirect("all-but-counter", ["inbox"]);
+    store.setTool(id, "ui-counter", false);
+    const but = (await call(store.issue(id).access_token)).answer;
+    assert.doesNotMatch(JSON.stringify(but), /ui-counter|UI Counter|Asking Agent/);
+    assert.deepEqual(but.items.map((n) => n.kind).sort(), ["build", "schedule"]);
+  });
+
+  test("a call with the last etag gets unchanged and no rows; after a change, the rows and a new etag", async () => {
+    const first = (await call(runsOnly)).answer;
+    assert.match(first.etag, /^"[0-9a-f]{24}"$/);
+    assert.equal(first.unchanged, false);
+    const again = (await call(runsOnly, { etag: first.etag })).answer;
+    assert.deepEqual(again, { unchanged: true, etag: first.etag }, "no rows");
+    // An old etag, or one that was never given: the whole answer.
+    assert.deepEqual((await call(runsOnly, { etag: '"0"' })).answer, first);
+    // A change to its own tool's rows: the rows, and a new etag.
+    t.platform.registry.insertBuild({ id: "b-runs-2", capabilityId: "running-log", kind: "modify", request: { request: "y" }, requestedBy: "user", baseVersion: 1, builder: "script" });
+    t.platform.registry.updateBuild("b-runs-2", { status: "failed", log: ["FAILED: it broke"] });
+    const changed = (await call(runsOnly, { etag: first.etag })).answer;
+    assert.equal(changed.unchanged, false);
+    assert.notEqual(changed.etag, first.etag);
+    assert.equal(changed.shown, 3);
+  });
+
+  test("for a limited agent, a change to a row it doesn't get changes its etag only where a count moves", async () => {
+    const first = (await call(runsOnly)).answer;
+    const everyFirst = (await call(everything)).answer;
+    // UI Counter's failed build fails again, newer: its row changes (its time), not how many rows there are.
+    t.platform.registry.updateBuild("b-counter", { log: ["FAILED: something else"] });
+    t.platform.registry.db.prepare("UPDATE builds SET updated_at = ? WHERE id = 'b-counter'").run(new Date(Date.now() + 60_000).toISOString());
+    assert.deepEqual((await call(runsOnly, { etag: first.etag })).answer, { unchanged: true, etag: first.etag });
+    assert.equal((await call(everything, { etag: everyFirst.etag })).answer.unchanged, false, "the whole list did change");
+    // Another of UI Counter's rows: a count moves, so the answer does.
+    t.platform.registry.insertBuild({ id: "b-counter-2", capabilityId: "ui-counter", kind: "modify", request: { request: "z" }, requestedBy: "user", baseVersion: 1, builder: "script" });
+    t.platform.registry.updateBuild("b-counter-2", { status: "failed", log: ["FAILED: again"] });
+    const moved = (await call(runsOnly, { etag: first.etag })).answer;
+    assert.equal(moved.unchanged, false);
+    assert.equal(moved.counts.build, first.counts.build + 1);
+    assert.doesNotMatch(JSON.stringify(moved), /ui-counter|UI Counter/);
+  });
+
+  test("an etag that isn't one is refused", async () => {
+    const agent = await connect(url, runsOnly);
+    const r = await agent.callTool({ name: "inbox_list", arguments: { etag: "x".repeat(101) } });
+    await agent.close();
+    assert.equal(r.isError, true);
+    assert.match((r.content as { text: string }[])[0].text, /invalid_request/);
   });
 });
 

@@ -99,7 +99,13 @@ When you approve an agent, you choose its scopes. You can narrow what it asked f
 | Change | change existing ones, the same two ways |
 | Read your inbox | see what waits for you in your Inbox, with a link to each item in Hewn. It can't approve or change anything there |
 
-**Read your inbox** lets an agent tell you "3 things wait for you" and where; approving stays with you. It reads your whole Inbox, which names every tool and your other agents, whatever tools the agent may see. Every agent is offered it, switched off: you turn it on when you approve the agent, or later under **Agents**. `hewn agents approve` without `--scopes`, and `hewn setup --yes`, leave it off.
+**Read your inbox** lets an agent tell you "3 things wait for you" and where; approving stays with you. An agent that may use every tool reads your whole Inbox, which names every tool and your other agents. An agent you limited to **some tools** gets what waits about those tools. For the rest, it gets only how many of each kind there are, and never another tool's name. Every agent is offered it, switched off: you turn it on when you approve the agent, or later under **Agents**. `hewn agents approve` without `--scopes`, and `hewn setup --yes`, leave it off.
+
+With **Read your inbox**, an agent can build a notifier:
+
+- a badge in a browser toolbar or a tray icon that shows how many things wait for you, and opens each in Hewn
+- a morning brief that starts with what waits for you
+- a check every minute that costs next to nothing: the agent sends the `etag` of its last answer, and Hewn says only `unchanged` until something changes (see [`inbox_list`](../spec/agents.md))
 
 You can also limit it to **some tools**. Later, click the agent on **Agents** to turn scopes off and back on, within what you approved, or to disconnect it. Each switch there takes effect at once; **Done** closes the sheet, and **Agents** shows what you changed. To give it a scope it didn't ask for, disconnect it and let it ask again.
 
