@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 
-// LICENSING.md: Apache-2.0 for spec/, packages/ui, seeds/, skills/ and plugins/; AGPL-3.0-or-later for the rest.
+// LICENSING.md: Apache-2.0 for spec/, packages/ui, seeds/, skills/, plugins/ and docker/seccomp.json; AGPL-3.0-or-later for the rest.
 const ROOT = join(import.meta.dirname, "..");
-const APACHE = ["spec/", "packages/ui/", "seeds/", "skills/", "plugins/"];
+const APACHE = ["spec/", "packages/ui/", "seeds/", "skills/", "plugins/", "docker/seccomp.json"];
 const expected = (path: string) => (APACHE.some((p) => path.startsWith(p)) ? "Apache-2.0" : "AGPL-3.0-or-later");
 
 test("every source file names its licence in an SPDX header, matching its folder", () => {
@@ -17,7 +17,8 @@ test("every source file names its licence in an SPDX header, matching its folder
     .filter((f) => (/\.(ts|js|mjs|css|sh)$/.test(f) || f.startsWith("docker/") || f === ".dockerignore") && existsSync(join(ROOT, f)));
   assert.ok(files.length > 100);
   const wrong = files.flatMap((f) => {
-    const head = readFileSync(join(ROOT, f), "utf8").split("\n").slice(0, 2).join("\n");
+    // A JSON file can't have a comment line: its "comment" key, first, holds the header (docker/seccomp.json).
+    const head = readFileSync(join(ROOT, f), "utf8").split("\n").slice(0, f.endsWith(".json") ? 3 : 2).join("\n");
     const found = /SPDX-License-Identifier: ([\w.-]+)/.exec(head)?.[1];
     return found === expected(f) ? [] : [`${f}: ${found ?? "no header"} (expected ${expected(f)})`];
   });

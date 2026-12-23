@@ -13,13 +13,15 @@ export { grantRow, grantsSheet, grantText, hostOf, kindPill, perCall, providerKe
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
 /** Capability-ref text for an authorization item: "Write to <Running Log>", "Reach host", "SECRET". */
-function grantText(i, all) {
+function grantText(i, all, { inSentence = false } = {}) {
+  // Inside a sentence ("Wants to read …") the verb starts lower case; on its own row it starts the line.
+  const w = (s) => (inSentence ? s[0].toLowerCase() + s.slice(1) : s);
   if (i.kind === "capability") {
     const verb = i.sideEffect === "read" ? "Read" : i.sideEffect === "destructive" ? "Change" : i.sideEffect === "missing" ? "Use" : "Write to";
-    return h("span", { class: "row tight wrap" }, `${verb} `, capRef(all.get(i.target), i.target));
+    return h("span", { class: "row tight wrap" }, `${w(verb)} `, capRef(all.get(i.target), i.target));
   }
-  if (i.kind === "host") return h("span", {}, `Reach ${reachText(i.grant.slice(5), i.host)}`);
-  if (i.kind === "model") return h("span", {}, "Use a model");
+  if (i.kind === "host") return h("span", {}, `${w("Reach")} ${reachText(i.grant.slice(5), i.host)}`);
+  if (i.kind === "model") return h("span", {}, w("Use a model"));
   return h("span", { class: "mono" }, i.grant.slice(7));
 }
 /** A host as the owner reads it: on this machine or their own network (as Hewn refuses a link there), it says so. */
@@ -243,7 +245,7 @@ async function grantsSheet(capId) {
           const saidNo = !yes && left.length > 0;
           // A no to an optional ask holds nothing back: only the ones it needs are "won't run until you allow".
           const needed = left.filter((g) => !pending.find((i) => i.grant === g)?.optional);
-          const wontRun = !needed.length ? "" : ` ${c.name} won't run until you allow ${needed.length < left.length ? "the ones it needs" : left.length === 1 ? "it" : "them"}.`;
+          const wontRun = !needed.length ? "" : ` ${c.name} won't run until you allow ${needed.length < left.length ? (needed.length === 1 ? "the one it needs" : "the ones it needs") : left.length === 1 ? "it" : "them"}.`;
           const said = saidNo ? `Said no to ${left.length === 1 ? "it" : `${left.length} things`}.${wontRun}` : left.length ? `Authorized. Said no to ${left.length === 1 ? "one thing" : `${left.length} things`}.` : pending.length ? "Authorized" : "Saved";
           // The settings still to set, unless it was a no to everything it needs (they wouldn't make it run).
           const rest = stillUnset.length && !(saidNo && needed.length) ? `${said.endsWith(".") ? "" : "."} Set ${andList(stillUnset)} before it runs.` : "";
