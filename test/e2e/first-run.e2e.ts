@@ -909,7 +909,7 @@ try {
       await askFromScreen({ area: "agents", set: { approvalMode: "live" } });
       await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
       const none = page.locator("dialog.allow-sheet[open]", { hasText: "The changes weren't set" });
-      await none.getByText("This request has expired, was already answered, or Get started was changed since. Open Get started and try again.").waitFor({ timeout: 15_000 });
+      await none.getByText("This request has expired, was already answered, or Get started was changed since. Press Set it up again.").waitFor({ timeout: 15_000 });
       if (await none.getByText("isn't connected any more").count()) throw new Error("a refused confirm blamed the agents");
       // Its pictures, light and dark, on a desktop and a phone.
       for (const colorScheme of ["light", "dark"] as const)
