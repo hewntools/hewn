@@ -57,8 +57,10 @@ describe("Get started (#478)", () => {
       { tools: only.tools, builds: only.builds, personCalls24h: only.personCalls24h, personCalls7d: only.personCalls7d, agentCalls24h: only.agentCalls24h, agentCalls7d: only.agentCalls7d },
       { tools: 0, builds: 0, personCalls24h: 0, personCalls7d: 0, agentCalls24h: 0, agentCalls7d: 0 },
     );
-    // Opened again a week on: still nothing.
-    assert.equal(t.platform.usageCounts(USER, Date.now() + 7 * 86_400_000).tools, 0);
+    // Used again: still nothing.
+    await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} });
+    const again = t.platform.usageCounts(USER);
+    assert.deepEqual([again.tools, again.personCalls24h, again.personCalls7d], [0, 0, 0]);
     // The owner's own metrics still have it, as before.
     assert.equal(t.platform.metrics(USER).tools.active, 1);
 

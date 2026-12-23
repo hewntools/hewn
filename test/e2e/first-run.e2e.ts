@@ -621,11 +621,20 @@ try {
   });
 
   await step("the usage counts' question, once: in Get started its own step after Backups, in Hewn's own dialog, Not now sends nothing and the step doesn't come back; under the Inbox's notice of an update, the same (#492)", async () => {
-    // On the Connect path, at its step: after Backups, before Done for now.
+    // On the Install path, where a tool installed from Official Tools leaves Get started (its first screen after the
+    // door: the Install itself is the Official Tools step below), Next through the screens after it reaches the
+    // question: after Backups, before Done for now.
     await page.goto(`${web}/#/app/get-started`);
     await getStarted().getByRole("button", { name: "Describe a tool…" }).waitFor();
     const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
-    await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: "connect", screen: "usage" }));
+    await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: "ready", screen: "agents" }));
+    await page.reload();
+    await getStarted().getByRole("heading", { name: "Let your agents use it" }).waitFor();
+    for (let i = 0; i < 4 && !(await getStarted().getByRole("heading", { name: "Send anonymous usage counts?" }).isVisible()); i++) {
+      await getStarted().getByRole("button", { name: "Next", exact: true }).click();
+      await page.waitForTimeout(300);
+    }
+    await getStarted().getByRole("heading", { name: "Send anonymous usage counts?" }).waitFor({ timeout: 2000 });
     const shots = async (name: string, show: (p: any) => Promise<void>) => {
       for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const)
         for (const scheme of ["light", "dark"] as const) {
@@ -661,6 +670,8 @@ try {
     if ((await bar()) !== "Step 7 of 7") throw new Error(`the bar on Done for now, the usage counts asked: ${await bar()}`);
     const s = await page.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
     if (s.usageCounts !== undefined) throw new Error(`Not now set usageCounts: ${s.usageCounts}`);
+    // Hewn keeps it as asked, so no other place asks again (an update's notice: upgrade-notice.test).
+    if (s.usageAsked !== true) throw new Error("Get started's Not now wasn't kept as asked");
     // Asked once: Backups' Next goes past it now.
     await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: "connect", screen: "backups" }));
     await page.reload();

@@ -129,8 +129,25 @@ describe("the Inbox's notice after an upgrade", () => {
     t.platform.registry.setKv(TOLD, "0.4.12");
     assert.deepEqual((await notice()).map((n) => [n.id, n.askUsage]), [[VERSION, undefined]]);
 
+    // One record for both places that ask (#492): the Inbox's ask is what Get started reads...
+    (t.platform.registry as any).db.prepare("DELETE FROM platform_kv WHERE key = ?").run(USAGE_ASKED);
+    assert.equal(JSON.parse((await http("/api/settings")).body).usageAsked, false);
+    t.platform.registry.setKv(TOLD, "0.4.12");
+    assert.equal((await http("/api/inbox/release", "POST", { version: VERSION, askedUsage: true })).status, 200);
+    assert.equal(JSON.parse((await http("/api/settings")).body).usageAsked, true, "asked in the Inbox: Get started's step doesn't ask");
+    // ...and Get started's ask (Hewn's own dialog, answered Not now) is what an update's notice reads.
+    (t.platform.registry as any).db.prepare("DELETE FROM platform_kv WHERE key = ?").run(USAGE_ASKED);
+    t.platform.registry.setKv(TOLD, "0.4.12");
+    assert.equal((await notice())[0].askUsage, true);
+    assert.equal((await http("/api/settings/usage-asked", "POST")).status, 200);
+    assert.equal(t.platform.registry.getKv(USAGE_ASKED), "get-started");
+    assert.equal((await notice())[0].askUsage, undefined, "asked in Get started: the next update's notice doesn't ask");
+    assert.equal((await http("/api/inbox/release", "POST", { version: VERSION, askedUsage: true })).status, 200);
+    assert.equal(t.platform.registry.getKv(USAGE_ASKED), "get-started", "the first ask is kept");
+
     // Answered (in Settings, say) before it was asked: not asked.
     (t.platform.registry as any).db.prepare("DELETE FROM platform_kv WHERE key = ?").run(USAGE_ASKED);
+    t.platform.registry.setKv(TOLD, "0.4.12");
     assert.equal((await http("/api/settings", "PUT", { usageCounts: false })).status, 200);
     assert.equal((await notice())[0].askUsage, undefined, "a no is an answer");
 

@@ -715,17 +715,26 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     });
   }
 
+  // The usage counts' question, asked in Hewn's own dialog (Get started's step): kept, so no other place asks it again.
+  if (resource === "settings" && id === "usage-asked" && method === "POST") {
+    platform.agents(owner); // owner only
+    if (platform.registry.getKv(USAGE_ASKED) === undefined) platform.registry.setKv(USAGE_ASKED, "get-started");
+    return { ok: true };
+  }
+
   if (resource === "settings") {
     platform.agents(owner); // owner only
+    // Whether the usage counts' question was asked, wherever (Get started reads it through hewn.setup()).
+    const asked = { usageAsked: platform.registry.getKv(USAGE_ASKED) !== undefined };
     if (method === "PUT") {
       const change = await readJson(req);
       // Hosted: the host manages how long an untouched Home keeps asking (HOSTED_HOME_IDLE_MINUTES).
       if (host.hosted && change?.homeIdleMinutes !== undefined) throw new PlatformError("invalid_request", `the host sets how long an untouched Home keeps asking for changes (${HOSTED_HOME_IDLE_MINUTES} minutes)`);
       const next = await host.settings.write(pick(change, ["builder", "intake", "maxBuildAttempts", "sandbox", "backupDir", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "releaseCheck", "usageCounts", "claudeRunsOn", "homeIdleMinutes"]));
       host.log(`web settings changed: ${JSON.stringify(next)}`);
-      return { ...next, ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
+      return { ...next, ...asked, ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
     }
-    return { ...(await host.settings.read()), ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
+    return { ...(await host.settings.read()), ...asked, ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
   }
 
   // Settings → Models: provider keys (write-only), tiers, budget, the model catalog, spend.
@@ -1369,8 +1378,11 @@ export interface InboxItem {
 
 /** The version of Hewn the owner was last told about (the Inbox's notice after an upgrade), in platform_kv. */
 export const RELEASE_TOLD = "inbox:release-told";
-/** The update whose notice asked about the usage counts (#492), in platform_kv: once asked, a later update doesn't ask. */
-export const USAGE_ASKED = "inbox:usage-asked";
+/**
+ * Where the usage counts' question was asked (#492), in platform_kv: "get-started" (its step, in Hewn's own dialog) or
+ * the version whose notice asked it in the Inbox. One record for both places: once asked, neither asks again.
+ */
+export const USAGE_ASKED = "usage-counts:asked";
 /** The first version that says so: a Hewn on an older one runs a checkout ahead of its release, and says nothing. */
 const RELEASE_TOLD_FROM = "0.4.14";
 /** A release version: its numbers and pre-release identifiers ("0.4.14-rc.2+abc" → [0, 4, 14], ["rc", 2]); null for anything else ("unknown", a number). */

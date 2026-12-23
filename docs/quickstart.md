@@ -84,11 +84,12 @@ After the way you picked, the same screens come for everyone, one at a time:
 - **Let your agents use it**: what an agent does with your tools, and whether one is connected.
 - **Reach Hewn from outside**: an address of your own, for your phone and agents in the cloud.
 - **Keep a copy of your data**: the nightly backup, and where it goes.
+- **Send anonymous usage counts?**: the question on usage counts, until it's been asked.
 - **Done for now**: where things are in Hewn, and what's left for later.
 
 **Left for later** lists only the steps still open: Hewn running in the background, who builds your tools, an agent connected, reaching Hewn from anywhere, a passkey, a backup folder and your answer on usage counts. Each one links to where it's done. A step only a terminal does (the background, Claude Code's sign-in) shows its command instead, with **Copy**, and leaves the list once you've run it. A step done elsewhere, in Settings, leaves the list when you come back.
 
-Once you've taken a path, the question on **usage counts** comes once in Get started: **Answer…** opens it in Hewn's own dialog, with [What Hewn sends](what-hewn-sends.md). Not now, or no answer, sends nothing.
+The question on **usage counts** comes once: **Answer…** opens it in Hewn's own dialog, with [What Hewn sends](what-hewn-sends.md). Once it's been asked, here or under the Inbox's notice of an update, it isn't asked again. Not now, or no answer, sends nothing.
 
 Get started opens by itself while it's your only tool. **Later** goes to Home, where its tile stays; delete it when you're done, and Official Tools have it again. Agents don't see it.
 

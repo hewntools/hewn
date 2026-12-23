@@ -313,7 +313,7 @@ async function setupState() {
     // What's left of the builder is Claude Code's sign-in, which only a terminal does: Get started prints the command.
     // Not when Hewn's home isn't the usual one (its command then names it): Settings shows that one in full.
     const signIn = chosen && !state.builder && builder?.name === "claude" && builder.found && builder.loggedIn === false && (docker || builder.command === "hewn builder sign-in claude");
-    Object.assign(state, { background: status.background === true, builderSignIn: !!signIn, docker, publicAddress: !!remote.url, backupFolder: !!s.backupDir, usageCounts: typeof s.usageCounts === "boolean" });
+    Object.assign(state, { background: status.background === true, builderSignIn: !!signIn, docker, publicAddress: !!remote.url, backupFolder: !!s.backupDir, usageCounts: typeof s.usageCounts === "boolean", usageAsked: s.usageAsked === true });
   }
   return state;
 }
@@ -331,7 +331,9 @@ async function answerAsk(m, frame, c, drawerApi) {
   if (m.sheet === "builder") return answer((await loadSettings().catch(() => null))?.hosted ? "done" : (await jobPicker().catch(() => null)) ? "done" : "not-now");
   if (m.sheet === "new") return answer(await drawerApi.openNew());
   // The usage counts' question (#492). A hosted Hewn sends none: nothing to ask, nothing shown.
-  if (m.sheet === "usage-counts") return answer((await loadSettings().catch(() => null))?.hosted ? "done" : (await usageQuestion().catch((e) => (fail(e), false))) ? "done" : "not-now");
+  // "done" once it's asked, whatever the answer (the screen learns nothing of it); "refused" when a yes couldn't be saved,
+  // so the question is still to ask.
+  if (m.sheet === "usage-counts") return answer((await loadSettings().catch(() => null))?.hosted ? "done" : await usageQuestion().then(() => "done", (e) => (fail(e), "refused")));
   answer("refused");
 }
 

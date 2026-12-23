@@ -487,10 +487,15 @@ const usageAsk = () => ["The counts help decide what to build and fix. They're s
  * they're on.
  */
 async function usageQuestion() {
-  if (!(await confirmDialog({ title: "Send anonymous usage counts?", body: usageAsk(), confirm: "Send them", cancel: "Not now" }))) return false;
-  setSettings(await api("/settings", { method: "PUT", body: { usageCounts: true } }));
-  toast("Hewn sends anonymous usage counts once a day");
-  return true;
+  const yes = await confirmDialog({ title: "Send anonymous usage counts?", body: usageAsk(), confirm: "Send them", cancel: "Not now" });
+  if (yes) {
+    setSettings(await api("/settings", { method: "PUT", body: { usageCounts: true } }));
+    toast("Hewn sends anonymous usage counts once a day");
+  }
+  // Asked, and answered or not (no answer is a no): Hewn keeps it, so an update's notice doesn't ask again. A yes that
+  // wasn't saved threw above, and isn't kept as asked.
+  await api("/settings/usage-asked", { method: "POST" }).catch(() => {});
+  return yes;
 }
 
 async function aboutSection() {

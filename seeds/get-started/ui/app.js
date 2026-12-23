@@ -23,7 +23,7 @@ const readSetup = async () => {
  * Whether a screen of AFTER applies here: a hosted Hewn has no address, backup or usage counts steps. The usage counts'
  * question is asked once (#492): not again once asked here, or once answered (in Settings, or under an update's notice).
  */
-const applies = (x) => (!NEEDS[x] || NEEDS[x] in setup) && (x !== "usage" || (!setup.usageCounts && !progress.done.includes("usage")));
+const applies = (x) => (!NEEDS[x] || NEEDS[x] in setup) && (x !== "usage" || (!setup.usageCounts && !setup.usageAsked && !progress.done.includes("usage")));
 /** The screen after this one: the next of AFTER that applies here. */
 const nextAfter = (screen) => AFTER.slice(AFTER.indexOf(screen) + 1).find(applies) ?? "done";
 /** The screen before this one, for its Back: the last of AFTER before it that applies here. */

@@ -10,7 +10,7 @@ You can turn the release check off in Settings › About. A Hewn started with `H
 
 ## Usage counts, only after a yes
 
-The question whether Hewn may send a few usage counts to hewn.tools comes once: in Get started on a new Hewn, or under the Inbox's notice after the upgrade that brings it. You can also turn them on yourself in Settings › About. If you say no, or don't answer, it sends nothing.
+The question whether Hewn may send a few usage counts to hewn.tools comes once, wherever it comes first: in Get started, or under the Inbox's notice of an update while it's still unanswered. Once it's been asked in one, the other doesn't ask. You can also turn them on yourself in Settings › About. If you say no, or don't answer, it sends nothing.
 
 If you say yes, once a day it sends this, and only this:
 
