@@ -167,17 +167,30 @@ function builderFetchButton(t, then) {
   return t?.fetchable && !t.fetching ? h("button", { class: "sm", onclick: () => fetchBuilder(t).then(then) }, t.fetchFailed ? "Try again" : "Download") : null;
 }
 
-/** The look-again timers of the views that show a builder's row, by view: one each. */
+/** The look-again timers of the views that show a builder's row, by view: one each, with what it waits for and since when. */
 const builderWatches = new Map();
 
+/** How long a view looks again for a sign-in in the terminal. After it, the next redraw (Look again, the view opened again) starts over. */
+const SIGN_IN_WATCH_MS = 10 * 60_000;
+
 /**
- * Hewn's Docker image: while the builder `t` downloads, or waits for its sign-in in the terminal, call `redraw` again in
- * a few seconds, so the row changes once it's done. One timer per view (`key`): a redraw for another reason replaces it.
+ * Hewn's Docker image: while the builder `t` downloads, or waits for its sign-in in the terminal, call `redraw` again
+ * later, so the row changes once it's done. A download every 3 s. A sign-in after 5 s, then less often (up to once a
+ * minute), for 10 minutes: each look asks the builder itself. Not while the page is hidden: it looks once it shows
+ * again. One timer per view (`key`): a redraw for another reason replaces it.
  */
 function watchBuilder(key, t, redraw) {
-  clearTimeout(builderWatches.get(key));
-  builderWatches.delete(key);
-  if (t && (t.fetching || t.signInWaits)) builderWatches.set(key, setTimeout(redraw, t.fetching ? 3000 : 5000));
+  const was = builderWatches.get(key);
+  clearTimeout(was?.timer);
+  const waits = t?.fetching ? "fetching" : t?.signInWaits ? "sign-in" : null;
+  if (!waits) return void builderWatches.delete(key);
+  const same = was?.waits === waits;
+  const since = same ? was.since : Date.now();
+  const n = same ? was.n + 1 : 0;
+  if (waits === "sign-in" && Date.now() - since > SIGN_IN_WATCH_MS) return void builderWatches.delete(key);
+  const look = () => (document.hidden ? document.addEventListener("visibilitychange", look, { once: true }) : redraw());
+  const timer = setTimeout(look, waits === "fetching" ? 3000 : Math.min(60_000, 5000 * 2 ** n));
+  builderWatches.set(key, { timer, waits, since, n });
 }
 
 /** Save who does these jobs (and that the owner chose them). */
@@ -607,9 +620,12 @@ function hewnAgentsSheet() {
               {},
               agentTile(t.harnessId ?? t.name, t.label),
               h("div", { class: "grow" }, h("span", {}, t.label), h("span", { class: "sub" }, t.fetchable ? t.fix : !t.found ? "Not installed" : ready(t) ? ["Installed · signed in", ...does(t)].join(" · ") : "Installed · not signed in")),
-              // Hewn's Docker image: Use downloads it (or tries again); nothing to do while it downloads.
-              ready(t) || (t.fetchable && !t.fetching)
-                ? h("button", { class: "primary sm", onclick: () => pickJob(t) }, t.fetchFailed ? "Try again" : t.fetchable ? "Download" : "Use")
+              // Hewn's Docker image: Download (or Try again) only downloads it, and changes who does which job; nothing to do
+              // while it downloads.
+              ready(t)
+                ? h("button", { class: "primary sm", onclick: () => pickJob(t) }, "Use")
+                : t.fetchable && !t.fetching
+                ? h("button", { class: "primary sm", onclick: () => fetchBuilder(t).then(render) }, t.fetchFailed ? "Try again" : "Download")
                 : t.fetching
                 ? null
                 : h("button", { class: "sm", onclick: () => put(detail, h("div", { class: "stack-sm" }, h("div", { class: "small" }, `${t.label}, in a terminal on ${machine.word}:`), commandBlock(t.command ?? t.fix?.replace(/^(Install it|Sign in): (run )?/, "") ?? t.name)) ) }, "How"),
@@ -620,8 +636,7 @@ function hewnAgentsSheet() {
       };
       const pickJob = async (t) => {
         await setJobs(ALL_JOBS, t.name);
-        if (t.fetchable) await fetchBuilder(t);
-        else toast(`${t.label} builds tools`);
+        toast(`${t.label} builds tools`);
         render();
       };
       render();
