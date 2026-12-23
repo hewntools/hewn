@@ -26,7 +26,8 @@ export interface Db {
 /**
  * The `code` of the error a call to an optional tool (ABI 2.9) fails with when it can't go through: `"not_allowed"`
  * until it is installed and the owner has allowed the operation (the same whether or not it is installed), and
- * `"not_installed"` once it was allowed and has gone since. Any other failure has neither, and should not be caught.
+ * `"not_installed"` once it was allowed and has gone since. Sample data, replayed before anything is allowed, gets
+ * `"not_allowed"` for every call to another tool, optional or not. Any other failure has neither, and should not be caught.
  */
 export type OptionalCallCode = "not_allowed" | "not_installed";
 
