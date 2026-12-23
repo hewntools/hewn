@@ -768,6 +768,8 @@ try {
     await page.waitForFunction(() => !document.querySelector("dialog[open]"));
     await getStarted().getByRole("button", { name: "Set it up…" }).waitFor();
     if ((await mine.getAttribute("aria-pressed")) !== "true") throw new Error("the pick went back to Only this Mac after the sheet");
+    // Back on its last screen, as the steps after expect.
+    await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "done" }));
     // Put back: later steps expect the default folder.
     await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ backupDir: null }) }));
   });
