@@ -79,13 +79,13 @@ describe("usage counts", () => {
     assert.equal(t.platform.usageCounts(USER).tools, 0, "a deleted tool isn't counted");
   });
 
-  test("builds by who built: a builder (by name, or none), an agent's files, an install or update, a quick change; waiting ones and Get started's left out", () => {
+  test("builds by who built: a builder (by name, or none), an agent's files, an install or update (a file, a folder, given files), a quick change; waiting ones and Get started's left out", () => {
     const before = t.platform.usageCounts(USER);
     const who = (c: typeof before) => [c.builderBuilds - before.builderBuilds, c.agentBuilds - before.agentBuilds, c.installs - before.installs, c.quickChanges - before.quickChanges];
     let n = 0;
-    const build = (builder: string | null, status: string, capabilityId = "running-log") => {
+    const build = (builder: string | null, status: string, capabilityId = "running-log", kind: "create" | "modify" = "modify") => {
       const id = `b-who-${++n}`;
-      t.platform.registry.insertBuild({ id, capabilityId, kind: "modify", request: {}, requestedBy: USER.id, baseVersion: null, builder: builder as string });
+      t.platform.registry.insertBuild({ id, capabilityId, kind, request: {}, requestedBy: USER.id, baseVersion: null, builder: builder as string });
       t.platform.registry.db.prepare("UPDATE builds SET status = ? WHERE id = ?").run(status, id);
     };
     build("claude", "promoted");
@@ -96,18 +96,24 @@ describe("usage counts", () => {
     build("submitted", "promoted");
     build("submitted", "failed");
     build("bundle", "promoted");
-    assert.deepEqual(who(t.platform.usageCounts(USER)), [3, 2, 1, 2], "failed ones count, by who built");
+    build("bundle", "failed", "running-log", "create");
+    build("copy:/some/folder", "promoted", "running-log", "create");
+    build("keep", "promoted", "running-log", "create");
+    build("claude", "failed", "running-log", "create");
+    assert.deepEqual(who(t.platform.usageCounts(USER)), [4, 2, 4, 2], "failed ones count, by who built");
     build("claude", "waiting");
     build("bundle", "waiting");
     build("keep", "waiting");
-    assert.deepEqual(who(t.platform.usageCounts(USER)), [3, 2, 1, 2], "one still waiting isn't counted");
+    build("copy:/some/folder", "waiting", "running-log", "create");
+    assert.deepEqual(who(t.platform.usageCounts(USER)), [4, 2, 4, 2], "one still waiting isn't counted");
     // Get started's rows without the tool itself here: the store's link to it is set aside for them.
     t.platform.registry.db.exec("PRAGMA foreign_keys = OFF");
     build("bundle", "promoted", "get-started");
     build("claude", "promoted", "get-started");
     build("keep", "promoted", "get-started");
+    build("keep", "promoted", "get-started", "create");
     t.platform.registry.db.exec("PRAGMA foreign_keys = ON");
-    assert.deepEqual(who(t.platform.usageCounts(USER)), [3, 2, 1, 2], "Get started's builds never count (#492)");
+    assert.deepEqual(who(t.platform.usageCounts(USER)), [4, 2, 4, 2], "Get started's builds never count (#492)");
     assert.equal("builds" in t.platform.usageCounts(USER), false, "builds isn't sent any more");
   });
 
