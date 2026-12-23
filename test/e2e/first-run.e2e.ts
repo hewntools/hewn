@@ -104,6 +104,26 @@ const sendOn = async (r: any) => {
 
 const browser = await pw.chromium.launch({ executablePath: findBrowser() });
 const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+/**
+ * Every route's handler, on every page and context, lets go of one error: a request still on its way when its step
+ * unroutes it (in its finally) has gone on to Hewn by itself, and answering it then throws "Route is already handled!"
+ * outside the step, which ends the whole run (first seen after #550, three runs). Playwright's own way,
+ * `unrouteAll({ behavior: "ignoreErrors" })`, takes every route of the page at once, where the steps unroute theirs one
+ * by one, some in the middle of a step; no unroute here names a handler, so wrapping it changes no unroute. Any other
+ * error is the handler's and still fails the run.
+ */
+for (const proto of [Object.getPrototypeOf(page), Object.getPrototypeOf(page.context())]) {
+  const route = proto.route;
+  proto.route = function (url: unknown, handler: (r: any, ...rest: any[]) => unknown, options?: unknown) {
+    return route.call(this, url, async (r: any, ...rest: any[]) => {
+      try {
+        await handler(r, ...rest);
+      } catch (e) {
+        if (!/Route is already handled/.test((e as Error)?.message ?? "")) throw e;
+      }
+    }, options);
+  };
+}
 // The main page's trail, printed when a step fails: every address it goes to (navigations, history.pushState and
 // replaceState, with who called them, hashchange) and which page it draws (its <main>'s class, "busy" while loading),
 // each with the time since the run began. A step that waits for a page that never comes (hewn #257) then says what
@@ -709,17 +729,33 @@ try {
     const LIST = /\/api\/hub-updates$/;
     const ONE = /\/api\/hub-updates\/[^/?]+$/;
     const INBOX = /\/api\/inbox(\?.*)?$/;
-    await page.route(LIST, (route: any) => route.fulfill({ json: [offer] }));
+    // Turning updates off or on again fails here: the button is itself again, for another try.
+    const OFFERED = /\/api\/hub-updates\/[^/?]+\/offered$/;
+    let offered = offer;
+    await page.route(OFFERED, (route: any) => route.fulfill({ status: 500, json: { error: "internal", message: "Hewn couldn't save that" } }));
+    const itselfAgain = async (button: any, name: string) => {
+      await button.click();
+      await page.getByText("Hewn couldn't save that").first().waitFor();
+      await page.waitForFunction((n: string) => [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === n && !b.disabled && b.getAttribute("aria-busy") !== "true"), name);
+    };
+    await page.route(LIST, (route: any) => route.fulfill({ json: [offered] }));
     // Sent: answered with a build of the tool's, whose page follows.
     await page.route(ONE, (route: any) => (posts.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`), route.fulfill({ json: { buildId: install.buildId, capabilityId: "kid-quotes", status: "validating" } })));
     await page.route(INBOX, async (route: any) => {
-      // A poll still on its way when the step unroutes is the page's own: let it go.
+      // A poll still on its way when the step unroutes is the page's own: let it go. Sent on to the loopback address
+      // (sendOn): a runner whose resolver doesn't know hewn.localhost (macOS) would fail a bare fetch, and the poll hang.
       try {
-        const r = await (await route.fetch()).json();
+        const r = await (await sendOn(route)).json();
         await route.fulfill({ json: { ...r, needs: [...r.needs.filter((n: any) => n.kind !== "updates"), { kind: "updates", id: "updates", title: "Updates · 1", detail: "Kid Quotes", severity: "info", action: "Review", capabilityIds: ["kid-quotes"] }] } });
       } catch {}
     });
     try {
+      // Turned off: the page's way back. Its failure leaves "Turn updates on again" to press again.
+      offered = { ...offer, offered: false };
+      await page.goto(`${web}/#/c/kid-quotes`);
+      await itselfAgain(page.locator(".upd-off-band").getByRole("button", { name: "Turn updates on again" }), "Turn updates on again");
+      offered = offer;
+      await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/c/kid-quotes`);
       const band = page.locator(".upd-band");
       await band.getByText("v2 is available").waitFor();
@@ -733,8 +769,8 @@ try {
       const sheet = page.locator("dialog.upd-sheet");
       await sheet.getByText("Kid Quotes · v1 → v2").waitFor();
       await sheet.getByText("Says who said it").waitFor();
-      await sheet.getByRole("button", { name: "Turn off updates for this tool" }).waitFor();
       await sheet.getByText("Data, secrets, settings and schedules stay as they are.").waitFor();
+      await itselfAgain(sheet.getByRole("button", { name: "Turn off updates for this tool" }), "Turn off updates for this tool");
       // One tool: its own Update, no button for all of them.
       if (await sheet.getByRole("button", { name: /^Update (both|all)/ }).count()) throw new Error("a button for all with one tool");
       if (posts.length) throw new Error(`sent before the press: ${posts.join(", ")}`);
@@ -745,6 +781,7 @@ try {
       await page.unroute(LIST);
       await page.unroute(ONE);
       await page.unroute(INBOX);
+      await page.unroute(OFFERED);
     }
   });
 

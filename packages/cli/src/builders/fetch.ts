@@ -25,10 +25,10 @@ export const stagePrefix = (prefix: string) => `${prefix}.next`;
  * Each builder's package on npm, as its publisher ships it, and whether its own install script runs: Claude Code's and
  * OpenCode's fetch their binary for this machine there. Only that package's script, never a dependency's.
  */
-export const PACKAGES: Record<CliAgentName, { pkg: string; scripts: boolean; bin: string }> = {
-  claude: { pkg: "@anthropic-ai/claude-code", scripts: true, bin: "claude" },
-  codex: { pkg: "@openai/codex", scripts: false, bin: "codex" },
-  opencode: { pkg: "opencode-ai", scripts: true, bin: "opencode" },
+export const PACKAGES: Record<CliAgentName, { pkg: string; scripts: boolean; bin: string; label: string }> = {
+  claude: { pkg: "@anthropic-ai/claude-code", scripts: true, bin: "claude", label: "Claude Code" },
+  codex: { pkg: "@openai/codex", scripts: false, bin: "codex", label: "Codex" },
+  opencode: { pkg: "opencode-ai", scripts: true, bin: "opencode", label: "OpenCode" },
 };
 
 /**
@@ -239,10 +239,10 @@ export interface BuilderFetcher {
   fetch(name: CliAgentName): Promise<FetchState>;
   /** Update every builder downloaded before, when nothing runs (`busy`): what changed goes to the log. False when it waited for a build: try again soon. */
   update(busy: () => boolean): Promise<boolean>;
-  /** Resolves once no download or update runs: a build or an intake waits for it before it starts. */
-  settled(): Promise<void>;
-  /** A download or an update runs, or waits to: a build or an intake that starts now says it waits. */
-  busy(): boolean;
+  /** Resolves once no download or update runs (of `name`'s, when named): a build or an intake waits for its builder's. */
+  settled(name?: CliAgentName): Promise<void>;
+  /** A download or an update runs or waits to (of `name`'s, when named): a build or an intake that starts now says it waits. */
+  busy(name?: CliAgentName): boolean;
   /** Hewn stops: npm, if it runs, is stopped too. */
   stop(): void;
 }
@@ -258,11 +258,16 @@ export function builderFetcher(o: { prefix: string; log: (line: string) => void;
   const run = o.run ?? ((steps, signal) => npmRun(steps, { signal }));
   const states = new Map<CliAgentName, FetchState>();
   let chain: Promise<unknown> = Promise.resolve();
-  let queued = 0;
-  const queue = <T>(job: () => Promise<T>): Promise<T> => {
-    queued++;
-    const next = chain.then(job, job).finally(() => queued--);
+  /** The downloads and updates queued or running, by the builders each touches. */
+  const queued = new Map<CliAgentName, number>();
+  const last = new Map<CliAgentName, Promise<unknown>>();
+  const queue = <T>(names: CliAgentName[], job: () => Promise<T>): Promise<T> => {
+    for (const n of names) queued.set(n, (queued.get(n) ?? 0) + 1);
+    const next = chain.then(job, job).finally(() => {
+      for (const n of names) queued.set(n, queued.get(n)! - 1);
+    });
     chain = next.catch(() => {});
+    for (const n of names) last.set(n, chain);
     return next;
   };
   const stage = stagePrefix(o.prefix);
@@ -273,8 +278,15 @@ export function builderFetcher(o: { prefix: string; log: (line: string) => void;
     const old = `${to}.old`;
     mkdirSync(dirname(to), { recursive: true });
     rmSync(old, { recursive: true, force: true });
-    if (existsSync(to)) renameSync(to, old);
-    renameSync(join(stage, rel), to);
+    const had = existsSync(to);
+    if (had) renameSync(to, old);
+    try {
+      renameSync(join(stage, rel), to);
+    } catch (e) {
+      // The one there before goes back: a move that fails leaves the builder as it was.
+      if (had) renameSync(old, to);
+      throw e;
+    }
     rmSync(old, { recursive: true, force: true });
   };
   const install = async (name: CliAgentName, why: "fetch" | "update"): Promise<FetchState> => {
@@ -315,10 +327,10 @@ export function builderFetcher(o: { prefix: string; log: (line: string) => void;
     status: (name) => states.get(name),
     fetch: (name) => {
       if (states.get(name)?.state !== "fetching") states.set(name, { state: "fetching" });
-      return queue(() => install(name, "fetch"));
+      return queue([name], () => install(name, "fetch"));
     },
     update: (busy) =>
-      queue(async () => {
+      queue((Object.keys(PACKAGES) as CliAgentName[]).filter((n) => installedVersion(o.prefix, n)), async () => {
         for (const name of Object.keys(PACKAGES) as CliAgentName[]) {
           if (!installedVersion(o.prefix, name)) continue;
           if (busy()) {
@@ -329,8 +341,34 @@ export function builderFetcher(o: { prefix: string; log: (line: string) => void;
         }
         return true;
       }),
-    settled: () => chain.then(() => {}),
-    busy: () => queued > 0,
+    settled: (name) => (name ? (last.get(name) ?? Promise.resolve()) : chain).then(() => {}),
+    busy: (name) => (name ? (queued.get(name) ?? 0) > 0 : [...queued.values()].some((n) => n > 0)),
     stop: () => stopped.abort(),
+  };
+}
+
+/**
+ * Builds and intakes, around the fetcher: each is counted while it runs (an update waits for none to run), and one whose
+ * builder (`name`) is downloading or updating waits for it first, and says so (`onWait`). Another builder's download
+ * doesn't hold it up.
+ */
+export function builderGate(fetcher?: Pick<BuilderFetcher, "busy" | "settled">) {
+  let runs = 0;
+  return {
+    /** A build or an intake runs, or waits to. */
+    running: () => runs > 0,
+    async run<T>(name: string, body: () => Promise<T>, onWait?: (line: string) => void): Promise<T> {
+      // Counted while it waits too, so an update queued behind a running download doesn't start under it.
+      runs++;
+      try {
+        if (fetcher && name in PACKAGES && fetcher.busy(name as CliAgentName)) {
+          onWait?.(`Waiting for ${PACKAGES[name as CliAgentName].label} to finish downloading or updating`);
+          await fetcher.settled(name as CliAgentName);
+        }
+        return await body();
+      } finally {
+        runs--;
+      }
+    },
   };
 }
