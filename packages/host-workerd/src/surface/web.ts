@@ -1452,10 +1452,11 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
       needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "its pinned model was retired", severity: "danger", action: "Replace…" });
     } else if (st.missingModel && !connection) {
       needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "needs a model", severity: "warn", action: "Set up" });
-    } else if (asking.length) {
-      // Only an optional ask left: it runs without it, and this says what it would add.
+    } else if (asking.length && !(connection && st.missingSecrets.length)) {
+      // Only an optional ask left: it runs without it, and this says what it would add. A connection that still has to
+      // sign in gets its sign-in row (below) instead: that's what it needs first.
       const first = unasked(asking)[0];
-      needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: first ? askWords(first) : "needs your authorization", severity: "warn", action: connection ? "Set up" : "Review", ...aboutOf(first) });
+      needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: first ? askWords(first) : "needs your authorization", severity: "info", action: connection ? "Set up" : "Review", ...aboutOf(first) });
     }
   }
   for (const x of (await platform.accounts(owner)).connections) {

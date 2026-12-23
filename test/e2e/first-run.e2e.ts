@@ -917,7 +917,7 @@ try {
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
     await page.goto(`${web}/#/c/host-counter`);
-    await page.locator(".info-notice", { hasText: "Wants to Reach api.example.com" }).getByRole("button", { name: "Deny" }).click();
+    await page.locator(".info-notice", { hasText: "Wants to reach api.example.com" }).getByRole("button", { name: "Deny" }).click();
     const saidNo = page.locator(".info-notice", { hasText: "You said no to letting it connect to api.example.com" });
     await saidNo.waitFor();
     await page.locator(".pill", { hasText: "you said no" }).waitFor();
