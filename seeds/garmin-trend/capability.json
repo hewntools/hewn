@@ -37,13 +37,20 @@
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {}
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The owner's time zone (an IANA name, such as Europe/Stockholm), from their browser: kept, and the four weeks end on today there. Without one: UTC."
+          }
+        }
       },
       "outputSchema": {
         "type": "object",
         "required": [
           "today",
           "refreshed_at",
+          "saved",
           "error",
           "headline",
           "measures",
@@ -366,6 +373,10 @@
                 }
               }
             }
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the days were saved here (save_days, the sample data), not read from Garmin. refreshed_at stays null; the first read from Garmin replaces them."
           }
         }
       }
@@ -378,13 +389,20 @@
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {}
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The owner's time zone (an IANA name, such as Europe/Stockholm), from their browser: kept, and the four weeks end on today there. Without one: UTC."
+          }
+        }
       },
       "outputSchema": {
         "type": "object",
         "required": [
           "today",
           "refreshed_at",
+          "saved",
           "error",
           "headline",
           "measures",
@@ -707,6 +725,10 @@
                 }
               }
             }
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the days were saved here (save_days, the sample data), not read from Garmin. refreshed_at stays null; the first read from Garmin replaces them."
           }
         }
       }
@@ -827,6 +849,7 @@
         "required": [
           "today",
           "refreshed_at",
+          "saved",
           "error",
           "headline",
           "measures",
@@ -1149,6 +1172,10 @@
                 }
               }
             }
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the days were saved here (save_days, the sample data), not read from Garmin. refreshed_at stays null; the first read from Garmin replaces them."
           }
         }
       }

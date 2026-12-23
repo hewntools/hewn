@@ -49,7 +49,7 @@
   }
  },
  {
-  "name": "days kept from elsewhere, counted from today: the last 7 against the 21 before",
+  "name": "days saved here (the sample's), counted from today: the last 7 against the 21 before, not taken for Garmin's",
   "operation": "save_days",
   "input": {
    "days": [
@@ -88,7 +88,7 @@
   },
   "expect": {
    "error": null,
-   "refreshed_at": "$any",
+   "refreshed_at": null,
    "headline": "More training than the 3 weeks before; recovery is down.",
    "measures": [
     {
@@ -129,7 +129,8 @@
     "sleep_score": 80,
     "hrv_ms": 50,
     "hrv_status": "Balanced"
-   }
+   },
+   "saved": true
   }
  },
  {
@@ -199,29 +200,19 @@
      "id": "body_battery",
      "arrow": ""
     }
-   ]
+   ],
+   "text": "More training than the 3 weeks before; recovery is down. (From days saved here, not read from Garmin.)"
   }
  },
  {
-  "name": "brief lines: last night and the trend",
+  "name": "days saved here, and never read from Garmin: no brief lines (they aren't Garmin's)",
   "operation": "brief_lines",
   "expect": {
-   "lines": [
-    {
-     "id": "last_night",
-     "label": "Last night",
-     "text": "Last night: slept 7 h 00 min (score 80); HRV 50 ms, balanced."
-    },
-    {
-     "id": "trend",
-     "label": "Training and recovery",
-     "text": "Last 7 days: 1 activity, 2 h 00 min. More training than the 3 weeks before; recovery is down."
-    }
-   ]
+   "lines": []
   }
  },
  {
-  "name": "a refresh with nothing new from Garmin keeps what it had and clears the error",
+  "name": "the first read from Garmin replaces the saved days, so none is mixed in with Garmin's",
   "operation": "refresh",
   "calls": {
    "garmin/get_sleep@1": {
@@ -249,9 +240,9 @@
   },
   "expect": {
    "error": null,
-   "last_night": {
-    "hrv_ms": 50
-   }
+   "saved": false,
+   "refreshed_at": "$any",
+   "last_night": null
   }
  },
  {
@@ -267,7 +258,7 @@
   "expectError": true
  },
  {
-  "name": "a refresh that fails in part says why and keeps the rest",
+  "name": "a refresh that fails in part says why, and still counts as a read",
   "operation": "refresh",
   "calls": {
    "garmin/get_steps@1": {
@@ -290,9 +281,18 @@
   },
   "expect": {
    "error": "$any",
-   "last_night": {
-    "sleep_s": 25200
-   }
+   "saved": false,
+   "refreshed_at": "$any"
+  }
+ },
+ {
+  "name": "the owner's zone from the browser is kept; a zone this runtime doesn't know is left out",
+  "operation": "trend",
+  "input": {
+   "timezone": "Not/AZone"
+  },
+  "expect": {
+   "saved": false
   }
  }
 ]

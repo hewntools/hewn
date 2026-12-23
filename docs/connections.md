@@ -110,6 +110,7 @@ Garmin Trend, in Official Tools, shows how training and recovery are trending, f
 - **On Home:** its widget shows last night's HRV and each measure's direction; the large size adds the four weeks' training time.
 - **Refresh:** the screen reads Garmin again when you open it. Its install sheet suggests a schedule for `refresh` each morning at 07:00: Garmin's data comes a day at a time, so once a day has the widget ready with last night's numbers. The days read stay in the tool, a row a day, without Garmin's ids. When part of Garmin can't be read, the rest is read and the screen says what wasn't.
 - **Your agents and Daily Brief:** `trend` gives agents you allow the same numbers the screen draws. [Daily Brief](#daily-brief) gets two lines: last night, and the trend.
+- **Your day and sample data:** the four weeks end on today in your time zone, the one your browser sends when the screen opens. The sample days are kept apart from Garmin's: Daily Brief leaves them out, and the first read from Garmin replaces them.
 
 It writes nothing to Garmin.
 

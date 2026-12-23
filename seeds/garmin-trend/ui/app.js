@@ -8,6 +8,8 @@
   const fmtShort = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
   /** Read Garmin again when the screen opens on days older than this. */
   const STALE_MS = 30 * 60 * 1000;
+  /** The owner's time zone, from this browser: the four weeks end on today there. */
+  const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
   /** Each measure's numbers in `days`, for its line. */
   const FIELD = { training: "training_min", sleep: "sleep_h", hrv: "hrv_ms", body_battery: "bb_charged", steps: "steps" };
   const KINDS = 4;
@@ -140,7 +142,7 @@
 
   function draw() {
     if (!data) return;
-    const unread = data.refreshed_at === null;
+    const unread = data.refreshed_at === null && !data.saved;
     $("headline").textContent = unread ? "Training and recovery" : data.headline;
     $("range").textContent = `Last 7 days against the 3 weeks before · ${span(data.weeks[0].start, data.today)}`;
     $("unread").hidden = !unread;
@@ -159,14 +161,14 @@
     }
     drawMeasures();
     drawWeeks();
-    $("fetched").textContent = unread ? "Garmin hasn't been read yet." : `Garmin read ${ago(data.refreshed_at)}.`;
+    $("fetched").textContent = data.saved ? "These days were saved here, not read from Garmin." : unread ? "Garmin hasn't been read yet." : `Garmin read ${ago(data.refreshed_at)}.`;
     $("fetch-error").hidden = !data.error;
     $("fetch-error-text").textContent = data.error ? `Garmin couldn't be read: ${data.error}` : "";
   }
 
   async function refresh(quiet) {
     $("refresh").disabled = true;
-    const r = await call("refresh");
+    const r = await call("refresh", { timezone: ZONE });
     $("refresh").disabled = false;
     if (r.error) return quiet || toast(r.error);
     data = r.result;
@@ -177,7 +179,7 @@
   $("retry").addEventListener("click", () => refresh(false));
 
   (async () => {
-    const r = await call("trend");
+    const r = await call("trend", { timezone: ZONE });
     if (r.error) return toast(r.error);
     data = r.result;
     draw();
