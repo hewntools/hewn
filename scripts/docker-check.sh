@@ -5,6 +5,7 @@
 #     and says what's missing;
 #   - with them, Hewn runs as uid 10001 with no capabilities and its sandbox on (hewn doctor says so), and nothing in
 #     the container runs as root, its health check included;
+#   - the optional tunnel stays off without its token: Hewn starts alone, with no error;
 #   - the browser for the visual check renders, with its own sandbox;
 #   - /proc/sys and /proc/sysrq-trigger stay unwritable (for root too, where Hewn's AppArmor profile applies);
 #   - a builder Hewn downloads lands in the builders' volume, runs, and outlives a container made again, and a build
@@ -83,6 +84,11 @@ for line in "âœ” Docker        Hewn runs as uid 10001, with no capabilities" "âœ
 $doctor"
 done
 ok "started: hewn doctor says uid 10001, no capabilities, the sandbox on, the key handed in"
+# The optional tunnel (its own profile, its token in tunnel.token): with neither, nothing but Hewn started.
+services=$(dc "$P" ps --format '{{.Service}}' 2>&1)
+[ "$services" = hewn ] || fail "without the tunnel's token, these started: $services"
+[ "$(dc "$P" --profile tunnel config --services 2>&1 | sort | tr '\n' ' ')" = "hewn tunnel " ] || fail "the compose file has no tunnel service"
+ok "the optional tunnel: off without its token, Hewn started alone"
 # The visual check's browser renders in the container, as the hewn user, with its own sandbox on (no --no-sandbox).
 page=$(dc "$P" exec -T -u 10001 hewn sh -c 'd=$(mktemp -d) && HOME=$d timeout 90 hewn-browser --headless=new --disable-gpu --no-first-run --user-data-dir="$d/p" --dump-dom "data:text/html,<p>rendered-here</p>" 2>&1; rm -rf "$d"' || true)
 grep -q "<p>rendered-here</p>" <<<"$page" || fail "the browser didn't render: $(grep -E "FATAL|denied|not permitted" <<<"$page" | head -3)"

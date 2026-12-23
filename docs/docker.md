@@ -27,7 +27,7 @@ docker compose logs -f
 
 `hewn.key` is the [secrets key](data.md#the-secrets-key) for your stored secrets (a connection's keys and sign-ins). Hewn reads it at each start and keeps no copy, and no volume holds it. Keep it safe, with a copy somewhere else (a password manager): without it, the secrets in your backups can't be read.
 
-Then give Hewn its public URL and sign in, as in [Using Hewn from anywhere](remote-access.md). Your reverse proxy or tunnel on this machine forwards to `127.0.0.1:7718`:
+Then give Hewn its public URL and sign in, as in [Using Hewn from anywhere](remote-access.md). Your reverse proxy or tunnel on this machine forwards to `127.0.0.1:7718`, or the compose file's own [Cloudflare tunnel](#a-cloudflare-tunnel) carries it:
 
 ```sh
 docker compose exec hewn hewn url https://hewn.example.com
@@ -65,9 +65,29 @@ services:
     ports:
       - "127.0.0.1:7718:7718"
 
+  # Optional: a named Cloudflare tunnel to Hewn's public listener, for agents in the cloud (docs/docker.md). Off until
+  # you turn it on: its token in tunnel.token beside this file, and COMPOSE_PROFILES=tunnel in .env beside it.
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.2
+    profiles:
+      - tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token-file /run/secrets/tunnel_token
+    secrets:
+      - tunnel_token
+    depends_on:
+      - hewn
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
 secrets:
   hewn_key:
     file: ./hewn.key
+  tunnel_token:
+    file: ./tunnel.token
 
 volumes:
   home:
@@ -91,6 +111,28 @@ To stay on one version, name it in place of `latest`, as in `ghcr.io/hewntools/h
   - `backups`: its backups, [made each day](data.md);
   - `builders`: the builder Hewn downloaded, and its sign-ins ([Its builder](#its-builder)).
 - **The port:** the public listener, on this machine only. Hewn's local port and admin stay inside the container.
+- **A tunnel, off until you turn it on** ([A Cloudflare tunnel](#a-cloudflare-tunnel)). Without its token, it doesn't start and nothing fails.
+
+## A Cloudflare tunnel
+
+Agents in the cloud (claude.ai, ChatGPT) reach Hewn only at a public address. With no reverse proxy on this machine, or no port you can open, the compose file's `tunnel` service can carry it: a named Cloudflare tunnel from this container to your hostname. Nothing listens on the machine for it, and it starts only once you turn it on. You need a Cloudflare account, with your domain on it.
+
+1. In Cloudflare's dashboard, create a tunnel (of type Cloudflared) and copy its token: the long string after `--token` in the command it shows. You don't run that command.
+2. Give the tunnel a public hostname, `hewn.example.com`, with the service `http://hewn:7718`. Its DNS record is made with it.
+3. Beside the compose file, put the token in `tunnel.token` (paste it, then press Ctrl-D), turn the tunnel on in `.env`, and start it:
+   ```sh
+   (umask 077; cat > tunnel.token)
+   echo COMPOSE_PROFILES=tunnel >> .env
+   docker compose up -d
+   ```
+   On Linux, the tunnel runs as its image's own user (uid 65532), which has to read the token: `sudo chown 65532 tunnel.token`. Docker Desktop and OrbStack don't need this.
+4. Give Hewn the address, then sign in:
+   ```sh
+   docker compose exec hewn hewn url https://hewn.example.com
+   docker compose exec hewn hewn open --print
+   ```
+
+`docker compose logs tunnel` shows whether it's connected. With the tunnel, don't set [`HEWN_PROXY_SECRET`](remote-access.md#only-through-your-proxy-hewn_proxy_secret): a tunnel doesn't send it. To turn the tunnel off, remove the `COMPOSE_PROFILES` line from `.env`, then run `docker compose rm -sf tunnel`.
 
 ## Commands
 
