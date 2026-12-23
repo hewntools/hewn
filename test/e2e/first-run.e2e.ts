@@ -894,6 +894,9 @@ try {
       await heading().waitFor({ timeout: 15_000 });
       // The first style is picked.
       if ((await pressed("Look first")) !== "true") throw new Error("the first style isn't picked");
+      // The details sit folded under the styles; open, they say what the builder's stops are.
+      await getStarted().getByText("What the stops mean ›").click({ timeout: 15_000 });
+      await getStarted().getByText(/your builder reads the change and says what it does with your data/).waitFor({ timeout: 15_000 });
       for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
         await page.setViewportSize(viewport);
         await page.screenshot({ path: shot(`agents-style-${form}`), fullPage: true });
@@ -921,8 +924,6 @@ try {
       await said.waitFor({ timeout: 15_000 });
       if ((await getStarted().getByRole("link", { name: "Settings › AI" }).getAttribute("href", { timeout: 5_000 })) !== "/#/settings/ai") throw new Error("the Settings link");
       if ((await getStarted().getByRole("link", { name: "Agents", exact: true }).getAttribute("href", { timeout: 5_000 })) !== "/#/agents") throw new Error("the Agents link");
-      // Set: the note that nothing changes until Allow is gone, so the screen doesn't say both.
-      if (await getStarted().getByText("Nothing changes until you allow it.").isVisible()) throw new Error("the note stayed beside the sentence");
       const after = await settingsNow();
       if (after.s.codeReading !== "asked" || JSON.stringify(after.s.buildPasses ?? []) !== "[]" || after.agents.some((m: string) => m !== "live")) throw new Error(`after Allow: ${JSON.stringify(after)}`);
       for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
