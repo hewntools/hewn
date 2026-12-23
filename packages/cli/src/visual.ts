@@ -556,8 +556,10 @@ export interface Browser {
  * pipe closes, and the system closes the pipe when this process is gone. The profile folder such a browser leaves is
  * removed at the next start (`removeLeftoverProfiles`).
  */
-export async function launchBrowser(binary: string, opts: { flags?: string[]; loadTimeoutMs?: number; callTimeoutMs?: number } = {}): Promise<Browser> {
+export async function launchBrowser(binary: string, opts: { flags?: string[]; loadTimeoutMs?: number; callTimeoutMs?: number; startTimeoutMs?: number } = {}): Promise<Browser> {
   const loadTimeoutMs = opts.loadTimeoutMs ?? 30_000;
+  // How long its first answer may take: it says the browser started (or its quitting says it didn't, sooner).
+  const startTimeoutMs = opts.startTimeoutMs ?? 30_000;
   const callTimeoutMs = opts.callTimeoutMs ?? 60_000;
   removeLeftoverProfiles();
   const profile = mkdtempSync(join(scratchDir(), PROFILE));
@@ -645,13 +647,14 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
   // Its first answer says it started. Then downloads are refused: a full browser would keep a page's download in the
   // Downloads of the account Hewn runs as.
   try {
-    await Promise.race([send("Browser.getVersion"), new Promise((_r, reject) => setTimeout(() => reject(new Error("no answer")), 30_000).unref())]);
+    await Promise.race([send("Browser.getVersion"), new Promise((_r, reject) => setTimeout(() => reject(new Error("no answer")), startTimeoutMs).unref())]);
     await send("Browser.setDownloadBehavior", { behavior: "deny" });
   } catch (e) {
     // What it says on its way out can come after its pipe has closed: read to its end (a second at most) first.
     await Promise.race([new Promise<void>((r) => child.stderr!.once("close", () => r())), sleep(1000)]);
     await close();
-    const why = stderr.split("\n").map((l) => l.replace(/^\[[^\]]*\]\s*/, "").trim()).find((l) => /error|fail|denied|cannot|missing|not open/i.test(l));
+    // Not its D-Bus lines: a Linux without a session bus says "Failed to connect to the bus" on every start, one that works too.
+    const why = stderr.split("\n").map((l) => l.replace(/^\[[^\]]*\]\s*/, "").trim()).find((l) => /error|fail|denied|cannot|missing|not open/i.test(l) && !/to the bus\b|dbus/i.test(l));
     const asked = (e as Error).message;
     throw new Error(`the browser (${binary.split("/").pop()}) didn't start${why ? `: ${why.slice(0, 200)}` : asked === "no answer" || asked === "the browser quit" ? "" : `: ${asked.slice(0, 200)}`}`);
   }

@@ -69,20 +69,34 @@ export const shown = () =>
  * open page doesn't keep Hewn awake; it waits while refreshes are held too (holdRefreshes). Once Hewn was updated under
  * the page, a refresh never goes (see checkBuild).
  */
-export async function api(path, { method = "GET", body, refresh = false } = {}) {
+export async function api(path, { method = "GET", body, refresh = false, timeout = 0 } = {}) {
   if (refresh) await shown();
   while (refresh && held) await held.promise;
   if (!refresh && held) resumeRefreshes();
   if (refresh && outdated) return unanswered;
-  const res = await fetch(`/api${path}`, {
-    method,
-    headers: { "x-hewn-ui": "1", ...(refresh ? { "x-hewn-refresh": "1" } : {}), ...(body !== undefined ? { "content-type": "application/json" } : {}) },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  checkBuild(res);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(ownersWords(data) || data.message || data.error || res.statusText), { data, status: res.status });
-  return data;
+  // `timeout` (ms): an answer that doesn't come by then is given up on, its body too (see caps).
+  const stop = timeout ? new AbortController() : null;
+  const timer = stop && setTimeout(() => stop.abort(), timeout);
+  try {
+    const res = await fetch(`/api${path}`, {
+      method,
+      signal: stop?.signal,
+      headers: { "x-hewn-ui": "1", ...(refresh ? { "x-hewn-refresh": "1" } : {}), ...(body !== undefined ? { "content-type": "application/json" } : {}) },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    checkBuild(res);
+    const data = await res.json().catch((e) => {
+      if (stop?.signal.aborted) throw e;
+      return {};
+    });
+    if (!res.ok) throw Object.assign(new Error(ownersWords(data) || data.message || data.error || res.statusText), { data, status: res.status });
+    return data;
+  } catch (e) {
+    if (stop?.signal.aborted) throw Object.assign(new Error("No answer came in time: try again."), { status: 0, timedOut: true });
+    throw e;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 /** An error as the owner reads it here, where Hewn's own words are an agent's (or a command's). */
@@ -183,6 +197,15 @@ export const ago = (iso) => {
   return d === 1 ? "yesterday" : `${d} days ago`;
 };
 export const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+/** A day's heading: Today, Yesterday, or its weekday and date. */
+export const dayLabel = (iso) => {
+  const d = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date(Date.now() - 86400000);
+  if (d.toDateString() === today.toDateString()) return "Today";
+  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+};
 export const enc = encodeURIComponent;
 /** ["A", "B", "C"] → "A, B and C". */
 export const andList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
@@ -290,20 +313,28 @@ export const builderLabel = (b) => (b === "agent" ? "your agent" : BUILDERS[b] ?
 // ---------- capabilities and their icons ----------
 
 let capCache = null;
+/**
+ * How long the tools list may take. Every page draw waits on the cached list, so one request that never answers
+ * (lost on the way) would hold up every page until a reload: given up on, the cache is dropped, and the next draw
+ * asks again.
+ */
+export const CAPS_TIMEOUT_MS = 20_000;
 /** id → capability summary (Home data), shared by cap-refs across screens. `poll`: a page's own refresh (see api). */
 export async function caps(refresh = false, { poll = false } = {}) {
   // A poll fills the cache only once it's answered: an outdated page's never is (see api), and the owner's own
   // requests mustn't wait on it.
   if (poll) {
-    const fresh = await api("/capabilities", { refresh: true }).then((list) => new Map(list.map((c) => [c.id, c])));
+    const fresh = await api("/capabilities", { refresh: true, timeout: CAPS_TIMEOUT_MS }).then((list) => new Map(list.map((c) => [c.id, c])));
     capCache = Promise.resolve(fresh);
     return fresh;
   }
-  if (!capCache || refresh) capCache = api("/capabilities").then((list) => new Map(list.map((c) => [c.id, c])));
+  if (!capCache || refresh) capCache = api("/capabilities", { timeout: CAPS_TIMEOUT_MS }).then((list) => new Map(list.map((c) => [c.id, c])));
+  const mine = capCache;
   try {
-    return await capCache;
+    return await mine;
   } catch (e) {
-    capCache = null;
+    // Only this request's own: a newer one asked meanwhile stays.
+    if (capCache === mine) capCache = null;
     throw e;
   }
 }

@@ -1,0 +1,1384 @@
+{
+  "id": "garmin-trend",
+  "name": "Garmin Trend",
+  "purpose": "See how your training and recovery are trending over the last four weeks, from Garmin: training time, sleep, overnight HRV, Body Battery and steps, the last 7 days against the 3 weeks before. On its screen, on Home and for your agents. Garmin keeps your data; nothing is written there.",
+  "description": "The last 28 days come through the Garmin connection's get_sleep, get_steps, get_recovery and list_activities, and are kept a row a day, which the screen, the widget and the trend are drawn from. Each measure compares the last 7 days with the 21 days before: within 5% it is steady. Activities are added up per day and per kind; Garmin's identifiers are not kept. Nothing is written to Garmin. brief_lines gives Daily Brief a line for last night and one for the trend.",
+  "abi": "2.9",
+  "license": "Apache-2.0",
+  "hue": 205,
+  "tags": [
+    "garmin",
+    "training",
+    "sleep",
+    "recovery"
+  ],
+  "ui": {
+    "available": true
+  },
+  "requires": {
+    "capabilities": [
+      {
+        "id": "garmin",
+        "operations": [
+          "get_sleep@1",
+          "get_steps@1",
+          "get_recovery@1",
+          "list_activities@1"
+        ]
+      }
+    ]
+  },
+  "operations": [
+    {
+      "name": "refresh",
+      "version": 1,
+      "sideEffect": "write",
+      "description": "Read the last 28 days from Garmin again (sleep, steps, HRV and Body Battery, activities) and keep them, then give the trend as trend does. A source that can't be read leaves its days as they were, and error says why.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The owner's time zone (an IANA name, such as Europe/Stockholm), from their browser: kept, and the four weeks end on today there. Without one: UTC."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "today",
+          "refreshed_at",
+          "saved",
+          "error",
+          "headline",
+          "measures",
+          "weeks",
+          "last_night",
+          "days"
+        ],
+        "properties": {
+          "today": {
+            "type": "string"
+          },
+          "refreshed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When Garmin was last read; null before the first time."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Garmin couldn't be read (all or part of it) the last time; null when it could."
+          },
+          "headline": {
+            "type": "string"
+          },
+          "measures": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "label",
+                "unit",
+                "now",
+                "before",
+                "direction",
+                "better",
+                "shown",
+                "words"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "enum": [
+                    "training",
+                    "sleep",
+                    "hrv",
+                    "body_battery",
+                    "steps"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "now": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "The last 7 days: training in minutes for the week; sleep in hours a night; HRV in ms; Body Battery charged a night; steps a day (today not counted)."
+                },
+                "before": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "The same, over the 21 days before (training: a week's worth)."
+                },
+                "direction": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "up",
+                    "down",
+                    "steady",
+                    null
+                  ],
+                  "description": "steady within 5%; null when either side has no data."
+                },
+                "better": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Whether the change is the better way for recovery; null for training and for steady."
+                },
+                "shown": {
+                  "type": "string"
+                },
+                "words": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "weeks": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "required": [
+                "start",
+                "end",
+                "training_min",
+                "activities",
+                "distance_km",
+                "sleep_h",
+                "sleep_score",
+                "deep_h",
+                "rem_h",
+                "hrv_ms",
+                "bb_charged",
+                "steps",
+                "kinds"
+              ],
+              "properties": {
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                },
+                "training_min": {
+                  "type": "number"
+                },
+                "activities": {
+                  "type": "integer"
+                },
+                "distance_km": {
+                  "type": "number"
+                },
+                "sleep_h": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "sleep_score": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "deep_h": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "rem_h": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "hrv_ms": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "bb_charged": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "steps": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "kinds": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "label",
+                      "minutes"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "minutes": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Four weeks, oldest first; the last is the last 7 days."
+          },
+          "last_night": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "date",
+              "sleep_s",
+              "sleep_score",
+              "hrv_ms",
+              "hrv_week_ms",
+              "hrv_status",
+              "bb_charged"
+            ],
+            "properties": {
+              "date": {
+                "type": "string"
+              },
+              "sleep_s": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "sleep_score": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "hrv_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "hrv_week_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "hrv_status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "bb_charged": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "days": {
+            "type": "array",
+            "minItems": 28,
+            "maxItems": 28,
+            "items": {
+              "type": "object",
+              "required": [
+                "date",
+                "sleep_h",
+                "sleep_score",
+                "hrv_ms",
+                "bb_charged",
+                "steps",
+                "training_min"
+              ],
+              "properties": {
+                "date": {
+                  "type": "string"
+                },
+                "sleep_h": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "sleep_score": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "hrv_ms": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "bb_charged": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "steps": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "training_min": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "null on a day Garmin gave nothing for."
+                }
+              }
+            }
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the days were saved here (save_days, the sample data), not read from Garmin. refreshed_at stays null; the first read from Garmin replaces them."
+          }
+        }
+      }
+    },
+    {
+      "name": "trend",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "The training and recovery trend from the days kept (refresh reads Garmin again): for each measure the last 7 days against the 21 days before, with its direction; four weeks of totals; last night; and each of the 28 days.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The owner's time zone (an IANA name, such as Europe/Stockholm), from their browser: kept, and the four weeks end on today there. Without one: UTC."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "today",
+          "refreshed_at",
+          "saved",
+          "error",
+          "headline",
+          "measures",
+          "weeks",
+          "last_night",
+          "days"
+        ],
+        "properties": {
+          "today": {
+            "type": "string"
+          },
+          "refreshed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When Garmin was last read; null before the first time."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Garmin couldn't be read (all or part of it) the last time; null when it could."
+          },
+          "headline": {
+            "type": "string"
+          },
+          "measures": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "label",
+                "unit",
+                "now",
+                "before",
+                "direction",
+                "better",
+                "shown",
+                "words"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "enum": [
+                    "training",
+                    "sleep",
+                    "hrv",
+                    "body_battery",
+                    "steps"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "now": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "The last 7 days: training in minutes for the week; sleep in hours a night; HRV in ms; Body Battery charged a night; steps a day (today not counted)."
+                },
+                "before": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "The same, over the 21 days before (training: a week's worth)."
+                },
+                "direction": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "up",
+                    "down",
+                    "steady",
+                    null
+                  ],
+                  "description": "steady within 5%; null when either side has no data."
+                },
+                "better": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Whether the change is the better way for recovery; null for training and for steady."
+                },
+                "shown": {
+                  "type": "string"
+                },
+                "words": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "weeks": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "required": [
+                "start",
+                "end",
+                "training_min",
+                "activities",
+                "distance_km",
+                "sleep_h",
+                "sleep_score",
+                "deep_h",
+                "rem_h",
+                "hrv_ms",
+                "bb_charged",
+                "steps",
+                "kinds"
+              ],
+              "properties": {
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                },
+                "training_min": {
+                  "type": "number"
+                },
+                "activities": {
+                  "type": "integer"
+                },
+                "distance_km": {
+                  "type": "number"
+                },
+                "sleep_h": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "sleep_score": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "deep_h": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "rem_h": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "hrv_ms": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "bb_charged": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "steps": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "kinds": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "label",
+                      "minutes"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "minutes": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Four weeks, oldest first; the last is the last 7 days."
+          },
+          "last_night": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "date",
+              "sleep_s",
+              "sleep_score",
+              "hrv_ms",
+              "hrv_week_ms",
+              "hrv_status",
+              "bb_charged"
+            ],
+            "properties": {
+              "date": {
+                "type": "string"
+              },
+              "sleep_s": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "sleep_score": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "hrv_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "hrv_week_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "hrv_status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "bb_charged": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "days": {
+            "type": "array",
+            "minItems": 28,
+            "maxItems": 28,
+            "items": {
+              "type": "object",
+              "required": [
+                "date",
+                "sleep_h",
+                "sleep_score",
+                "hrv_ms",
+                "bb_charged",
+                "steps",
+                "training_min"
+              ],
+              "properties": {
+                "date": {
+                  "type": "string"
+                },
+                "sleep_h": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "sleep_score": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "hrv_ms": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "bb_charged": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "steps": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "training_min": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "null on a day Garmin gave nothing for."
+                }
+              }
+            }
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the days were saved here (save_days, the sample data), not read from Garmin. refreshed_at stays null; the first read from Garmin replaces them."
+          }
+        }
+      }
+    },
+    {
+      "name": "save_days",
+      "version": 1,
+      "sideEffect": "write",
+      "description": "Keep days read some other way, in place of what's kept for those days (the sample data uses it). Nothing goes to Garmin.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "days"
+        ],
+        "properties": {
+          "days": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 60,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "in_days": {
+                  "type": "integer",
+                  "minimum": -60,
+                  "maximum": 0,
+                  "description": "Its day counted from today, in place of date: -1 is yesterday."
+                },
+                "sleep_s": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "deep_s": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "light_s": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "rem_s": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "awake_s": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "sleep_score": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "sleep_stress": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "steps": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "step_goal": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "hrv_ms": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "hrv_week_ms": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "bb_charged": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "bb_drained": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "active_s": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "distance_m": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "hrv_status": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "activities": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "kinds": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "description": "Seconds of each kind of activity that day."
+                }
+              }
+            }
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "today",
+          "refreshed_at",
+          "saved",
+          "error",
+          "headline",
+          "measures",
+          "weeks",
+          "last_night",
+          "days"
+        ],
+        "properties": {
+          "today": {
+            "type": "string"
+          },
+          "refreshed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When Garmin was last read; null before the first time."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Garmin couldn't be read (all or part of it) the last time; null when it could."
+          },
+          "headline": {
+            "type": "string"
+          },
+          "measures": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "label",
+                "unit",
+                "now",
+                "before",
+                "direction",
+                "better",
+                "shown",
+                "words"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "enum": [
+                    "training",
+                    "sleep",
+                    "hrv",
+                    "body_battery",
+                    "steps"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "now": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "The last 7 days: training in minutes for the week; sleep in hours a night; HRV in ms; Body Battery charged a night; steps a day (today not counted)."
+                },
+                "before": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "The same, over the 21 days before (training: a week's worth)."
+                },
+                "direction": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "up",
+                    "down",
+                    "steady",
+                    null
+                  ],
+                  "description": "steady within 5%; null when either side has no data."
+                },
+                "better": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Whether the change is the better way for recovery; null for training and for steady."
+                },
+                "shown": {
+                  "type": "string"
+                },
+                "words": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "weeks": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "required": [
+                "start",
+                "end",
+                "training_min",
+                "activities",
+                "distance_km",
+                "sleep_h",
+                "sleep_score",
+                "deep_h",
+                "rem_h",
+                "hrv_ms",
+                "bb_charged",
+                "steps",
+                "kinds"
+              ],
+              "properties": {
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                },
+                "training_min": {
+                  "type": "number"
+                },
+                "activities": {
+                  "type": "integer"
+                },
+                "distance_km": {
+                  "type": "number"
+                },
+                "sleep_h": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "sleep_score": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "deep_h": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "rem_h": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "hrv_ms": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "bb_charged": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "steps": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "kinds": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "label",
+                      "minutes"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "minutes": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Four weeks, oldest first; the last is the last 7 days."
+          },
+          "last_night": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "date",
+              "sleep_s",
+              "sleep_score",
+              "hrv_ms",
+              "hrv_week_ms",
+              "hrv_status",
+              "bb_charged"
+            ],
+            "properties": {
+              "date": {
+                "type": "string"
+              },
+              "sleep_s": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "sleep_score": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "hrv_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "hrv_week_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "hrv_status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "bb_charged": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "days": {
+            "type": "array",
+            "minItems": 28,
+            "maxItems": 28,
+            "items": {
+              "type": "object",
+              "required": [
+                "date",
+                "sleep_h",
+                "sleep_score",
+                "hrv_ms",
+                "bb_charged",
+                "steps",
+                "training_min"
+              ],
+              "properties": {
+                "date": {
+                  "type": "string"
+                },
+                "sleep_h": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "sleep_score": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "hrv_ms": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "bb_charged": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "steps": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "training_min": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "null on a day Garmin gave nothing for."
+                }
+              }
+            }
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the days were saved here (save_days, the sample data), not read from Garmin. refreshed_at stays null; the first read from Garmin replaces them."
+          }
+        }
+      }
+    },
+    {
+      "name": "brief_lines",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "Lines for the daily brief, from the days kept: last night (sleep, HRV, Body Battery), and the trend. None before Garmin has been read.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "label",
+                "text"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                  "description": "The line's id, the same every day: the owner turns a line off by it."
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "description": "What the line is, where the owner turns it on or off."
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 300,
+                  "description": "The line itself, in plain words."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "widget_trend",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "What the Trend widget shows, from the days kept: last night's HRV, each measure with its direction, the four weeks' training time, and the same in plain words (text).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "unread",
+          "failed",
+          "headline",
+          "hrv",
+          "hrvStatus",
+          "hrvArrow",
+          "hrvTone",
+          "sleep",
+          "rows",
+          "bars",
+          "text",
+          "hrvStatusTone"
+        ],
+        "properties": {
+          "unread": {
+            "type": "boolean"
+          },
+          "failed": {
+            "type": "boolean"
+          },
+          "headline": {
+            "type": "string"
+          },
+          "hrv": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "hrvStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hrvArrow": {
+            "type": "string"
+          },
+          "hrvTone": {
+            "type": "string"
+          },
+          "sleep": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "label",
+                "value",
+                "arrow",
+                "tone"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "arrow": {
+                  "type": "string"
+                },
+                "tone": {
+                  "type": "string",
+                  "enum": [
+                    "good",
+                    "low",
+                    "flat"
+                  ]
+                }
+              }
+            }
+          },
+          "bars": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "ht",
+                "label",
+                "min",
+                "now"
+              ],
+              "properties": {
+                "ht": {
+                  "type": "number"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "min": {
+                  "type": "string"
+                },
+                "now": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "text": {
+            "type": "string"
+          },
+          "hrvStatusTone": {
+            "type": "string",
+            "enum": [
+              "good",
+              "low",
+              "flat"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "widgets": [
+    {
+      "name": "trend",
+      "version": 1,
+      "title": "Training and recovery",
+      "operation": "widget_trend@1",
+      "layout": "ui/widgets/trend.html",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "refresh": {
+        "every": "30m"
+      }
+    }
+  ]
+}

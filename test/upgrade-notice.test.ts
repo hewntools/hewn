@@ -15,6 +15,7 @@ import { findBrowser, launchBrowser, PHONE } from "@hewntools/cli/visual.ts";
 import { Registry, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
 import { nodeSql } from "@hewntools/test-host/sql.ts";
 import { cmpVersion, releaseNotice } from "@hewntools/host-workerd/surface/web.ts";
+import { readShelf } from "@hewntools/cli/shelf.ts";
 import { FIXTURES, installFrom, installSeed, serve, setup } from "./helpers.ts";
 
 const TOLD = "inbox:release-told";
@@ -256,4 +257,57 @@ describe("the Inbox's notice after an upgrade", () => {
       }
     });
   }
+  describe("Get started, after an update across 0.5.0", () => {
+    const SEEDS = join(import.meta.dirname, "../seeds");
+    const shelf = { tools: async () => ({ tools: readShelf(SEEDS).tools }), image: async () => undefined };
+    const at = (version: string, withShelf = true) => ({ version: async () => version, ...(withShelf ? { shelf } : {}) });
+    const named = async (version: string, withShelf = true) => (await releaseNotice(t.platform, at(version, withShelf)))[0]?.getStarted;
+
+    test("an updated Hewn with tools: the notice names Get started, with its tile, and nothing is installed", async () => {
+      await installSeed(t.platform);
+      t.platform.registry.setKv(TOLD, "0.4.17");
+      const [n] = await releaseNotice(t.platform, at("0.5.0"));
+      assert.equal(n.id, "0.5.0");
+      assert.deepEqual([n.getStarted?.id, n.getStarted?.name, typeof n.getStarted?.icon.hue], ["get-started", "Get started", "number"]);
+      assert.ok(n.getStarted?.icon.glyph?.length, "its glyph, as Official Tools show it");
+      assert.equal(t.platform.registry.getCapability("get-started"), undefined, "not installed by the notice");
+      // Shown again (the Inbox opened twice before it closed): still named, still nothing installed.
+      assert.ok(await named("0.5.0"));
+      assert.equal(t.platform.registry.getCapability("get-started"), undefined);
+    });
+
+    test("a pre-release of 0.5.0 counts as 0.5.0; from before 0.4.14 (no version told) counts as before", async () => {
+      await installSeed(t.platform);
+      t.platform.registry.setKv(TOLD, "0.4.16");
+      assert.ok(await named("0.5.0-rc.1"));
+      (t.platform.registry as any).db.prepare("DELETE FROM platform_kv WHERE key IN (?, ?, ?)").run(TOLD, STORE_CREATED, STORE_MADE_BY);
+      assert.ok(await named("0.5.0"));
+    });
+
+    test("not named: within 0.5.x, before 0.5.0, without Official Tools, or with Get started installed", async () => {
+      await installSeed(t.platform);
+      t.platform.registry.setKv(TOLD, "0.5.0");
+      assert.equal(await named("0.5.1"), undefined, "told of 0.5.0 already");
+      t.platform.registry.setKv(TOLD, "0.4.16");
+      assert.equal(await named("0.4.17"), undefined, "an update that doesn't reach 0.5.0");
+      assert.equal(await named("0.5.0", false), undefined, "no shelf here");
+      await installFrom(t.platform, join(SEEDS, "get-started"));
+      assert.equal(await named("0.5.0"), undefined, "it's installed");
+      // Deleted: named again (Official Tools have it).
+      await t.platform.archive(USER, "get-started");
+      assert.ok(await named("0.5.0"));
+    });
+
+    test("the notice's link: Get started's page in Official Tools installs it, and it opens with the steps", async () => {
+      await installSeed(t.platform);
+      const stage = JSON.parse((await http("/api/hub/get-started/stage", "POST")).body);
+      assert.equal(stage.name, "Get started");
+      const built = JSON.parse((await http(`/api/bundles/${stage.token}/install`, "POST", { name: stage.name, sample: false })).body);
+      const b = await t.platform.settle(built.buildId);
+      assert.equal(b.status, "promoted", b.log.join("\n"));
+      assert.ok(t.platform.registry.getCapability("get-started")?.activeVersion);
+      const caps = JSON.parse((await http("/api/capabilities")).body) as { id: string; getStarted?: boolean }[];
+      assert.equal(caps.find((c) => c.id === "get-started")?.getStarted, true, "the release's own copy: it may ask Hewn");
+    });
+  });
 });

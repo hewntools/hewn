@@ -16,6 +16,7 @@ import type { Data } from "./data.ts";
 import type { Sessions } from "./sessions.ts";
 import type { Attachments } from "./attachments.ts";
 import type { Instructions } from "./instructions.ts";
+import type { Threads } from "./threads.ts";
 import type { Grants } from "./grants.ts";
 import type { Connections } from "./connections.ts";
 import type { Models } from "./models.ts";
@@ -74,6 +75,7 @@ export interface Domains {
   sessions: Sessions;
   submissions: Submissions;
   stalls: Stalls;
+  threads: Threads;
   trying: Trying;
   validation: Validation;
   widgets: Widgets;
