@@ -646,7 +646,7 @@ try {
     // door: the Install itself is the Official Tools step below), Next through the screens after it reaches the
     // question: after Backups, before Done for now.
     await page.goto(`${web}/#/app/get-started`);
-    await getStarted().getByRole("button", { name: "Describe a tool…" }).waitFor();
+    await getStarted().getByRole("heading", { name: "What first?" }).waitFor();
     const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
     await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: "ready", screen: "agents" }));
     await page.reload();
