@@ -358,6 +358,10 @@ try {
     // The agent's sheet just closed on Agents, whose page used to draw itself again once the sheet's promise settled,
     // on whatever page was shown by then, closing the picker opened in between (hewn #327).
     await page.goto(`${web}/#/app/get-started`);
+    // Its start, before any path is taken: a part left out shows no word ("false" once showed under the doors).
+    await getStarted().getByText("What first?").waitFor();
+    const stray = (await getStarted().locator("body").innerText()).match(/^(false|null|undefined)$/m);
+    if (stray) throw new Error(`Get started's start shows "${stray[0]}"`);
     await getStarted().getByRole("button", { name: /Build something/ }).click();
     await getStarted().getByText("Who builds your tools?").waitFor();
     await getStarted().getByRole("button", { name: "Choose who builds…" }).click();
