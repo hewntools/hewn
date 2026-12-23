@@ -15,7 +15,7 @@ export const RUNS = ["macos", "linux", "docker"] as const;
 export type Runs = (typeof RUNS)[number];
 
 /** Every field of the report, as docs/what-hewn-sends.md lists them; nothing else is sent. */
-export const REPORT_FIELDS = ["id", "version", "runs", "ageWeeks", "tools", "builds", "agents", "agentsActive7d", "personCalls24h", "personCalls7d", "agentCalls24h", "agentCalls7d"] as const;
+export const REPORT_FIELDS = ["id", "version", "runs", "ageWeeks", "tools", "builderBuilds", "agentBuilds", "installs", "agents", "agentsActive7d", "personCalls24h", "personCalls7d", "agentCalls24h", "agentCalls7d"] as const;
 export type Report = { id: string; version: string; runs: Runs } & Omit<UsageCounts, "id">;
 
 /**

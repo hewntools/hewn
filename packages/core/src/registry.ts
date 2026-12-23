@@ -628,6 +628,24 @@ export class Registry {
 
   // ---------- metrics (aggregates only; never inputs, outputs or names of data) ----------
 
+  /**
+   * Builds by who built them, for the usage counts: `agent` the files an agent handed in (builder "submitted"),
+   * `installs` an install or update from a file, a link or Official Tools ("bundle"), `builder` every other build, Hewn's
+   * builder by its name (or none). Those still waiting for another build to start aren't counted; failed ones are.
+   * `leaveOut`: a tool whose builds none of them include.
+   */
+  buildsByWho(leaveOut = ""): { builder: number; agent: number; installs: number } {
+    const r = this.db
+      .prepare(
+        `SELECT sum(CASE WHEN builder = 'submitted' THEN 1 ELSE 0 END) AS agent,
+                sum(CASE WHEN builder = 'bundle' THEN 1 ELSE 0 END) AS installs,
+                sum(CASE WHEN builder IS NULL OR builder NOT IN ('submitted', 'bundle') THEN 1 ELSE 0 END) AS builder
+         FROM builds WHERE status <> 'waiting' AND capability_id <> ?`,
+      )
+      .get(leaveOut) as { builder: number | null; agent: number | null; installs: number | null };
+    return { builder: r.builder ?? 0, agent: r.agent ?? 0, installs: r.installs ?? 0 };
+  }
+
   /** Counts for the metrics endpoint: tools, builds, calls (from the call logs), model use this month. */
   metricsSnapshot(since24h: string, since7d: string, month: string) {
     const all = <T>(sql: string, ...args: unknown[]) => this.db.prepare(sql).all(...args) as T[];

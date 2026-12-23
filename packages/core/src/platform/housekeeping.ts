@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Housekeeping: the cleanup run at start and daily, and the aggregates for a host's metrics endpoint.
 import { explainFailure } from "../failure.ts";
-import { type Agent, requireOwner, USER } from "../auth.ts";
+import { type Agent, GET_STARTED, requireOwner, USER } from "../auth.ts";
 import { STORE_CREATED } from "../registry.ts";
 import { Domain } from "./context.ts";
 
@@ -25,7 +25,10 @@ export interface UsageCounts {
   id: string;
   ageWeeks: number;
   tools: number;
-  builds: number;
+  /** Builds by who built: Hewn's builder (any builder's name, or none), files an agent handed in, an install or update. */
+  builderBuilds: number;
+  agentBuilds: number;
+  installs: number;
   agents: number;
   agentsActive7d: number;
   personCalls24h: number;
@@ -125,12 +128,15 @@ export class Housekeeping extends Domain {
     const m = this.metrics(owner);
     const calls24h = uses(m.calls24h);
     const calls7d = uses(m.calls7d);
+    // Get started's own builds never count (#492).
+    const { builder, agent, installs } = this.registry.buildsByWho(GET_STARTED);
+    const byWho = { builderBuilds: builder, agentBuilds: agent, installs };
     return {
       id: this.installId(),
       ageWeeks: Math.max(0, Math.floor((now - Date.parse(this.firstRun(now))) / (7 * 86_400_000))),
       tools: m.tools.active,
-      // Builds run, finished or not: all Hewn keeps but those still waiting for another build to start.
-      builds: Object.entries(m.builds).reduce((a, [status, n]) => (status === "waiting" ? a : a + n), 0),
+      // Builds run, finished or not, by who built: all Hewn keeps but those still waiting for another build to start.
+      ...byWho,
       agents: m.agents.connected,
       agentsActive7d: m.agents.active7d,
       personCalls24h: calls24h.person,

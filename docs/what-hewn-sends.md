@@ -21,7 +21,9 @@ If you say yes, once a day it sends this, and only this:
 | `runs` | How it runs: `macos`, `linux` or `docker`. |
 | `ageWeeks` | Whole weeks since this Hewn's first run. |
 | `tools` | How many tools it has. |
-| `builds` | How many builds it has started, installs and failed ones included. |
+| `builderBuilds` | How many builds Hewn's builder has started, failed ones included. |
+| `agentBuilds` | How many tools or versions your agents handed in, failed ones included. |
+| `installs` | How many installs and updates it has started, from a file, a link or Official Tools, failed ones included. |
 | `agents` | How many agents are connected. |
 | `agentsActive7d` | Of those, how many signed in within the last 7 days. |
 | `personCalls24h`, `personCalls7d` | Tool calls you made, in the last 24 hours and the last 7 days. |
@@ -45,7 +47,9 @@ A report looks like this:
   "runs": "macos",
   "ageWeeks": 6,
   "tools": 8,
-  "builds": 23,
+  "builderBuilds": 15,
+  "agentBuilds": 3,
+  "installs": 5,
   "agents": 2,
   "agentsActive7d": 1,
   "personCalls24h": 14,
