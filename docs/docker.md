@@ -1,6 +1,6 @@
 # Hewn in Docker
 
-Hewn as a container, on a machine that stays on: a Linux server, a NAS, a VM. The image, `ghcr.io/hewntools/hewn`, is built for amd64 and arm64 with each release. It carries Hewn, its sandbox and the browser for the [visual check](building-tools.md). Hewn runs as a normal user in the container (uid 10001), with no capabilities, and with its sandbox on. `hewn doctor` says so. Once it has started, nothing in the container runs as root.
+Hewn as a container, on a machine that stays on ([which box](which-box.md)): a Linux server, a NAS, a VM. The image, `ghcr.io/hewntools/hewn`, is built for amd64 and arm64 with each release. It carries Hewn, its sandbox and the browser for the [visual check](building-tools.md). Hewn runs as a normal user in the container (uid 10001), with no capabilities, and with its sandbox on. `hewn doctor` says so. Once it has started, nothing in the container runs as root.
 
 **Its builder comes when you pick it.** The image carries none. When you pick one in the web client (Settings › AI › Builds tools), it's downloaded from its publisher (Claude Code, Codex or OpenCode, from npm) into the `builders` volume, and kept current. Then you sign it in once, from the terminal (below). Until then:
 - **What works:** an agent you run elsewhere ([Claude Code, Codex, claude.ai and others](agents.md)) connects through your public URL's `/mcp`, [writes tools itself](building-tools.md#tools-an-agent-writes-itself), and uses them; you approve them in the web client.
