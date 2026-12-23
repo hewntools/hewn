@@ -761,7 +761,8 @@ body.routing::before { content: ""; position: fixed; z-index: 1000; top: 0; left
 .upd-band > .row { margin-left: auto; }
 .stack-icons { display: inline-flex; flex: none; }
 .stack-icons .app-icon + .app-icon { margin-left: -14px; }
-.upd-sheet .list .grow { min-width: 0; display: flex; flex-direction: column; }
+.upd-sheet .list li > .grow { min-width: 0; display: flex; flex-direction: column; }
+.upd-sheet .upd-changes { margin: 2px 0 0; padding-left: 1.1em; }
 .upd-sheet .upd-off { align-self: flex-start; padding: 0; margin-top: 4px; min-height: 0; font-size: var(--fs-sm); }
 .upd-off-band { align-items: center; gap: var(--s3); flex-wrap: wrap; color: var(--text-2); }
 } /* @layer hewn */

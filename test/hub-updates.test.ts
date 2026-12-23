@@ -57,7 +57,7 @@ describe("updates from Official Tools (#472)", () => {
 
     const shelf = later(SEEDS, "kid-quotes", "Says who said it", withManifest((m) => (m.purpose = `${m.purpose} Now with who said it.`)));
     const n = SEEDS.find((x) => x.id === "kid-quotes")!.listing.version;
-    assert.deepEqual(t.platform.hubUpdates(USER, shelf), [{ capabilityId: id, name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: n, to: n + 1 }, line: "Says who said it", notNow: false, offered: true }]);
+    assert.deepEqual(t.platform.hubUpdates(USER, shelf), [{ capabilityId: id, name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: n, to: n + 1 }, line: "Says who said it", changes: [{ line: "Says who said it", date: "2026-12-22" }], missing: [], notNow: false, offered: true }]);
     assert.throws(() => t.platform.hubUpdates(t.claude, shelf), /cannot perform owner actions/);
     await assert.rejects(t.platform.hubUpdate(t.claude, shelf, id), /cannot perform owner actions/);
     // Offered, not taken: nothing changed until the owner pressed Update.
@@ -67,6 +67,8 @@ describe("updates from Official Tools (#472)", () => {
     assert.equal(b.status, "promoted", b.log.join("\n"));
     assert.equal(b.kind, "modify");
     assert.equal(t.platform.registry.getCapability(id)!.activeVersion, 2);
+    // The version list's line for it: what it brings, not Official Tools' numbers.
+    assert.equal(t.platform.registry.versions(id)[0].request.request, "Says who said it");
     assert.match(t.platform.activeManifest(id).purpose, /Now with who said it/);
     assert.equal(t.platform.activeManifest(id).name, "Kid Quotes");
     assert.deepEqual(t.platform.activeManifest(id).source, { id: "kid-quotes", name: "Kid Quotes", version: n + 1, hash: t.platform.activeManifest(id).source!.hash, from: "hub" });
@@ -95,6 +97,34 @@ describe("updates from Official Tools (#472)", () => {
     // Rolled back to the version Official Tools made: it's theirs again, and offered.
     await t.platform.rollback(USER, id, 1);
     assert.deepEqual(t.platform.hubUpdates(USER, shelf).map((u) => [u.capabilityId, u.from, u.to]), [[id, 1, 3]]);
+  });
+
+  test("two Official versions since yours: one update, to your next version, with what each brings, newest first", async () => {
+    const id = await install(SEEDS, "idea-tracker", "Idea Tracker");
+    const shelf = later(later(SEEDS, "idea-tracker", "Tags"), "idea-tracker", "Ratings");
+    const [u] = t.platform.hubUpdates(USER, shelf).filter((x) => x.capabilityId === id);
+    assert.deepEqual([u.from, u.to, u.official.to - u.official.from], [1, 2, 2]);
+    assert.deepEqual(u.changes.map((c) => c.line), ["Ratings", "Tags"]);
+    assert.equal(u.line, "Ratings");
+  });
+
+  test("an update that needs a tool you don't have says which, and Update waits until it's installed", async () => {
+    const id = await install(SEEDS, "kid-quotes", "Family Quotes");
+    const shelf = later(SEEDS, "kid-quotes", "Runs too", withManifest((m) => (m.requires = { ...(m.requires ?? {}), capabilities: [...(m.requires?.capabilities ?? []), { id: "running-log", operations: ["list_runs@1"] }] })));
+    const [u] = t.platform.hubUpdates(USER, shelf).filter((x) => x.capabilityId === id);
+    assert.deepEqual(u.missing, ["running-log"]);
+    await assert.rejects(t.platform.hubUpdate(USER, shelf, id), (e: any) => e.code === "conflict" && e.message === "v2 of Family Quotes needs Running Log: install it first, then press Update.");
+    assert.equal(t.platform.registry.getCapability(id)!.activeVersion, 1, "nothing started");
+    await install(SEEDS, "running-log", "Running Log");
+    assert.deepEqual(t.platform.hubUpdates(USER, shelf).find((x) => x.capabilityId === id)!.missing, []);
+  });
+
+  test("Update pressed while another change is on its way says so in the owner's words", async () => {
+    const id = await install(SEEDS, "reading-list", "Reading List");
+    const shelf = later(SEEDS, "reading-list", "Shelves");
+    const first = await t.platform.hubUpdate(USER, shelf, id);
+    await assert.rejects(t.platform.hubUpdate(USER, shelf, id), (e: any) => e.code === "conflict" && e.message === "Another change to Reading List is on its way. Press Update again once it's done.");
+    assert.equal((await t.platform.settle(first.buildId)).status, "promoted");
   });
 
   test("a change after a rollback is stamped from the version it changes: an update, rolled back, then changed, names the Official version the base came from", async () => {
