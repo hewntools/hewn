@@ -1324,7 +1324,7 @@ export async function inboxList(platform: Platform, host: SurfaceHost, origin?: 
     n.kind === "key-lock"
       ? shown(n)
         ? { kind: n.kind, title: n.title, detail: `${n.agentName ?? "An agent"} ${KEY_LOCK_WORDS}`, severity: n.severity, at: rows.get(n.buildId!)!.at, link: `${origin ?? ""}${inboxLink(n)}`, cut: false, tool: n.capabilityId }
-        : { kind: n.kind, title: n.agentName ?? "An agent", detail: KEY_LOCK_WORDS, severity: n.severity, link: `${origin ?? ""}${inboxLink(n)}`, cut: true, tool: n.capabilityId }
+        : { kind: n.kind, title: n.agentName ?? "An agent", detail: KEY_LOCK_WORDS, severity: n.severity, link: `${origin ?? ""}${inboxLink(n)}`, cut: true, tool: undefined, self: !!agent && n.agentId === agent.id }
       : {
           tool: n.capabilityId,
           kind: n.kind,
@@ -1347,9 +1347,11 @@ export async function inboxList(platform: Platform, host: SurfaceHost, origin?: 
   for (const n of rest) counts[n.kind] = (counts[n.kind] ?? 0) + 1;
   // An agent limited to some tools (hewn #496): rows about its tools; the rest, a row about another tool or about none
   // (an agent waiting to connect, a setting, the spend), only in the counts. Nothing of another tool's: no title, no
-  // detail, no link. An agent that may see every tool gets every row.
+  // detail, no link. An agent that may see every tool gets every row. A cut key-lock row is decided without its tool,
+  // which it hides: the locked agent gets its own (KEY_LOCKED tells it as much), any other limited agent the count.
   const limited = !!agent && (agent.capabilities !== "*" || !!agent.except?.size);
-  const listed = rest.filter((n) => !limited || (!!n.tool && canSee(agent!, n.tool))).map(({ cut: _, tool: __, ...n }) => n);
+  const mine = (n: { cut: boolean; tool?: string; self?: boolean }) => (n.cut ? !!n.self : !!n.tool && canSee(agent!, n.tool));
+  const listed = rest.filter((n) => !limited || mine(n)).map(({ cut: _, tool: __, self: ___, ...n }: { cut: boolean; tool?: string; self?: boolean } & Record<string, unknown>) => n);
   const answer = { items: listed, counts, total: rest.length, shown: listed.length };
   // Cheap polling: the same answer has the same etag, made from this agent's answer only (so a change to a row it
   // doesn't get shows only where a count moves). A call with the current one gets `unchanged` and no rows.

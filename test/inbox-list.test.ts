@@ -191,6 +191,7 @@ describe("inbox_list for an agent limited to some tools, and its etag", () => {
   };
   let everything: string;
   let runsOnly: string;
+  let runsId: string;
 
   before(async () => {
     t = setup();
@@ -200,7 +201,8 @@ describe("inbox_list for an agent limited to some tools, and its etag", () => {
     url = serverUrl(server);
     const store = t.platform.agentStore;
     everything = store.issue(store.approveDirect("everything", ["inbox"])).access_token;
-    runsOnly = store.issue(store.approveDirect("runs-only", ["inbox"], ["running-log"])).access_token;
+    runsId = store.approveDirect("runs-only", ["inbox"], ["running-log"]);
+    runsOnly = store.issue(runsId).access_token;
     // Rows about Running Log, about UI Counter, and about no tool (an agent asking to connect).
     t.platform.proposeSchedule(t.codex, { capabilityId: "running-log", operation: "get_summary", cadence: "daily 07:00", note: "morning" });
     for (const [id, cap] of [["b-runs", "running-log"], ["b-counter", "ui-counter"]]) {
@@ -279,12 +281,46 @@ describe("inbox_list for an agent limited to some tools, and its etag", () => {
     assert.doesNotMatch(JSON.stringify(moved), /ui-counter|UI Counter/);
   });
 
-  test("an etag that isn't one is refused", async () => {
-    const agent = await connect(url, runsOnly);
-    const r = await agent.callTool({ name: "inbox_list", arguments: { etag: "x".repeat(101) } });
-    await agent.close();
-    assert.equal(r.isError, true);
-    assert.match((r.content as { text: string }[])[0].text, /invalid_request/);
+  test("an etag that isn't one is refused: too long, or not a string", async () => {
+    for (const etag of ["x".repeat(101), 5]) {
+      const agent = await connect(url, runsOnly);
+      const r = await agent.callTool({ name: "inbox_list", arguments: { etag } });
+      await agent.close();
+      assert.equal(r.isError, true, JSON.stringify(etag));
+      assert.match((r.content as { text: string }[])[0].text, /invalid_request/, JSON.stringify(etag));
+    }
+  });
+
+  test("a cut key-lock row is decided without its tool: the locked agent gets its own wherever the lock is, another limited agent only the count", async () => {
+    const store = t.platform.agentStore;
+    const counterId = store.approveDirect("counter-only", ["inbox"], ["ui-counter"]);
+    const counterOnly = store.issue(counterId).access_token;
+    // A lock on runs-only whose build isn't a row (cut), on a tool it may see, then on one it may not.
+    const lockOn = (capabilityId: string) => t.platform.registry.setKv("keylocks", { [runsId]: { buildId: "b-not-a-row", capabilityId, at: new Date().toISOString(), keys: ["STRAVA_TOKEN"] } });
+    const locks = (a: Answer) => a.items.filter((n) => n.kind === "key-lock");
+    try {
+      lockOn("running-log");
+      const ownVisible = (await call(runsOnly)).answer;
+      const otherVisible = (await call(counterOnly)).answer;
+      lockOn("ui-counter");
+      const ownHidden = (await call(runsOnly)).answer;
+      const otherHidden = (await call(counterOnly)).answer;
+      // Its own lock: the same cut row either way, and nothing of the tool.
+      assert.equal(locks(ownVisible).length, 1);
+      assert.deepEqual(locks(ownHidden), locks(ownVisible));
+      assert.equal(locks(ownVisible)[0].title, "runs-only");
+      assert.doesNotMatch(JSON.stringify(locks(ownHidden)), /ui-counter|UI Counter|running-log|Running Log|STRAVA/);
+      // Another agent's lock: counted, never a row, whichever tool it's on (one this agent may see or not).
+      for (const a of [otherVisible, otherHidden]) {
+        assert.deepEqual(locks(a), []);
+        assert.equal(a.counts["key-lock"], 1);
+      }
+      // So each agent's answer is the same whichever tool the lock is on: nothing to learn from it.
+      assert.equal(ownHidden.etag, ownVisible.etag);
+      assert.equal(otherHidden.etag, otherVisible.etag);
+    } finally {
+      t.platform.registry.setKv("keylocks", {});
+    }
   });
 });
 
