@@ -4,6 +4,13 @@
 /** How long an install the owner waits for in its sheet may take before its build's page takes over. */
 export const OPEN_WAIT_MS = 60_000;
 
+/**
+ * Where an install waited for in its sheet goes once the wait is over: its tool ("tool", it went live), its build's page
+ * ("build"), or nowhere (null) when the owner closed the sheet while it waited (Cancel, Esc, the backdrop) or has gone on
+ * to another page since (hewn #346): the install goes on, and they stay where they are.
+ */
+export const afterWait = (done, { sheetOpen, stillHere }) => (!sheetOpen || !stillHere ? null : done?.status === "promoted" && done.capabilityId ? "tool" : "build");
+
 /** A build's statuses while it's still on its way. */
 const ON_ITS_WAY = ["waiting", "open", "building", "validating"];
 

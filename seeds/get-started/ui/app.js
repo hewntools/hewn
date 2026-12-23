@@ -138,7 +138,7 @@ const SCREENS = {
       { class: "doors" },
       el(
         "button",
-        { class: "door", onclick: leave(SHELF, { path: "ready", screen: "agents" }) },
+        { class: "door", onclick: leave(SHELF, { path: "ready", screen: "start" }) },
         el("div", { class: "art" }, px("bb.aa/bb.aa/...../aa.bb/aa.bb")),
         el("div", {}, el("h3", {}, "Start with something ready"), el("p", {}, "One of the Official Tools: habits, a reading list, plants. You have it in a moment.")),
         el("div", { class: "meta" }, "You'll have: a tool in use, right away"),

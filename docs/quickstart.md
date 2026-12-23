@@ -70,7 +70,7 @@ No problems.
 
 A new Hewn opens **Get started**, a tool from [Official Tools](using-hewn.md#official-tools) that shows what Hewn is and asks what you want first:
 - **Start with something ready**:
-  - Official Tools, with Get started's card on top: the four parts every tool has, the ones you build too;
+  - Official Tools, with Get started's card on top: the four parts a tool can have, the ones you build too;
   - the tool you install opens right after, so you can record something real;
   - back in Get started, the screens that come after any way in, below.
 - **Build something**:
