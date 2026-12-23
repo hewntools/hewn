@@ -196,6 +196,10 @@ async function fetchFollow(ctx: Ctx, repo: string, number: number): Promise<{ re
   }
 }
 
+/** Something is followed, and none of it was fetched or failed yet: its sample data, before the first refresh. */
+const unfetched = (db: DatabaseSync) =>
+  !!db.prepare("SELECT 1 FROM follows").get() && !db.prepare("SELECT 1 FROM follows WHERE refreshed_at IS NOT NULL OR error IS NOT NULL").get();
+
 const changedCount = (db: DatabaseSync) => (db.prepare(SELECT).all() as Row[]).filter((r) => changes(r).length > 0).length;
 
 function attention(db: DatabaseSync) {
@@ -321,7 +325,9 @@ export const operations = {
     const top = all[0];
     const text = top
       ? `Issues: ${plural(all.length, "needs you", "need you")}. First: ${top.repo.split("/")[1]}#${top.number} ${top.title} (${top.reasons[0].toLowerCase()}).`
-      : "Issues: nothing needs you.";
+      : unfetched(db)
+        ? "Issues: not fetched from GitHub yet."
+        : "Issues: nothing needs you.";
     return { lines: [{ id: "attention", label: "Issues that need you", text: text.slice(0, 300) }] };
   },
 
@@ -339,10 +345,13 @@ export const operations = {
     });
     const rows = all.map(row);
     const count = all.length;
+    const waiting = count === 0 && unfetched(db);
     const text =
       following === 0
         ? "Issue Tracker follows nothing yet."
-        : count === 0
+        : waiting
+          ? "Issue Tracker: nothing is fetched from GitHub yet. Refresh on its screen fetches what it follows."
+          : count === 0
           ? `Issue Tracker: nothing needs your attention${failed ? `; ${plural(failed, "follow")} couldn't be fetched` : ""}.`
           : `Issue Tracker: ${plural(count, "issue needs", "issues need")} your attention. ${all
               .slice(0, 8)
@@ -351,8 +360,9 @@ export const operations = {
     return {
       count,
       word: count === 1 ? "needs you" : "need you",
-      none: following > 0 && count === 0,
+      none: following > 0 && count === 0 && !waiting,
       nothing: following === 0,
+      unfetched: following > 0 && waiting,
       failed: failed > 0,
       top: rows[0] ?? null,
       m: rows.slice(0, 2),
