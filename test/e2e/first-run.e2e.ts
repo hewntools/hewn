@@ -633,6 +633,9 @@ try {
     });
     await page.reload();
     await getStarted().getByRole("heading", { name: "Send a few counts?" }).waitFor();
+    // The bar counts the screens that apply: here all 8, the usage counts' the 7th.
+    const bar = async () => getStarted().locator(".prog").getAttribute("aria-label");
+    if ((await bar()) !== "Step 7 of 8") throw new Error(`the bar on the usage counts' step: ${await bar()}`);
     const card = getStarted().getByRole("region", { name: "Usage counts" });
     await card.getByText("Only counts are sent, not what's in your tools. They stay off until you say yes.").waitFor();
     await card.getByRole("button", { name: "Answer…" }).click();
@@ -640,8 +643,9 @@ try {
     await dlg.getByRole("link", { name: "What Hewn sends ›" }).waitFor();
     await page.screenshot({ path: shot("usage-dialog") });
     await dlg.getByRole("button", { name: "Not now" }).click();
-    // Asked: on to the last screen.
+    // Asked: on to the last screen, and the step isn't counted any more.
     await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
+    if ((await bar()) !== "Step 7 of 7") throw new Error(`the bar on Done for now, the usage counts asked: ${await bar()}`);
     const s = await page.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
     if (s.usageCounts !== undefined) throw new Error(`Not now set usageCounts: ${s.usageCounts}`);
     // Asked once: Backups' Next goes past it now.

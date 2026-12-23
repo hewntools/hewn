@@ -7,7 +7,7 @@
 
 const root = document.getElementById("screen");
 /** Every path's steps, as the blocks at the top: the first screen, the path's own, then the rest of the setup. */
-const STEPS = 8;
+const ALL_STEPS = 8;
 const AT = { start: 0, builder: 1, describe: 1, sent: 1, agents: 2, reach: 4, backups: 5, usage: 6, done: 7 };
 /** After the path, the same screens for everyone: each one Hewn has a step for (hewn.setup), in this order. */
 const AFTER = ["agents", "reach", "backups", "usage", "done"];
@@ -92,9 +92,15 @@ const arrow = (a = "→") => el("span", { class: "arrow", "aria-hidden": "true" 
 const lesson = (...parts) => el("div", { class: "lesson" }, parts);
 const you = () => el("span", { class: "you", "aria-hidden": "true" }, "you");
 
-/** Back, the steps as blocks, and Later (Home). */
+/**
+ * Back, the steps as blocks, and Later (Home). The blocks count the screens that apply: a step skipped here (one a
+ * hosted Hewn doesn't have, the usage counts once asked or answered) isn't a block, on any screen.
+ */
 function stepsBar(back) {
-  const at = AT[progress.screen] ?? 0;
+  const skipped = AFTER.filter((x) => !applies(x)).map((x) => AT[x]);
+  const here = AT[progress.screen] ?? 0;
+  const at = here - skipped.filter((n) => n < here).length;
+  const STEPS = ALL_STEPS - skipped.length;
   return el(
     "div",
     { class: "top" },
