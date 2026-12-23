@@ -565,7 +565,7 @@ describe("intake: a connection first", () => {
     const modify = parseIntake(JSON.stringify({ ...base, connection: { ...none, action: "modify", capabilityId: "todoist", request: "add list_projects" } }), "create") as any;
     assert.deepEqual(modify.draft.connection, { mode: "modify", capabilityId: "todoist", request: "add list_projects" });
     const prompt = intakePrompt({ mode: "create", messages: [{ role: "user", content: "x" }], catalog: [{ id: "todoist", name: "Todoist", purpose: "p", operations: ["list_tasks@1"], kind: "connection" }] });
-    assert.match(prompt, /Todoist \(todoist\) \[connection\]/);
+    assert.match(prompt, /"Todoist" \(todoist\) \[connection\]/);
     assert.match(prompt, /Only connections hold credentials/);
     // "Continue from here": the earlier conversation comes first, as context, then the new one.
     const again = intakePrompt({ mode: "modify", capabilityId: "x", messages: [{ role: "user", content: "now add y" }], earlier: { buildId: "b-1", version: 3, messages: [{ role: "user", content: "make x" }, { role: "intake", content: "DRAFT\nX" }] } });
