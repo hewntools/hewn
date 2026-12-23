@@ -6,7 +6,7 @@ import { buildJobs, jobPicker } from "./agents.js";
 import { buildPanel } from "./build.js";
 import { bar, glassBack, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { grantsSheet } from "./grants.js";
-import { askFeedbackOnOpen, intakeView } from "./intake.js";
+import { askFeedbackOnOpen, inThread, intakeView } from "./intake.js";
 import { runFailure } from "./schedules.js";
 import { shareButton } from "./share.js";
 import { askFix, fixButton, inlineRename, moreMenu, rollbackTo, wideOnly } from "./tool-actions.js";
@@ -75,9 +75,10 @@ function resizable(el, grip) {
 }
 
 /**
- * The change drawer beside an opened tool (P1): the intake as a component, then the build (P3),
- * then "vN is ready" with Reload and Undo (P4). The tool stays live on the left. Closing it while
- * a build runs is fine: the tile and the Inbox take over.
+ * The change drawer beside an opened tool (P1). Opened on the tool, it is the tool's thread (#482): every turn, each
+ * build in it as it runs (P3), "vN is ready" with Reload and Undo (P4) in its place, the box at its foot. Opened on a
+ * Polish, new widgets, held work or a failed build: the intake as a component, then the build. The tool stays live on
+ * the left. Closing it while a build runs is fine: the tile and the Inbox take over.
  */
 function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false, create = false, onSent }) {
   const body = h("div", { class: "drawer-body" });
@@ -90,18 +91,21 @@ function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false, creat
   const el = h("aside", { class: "drawer", "aria-label": create ? "New tool" : `Change ${c.name}` }, grip, h("div", { class: "drawer-head" }, h("span", { class: "row tight" }, label), h("span", { class: "row tight" }, headTools, close)), body);
   resizable(el, grip);
   let intake = null;
-  const showBuild = (buildId) => {
-    intake = null;
-    put(headTools);
-    const panel = buildPanel(buildId, {
+  /** The versions a build's panel here said were ready ("vN is ready", with Reload): the page's note leaves them to it. */
+  const said = new Set();
+  /** A build's panel; in the thread, the box is under it already, so it offers no Change more. */
+  const panelOf = (buildId, { inThread = false } = {}) =>
+    buildPanel(buildId, {
       compact: true,
       onPromoted: (b) => {
         // A new tool: it's on Home now, and opens from here.
         if (create) return h("div", { class: "notice ok drawer-ready" }, h("span", { class: "grow" }, h("b", {}, "It's ready."), " It's on Home too."), h("a", { class: "btn sm primary", href: `#/app/${enc(b.capabilityId)}` }, "Open it"));
-        onPromoted?.();
+        if (b.resultVersion) said.add(b.resultVersion);
+        onPromoted?.(b.resultVersion);
         const v = `v${b.resultVersion ?? ""}`;
-        const notice = h("div", { class: "notice ok drawer-ready" });
-        const more = () => h("button", { class: "sm", onclick: showIntake }, "Change more");
+        // In the thread, a line of the build's card (a row under its head); elsewhere, a notice of its own.
+        const notice = h("div", { class: inThread ? "row drawer-ready" : "notice ok drawer-ready" });
+        const more = () => !inThread && h("button", { class: "sm", onclick: showIntake }, "Change more");
         // Undone: say so (the notice no longer names the version that's gone).
         const undo = h("button", { class: "sm ghost", onclick: () => undoChange(c, b).then(() => (onReload(), put(notice, h("span", { class: "grow" }, h("b", {}, `Back to v${(b.resultVersion ?? 2) - 1}.`)), more())), fail) }, "Undo");
         // Once reloaded, it says so (no Reload to press again), and offers the next change.
@@ -109,22 +113,35 @@ function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false, creat
         put(notice, h("span", { class: "grow" }, h("b", {}, `${v} is ready.`), " Reload to see it."), h("button", { class: "sm primary", onclick: () => (onReload(), shown()) }, "Reload"), undo);
         return notice;
       },
+      inThread,
     });
-    put(body, panel.el);
+  const showBuild = (buildId) => {
+    intake = null;
+    put(headTools);
+    put(body, panelOf(buildId).el);
   };
   const showIntake = () => {
     intake = create
       ? intakeView({ mode: "create", q: new URLSearchParams(), embedded: true, onBuilt: (b) => (invalidateCaps(), onSent?.(b), showBuild(b.buildId)) })
-      : intakeView({ mode: "modify", cap: c, q, embedded: true, onBuilt: (b) => (invalidateCaps(), showBuild(b.buildId)) });
+      : intakeView({
+          mode: "modify",
+          cap: c,
+          q,
+          embedded: true,
+          // In the thread, a build stays in it; otherwise the drawer follows the build.
+          onBuilt: (b, inThread) => (invalidateCaps(), inThread || showBuild(b.buildId)),
+          // A panel draws itself again in its place now and then: the thread keeps the box it's in.
+          thread: { build: (buildId) => h("div", {}, panelOf(buildId, { inThread: true }).el), building: c.building?.buildId },
+        });
     put(body, intake.el);
     put(headTools, intake.startOver);
     setTimeout(() => intake?.focus());
   };
-  // A change already building: follow it here.
-  if (!create && c.building?.buildId) showBuild(c.building.buildId);
+  // A change already building: the thread shows it; elsewhere (not a new tool), the drawer follows it.
+  if (!create && c.building?.buildId && !inThread(q)) showBuild(c.building.buildId);
   else showIntake();
-  // `following`: it shows a build (and says itself when it's ready), not the intake.
-  return { el, focus: () => intake?.focus(), setText: (t) => intake?.setText(t), following: () => intake === null };
+  // `says(v)`: one of its build panels said vN is ready (not a version made elsewhere: an agent's change, another device).
+  return { el, focus: () => intake?.focus(), setText: (t) => intake?.setText(t), says: (v) => said.has(v) };
 }
 
 /** Undo a change from the drawer: back to the version before it (as Versions does). */
@@ -137,8 +154,8 @@ async function undoChange(c, b) {
 /**
  * The note that a newer version of the open tool is live (#110): "v3 is ready", with Reload, on the page. The bar's
  * version follows at once; the tool's own screen waits for Reload; the page never reloads itself. Said once per
- * version, unless the drawer is following the build that made it (its own notice says it then; closing the drawer
- * without Reload brings the note). `drawerSays()`: the drawer is open on a build it follows.
+ * version, unless the drawer showed the build that made it (its own notice says it then; closing the drawer without
+ * Reload brings the note). `drawerSays(v)`: the drawer is open, and one of its build panels said vN is ready.
  */
 function readyNote(c, { setVersion, reload, drawerSays }) {
   // The version the tool's screen shows (until Reload), the newest live one, and the newest the note was shown for.
@@ -148,7 +165,7 @@ function readyNote(c, { setVersion, reload, drawerSays }) {
   let el = null;
   const drop = () => (el?.remove(), (el = null));
   const show = () => {
-    if (live <= onScreen || live <= noted || drawerSays()) return;
+    if (live <= onScreen || live <= noted || drawerSays(live)) return;
     noted = live;
     drop();
     el = toast(`v${live} is ready`, { action: ["Reload", () => ((el = null), reload())], ms: Infinity, dismiss: true });
@@ -177,13 +194,19 @@ function readyNote(c, { setVersion, reload, drawerSays }) {
   window.addEventListener("hewn:inbox", onInbox);
   document.addEventListener("visibilitychange", onVisible);
   onLeave(() => (window.removeEventListener("hewn:inbox", onInbox), document.removeEventListener("visibilitychange", onVisible), drop()));
-  return { refresh, show };
+  /** The drawer's panel says vN is ready now: a note for it already up goes (closing the drawer brings it back). */
+  const quiet = (v) => {
+    if (noted !== v) return;
+    drop();
+    noted = v - 1;
+  };
+  return { refresh, show, quiet };
 }
 
 /** Opened tool or Run view with the drawer when ?change=1. Toggling it keeps the tool where it is. */
 function withDrawer(c, q, main, { reload, rewrite, noUi = false, api: drawerApi = {} }) {
   const { el: barEl, change, setVersion } = appBar(c, { onChange: () => toggle() });
-  const note = readyNote(c, { setVersion, reload, drawerSays: () => shown() && !!drawer?.following() });
+  const note = readyNote(c, { setVersion, reload, drawerSays: (v) => shown() && !!drawer?.says(v) });
   const layout = h("div", { class: "with-drawer" }, h("div", { class: "drawer-main" }, main));
   let drawer = null;
   const setUrl = (open) => {
@@ -196,7 +219,7 @@ function withDrawer(c, q, main, { reload, rewrite, noUi = false, api: drawerApi 
   const shown = () => !!drawer && drawer.el.style.display !== "none";
   const open = () => {
     if (!drawer) {
-      drawer = changeDrawer(c, q, { onReload: reload, onClose: () => toggle(false), onPromoted: () => void note.refresh(), noUi });
+      drawer = changeDrawer(c, q, { onReload: reload, onClose: () => toggle(false), onPromoted: (v) => (v && note.quiet(v), void note.refresh()), noUi });
       layout.append(drawer.el);
     } else drawer.el.style.display = "";
     layout.classList.add("drawer-open");
