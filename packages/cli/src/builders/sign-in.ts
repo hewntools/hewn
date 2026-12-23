@@ -3,6 +3,7 @@
 // own flow, that every Claude Code run Hewn starts (builds, talks with the builder) uses. Hewn never reads, copies or
 // writes the login in it: whether Claude Code is signed in is asked of Claude Code. Codex and OpenCode run on a copy of
 // your own login (cli.ts), as before.
+import { DOCKER_SIGN_IN, inImage } from "./fetch.ts";
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, rmdirSync, type Stats, readdirSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
@@ -43,6 +44,8 @@ const realOr = (p: string) => {
  * that's elsewhere too. The web, the terminal and `hewn doctor` all show this one.
  */
 export const claudeSignInCommand = (platformHome: string) => {
+  // Hewn's Docker image: from the machine that runs Docker, into Hewn's container.
+  if (inImage()) return DOCKER_SIGN_IN.claude;
   const env = [
     ...(realOr(platformHome) === realOr(DEFAULT_HOME) ? [] : [`HEWN_HOME=${shArg(resolve(platformHome))}`]),
     ...(process.env.HEWN_BUILDER_HOME ? [`HEWN_BUILDER_HOME=${shArg(resolve(process.env.HEWN_BUILDER_HOME))}`] : []),
@@ -391,7 +394,8 @@ const SAID_MS = 30_000;
 export function claudeSignedIn(platformHome: string, ask: AskCli = askCli, fresh = ask !== askCli): Promise<boolean | undefined> {
   const home = claudeSignInHome(platformHome);
   const kept = said.get(home);
-  if (!fresh && kept && Date.now() - kept.at < SAID_MS) return kept.signedIn;
+  // In Hewn's Docker image the sign-in runs in another process (docker compose exec) while the web waits for it: asked again sooner.
+  if (!fresh && kept && Date.now() - kept.at < (inImage() ? 4_000 : SAID_MS)) return kept.signedIn;
   // Nothing tidied here: this may be the terminal's process (`hewn doctor`, `hewn builder status`), which can't see the
   // service's live runs. What could answer for it (its settings) is Hewn's, put back before every run.
   const signedIn = askSignedIn(platformHome, ask);

@@ -95,9 +95,9 @@ export const operations = {
       const { books } = await ctx.call("reading-list", "list_books@1", {});
       return { runs: runs.length, books: books.length };
     } catch (e) {
-      // As spec/tools.md shows: only "isn't installed" (missing, or not allowed yet) is left out; anything else fails.
-      if (!/isn't installed/.test(String(e))) throw e;
-      return { runs: runs.length, books: null, why: (e as Error).message };
+      // As spec/tools.md shows: only not_allowed and not_installed are left out; anything else fails.
+      if (e.code !== "not_allowed" && e.code !== "not_installed") throw e;
+      return { runs: runs.length, books: null, code: e.code, why: e.message };
     }
   },
 };
@@ -339,6 +339,7 @@ describe("capability ↔ capability interop", () => {
     // Not allowed: the same words whether or not it's installed, so a tool can't learn which tools the owner keeps.
     const notAllowed = "reading-list/list_books@1 isn't installed, or run-reader isn't allowed to call it yet";
     assert.match(out.why, new RegExp(notAllowed.replace(/[/.]/g, "\\$&")));
+    assert.equal(out.code, "not_allowed");
 
     // Installed: asked for, but it doesn't hold the tool back; the call fails until it's allowed.
     await installFrom(t.platform, join(import.meta.dirname, "..", "seeds", "reading-list"));
@@ -361,7 +362,9 @@ describe("capability ↔ capability interop", () => {
     // Allowed, then gone: now it may hear that it's gone.
     t.platform.archive(USER, "reading-list");
     assert.equal(t.platform.readiness("run-reader").ready, true);
-    assert.match((await summary()).why, /reading-list isn't installed any more/);
+    out = await summary();
+    assert.match(out.why, /reading-list isn't installed any more/);
+    assert.equal(out.code, "not_installed");
     // Its grant is still listed while it's gone, so the owner can see it and revoke it.
     assert.equal(t.platform.authorization("run-reader").items.find((i) => i.grant === "capability:reading-list/list_books@1")?.approved, true);
     t.platform.restore(USER, "reading-list");

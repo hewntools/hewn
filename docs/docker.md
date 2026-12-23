@@ -2,10 +2,9 @@
 
 Hewn as a container, on a machine that stays on: a Linux server, a NAS, a VM. The image, `ghcr.io/hewntools/hewn`, is built for amd64 and arm64 with each release. It carries Hewn, its sandbox and the browser for the [visual check](building-tools.md). Hewn runs as a normal user in the container (uid 10001), with no capabilities, and with its sandbox on. `hewn doctor` says so. Once it has started, nothing in the container runs as root.
 
-**It has no builder yet.** So, in a container:
+**Its builder comes when you pick it.** The image carries none. When you pick one in the web client (Settings › AI › Builds tools), it's downloaded from its publisher (Claude Code, Codex or OpenCode, from npm) into the `builders` volume, and kept current. Then you sign it in once, from the terminal (below). Until then:
 - **What works:** an agent you run elsewhere ([Claude Code, Codex, claude.ai and others](agents.md)) connects through your public URL's `/mcp`, [writes tools itself](building-tools.md#tools-an-agent-writes-itself), and uses them; you approve them in the web client.
-- **What doesn't:** asking Hewn's own builder for a tool or a change in the web client: `hewn doctor` says Claude Code isn't on PATH. A tool an agent writes still goes live, and its card says its code wasn't read, as [when the reading fails](building-tools.md#what-the-code-does).
-- **The `builders` volume** is where a builder's sign-ins will be kept, so they live through upgrades.
+- **What doesn't:** asking Hewn's own builder for a tool or a change in the web client. A tool an agent writes still goes live, and its card says its code wasn't read, as [when the reading fails](building-tools.md#what-the-code-does).
 
 ## Start it
 
@@ -28,7 +27,7 @@ docker compose logs -f
 
 `hewn.key` is the [secrets key](data.md#the-secrets-key) for your stored secrets (a connection's keys and sign-ins). Hewn reads it at each start and keeps no copy, and no volume holds it. Keep it safe, with a copy somewhere else (a password manager): without it, the secrets in your backups can't be read.
 
-Then give Hewn its public URL and sign in, as in [Using Hewn from anywhere](remote-access.md). Your reverse proxy or tunnel on this machine forwards to `127.0.0.1:7718`:
+Then give Hewn its public URL and sign in, as in [Using Hewn from anywhere](remote-access.md). Your reverse proxy or tunnel on this machine forwards to `127.0.0.1:7718`, or the compose file's own [Cloudflare tunnel](#a-cloudflare-tunnel) carries it:
 
 ```sh
 docker compose exec hewn hewn url https://hewn.example.com
@@ -66,9 +65,29 @@ services:
     ports:
       - "127.0.0.1:7718:7718"
 
+  # Optional: a named Cloudflare tunnel to Hewn's public listener, for agents in the cloud (docs/docker.md). Off until
+  # you turn it on: its token in tunnel.token beside this file, and COMPOSE_PROFILES=tunnel in .env beside it.
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.2
+    profiles:
+      - tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token-file /run/secrets/tunnel_token
+    secrets:
+      - tunnel_token
+    depends_on:
+      - hewn
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
 secrets:
   hewn_key:
     file: ./hewn.key
+  tunnel_token:
+    file: ./tunnel.token
 
 volumes:
   home:
@@ -90,8 +109,30 @@ To stay on one version, name it in place of `latest`, as in `ghcr.io/hewntools/h
 - **Three volumes:**
   - `home`: Hewn's data;
   - `backups`: its backups, [made each day](data.md);
-  - `builders`: a builder's sign-ins (above).
+  - `builders`: the builder Hewn downloaded, and its sign-ins ([Its builder](#its-builder)).
 - **The port:** the public listener, on this machine only. Hewn's local port and admin stay inside the container.
+- **A tunnel, off until you turn it on** with `COMPOSE_PROFILES=tunnel` in `.env`, its token in `tunnel.token` ([A Cloudflare tunnel](#a-cloudflare-tunnel)). Turned on without the token, the tunnel's container fails and Hewn runs on.
+
+## A Cloudflare tunnel
+
+Agents in the cloud (claude.ai, ChatGPT) reach Hewn only at a public address. With no reverse proxy on this machine, or no port you can open, the compose file's `tunnel` service can carry it: a named Cloudflare tunnel from this container to your hostname. Nothing listens on the machine for it, and it starts only once you turn it on. You need a Cloudflare account, with your domain on it.
+
+1. In Cloudflare's dashboard, create a tunnel (of type Cloudflared) and copy its token: the long string after `--token` in the command it shows. You don't run that command.
+2. Give the tunnel a public hostname, `hewn.example.com`, with the service `http://hewn:7718`. Its DNS record is made with it.
+3. Beside the compose file, put the token in `tunnel.token` (paste it, then press Ctrl-D), turn the tunnel on in `.env`, and start it:
+   ```sh
+   (umask 077; cat > tunnel.token)
+   echo COMPOSE_PROFILES=tunnel >> .env
+   docker compose up -d
+   ```
+   On Linux, the tunnel runs as its image's own user (uid 65532), which has to read the token: `sudo chown 65532 tunnel.token`. Docker Desktop and OrbStack don't need this.
+4. Give Hewn the address, then sign in:
+   ```sh
+   docker compose exec hewn hewn url https://hewn.example.com
+   docker compose exec hewn hewn open --print
+   ```
+
+`docker compose logs tunnel` shows whether it's connected. With the tunnel, don't set [`HEWN_PROXY_SECRET`](remote-access.md#only-through-your-proxy-hewn_proxy_secret): a tunnel doesn't send it. To turn the tunnel off, remove the `COMPOSE_PROFILES` line from `.env`, then run `docker compose rm -sf tunnel`.
 
 ## Commands
 
@@ -105,6 +146,19 @@ docker compose exec hewn hewn backup now
 While it's stopped, run one in a container of its own: `docker compose run --rm hewn <command>`. While Hewn runs, a command from another container (or a second Hewn) is refused, so two never share a home.
 
 A command run this way starts as root and runs as the hewn user. `docker compose exec hewn sh` gives a root shell in the container, as with any image: whoever can run Docker commands on this machine has its root anyway.
+
+## Its builder
+
+Pick the one that builds your tools in Settings › AI › Builds tools. It's downloaded into the `builders` volume: the row says "Downloading…", then how to sign it in. When a download fails, the row says why (most often, the container can't reach the npm registry), with **Try again**. From the terminal, `docker compose exec hewn hewn builder fetch codex` (or `claude`, `opencode`) does the same.
+
+Sign it in once, on the machine that runs Docker. Settings shows the command for the one you picked, and the row says "signed in" once it is:
+- **Claude Code:** `docker compose exec hewn hewn builder sign-in claude`
+- **Codex:** `docker compose exec -u hewn hewn /hewn/builders/cli/bin/codex login --device-auth` (it shows a code to enter in any browser)
+- **OpenCode:** `docker compose exec -u hewn hewn /hewn/builders/cli/bin/opencode auth login`. Without a sign-in, OpenCode runs on its free models, or with a provider's key set in the container's environment.
+
+The builder and its sign-in are in the `builders` volume, so a new image or a container made again keeps both. The builder is updated 2 minutes after Hewn starts, then once a day. An update never runs while a build, or a request for a tool, is running: it's tried again 10 minutes later. `docker compose logs hewn` says which version each download or update installed. A download or an update is made beside the builder first, and takes its place only once it worked: one that fails leaves the builder as it was. A build or a request for a tool that starts meanwhile says it's waiting for it. Downloads use the npm registry and proxy set for the container (`npm_config_registry`, `HTTPS_PROXY`), if any.
+
+Claude Code and OpenCode run an install script of their publisher's, which fetches the program for this machine. It runs in a sandbox of its own, with the network: it can write only its own package's folder, and can't see the secrets key, your Hewn's data or the builders' sign-ins. Builds run the builder in Hewn's sandbox. To ask whether it's signed in and which models it has, it runs as Hewn's user, outside a sandbox: picking a builder trusts its publisher, as installing it on your own machine does. Codex has no install script. The builders' folder is on PATH for Hewn's user only, never for root, which is why the sign-in commands above name it in full. It holds the three builders' commands and nothing else.
 
 ## The key
 

@@ -494,7 +494,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
 
   if (resource === "accounts") return platform.accounts(owner);
 
-  // Hewn's own tools (Official, shipped with the release; offline; under + New since 0.4.11, the Hub tab before): cards, a tool's page, its images and code, and staging one to install.
+  // Official Tools (shipped with the release; offline; under + New since 0.4.11, the Hub tab before): cards, a tool's page, its images and code, and staging one to install.
   if (resource === "hub") {
     const shelf = host.shelf ? await host.shelf.tools() : { tools: [], firstRun: [] };
     if (!id && method === "GET") return { tools: platform.hubCards(owner, shelf.tools), firstRun: shelf.firstRun };
@@ -511,6 +511,21 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       return path ? platform.hubFile(owner, shelf.tools, id, path) : platform.hubCode(owner, shelf.tools, id);
     }
     if (id && sub === "stage" && method === "POST") return platform.hubStage(owner, shelf.tools, id);
+  }
+
+  // Updates from Official Tools: which of your tools have one, and Update (one tool's next version, its data kept).
+  if (resource === "hub-updates") {
+    const shelf = host.shelf ? (await host.shelf.tools()).tools : [];
+    if (!id && method === "GET") return platform.hubUpdates(owner, shelf);
+    if (id && !sub && method === "POST") return platform.hubUpdate(owner, shelf, id);
+    // Not now: out of the Inbox until Official Tools have a newer version of it.
+    if (id && sub === "not-now" && method === "POST") return platform.hubUpdateNotNow(owner, shelf, id), { ok: true };
+    // Updates on or off for this tool (Info has the way back on).
+    if (id && sub === "offered" && method === "PUT") {
+      const b = await readJson(req);
+      if (typeof b.offered !== "boolean") throw new PlatformError("invalid_request", "offered must be true or false");
+      return platform.setHubUpdatesOffered(owner, id, b.offered), { ok: true };
+    }
   }
 
   // Install from a file or a link: upload or fetch (staged, read before anything is installed), its code, install, or drop it.
@@ -712,6 +727,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     // /api/tools/sign-in-command: the command that signs Claude Code in for this Hewn, as Hewn makes it. The web shows a
     // command to copy only when an error's words end with exactly this one, never one it found in the words.
     if (id === "sign-in-command" && !sub) return host.hosted || !host.signInCommand ? {} : { command: await host.signInCommand() };
+    // /api/tools/<agent>/fetch: Hewn's Docker image downloads that builder (the owner picked it, or asked again).
+    if (id && sub === "fetch" && req.method === "POST") {
+      if (host.hosted || !host.fetchBuilder) throw new PlatformError("invalid_request", "Hewn downloads a builder only in its Docker image");
+      return host.fetchBuilder(id);
+    }
     return host.tools ? host.tools() : [];
   }
 
@@ -832,6 +852,19 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     const intake = host.intake;
     const body = (await readJson(req)) as IntakeRequest;
     const catalog = platform.list(owner).map((c) => ({ id: c.id, name: c.name, purpose: c.purpose, operations: c.operations, ...(c.kind ? { kind: c.kind } : {}) }));
+    // Official Tools the owner hasn't installed: one that covers the request is named (and linked), not drafted again.
+    // They help the answer, nothing more: if they can't be read (or one's manifest doesn't parse), the intake goes on
+    // without them, as it did before there were any.
+    let shelf: Awaited<ReturnType<NonNullable<typeof host.shelf>["tools"]>>["tools"] = [];
+    let official: ReturnType<typeof platform.officialForIntake> = [];
+    if (body.mode !== "summarize" && host.shelf)
+      try {
+        shelf = (await host.shelf.tools()).tools;
+        official = platform.officialForIntake(owner, shelf);
+      } catch {
+        shelf = [];
+        official = [];
+      }
     if (body.mode === "modify" && !body.capabilityId) throw new PlatformError("invalid_request", "a change needs a capabilityId");
     if (body.session !== undefined && (typeof body.session !== "string" || !/^[\w-]{1,80}$/.test(body.session))) throw new PlatformError("invalid_request", "session must be a short id");
     // "Continue from here" on a version: that build's conversation, from the platform (the client only names the build).
@@ -854,9 +887,14 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     const messages = await Promise.all(body.messages.map(async (m) => (m?.attachments?.length ? { ...m, attachments: await platform.attachmentsWithData(owner, m.attachments) } : { ...m })));
     // Changes on their way: this one lands after them, so the intake builds on them rather than repeating them.
     const coming = currentManifest ? platform.changesComing(owner, body.capabilityId!).map((b) => b.request || `(${b.kind})`) : [];
-    const request = { ...body, messages, catalog, current: currentManifest, coming: coming.length ? coming : undefined, instructions, ...(earlier ? { earlier } : {}) } as IntakeRequest;
-    const kept = (reply: IntakeReply): IntakeReply => {
-      const { remember, forget, ...rest } = reply;
+    const request = { ...body, messages, catalog, ...(official.length ? { official } : {}), current: currentManifest, coming: coming.length ? coming : undefined, instructions, ...(earlier ? { earlier } : {}) } as IntakeRequest;
+    const kept = (whole: IntakeReply): IntakeReply => {
+      // Only Official Tools are drawn as links to their page: an id the intake made up is dropped.
+      const { official: named, ...reply } = whole;
+      const ships = new Set(shelf.map((t) => t.id));
+      const linked = (named ?? []).filter((id) => ships.has(id));
+      if (linked.length) (reply as IntakeReply).official = linked;
+      const { remember, forget, ...rest } = reply as IntakeReply;
       const saved = platform.applyIntakeMemory(owner, body.capabilityId, remember, forget);
       return saved.remember.length || saved.forget.length ? { ...rest, saved } : rest;
     };
@@ -1137,9 +1175,10 @@ export interface InboxItem {
   /**
    * "builder-model": the model the owner picked for building has a successor. "model-key": a provider's key the owner
    * said expires. "builder-sign-in": Claude Code builds or talks requests through here and isn't signed in on this Hewn.
-   * "release": Hewn was updated (asks for nothing: gone once the owner opens it or puts it away).
+   * "release": Hewn was updated (asks for nothing: gone once the owner opens it or puts it away). "updates": Official
+   * Tools have a later version of tools the owner installed from them and hasn't changed (one row for all of them).
    */
-  kind: "grant" | "build" | "review" | "agent" | "confirmation" | "schedule" | "model" | "model-key" | "spend" | "connection" | "builder-model" | "builder-sign-in" | "suspended" | "key-lock" | "release";
+  kind: "grant" | "build" | "review" | "agent" | "confirmation" | "schedule" | "model" | "model-key" | "spend" | "connection" | "builder-model" | "builder-sign-in" | "suspended" | "key-lock" | "release" | "updates";
   id: string;
   capabilityId?: string;
   agentId?: string;
@@ -1154,6 +1193,8 @@ export interface InboxItem {
   at?: string;
   /** "builder-sign-in": the command that signs it in, in a terminal on the machine that runs Hewn (shown to copy). */
   command?: string;
+  /** "updates": the tools that have one, for the row's icons. */
+  capabilityIds?: string[];
 }
 
 /** The version of Hewn the owner was last told about (the Inbox's notice after an upgrade), in platform_kv. */
@@ -1273,12 +1314,13 @@ export async function inboxList(platform: Platform, host: SurfaceHost, origin?: 
   // must never be an oracle on the owner's keys: security-and-authority.md). Which keys: never. Which tool and when:
   // only where the build the lock is about is a row of its own, which names its tool and time already; then the lock's
   // row takes that build's time and stays where the owner's Inbox has it. Else who, and that it waits, at a fixed place.
+  // Either way it links to Home: the lock is released from the Inbox's dialog there (Let it build again), not a build's page.
   const rows = new Map(needs.filter((n) => (n.kind === "build" || n.kind === "review") && n.buildId).map((n) => [n.buildId!, n]));
   const shown = (n: InboxItem) => n.kind === "key-lock" && !!n.buildId && rows.has(n.buildId);
   const items = needs.map((n) =>
     n.kind === "key-lock"
       ? shown(n)
-        ? { kind: n.kind, title: n.title, detail: `${n.agentName ?? "An agent"} ${KEY_LOCK_WORDS}`, severity: n.severity, at: rows.get(n.buildId!)!.at, link: `${origin ?? ""}/#/b/${encodeURIComponent(n.buildId!)}`, cut: false }
+        ? { kind: n.kind, title: n.title, detail: `${n.agentName ?? "An agent"} ${KEY_LOCK_WORDS}`, severity: n.severity, at: rows.get(n.buildId!)!.at, link: `${origin ?? ""}${inboxLink(n)}`, cut: false }
         : { kind: n.kind, title: n.agentName ?? "An agent", detail: KEY_LOCK_WORDS, severity: n.severity, link: `${origin ?? ""}${inboxLink(n)}`, cut: true }
       : {
           kind: n.kind,
@@ -1413,6 +1455,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   needs.push(...(await signInNotices(platform, host)));
   needs.push(...(await allowanceNotices(platform, host)));
   needs.push(...(await releaseNotice(platform, host)));
+  needs.push(...(await updatesNotice(platform, host, owner)));
 
   // Nothing about a deleted tool itself (its builds, schedules, settings, suspension, spend): its page is gone, so such a
   // notice couldn't be dealt with (a restore brings them back). Never one about an agent (a key lock): that's still so.
@@ -1421,6 +1464,19 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   const order = { danger: 0, warn: 1, info: 2 };
   needs.sort((a, b) => (a.kind === "confirmation" ? -1 : b.kind === "confirmation" ? 1 : 0) || order[a.severity] - order[b.severity] || (b.at ?? "").localeCompare(a.at ?? ""));
   return needs;
+}
+
+/**
+ * One row for every tool Official Tools have a later version of (installed from them, unchanged since): it opens the
+ * sheet that lists them, each with Update. It tells, as the notice after an upgrade does: nothing updates until the
+ * owner presses Update.
+ */
+async function updatesNotice(platform: Platform, host: SurfaceHost, owner: Agent): Promise<InboxItem[]> {
+  if (!host.shelf) return [];
+  // Those the owner said Not now to, or chose not to be offered, wait on the tool's page.
+  const updates = platform.hubUpdates(owner, (await host.shelf.tools()).tools).filter((u) => u.offered && !u.notNow);
+  if (!updates.length) return [];
+  return [{ kind: "updates", id: "updates", title: `Updates · ${updates.length}`, detail: andList(updates.map((u) => u.name)), severity: "info", action: "Review", capabilityIds: updates.map((u) => u.capabilityId) }];
 }
 
 /** The model the owner picked for a job, when its CLI names a successor. Gone once the owner picks another. */
@@ -1475,7 +1531,7 @@ async function activity(platform: Platform, owner: Agent, q: { capability?: stri
       buildId: b.buildId,
       buildKind: b.kind,
       builder: b.builder,
-      // An install: "from a file", "from <host>", "from Hewn's tools" (Activity says "Installed from a file · v1").
+      // An install: "from a file", "from <host>", "from Official Tools" (Activity says "Installed from a file · v1").
       ...(b.builder === "bundle" && b.request?.source ? { installed: sourceWords(b.request.source as ToolSource) } : {}),
       // A client's submission: "submitted by Claude Code".
       ...(b.submittedBy ? { submittedBy: b.submittedBy } : {}),

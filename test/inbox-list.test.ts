@@ -106,7 +106,7 @@ describe("inbox_list: what waits for the owner, over MCP", () => {
     await agent.close();
   });
 
-  test("a key lock whose build is a row of its own says what that row says already: its tool, that build's time and link, where the owner's Inbox has it; never which keys (follow-up to #483)", async () => {
+  test("a key lock whose build is a row of its own says what that row says already: its tool and that build's time, where the owner's Inbox has it, linked to Home where the lock is released; never which keys (follow-up to #483)", async () => {
     const locks = t.platform.registry.getKv("keylocks");
     // A second agent, locked over the failed build that is a row of the Inbox.
     t.platform.registry.setKv("keylocks", { ...(locks as object), [t.codex.id]: { buildId: "b-failed", capabilityId: "running-log", at: new Date(Date.now() + 1000).toISOString(), keys: ["STRAVA_TOKEN"] } });
@@ -118,7 +118,7 @@ describe("inbox_list: what waits for the owner, over MCP", () => {
       const owners = before.find((n) => n.kind === "key-lock" && n.buildId === "b-failed")!;
       const build = got.items.find((n) => n.kind === "build")!;
       const whole = got.items.find((n) => n.kind === "key-lock" && n.title !== "claude-code")!;
-      assert.deepEqual(whole, { kind: "key-lock", title: "Running Log", detail: `${owners.agentName} can't build until you look at the Inbox`, severity: "danger", at: build.at, link: `${url.replace(/\/mcp$/, "")}/#/b/b-failed` });
+      assert.deepEqual(whole, { kind: "key-lock", title: "Running Log", detail: `${owners.agentName} can't build until you look at the Inbox`, severity: "danger", at: build.at, link: `${url.replace(/\/mcp$/, "")}/#/` }, "linked to Home, where the lock is released, not to the build");
       assert.match(owners.detail, /STRAVA_TOKEN/, "the owner's Inbox names the key");
       assert.doesNotMatch(JSON.stringify(whole), /STRAVA|OPENAI|stored keys?/i, "the agent's never does, nor that it was a key");
       // In the owner's Inbox's order: the whole lock is where the owner's is, among the other rows.

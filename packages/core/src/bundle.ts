@@ -25,7 +25,7 @@ export interface BundleSummary {
   findings?: { kind: "warn" | "ok"; title: string; detail?: string; file?: string; line?: number }[];
 }
 
-/** A tool on the Official shelf (seeds/<id>/.hub/listing.json): what Hewn's tools show about it. */
+/** A tool on the Official shelf (seeds/<id>/.hub/listing.json): what Official Tools show about it. */
 export interface HubListing {
   /** One line for its card. */
   line: string;
@@ -37,6 +37,8 @@ export interface HubListing {
   summary: BundleSummary;
   /** The schedules it suggests: the install sheet shows each as a switch, and sets up those left on once it's live. */
   schedules?: SuggestedSchedule[];
+  /** A connection that asks for a secret: the secret, in Hewn's words, on its card and its page. */
+  secret?: ListingSecret;
 }
 
 /** A schedule a shelf listing suggests. Only the listing (Hewn's) names one: a tool's own files never do. */
@@ -102,6 +104,38 @@ export function suggestedSchedules(schedules: unknown, m: Pick<CapabilityManifes
   return out;
 }
 
+/**
+ * The secret an Official connection asks for, as its card and its page show it: what it is, what it lets the
+ * connection do (and not), and where the owner makes one. The owner pastes the secret in Hewn, not in a tool.
+ */
+export interface ListingSecret {
+  /** The card's chip: "Your GitHub token · read-only". */
+  chip: string;
+  /** The page's card: "A GitHub token", then a line on what kind it is and who makes it. */
+  title: string;
+  kind: string;
+  /** What it may do, row by row: "Issues" read (`yes`), "Write anything" none (`no`), or `warn` for more than the connection uses. */
+  can: { what: string; word: string; tone: "yes" | "no" | "warn" }[];
+  /** A line more, when the rows need it ("The token can do anything in your Todoist…"). */
+  note?: string;
+  /** Where to make one (https). */
+  where: string;
+}
+
+/** What is wrong with a listing's secret for this tool (Official Tools' own check): none for a connection that asks for a secret, one for anything else, or a field missing. */
+export function listingSecretProblems(secret: unknown, m: Pick<CapabilityManifest, "kind" | "requires">): string[] {
+  const asks = m.kind === "connection" && (m.requires?.secrets?.length ?? 0) > 0;
+  if (secret === undefined) return asks ? ["a connection that asks for a secret has no secret in its listing"] : [];
+  if (!asks) return ["secret: only a connection that asks for a secret has one"];
+  const k = (secret && typeof secret === "object" ? secret : {}) as Record<string, unknown>;
+  const problems = (["chip", "title", "kind", "where"] as const).filter((f) => typeof k[f] !== "string" || !(k[f] as string).trim()).map((f) => `secret.${f}: words`);
+  if (typeof k.where === "string" && !/^https:\/\//.test(k.where)) problems.push("secret.where: an https link");
+  if (k.note !== undefined && (typeof k.note !== "string" || !k.note.trim())) problems.push("secret.note: words, or none");
+  if (!Array.isArray(k.can) || !k.can.length) problems.push("secret.can: what it may do, a row each");
+  else for (const r of k.can as Record<string, unknown>[]) if (!r || typeof r.what !== "string" || typeof r.word !== "string" || !["yes", "no", "warn"].includes(r.tone as string)) problems.push(`secret.can: ${JSON.stringify(r)} needs what, word and a tone (yes, no or warn)`);
+  return problems;
+}
+
 /** An Official tool as a host hands it over: its listing, its files (what a version holds), and the names of its images. */
 export interface ShelfTool {
   id: string;
@@ -121,7 +155,7 @@ export interface Sidecar {
   /** The tool and version it was exported from: becomes the installed tool's `source`. */
   tool: { id: string; version: number; hash: string };
   summary?: BundleSummary;
-  /** One of Hewn's own tools: the schedules its listing suggests. Read only when Hewn staged it from its own shelf. */
+  /** One of the Official Tools: the schedules its listing suggests. Read only when Hewn staged it from its own shelf. */
   schedules?: SuggestedSchedule[];
 }
 
@@ -134,7 +168,7 @@ const SUMMARY_MAX = { message: 600, keeps: 300, reaches: 500, title: 160, detail
 /**
  * A reading, checked and cut to size: its message (none: null), what it keeps and where data goes,
  * and its well-formed findings, warnings first, at most six. For the intake's reply, and for the one
- * one of Hewn's tools ships with (a file's own is never read: it could say anything).
+ * one of the Official Tools ships with (a file's own is never read: it could say anything).
  */
 export function readSummary(v: unknown): Required<BundleSummary> | null {
   const j = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
