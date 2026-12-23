@@ -136,7 +136,7 @@ case "$hewnpath" in PATH=/hewn/builders/cli/bin:*) ;; *) fail "Hewn's PATH doesn
 # Its bin folder, first on Hewn's PATH, holds the builder's own command and nothing else of the package's.
 bins=$(dc "$P" exec -T -u 10001 hewn ls /hewn/builders/cli/bin | tr -d '\r' | tr '\n' ' ')
 [ "$bins" = "codex " ] || fail "the builders' bin folder holds more than codex: $bins"
-dc "$P" exec -T -u 10001 hewn /hewn/builders/cli/bin/codex --version >/dev/null 2>&1 || fail "the downloaded codex doesn't run"
+ran=$(dc "$P" exec -T -u 10001 hewn /hewn/builders/cli/bin/codex --version 2>&1) || fail "the downloaded codex doesn't run: $(tail -5 <<<"$ran")"
 dc "$P" up -d --force-recreate >/dev/null 2>&1 || fail "the container wasn't made again"
 healthy "$P"
 dc "$P" exec -T -u 10001 hewn /hewn/builders/cli/bin/codex --version >/dev/null 2>&1 || fail "the downloaded codex is gone in a container made again"
