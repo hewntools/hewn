@@ -38,6 +38,14 @@
   }
 
   const day = (s) => new Date(`${s}T12:00:00`);
+  /** A day as "23 Dec"; a date that isn't one (a list saved here can carry anything) as it is, not a stopped screen. */
+  const short = (s) => {
+    try {
+      return fmtShort.format(day(s));
+    } catch {
+      return s;
+    }
+  };
   /** How long ago Todoist was read, in words. */
   function ago(at) {
     const min = Math.round((Date.now() - new Date(at).getTime()) / 60000);
@@ -50,7 +58,7 @@
   function row(t) {
     const p = t.priority >= 2 ? ` p${5 - t.priority}` : "";
     const when = t.overdue
-      ? `<span class="late">${esc(fmtShort.format(day(t.due_date)))}</span>`
+      ? `<span class="late">${esc(short(t.due_date))}</span>`
       : t.time
         ? `<span class="time">${esc(t.time)}</span>`
         : "";
@@ -138,7 +146,7 @@
     draw();
     $("add-content").value = "";
     $("add-when").value = "";
-    toast(added.today ? `“${added.content}” is in Todoist, for today.` : `“${added.content}” is in Todoist${added.due_date ? `, due ${fmtShort.format(day(added.due_date))}` : ""}.`);
+    toast(added.today ? `“${added.content}” is in Todoist, for today.` : `“${added.content}” is in Todoist${added.due_date ? `, due ${short(added.due_date)}` : ""}.`);
   }
 
   document.addEventListener("click", (ev) => {
@@ -150,11 +158,12 @@
   $("retry").addEventListener("click", () => refresh(false));
 
   (async () => {
-    const r = await call("list_today", { timezone: ZONE });
+    const r = await call("list_today", {});
     if (r.error) return toast(r.error);
     data = r.result;
     draw();
-    // An old list (or none): read Todoist again, quietly; what's kept stays if it can't be.
-    if (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS) await refresh(true);
+    // An old list (or none), or a day counted in another zone than this browser's: read Todoist again, quietly, which
+    // keeps this zone; what's kept stays if Todoist can't be read.
+    if (data.refreshed_at === null || data.zone !== ZONE || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS) await refresh(true);
   })();
 })();
