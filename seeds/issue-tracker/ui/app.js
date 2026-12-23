@@ -169,7 +169,7 @@
     $("empty").innerHTML = !state.follows.length
       ? "<strong>Nothing followed yet</strong><p>Under Following, add a repository (owner/name) or one issue. Its open issues come through the GitHub connection, and from then on what changes in them shows here.</p>"
       : unfetched()
-        ? "<strong>Not fetched yet</strong><p>What you follow hasn't been fetched from GitHub yet. Refresh fetches it, and its open issues show here.</p>"
+        ? "<strong>Not fetched yet</strong><p>What you follow hasn't been fetched from GitHub yet. Press Refresh to fetch it, and its open issues show here.</p>"
         : state.tab === "attention"
           ? "<strong>All caught up</strong><p>Nothing changed since you last looked, and nothing open is marked urgent or high.</p>"
           : "<strong>No open issues</strong><p>None of what you follow has an open issue just now.</p>";

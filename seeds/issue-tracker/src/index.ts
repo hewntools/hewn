@@ -350,7 +350,7 @@ export const operations = {
       following === 0
         ? "Issue Tracker follows nothing yet."
         : waiting
-          ? "Issue Tracker: nothing is fetched from GitHub yet. Refresh on its screen fetches what it follows."
+          ? "Issue Tracker: nothing is fetched from GitHub yet. Press Refresh on its screen to fetch what it follows."
           : count === 0
           ? `Issue Tracker: nothing needs your attention${failed ? `; ${plural(failed, "follow")} couldn't be fetched` : ""}.`
           : `Issue Tracker: ${plural(count, "issue needs", "issues need")} your attention. ${all
