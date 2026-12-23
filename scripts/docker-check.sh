@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Start Hewn's Docker image as the docs' compose file does, and check what docs/docker.md promises:
-#   - without the two security options, or without the key, or with a key file others can read, it doesn't start,
+#   - without the three security options, or without the key, or with a key file others can read, it doesn't start,
 #     and says what's missing;
 #   - with them, Hewn runs as uid 10001 with no capabilities and its sandbox on (hewn doctor says so), and nothing in
 #     the container runs as root, its health check included;
