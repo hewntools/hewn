@@ -13,7 +13,7 @@
     }
   ],
   "summary": {
-    "message": "A connection to Todoist, under Connections once it's installed. Your tools and agents reach Todoist through it: your tasks by a Todoist filter (today and overdue unless you say otherwise), one task, and your projects. A task can be completed or added, and nothing else is changed. Copy your Todoist API token from Settings › Integrations › Developer in Todoist.",
+    "message": "Your tools and agents read your Todoist tasks through this connection, and tick them off or add new ones.",
     "keeps": "The token is kept in Hewn's secret store, not in the tool.",
     "reaches": "Requests go to Todoist's API (api.todoist.com) with your token, to read tasks and projects, complete a task and add one.",
     "findings": [

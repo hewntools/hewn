@@ -5,6 +5,7 @@ import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
 import { buildPanel } from "./build.js";
+import { connectService } from "./connect-service.js";
 import { bar, glassBack, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { grantsSheet } from "./grants.js";
 import { askFeedbackOnOpen, inThread, intakeView } from "./intake.js";
@@ -329,6 +330,8 @@ async function answerAsk(m, frame, shipped, drawerApi) {
   // A hosted Hewn's builder is its own: nothing to choose.
   if (m.sheet === "builder") return answer((await loadSettings().catch(() => null))?.hosted ? "done" : (await jobPicker().catch(() => null)) ? "done" : "not-now");
   if (m.sheet === "new") return answer(await drawerApi.openNew());
+  // A service's connection, its key and the tool made for it (#489): `service` names one of the Official connections.
+  if (m.sheet === "connect" && typeof m.service === "string") return answer(await connectService(m.service).catch((e) => (fail(e), "not-now")));
   answer("refused");
 }
 
@@ -338,11 +341,16 @@ async function answerAsk(m, frame, shipped, drawerApi) {
  * from the owner's click in its frame, and only for what Hewn knows; anything else is refused. The tool hears "done"
  * or "not-now", never a value.
  */
-async function answerAllow(m, frame, c, shipped) {
+async function answerAllow(m, frame, c, shipped, loadNow) {
   const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "allowed", id: m.id, result }, "*");
-  const ask = readAllowAsk(m.change);
-  if (!ask || document.activeElement !== frame || navigator.userActivation?.isActive === false || !(await shipped())) return answer("refused");
-  answer(await allowSheet(c, ask).catch((e) => (fail(e), "not-now")));
+  if (typeof m.ask !== "string" || document.activeElement !== frame || navigator.userActivation?.isActive === false || !(await shipped())) return answer("refused");
+  // What was asked is what was recorded on the server for the screen's load (Get started as shipped only), never what
+  // the message says: an ask another screen or an earlier load had recorded isn't found.
+  const load = loadNow();
+  const recorded = load ? await api(`/allow/${enc(m.ask)}?load=${enc(load)}`).catch(() => null) : null;
+  const ask = recorded?.capabilityId === c.id ? readAllowAsk(recorded.change) : null;
+  if (!ask) return answer("refused");
+  answer(await allowSheet(c, ask, { id: m.ask, load }).catch((e) => (fail(e), "not-now")));
 }
 
 /** The least time between two renewals of a tool screen's session (one page, one frame). */
@@ -362,14 +370,14 @@ async function appPage(id, q) {
   // Each way in says the version the frame opens at and whether it's Get started as shipped. What the screen in the
   // frame is (`opened`) changes only when that load's own page is there (the frame's second load, below): until then
   // the screen that was there stays what it was, and its asks are answered as that one's. A way in that failed changes
-  // nothing. The first screen's asks wait for it.
+  // nothing. The first screen's asks wait for it. Its `load` is what an ask from it is read back with (allow-asks.ts).
   let opened = null;
   let pending = null;
   let firstOpened;
   const first = new Promise((r) => (firstOpened = r));
   const openUrl = async () => {
     const o = await api(`/capabilities/${enc(id)}/open`, { method: "POST", ...(at ? { body: { section: at } } : {}) });
-    return { url: o.url, next: { version: o.version ?? null, getStarted: o.getStarted === true } };
+    return { url: o.url, next: { version: o.version ?? null, getStarted: o.getStarted === true, load: typeof o.load === "string" ? o.load : null } };
   };
   // Get started as shipped, for its asks: the screen's load said so, and the tool, read again now, still is at that
   // version (a change gone live since, or a screen that reloaded itself on to one, is refused).
@@ -457,7 +465,7 @@ async function appPage(id, q) {
     else if (isOutdated()) offerReload();
     else if (Date.now() - renewedAt >= RENEW_GAP_MS) {
       renewedAt = Date.now();
-      renewal = fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1" }, signal: AbortSignal.timeout(10_000) })
+      renewal = fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1", "content-type": "application/json" }, body: JSON.stringify({ load: opened?.load ?? null }), signal: AbortSignal.timeout(10_000) })
         .then(async (r) => (r.ok ? (await r.json()).ticket ?? null : null))
         .catch(() => null);
       try {
@@ -490,7 +498,7 @@ async function appPage(id, q) {
     // Get started reads how far Hewn is set up (session.js hewn.setup).
     if (m.type === "setup") answerSetup(m, frame, shipped);
     // Get started asks Hewn to change some of its settings: Hewn's own confirm, and only its Allow sets them (session.js hewn.allow).
-    if (m.type === "allow") answerAllow(m, frame, c, shipped);
+    if (m.type === "allow") answerAllow(m, frame, c, shipped, () => opened?.load ?? null);
     // Its session ran out (session.js asks, on a call): a new ticket for the page that's open.
     if (m.type === "session") renewSession();
     if (m.type === "ready") {

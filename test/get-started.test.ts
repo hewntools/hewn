@@ -99,11 +99,16 @@ describe("Get started (#478)", () => {
     // Each ask checks again: the frame's load was Get started as shipped, and the tool still is, at that version.
     assert.match(toolJs, /async function answerSetup\(m, frame, shipped\) \{[\s\S]{0,300}?if \(!\(await shipped\(\)\)\) return answer\("refused"\);/);
     assert.match(toolJs, /async function answerAsk\(m, frame, shipped, drawerApi\) \{[\s\S]{0,300}?\|\| !\(await shipped\(\)\)\) return answer\("refused"\);/);
-    assert.match(toolJs, /async function answerAllow\(m, frame, c, shipped\) \{[\s\S]{0,400}?if \(!ask \|\| document\.activeElement !== frame[^\n]*\|\| !\(await shipped\(\)\)\) return answer\("refused"\);/);
+    assert.match(toolJs, /async function answerAllow\(m, frame, c, shipped, loadNow\) \{[\s\S]{0,400}?if \(typeof m\.ask !== "string" \|\| document\.activeElement !== frame[^\n]*\|\| !\(await shipped\(\)\)\) return answer\("refused"\);/);
     assert.match(toolJs, /const shipped = async \(\) => \{\n\s*const was = opened \?\? [^\n]*\n\s*if \(!was\?\.getStarted\) return false;[\s\S]{0,200}?return now\?\.getStarted === true && now\.version === was\.version;/);
     // What the screen is changes only on its own load (the way in's second), never when the way in answers.
     assert.match(toolJs, /if \(pending && \+\+wayLoads === 2\) \(opened = pending\)/);
     assert.equal(toolJs.match(/(?<!let )\bopened = /g)?.length, 1, "opened is set in one place");
+    // What Allow shows and sets is the server's record of the ask (allow-asks.ts), read back for the screen's load, never the message.
+    assert.match(toolJs, /answerAllow\(m, frame, c, shipped, \(\) => opened\?\.load \?\? null\)/);
+    assert.match(toolJs, /const recorded = load \? await api\(`\/allow\/\$\{enc\(m\.ask\)\}\?load=\$\{enc\(load\)\}`\)/);
+    const allowJs = readFileSync(resolve(app, "allow.js"), "utf8");
+    assert.doesNotMatch(allowJs, /method: "PUT"/, "allow.js sets nothing itself");
     for (const f of ["widget-frame.js", "widget-own.js"]) {
       const p = resolve(import.meta.dirname, "../packages/ui/src", f);
       try {
@@ -111,6 +116,27 @@ describe("Get started (#478)", () => {
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
       }
+    }
+  });
+
+  test("the services its Connect path lists are Official connections, and one it connects has the tool made for it among the Official Tools (#489)", () => {
+    const app = readFileSync(resolve(import.meta.dirname, "../seeds/get-started/ui/app.js"), "utf8");
+    const list = /^const SERVICES = (\[[\s\S]*?\n\]);$/m.exec(app)?.[1];
+    assert.ok(list, "app.js has its SERVICES list");
+    const services = new Function(`return ${list}`)() as { id: string; toolId?: string; reaches: string }[];
+    assert.ok(services.some((s) => s.toolId), "at least one service is connected from Get started");
+    const manifest = (id: string) => {
+      const t = shelf.tools.find((x) => x.id === id);
+      assert.ok(t, `${id} is one of the Official Tools`);
+      return JSON.parse(new TextDecoder().decode(t.files["capability.json"]));
+    };
+    for (const s of services) {
+      const conn = manifest(s.id);
+      assert.equal(conn.kind, "connection", `${s.id} is a connection`);
+      assert.deepEqual(conn.requires.hosts, [s.reaches], `${s.id} reaches what Get started says`);
+      if (!s.toolId) continue;
+      const tool = manifest(s.toolId);
+      assert.ok(tool.requires.capabilities.some((c: { id: string; optional?: boolean }) => c.id === s.id && !c.optional), `${s.toolId} is made for ${s.id}`);
     }
   });
 });

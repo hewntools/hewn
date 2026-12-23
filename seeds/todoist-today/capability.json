@@ -257,7 +257,7 @@
           },
           "saved": {
             "type": "boolean",
-            "description": "true: the list was saved here (save_tasks, the sample data), not read from Todoist. refreshed_at stays null, and a tick stays here."
+            "description": "true: the list was saved here (save_tasks), not read from Todoist. refreshed_at stays null, and a tick stays here."
           },
           "zone": {
             "type": [
@@ -492,7 +492,7 @@
           },
           "saved": {
             "type": "boolean",
-            "description": "true: the list was saved here (save_tasks, the sample data), not read from Todoist. refreshed_at stays null, and a tick stays here."
+            "description": "true: the list was saved here (save_tasks), not read from Todoist. refreshed_at stays null, and a tick stays here."
           },
           "zone": {
             "type": [
@@ -736,7 +736,7 @@
           },
           "saved": {
             "type": "boolean",
-            "description": "true: the list was saved here (save_tasks, the sample data), not read from Todoist. refreshed_at stays null, and a tick stays here."
+            "description": "true: the list was saved here (save_tasks), not read from Todoist. refreshed_at stays null, and a tick stays here."
           },
           "zone": {
             "type": [
@@ -1021,7 +1021,7 @@
           },
           "saved": {
             "type": "boolean",
-            "description": "true: the list was saved here (save_tasks, the sample data), not read from Todoist. refreshed_at stays null, and a tick stays here."
+            "description": "true: the list was saved here (save_tasks), not read from Todoist. refreshed_at stays null, and a tick stays here."
           },
           "zone": {
             "type": [
@@ -1035,7 +1035,7 @@
     },
     {
       "name": "save_tasks",
-      "description": "Keep a list of tasks read some other way as today's list, in place of the one kept (the sample data uses it). Nothing goes to Todoist.",
+      "description": "Keep a list of tasks read some other way as today's list, in place of the one kept. The next read from Todoist replaces it. Nothing goes to Todoist.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -1335,7 +1335,7 @@
           },
           "saved": {
             "type": "boolean",
-            "description": "true: the list was saved here (save_tasks, the sample data), not read from Todoist. refreshed_at stays null, and a tick stays here."
+            "description": "true: the list was saved here (save_tasks), not read from Todoist. refreshed_at stays null, and a tick stays here."
           },
           "zone": {
             "type": [
