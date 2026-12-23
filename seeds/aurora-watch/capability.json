@@ -464,7 +464,7 @@
               "object",
               "null"
             ],
-            "description": "Best hour of the dark window, null when it never gets dark",
+            "description": "Best hour of the dark window, null when it doesn't get that dark at all",
             "properties": {
               "start": {
                 "type": "string"
@@ -636,7 +636,7 @@
                     "object",
                     "null"
                   ],
-                  "description": "Best hour of the dark window, null when it never gets dark",
+                  "description": "Best hour of the dark window, null when it doesn't get that dark at all",
                   "properties": {
                     "start": {
                       "type": "string"
