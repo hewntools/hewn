@@ -72,9 +72,13 @@
   }
 
   // ---------- Hero ----------
+  /** Something is followed, and none of it was fetched or failed yet (its sample data, before the first Refresh). */
+  const unfetched = () => state.follows.length > 0 && state.follows.every((f) => !f.refreshed_at && !f.error);
+
   function renderHero() {
     const n = state.attention.length;
-    $("count").textContent = String(n);
+    // Nothing fetched yet: no count to give.
+    $("count").textContent = unfetched() ? "–" : String(n);
     $("count-word").textContent = n === 1 ? "needs you" : "need you";
     document.querySelector(".hero").classList.toggle("calm", n === 0);
     const tally = {};
@@ -82,16 +86,20 @@
     $("hero-sub").innerHTML = state.follows.length
       ? n
         ? LEGEND.filter(([t]) => tally[t]).map(([t, word]) => `<span class="t-${t}"><i></i>${tally[t]} ${esc(word)}</span>`).join("")
-        : "<span>Nothing changed since you last looked.</span>"
+        : unfetched()
+          ? "<span>Refresh to fetch what you follow from GitHub.</span>"
+          : "<span>Nothing changed since you last looked.</span>"
       : "<span>Follow a repository or an issue to begin.</span>";
     $("all-seen").hidden = !state.attention.some((i) => i.changes.length);
     $("refresh").hidden = state.follows.length === 0;
     const times = state.follows.map((f) => f.refreshed_at).filter(Boolean).sort();
     const failed = state.follows.filter((f) => f.error).length;
-    $("fetched").hidden = !state.follows.length;
+    const pending = state.follows.filter((f) => !f.refreshed_at && !f.error).length;
+    $("fetched").hidden = !state.follows.length || unfetched(); // the line above already says to refresh
     $("fetched").textContent = [
       times.length ? `Fetched from GitHub ${fmtWhen.format(new Date(times[0]))}` : "Not fetched from GitHub yet",
       failed ? `${plural(failed, "follow")} couldn't be fetched: see Following` : "",
+      pending ? `${plural(pending, "follow")} not fetched yet` : "",
     ]
       .filter(Boolean)
       .join(" · ");
@@ -163,9 +171,11 @@
     $("empty").hidden = list.length > 0;
     $("empty").innerHTML = !state.follows.length
       ? "<strong>Nothing followed yet</strong><p>Under Following, add a repository (owner/name) or one issue. Its open issues come through the GitHub connection, and from then on what changes in them shows here.</p>"
-      : state.tab === "attention"
-        ? "<strong>All caught up</strong><p>Nothing changed since you last looked, and nothing open is marked urgent or high.</p>"
-        : "<strong>No open issues</strong><p>None of what you follow has an open issue just now.</p>";
+      : unfetched()
+        ? "<strong>Not fetched yet</strong><p>What you follow hasn't been fetched from GitHub yet. Press Refresh to fetch it, and its open issues show here.</p>"
+        : state.tab === "attention"
+          ? "<strong>All caught up</strong><p>Nothing changed since you last looked, and nothing open is marked urgent or high.</p>"
+          : "<strong>No open issues</strong><p>None of what you follow has an open issue just now.</p>";
   }
 
   function renderFollows() {
@@ -174,7 +184,9 @@
         const what = f.number ? `${f.repo}#${f.number}` : f.repo;
         const how = f.error
           ? `<span class="state bad">Couldn't fetch: ${esc(f.error)}</span>`
-          : `<span class="state">${f.number ? "One issue" : plural(f.issues, "open issue")}${f.refreshed_at ? ` · fetched ${fmtWhen.format(new Date(f.refreshed_at))}` : ""}</span>`;
+          : !f.refreshed_at
+            ? `<span class="state">Not fetched yet · <button type="button" class="link" data-refresh-now aria-label="Refresh everything you follow">Refresh</button></span>`
+            : `<span class="state">${f.number ? "One issue" : plural(f.issues, "open issue")}${f.refreshed_at ? ` · fetched ${fmtWhen.format(new Date(f.refreshed_at))}` : ""}</span>`;
         return `<li><span class="what">${esc(what)}</span>${how}<button type="button" class="sm" data-unfollow="${esc(f.repo)}"${f.number ? ` data-number="${f.number}"` : ""}>Unfollow</button></li>`;
       })
       .join("");
@@ -326,6 +338,7 @@
   });
 
   $("follows").addEventListener("click", (ev) => {
+    if (ev.target.closest("[data-refresh-now]")) return $("refresh").click();
     const b = ev.target.closest("[data-unfollow]");
     if (!b) return;
     const what = b.dataset.number ? `${b.dataset.unfollow}#${b.dataset.number}` : b.dataset.unfollow;
