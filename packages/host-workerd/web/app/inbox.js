@@ -6,6 +6,7 @@ import { activityRow, groupItems } from "./activity.js";
 import { agentRequestSheet, agentTile, confirmationSheet, providerTile } from "./agents.js";
 import { waitingPill } from "./build.js";
 import { brandTile, go, goAfter, put, routeAgain } from "./frame.js";
+import { bundleTile } from "./install.js";
 import { BELL } from "./glyphs.js";
 import { grantsSheet, signInDialog } from "./grants.js";
 import { updatesNotNow, updatesSheet } from "./hub.js";
@@ -169,10 +170,24 @@ async function renderInbox() {
       h("span", { class: "faint", "aria-hidden": "true" }, "↗"),
     );
   };
+  // With the notice after an update across 0.5.0, on a Hewn that doesn't have Get started: a row of its own under it
+  // (the notice opens the changelog) that opens Get started's page in Official Tools, with Install. Nothing is
+  // installed until the owner installs it there.
+  const getStartedRow = (n) => {
+    const add = () => (closeInbox(), go(`#/new/tools/${enc(n.getStarted.id)}?install=1`));
+    return h(
+      "div",
+      { class: "inbox-row link get-started-row", role: "button", tabindex: 0, "aria-label": `${n.getStarted.name} is in Official Tools. Add ${n.getStarted.name}`, onclick: add, onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), add()) },
+      h("span", { class: "dot" }),
+      bundleTile(n.getStarted, 36),
+      h("div", { class: "grow" }, h("span", { class: "title" }, `${n.getStarted.name} is in Official Tools`), h("span", { class: "small muted" }, "Set up Hewn step by step.")),
+      h("span", { class: "small get-started-add", "aria-hidden": "true" }, `Add ${n.getStarted.name} ›`),
+    );
+  };
   // The whole row opens it; what it opens to stays in the row's label.
   const needRow = (n) =>
     n.kind === "release"
-      ? releaseRow(n)
+      ? [releaseRow(n), n.getStarted && getStartedRow(n)]
       : h(
       "div",
       { class: "inbox-row link", role: "button", tabindex: 0, "aria-label": `${n.title}: ${n.detail}. ${n.action}`, onclick: () => openNeed(n), onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openNeed(n)) },

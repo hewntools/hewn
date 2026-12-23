@@ -58,6 +58,8 @@ Before a version with a widget the tool draws goes live, Hewn draws it at every 
 
 A part that a tap shows is drawn too, and held to the same list with it shown.
 
+A widget that shows a date is drawn a second time with each date at its widest, Wednesday 30 September, so a version that passes today still fits on every other day. A size that doesn't fit then fails, and the log names the date. Only dates in English words are found.
+
 Whether content is cut off or scrolls, whether a tap target is big enough, and whether the corner is free depend on where text ends. Hewn measures them in Arial's widths; on a machine with none of the fonts cut to them, these aren't checked, and the build's log says so ([Troubleshooting](troubleshooting.md#building)).
 
 Drawing a widget takes a Chromium-based browser on the machine Hewn runs on. Where Hewn finds none, the build's log says the widget check was skipped, and only four of these are checked: a value from the data that could become markup, a tap's operation and input, a tap that opens the screen of a tool that has none, and the tap targets that would take no tap (more than 24 at a size, a place that isn't one, or a part whose id the data left empty). The frame on Home still leaves out what Hewn leaves out.

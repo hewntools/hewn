@@ -718,6 +718,8 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 a.inbox-row, .inbox-row.link { color: inherit; text-decoration: none; cursor: pointer; }
 /* Its radius and hover ground are ui.css's .inbox-row; a link row has the hover ground on focus too. */
 .inbox-row.link:focus-visible { background: var(--surface-2); }
+/* The row naming Get started after an update: what it does, in words, where the others have a chevron. */
+.get-started-row .get-started-add { flex: none; color: var(--accent-ink); font-weight: 600; white-space: nowrap; }
 .review-more > summary { cursor: pointer; color: var(--text-2); }
 
 /* "Spec agreed" opens to the spec; "Conversation" to the chat that led to the build (kept with it). */
