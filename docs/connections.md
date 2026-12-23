@@ -120,7 +120,7 @@ Garmin Trend, in Official Tools, shows how training and recovery are trending, f
 - **On Home:** its widget shows last night's HRV and each measure's direction; the large size adds the four weeks' training time.
 - **Refresh:** the screen reads Garmin again when you open it. Its install sheet suggests a schedule for `refresh` each morning at 07:00: Garmin's data comes a day at a time, so once a day has the widget ready with last night's numbers. The days read stay in the tool, a row a day, without Garmin's ids. When part of Garmin can't be read, the rest is read and the screen says what wasn't.
 - **Your agents and Daily Brief:** `trend` gives agents you allow the same numbers the screen draws. [Daily Brief](#daily-brief) gets two lines: last night, and the trend.
-- **Your day and sample data:** the four weeks end on today in your time zone, the one your browser sends when the screen opens. The sample days are kept apart from Garmin's: Daily Brief leaves them out, and the first read from Garmin replaces them.
+- **Your day:** the four weeks end on today in your time zone, the one your browser sends when the screen opens.
 
 It writes nothing to Garmin.
 
@@ -146,7 +146,6 @@ Todoist Today, in Official Tools, shows today's and overdue tasks from Todoist t
 - **Refresh:** the screen reads Todoist again when you open it. Its install sheet suggests an hourly schedule for `refresh`, so the widget keeps up without the screen being opened. The last list read stays in the tool, with when it was read; when Todoist can't be read, the screen and the widget say so and show that list. Daily Brief uses that list only if it was read the same day; otherwise its line says Todoist couldn't be read, and when the last list is from.
 - **Your agents and Daily Brief:** `list_today`, `complete` and `add` for agents you allow, and two lines for [Daily Brief](#daily-brief): overdue tasks, and what's due today.
 - **Your day:** today and overdue are counted in your time zone, the one your browser sends when the screen opens. Until the screen has been opened once, they're counted in UTC.
-- **Sample data:** sample tasks are kept apart from Todoist's. Ticking one off stays in Todoist Today, and Daily Brief leaves them out. The first time Todoist is read, its tasks replace them.
 
 Todoist stays where your tasks live: nothing is edited or deleted there, and a task is only ticked off or added when you or an agent you allowed does it.
 

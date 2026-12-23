@@ -18,7 +18,7 @@
     }
   ],
   "summary": {
-    "message": "Record your runs, or have your agents record them: distance, time, date and a note, with totals and pace for any range of dates. Its screen has your week, your month against the last one and your runs over time.",
+    "message": "Record your runs, and see distance, time and pace for any week or month.",
     "keeps": "Your runs, each with its date, distance, duration and a note, are kept in the tool.",
     "reaches": "",
     "findings": [

@@ -17,7 +17,7 @@
     }
   ],
   "summary": {
-    "message": "Keep track of your houseplants: when each was last watered, fed and repotted, and which ones need water today. Ask for a plant's name from a photo, and the model suggests one.",
+    "message": "Keep track of when each houseplant was last watered and fed, and see which ones need water today.",
     "keeps": "Your plants, where they stand and how often they need water, and a log of watering, feeding and notes are kept in the tool.",
     "reaches": "When you ask for a plant's name, the photo you choose goes to the model.",
     "findings": [
