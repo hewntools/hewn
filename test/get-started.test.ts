@@ -97,7 +97,11 @@ describe("Get started (#478)", () => {
     }
     const toolJs = readFileSync(resolve(app, "tool.js"), "utf8");
     assert.match(toolJs, /async function answerSetup\(m, frame, c\) \{[\s\S]{0,300}?if \(!c\.getStarted\) return answer\("refused"\);/);
-    assert.match(toolJs, /async function answerAllow\(m, frame, c\) \{[\s\S]{0,400}?if \(!c\.getStarted \|\| !ask \|\| document\.activeElement !== frame[^)]*\) return answer\("refused"\);/);
+    assert.match(toolJs, /async function answerAllow\(m, frame, c, load\) \{[\s\S]{0,400}?if \(!c\.getStarted \|\| typeof m\.ask !== "string" \|\| !load \|\| document\.activeElement !== frame[^)]*\) return answer\("refused"\);/);
+    // What Allow shows and sets is Hewn's record of the ask (allow-asks.ts), read back for the frame's load, never the message.
+    assert.match(toolJs, /const recorded = await api\(`\/allow\/\$\{enc\(m\.ask\)\}\?load=\$\{enc\(load\)\}`\)/);
+    const allowJs = readFileSync(resolve(app, "allow.js"), "utf8");
+    assert.doesNotMatch(allowJs, /method: "PUT"/, "allow.js sets nothing itself");
     for (const f of ["widget-frame.js", "widget-own.js"]) {
       const p = resolve(import.meta.dirname, "../packages/ui/src", f);
       try {
@@ -105,6 +109,27 @@ describe("Get started (#478)", () => {
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
       }
+    }
+  });
+
+  test("the services its Connect path lists are Official connections, and one it connects has the tool made for it among the Official Tools (#489)", () => {
+    const app = readFileSync(resolve(import.meta.dirname, "../seeds/get-started/ui/app.js"), "utf8");
+    const list = /^const SERVICES = (\[[\s\S]*?\n\]);$/m.exec(app)?.[1];
+    assert.ok(list, "app.js has its SERVICES list");
+    const services = new Function(`return ${list}`)() as { id: string; toolId?: string; reaches: string }[];
+    assert.ok(services.some((s) => s.toolId), "at least one service is connected from Get started");
+    const manifest = (id: string) => {
+      const t = shelf.tools.find((x) => x.id === id);
+      assert.ok(t, `${id} is one of the Official Tools`);
+      return JSON.parse(new TextDecoder().decode(t.files["capability.json"]));
+    };
+    for (const s of services) {
+      const conn = manifest(s.id);
+      assert.equal(conn.kind, "connection", `${s.id} is a connection`);
+      assert.deepEqual(conn.requires.hosts, [s.reaches], `${s.id} reaches what Get started says`);
+      if (!s.toolId) continue;
+      const tool = manifest(s.toolId);
+      assert.ok(tool.requires.capabilities.some((c: { id: string; optional?: boolean }) => c.id === s.id && !c.optional), `${s.toolId} is made for ${s.id}`);
     }
   });
 });

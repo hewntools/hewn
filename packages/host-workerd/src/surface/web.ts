@@ -18,6 +18,7 @@ import { type BuildTurn, type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from
 import { SKILL_URL } from "@hewntools/core/skill.ts";
 import type { IntakeProgress, IntakeReply, IntakeRequest } from "./intake-types.ts";
 import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type Hosted, type SurfaceHost, type TunnelStatus } from "./host.ts";
+import { loadOfTicket, passesOf, readAsk, rememberRenewal } from "./allow-asks.ts";
 import { body, cookieValue, errorBody, esc, hexDigest, json, readJson, sse, STATUS, typeOf, validated } from "./http.ts";
 import { fetchLink } from "./fetch-link.ts";
 import { SHARE_PREFIX } from "./public.ts";
@@ -125,7 +126,7 @@ const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your ac
  */
 export const WEB_CODE = [
   ...["index.html", "boot.js", "app.js", "kit.js", "passkey.js", "app.css"],
-  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "turns", "versions", "widgets"].map((m) => `app/${m}.js`),
+  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "turns", "versions", "widgets"].map((m) => `app/${m}.js`),
 ];
 let webBuild: Promise<string> | undefined;
 
@@ -362,14 +363,21 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         return body.thread === true ? buildFromThread(platform, owner, id, start) : start(body.conversation);
       }
       // A renewal for the open page's frame whose session ran out (only its api/session, under the UI key, takes it).
-      case "POST renew":
+      case "POST renew": {
         platform.get(owner, id); // visibility
-        return { ticket: platform.createUiRenewal(id) };
+        const ticket = platform.createUiRenewal(id);
+        // The frame's load the page has open: the session this renewal becomes keeps it (allow-asks.ts).
+        const load = (await readJson(req).catch(() => ({})))?.load;
+        if (typeof load === "string" && /^[0-9a-f]{32}$/.test(load)) rememberRenewal(platform, ticket, load);
+        return { ticket };
+      }
       case "POST open": {
         platform.get(owner, id); // visibility
         // `section`: where a widget's tap lands ("ui#today" → the UI opens at #today).
         const section = /^[A-Za-z0-9_-]{1,40}$/.exec(String((await readJson(req)).section ?? ""))?.[0];
-        return { url: `${site.ui(id)}/auth?ticket=${platform.createUiTicket(id)}${section ? `&section=${section}` : ""}` };
+        const ticket = platform.createUiTicket(id);
+        // `load`: the frame's load this way in starts; an ask from its screen is read back with it (allow-asks.ts).
+        return { url: `${site.ui(id)}/auth?ticket=${ticket}${section ? `&section=${section}` : ""}`, load: loadOfTicket(ticket) };
       }
       case "GET logs":
         return { lines: platform.logLines(id, n) };
@@ -708,6 +716,14 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       kinds: url.searchParams.get("kinds")?.split(",").filter(Boolean),
       limit: Math.min(Number(url.searchParams.get("limit") ?? 100), 300),
     });
+  }
+
+  // Hewn's Allow (#497): the ask Get started's screen had Hewn record, for the confirm the page draws over it, and on
+  // the owner's Allow, exactly that change, once. Only this, the owner's own session, reads or confirms one.
+  if (resource === "allow" && id) {
+    platform.agents(owner); // owner only
+    if (method === "GET" && !sub) return readAsk(platform, id, url.searchParams.get("load") ?? "");
+    if (method === "POST" && sub === "confirm") return confirmAsk(platform, host, owner, id, await readJson(req));
   }
 
   if (resource === "settings") {
@@ -1431,6 +1447,35 @@ export const GET_STARTED_ROW = "inbox:get-started";
  * itself): a row that opens its page in Official Tools, while they have it. It stays until Get started is installed (and
  * comes back if it's deleted) or the row is opened.
  */
+/**
+ * The owner's Allow on an ask (allow-asks.ts): used up whatever happens next, then exactly its change. Hewn's own
+ * settings in one write; each agent the confirm listed (`agents`), one at a time. What was set and what wasn't, with why.
+ */
+async function confirmAsk(platform: Platform, host: SurfaceHost, owner: Agent, id: string, body: { load?: unknown; agents?: unknown } | undefined) {
+  const { change } = readAsk(platform, id, String(body?.load ?? ""), { take: true });
+  const { approvalMode, codeReading, secondLook } = change.set;
+  const out: { settings: Record<string, unknown> | null; settingsError?: { status: number; message: string }; agents: { id: string; ok: boolean; status?: number; message?: string }[] } = { settings: null, agents: [] };
+  const settings = { ...(codeReading ? { codeReading } : {}), ...(secondLook ? { buildPasses: passesOf(secondLook) } : {}) };
+  if (Object.keys(settings).length) {
+    try {
+      out.settings = { ...(await host.settings.write(settings)), ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
+      host.log(`web settings changed by Allow: ${JSON.stringify(settings)}`);
+    } catch (e) {
+      out.settingsError = { status: STATUS[(e as PlatformError).code] ?? 400, message: (e as Error).message };
+    }
+  }
+  const agents = approvalMode && Array.isArray(body?.agents) ? [...new Set(body.agents.filter((a): a is string => typeof a === "string"))].slice(0, 200) : [];
+  for (const a of agents) {
+    try {
+      platform.updateAgent(owner, a, { approvalMode });
+      out.agents.push({ id: a, ok: true });
+    } catch (e) {
+      out.agents.push({ id: a, ok: false, status: STATUS[(e as PlatformError).code] ?? 400, message: (e as Error).message });
+    }
+  }
+  return out;
+}
+
 async function getStartedRow(platform: Platform, host: Partial<Pick<SurfaceHost, "shelf">>): Promise<InboxItem[]> {
   if (platform.registry.getKv(GET_STARTED_ROW) !== true || !host.shelf) return [];
   const has = platform.registry.getCapability(GET_STARTED);
