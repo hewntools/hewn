@@ -61,17 +61,25 @@ A new Hewn opens **Get started**, a tool from [Official Tools](using-hewn.md#off
 - **Start with something ready**:
   - Official Tools, with Get started's card on top: the four parts every tool has, the ones you build too;
   - the tool you install opens right after, so you can record something real;
-  - back in Get started, the rest waits for you: connect your agents, build one of your own, or connect something you already use.
+  - back in Get started, the screens that come after any way in, below.
 - **Build something**:
   - choose who [builds your tools](concepts.md#hewns-two-jobs): the agent on this machine that talks each request through with you and builds it;
   - then describe your first tool in Hewn's box beside it.
 - **Connect something you already use**:
-  - pick a service: [GitHub](connections.md#hewns-github-connection), with its Issue Tracker;
+  - pick a service: [GitHub](connections.md#hewns-github-connection), with its Issue Tracker, connects from here; Todoist, Garmin, Notion and Telegram open Connections;
   - Hewn's own sheets install the connection (showing what it asks for first), take its token and check it with the service, then install the tool made for it;
   - a token the service refuses says why, and you paste another in the same place;
-  - stop at any sheet, and what's done stays done; back in Get started, the other steps are there for when you want them.
+  - stop at any sheet, and what's done stays done; once it's all done, Get started goes on with the screens below.
 
 ![Get started: Make your own tools. What Hewn is, drawn as you, your tools and your agents, then three ways in: Start with something ready, Build something, and Connect something you already use](images/get-started.png)
+
+After the way you picked, the same screens come for everyone, one at a time:
+- **Let your agents use it**: what an agent does with your tools, and whether one is connected.
+- **Reach Hewn from outside**: an address of your own, for your phone and agents in the cloud.
+- **Keep a copy of your data**: the nightly backup, and where it goes.
+- **Done for now**: where things are in Hewn, and what's left for later.
+
+**Left for later** lists only the steps still open: who builds your tools, an agent connected, reaching Hewn from anywhere, a passkey, a backup folder and your answer on usage counts. Each one links to where it's done. A step done elsewhere, in Settings or a terminal, leaves the list when you come back.
 
 Get started opens by itself while it's your only tool. **Later** goes to Home, where its tile stays; delete it when you're done, and Official Tools have it again. Agents don't see it.
 

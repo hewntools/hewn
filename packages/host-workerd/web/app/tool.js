@@ -2,7 +2,7 @@
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
 import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, loaderAfter, offerReload, requiredGrants, setWallpaper, skeleton, tintOf, toast } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
-import { jobPicker } from "./agents.js";
+import { buildJobs, jobPicker } from "./agents.js";
 import { buildPanel } from "./build.js";
 import { connectService } from "./connect-service.js";
 import { bar, glassBack, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
@@ -267,6 +267,28 @@ function openFromTool(m, frame) {
 }
 
 /**
+ * How far this Hewn is set up, for Get started's list (session.js `hewn.setup`, since Hewn 0.5.0): each step done or
+ * not, never a value (no key, address or name). Only Get started as shipped with Hewn may ask; anything else is refused.
+ * A step that has nothing to do here (a hosted Hewn's address, backups and usage counts) is left out.
+ */
+async function answerSetup(m, frame, c) {
+  const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "setup", id: m.id, result }, "*");
+  if (!c.getStarted) return answer("refused");
+  answer(await setupState().catch(() => "refused"));
+}
+
+/** Each setup step, done or not: read from what Hewn's own pages read (Settings, Agents, Remote access). */
+async function setupState() {
+  const [s, status, remote, jobs] = await Promise.all([api("/settings"), api("/status").catch(() => ({})), api("/remote").catch(() => ({})), buildJobs().catch(() => null)]);
+  const hosted = !!s.hosted;
+  const chosen = hosted || (["builder", "intake"].every((k) => s.jobsChosen?.includes(k)) || s.firstRunDone === true);
+  const builder = jobs?.tools.find((t) => t.name === s.builder);
+  const state = { builder: hosted || (chosen && !!jobs?.ready(builder)), agents: (status.agents ?? 0) > 0, passkey: (remote.passkeys?.length ?? 0) > 0 };
+  if (!hosted) Object.assign(state, { publicAddress: !!remote.url, backupFolder: !!s.backupDir, usageCounts: typeof s.usageCounts === "boolean" });
+  return state;
+}
+
+/**
  * One of Hewn's own sheets over a tool's screen, at its ask (session.js `hewn.ask`, since Hewn 0.5.0): "builder" (who builds
  * tools) or "new" (the box for a new tool, in a drawer). Only Get started as shipped with Hewn may ask, only from the
  * owner's click in its frame; anything else is refused. The tool hears "done" or "not-now", never a value: what's set
@@ -396,6 +418,8 @@ async function appPage(id, q) {
     if (m.type === "open") openFromTool(m, frame);
     // Get started asks Hewn to open one of its own sheets over it (session.js hewn.ask).
     if (m.type === "ask") answerAsk(m, frame, c, drawerApi);
+    // Get started reads how far Hewn is set up (session.js hewn.setup).
+    if (m.type === "setup") answerSetup(m, frame, c);
     // Its session ran out (session.js asks, on a call): a new ticket for the page that's open.
     if (m.type === "session") renewSession();
     if (m.type === "ready") {

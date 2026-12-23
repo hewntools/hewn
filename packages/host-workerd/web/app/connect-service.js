@@ -44,7 +44,7 @@ function keySheet(cap, { steps, tile } = {}) {
   const href = linkIn(secret.description);
   return modal(
     (close) => {
-      const input = h("input", { type: "password", autocomplete: "off", "aria-label": word === "token" ? "Token" : "Key", spellcheck: false });
+      const input = h("input", { type: "password", autocomplete: "off", spellcheck: false });
       const said = h("div", { class: "small error", role: "alert" });
       const save = h("button", { class: "primary", disabled: true }, "Save");
       input.addEventListener("input", () => ((save.disabled = !input.value.trim()), (said.textContent = "")));
@@ -80,7 +80,7 @@ function keySheet(cap, { steps, tile } = {}) {
           "ol",
           { class: "key-steps" },
           h("li", {}, h("span", {}, secret.description || `Make a ${word} on ${cap.name}.`), href && h("a", { class: "btn link sm self-start", href, target: "_blank", rel: "noopener noreferrer" }, `Open ${href.slice("https://".length)} ↗`)),
-          h("li", {}, h("span", {}, "Paste it here."), h("label", { class: "field flush" }, input), said),
+          h("li", {}, h("span", {}, "Paste it here."), h("label", { class: "field flush" }, h("span", { class: "label" }, word === "token" ? "Token" : "Key"), input), said),
         ),
         h("div", { class: "notice info" }, h("span", { class: "grow" }, `Only the ${cap.name} connection can use it, to reach ${hosts.join(", ") || "its service"}. Your tools and your agents never see it.`)),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), save),

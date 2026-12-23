@@ -20,7 +20,7 @@
   "operations": [
     {
       "name": "health",
-      "description": "Whether Garmin takes the Personal API key.",
+      "description": "Whether the Personal API key works.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
@@ -35,7 +35,7 @@
     },
     {
       "name": "get_sleep",
-      "description": "Sleep per night from `start` to `end` (at most 31 nights; by default the seven days up to tomorrow in UTC, so that today is in it wherever you are). A night belongs to the day you woke up. Each night is Garmin's sleep summary as Garmin gives it: times asleep and awake, deep, light and REM seconds, and the sleep score where your device keeps one.",
+      "description": "Sleep per night from `start` to `end` (at most 31 nights; by default the seven days up to tomorrow in UTC, so that today is in it wherever you are). A night belongs to the day you woke up. Each night has its seconds asleep, napping, in deep, light and REM sleep and awake; the sleep score where your device keeps one; when it started and ended (in UTC, and as the clock showed where you slept); and the night's average heart rate, breathing rate and stress, and how many times you woke. A value Garmin didn't record is null.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -52,7 +52,48 @@
         "properties": {
           "start": { "type": "string" },
           "end": { "type": "string" },
-          "nights": { "type": "array", "items": { "type": "object" } }
+          "nights": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "date",
+                "sleep_s",
+                "nap_s",
+                "deep_s",
+                "light_s",
+                "rem_s",
+                "awake_s",
+                "score",
+                "start_gmt",
+                "end_gmt",
+                "start_local",
+                "end_local",
+                "avg_hr",
+                "avg_respiration",
+                "avg_stress",
+                "awake_count"
+              ],
+              "properties": {
+                "date": { "type": ["string", "null"] },
+                "sleep_s": { "type": ["number", "null"] },
+                "nap_s": { "type": ["number", "null"] },
+                "deep_s": { "type": ["number", "null"] },
+                "light_s": { "type": ["number", "null"] },
+                "rem_s": { "type": ["number", "null"] },
+                "awake_s": { "type": ["number", "null"] },
+                "score": { "type": ["number", "null"] },
+                "start_gmt": { "type": ["string", "null"] },
+                "end_gmt": { "type": ["string", "null"] },
+                "start_local": { "type": ["string", "null"] },
+                "end_local": { "type": ["string", "null"] },
+                "avg_hr": { "type": ["number", "null"] },
+                "avg_respiration": { "type": ["number", "null"] },
+                "avg_stress": { "type": ["number", "null"] },
+                "awake_count": { "type": ["number", "null"] }
+              }
+            }
+          }
         }
       }
     },
@@ -137,7 +178,7 @@
     },
     {
       "name": "get_recovery",
-      "description": "The recovery measures the Personal API gives, from `start` to `end` (at most 31 days; by default the seven days up to tomorrow in UTC, so that today is in it wherever you are): overnight heart rate variability per night (average, weekly average, baseline and status) and the daily Body Battery report (charged, drained and what changed it), each as Garmin gives it, without the intraday curve.",
+      "description": "The recovery measures the Personal API gives, from `start` to `end` (at most 31 days; by default the seven days up to tomorrow in UTC, so that today is in it wherever you are): overnight heart rate variability per night (last night's average and its highest 5 minutes and the weekly average, in milliseconds, and Garmin's status word, such as BALANCED) and how much the Body Battery charged and drained each day. A value Garmin didn't record is null.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -154,8 +195,32 @@
         "properties": {
           "start": { "type": "string" },
           "end": { "type": "string" },
-          "hrv": { "type": "array", "items": { "type": "object" } },
-          "body_battery": { "type": "array", "items": { "type": "object" } }
+          "hrv": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["date", "last_night_avg_ms", "weekly_avg_ms", "last_night_5min_high_ms", "status"],
+              "properties": {
+                "date": { "type": ["string", "null"] },
+                "last_night_avg_ms": { "type": ["number", "null"] },
+                "weekly_avg_ms": { "type": ["number", "null"] },
+                "last_night_5min_high_ms": { "type": ["number", "null"] },
+                "status": { "type": ["string", "null"] }
+              }
+            }
+          },
+          "body_battery": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["date", "charged", "drained"],
+              "properties": {
+                "date": { "type": ["string", "null"] },
+                "charged": { "type": ["number", "null"] },
+                "drained": { "type": ["number", "null"] }
+              }
+            }
+          }
         }
       }
     }

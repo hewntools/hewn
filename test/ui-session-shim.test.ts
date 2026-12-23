@@ -6,6 +6,8 @@ import { describe, test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { handleUi } from "@hewntools/host-workerd/surface/ui.ts";
 
+/** An object from the shim's realm, as plain data here. */
+const plain = (v: unknown) => JSON.parse(JSON.stringify(v));
 const SHIM = readFileSync(resolve(import.meta.dirname, "../packages/ui/src/session.js"), "utf8");
 
 /**
@@ -45,10 +47,12 @@ function frame(hash: string, { embedded = false, own = "" } = {}) {
   };
   win.window = win;
   win.top = win.self = win;
-  if (embedded) (win.top = {}), (win.parent = { postMessage() {} });
+  const posted: any[] = [];
+  if (embedded) (win.top = {}), (win.parent = { postMessage: (m: unknown) => posted.push(m) });
   runInNewContext(SHIM, win);
   return {
     win,
+    posted,
     address: () => address,
     theme: () => win.document.documentElement.dataset.theme,
     colorScheme: () => win.document.documentElement.style.colorScheme,
@@ -142,5 +146,33 @@ describe("UI session shim: the owner's light or dark", () => {
     h.message({ hewn: 1, type: "theme", theme: "light" });
     assert.equal(h.theme(), "dark");
     assert.equal(h.colorScheme(), "");
+  });
+
+  test("hewn.setup (Get started): only yes or no for the steps it knows, from the web client alone; refused outside it", async () => {
+    assert.equal(await frame("").win.hewn.setup(), "refused");
+    const f = frame("", { embedded: true });
+    const asked = f.win.hewn.setup();
+    const { id } = f.posted.at(-1);
+    assert.deepEqual(plain(f.posted.at(-1)), { hewn: 1, type: "setup", id });
+    // Another window's answer is ignored; values and unknown steps are dropped.
+    f.message({ hewn: 1, type: "setup", id, result: { builder: true } }, {});
+    f.message({ hewn: 1, type: "setup", id, result: { builder: true, agents: false, publicAddress: "https://x.example", backupFolder: "/Users/me", secret: true } });
+    assert.deepEqual(plain(await asked), { builder: true, agents: false });
+    const refused = f.win.hewn.setup();
+    f.message({ hewn: 1, type: "setup", id: f.posted.at(-1).id, result: "refused" });
+    assert.equal(await refused, "refused");
+  });
+
+  test("hewn.ask (Get started): done or not-now from the web client, anything else refused; refused outside it", async () => {
+    assert.equal(await frame("").win.hewn.ask("builder"), "refused");
+    const f = frame("", { embedded: true });
+    const asked = f.win.hewn.ask("new");
+    const { id } = f.posted.at(-1);
+    assert.deepEqual(plain(f.posted.at(-1)), { hewn: 1, type: "ask", sheet: "new", id });
+    f.message({ hewn: 1, type: "answer", id, result: "done" });
+    assert.equal(await asked, "done");
+    const odd = f.win.hewn.ask("builder");
+    f.message({ hewn: 1, type: "answer", id: f.posted.at(-1).id, result: "Track my beans" });
+    assert.equal(await odd, "refused");
   });
 });

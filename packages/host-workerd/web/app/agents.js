@@ -28,6 +28,7 @@ import {
   toast,
 } from "../kit.js";
 import { mmss } from "./build.js";
+import { nextLook } from "./builder-watch.js";
 import { connectDialog } from "./connect.js";
 import { brandTile, go, hewnMachine, hues, page, put, routeAgain, setSettings, settings, stillHere } from "./frame.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -45,12 +46,15 @@ export {
   agentTileOf,
   ALL_JOBS,
   buildJobs,
+  builderFetchButton,
   catalogOf,
+  fetchBuilder,
   confirmationSheet,
   jobPicker,
   modelSheet,
   providerTile,
   setJobs,
+  watchBuilder,
 };
 
 // ---------- L: Agents (agents that use your tools), O: who works for Hewn ----------
@@ -148,6 +152,39 @@ async function buildJobs() {
   return { tools, settings: s, ready, label, fixCommand };
 }
 
+/** Hewn's Docker image: download a builder that isn't there (`fetchable`), unless it's downloading now. */
+async function fetchBuilder(t) {
+  if (!t?.fetchable || t.fetching) return;
+  await api(`/tools/${enc(t.name)}/fetch`, { method: "POST" });
+  toast(`Downloading ${t.label}…`);
+}
+
+/**
+ * Hewn's Docker image: the button that downloads the chosen builder when it isn't there, or after a download that
+ * failed ("Download", "Try again"), then calls `then` (a redraw); null otherwise. Settings › AI, Home's first run and
+ * Get started's builder step show it.
+ */
+function builderFetchButton(t, then) {
+  return t?.fetchable && !t.fetching ? h("button", { class: "sm", onclick: () => fetchBuilder(t).then(then) }, t.fetchFailed ? "Try again" : "Download") : null;
+}
+
+/** The look-again timers of the views that show a builder's row, by view: one each, with what it waits for and since when. */
+const builderWatches = new Map();
+
+/**
+ * Hewn's Docker image: while the builder `t` downloads, or waits for its sign-in in the terminal, call `redraw` again
+ * later, so the row changes once it's done (how often: nextLook). Not while the page is hidden: it looks once it shows
+ * again. One timer per view (`key`): a redraw for another reason replaces it.
+ */
+function watchBuilder(key, t, redraw) {
+  const was = builderWatches.get(key);
+  clearTimeout(was?.timer);
+  const next = nextLook(was, t?.fetching ? "fetching" : t?.signInWaits ? "sign-in" : null, Date.now());
+  if (!next) return void builderWatches.delete(key);
+  const look = () => (document.hidden ? document.addEventListener("visibilitychange", look, { once: true }) : redraw());
+  builderWatches.set(key, { ...next.state, timer: setTimeout(look, next.delay) });
+}
+
 /** Save who does these jobs (and that the owner chose them). */
 async function setJobs(keys, tool) {
   const s = await api("/settings");
@@ -170,7 +207,8 @@ async function jobPicker({ thenModel = false } = {}) {
       value: t.name,
       label: t.label,
       tile: agentTileOf(t, 28),
-      disabled: !ready(t),
+      // Hewn's Docker image downloads one that isn't there when it's picked: its words say so.
+      disabled: !ready(t) && !t.fetchable,
       sub: !ready(t) ? (fixCommand(t) ? [`${t.fix}: `, h("code", {}, fixCommand(t))] : t.fix ?? "Not installed") : t.remote ? "" : `On ${machine.word} · signed in`,
     })),
     ...AGENT_CATALOG.filter((c) => c.buildSoon).map((c) => ({ value: c.id, label: c.label, tile: agentTile(c.id, c.label, 28), disabled: true, sub: "Coming soon" })),
@@ -180,6 +218,7 @@ async function jobPicker({ thenModel = false } = {}) {
   if (!pick) return null;
   await setJobs(ALL_JOBS, pick);
   const t = tools.find((x) => x.name === pick);
+  if (t?.fetchable) return (await fetchBuilder(t), pick);
   toast(`${t?.label ?? pick} builds tools`);
   if (thenModel && pick !== chosen) await modelSheet(t ?? { name: pick, label: pick });
   return pick;
@@ -572,14 +611,22 @@ function hewnAgentsSheet() {
               "li",
               {},
               agentTile(t.harnessId ?? t.name, t.label),
-              h("div", { class: "grow" }, h("span", {}, t.label), h("span", { class: "sub" }, !t.found ? "Not installed" : ready(t) ? ["Installed · signed in", ...does(t)].join(" · ") : "Installed · not signed in")),
+              h("div", { class: "grow" }, h("span", {}, t.label), h("span", { class: "sub" }, t.fetchable ? t.fix : !t.found ? "Not installed" : ready(t) ? ["Installed · signed in", ...does(t)].join(" · ") : "Installed · not signed in")),
+              // Hewn's Docker image: Download (or Try again) only downloads it, and doesn't change who does which job;
+              // nothing to do while it downloads.
               ready(t)
                 ? h("button", { class: "primary sm", onclick: () => pickJob(t) }, "Use")
+                : t.fetchable && !t.fetching
+                ? h("button", { class: "primary sm", onclick: () => fetchBuilder(t).then(render) }, t.fetchFailed ? "Try again" : "Download")
+                : t.fetching
+                ? null
                 : h("button", { class: "sm", onclick: () => put(detail, h("div", { class: "stack-sm" }, h("div", { class: "small" }, `${t.label}, in a terminal on ${machine.word}:`), commandBlock(t.command ?? t.fix?.replace(/^(Install it|Sign in): (run )?/, "") ?? t.name)) ) }, "How"),
             ),
           ),
           AGENT_CATALOG.filter((c) => c.buildSoon).map((c) => h("li", { class: "soon" }, agentTile(c.id, c.label), h("div", { class: "grow" }, h("span", {}, c.label), h("span", { class: "sub" }, "Coming soon")))),
         );
+        // A download started here: its row changes once it's done.
+        watchBuilder("agents-sheet", tools.find((t) => t.fetching), () => list.isConnected && render());
       };
       const pickJob = async (t) => {
         await setJobs(ALL_JOBS, t.name);

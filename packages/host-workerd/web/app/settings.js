@@ -4,7 +4,7 @@ import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, comm
 import { installFromFileOrLink } from "./install.js";
 import { addPasskey, knownPasskeys, passkeyError, passkeysSupported } from "../passkey.js";
 import { deviceName } from "./add-passkey.js";
-import { addSheet, agentModelsSheet, agentTileOf, buildJobs, jobPicker, modelSheet, providerTile } from "./agents.js";
+import { addSheet, agentModelsSheet, agentTileOf, buildJobs, builderFetchButton, jobPicker, modelSheet, providerTile, watchBuilder } from "./agents.js";
 import { applyTheme, THEME_KEY } from "./appearance.js";
 import { brandTile, browserZone, hewnMachine, hues, routeAgain, sandboxNotice, setSettings, settings, shortcutsDialog, stillHere, topBar, view } from "./frame.js";
 import { buildsChosen, jobModelOf, modelWords } from "./home.js";
@@ -154,7 +154,9 @@ async function aiSection() {
   const tile = (t) => agentTileOf(t, 20);
   const builder = tools.find((x) => x.name === s.builder);
   const catalogs = new Map([[s.builder, await api(`/tools/${enc(s.builder)}/models`).catch(() => null)]]);
-  const agentWords = (t) => (t.remote && ready(t) ? t.label : `${t.label}${t.remote ? "" : ` on ${machine.word}`} · ${ready(t) ? "signed in" : t.fix ?? "not ready"}`);
+  // Hewn's Docker image: a builder picked but not there yet (none downloading, none failed) isn't downloaded.
+  const notYet = (t) => t.fetchable && !t.fetching && !t.fetchFailed;
+  const agentWords = (t) => (t.remote && ready(t) ? t.label : `${t.label}${t.remote ? "" : ` on ${machine.word}`} · ${ready(t) ? "signed in" : notYet(t) ? "Not downloaded" : t.fix ?? "not ready"}`);
   /** Who builds tools, on which model; Change picks the agent, Model… the model and effort. */
   const buildsRow = () => {
     const chosen = buildsChosen(s);
@@ -167,7 +169,9 @@ async function aiSection() {
         h("span", { class: "strong" }, "Builds tools"),
         h("span", { class: "sub row tight" }, chosen && builder ? [tile(builder), `${agentWords(builder)} · ${modelWords(jobModelOf(s, "builder"), catalogs.get(builder.name))}`] : "Not chosen"),
       ),
-      chosen && builder && h("button", { class: "sm", onclick: () => modelSheet(builder).then((saved) => saved && again()) }, "Model…"),
+      // Hewn's Docker image: download it (again) when it isn't there and isn't downloading.
+      chosen && builderFetchButton(builder, again),
+      chosen && builder && !builder.fetchable && h("button", { class: "sm", onclick: () => modelSheet(builder).then((saved) => saved && again()) }, "Model…"),
       // Hosted: the host builds; only the model and effort are the owner's.
       !s.hosted && h("button", { class: "sm", onclick: () => jobPicker({ thenModel: true }).then(again) }, chosen ? "Change" : "Choose…"),
     );
@@ -236,6 +240,8 @@ async function aiSection() {
     ),
   );
   if (!here()) return;
+  // Hewn's Docker image, downloading, or waiting for the sign-in in the terminal: look again, so the row changes once it's done.
+  watchBuilder("settings-ai", buildsChosen(s) ? builder : undefined, () => here() && again());
   settingsFrame(
     "ai",
     h("div", { class: "row between" }, h("h1", { class: "flush" }, "AI"), h("button", { onclick: () => addSheet().then(again) }, "Add…")),
@@ -422,7 +428,7 @@ async function dataSection() {
       build: (close) => {
         const input = h("input", { type: "text", class: "code", value: s.backupDir ?? "", placeholder: backups?.dir ?? "", "aria-label": "Backup folder" });
         return [
-          h("label", { class: "field" }, h("span", { class: "label" }, "Folder"), input, h("span", { class: "hint" }, "An absolute path. Another disk is safer.")),
+          h("label", { class: "field" }, h("span", { class: "label" }, "Folder"), input, h("span", { class: "hint" }, "An absolute path, or one that starts with ~/. Another disk is safer.")),
           h(
             "div",
             { class: "actions flush between" },

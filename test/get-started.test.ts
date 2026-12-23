@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Get started (#478): an Official tool a new Hewn installs by itself, for the owner and its own screen only.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { after, describe, test } from "node:test";
 import { type Agent, GET_STARTED, USER } from "@hewntools/core/auth.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
+import { readFileSync, readdirSync } from "node:fs";
 import { installGetStarted } from "@hewntools/host-workerd/surface/get-started.ts";
+import { toolsFor } from "@hewntools/host-workerd/mcp.ts";
 import { setup } from "./helpers.ts";
 
 const shelf = readShelf(resolve(import.meta.dirname, "../seeds"));
@@ -75,12 +76,41 @@ describe("Get started (#478)", () => {
     assert.equal(t.platform.madeByOfficialTools(GET_STARTED), null);
   });
 
-  test("the services its Connect path lists each have their connection and the tool made for it among the Official Tools (#489)", () => {
+  test("Hewn's setup (#490): no agent's call, schedule or widget can read it; only the web client answers, and only Get started as shipped", async () => {
+    const t = fresh();
+    await installGetStarted(t.platform, host);
+    // An agent: no MCP tool tells of setup, and Get started itself is out of its reach.
+    const agent: Agent = { id: "claude-code", kind: "agent", scopes: new Set(["discover", "invoke", "create", "modify"]), capabilities: "*" };
+    const names = toolsFor(t.platform, agent).map((x) => `${x.name} ${x.description}`).join("\n");
+    assert.doesNotMatch(names, /setup state|hewn\.setup|passkey|backup folder|usage counts/i);
+    // A schedule: an agent can't propose one on Get started, and its own operations hold only where the owner is in it.
+    assert.throws(() => t.platform.proposeSchedule(agent, { capabilityId: GET_STARTED, operation: "get_progress", cadence: "daily 07:00" }), /no capability 'get-started'/);
+    const progress = (await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} })).result as Record<string, unknown>;
+    assert.deepEqual(Object.keys(progress).sort(), ["done", "path", "screen", "updated_at"]);
+    // A widget: Get started has none, and widgets' frames carry no answer for it: only the tool screen's page (tool.js)
+    // answers a "setup" message, and it answers Get started as shipped alone.
+    assert.equal(t.platform.get(USER, GET_STARTED).widgets, undefined);
+    const app = resolve(import.meta.dirname, "../packages/host-workerd/web/app");
+    const answering = readdirSync(app).filter((f) => f.endsWith(".js") && /type === "setup"/.test(readFileSync(resolve(app, f), "utf8")));
+    assert.deepEqual(answering, ["tool.js"]);
+    const toolJs = readFileSync(resolve(app, "tool.js"), "utf8");
+    assert.match(toolJs, /async function answerSetup\(m, frame, c\) \{[\s\S]{0,300}?if \(!c\.getStarted\) return answer\("refused"\);/);
+    for (const f of ["widget-frame.js", "widget-own.js"]) {
+      const p = resolve(import.meta.dirname, "../packages/ui/src", f);
+      try {
+        assert.doesNotMatch(readFileSync(p, "utf8"), /"setup"/, f);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+      }
+    }
+  });
+
+  test("the services its Connect path lists are Official connections, and one it connects has the tool made for it among the Official Tools (#489)", () => {
     const app = readFileSync(resolve(import.meta.dirname, "../seeds/get-started/ui/app.js"), "utf8");
     const list = /^const SERVICES = (\[[\s\S]*?\n\]);$/m.exec(app)?.[1];
     assert.ok(list, "app.js has its SERVICES list");
-    const services = new Function(`return ${list}`)() as { id: string; toolId: string; reaches: string }[];
-    assert.ok(services.length > 0);
+    const services = new Function(`return ${list}`)() as { id: string; toolId?: string; reaches: string }[];
+    assert.ok(services.some((s) => s.toolId), "at least one service is connected from Get started");
     const manifest = (id: string) => {
       const t = shelf.tools.find((x) => x.id === id);
       assert.ok(t, `${id} is one of the Official Tools`);
@@ -90,6 +120,7 @@ describe("Get started (#478)", () => {
       const conn = manifest(s.id);
       assert.equal(conn.kind, "connection", `${s.id} is a connection`);
       assert.deepEqual(conn.requires.hosts, [s.reaches], `${s.id} reaches what Get started says`);
+      if (!s.toolId) continue;
       const tool = manifest(s.toolId);
       assert.ok(tool.requires.capabilities.some((c: { id: string; optional?: boolean }) => c.id === s.id && !c.optional), `${s.toolId} is made for ${s.id}`);
     }

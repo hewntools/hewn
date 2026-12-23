@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { backupLocation, backupNow, findBackup, listBackups, restoreBackup } from "./backup.ts";
-import { BUILDERS, cliIntake, isCliAgent } from "./builders/cli-agents.ts";
+import { BUILDERS, CLI_AGENTS, cliIntake, isCliAgent } from "./builders/cli-agents.ts";
 import { startMetrics } from "./supervisor/metrics.ts";
 import { idleLine } from "./supervisor/idle.ts";
 import { connect, type PlatformClient, supervisorInfo } from "./cli-client.ts";
@@ -52,6 +52,9 @@ Run Hewn
   secrets-key new --yes
                       make the key handed in this home's own: when its old key is lost, or for a backup tried
                       somewhere new. Secrets this key can't open count as not set; their tools ask for them again
+  builder fetch claude|codex|opencode
+                      in Hewn's Docker image: download that builder into the builders' volume (picking it in
+                      the web client does it too); it's kept current
   builder sign-in claude [--yes] [claude auth login's own options]
                       sign Claude Code in for this Hewn, once, by Anthropic's own sign-in, in a home of its own
                       (your own Claude Code stays as it is; asks once for Anthropic's Commercial Terms, --yes
@@ -474,6 +477,27 @@ async function main() {
         if (!(await claudeSignIn(home.root, { io: { print: (l) => console.log(l) }, extra }))) process.exitCode = 1;
         return;
       }
+      // Hewn's Docker image: download a builder now (Hewn does it too when it's picked in the web client).
+      if (sub === "fetch") {
+        const { inImage, PACKAGES } = await import("./builders/fetch.ts");
+        if (!inImage()) throw new Error(`A builder is downloaded only in Hewn's Docker image: install it yourself (${which && isCliAgent(which) ? CLI_AGENTS[which].install : "see hewn doctor"})`);
+        if (!which || !isCliAgent(which)) throw new Error("usage: hewn builder fetch claude|codex|opencode");
+        const info = supervisorInfo(home);
+        if (!info) throw new Error("Hewn isn't running: start it (docker compose up -d), then fetch again");
+        console.log(`Downloading ${CLI_AGENTS[which].label} (${PACKAGES[which].pkg} from npm)…`);
+        // Started, then asked how it goes every 2 s: a download can outlast how long a request waits for an answer.
+        const ask = async (poll: boolean) => {
+          const r = await tokenFetch(`${info.control.url}/control/fetch-builder`, "x-hewn-control", info.control.token, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: which, poll }) });
+          return { status: r.status, ...((await r.json().catch(() => ({}))) as { state?: string; version?: string; why?: string; error?: string }) };
+        };
+        let s = await ask(false);
+        while (s.state === "fetching") {
+          await new Promise((ok) => setTimeout(ok, 2000));
+          s = await ask(true);
+        }
+        if (s.state === "done") return console.log(`✔ ${CLI_AGENTS[which].label} ${s.version}. Sign it in: ${(await import("./builders/fetch.ts")).DOCKER_SIGN_IN[which]}`);
+        throw new Error(`couldn't download ${CLI_AGENTS[which].label}: ${s.why ?? s.error ?? `HTTP ${s.status}`}`);
+      }
       if (sub === undefined || sub === "status") {
         const s = await claudeSignedIn(home.root);
         console.log(`${s ? "✔" : s === false ? "✖" : "?"} Claude Code  ${s ? "signed in for this Hewn" : s === false ? `not signed in: ${claudeSignInCommand(home.root)}` : `can't tell: asked, it didn't answer yes or no (${claudeSignInUnclear(home.root)}). Run hewn doctor`}`);
@@ -745,7 +769,13 @@ async function main() {
       const dir = backupLocation(home, readConfig(home).backupDir).dir;
       if (sub === "dir") {
         if (!args[1]) return console.log(dir);
-        writeConfig(home, { backupDir: resolve(args[1]) });
+        try {
+          writeConfig(home, { backupDir: resolve(args[1]) });
+        } catch (e) {
+          // The words first, then Node's own error on a line of its own (kept out of the words for the web).
+          const raw = (e as { details?: { raw?: string } }).details?.raw;
+          return void ((process.exitCode = 1), console.error((e as Error).message + (raw ? `\n${raw}` : "")));
+        }
         return console.log(`✔ backups go to ${resolve(args[1])}`);
       }
       if (sub === "now") {

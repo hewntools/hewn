@@ -160,9 +160,11 @@ export class Validation extends Domain {
     } catch (e) {
       return fail(`capability.json is not valid JSON: ${(e as Error).message}`);
     }
-    // The platform's own fields come from its record (or, installing from a file, the install's), never the builder.
-    // An update from Official Tools brings its own (the new version's); anything else keeps the record's.
-    const source = installedFrom(build) ?? this.registry.getCapability(id)?.source ?? null;
+    // The platform's own fields come from the version it changes (or, installing from a file, the install's), never the
+    // builder. An update from Official Tools brings its own (the new version's); anything else keeps its base's, so a
+    // change made after a rollback names where that version came from, not the version rolled back from.
+    const baseRow = build.baseVersion ? this.registry.getVersion(id, build.baseVersion) : undefined;
+    const source = installedFrom(build) ?? (baseRow ? baseRow.manifest.source : this.registry.getCapability(id)?.source) ?? null;
     const stamped = stampSource(manifest, source);
     if (JSON.stringify(stamped) !== JSON.stringify(manifest)) {
       manifest = stamped;
@@ -1120,8 +1122,10 @@ export class Validation extends Domain {
       manifest,
       target,
       { capabilityId: manifest.id, operation: c.operation, operationVersion: c.version, input: c.input ?? {} },
+      // Nothing is granted, so a call to another tool fails as any call before the owner's Allow does: `not_allowed`,
+      // which a tool can read to show "not yet" rather than an error (spec/tools.md, Sample data).
       async (call) => {
-        throw new PlatformError("forbidden", `sample data can't call other tools (${call.capabilityId})`);
+        throw new PlatformError("not_allowed", `sample data can't call other tools (${call.capabilityId})`);
       },
       manifest.requires?.model && abiAtLeast(manifest, "2.2")
         ? async () => {
@@ -1153,7 +1157,7 @@ export class Validation extends Domain {
         }
         if (!c.calls || !(key in c.calls)) {
           // An optional tool's call with no mock fails as it does while that tool isn't there: the case tests that path.
-          if (declared.filter((d) => d.id === call.capabilityId && d.operations.includes(call.operation)).every((d) => d.optional)) throw new PlatformError("forbidden", `${key} isn't installed, or ${manifest.id} isn't allowed to call it yet`);
+          if (declared.filter((d) => d.id === call.capabilityId && d.operations.includes(call.operation)).every((d) => d.optional)) throw new PlatformError("not_allowed", `${key} isn't installed, or ${manifest.id} isn't allowed to call it yet`);
           throw new PlatformError("operation_failed", `no mock for ${key} in test case '${c.name}' ("calls")`);
         }
         return c.calls[key];

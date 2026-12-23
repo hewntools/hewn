@@ -440,22 +440,40 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .hub-card-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
 .hub-needs { min-height: 1.5em; color: var(--text-2); }
 .hub-needs.warn-text { color: var(--warn); }
+/* A connection's secret: its chip on the card, its card on the page (Secret). */
+.secret-chip { display: inline-flex; align-items: center; gap: var(--s2); align-self: flex-start; padding: 3px 10px 3px 4px; border-radius: var(--radius-pill); background: var(--warn-soft); font-size: var(--fs-xs); color: var(--text); }
+.secret-card > * + * { margin-top: var(--s3); }
+.secret-grid { display: grid; grid-template-columns: 1fr auto; gap: var(--s2) var(--s4); font-size: var(--fs-sm); }
+.secret-card .secret-grid { margin-top: var(--s4); }
+.secret-word { font: var(--fs-xs)/1.6 var(--mono); padding: 0 8px; border-radius: var(--radius-xs); text-align: center; }
+.secret-word.yes { background: var(--ok-soft); color: var(--text); }
+.secret-word.warn { background: var(--warn-soft); color: var(--text); }
+.secret-word.no { background: var(--surface-3); color: var(--text-2); }
 .hub-card-foot { display: flex; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
 .hub-official > .small { font-weight: 600; color: var(--accent-ink); }
 .hub-paging:empty { display: none; }
-/* Get started's card over Official Tools (#488): ringed in the accent, its four parts in a row (two on a phone). */
-.card.guide-card { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); display: flex; flex-direction: column; gap: var(--s2); }
-.guide-head { align-items: center; }
-.guide-steps { display: inline-flex; gap: 3px; }
-.guide-steps > i { width: 14px; height: 5px; border-radius: var(--radius-xs); background: var(--surface-3); }
-.guide-steps > i.done { background: var(--text-3); }
-.guide-steps > i.here { background: var(--accent); }
+/* Get started's card over Official Tools (#488, design pass gs3-install): in Get started's own amber and teal, its four
+   parts in a row (two on a phone). */
+.card.guide-card { --gs-a: oklch(0.80 0.15 75); --gs-a-ink: oklch(0.55 0.14 65); --gs-a-soft: oklch(0.80 0.15 75 / 0.16); --gs-b: oklch(0.62 0.09 195); border-color: var(--gs-a); box-shadow: 0 0 0 3px var(--gs-a-soft); display: flex; flex-direction: column; gap: var(--s2); }
+@media (prefers-color-scheme: dark) { .card.guide-card { --gs-a-ink: oklch(0.84 0.14 78); } }
+[data-theme="dark"] .card.guide-card { --gs-a-ink: oklch(0.84 0.14 78); }
+[data-theme="light"] .card.guide-card { --gs-a-ink: oklch(0.55 0.14 65); }
+.guide-head { align-items: center; flex-wrap: wrap; }
+.guide-card .eyebrow { color: var(--gs-a-ink); }
+.guide-steps { display: inline-flex; gap: 3px; flex: 1 0 auto; }
+.guide-steps > i { flex: none; width: 14px; height: 5px; border-radius: var(--radius-xs); background: var(--surface-3); }
+.guide-steps > i.done { background: var(--gs-b); }
+.guide-steps > i.here { background: var(--gs-a); }
+.guide-card h2 { font-size: var(--fs-lg); }
 .guide-parts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); margin-top: var(--s1); }
 .guide-part { display: flex; flex-direction: column; gap: 2px; padding: var(--s2) var(--s3); border-radius: var(--radius); background: var(--surface-2); }
 @media (max-width: 640px) { .guide-parts { grid-template-columns: 1fr 1fr; } }
 /* A connection's key sheet (#489): where to make the key, then the field, as numbered steps. */
 .key-steps { margin: 0; padding-left: var(--s5); display: flex; flex-direction: column; gap: var(--s3); }
 .key-steps > li { display: flex; flex-direction: column; gap: var(--s2); }
+/* On a phone: the steps over the key sheet wrap, and so does the long address of where to make one. */
+.key-steps .btn.link { white-space: normal; overflow-wrap: anywhere; text-align: left; height: auto; }
+dialog .sheet-steps { flex-wrap: wrap; }
 .hub-none { padding: var(--s5) 0; }
 .start-from { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
 .start-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -612,6 +630,13 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 .setting-with-extra .setting-command { padding: 0 0 10px; }
 .list > li.with-command { flex-wrap: wrap; }
 .list > li.with-command > .command-block { flex-basis: 100%; }
+/* Home's builder row with Download / Try again (Hewn's Docker image): on a phone, Choose… goes under the row, at the words' edge (the owner, 2026-12-23). */
+.list > li.builder-fetch { flex-wrap: wrap; }
+.list > li.builder-fetch > .choose-under { display: none; }
+@media (max-width: 640px) {
+  .list > li.builder-fetch > .choose-beside { display: none; }
+  .list > li.builder-fetch > .choose-under { display: block; flex-basis: 100%; padding-left: calc(28px + var(--s3)); }
+}
 .setting-with-extra .setting { border-top: 0; }
 .setting-with-extra { border-top: 1px solid var(--border); }
 .setting-with-extra:first-child { border-top: 0; }
@@ -707,6 +732,8 @@ a.inbox-row, .inbox-row.link { color: inherit; text-decoration: none; cursor: po
 /* An earlier conversation picked up in the chat, as it was; the offer to pick it up is a card in the chat. */
 .thread .earlier { margin-bottom: 8px; }
 .thread .earlier .bubble { opacity: 0.65; }
+/* The intake's side of the chat is glass, as the cards are: New's H, behind it, doesn't run through its text. */
+.thread .bubble.them, .thread .official-note { -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
 .composer .continue-offer { margin: 8px 8px 0; align-items: center; gap: 8px; }
 /* "Got what you asked for?": a toast when a tool is opened after a build went live. */
 .earlier-label { align-self: center; }
@@ -738,8 +765,6 @@ textarea.instructions { width: 100%; min-height: 160px; resize: vertical; }
 body.routing::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent) no-repeat; background-size: 40% 100%; animation: route-bar 1.1s var(--ease) infinite; pointer-events: none; }
 @keyframes route-bar { from { background-position: -40% 0; } to { background-position: 140% 0; } }
 
-} /* @layer hewn */
-
 /* #472 Updates from Official Tools: the band on a tool's page (A), the Inbox's row of stacked icons and its sheet (C). */
 .upd-band { align-items: center; gap: var(--s3); flex-wrap: wrap; }
 .upd-band::before { align-self: flex-start; }
@@ -749,6 +774,8 @@ body.routing::before { content: ""; position: fixed; z-index: 1000; top: 0; left
 .upd-band > .row { margin-left: auto; }
 .stack-icons { display: inline-flex; flex: none; }
 .stack-icons .app-icon + .app-icon { margin-left: -14px; }
-.upd-sheet .list .grow { min-width: 0; display: flex; flex-direction: column; }
+.upd-sheet .list li > .grow { min-width: 0; display: flex; flex-direction: column; }
+.upd-sheet .upd-changes { margin: 2px 0 0; padding-left: 1.1em; }
 .upd-sheet .upd-off { align-self: flex-start; padding: 0; margin-top: 4px; min-height: 0; font-size: var(--fs-sm); }
 .upd-off-band { align-items: center; gap: var(--s3); flex-wrap: wrap; color: var(--text-2); }
+} /* @layer hewn */
