@@ -255,7 +255,7 @@ const SCREENS = {
         el("div", { class: "term-bar" }, el("span", { class: "term-logo", "aria-hidden": "true" }), "Claude Code · ~/projects"),
         el("span", {}, el("span", { class: "pr" }, "> "), "what did I read this month?"),
         el("span", { class: "tool" }, "hewn · Reading List · list_books"),
-        el("span", { class: "out" }, "3 books this month: 2 finished, 1 in progress"),
+        el("span", { class: "out" }, "2 finished, 1 in progress"),
         el("span", { class: "ans" }, "You finished two books this month, and you're halfway through a third."),
       ),
       el(
