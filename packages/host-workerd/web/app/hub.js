@@ -32,13 +32,13 @@ function needsLine(c, modelReady, names) {
 /** The Official mark: Hewn's 16px tile and the word, in the accent's ink. */
 const official = () => h("span", { class: "row tight hub-official" }, brandTile(16), h("span", { class: "small" }, "Official"));
 
-/** One card (Q2) in Official Tools. `names`: where it looks up the tools it names (toolRef). */
-function hubCard(c, { modelReady = true, names } = {}) {
+/** One card (Q2) in Official Tools. `names`: where it looks up the tools it names (toolRef). `guide`: opened from Get started. */
+function hubCard(c, { modelReady = true, names, guide = false } = {}) {
   // The screen fills its 16:9 frame (the shots are taken at 16:9), cut at the bottom if anything.
   const shot = c.images.includes("screen") ? h("img", { src: imageUrl(c, "screen"), alt: "", loading: "lazy" }) : h("span", { class: "hub-shot-empty" }, bundleTile(c, 48));
   return h(
     "a",
-    { class: "card hub-card", href: `${HEWNS_TOOLS}/${enc(c.id)}` },
+    { class: "card hub-card", href: `${HEWNS_TOOLS}/${enc(c.id)}${guide ? `?${GUIDE}` : ""}` },
     h("div", { class: "hub-shot" }, shot),
     h(
       "div",
@@ -59,10 +59,40 @@ async function modelIsReady() {
   return !!m && (!!m.host || !!m.providers?.find((p) => p.id === m.provider)?.keySet);
 }
 
-/** Stage an Official tool and open the install sheet (Hewn's reading ships with it; a name you have already is offered as "<name> 2"). */
-async function installFromHub(id) {
+/** Stage an Official tool and open the install sheet (Hewn's reading ships with it; a name you have already is offered as "<name> 2"). `open`: the tool opens once it's installed (Get started's way in). */
+async function installFromHub(id, { open = false } = {}) {
   const preview = await api(`/hub/${enc(id)}/stage`, { method: "POST" });
-  return installSheet(preview, { from: "From Official Tools" });
+  return installSheet(preview, { from: "From Official Tools", open });
+}
+
+/** Get started's way into Official Tools (#488): its address asks for it, and Get started is there to go back to. */
+const GET_STARTED = "get-started";
+const GUIDE = "guide=get-started";
+/** Get started, when the address asks for it and it's installed: its card, or null. */
+const guided = (q, all) => (q?.get("guide") === GET_STARTED && all?.get(GET_STARTED)?.version ? all.get(GET_STARTED) : null);
+
+/**
+ * Get started's card over Official Tools (#488, design pass gs3-install): what a tool is made of, and Back to Get
+ * started. Drawn by Hewn, in its own words; the tool's own steps stay in its screen.
+ */
+function guideCard(gs) {
+  const part = (title, sub) => h("div", { class: "guide-part" }, h("span", { class: "strong" }, title), h("span", { class: "small muted" }, sub));
+  return h(
+    "section",
+    { class: "card guide-card", "aria-label": "Get started" },
+    h(
+      "div",
+      { class: "row guide-head" },
+      appIcon(gs, { size: 28 }),
+      h("span", { class: "eyebrow accent" }, "Get started"),
+      // Its steps on this way: what first (done), an Official Tool (here), and what comes after it.
+      h("span", { class: "guide-steps grow", role: "img", "aria-label": "Step 2 of 3" }, h("i", { class: "done" }), h("i", { class: "here" }), h("i")),
+      h("a", { class: "btn link sm", href: `#/app/${GET_STARTED}` }, "Back to Get started"),
+    ),
+    h("h2", { class: "flush" }, "Start with something ready"),
+    h("p", { class: "muted flush" }, "Each Official Tool below has four parts, the same as any tool you build later. Pick one and install it. It opens right after, so you can record one real thing."),
+    h("div", { class: "guide-parts" }, part("A screen", "Opens from Home"), part("A widget", "On Home, at a glance"), part("Things your agents can do", "Ask it, record in it"), part("Its own data", "Kept in your Hewn")),
+  );
 }
 
 /** Official Tools are a step into + New: their back button goes to New. */
@@ -75,6 +105,7 @@ async function hubPage(q) {
   const [{ tools }, modelReady, all] = await Promise.all([api("/hub"), modelIsReady(), caps().catch(() => new Map())]);
   const names = { all, shelf: tools };
   if (!here()) return;
+  const guide = guided(q, all);
   let filter = q?.get("tag") ?? "all";
   let text = "";
   let at = 0;
@@ -91,7 +122,7 @@ async function hubPage(q) {
   const draw = () => {
     put(chips, chip("all", "All"), h("button", { class: `chip plain ${filter === "official" ? "selected" : ""}`, onclick: () => ((filter = "official"), (at = 0), draw()) }, brandTile(16), "Official"), popular.length > 0 && h("span", { class: "chip-divider" }), popular.map((t) => chip(t, t)));
     const shown = tools.filter((t) => (filter === "all" || filter === "official" ? true : t.tags.includes(filter)) && (!text || `${t.name} ${t.line} ${t.tags.join(" ")}`.toLowerCase().includes(text)));
-    put(grid, shown.length ? shown.slice(at, at + PER_PAGE).map((c) => hubCard(c, { modelReady, names })) : h("div", { class: "muted hub-none" }, "None of the Official Tools matches that."));
+    put(grid, shown.length ? shown.slice(at, at + PER_PAGE).map((c) => hubCard(c, { modelReady, names, guide: !!guide })) : h("div", { class: "muted hub-none" }, "None of the Official Tools matches that."));
     const pages = shown.length > PER_PAGE;
     put(
       paging,
@@ -103,6 +134,7 @@ async function hubPage(q) {
   page(
     TO_NEW,
     960,
+    guide && guideCard(guide),
     h("div", { class: "row hub-head" }, h("h1", { class: "flush" }, "Official Tools"), search, h("button", { onclick: () => installFromFileOrLink().catch(fail) }, "Install from a file or link…")),
     h("div", { class: "row" }, chips),
     grid,
@@ -117,19 +149,22 @@ const enlarge = (src, alt) =>
 /** What it stores, from Hewn's reading, as "Keeps …" ("Plants with …" reads "Keeps plants with …"). */
 const keepsLine = (s) => (/^keeps\b/i.test(s) ? s : `Keeps ${/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s}`);
 
-/** Q3 one of the Official Tools: its page. */
-async function hubToolPage(id) {
+/** Q3 one of the Official Tools: its page. From Get started (`?guide=get-started`), the tool opens once it's installed. */
+async function hubToolPage(id, q) {
   const here = stillHere();
-  view(topBar("", { back: ["Official Tools", HEWNS_TOOLS] }), h("main", { class: "column", style: { "--w": "880px" } }, skeleton("40%", "90%", "70%")));
+  let guide = q?.get("guide") === GET_STARTED;
+  const back = () => ["Official Tools", guide ? `${HEWNS_TOOLS}?${GUIDE}` : HEWNS_TOOLS];
+  view(topBar("", { back: back() }), h("main", { class: "column", style: { "--w": "880px" } }, skeleton("40%", "90%", "70%")));
   const [t, all, { tools: shelf }] = await Promise.all([api(`/hub/${enc(id)}`), api("/capabilities").catch(() => []), api("/hub").catch(() => ({ tools: [] }))]);
   if (!here()) return;
+  guide = !!guided(q, new Map(all.map((c) => [c.id, c])));
   setWallpaper(await hues([t.icon?.hue ?? 250]));
   if (!here()) return;
   // Yours, under whatever name you installed it (Hewn says which).
   const mine = t.installedAs && all.find((c) => c.id === t.installedAs);
   // The screen sets out the tool with its widget; the widget alone only when there's no screen.
   const shots = t.images.includes("screen") ? ["screen"] : t.images.filter((n) => n === "widget");
-  const install = () => installFromHub(t.id).catch(fail);
+  const install = () => installFromHub(t.id, { open: guide }).catch(fail);
   // Q5 its source: the install sheet's code browser, on the tool as it ships.
   const source = () => sourceSheet(t, { code: `/hub/${enc(t.id)}/code`, origin: "Official" }).catch(fail);
   // The tools it names, by name with their glyphs.
@@ -146,7 +181,7 @@ async function hubToolPage(id) {
     return h("button", { class: `hub-shot-btn ${n}`, "aria-label": `${alt}, larger`, onclick: () => enlarge(src, alt) }, h("img", { src, alt }));
   };
   view(
-    topBar("", { back: ["Official Tools", HEWNS_TOOLS] }),
+    topBar("", { back: back() }),
     h(
       "main",
       { class: "column hub-page", style: { "--w": "880px" } },

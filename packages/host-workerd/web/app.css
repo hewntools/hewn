@@ -443,6 +443,16 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .hub-card-foot { display: flex; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
 .hub-official > .small { font-weight: 600; color: var(--accent-ink); }
 .hub-paging:empty { display: none; }
+/* Get started's card over Official Tools (#488): ringed in the accent, its four parts in a row (two on a phone). */
+.card.guide-card { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); display: flex; flex-direction: column; gap: var(--s2); }
+.guide-head { align-items: center; }
+.guide-steps { display: inline-flex; gap: 3px; }
+.guide-steps > i { width: 14px; height: 5px; border-radius: var(--radius-xs); background: var(--surface-3); }
+.guide-steps > i.done { background: var(--text-3); }
+.guide-steps > i.here { background: var(--accent); }
+.guide-parts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); margin-top: var(--s1); }
+.guide-part { display: flex; flex-direction: column; gap: 2px; padding: var(--s2) var(--s3); border-radius: var(--radius); background: var(--surface-2); }
+@media (max-width: 640px) { .guide-parts { grid-template-columns: 1fr 1fr; } }
 .hub-none { padding: var(--s5) 0; }
 .start-from { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
 .start-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

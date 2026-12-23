@@ -6,7 +6,7 @@
 // coming back lands on the same screen.
 
 const root = document.getElementById("screen");
-const PATHS = { build: ["builder", "describe", "sent"] };
+const PATHS = { build: ["builder", "describe", "sent"], ready: ["tools", "next"] };
 let progress = { path: null, screen: "start", done: [] };
 
 const el = (tag, attrs = {}, ...kids) => {
@@ -31,6 +31,18 @@ const go = async (next) => {
   scrollTo(0, 0);
 };
 
+/**
+ * Go to one of Hewn's own pages once where the owner is has been kept: Hewn opens a link from this screen (session.js),
+ * and this screen is gone the moment it does.
+ */
+const leave = (href, next) => async () => {
+  await save(next);
+  const a = el("a", { href, hidden: true });
+  document.body.append(a);
+  a.click();
+  a.remove();
+};
+
 const node = (title, sub, hl) => el("div", { class: hl ? "node hl" : "node" }, el("b", {}, title), el("span", {}, sub));
 const arrow = (a = "→") => el("span", { class: "arrow", "aria-hidden": "true" }, a);
 const lesson = (...parts) => el("div", { class: "lesson" }, parts);
@@ -48,6 +60,9 @@ function stepsBar(back) {
   );
 }
 
+/** Official Tools, with Get started's card on top and its way back (Hewn draws both). */
+const SHELF = "/#/new/tools?guide=get-started";
+
 const SCREENS = {
   start: () => [
     el("div", { class: "eyebrow" }, "Get started"),
@@ -58,9 +73,9 @@ const SCREENS = {
     el(
       "div",
       { class: "doors" },
-      el("a", { class: "door", href: "/#/new/tools", onclick: () => save({ path: "ready", screen: "start" }) }, el("span", { class: "art", "aria-hidden": "true" }, "▦"), el("h3", {}, "Start with something ready"), el("p", {}, "One of the Official Tools: habits, a reading list, plants. You have it in a moment.")),
+      el("button", { class: "door", onclick: leave(SHELF, { path: "ready", screen: "next" }) }, el("span", { class: "art", "aria-hidden": "true" }, "▦"), el("h3", {}, "Start with something ready"), el("p", {}, "One of the Official Tools: habits, a reading list, plants. You have it in a moment.")),
       el("button", { class: "door", onclick: () => go({ path: "build", screen: "builder" }) }, el("span", { class: "art", "aria-hidden": "true" }, "✎"), el("h3", {}, "Build something"), el("p", {}, "Describe a tool in a sentence. A coding agent writes it for you.")),
-      el("a", { class: "door", href: "/#/connections", onclick: () => save({ path: "connect", screen: "start" }) }, el("span", { class: "art", "aria-hidden": "true" }, "⇄"), el("h3", {}, "Connect something you already use"), el("p", {}, "Your GitHub, Todoist, Garmin, Notion or Telegram, with your own data in a tool of yours.")),
+      el("button", { class: "door", onclick: leave("/#/connections", { path: "connect", screen: "start" }) }, el("span", { class: "art", "aria-hidden": "true" }, "⇄"), el("h3", {}, "Connect something you already use"), el("p", {}, "Your GitHub, Todoist, Garmin, Notion or Telegram, with your own data in a tool of yours.")),
     ),
   ],
 
@@ -108,6 +123,21 @@ const SCREENS = {
       el("div", { class: "foot" }, el("span", { class: "note" }, "You write it in Hewn's box, beside this screen. Send starts the build."), open),
     ];
   },
+
+  // Back from Official Tools: the tool installed there opened, and it's on Home. Every other step stays open, none forced.
+  next: () => [
+    stepsBar({ path: null, screen: "start" }),
+    el("h1", {}, "What next?"),
+    el("p", { class: "lede" }, "A tool you install from the Official Tools is on Home, with its widget. The rest is up to you: any of these now, or another day."),
+    el(
+      "div",
+      { class: "doors" },
+      el("button", { class: "door", onclick: leave("/#/agents", { screen: "next" }) }, el("span", { class: "art", "aria-hidden": "true" }, "⌘"), el("h3", {}, "Let your agents use it"), el("p", {}, "Connect Claude Code, ChatGPT or another agent, and it reads and records in your tools for you.")),
+      el("button", { class: "door", onclick: () => go({ path: "build", screen: "builder" }) }, el("span", { class: "art", "aria-hidden": "true" }, "✎"), el("h3", {}, "Build one of your own"), el("p", {}, "Choose who builds, then describe a tool in a sentence.")),
+      el("button", { class: "door", onclick: leave("/#/connections", { path: "connect", screen: "start" }) }, el("span", { class: "art", "aria-hidden": "true" }, "⇄"), el("h3", {}, "Connect something you already use"), el("p", {}, "Your GitHub, Todoist, Garmin, Notion or Telegram, with your own data in a tool of yours.")),
+    ),
+    el("div", { class: "foot" }, el("button", { class: "ghost", onclick: leave(SHELF, { screen: "next" }) }, "Pick another Official Tool"), el("a", { class: "primary", href: "/#/", style: "text-decoration:none" }, "Go to Home")),
+  ],
 
   sent: () => [
     stepsBar({ screen: "describe" }),

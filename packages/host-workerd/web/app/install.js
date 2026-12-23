@@ -275,8 +275,24 @@ function firstNotice(ids, close) {
   return box;
 }
 
-/** R3 the install sheet. `from`: the line under the title ("From a file · plant-log.hewn.zip"). */
-async function installSheet(p, { from }) {
+/** How long an install the owner waits for in its sheet may take before its build's page takes over. */
+const OPEN_WAIT_MS = 60_000;
+
+/** A build's end, or null once `ms` have gone by with it still on its way. */
+async function settled(buildId, ms) {
+  for (const until = Date.now() + ms; Date.now() < until; await new Promise((r) => setTimeout(r, 400))) {
+    const b = await api(`/builds/${enc(buildId)}`).catch(() => null);
+    if (b && !["waiting", "open", "building", "validating"].includes(b.status)) return b;
+  }
+  return null;
+}
+
+/**
+ * R3 the install sheet. `from`: the line under the title ("From a file · plant-log.hewn.zip"). `open`: the tool opens
+ * once it's installed (Get started's way in), with Install waiting meanwhile; else, and if it doesn't install, its
+ * build's page.
+ */
+async function installSheet(p, { from, open = false }) {
   const names = await toolNames(p.asks.tools.map((x) => x.id));
   let installed = false;
   let checking = false;
@@ -297,9 +313,10 @@ async function installSheet(p, { from }) {
         try {
           const b = await api(`/bundles/${enc(p.token)}/install`, { method: "POST", body: { name: name.value.trim(), sample: sample.checked } });
           installed = true;
+          const done = open ? await settled(b.buildId, OPEN_WAIT_MS) : null;
           waited(false);
           close();
-          goOn(`#/b/${enc(b.buildId)}`);
+          goOn(done?.status === "promoted" && done.capabilityId ? `#/app/${enc(done.capabilityId)}` : `#/b/${enc(b.buildId)}`);
         } catch (e) {
           // A deleted tool has this name: where to bring it back, or a new name here.
           const archived = e.data?.details?.archived;

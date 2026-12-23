@@ -583,6 +583,52 @@ try {
     }
   });
 
+  await step("Get started: Start with something ready opens Official Tools under its card; the tool installed there opens, Home has it beside Get started, and Get started offers the rest without forcing any (#488)", async () => {
+    try {
+      // Back to Get started's first screen (it opens where the owner left it: describe a tool).
+      await page.goto(`${web}/#/app/get-started`);
+      await getStarted().getByRole("button", { name: "‹ Back" }).click();
+      await getStarted().getByRole("button", { name: "‹ Back" }).click();
+      await getStarted().getByRole("button", { name: /Start with something ready/ }).click();
+      await page.waitForURL(/#\/new\/tools\?guide=get-started$/);
+      const card = page.locator(".guide-card");
+      await card.getByRole("heading", { name: "Start with something ready" }).waitFor();
+      for (const part of ["A screen", "A widget", "Things your agents can do", "Its own data"]) await card.getByText(part, { exact: true }).waitFor();
+      if ((await card.getByRole("link", { name: "Back to Get started" }).getAttribute("href")) !== "#/app/get-started") throw new Error("Back to Get started doesn't lead there");
+      // Below the card: Official Tools as ever.
+      await page.getByRole("heading", { name: "Official Tools" }).waitFor();
+      await page.screenshot({ path: shot("get-started-install") });
+      // A tool's page keeps the way: its Back goes to Official Tools with the card.
+      await page.locator(".hub-card", { hasText: "Idea Tracker" }).click();
+      await page.waitForURL(/#\/new\/tools\/idea-tracker\?guide=get-started$/);
+      await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
+      const sheet = page.locator("dialog[open]", { hasText: "Install Idea Tracker" });
+      await sheet.getByRole("button", { name: "Install", exact: true }).click();
+      // Installed, it opens: its screen, not its build's page.
+      await page.waitForURL(/#\/app\/idea-tracker$/, { timeout: 60_000 });
+      await page.frameLocator(".app-frame").locator("body").waitFor();
+      // Home has it beside Get started, and stays Home: Get started opens by itself only while it's the only tool.
+      await page.goto(`${web}/#/`);
+      await page.locator(".tile-label", { hasText: "Idea Tracker" }).waitFor();
+      await page.locator(".tile-label", { hasText: "Get started" }).waitFor();
+      await page.waitForTimeout(800);
+      if (!/#\/$/.test(page.url())) throw new Error(`Home went on to ${page.url()}`);
+      // Back in Get started: what next, each step open and none forced.
+      await page.goto(`${web}/#/app/get-started`);
+      await getStarted().getByRole("heading", { name: "What next?" }).waitFor();
+      for (const door of ["Let your agents use it", "Build one of your own", "Connect something you already use"]) await getStarted().getByRole("button", { name: new RegExp(door) }).waitFor();
+      await getStarted().getByRole("link", { name: "Go to Home" }).waitFor();
+      await page.screenshot({ path: shot("get-started-next") });
+    } finally {
+      // The tool this step installed goes, for the steps after.
+      await page.evaluate(async () => {
+        const headers = { "x-hewn-ui": "1", "content-type": "application/json" };
+        await fetch("/api/capabilities/idea-tracker", { method: "DELETE", headers, body: JSON.stringify({ confirm: "idea-tracker" }) });
+        await fetch("/api/capabilities/idea-tracker/purge", { method: "POST", headers, body: JSON.stringify({ confirm: "idea-tracker" }) });
+      });
+    }
+  });
+
   await step("Get started deleted: it isn't put back, Home doesn't open it, and Official Tools still have it (#478)", async () => {
     const del = await page.evaluate(() =>
       fetch("/api/capabilities/get-started", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "get-started" }) }).then((r) => r.status),
