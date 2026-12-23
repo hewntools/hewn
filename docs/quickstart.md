@@ -28,8 +28,18 @@ Your data lives in `~/.hewn`, and nightly [backups](data.md#backups) in `~/.hewn
 
 ## Start it
 
+In a terminal, the install script goes on to `hewn setup`, which asks three things, each with yes as the answer when you press Enter:
+- **Run Hewn in the background:** it starts at login and restarts if it stops.
+- **The agents on this machine** (Claude Code, Codex, OpenCode): Hewn is registered with each, and each signs in, for you to approve.
+- **Claude Code's sign-in for Hewn's builds,** when Claude Code is on this machine and not signed in for Hewn yet.
+
+Then it offers to open Get started in your browser. Installed with npm, or said no to a step? Run `hewn setup` again: it skips what's done. A script's install, with no terminal, asks nothing and prints the commands.
+
+The same, one at a time:
+
 ```sh
 hewn service install    # runs in the background, starts at login, restarts if it stops
+hewn setup --agents claude-code,codex,opencode   # registers Hewn with these agents; they sign in
 hewn builder sign-in claude   # if Claude Code builds your tools: signs it in once for this Hewn
 hewn doctor             # checks everything: each problem comes with the fix
 hewn open               # opens Hewn in your browser, signed in
@@ -66,7 +76,7 @@ A new Hewn opens **Get started**, a tool from [Official Tools](using-hewn.md#off
 
 ![Get started: Make your own tools. What Hewn is, drawn as you, your tools and your agents, then three ways in: Start with something ready, Build something, and Connect something you already use](images/get-started.png)
 
-Under **Set up**, Get started lists what's done and what's still open: who builds your tools, an agent connected, reaching Hewn from anywhere, a passkey, a backup folder and your answer on usage counts. Each open one links to where it's done, and a step done elsewhere, in Settings or a terminal, shows as done when you come back.
+Under **Set up**, Get started lists what's done and what's still open: Hewn running in the background, who builds your tools, an agent connected, reaching Hewn from anywhere, a passkey, a backup folder and your answer on usage counts. Each open one links to where it's done, and a step done elsewhere, in Settings or a terminal, shows as done when you come back. A step only a terminal does (the background, Claude Code's sign-in) shows its command instead, with **Copy**, and turns done once you've run it.
 
 Get started opens by itself while it's your only tool. **Later** goes to Home, where its tile stays; delete it when you're done, and Official Tools have it again. Agents don't see it.
 

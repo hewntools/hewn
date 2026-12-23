@@ -50,6 +50,7 @@ function stepsBar(back) {
 
 /** The setup steps Hewn tells of (hewn.setup): each done or not, with where it's done in Hewn. */
 const STEPS = [
+  ["background", "Hewn runs in the background", null],
   ["builder", "Who builds your tools", "/#/settings/ai"],
   ["agents", "An agent connected", "/#/agents"],
   ["publicAddress", "Reach Hewn from anywhere", "/#/settings/remote"],
@@ -58,20 +59,64 @@ const STEPS = [
   ["usageCounts", "Usage counts: your answer", "/#/settings/about"],
 ];
 
+/** A step only a terminal does: its exact command, or nothing when it isn't one (it's done in Hewn, at its link). */
+function terminalCommand(key, state) {
+  if (key === "background") return "hewn service install";
+  if (key === "builder" && state.builderSignIn) return state.docker ? "docker compose exec hewn hewn builder sign-in claude" : "hewn builder sign-in claude";
+  return null;
+}
+
+/** How long the list keeps looking for a terminal's step to be done, while the screen shows it. */
+const WATCH_MS = 10 * 60_000;
+
+/** A command to copy, and where it runs. */
+function commandBlock(command, docker) {
+  const copy = el("button", { class: "copy", type: "button" }, "Copy");
+  copy.addEventListener("click", async () => {
+    const ok = await navigator.clipboard?.writeText(command).then(() => true, () => false);
+    copy.textContent = ok ? "Copied" : "Select it to copy";
+    setTimeout(() => (copy.textContent = "Copy"), 2000);
+  });
+  return el(
+    "div",
+    { class: "terminal" },
+    el("p", {}, docker ? "Run this in a terminal, in the folder with Hewn's compose file:" : "Run this in a terminal on the machine Hewn runs on:"),
+    el("div", { class: "command" }, el("code", {}, command), copy),
+  );
+}
+
 /** Set up: what's done and what's open, read again whenever this screen is shown again. */
 function setupList() {
   const list = el("ul", { class: "setup-list", "aria-label": "Set up" });
+  let shown = "";
+  let timer = 0;
+  let watchUntil = 0;
   const fill = async () => {
+    clearTimeout(timer);
     const state = await window.hewn.setup();
     if (state === "refused") return list.replaceChildren(el("li", { class: "setup-row note" }, "Hewn's setup can't be read here."));
-    list.replaceChildren(
-      ...STEPS.filter(([key]) => key in state).map(([key, label, href]) =>
-        el("li", { class: state[key] ? "setup-row done" : "setup-row" }, el("span", { class: "mark", "aria-hidden": "true" }, state[key] ? "✓" : ""), el("span", { class: "label" }, label), state[key] ? el("span", { class: "done-word" }, "Done") : el("a", { href }, "Set up ›")),
-      ),
-    );
+    const rows = STEPS.filter(([key]) => key in state).map(([key, label, href]) => ({ key, label, href, done: state[key], command: state[key] ? null : terminalCommand(key, state) }));
+    // Drawn again only when something changed: a command being selected or copied stays as it is.
+    const now = JSON.stringify([rows, state.docker]);
+    if (now !== shown) {
+      shown = now;
+      list.replaceChildren(
+        ...rows.map(({ key, label, href, done, command }) =>
+          el(
+            "li",
+            { class: done ? "setup-row done" : command ? "setup-row open terminal-step" : "setup-row open", "data-step": key },
+            el("span", { class: "mark", "aria-hidden": "true" }, done ? "✓" : ""),
+            el("div", { class: "label" }, el("span", {}, label), command && commandBlock(command, state.docker)),
+            done ? el("span", { class: "done-word" }, "Done") : !command && href && el("a", { href }, "Set up ›"),
+          ),
+        ),
+      );
+    }
+    // A terminal's step is done outside this screen: look again every 3 s while one shows, for up to 10 minutes.
+    if (rows.some((r) => r.command) && document.visibilityState === "visible" && Date.now() < watchUntil) timer = setTimeout(fill, 3000);
   };
-  fill();
-  list.refresh = fill;
+  list.refresh = () => ((watchUntil = Date.now() + WATCH_MS), fill());
+  list.refresh();
   return list;
 }
 

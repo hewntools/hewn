@@ -606,6 +606,29 @@ try {
     await row("Usage counts: your answer").and(getStarted().locator(".done")).waitFor();
   });
 
+  await step("Get started's Set up: a step only a terminal does shows its exact command, and turns done on its own once it's done (#500)", async () => {
+    // This Hewn runs in a terminal (no service): the step is open, with the command and where it runs.
+    const steps = getStarted().getByRole("list", { name: "Set up" });
+    const row = steps.locator("li[data-step='background']");
+    await row.getByText("Hewn runs in the background").waitFor();
+    await row.getByText("Run this in a terminal on the machine Hewn runs on:").waitFor();
+    if ((await row.locator("code").textContent()) !== "hewn service install") throw new Error(`the command: ${await row.locator("code").textContent()}`);
+    await row.getByRole("button", { name: "Copy" }).waitFor();
+    if (await row.getByRole("link").count()) throw new Error("a terminal's step has a link too");
+    await page.screenshot({ path: shot("get-started-terminal-step") });
+    // Done in the terminal: the row turns done while the screen stays as it is (it looks again every 3 s).
+    await page.route("**/api/status", async (route: any) => {
+      const r = await route.fetch();
+      await route.fulfill({ response: r, json: { ...(await r.json()), background: true } });
+    });
+    try {
+      await row.and(getStarted().locator(".done")).waitFor({ timeout: 10_000 });
+      if (await row.locator("code").count()) throw new Error("a done step still shows its command");
+    } finally {
+      await page.unroute("**/api/status");
+    }
+  });
+
   await step("Get started changed by the owner is an ordinary tool: Hewn's setup can't be read there, and its asks are refused (#490)", async () => {
     // A quick change (its sample data): no longer as shipped.
     const r = await page.evaluate(() =>

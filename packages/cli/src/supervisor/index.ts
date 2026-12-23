@@ -867,7 +867,11 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     "/status/info": async (b) => {
       // The release check: off when the owner turned it off, or on a copy whose network is off (HEWN_NETWORK=off).
       const check = b.releaseCheck !== false && o.network !== "off";
-      return { machine: hostname().replace(/\.local$/, ""), version: VERSION, dataFormat: DATA_FORMAT, lastBackup: listBackups(backupDir())[0]?.at ?? null, backupDir: backupDir(), latest: check ? (o.latest?.() ?? null) : null, newerLine: check ? (o.newerLine?.() ?? null) : null, notes: check ? (o.latestNotes?.() ?? []) : [] };
+      // Get started's Set up (hewn.setup): Hewn runs in the background when its service started it (the service sets
+      // HEWN_LOG_FILE) or Docker did; in Docker, a terminal's command goes through `docker compose exec`.
+      const docker = process.env.HEWN_CONTAINER === "docker";
+      const background = docker || !!process.env.HEWN_LOG_FILE;
+      return { machine: hostname().replace(/\.local$/, ""), background, docker, version: VERSION, dataFormat: DATA_FORMAT, lastBackup: listBackups(backupDir())[0]?.at ?? null, backupDir: backupDir(), latest: check ? (o.latest?.() ?? null) : null, newerLine: check ? (o.newerLine?.() ?? null) : null, notes: check ? (o.latestNotes?.() ?? []) : [] };
     },
     "/setup/connect": async (b, req, res) => {
       const send = ndjson(res);

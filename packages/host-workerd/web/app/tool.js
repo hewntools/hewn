@@ -283,7 +283,13 @@ async function setupState() {
   const chosen = hosted || (["builder", "intake"].every((k) => s.jobsChosen?.includes(k)) || s.firstRunDone === true);
   const builder = jobs?.tools.find((t) => t.name === s.builder);
   const state = { builder: hosted || (chosen && !!jobs?.ready(builder)), agents: (status.agents ?? 0) > 0, passkey: (remote.passkeys?.length ?? 0) > 0 };
-  if (!hosted) Object.assign(state, { publicAddress: !!remote.url, backupFolder: !!s.backupDir, usageCounts: typeof s.usageCounts === "boolean" });
+  if (!hosted) {
+    const docker = status.docker === true;
+    // What's left of the builder is Claude Code's sign-in, which only a terminal does: Get started prints the command.
+    // Not when Hewn's home isn't the usual one (its command then names it): Settings shows that one in full.
+    const signIn = chosen && !state.builder && builder?.name === "claude" && builder.found && builder.loggedIn === false && (docker || builder.command === "hewn builder sign-in claude");
+    Object.assign(state, { background: status.background === true, builderSignIn: !!signIn, docker, publicAddress: !!remote.url, backupFolder: !!s.backupDir, usageCounts: typeof s.usageCounts === "boolean" });
+  }
   return state;
 }
 
