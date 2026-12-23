@@ -742,7 +742,7 @@ try {
       // Hewn's install sheet, with what the connection asks for, before anything is installed. Cancel: nothing is.
       await getStarted().getByRole("button", { name: "Connect GitHub…" }).click();
       const install = page.locator("dialog[open]", { hasText: "Install GitHub" });
-      await install.getByText("api.github.com").first().waitFor();
+      await install.getByText("Reach api.github.com").waitFor();
       await install.getByText("GITHUB_TOKEN").first().waitFor();
       await install.getByRole("button", { name: "Cancel" }).click();
       await getStarted().getByText("Stopped there. What's done stays done").waitFor();
