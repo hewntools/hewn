@@ -180,7 +180,7 @@ async function renderInbox() {
       { class: "inbox-row link get-started-row", role: "button", tabindex: 0, "aria-label": `${n.getStarted.name} is in Official Tools. Add ${n.getStarted.name}`, onclick: add, onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), add()) },
       h("span", { class: "dot" }),
       bundleTile(n.getStarted, 36),
-      h("div", { class: "grow" }, h("span", { class: "title" }, `${n.getStarted.name} is in Official Tools`), h("span", { class: "small muted" }, "Set up Hewn step by step. What's set already shows as done.")),
+      h("div", { class: "grow" }, h("span", { class: "title" }, `${n.getStarted.name} is in Official Tools`), h("span", { class: "small muted" }, "Set up Hewn step by step.")),
       h("span", { class: "small get-started-add", "aria-hidden": "true" }, `Add ${n.getStarted.name} ›`),
     );
   };
