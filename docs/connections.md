@@ -6,13 +6,16 @@ They have a page of their own: **Connections** in the top bar.
 
 ## Getting one
 
+Five ship with Hewn, under **+ New** › **Or install** › **Official Tools**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection), [Garmin](#hewns-garmin-connection) and [Notion](#hewns-notion-connection).
+
 To let a tool use your account with a service, mention the service when you ask for the tool:
 
 > Put my overdue Todoist tasks on Home.
 
-The proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it. Or start from the connection: **Connections → Add a connection**, name the service, and describe what you want from it.
+- **A service with a connection that ships with Hewn**, such as Todoist: if you haven't installed it, the answer names it, with a link to its page in **Official Tools**. Install it there, then ask again: the proposal builds a tool that uses it. The same goes for a whole tool that ships with Hewn, such as [Issue Tracker](#issue-tracker) when you ask to follow GitHub issues. To build your own instead, say so ("build my own Todoist connection"). If you already have your own connection to that service, the proposal uses yours, and no Official one is named.
+- **Any other service:** the proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it.
 
-Five ship with Hewn, under **+ New** › **Or install** › **Official Tools**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection), [Garmin](#hewns-garmin-connection) and [Notion](#hewns-notion-connection).
+Or start from the connection: **Connections → Add a connection**, name the service, and describe what you want from it.
 
 An agent you let make new tools can make a connection too. While it waits for [your approval](building-tools.md#your-approval), it's on Connections with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
 
@@ -43,7 +46,7 @@ On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), as
 
 Issue Tracker, in Official Tools, follows issues on GitHub through this connection. Install the connection first: Issue Tracker's page in Official Tools says so, with a link to it, and its **Install** waits until you have it.
 - **Follow:** a repository (`owner/name`, its open issues) or one issue (`owner/name#12`), or paste its GitHub link. What is there when you start following doesn't count as new.
-- **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date.
+- **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date. Its sample data follows three public repositories (Hewn, workerd and the Model Context Protocol). They show as not fetched yet until the first Refresh, which fetches them like any you follow.
 - **Since you last looked:** each issue says what changed: new, closed, reopened, new comments, labels, a new title. **Looked at** clears it, for one issue or all.
 - **Yours:** a priority (urgent, high, normal, low) and a note on each issue. They stay in the tool: GitHub never sees them.
 - **Needs you:** every issue with something new since you looked, and every open one you marked urgent or high. The screen, the widget and your agents (`needs_attention`) get the same list.
@@ -67,12 +70,14 @@ Anyone can find a bot by its name and write to it, so only a message with the co
 
 The health check is what finds the code: it reads the bot's messages, and when one carries the code it keeps that chat. It is the one time this check changes anything: it keeps your chat, marks the bot's messages read at Telegram and sends your chat one message saying it sends there. It also makes more than one request then. Once your chat is set it makes one, reads no more messages and changes nothing. Telegram keeps a message for a day, so open the connection's page within a day of pressing **Start**.
 
+If you paste the token of another bot, the connection shows **expired** and names both bots: paste the token of the bot your chat is with, or use **forget_chat** and pair your chat with the new bot.
+
 Install [Daily Brief](#daily-brief), ask for a tool that uses it ("Message me on Telegram when a build fails"), or let an agent call it.
 
 ### Daily Brief
 
-Daily Brief, one of the Official Tools, sends you one short message a day through this connection, with a line or two from the Official Tools you have. Install the connection first: its **Install** waits until you have it.
-- **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#hewns-own-tools), and how many issues need you, from [Issue Tracker](#issue-tracker). Each is optional: a tool you don't have, or haven't allowed it to read yet, is left out with no error. Once you install one, allow Daily Brief to read it on Daily Brief's page, under **Allowed to**.
+With Daily Brief, in Official Tools, you get one short message a day through this connection, with a line or two from the Official Tools you have. Install the connection first: Daily Brief's **Install** waits until you have it.
+- **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#official-tools), and how many issues need you, from [Issue Tracker](#issue-tracker). Each is optional: a tool you don't have, or haven't allowed it to read yet, is left out with no error. Once you install one, allow Daily Brief to read it on Daily Brief's page, under **Allowed to**.
 - **Its screen:** the brief as it would go now, **Send now**, a switch for each line, and every brief it sent, with why when one didn't go.
 - **Each morning:** the brief goes only when you press **Send now** or a schedule runs it. On its page, under **Schedules**, press **+ Add schedule** and pick `send_brief`, daily at the time you want it.
 
@@ -81,10 +86,12 @@ Tools you build yourself aren't in the brief. To add your own tools to it, open 
 ## Hewn's Garmin connection
 
 Hewn's own Garmin connection reads your own Garmin Connect data through Garmin's Personal API, and writes nothing to Garmin. Each operation takes a range of days, by default the last week up to today wherever you are:
-- **get_sleep:** sleep per night, up to 31 nights at a time
+- **get_sleep:** sleep per night, up to 31 nights at a time. Each night has its seconds asleep, napping, in deep, light and REM sleep and awake, how many times you woke, the sleep score, when it started and ended (in UTC and by the clock where you slept), and the night's average heart rate, breathing rate and stress
 - **list_activities:** your activities, newest first, with their kind, start, duration, distance, calories and heart rate
 - **get_steps:** steps per day, with the day's goal and distance, up to 28 days at a time
-- **get_recovery:** overnight heart rate variability and the daily Body Battery report, up to 31 days at a time
+- **get_recovery:** overnight heart rate variability (last night's average and highest 5 minutes, the weekly average and Garmin's status), and how much the Body Battery charged and drained each day, up to 31 days at a time
+
+Every value has its own name and type, and one Garmin didn't record is null (a night with no heart rate variability reading has no status). Garmin's own numbering (its ids for your profile, your device and each summary) stays out.
 
 It asks to reach `personal.connectapi.garmin.com` and for a Personal API key. Make one in Garmin Connect on the web, at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken), and paste it in the connection's **Set up** on Connections: Garmin shows it only once. No password is typed into Hewn. The connection trades the key for a short-lived token by itself and makes a new one when it runs out; that token stays in memory and is never stored.
 
@@ -110,8 +117,8 @@ On its own it shows nothing on Home. Ask for a tool that uses it ("Put my overdu
 ## Hewn's Notion connection
 
 Hewn's own Notion connection reads your databases, ticks items off and adds items:
-- **list_databases:** the databases it can see, with their properties
-- **list_items:** a database's items, with their properties as plain values
+- **list_databases:** the databases it can see, with their properties; a status has its groups too (To-do, In progress, Complete)
+- **list_items:** a database's items, with their properties as plain values and whether each is done, by the same rule as **mark_done**; it can list only the items not done, or only those done
 - **mark_done:** marks an item done, by its checkbox or its status (the first option in the status's **Complete** group), and changes nothing else on it; an item already done is left as it is
 - **add_item:** adds an item with its title and, if you give them, other properties; a select takes one of its options, and adds none
 

@@ -1120,8 +1120,10 @@ export class Validation extends Domain {
       manifest,
       target,
       { capabilityId: manifest.id, operation: c.operation, operationVersion: c.version, input: c.input ?? {} },
+      // Nothing is granted, so a call to another tool fails as any call before the owner's Allow does: `not_allowed`,
+      // which a tool can read to show "not yet" rather than an error (spec/tools.md, Sample data).
       async (call) => {
-        throw new PlatformError("forbidden", `sample data can't call other tools (${call.capabilityId})`);
+        throw new PlatformError("not_allowed", `sample data can't call other tools (${call.capabilityId})`);
       },
       manifest.requires?.model && abiAtLeast(manifest, "2.2")
         ? async () => {
@@ -1153,7 +1155,7 @@ export class Validation extends Domain {
         }
         if (!c.calls || !(key in c.calls)) {
           // An optional tool's call with no mock fails as it does while that tool isn't there: the case tests that path.
-          if (declared.filter((d) => d.id === call.capabilityId && d.operations.includes(call.operation)).every((d) => d.optional)) throw new PlatformError("forbidden", `${key} isn't installed, or ${manifest.id} isn't allowed to call it yet`);
+          if (declared.filter((d) => d.id === call.capabilityId && d.operations.includes(call.operation)).every((d) => d.optional)) throw new PlatformError("not_allowed", `${key} isn't installed, or ${manifest.id} isn't allowed to call it yet`);
           throw new PlatformError("operation_failed", `no mock for ${key} in test case '${c.name}' ("calls")`);
         }
         return c.calls[key];

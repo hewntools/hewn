@@ -2,7 +2,8 @@
 <!-- "Today", drawn by Habits itself: the day's chain (one link per habit, lit when done), a tick to check off what's
      open, and each habit's week as streak chains (a run merges into one violet capsule; today's open day is a dashed
      amber slot). Hewn fills a size's template with what widget_today@1 returns. The top right corner (36 × 36) stays
-     free for Hewn's icon. -->
+     free for Hewn's icon: the small size names the day short ("Wed 23 Dec"), as the long name doesn't fit beside
+     it, and a day's line is cut short rather than run under it. -->
 <style>
 .hb { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; color: var(--text);
   font: 13px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -11,7 +12,7 @@
   --on-violet: light-dark(#ffffff, #17112e); --amber: light-dark(#a86400, #ffc061); --amber-soft: light-dark(#fff3df, #3a2c14);
   --miss: light-dark(#e6e6ea, #2c2c31); --round: ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
 .hb * { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
-.hb .day { font: 600 12px/1.2 system-ui, sans-serif; color: var(--text-2); white-space: nowrap; }
+.hb .day { font: 600 12px/1.2 system-ui, sans-serif; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hb .day b { color: var(--text); font-weight: 680; }
 .hb .count { font: 760 34px/0.95 var(--round); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--violet-ink); white-space: nowrap; }
 .hb .count small { font: 650 0.5em/1 var(--round); letter-spacing: 0; color: var(--text-2); margin-left: 2px; }
@@ -91,7 +92,7 @@
 
 <template data-size="small">
 <div class="hb s {{#all}}all{{/all}}">
-  <div class="day"><b>{{weekday}}</b> {{date}}</div>
+  <div class="day"><b>{{wd}}</b> {{date}}</div>
   {{#total}}<div class="count">{{count}}<small>of {{total}}</small></div>
   {{#chain}}<div class="links">{{#links6}}<i class="lk {{#on}}on{{/on}}"></i>{{/links6}}</div>{{/chain}}
   {{#next}}<div class="habit"><span class="tick" data-run="check_in@1" data-input='{"habitId": {{id}}}' aria-label="Check in {{name}}"><i></i></span><span class="name">{{name}}</span></div>{{/next}}

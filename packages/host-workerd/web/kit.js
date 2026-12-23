@@ -409,9 +409,9 @@ export function appIcon(cap, { size = 64, badge, more, progress, waiting = false
   return el;
 }
 
-/** Capability references always render as icon + name (inline in text, rows, titles and Activity). */
 /** What a tool waits for that it can't run without: its pending asks, less another tool's operations it only works with (optional, ABI 2.9). */
 export const requiredGrants = (status) => (status?.pendingGrants ?? []).filter((g) => !(status.optionalGrants ?? []).includes(g));
+/** Capability references always render as icon + name (inline in text, rows, titles and Activity). */
 export function capRef(cap, fallbackId, { size = 20 } = {}) {
   const c = cap ?? { id: fallbackId, name: fallbackId };
   return h("span", { class: "cap-ref" }, appIcon(c, { size }), h("span", {}, c.name));

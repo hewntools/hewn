@@ -23,6 +23,14 @@ export interface Db {
   transaction<T>(fn: () => T): T;
 }
 
+/**
+ * The `code` of the error a call to an optional tool (ABI 2.9) fails with when it can't go through: `"not_allowed"`
+ * until it is installed and the owner has allowed the operation (the same whether or not it is installed), and
+ * `"not_installed"` once it was allowed and has gone since. Sample data, replayed before anything is allowed, gets
+ * `"not_allowed"` for every call to another tool, optional or not. Any other failure has neither, and should not be caught.
+ */
+export type OptionalCallCode = "not_allowed" | "not_installed";
+
 export interface Ctx {
   db: Db;
   /** The granted secret values, by name (connections only: `requires.secrets`). */
@@ -33,7 +41,10 @@ export interface Ctx {
   updateSecret(name: string, value: string): void;
   /** Older spelling of updateSecret. */
   update_secret(name: string, value: string): void;
-  /** Calls another tool's operation ("op@N"), if `requires.capabilities` lists it and the owner granted it. */
+  /**
+   * Calls another tool's operation ("op@N"), if `requires.capabilities` lists it and the owner granted it. A call to
+   * one marked `optional` (ABI 2.9) that can't go through fails with an error whose `code` is an {@link OptionalCallCode}.
+   */
   call(capabilityId: string, operation: string, input?: unknown): Promise<unknown>;
   /** Who made this call (informational). */
   caller?: { kind: string; id: string };

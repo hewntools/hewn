@@ -588,6 +588,18 @@ describe("sharing: a tool as a file", () => {
     assert.equal(sidecar.summary?.message, shelf.find((x) => x.id === "plant-log")!.listing.summary.message);
   });
 
+  test("the intake is told of Official Tools you haven't installed (owner only); once one is installed, it isn't", async () => {
+    const shelf = readShelf(resolve(import.meta.dirname, "../seeds")).tools;
+    assert.throws(() => t.platform.officialForIntake(t.claude, shelf), /cannot perform owner actions/);
+    const todoist = () => t.platform.officialForIntake(USER, shelf).find((c) => c.id === "todoist");
+    assert.deepEqual({ ...todoist()!, purpose: "", operations: [] }, { id: "todoist", name: "Todoist", purpose: "", operations: [], kind: "connection" });
+    assert.ok(todoist()!.operations.includes("health@1"));
+    const before = t.platform.officialForIntake(USER, shelf).length;
+    await installFrom(t.platform, resolve(import.meta.dirname, "../seeds/todoist"));
+    assert.equal(todoist(), undefined);
+    assert.equal(t.platform.officialForIntake(USER, shelf).length, before - 1);
+  });
+
   test("Official Tools: a tool it works with but doesn't need (optional) is on the card under worksWith, not missing, and optional in the install sheet's asks", async () => {
     const shelf = readShelf(resolve(import.meta.dirname, "../seeds")).tools.map((x) => {
       if (x.id !== "plant-log") return x;
