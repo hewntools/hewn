@@ -729,7 +729,16 @@ try {
     const LIST = /\/api\/hub-updates$/;
     const ONE = /\/api\/hub-updates\/[^/?]+$/;
     const INBOX = /\/api\/inbox(\?.*)?$/;
-    await page.route(LIST, (route: any) => route.fulfill({ json: [offer] }));
+    // Turning updates off or on again fails here: the button is itself again, for another try.
+    const OFFERED = /\/api\/hub-updates\/[^/?]+\/offered$/;
+    let offered = offer;
+    await page.route(OFFERED, (route: any) => route.fulfill({ status: 500, json: { error: "internal", message: "Hewn couldn't save that" } }));
+    const itselfAgain = async (button: any, name: string) => {
+      await button.click();
+      await page.getByText("Hewn couldn't save that").first().waitFor();
+      await page.waitForFunction((n: string) => [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === n && !b.disabled && b.getAttribute("aria-busy") !== "true"), name);
+    };
+    await page.route(LIST, (route: any) => route.fulfill({ json: [offered] }));
     // Sent: answered with a build of the tool's, whose page follows.
     await page.route(ONE, (route: any) => (posts.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`), route.fulfill({ json: { buildId: install.buildId, capabilityId: "kid-quotes", status: "validating" } })));
     await page.route(INBOX, async (route: any) => {
@@ -740,6 +749,12 @@ try {
       } catch {}
     });
     try {
+      // Turned off: the page's way back. Its failure leaves "Turn updates on again" to press again.
+      offered = { ...offer, offered: false };
+      await page.goto(`${web}/#/c/kid-quotes`);
+      await itselfAgain(page.locator(".upd-off-band").getByRole("button", { name: "Turn updates on again" }), "Turn updates on again");
+      offered = offer;
+      await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/c/kid-quotes`);
       const band = page.locator(".upd-band");
       await band.getByText("v2 is available").waitFor();
@@ -753,8 +768,8 @@ try {
       const sheet = page.locator("dialog.upd-sheet");
       await sheet.getByText("Kid Quotes · v1 → v2").waitFor();
       await sheet.getByText("Says who said it").waitFor();
-      await sheet.getByRole("button", { name: "Turn off updates for this tool" }).waitFor();
       await sheet.getByText("Data, secrets, settings and schedules stay as they are.").waitFor();
+      await itselfAgain(sheet.getByRole("button", { name: "Turn off updates for this tool" }), "Turn off updates for this tool");
       // One tool: its own Update, no button for all of them.
       if (await sheet.getByRole("button", { name: /^Update (both|all)/ }).count()) throw new Error("a button for all with one tool");
       if (posts.length) throw new Error(`sent before the press: ${posts.join(", ")}`);
@@ -765,6 +780,7 @@ try {
       await page.unroute(LIST);
       await page.unroute(ONE);
       await page.unroute(INBOX);
+      await page.unroute(OFFERED);
     }
   });
 
