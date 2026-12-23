@@ -627,8 +627,10 @@ try {
     if (await card.isVisible()) throw new Error("the question came back");
 
     // Under the Inbox's notice of an update (the notice made for the picture: Hewn's side is in upgrade-notice.test).
+    // Any /api/inbox, with its query too (the open panel asks with ?recent=1).
+    const inboxUrl = (u: URL) => u.pathname === "/api/inbox";
     const fake = async (p: any) =>
-      p.route("**/api/inbox", async (route: any) => {
+      p.route(inboxUrl, async (route: any) => {
         const r = await route.fetch();
         const j = await r.json();
         j.needs.unshift({ kind: "release", id: "0.5.0", title: "Hewn is updated to 0.5.0", detail: "What's new ›", severity: "info", action: "What's new ›", askUsage: true });
@@ -659,7 +661,13 @@ try {
     await page.keyboard.press("Escape");
     const body = JSON.parse((await told).postData() ?? "{}");
     if (body.askedUsage !== true) throw new Error(`the notice's seen said ${JSON.stringify(body)}`);
-    await page.unroute("**/api/inbox");
+    await page.unroute(inboxUrl);
+    // Get started as the step before left it: on the Build path's describe step.
+    await page.goto(`${web}/#/app/get-started`);
+    await getStarted().getByRole("heading", { name: "Set up" }).or(getStarted().getByRole("button", { name: "Describe a tool…" })).first().waitFor();
+    await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: "build", screen: "describe" }));
+    await page.reload();
+    await getStarted().getByRole("button", { name: "Describe a tool…" }).waitFor();
   });
 
   await step("Get started's Set up: who builds and an agent connected show done; a step done in Settings shows done on coming back; yes or no only (#490)", async () => {
