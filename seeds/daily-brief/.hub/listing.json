@@ -4,16 +4,21 @@
     "Messages",
     "Daily"
   ],
-  "version": 1,
+  "version": 2,
   "versions": [
     {
       "version": 1,
       "line": "The first version",
       "date": "2026-12-22"
+    },
+    {
+      "version": 2,
+      "line": "Lines from Todoist Today: overdue tasks and what's due today",
+      "date": "2026-12-23"
     }
   ],
   "summary": {
-    "message": "Get one short message a day on Telegram, through the Telegram connection: a line or two from the Official Tools you have, how yesterday's habits went and the issues that need you. On its screen, turn single lines off, see the brief as it would go, and send it now. Add a schedule in Info › Schedules, and the brief comes each morning. Every brief sent is recorded.",
+    "message": "Get one short message a day on Telegram, through the Telegram connection: a line or two from the Official Tools you have, how yesterday's habits went, the issues that need you, and your overdue tasks and today's. On its screen, turn single lines off, see the brief as it would go, and send it now. Add a schedule in Info › Schedules, and the brief comes each morning. Every brief sent is recorded.",
     "keeps": "Which lines you turned off, and every brief sent or tried (its text, when, and to whose chat) are kept in the tool. The lines themselves stay in the tools they come from.",
     "reaches": "",
     "findings": [
@@ -26,8 +31,8 @@
       },
       {
         "kind": "ok",
-        "title": "Only Habits' and Issue Tracker's brief lines are read",
-        "detail": "Habits and Issue Tracker, each optional: one you don't have, haven't allowed the brief to read, or have from before Hewn 0.5 (no brief lines yet) is left out with no error. Tools you built yourself are not in the brief.",
+        "title": "Only Habits', Issue Tracker's and Todoist Today's brief lines are read",
+        "detail": "Habits, Issue Tracker and Todoist Today, each optional: one you don't have, haven't allowed the brief to read, or have from before Hewn 0.5 (no brief lines yet) is left out with no error. Tools you built yourself are not in the brief.",
         "file": "src/index.ts",
         "line": 17
       },
