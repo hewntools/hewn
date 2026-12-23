@@ -19,6 +19,7 @@ const TOOLS = [
   { id: "habits", name: "Habits" },
   { id: "issue-tracker", name: "Issue Tracker" },
   { id: "todoist-today", name: "Todoist Today" },
+  { id: "garmin-trend", name: "Garmin Trend" },
 ];
 /** At most this many lines from one tool, and this long each: a brief is short. */
 const MAX_LINES = 5;

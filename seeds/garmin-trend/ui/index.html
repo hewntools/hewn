@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Garmin Trend</title>
+  <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <p class="range" id="range">Last 7 days against the 3 weeks before</p>
+      <h1 id="headline">Training and recovery</h1>
+    </header>
+
+    <div class="notice danger" id="fetch-error" role="alert" hidden>
+      <p id="fetch-error-text"></p>
+      <button type="button" class="sm" id="retry">Try again</button>
+    </div>
+    <p class="unread" id="unread" hidden>The last four weeks show here once Garmin has been read. Set up the Garmin connection under Connections, then press Refresh.</p>
+
+    <section class="night" id="night" aria-labelledby="night-title" hidden>
+      <h2 id="night-title" class="k">Last night</h2>
+      <div class="night-grid">
+        <div class="stat hrv"><span class="stat-n" id="n-hrv">–</span><span class="stat-u">ms HRV</span><span class="stat-s" id="n-hrv-s"></span></div>
+        <div class="stat"><span class="stat-n" id="n-sleep">–</span><span class="stat-u">asleep</span><span class="stat-s" id="n-sleep-s"></span></div>
+        <div class="stat"><span class="stat-n" id="n-bb">–</span><span class="stat-u">Body Battery</span><span class="stat-s">charged overnight</span></div>
+      </div>
+    </section>
+
+    <section aria-labelledby="measures-title">
+      <h2 id="measures-title" class="k">The trend</h2>
+      <ul class="measures" id="measures"></ul>
+    </section>
+
+    <section class="weeks" aria-labelledby="training-title">
+      <h2 id="training-title" class="k">Training, week by week</h2>
+      <div class="tbars" id="tbars"></div>
+      <ul class="legend" id="legend"></ul>
+    </section>
+
+    <section class="weeks" aria-labelledby="sleep-title">
+      <h2 id="sleep-title" class="k">Sleep, a night on average</h2>
+      <div class="sbars" id="sbars"></div>
+      <ul class="legend">
+        <li><i class="sw deep"></i>Deep</li><li><i class="sw rem"></i>REM</li><li><i class="sw light"></i>Light</li>
+      </ul>
+    </section>
+
+    <footer class="foot">
+      <p class="fetched" id="fetched"></p>
+      <button type="button" class="sm" id="refresh">Refresh</button>
+    </footer>
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

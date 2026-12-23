@@ -1,0 +1,26 @@
+{
+  "hue": 205,
+  "palette": {
+    "effort": "#d9622b",
+    "effortDark": "#ff9a5c",
+    "rest": "#23845a",
+    "restDark": "#6fd6a1",
+    "low": "#b8432f",
+    "lowDark": "#ff8a73",
+    "night": "#3f4fb8",
+    "nightDark": "#9aa6ff",
+    "accent": "#2a5fa8",
+    "accentDark": "#8fb5ff",
+    "kinds": "effort orange, amber, lake blue, violet; other in warm grey",
+    "neutrals": "platform --bg / --surface / --text greys"
+  },
+  "type": {
+    "display": "ui-rounded, 'SF Pro Rounded', system-ui",
+    "body": "system-ui",
+    "numbers": "ui-rounded with tabular numerals",
+    "small": "system-ui 12-13px, uppercase section keys"
+  },
+  "layout": "One column. Hero: the headline in words (training up or down, recovery holding or not) over the window's dates. Last night: three numbers (HRV with Garmin's status, sleep with its score, Body Battery charged). The trend: a row a measure, the last 7 days' value, up or down from the 3 weeks before, and its 28 days as a small line (the last 7 days in colour). Then training week by week as bars stacked by kind, and sleep week by week split into deep, REM and light. The data's age and Refresh at the foot.",
+  "signature": "The 28-day lines: the 3 weeks before in grey, the last 7 days in the measure's colour, over the 3 weeks' average dashed, so a trend reads at a glance.",
+  "mood": "Calm, athletic, morning-after: effort orange against recovery green and night blue"
+}

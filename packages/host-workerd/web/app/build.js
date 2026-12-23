@@ -262,9 +262,10 @@ const readingBlock = (id, { fix, onRead, ...opts } = {}) => {
 
 /**
  * A build's card. `carry`: what the card it replaces had open (Spec agreed, Conversation) and where its log was
- * scrolled, kept when a card draws itself again on a tab's return.
+ * scrolled, kept when a card draws itself again on a tab's return. `inThread`: in a tool's thread, under the
+ * conversation that led to it, so it doesn't show that again.
  */
-function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
+function buildPanel(id, { compact = false, onPromoted, carry, inThread = false } = {}) {
   const card = h("div", { class: compact ? "build-panel stack-md" : "card build-card" }, skeleton("50%", "80%"));
   // What this card runs (its stream, clock and polls) stops when the page goes, or when a new card takes its place;
   // then the page's list lets go of it too.
@@ -280,7 +281,7 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
     const next = keep ? { specOpen: !!card.querySelector(".spec-step.spec-agreed[open]"), convoOpen: !!card.querySelector(".spec-step.conversation[open]"), follow, logScroll } : undefined;
     retire();
     put(card);
-    card.replaceWith(buildPanel(nextId, { compact, onPromoted, ...(next ? { carry: next } : {}) }).el);
+    card.replaceWith(buildPanel(nextId, { compact, onPromoted, inThread, ...(next ? { carry: next } : {}) }).el);
   };
   const cancelBtn = h("button", { class: "sm" }, "Cancel build");
   const logPre = h("pre", { class: `log ${compact ? "short" : "tail"}` });
@@ -323,8 +324,8 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
     const specText = String(b.request?.requirements ?? b.request?.request ?? "").trim();
     const specLabel = b.builder === "bundle" ? installSteps(b)[0][1] : "Spec agreed";
     const specView = specText ? h("details", { class: "spec-step spec-agreed", ...(carry?.specOpen ? { open: true } : {}) }, h("summary", {}, specLabel), h("pre", { class: "spec-text" }, specText)) : null;
-    // The conversation that led to it (kept with the build); an agent's build has none.
-    const convoView = context.conversation?.length ? h("details", { class: "spec-step conversation", ...(carry?.convoOpen ? { open: true } : {}) }, h("summary", {}, "Conversation"), conversationThread(context.conversation, { mode: b.kind === "create" ? "create" : "modify", cap: cap(), all, version: b.resultVersion })) : null;
+    // The conversation that led to it (kept with the build); an agent's build has none. In a tool's thread, it's above.
+    const convoView = !inThread && context.conversation?.length ? h("details", { class: "spec-step conversation", ...(carry?.convoOpen ? { open: true } : {}) }, h("summary", {}, "Conversation"), conversationThread(context.conversation, { mode: b.kind === "create" ? "create" : "modify", cap: cap(), all, version: b.resultVersion })) : null;
     const head = (icon, title, sub, right) => h("div", { class: "row build-head" }, icon, h("div", { class: "grow col" }, h("div", { class: "build-title" }, title), sub && h("div", { class: "small muted" }, sub)), right);
 
     // The running step's time, counting up between the step states Hewn sends (its seconds as of `received`).
@@ -414,7 +415,12 @@ function buildPanel(id, { compact = false, onPromoted, carry } = {}) {
           );
         }
       }
-      if (compact && onPromoted) return put(card, head(appIcon(c, { size: 36 }), `${c.name} · v${b.resultVersion ?? ""}`, [kindWord(b), tests].filter(Boolean).join(" · ")), onPromoted(b), logBlock(false));
+      if (compact && onPromoted) {
+        const built = head(appIcon(c, { size: 36 }), `${c.name} · v${b.resultVersion ?? ""}`, [kindWord(b), tests].filter(Boolean).join(" · "));
+        // In a tool's thread: one card, the version and its tests over the line that it's ready (Reload, Undo).
+        if (inThread) return put(card, h("div", { class: "card thread-built" }, built, onPromoted(b)), logBlock(false));
+        return put(card, built, onPromoted(b), logBlock(false));
+      }
       // H4: a quick change (manifest only): no builder, no steps.
       if (b.builder === "keep" || b.request?.manifestOnly)
         return put(card, head(appIcon(c, { size: 56 }), `${c.name} · v${b.resultVersion ?? ""}`, `${titleCase(String(b.request?.request ?? "changed").replace(/^use /, "uses "))}. No builder needed.`, kindTag("quick change", "ok")), h("div", { class: "row tight" }, h("a", { class: "btn primary", href: `#/c/${enc(c.id)}` }, "Done")));
