@@ -41,7 +41,7 @@
   "operations": [
     {
       "name": "preview",
-      "description": "The brief as it would be sent now: its text, and every line Hewn's tools give for it today, each marked on or off. A tool you don't have, or haven't allowed the brief to read, gives no lines. Sends nothing.",
+      "description": "The brief as it would be sent now: its text, and every line the Official Tools give for it today, each marked on or off. A tool you don't have, or haven't allowed the brief to read, gives no lines. Sends nothing.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -132,7 +132,7 @@
     },
     {
       "name": "send_brief",
-      "description": "Build the brief and send it to your own Telegram chat now, through the Telegram connection. It keeps a record of it, and of a send that failed with why. Lines you turned off are left out. With nothing from your tools it still goes, with the date and a line that says so.",
+      "description": "Build the brief and send it to your own Telegram chat now, through the Telegram connection. A record is kept of it, and of a send that failed with why. Lines you turned off are left out. With nothing from your tools it still goes, with the date and a line that says so.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -307,7 +307,7 @@
     },
     {
       "name": "widget_brief",
-      "description": "Widget: the last brief, drawn by Daily Brief in its own look: when it went and its lines, or why it didn't go. Before the first one it says how to send it. Reads only what it stored; returns what its layout (ui/widgets/brief.html) is filled with, and its plain words as text.",
+      "description": "Widget: the last brief, in Daily Brief's own look: when it went and its lines, or why it didn't go. Before the first one, the widget says how to send it. Reads only what was stored; returns what its layout (ui/widgets/brief.html) is filled with, and its plain words as text.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {

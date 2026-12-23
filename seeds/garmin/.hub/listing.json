@@ -8,30 +8,30 @@
   "versions": [
     {
       "version": 1,
-      "line": "On the shelf: reads sleep, activities, steps and recovery",
+      "line": "Reads sleep, activities, steps and recovery",
       "date": "2026-12-22"
     }
   ],
   "summary": {
-    "message": "A connection to Garmin's Personal API, under Connections once installed. It reads your own Garmin Connect data: sleep per night, activities, daily steps, and recovery (HRV and Body Battery), the last week by default. Your tools and agents read Garmin through it. It asks for a Personal API key that you make in Garmin Connect on the web, and trades it for a short-lived token by itself: no password is typed into Hewn. A key lasts a year at most; when it has run out, the connection says so on Connections.",
-    "keeps": "Nothing of its own: its key is in Hewn's secret store, and the short-lived token it makes from the key is kept in memory only.",
-    "reaches": "Garmin's Personal API (personal.connectapi.garmin.com) with your key, to get a token and read your own data.",
+    "message": "A connection to Garmin's Personal API, under Connections once it's installed. Your tools and agents read your own Garmin Connect data through it: sleep per night, activities, daily steps, and recovery (HRV and Body Battery), the last week by default. Make a Personal API key in Garmin Connect on the web: the key is traded for a short-lived token as needed, and no password is typed into Hewn. A key lasts a year at most; when it has run out, Connections shows the connection as expired.",
+    "keeps": "The key is kept in Hewn's secret store, and the short-lived token made from it is kept in memory only.",
+    "reaches": "Requests go to Garmin's Personal API (personal.connectapi.garmin.com) with your key, to get a token and read your own data.",
     "findings": [
       {
         "kind": "warn",
-        "title": "Passes on health data",
+        "title": "Health data is passed on as it is",
         "detail": "Sleep, heart rate variability and activities are health data, and go as they are to the tools and agents that call this connection."
       },
       {
         "kind": "ok",
-        "title": "Writes nothing to Garmin",
-        "detail": "Its one POST trades the key for a token; every read is a GET, and it has no operation that creates, changes or deletes.",
+        "title": "Nothing is written to Garmin",
+        "detail": "The one POST trades the key for a token; every read is a GET, and no operation creates, changes or deletes anything.",
         "file": "src/index.ts",
         "line": 57
       },
       {
         "kind": "ok",
-        "title": "Reaches only personal.connectapi.garmin.com, the one host it asks for"
+        "title": "Requests go only to personal.connectapi.garmin.com, the one host allowed"
       }
     ]
   },

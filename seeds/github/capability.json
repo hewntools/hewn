@@ -20,7 +20,7 @@
   "operations": [
     {
       "name": "health",
-      "description": "Whether GitHub takes the token, and whose it is.",
+      "description": "Whether the token works, and which account it belongs to.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
@@ -35,7 +35,7 @@
     },
     {
       "name": "get_account",
-      "description": "The GitHub account the token belongs to: its login, its name and its page, and when the token expires if GitHub says.",
+      "description": "The GitHub account the token belongs to: its login, its name and its page, and when the token expires, if it has an expiry date.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },

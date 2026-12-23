@@ -391,7 +391,7 @@
     },
     {
       "name": "set_note",
-      "description": "Your own priority (urgent, high, normal, low, or null for none) and note on an issue. Only what you pass changes. They stay in this tool: GitHub never sees them.",
+      "description": "Your own priority (urgent, high, normal, low, or null for none) and note on an issue. Only what you pass changes. They stay in this tool, not on GitHub.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -1115,7 +1115,7 @@
     },
     {
       "name": "brief_lines",
-      "description": "A line for the daily brief: how many issues need your attention, by the same rule as needs_attention, and the first of them with why. None while it follows nothing. It reads what the last refresh stored.",
+      "description": "A line for the daily brief: how many issues need your attention, by the same rule as needs_attention, and the first of them with why. None while nothing is followed. The line comes from what the last refresh stored.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -1163,7 +1163,7 @@
     },
     {
       "name": "widget_attention",
-      "description": "Widget: what needs your attention, drawn by Issue Tracker in its own look: how many, and the issues with why each is there. Returns what its layout (ui/widgets/attention.html) is filled with, and its plain words as text.",
+      "description": "Widget: what needs your attention, in Issue Tracker's own look: how many, and the issues with why each is there. Returns what its layout (ui/widgets/attention.html) is filled with, and its plain words as text.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {

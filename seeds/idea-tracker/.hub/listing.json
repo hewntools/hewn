@@ -8,7 +8,7 @@
   "versions": [
     {
       "version": 1,
-      "line": "On the shelf",
+      "line": "The first version",
       "date": "2026-10-26"
     },
     {
@@ -19,18 +19,18 @@
   ],
   "summary": {
     "message": "Capture ideas quickly and see the best ones first: each has a one-line pitch, an optional link, tags, a status from raw to shipped, a 1–5 rating and dated notes.",
-    "keeps": "Ideas with their pitch, link, tags, status, rating and notes.",
+    "keeps": "Your ideas, with their pitch, link, tags, status, rating and notes, are kept in the tool.",
     "reaches": "",
     "findings": [
       {
         "kind": "ok",
-        "title": "Keeps your data inside the tool",
-        "detail": "It reaches nothing outside itself."
+        "title": "Your data stays inside the tool",
+        "detail": "Nothing is sent outside the tool."
       },
       {
         "kind": "ok",
         "title": "Deleting an idea or a note is marked destructive",
-        "detail": "An agent has to ask you before it can."
+        "detail": "An agent asks you first, and the idea or note stays unless you say yes."
       }
     ]
   }

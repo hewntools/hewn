@@ -253,7 +253,7 @@
     {
       "name": "widget_kid_quote",
       "version": 1,
-      "description": "Widget: the quote next_widget_quote picked, or the newest quote that fits if none was picked, drawn by Kid Quotes in its own look: a speech bubble in the kid's colour, who said it, how old they were and when, a tap for another one, and on the large size a life line per kid with a dot for each quote. Returns what its layout (ui/widgets/kid_quote.html) is filled with, and its plain words as text ('\"…\" — Name, 4 y 7 m, March 2025'; 'Add the first quote' before there is one).",
+      "description": "Widget: the quote next_widget_quote picked, or the newest quote that fits if none was picked, in Kid Quotes' own look: a speech bubble in the kid's colour, who said it, how old they were and when, a tap for another one, and on the large size a life line per kid with a dot for each quote. Returns what its layout (ui/widgets/kid_quote.html) is filled with, and its plain words as text ('\"…\" — Name, 4 y 7 m, March 2025'; 'Add the first quote' before there is one).",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",

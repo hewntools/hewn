@@ -568,7 +568,7 @@ try {
     await page.locator(".hub-card", { hasText: "Plant Log" }).click();
     await page.waitForURL(/#\/new\/tools\/plant-log$/);
     await page.getByRole("heading", { name: "Plant Log" }).waitFor();
-    await page.locator(".hub-what").getByText(/^Keeps plants/).waitFor();
+    await page.locator(".hub-what").getByText(/^Your plants/).waitFor();
     await page.locator(".hub-what").getByRole("button", { name: "Source code ›" }).click();
     const code = page.locator("dialog[open]", { hasText: "Source code · v" });
     await code.getByText("Plant Log · Official · read-only").waitFor();
@@ -1685,7 +1685,7 @@ export const operations = {
         findings: [
           { kind: "warn", title: "Its purpose changes, its code doesn't", detail: "Only the description is new." },
           { kind: "warn", title: "Resets the count without asking", file: "src/index.ts", line: 2 },
-          { kind: "ok", title: "Keeps your data inside the tool" },
+          { kind: "ok", title: "Your data stays inside the tool" },
         ],
       },
     };
