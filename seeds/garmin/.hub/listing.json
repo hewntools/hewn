@@ -14,6 +14,7 @@
   ],
   "summary": {
     "message": "A connection to Garmin's Personal API, under Connections once it's installed. Your tools and agents read your own Garmin Connect data through it: sleep per night, activities, daily steps, and recovery (HRV and Body Battery), the last week by default. Make a Personal API key in Garmin Connect on the web: the key is traded for a short-lived token as needed, and no password is typed into Hewn. A key lasts a year at most; when it has run out, the connection shows as expired on Connections.",
+    "short": "A connection to Garmin's Personal API. Your tools and agents read your own sleep, activities, steps and recovery through it.",
     "keeps": "The key is kept in Hewn's secret store, and the short-lived token made from it is kept in memory only.",
     "reaches": "Requests go to Garmin's Personal API (personal.connectapi.garmin.com) with your key, to get a token and read your own data.",
     "findings": [

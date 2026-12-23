@@ -7,7 +7,7 @@
 // install or Start over, and written by the owner as a new version. Owner only, but for what a
 // link serves (the token is the authority there).
 import { type Agent, requireOwner } from "../auth.ts";
-import { BUNDLE_FORMAT, BundleError, type BundleSummary, dependencyProblems, type Finding, type HubListing, type ListingSecret, LONG_RANDOM, type OwnValue, packBundle, readSample, readSummary, SAMPLE_FILE, type SampleCall, sampleOrNull, scanFiles, type ShelfTool, type Sidecar, type SuggestedSchedule, suggestedSchedules, unpackBundle } from "../bundle.ts";
+import { BUNDLE_FORMAT, BundleError, type BundleSummary, dependencyProblems, type Finding, type HubListing, type ListingSecret, LONG_RANDOM, type OwnValue, packBundle, readSample, readSummary, SAMPLE_FILE, type SampleCall, sampleOrNull, scanFiles, type ShelfSummary, type ShelfTool, type Sidecar, type SuggestedSchedule, suggestedSchedules, unpackBundle } from "../bundle.ts";
 import { PlatformError } from "../errors.ts";
 import { type Cells, cellsFromSvg } from "../glyph.ts";
 import { bytes, contentHash, text } from "../files.ts";
@@ -862,8 +862,8 @@ function chosenSchedules(chosen: unknown, suggested: SuggestedSchedule[]): { ope
  * Hewn itself), when it's well-formed. A file's or a link's hewn-bundle.json could say anything, so
  * theirs is never shown as Hewn's: the owner's builder reads those.
  */
-function hewnReading(sidecar: Sidecar, staged: Staged): BundleSummary | null {
-  return staged.from === "hub" ? readSummary(sidecar.summary) : null;
+function hewnReading(sidecar: Sidecar, staged: Staged): ShelfSummary | null {
+  return staged.from === "hub" ? readSummary(sidecar.summary, { shelf: true }) : null;
 }
 
 /**

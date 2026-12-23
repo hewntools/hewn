@@ -136,9 +136,15 @@ const unreadNote = (unread) =>
   unread?.length > 0 &&
   h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `Not read: ${unread.slice(0, 5).join(", ")}${unread.length > 5 ? ` and ${unread.length - 5} more` : ""}. The reading covers the rest; open Source code for these.`));
 
-/** What it does: the reading's message, then what it keeps and where data goes (or the tool's own description, unread). */
-const whatItDoes = (p, summary) =>
-  summary ? [h("div", { class: "pretty" }, summary.message), summary.keeps && h("div", { class: "small muted" }, summary.keeps), summary.reaches && h("div", { class: "small muted" }, summary.reaches)] : h("div", { class: "pretty" }, p.description ?? p.purpose);
+/**
+ * What it does: the reading's message, then what it keeps and where data goes (or the tool's own description, unread).
+ * One of the Official Tools with a short line shows that, and the rest folded under it.
+ */
+const whatItDoes = (p, summary) => {
+  if (!summary) return h("div", { class: "pretty" }, p.description ?? p.purpose);
+  const rest = [h("div", { class: "pretty" }, summary.message), summary.keeps && h("div", { class: "small muted" }, summary.keeps), summary.reaches && h("div", { class: "small muted" }, summary.reaches)];
+  return summary.short ? [h("div", { class: "pretty" }, summary.short), h("details", { class: "what-more" }, h("summary", { class: "small" }, "More about it"), h("div", { class: "stack-sm" }, rest))] : rest;
+};
 
 /**
  * R2: reading the code (typing dots, and what it's doing), then the result in the same sheet: what
@@ -372,7 +378,7 @@ async function installSheet(p, { from, open = false, stay = false, steps = null 
         sheetActions(h("button", { onclick: () => close() }, "Cancel"), install),
       ];
     },
-    { width: 520 },
+    { width: 520, cls: "install-sheet" },
   ).then(async (live) => {
     if (checking) {
       const read = await readingSheet(p, { from });

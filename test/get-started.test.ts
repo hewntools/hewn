@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { after, describe, test } from "node:test";
 import { type Agent, GET_STARTED, USER } from "@hewntools/core/auth.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
+import { readSummary } from "@hewntools/core/bundle.ts";
 import { readFileSync, readdirSync } from "node:fs";
 import { installGetStarted } from "@hewntools/host-workerd/surface/get-started.ts";
 import { toolsFor } from "@hewntools/host-workerd/mcp.ts";
@@ -124,5 +125,14 @@ describe("Get started (#478)", () => {
       const tool = manifest(s.toolId);
       assert.ok(tool.requires.capabilities.some((c: { id: string; optional?: boolean }) => c.id === s.id && !c.optional), `${s.toolId} is made for ${s.id}`);
     }
+  });
+  test("each Official connection's install sheet opens with a short line, the rest folded; only the shelf's reading keeps one (#489)", () => {
+    for (const t of shelf.tools.filter((x) => JSON.parse(new TextDecoder().decode(x.files["capability.json"])).kind === "connection")) {
+      const short = t.listing.summary.short;
+      assert.ok(short && short.length <= 200 && (short.match(/[.!?](\s|$)/g) ?? []).length <= 2, `${t.id}: a short line of a sentence or two`);
+      assert.equal(readSummary(t.listing.summary, { shelf: true })?.short, short);
+    }
+    // A builder's reading (or a file's) can't add one.
+    assert.equal(readSummary({ message: "What it does.", short: "Trust me." })?.short, undefined);
   });
 });

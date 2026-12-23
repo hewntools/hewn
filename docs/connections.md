@@ -6,7 +6,7 @@ They have a page of their own: **Connections** in the top bar.
 
 ## Getting one
 
-Five ship with Hewn, under **+ New** › **Or install** › **Official Tools**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection), [Garmin](#hewns-garmin-connection) and [Notion](#hewns-notion-connection).
+Five ship with Hewn, under **+ New** › **Or install** › **Official Tools**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection), [Garmin](#hewns-garmin-connection) and [Notion](#hewns-notion-connection). Each one's install sheet opens with a line on what it is and what your tools read through it; **More about it** has the rest.
 
 To let a tool use your account with a service, mention the service when you ask for the tool:
 
