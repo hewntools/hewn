@@ -32,13 +32,14 @@ describe("seeds", () => {
     });
   }
 
-  test("the Official shelf: each tool on it has sample data, Hewn's reading and a screen (a connection has neither); .hub/ never enters a version", () => {
+  test("the Official shelf: each tool on it has sample data, Hewn's reading and a screen (a connection has neither, Get started no sample); .hub/ never enters a version", () => {
     const shelf = readShelf(SEEDS);
     assert.ok(shelf.tools.length >= 14, shelf.tools.map((t) => t.id).join());
     for (const t of shelf.tools) {
       // A connection has no screen and no data of its own: it shares without sample data, and its card shows its icon.
       const connection = JSON.parse(text(t.files["capability.json"])).kind === "connection";
-      assert.equal(!!readSample(t.files)?.length, !connection, `${t.id}: sample data`);
+      // Get started has none either: its data is where the owner is in it, and a sample would open it halfway through.
+      assert.equal(!!readSample(t.files)?.length, !connection && t.id !== "get-started", `${t.id}: sample data`);
       assert.ok(t.listing.line && t.listing.summary.message && t.listing.versions.length, `${t.id}: listing`);
       // Show opens the code at a finding's line: the file is the tool's, and the line is in it.
       for (const f of (t.listing.summary.findings ?? []).filter((f) => f.file)) assert.ok(t.files[f.file!] && text(t.files[f.file!]).split("\n").length >= (f.line ?? 1), `${t.id}: ${f.file}:${f.line}`);

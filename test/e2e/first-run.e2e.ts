@@ -710,6 +710,68 @@ try {
     await page.screenshot({ path: shot("home") });
   });
 
+  await step("an updated Hewn: the notice after the update names Get started; its row opens Install on its page, nothing before; installed, it hears what's set up, and that isn't left for later; Home never shows a first run (#499)", async () => {
+    // The notice itself crosses 0.5.0 only on a Hewn that runs 0.5.0 (test/upgrade-notice.test.ts covers when it names
+    // Get started): here the Inbox's answer is given that item, on a Hewn with tools and without Get started.
+    await sv.admin("call", { method: "purge", args: ["get-started", "get-started"] }).catch(() => {});
+    const hub = await page.evaluate(() => fetch("/api/hub", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
+    const card = hub.tools.find((t: any) => t.id === "get-started");
+    const release = { kind: "release", id: "0.5.0", title: "Hewn is updated to 0.5.0", detail: "What's new ›", severity: "info", action: "What's new ›", getStarted: { id: card.id, name: card.name, icon: card.icon } };
+    const INBOX = /\/api\/inbox(\?|$)/;
+    await page.route(INBOX, async (r: any) => {
+      const res = await r.fetch();
+      const body = await res.json();
+      body.needs = [...body.needs.filter((n: any) => n.kind !== "release"), release];
+      await r.fulfill({ response: res, json: body });
+    });
+    try {
+      await page.goto(`${web}/#/`);
+      await page.locator("main.home").waitFor();
+      await page.waitForTimeout(600);
+      if (!/#\/$/.test(page.url())) throw new Error(`Home with tools went on to ${page.url()}`);
+      await page.locator(".inbox-btn").click();
+      const row = page.locator(".get-started-row");
+      await row.getByText("Get started is in Official Tools").waitFor();
+      // The update's own row stays first, and opens the changelog (not clicked here).
+      const order = await page.locator(".inbox-row").evaluateAll((rows: Element[]) => rows.map((r) => r.className));
+      const at = order.findIndex((c: string) => c.includes("release-row"));
+      if (at < 0 || !order[at + 1]?.includes("get-started-row")) throw new Error(`rows: ${JSON.stringify(order)}`);
+      await page.screenshot({ path: shot("update-notice-get-started") });
+      if ((await sv.admin("status", {})).capabilities.some((c: any) => c.id === "get-started" && c.version)) throw new Error("installed by the notice");
+      await row.click();
+      await page.waitForURL(/#\/new\/tools\/get-started$/);
+      const sheet = page.locator("dialog[open]", { hasText: "Install Get started" });
+      await sheet.waitFor();
+      await page.screenshot({ path: shot("update-notice-install") });
+      if ((await sv.admin("status", {})).capabilities.some((c: any) => c.id === "get-started" && c.version)) throw new Error("installed before Install");
+      if (await sheet.getByText("Start with sample data").count()) throw new Error("Get started offers sample data: it would open on its sample's screen");
+      await sheet.getByRole("button", { name: "Install", exact: true }).click();
+      await page.waitForURL(/#\/b\//);
+      const until = Date.now() + 120_000;
+      while (Date.now() < until && !(await sv.admin("status", {})).capabilities.some((c: any) => c.id === "get-started" && c.version)) await new Promise((r) => setTimeout(r, 500));
+      // Opened: it hears that who builds (chosen earlier) and an agent (connected earlier) are set up, and on its last
+      // screen neither is left for later.
+      await page.goto(`${web}/#/app/get-started`);
+      await getStarted().getByRole("heading", { name: "Make your own tools." }).waitFor();
+      const gs = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+      const heard = await gs.evaluate(() => (window as any).hewn.setup());
+      if (heard.builder !== true || heard.agents !== true) throw new Error(`heard ${JSON.stringify(heard)}`);
+      await gs.evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "done" }));
+      await page.reload();
+      await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
+      const left = getStarted().getByRole("list", { name: "Set up" });
+      await left.locator("li").first().waitFor();
+      for (const done of ["Who builds your tools", "An agent connected"]) if (await left.locator("li", { hasText: done }).count()) throw new Error(`${done} is left for later`);
+      await page.screenshot({ path: shot("update-get-started-done") });
+    } finally {
+      await page.unroute(INBOX);
+      // Gone again, as the step before left it: later steps count Home's tiles.
+      await sv.admin("call", { method: "archive", args: ["get-started"] }).catch(() => {});
+      await sv.admin("call", { method: "purge", args: ["get-started", "get-started"] }).catch(() => {});
+      await page.goto(`${web}/#/new`);
+    }
+  });
+
   await step("Official Tools under + New: the Official tools, a tool's page, its Source code, Install opens the install sheet (cancelled); no Hub tab; ⌘K has Official Tools last", async () => {
     const tabs = await page.locator("nav.main-nav a").allTextContents();
     if (tabs.includes("Hub")) throw new Error(`tabs: ${tabs.join(", ")}`);
