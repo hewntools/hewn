@@ -3,7 +3,7 @@
 // URL is set (see site.ts; passkey sign-in exists only there). Principal = the owner (kind "user"), so
 // owner actions (secrets, grants, agents, settings, connecting local agent harnesses) are
 // available here, unlike for agents. Install and service management stay CLI-only.
-import { type Agent, canSee, GET_STARTED, type Scope, WEB_USER } from "@hewntools/core/auth.ts";
+import { type Agent, canSee, GET_STARTED, type Scope, USER, WEB_USER } from "@hewntools/core/auth.ts";
 import { AGENT_POINTER } from "../pointer.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { readSummary } from "@hewntools/core/bundle.ts";
@@ -127,7 +127,7 @@ const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your ac
  */
 export const WEB_CODE = [
   ...["index.html", "boot.js", "app.js", "kit.js", "passkey.js", "app.css"],
-  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "turns", "versions", "widgets"].map((m) => `app/${m}.js`),
+  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "settings", "setup-sheets", "share", "tool", "tool-actions", "tool-model", "turns", "versions", "widgets"].map((m) => `app/${m}.js`),
 ];
 let webBuild: Promise<string> | undefined;
 
@@ -971,7 +971,8 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       if (!Array.isArray(body.messages)) throw new PlatformError("invalid_request", "messages must be a list");
       const messages = await Promise.all(body.messages.map(async (m) => (m?.attachments?.length ? { ...m, attachments: await platform.attachmentsWithData(owner, m.attachments) } : { ...m })));
       // Changes on their way: this one lands after them, so the intake builds on them rather than repeating them.
-      const coming = currentManifest ? platform.changesComing(owner, body.capabilityId!).map((b) => b.request || `(${b.kind})`) : [];
+      // A change an agent asked for (or the owner's fix of one) is named, never quoted: its words are the agent's.
+      const coming = currentManifest ? platform.changesComing(owner, body.capabilityId!).map((b) => (b.ownersAsk ? b.request || `(${b.kind})` : comingFromAgent(b))) : [];
       const request = { ...body, messages, catalog, ...(official.length ? { official } : {}), current: currentManifest, coming: coming.length ? coming : undefined, instructions, ...(earlier ? { earlier } : {}) } as IntakeRequest;
       return { request, finish, shelf };
     };
@@ -1177,7 +1178,20 @@ async function readBundle(platform: Platform, host: SurfaceHost, owner: Agent, t
   );
 }
 
+/**
+ * A change on its way that an agent asked for, as the intake is told of it: who, never its words. The agent is the one
+ * whose request it carries, also through the owner's retry or fix of its build.
+ */
+function comingFromAgent(b: { kind: string; requestedBy: string; agent?: string }): string {
+  const what = b.kind === "widgets" ? "widgets build" : "change";
+  const agent = JSON.stringify(b.agent ?? b.requestedBy);
+  return b.requestedBy === USER.id || b.requestedBy === WEB_USER.id
+    ? `(the owner's ${what} that carries on from one the agent ${agent} asked for; its words aren't given here)`
+    : `(a ${what} the agent ${agent} asked for; its words aren't given here)`;
+}
+
 /** The conversation that led to a build (and the version it made), for the intake to continue from. */
+
 function earlierConversation(platform: Platform, owner: Agent, buildId: unknown): NonNullable<IntakeRequest["earlier"]> {
   if (typeof buildId !== "string") throw new PlatformError("invalid_request", "earlier.buildId must be a build id");
   const b = platform.getBuild(owner, buildId);
@@ -1376,6 +1390,8 @@ export interface InboxItem {
   /** "info": tells, asks for nothing (sorts after what needs the owner). */
   severity: "warn" | "danger" | "info";
   action: string;
+  /** "connection": what its health check says, not a setup it needs; the row opens Connections at it. */
+  health?: true;
   at?: string;
   /** "builder-sign-in": the command that signs it in, in a terminal on the machine that runs Hewn (shown to copy). */
   command?: string;
@@ -1570,6 +1586,7 @@ export function inboxLink(n: InboxItem): string {
   const enc = encodeURIComponent;
   if ((n.kind === "build" || n.kind === "review") && n.buildId) return `/#/b/${enc(n.buildId)}`;
   if (n.kind === "agent") return "/#/agents";
+  if (n.kind === "connection" && n.health && n.capabilityId) return `/#/connections?c=${enc(n.capabilityId)}`;
   if (n.kind === "get-started" && n.getStarted) return `/#/new/tools/${enc(n.getStarted.id)}?install=1`;
   if (n.kind === "builder-model" || n.kind === "builder-sign-in") return "/#/settings/ai";
   if (n.kind === "model-key" || (n.kind === "spend" && !n.capabilityId)) return "/#/settings/ai/models";
@@ -1731,7 +1748,10 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   }
   for (const x of (await platform.accounts(owner)).connections) {
     if (live.has(x.id) || needs.some((n) => n.capabilityId === x.id) || x.health.status === "connected") continue;
-    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? x.health.status, severity: x.health.status === "broken" ? "danger" : "warn", action: x.signIn ? "Sign in" : "Set up" });
+    // Still to set up (its key not given): its Grant sheet. Else what its health check says (broken, expired): the row
+    // opens Connections, at its row; a sign-in, the sign-in.
+    const setup = x.health.status === "needs_setup";
+    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? x.health.status, severity: x.health.status === "broken" ? "danger" : "warn", action: x.signIn ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
   }
 
   // A model key the owner said stops working: a week before, and once it has.
