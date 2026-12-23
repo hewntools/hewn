@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Start Hewn's Docker image as the docs' compose file does, and check what docs/docker.md promises:
-#   - without the two security options, or without the key, or with a key file others can read, it doesn't start,
-#     and says what's missing;
+#   - without the three security options, or without the key, or with a key file others can read, it doesn't start,
+#     and says what's missing; under a seccomp.json older than the image, it names the command that fetches it again;
 #   - with them, Hewn runs as uid 10001 with no capabilities and its sandbox on (hewn doctor says so), and nothing in
 #     the container runs as root, its health check included;
 #   - the optional tunnel stays off until its profile is on: Hewn starts alone, with no error; turned on without its
@@ -40,6 +40,7 @@ project() {
   sed "s|image: ghcr.io/hewntools/hewn:latest|image: $IMAGE|" "$ROOT/docker/compose.yaml" >"$WORK/$1/compose.yaml"
   grep -q "image: $IMAGE" "$WORK/$1/compose.yaml" || fail "the compose file names no image to replace"
   (umask 077 && head -c 32 /dev/urandom | base64 >"$WORK/$1/hewn.key")
+  cp "$WORK/seccomp.json" "$WORK/$1/seccomp.json"
 }
 dc() {
   local p=$1
@@ -54,18 +55,36 @@ healthy() {
   fail "$1: Hewn isn't healthy after 3 minutes"
 }
 
-# Refused: no security options; then the options but no key.
+# The seccomp profile, as the docs fetch it from the image: the one in the repository.
+docker run --rm --entrypoint cat "$IMAGE" /usr/local/share/hewn/seccomp.json >"$WORK/seccomp.json" || fail "the image carries no seccomp.json"
+cmp -s "$WORK/seccomp.json" "$ROOT/docker/seccomp.json" || fail "the image's seccomp.json isn't docker/seccomp.json"
+
+# Refused: no security options; then Hewn's seccomp profile alone; then the options but no key.
 out=$(docker run --rm "$IMAGE" 2>&1) && fail "it started without the security options: $out"
-grep -q "missing security_opt: seccomp=unconfined, systempaths=unconfined" <<<"$out" || fail "without the options it said: $out"
-ok "without the security options: refused, naming both"
+grep -q "missing security_opt: seccomp=./seccomp.json, systempaths=unconfined" <<<"$out" || fail "without the options it said: $out"
+# Each step on lines of its own: its sentence, then the command alone, so copying the line copies nothing more.
+grep -qxF "Hewn's seccomp profile goes beside the compose file:" <<<"$out" && grep -qxF "  docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json.new && mv seccomp.json.new seccomp.json" <<<"$out" || fail "without the options it named no way to the seccomp profile, or not on a line of its own: $out"
+ok "without the security options: refused, naming both and the command that fetches the seccomp profile"
 # A host whose Docker confines containers with AppArmor (Ubuntu, Debian): without apparmor=hewn, refused, naming the
 # one step that loads Hewn's profile.
 if grep -q "missing security_opt: [^;]*apparmor=hewn" <<<"$out"; then
-  grep -qF "sudo apparmor_parser -r -W /etc/apparmor.d/hewn" <<<"$out" || fail "under Docker's AppArmor profile it said: $out"
+  grep -qxF "  docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/apparmor | sudo tee /etc/apparmor.d/hewn >/dev/null && sudo apparmor_parser -r -W /etc/apparmor.d/hewn" <<<"$out" || fail "under Docker's AppArmor profile it said: $out"
   ok "under Docker's own AppArmor profile: refused, naming the step that loads Hewn's"
   apparmor=1
 fi
-out=$(docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} "$IMAGE" 2>&1) && fail "it started without the key: $out"
+# Under Hewn's seccomp profile, Docker's filter isn't named: only what's still missing.
+out=$(docker run --rm --security-opt seccomp="$WORK/seccomp.json" ${apparmor:+--security-opt apparmor=hewn} "$IMAGE" 2>&1) && fail "it started without systempaths=unconfined: $out"
+grep -q "missing security_opt: systempaths=unconfined;" <<<"$out" || fail "under Hewn's seccomp profile, without systempaths=unconfined, it said: $out"
+! grep -q "fetch seccomp.json again" <<<"$out" || fail "with only systempaths missing, it sent the reader to fetch seccomp.json again: $out"
+ok "under Hewn's seccomp profile: its filter passes, only what's missing is named"
+# A seccomp.json older than the image (an upgrade that didn't fetch it again): one without pivot_root, which the
+# sandbox makes, is refused, sending the reader to fetch it again, and nothing is named as missing.
+node -e 'const fs = require("node:fs"); const p = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); const r = p.syscalls.at(-1); if (!r.names.includes("pivot_root")) process.exit(1); r.names = r.names.filter((n) => n !== "pivot_root"); fs.writeFileSync(process.argv[2], JSON.stringify(p));' "$WORK/seccomp.json" "$WORK/seccomp-stale.json" || fail "the profile's last rule has no pivot_root to take out: read docker/seccomp.json before changing this step"
+out=$(docker run --rm --security-opt seccomp="$WORK/seccomp-stale.json" --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} "$IMAGE" 2>&1) && fail "it started under a profile without pivot_root: $out"
+grep -qxF "If the image was upgraded, fetch seccomp.json again beside the compose file:" <<<"$out" && grep -qxF "  docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json.new && mv seccomp.json.new seccomp.json" <<<"$out" || fail "under a profile without pivot_root it said: $out"
+! grep -q "missing security_opt" <<<"$out" || fail "under a profile without pivot_root it named something missing: $out"
+ok "a seccomp.json older than the image (no pivot_root): refused, naming the command that fetches it again"
+out=$(docker run --rm --security-opt seccomp="$WORK/seccomp.json" --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} "$IMAGE" 2>&1) && fail "it started without the key: $out"
 grep -qF "no secrets key is handed in: make one next to the compose file with (umask 077; head -c 32 /dev/urandom | base64 > hewn.key)" <<<"$out" || fail "without the key it said: $out"
 ok "without the key: refused, naming the command that makes one"
 
@@ -84,17 +103,20 @@ for line in "âœ” Docker        Hewn runs as uid 10001, with no capabilities" "âœ
   grep -qF "$line" <<<"$doctor" || fail "hewn doctor doesn't say \"$line\":
 $doctor"
 done
-ok "started: hewn doctor says uid 10001, no capabilities, the sandbox on, the key handed in"
+grep -Eq '^Seccomp:[[:space:]]*2' <<<"$(dc "$P" exec -T hewn cat /proc/1/status)" || fail "no seccomp filter on Hewn's processes"
+ok "started: hewn doctor says uid 10001, no capabilities, the sandbox on (under Hewn's seccomp profile), the key handed in"
 # The optional tunnel (its own profile, its token in tunnel.token): with neither, nothing but Hewn started.
 services=$(dc "$P" ps --format '{{.Service}}' 2>&1)
 [ "$services" = hewn ] || fail "with the tunnel's profile off, these started: $services"
 [ "$(dc "$P" --profile tunnel config --services 2>&1 | sort | tr '\n' ' ')" = "hewn tunnel " ] || fail "the compose file has no tunnel service"
-# Turned on without its token: only the tunnel's container fails, and Hewn runs on.
+# Turned on without its token: only the tunnel's container fails, and Hewn runs on, the same container, never restarted.
+started=$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(dc "$P" ps -q hewn)")
 out=$(dc "$P" --profile tunnel up -d 2>&1) && fail "the tunnel started without its token: $out"
 grep -q "tunnel.token" <<<"$out" || fail "turned on without its token, Docker said: $out"
 dc "$P" --profile tunnel rm -sf tunnel >/dev/null 2>&1 || true
 healthy "$P"
 [ "$(dc "$P" ps --format '{{.Service}}' 2>&1)" = hewn ] || fail "after the tunnel failed, Hewn isn't running alone"
+[ "$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(dc "$P" ps -q hewn)")" = "$started" ] || fail "turning the tunnel on made Hewn's container again, or restarted it"
 ok "the optional tunnel: off until its profile is on; on without its token, it alone fails and Hewn runs on"
 # The visual check's browser renders in the container, as the hewn user, with its own sandbox on (no --no-sandbox).
 page=$(dc "$P" exec -T -u 10001 hewn sh -c 'd=$(mktemp -d) && HOME=$d timeout 90 hewn-browser --headless=new --disable-gpu --no-first-run --user-data-dir="$d/p" --dump-dom "data:text/html,<p>rendered-here</p>" 2>&1; rm -rf "$d"' || true)
@@ -137,7 +159,7 @@ case "$hewnpath" in PATH=/hewn/builders/cli/bin:*) ;; *) fail "Hewn's PATH doesn
 # Its bin folder, first on Hewn's PATH, holds the builder's own command and nothing else of the package's.
 bins=$(dc "$P" exec -T -u 10001 hewn ls /hewn/builders/cli/bin | tr -d '\r' | tr '\n' ' ')
 [ "$bins" = "codex " ] || fail "the builders' bin folder holds more than codex: $bins"
-dc "$P" exec -T -u 10001 hewn /hewn/builders/cli/bin/codex --version >/dev/null 2>&1 || fail "the downloaded codex doesn't run"
+ran=$(dc "$P" exec -T -u 10001 hewn /hewn/builders/cli/bin/codex --version 2>&1) || fail "the downloaded codex doesn't run: $(tail -5 <<<"$ran")"
 dc "$P" up -d --force-recreate >/dev/null 2>&1 || fail "the container wasn't made again"
 healthy "$P"
 dc "$P" exec -T -u 10001 hewn /hewn/builders/cli/bin/codex --version >/dev/null 2>&1 || fail "the downloaded codex is gone in a container made again"
@@ -159,13 +181,13 @@ dc "$P" exec -T -u 10001 hewn sh -c 'cd /hewn/builders/cli/bin && /bin/rm -f id 
 ok "programs planted in the builders' folder: never run as root (health check, entrypoint, a root shell's PATH)"
 # A build can't change what runs outside its sandbox later: the downloaded builders, the hewn user's home and npm's
 # settings in that volume (scripts/docker-sandbox-probe.ts, in the builder sandbox as a build starts it).
-probe=$(docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} -u 10001:10001 -e HOME=/hewn/builders/home \
+probe=$(docker run --rm --security-opt seccomp="$WORK/seccomp.json" --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} -u 10001:10001 -e HOME=/hewn/builders/home \
   -v "${P}_builders:/hewn/builders" -v "${P}_home:/hewn/home" -v "$ROOT/packages:/src/packages:ro" -v "$ROOT/scripts:/src/scripts:ro" \
   --entrypoint node "$IMAGE" /src/scripts/docker-sandbox-probe.ts 2>&1) || fail "a build could change what runs outside its sandbox: $probe"
 ok "in the builder sandbox, a build can't write the downloaded builders, the hewn user's home or npm's settings"
 # A builder's install script (Claude Code's, OpenCode's) can't read the key or Hewn's data, nor write outside its own
 # package's folder (scripts/docker-jail-probe.ts: a package of its own, its script run as a download runs theirs).
-probe=$(docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} -u 10001:10001 -e HOME=/hewn/builders/home \
+probe=$(docker run --rm --security-opt seccomp="$WORK/seccomp.json" --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} -u 10001:10001 -e HOME=/hewn/builders/home \
   --tmpfs /run/hewn:uid=10001,gid=10001 -v "${P}_builders:/hewn/builders" -v "${P}_home:/hewn/home" -v "$ROOT/packages:/src/packages:ro" -v "$ROOT/scripts:/src/scripts:ro" \
   --entrypoint node "$IMAGE" /src/scripts/docker-jail-probe.ts 2>&1) || fail "a builder's install script got out of its sandbox: $probe"
 ok "a builder's install script: no key, no data of Hewn's, writes only its own package's folder"
@@ -210,7 +232,11 @@ zip=$(dc "$P" exec -T hewn sh -c 'ls /hewn/home-backups/*.zip | head -1' | tr -d
 dc "$P" cp "hewn:$zip" "$WORK/backup.zip" >/dev/null 2>&1 || fail "can't copy $zip out"
 # As a backup brought from another machine is: the host user's alone. The image's script hands it to Hewn.
 chmod 600 "$WORK/backup.zip"
-dc "$P" stop >/dev/null 2>&1
+# docker stop reaches Hewn: it exits on its own, not killed at the timeout (137), as when AppArmor denies runc's signal.
+dc "$P" stop -t 30 >/dev/null 2>&1 || fail "docker compose stop failed"
+code=$(docker inspect -f '{{.State.ExitCode}}' "$(dc "$P" ps -aq hewn)")
+[ "$code" = 0 ] || fail "after docker stop, Hewn exited with $code, not 0"
+ok "docker stop reaches Hewn: it exits 0"
 project "${P}b"
 cp "$WORK/$P/hewn.key" "$WORK/${P}b/hewn.key"
 # A way to that handed-in file through a link of the hewn user's (as a parent folder renamed between a check and the

@@ -75,7 +75,7 @@ The key in `HEWN_SECRETS_KEY_FILE` opens none of the secrets the home holds, or 
 Keep the key file outside the Hewn home, where its data and backups would hold it. It must be readable by the user Hewn runs as, and by no one else: `chmod 600` it.
 
 **Hewn in Docker doesn't start**
-`docker compose logs hewn` says why, and [Hewn in Docker](docker.md#when-it-doesnt-start) says what to do.
+`docker compose logs --no-log-prefix hewn` says why, and [Hewn in Docker](docker.md#when-it-doesnt-start) says what to do.
 
 **Hewn keeps restarting: "can't store the secrets key with secret-tool: … Could not connect"** (WSL, a server)
 Hewn 0.4.0 used `secret-tool` (from `libsecret-tools`) even with no keyring to talk to. Upgrade, or remove it or tell Hewn to use its key file, then restart:

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Hewn's Allow (#497): Get started asks Hewn to change some of its own settings, and Hewn's own confirm, over the tool,
 // lists each change in Hewn's words. Only Allow sets them; the tool hears "done" or "not-now", never a value.
-import { api, appIcon, enc, h, modal, sheetActions, sheetHead, toast } from "../kit.js";
+import { api, capRef, enc, h, modal, sheetActions, sheetHead, toast } from "../kit.js";
 import { agentTile, catalogOf } from "./agents.js";
 import { brandTile, setSettings } from "./frame.js";
 
@@ -112,9 +112,9 @@ async function allowSheet(c, ask) {
     if (!rows.length) return "done";
     const allowed = await modal(
       (close) => [
-        sheetHead(brandTile(44), "Allow these changes?", h("span", { class: "allow-from" }, `From ${c.name} · ${AREAS[ask.area]}`)),
+        sheetHead(brandTile(44), "Allow these changes?", h("span", { class: "allow-from" }, "From ", capRef(c, c.id, { size: 18 }), ` · ${AREAS[ask.area]}`)),
         changeList(rows),
-        h("div", { class: "allow-proof" }, appIcon(c, { size: 18 }), h("span", {}, `From ${c.name} as shipped with Hewn. Only whether you allowed it goes back to the tool.`)),
+        h("div", { class: "allow-proof" }, h("span", {}, "Suggested by ", capRef(c, c.id, { size: 18 }))),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), h("button", { class: "primary", onclick: () => close(true) }, "Allow")),
       ],
       { width: 460, cls: "allow-sheet" },

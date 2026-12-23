@@ -428,7 +428,7 @@ async function dataSection() {
       build: (close) => {
         const input = h("input", { type: "text", class: "code", value: s.backupDir ?? "", placeholder: backups?.dir ?? "", "aria-label": "Backup folder" });
         return [
-          h("label", { class: "field" }, h("span", { class: "label" }, "Folder"), input, h("span", { class: "hint" }, "An absolute path. Another disk is safer.")),
+          h("label", { class: "field" }, h("span", { class: "label" }, "Folder"), input, h("span", { class: "hint" }, "An absolute path, or one that starts with ~/. Another disk is safer.")),
           h(
             "div",
             { class: "actions flush between" },
