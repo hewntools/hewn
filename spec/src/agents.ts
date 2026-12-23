@@ -256,10 +256,14 @@ const OUT = {
         ),
         "As the Inbox orders them: an agent's call waiting for confirmation first, then by severity, newest first",
       ),
-      counts: { type: "object", additionalProperties: integer, description: "How many items of each kind" },
+      counts: { type: "object", additionalProperties: integer, description: "How many items of each kind, in the whole Inbox" },
       total: integer,
+      shown: { ...integer, description: "How many items came: all of them, or for an agent limited to some tools, the ones about its tools" },
+      more: text("Where the owner sees every item, Home in Hewn's web client: there when fewer came than there are (an agent limited to some tools)"),
+      etag: text("This answer's etag: send it as etag on the next call to get unchanged while nothing has"),
+      unchanged: { type: "boolean", description: "true: nothing changed since the etag sent, and no items came" },
     },
-    ["items", "counts", "total"],
+    ["etag", "unchanged"],
   ),
 };
 
@@ -554,8 +558,8 @@ export const AGENT_TOOLS: AgentTool[] = [
     annotations: { readOnlyHint: true },
     scopes: ["inbox"],
     description:
-      "List what waits for the owner in Hewn's Inbox: agents' calls and connections to approve, tools to review, failed builds, tools that need access, settings or a model, schedules, spend caps and notices, with counts by kind. Use it to tell the owner what needs them. Read-only: nothing here approves or changes anything, and each item's link is where the owner deals with it, in Hewn's web client.",
-    inputSchema: obj({}),
+      "List what waits for the owner in Hewn's Inbox: agents' calls and connections to approve, tools to review, failed builds, tools that need access, settings or a model, schedules, spend caps and notices, with counts by kind. Use it to tell the owner what needs them. Read-only: nothing here approves or changes anything, and each item's link is where the owner deals with it, in Hewn's web client. If you may use only some of the owner's tools, you get the items about those and only counts for the rest. To poll, send the etag of your last answer: you get unchanged: true and no items while nothing changed.",
+    inputSchema: obj({ etag: str("The etag of your last answer: unchanged: true, and no items, while nothing has changed") }),
   },
   {
     name: "hewn_docs",

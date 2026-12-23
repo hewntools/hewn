@@ -18,9 +18,9 @@ test("every folder Hewn's backups went to is remembered, so it stays closed to b
     writeConfig(home, { backupDir: b });
     writeConfig(home, { backupDir: null });
     assert.deepEqual(backupDirs(home.root).sort(), [defaultBackupDir(home.root), a, b].sort());
-    for (const bad of ["/", home.root, dirname(home.root)]) assert.throws(() => writeConfig(home, { backupDir: bad }), /backupDir can't be \/ or a folder Hewn's home is in/, bad);
+    for (const bad of ["/", home.root, dirname(home.root)]) assert.throws(() => writeConfig(home, { backupDir: bad }), /The backup folder can't be \/ or a folder Hewn's home is in\./, bad);
     // A system or tool folder, or one holding one: it would be closed to every build.
-    for (const bad of ["/usr/local", "/usr", "/opt/homebrew"]) assert.throws(() => writeConfig(home, { backupDir: bad }), /backupDir can't be (a system or tool folder|\/ or a folder Hewn's home is in)/, bad);
+    for (const bad of ["/usr/local", "/usr", "/opt/homebrew"]) assert.throws(() => writeConfig(home, { backupDir: bad }), /The backup folder can't be (a system or tool folder|\/ or a folder Hewn's home is in)/, bad);
     // A past folder gone since is no longer listed.
     rmSync(a, { recursive: true, force: true });
     writeConfig(home, { backupDir: join(top, "c") });

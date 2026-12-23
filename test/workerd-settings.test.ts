@@ -3,6 +3,8 @@
 // saving another setting doesn't store the defaults, and a builder stored that way is repaired on start.
 import assert from "node:assert/strict";
 import { request } from "node:http";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { oauthToken, startTestHost, type TestHost } from "./workerd-helpers.ts";
@@ -37,6 +39,8 @@ describe("settings with the host's builder", () => {
 // The backup folder is Hewn's config, not a platform setting: the web client saves and reads it through the supervisor.
 describe("the backup folder from the web client, on the workerd host", () => {
   let h: TestHost;
+  // The folders these tests choose, outside the home and gone after.
+  const top = mkdtempSync(join(tmpdir(), "hewn-backup-folders-"));
   let api: (path: string, method?: string, body?: unknown) => Promise<{ status: number; body: any }>;
   let send: (path: string, headers: Record<string, string>, method?: string, body?: string) => Promise<{ status: number; headers: Record<string, unknown>; body: string }>;
   before(async () => {
@@ -58,11 +62,14 @@ describe("the backup folder from the web client, on the workerd host", () => {
       return { status: r.status, body: JSON.parse(r.body || "null") };
     };
   });
-  after(() => h?.stop());
+  after(async () => {
+    await h?.stop();
+    rmSync(top, { recursive: true, force: true });
+  });
 
   test("saved, it's kept and read back, and backups go there; a folder Hewn can't use is refused; null is the default again", async () => {
     assert.equal((await api("/settings")).body.backupDir, undefined, "the default: none chosen");
-    const dir = join(h.root, "..", `backups-${Date.now()}`);
+    const dir = join(top, "backups");
     const saved = await api("/settings", "PUT", { backupDir: dir });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     assert.equal(saved.body.backupDir, dir);
@@ -72,16 +79,34 @@ describe("the backup folder from the web client, on the workerd host", () => {
     assert.equal((await api("/settings", "PUT", { timeZone: "Europe/Stockholm" })).body.backupDir, dir);
     const bad = await api("/settings", "PUT", { backupDir: "relative/folder" });
     assert.equal(bad.status, 400, JSON.stringify(bad.body));
-    assert.match(JSON.stringify(bad.body), /absolute path/);
+    // In Settings' words, a whole sentence.
+    assert.match(bad.body.message, /^The backup folder must be an absolute path, such as /);
+    const system = await api("/settings", "PUT", { backupDir: "/usr/local" });
+    assert.equal(system.status, 400);
+    assert.match(system.body.message, /^The backup folder can't be a system or tool folder/);
     assert.equal((await api("/settings")).body.backupDir, dir);
     assert.equal((await api("/settings", "PUT", { backupDir: null })).body.backupDir, undefined);
     assert.equal((await api("/settings")).body.backupDir, undefined);
   });
 
-  test("only the owner's own session saves it: an agent's token, or no session at all (as a tool's fetch would be), is refused", async () => {
-    const dir = join(h.root, "..", `backups-owner-${Date.now()}`);
+  test("a folder typed as ~/… is in the home folder of the account Hewn runs as, as in a terminal", async () => {
+    const home = process.env.HOME;
+    process.env.HOME = join(top, "user-home");
+    try {
+      const saved = await api("/settings", "PUT", { backupDir: "~/Dropbox/hewn-backups" });
+      assert.equal(saved.status, 200, JSON.stringify(saved.body));
+      assert.equal(saved.body.backupDir, join(top, "user-home", "Dropbox", "hewn-backups"));
+      assert.equal((await api("/backups")).body.dir, join(top, "user-home", "Dropbox", "hewn-backups"));
+    } finally {
+      process.env.HOME = home;
+      await api("/settings", "PUT", { backupDir: null });
+    }
+  });
+
+    test("only the owner's own session saves it: an agent's token, or no session at all (as a tool's fetch would be), is refused", async () => {
+    const dir = join(top, "backups-owner");
     assert.equal((await api("/settings", "PUT", { backupDir: dir })).status, 200);
-    const elsewhere = JSON.stringify({ backupDir: join(h.root, "..", "backups-not-the-owners") });
+    const elsewhere = JSON.stringify({ backupDir: join(top, "backups-not-the-owners") });
     // An agent with every scope, through the web API (its MCP tools have no setting to write).
     const token = await oauthToken(h.sv.url, h.sv.admin, "Every Scope", ["discover", "invoke", "create", "modify", "inbox"]);
     for (const headers of [{ authorization: `Bearer ${token}`, "x-hewn-ui": "1" }, { "x-hewn-ui": "1" }, {}] as Record<string, string>[]) {
