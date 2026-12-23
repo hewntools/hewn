@@ -437,7 +437,7 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .hub-head > input { flex: 1; min-width: 0; }
 .hub-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 16px; }
 @media (max-width: 760px) { .hub-grid { grid-template-columns: 1fr; } }
-.card.hub-card { margin: 0; padding: 0; overflow: hidden; display: flex; flex-direction: column; color: inherit; text-decoration: none; }
+.card.hub-card { position: relative; margin: 0; padding: 0; overflow: hidden; display: flex; flex-direction: column; color: inherit; text-decoration: none; }
 .card.hub-card:hover { border-color: var(--border-strong); }
 .hub-shot { position: relative; aspect-ratio: 16 / 9; background: var(--surface-2); border-bottom: 1px solid var(--border); overflow: hidden; display: grid; place-items: center; }
 .hub-shot > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
@@ -453,7 +453,18 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .secret-word.yes { background: var(--ok-soft); color: var(--text); }
 .secret-word.warn { background: var(--warn-soft); color: var(--text); }
 .secret-word.no { background: var(--surface-3); color: var(--text-2); }
-.hub-card-foot { display: flex; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
+/* As tall with Install as without (an installed tool's card has none): its line stays level with the others'. */
+.hub-card-foot { display: flex; align-items: center; gap: 6px; min-height: calc(28px + 9px); padding-top: 8px; border-top: 1px solid var(--border); }
+/* The card's name is its link, stretched over the whole card; Install sits above it at the bottom right, a button of
+   its own (a button can't be inside a link). */
+.hub-card-link { color: inherit; text-decoration: none; }
+.hub-card-link::after { content: ""; position: absolute; inset: 0; }
+.hub-card-link:focus-visible { outline: none; }
+.hub-card-link:focus-visible::after { border-radius: inherit; outline: 2px solid var(--accent); outline-offset: -2px; }
+.hub-card-install { position: relative; z-index: 1; margin-left: auto; }
+.hub-card-install[aria-disabled="true"] { opacity: .45; cursor: default; transform: none; }
+/* Why a card's Install is off: shown above the foot once Install is tapped or clicked (its title says it on hover). */
+.hub-card-why { margin: 0; }
 .hub-official > .small { font-weight: 600; color: var(--accent-ink); }
 .hub-paging:empty { display: none; }
 /* Get started's card over Official Tools (#488, design pass gs3-install): in Get started's own amber and teal, its four

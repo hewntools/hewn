@@ -1098,6 +1098,48 @@ try {
     }
   });
 
+  await step("Official Tools' cards: Install at a card's bottom right opens the install sheet at once, and the card stays; an installed tool's card has none; one that needs a tool first has it off, saying why", async () => {
+    await page.goto(`${web}/#/new/tools`);
+    await page.getByRole("heading", { name: "Official Tools" }).waitFor();
+    const card = (name: string) => page.locator(".hub-card", { hasText: name });
+    const install = card("Plant Log").getByRole("button", { name: "Install Plant Log" });
+    await install.waitFor();
+    // At the bottom right, in the card's foot, with Hewn's install glyph before the word.
+    if (!(await install.locator("svg.btn-glyph").count())) throw new Error("the card's Install has no glyph");
+    const [box, foot] = [await install.boundingBox(), await card("Plant Log").locator(".hub-card-foot").boundingBox()];
+    if (!box || !foot || box.x + box.width < foot.x + foot.width - 2 || box.y < foot.y) throw new Error(`the card's Install isn't at its foot's right: ${JSON.stringify({ box, foot })}`);
+    await page.screenshot({ path: shot("hub-card-install") });
+    await install.click();
+    const sheet = page.locator("dialog[open]", { hasText: "Install Plant Log" });
+    await sheet.getByText(/From Official Tools/).waitFor();
+    if (!(await sheet.getByRole("button", { name: "Install", exact: true }).locator("svg.btn-glyph").count())) throw new Error("the sheet's Install has no glyph");
+    if (!/#\/new\/tools$/.test(page.url())) throw new Error(`the card's Install went to ${page.url()}`);
+    await sheet.getByRole("button", { name: "Cancel" }).click();
+    await sheet.waitFor({ state: "detached" });
+    // Installed (the starter's Reading List): no Install, and no Open either.
+    await card("Reading List").getByText("Installed").waitFor();
+    if (await card("Reading List").getByRole("button").count()) throw new Error("an installed tool's card has a button");
+    // Issue Tracker needs GitHub's connection, which isn't installed: its Install is off, and says why on hover. (It's
+    // on a later page of the grid: the search finds it.)
+    await page.getByRole("searchbox", { name: "Search Official Tools" }).fill("Issue Tracker");
+    const first = card("Issue Tracker").getByRole("button", { name: "Install Issue Tracker" });
+    if ((await first.getAttribute("aria-disabled")) !== "true") throw new Error("Issue Tracker's Install isn't off");
+    if ((await first.getAttribute("title")) !== "Issue Tracker depends on the GitHub connection. Install the GitHub connection first.") throw new Error(`why it's off: ${await first.getAttribute("title")}`);
+    // Playwright waits for a button that says it's off: the click goes anyway, as a pointer's would. It opens no sheet,
+    // and shows why in the card (a phone has no hover).
+    const why = card("Issue Tracker").locator(".hub-card-why");
+    if (await why.isVisible()) throw new Error("why Issue Tracker's Install is off shows before a tap");
+    await first.click({ force: true });
+    await why.getByText("Issue Tracker depends on the GitHub connection. Install the GitHub connection first.").waitFor();
+    await page.waitForTimeout(300);
+    if (await page.locator("dialog[open]").count()) throw new Error("Issue Tracker's Install opened a sheet");
+    if (!/#\/new\/tools$/.test(page.url())) throw new Error(`Issue Tracker's Install went to ${page.url()}`);
+    // The card itself still opens the tool's page.
+    await page.getByRole("searchbox", { name: "Search Official Tools" }).fill("");
+    await card("Plant Log").click();
+    await page.waitForURL(/#\/new\/tools\/plant-log$/);
+  });
+
   await step("Official Tools under + New: the Official tools, a tool's page, its Source code, Install opens the install sheet (cancelled); no Hub tab; ⌘K has Official Tools last", async () => {
     const tabs = await page.locator("nav.main-nav a").allTextContents();
     if (tabs.includes("Hub")) throw new Error(`tabs: ${tabs.join(", ")}`);
