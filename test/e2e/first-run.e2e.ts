@@ -913,6 +913,58 @@ try {
     }
   });
 
+  await step("Get started changed while its screen is open: after Reload in place, its setup can't be read, and its asks and its Allow are refused", async () => {
+    const ui = { "x-hewn-ui": "1", "content-type": "application/json" };
+    // Open as shipped, on its last screen: the list there is Hewn's setup, read.
+    const done = await page.evaluate((h: Record<string, string>) => fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: h, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "done" } }) }).then((r) => r.status), ui);
+    if (done !== 200) throw new Error(`save_progress: ${done}`);
+    await page.goto(`${web}/#/`);
+    await page.goto(`${web}/#/app/get-started`);
+    await getStarted().locator("h1").first().waitFor();
+    // The tool's own page in the frame (not its way in), looked up again for each call: a load can swap the frame.
+    const inFrame = async <T,>(fn: () => T): Promise<T> => {
+      for (let i = 0; ; i++) {
+        const f = page.frames().find((x: any) => /\/tools\/get-started\//.test(x.url()) && !/\/auth\?/.test(x.url()));
+        try {
+          if (!f) throw new Error("detached: no frame yet");
+          return await f.evaluate(fn);
+        } catch (e) {
+          if (i >= 20 || !/detached|destroyed|navigat/i.test(String(e))) throw e;
+          await page.waitForTimeout(250);
+        }
+      }
+    };
+    const before = await inFrame(() => (window as any).hewn.setup());
+    if (before === "refused" || typeof before !== "object") throw new Error(`the shipped copy's setup: ${JSON.stringify(before)}`);
+    // Changed while it's open (its sample data), then Reload from the note, in place: no new page.
+    const r = await page.evaluate((h: Record<string, string>) =>
+      fetch("/api/capabilities/get-started/sample", { method: "POST", headers: h, body: JSON.stringify({ text: JSON.stringify([{ operation: "save_progress", input: { screen: "start" } }]) }) }).then((x) => x.json()),
+    ui);
+    for (let i = 0; i < 120; i++) {
+      const b = await page.evaluate((id: string) => fetch(`/api/builds/${id}`, { headers: { "x-hewn-ui": "1" } }).then((x) => x.json()), r.buildId);
+      if (b.status === "promoted") break;
+      if (b.status === "failed") throw new Error(`the change failed: ${JSON.stringify(b.log?.slice(-3))}`);
+      await page.waitForTimeout(500);
+    }
+    await page.evaluate((h: Record<string, string>) => fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: h, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "done" } }) }), ui);
+    // A look at the tab again reads the tool's version: the note says the change is live.
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    const note = page.locator(".toast", { hasText: /v\d+ is ready/ });
+    await note.waitFor({ timeout: 20_000 });
+    // Marked: a reload of the page would lose the mark.
+    await page.locator(".with-drawer").evaluate((e: Element) => e.setAttribute("data-e2e", "same"));
+    await note.getByRole("button", { name: "Reload" }).click();
+    await getStarted().getByText("Hewn's setup can't be read here.").waitFor({ timeout: 30_000 });
+    if (!(await page.locator(".with-drawer[data-e2e='same']").count())) throw new Error("the page itself reloaded");
+    if ((await inFrame(() => (window as any).hewn.setup())) !== "refused") throw new Error("a changed copy's setup was read after Reload");
+    if ((await inFrame(() => (window as any).hewn.ask("builder"))) !== "refused") throw new Error("a changed copy's ask was answered after Reload");
+    if ((await inFrame(() => (window as any).hewn.allow({ area: "agents", set: { approvalMode: "live" } }))) !== "refused") throw new Error("a changed copy's Allow ask was answered after Reload");
+    if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened for a changed copy");
+    // Away from the tool's screen, for the step after (not Home: while Get started is the only tool, Home can open it).
+    await page.goto(`${web}/#/settings/about`);
+    await page.locator(".app-frame").waitFor({ state: "detached" });
+  });
+
   await step("Get started changed by the owner is an ordinary tool: Hewn's setup can't be read there, and its asks are refused, its Allow too (#490, #497)", async () => {
     // A quick change (its sample data): no longer as shipped.
     const r = await page.evaluate(() =>
@@ -1044,6 +1096,48 @@ try {
       await sv.admin("call", { method: "purge", args: ["get-started", "get-started"] }).catch(() => {});
       await page.goto(`${web}/#/new`);
     }
+  });
+
+  await step("Official Tools' cards: Install at a card's bottom right opens the install sheet at once, and the card stays; an installed tool's card has none; one that needs a tool first has it off, saying why", async () => {
+    await page.goto(`${web}/#/new/tools`);
+    await page.getByRole("heading", { name: "Official Tools" }).waitFor();
+    const card = (name: string) => page.locator(".hub-card", { hasText: name });
+    const install = card("Plant Log").getByRole("button", { name: "Install Plant Log" });
+    await install.waitFor();
+    // At the bottom right, in the card's foot, with Hewn's install glyph before the word.
+    if (!(await install.locator("svg.btn-glyph").count())) throw new Error("the card's Install has no glyph");
+    const [box, foot] = [await install.boundingBox(), await card("Plant Log").locator(".hub-card-foot").boundingBox()];
+    if (!box || !foot || box.x + box.width < foot.x + foot.width - 2 || box.y < foot.y) throw new Error(`the card's Install isn't at its foot's right: ${JSON.stringify({ box, foot })}`);
+    await page.screenshot({ path: shot("hub-card-install") });
+    await install.click();
+    const sheet = page.locator("dialog[open]", { hasText: "Install Plant Log" });
+    await sheet.getByText(/From Official Tools/).waitFor();
+    if (!(await sheet.getByRole("button", { name: "Install", exact: true }).locator("svg.btn-glyph").count())) throw new Error("the sheet's Install has no glyph");
+    if (!/#\/new\/tools$/.test(page.url())) throw new Error(`the card's Install went to ${page.url()}`);
+    await sheet.getByRole("button", { name: "Cancel" }).click();
+    await sheet.waitFor({ state: "detached" });
+    // Installed (the starter's Reading List): no Install, and no Open either.
+    await card("Reading List").getByText("Installed").waitFor();
+    if (await card("Reading List").getByRole("button").count()) throw new Error("an installed tool's card has a button");
+    // Issue Tracker needs GitHub's connection, which isn't installed: its Install is off, and says why on hover. (It's
+    // on a later page of the grid: the search finds it.)
+    await page.getByRole("searchbox", { name: "Search Official Tools" }).fill("Issue Tracker");
+    const first = card("Issue Tracker").getByRole("button", { name: "Install Issue Tracker" });
+    if ((await first.getAttribute("aria-disabled")) !== "true") throw new Error("Issue Tracker's Install isn't off");
+    if ((await first.getAttribute("title")) !== "Issue Tracker depends on the GitHub connection. Install the GitHub connection first.") throw new Error(`why it's off: ${await first.getAttribute("title")}`);
+    // Playwright waits for a button that says it's off: the click goes anyway, as a pointer's would. It opens no sheet,
+    // and shows why in the card (a phone has no hover).
+    const why = card("Issue Tracker").locator(".hub-card-why");
+    if (await why.isVisible()) throw new Error("why Issue Tracker's Install is off shows before a tap");
+    await first.click({ force: true });
+    await why.getByText("Issue Tracker depends on the GitHub connection. Install the GitHub connection first.").waitFor();
+    await page.waitForTimeout(300);
+    if (await page.locator("dialog[open]").count()) throw new Error("Issue Tracker's Install opened a sheet");
+    if (!/#\/new\/tools$/.test(page.url())) throw new Error(`Issue Tracker's Install went to ${page.url()}`);
+    // The card itself still opens the tool's page.
+    await page.getByRole("searchbox", { name: "Search Official Tools" }).fill("");
+    await card("Plant Log").click();
+    await page.waitForURL(/#\/new\/tools\/plant-log$/);
   });
 
   await step("Official Tools under + New: the Official tools, a tool's page, its Source code, Install opens the install sheet (cancelled); no Hub tab; ⌘K has Official Tools last", async () => {

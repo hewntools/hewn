@@ -43,7 +43,7 @@ async function paletteItems() {
     ...tools.map((c) => [`${c.name} · Info`, "Tools", () => go(`#/c/${enc(c.id)}`), appIcon(c, { size: 24 }), `${c.id} details grants schedules widgets versions`, true]),
     ...all.filter((c) => c.kind === "connection").map((c) => [c.name, "Connections", () => go(`#/c/${enc(c.id)}`), appIcon(c, { size: 24 }), `${c.id} account sign in`]),
     act("New tool", () => go("#/new"), "make create build", "plus"),
-    act("Install from a file or link…", () => installFromFileOrLink().catch(fail), "install share zip bundle import tool link url", "plus"),
+    act("Install from a file or link…", () => installFromFileOrLink().catch(fail), "install share zip bundle import tool link url", "install"),
     act("Add a widget", () => addWidgetSheet(), "home", "widget"),
     act("Edit Home", () => (location.hash === "" || location.hash === "#/" ? keyHandlers.get("e")?.() : (go("#/"), setTimeout(() => keyHandlers.get("e")?.(), 600))), "layout arrange widgets", "edit"),
     act("Connect an agent", () => connectDialog(), "claude codex opencode chatgpt mcp", "agent"),
