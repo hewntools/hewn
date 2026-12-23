@@ -100,7 +100,8 @@ body { font-family: var(--body); }
 .segmented.prio-set button[aria-pressed="true"][data-p="urgent"] { color: var(--urgent); }
 .segmented.prio-set button[aria-pressed="true"][data-p="high"] { color: var(--high); }
 
-.empty { padding: var(--s6) 0; text-align: left; }
+/* The design system draws its dashed border; its text keeps clear of it on both sides. */
+.empty { padding: var(--s6) var(--s4); text-align: left; }
 .empty strong { display: block; font: 680 20px/1.2 var(--round); color: var(--teal-ink); }
 .empty p { margin: 6px 0 0; color: var(--text-2); max-width: 56ch; }
 
