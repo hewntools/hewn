@@ -218,11 +218,11 @@ function stopsOf(set) {
 /** Where Hewn runs, in the screens' words: "this Mac" on a Mac (the sketches' words), "this computer" elsewhere. */
 const here = () => (setup.mac ? "this Mac" : "this computer");
 
-/** Where Hewn's secrets key is kept, as the rest of a sentence that starts "Tokens and keys are locked with Hewn's secrets key". */
+/** Where the secrets key is kept, as the rest of a sentence that starts "Tokens and keys are locked with the secrets key". */
 const KEY_KEPT = {
   keychain: ", kept in this Mac's Keychain.",
   libsecret: ", kept in this computer's keyring.",
-  file: ", kept in a file in Hewn's home folder (master.key).",
+  file: ", kept in a file in the Hewn home folder (master.key).",
   given: ", which you hand to Hewn each time it starts.",
 };
 
@@ -611,7 +611,7 @@ const SCREENS = {
         ? el("div", { class: "col" }, el("span", {}, "Your own folder"), el("span", { class: "small ok-ink" }, "A folder of your own is chosen."))
         : el("div", { class: "col" }, el("span", {}, "The default folder, next to your data"), el("span", { class: "small warn-ink" }, "It's on the same disk as your data: if the disk dies, both are lost.")),
     ),
-    el("details", { class: "fine" }, el("summary", {}, "Your keys aren't in the copy"), el("p", { class: "small muted" }, `Tokens and keys are locked with Hewn's secrets key${KEY_KEPT[setup.secretsKey] ?? `, kept on ${here()}.`} A copy restored on another machine needs that key, or you paste your tokens again.`)),
+    el("details", { class: "fine" }, el("summary", {}, "Your keys aren't in the copy"), el("p", { class: "small muted" }, `Tokens and keys are locked with the secrets key${KEY_KEPT[setup.secretsKey] ?? `, kept on ${here()}.`} A copy restored on another machine needs that key, or you paste your tokens again.`)),
     el("div", { class: "foot" }, el("button", { class: "btn", onclick: askHewn("backupFolder") }, setup.backupFolder ? "Change the folder…" : "Pick a folder…"), el("button", { class: "btn primary", onclick: () => go({ screen: "done" }) }, "Next")),
   ],
 

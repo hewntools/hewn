@@ -1306,16 +1306,16 @@ try {
       await shoot("gs-reach-computer");
       await open("backups");
       await getStarted().getByText("Your keys aren't in the copy").click({ timeout: 15_000 });
-      await getStarted().getByText(/locked with Hewn's secrets key, kept in this computer's keyring\./).waitFor({ timeout: 15_000 });
+      await getStarted().getByText(/locked with the secrets key, kept in this computer's keyring\./).waitFor({ timeout: 15_000 });
       if (await getStarted().getByText(/\bMac\b/).count()) throw new Error("the backups screen says Mac off a Mac");
-      await shoot("gs-backups-computer", getStarted().getByText(/locked with Hewn's secrets key/));
+      await shoot("gs-backups-computer", getStarted().getByText(/locked with the secrets key/));
       // On a Mac: the words as they were.
       where = { ...where, mac: true, secretsKey: "keychain" };
       await open("reach");
       await getStarted().getByRole("heading", { name: "Only this Mac" }).waitFor({ timeout: 15_000 });
       await open("backups");
       await getStarted().getByText("Your keys aren't in the copy").click({ timeout: 15_000 });
-      await getStarted().getByText(/kept in this Mac's Keychain\./).waitFor({ timeout: 15_000 });
+      await getStarted().getByText(/locked with the secrets key, kept in this Mac's Keychain\./).waitFor({ timeout: 15_000 });
       // The background row: its command and Skip; skipped, a line with Undo, kept after a reload; Undo brings it back.
       await open("done");
       const row = getStarted().locator('li[data-step="background"]');
