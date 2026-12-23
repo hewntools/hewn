@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { request } from "node:http";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { startTestHost, type TestHost } from "./workerd-helpers.ts";
+import { oauthToken, startTestHost, type TestHost } from "./workerd-helpers.ts";
 
 describe("settings with the host's builder", () => {
   let h: TestHost;
@@ -38,9 +38,10 @@ describe("settings with the host's builder", () => {
 describe("the backup folder from the web client, on the workerd host", () => {
   let h: TestHost;
   let api: (path: string, method?: string, body?: unknown) => Promise<{ status: number; body: any }>;
+  let send: (path: string, headers: Record<string, string>, method?: string, body?: string) => Promise<{ status: number; headers: Record<string, unknown>; body: string }>;
   before(async () => {
     h = await startTestHost({});
-    const send = (path: string, headers: Record<string, string>, method = "GET", body?: string) =>
+    send = (path, headers, method = "GET", body) =>
       new Promise<{ status: number; headers: Record<string, unknown>; body: string }>((res, rej) => {
         const r = request({ host: "127.0.0.1", port: h.port, path, method, headers: { host: `hewn.localhost:${h.port}`, ...headers, ...(body ? { "content-type": "application/json" } : {}) } }, (m) => {
           let text = "";
@@ -75,6 +76,21 @@ describe("the backup folder from the web client, on the workerd host", () => {
     assert.equal((await api("/settings")).body.backupDir, dir);
     assert.equal((await api("/settings", "PUT", { backupDir: null })).body.backupDir, undefined);
     assert.equal((await api("/settings")).body.backupDir, undefined);
+  });
+
+  test("only the owner's own session saves it: an agent's token, or no session at all (as a tool's fetch would be), is refused", async () => {
+    const dir = join(h.root, "..", `backups-owner-${Date.now()}`);
+    assert.equal((await api("/settings", "PUT", { backupDir: dir })).status, 200);
+    const elsewhere = JSON.stringify({ backupDir: join(h.root, "..", "backups-not-the-owners") });
+    // An agent with every scope, through the web API (its MCP tools have no setting to write).
+    const token = await oauthToken(h.sv.url, h.sv.admin, "Every Scope", ["discover", "invoke", "create", "modify", "inbox"]);
+    for (const headers of [{ authorization: `Bearer ${token}`, "x-hewn-ui": "1" }, { "x-hewn-ui": "1" }, {}] as Record<string, string>[]) {
+      const r = await send("/api/settings", headers, "PUT", elsewhere);
+      assert.ok(r.status === 401 || r.status === 403, `${JSON.stringify(Object.keys(headers))}: ${r.status} ${r.body.slice(0, 120)}`);
+    }
+    assert.equal((await api("/settings")).body.backupDir, dir, "the owner's folder stays");
+    assert.equal((await api("/backups")).body.dir, dir);
+    await api("/settings", "PUT", { backupDir: null });
   });
 });
 
