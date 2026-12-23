@@ -131,14 +131,21 @@ test("the seccomp profile is Docker's default with the sandbox's calls allowed: 
   for (const f of ["docs/docker.md", "docker/compose.yaml", "docker/hewn"]) assert.ok(read(f).includes(f === "docker/hewn" ? fetch.replace("ghcr.io/hewntools/hewn", "$IMAGE") : fetch), f);
 });
 
-test("the sandbox's refusal: a kernel that allows no user namespaces, or keeps them to root, gets the host's setting, in whole sentences, before a stale profile's step", () => {
+test("the sandbox's refusal: a kernel that allows no user namespaces, or keeps them to root, gets the host's commands, each setting in its own file, whenever it applies", () => {
   const script = read("docker/hewn");
-  for (const [file, setting] of [["/proc/sys/user/max_user_namespaces", "user.max_user_namespaces=15000"], ["/proc/sys/kernel/unprivileged_userns_clone", "kernel.unprivileged_userns_clone=1"]]) {
+  for (const [file, setting, conf] of [["/proc/sys/user/max_user_namespaces", "user.max_user_namespaces=15000", "userns-max"], ["/proc/sys/kernel/unprivileged_userns_clone", "kernel.unprivileged_userns_clone=1", "userns-clone"]]) {
     assert.ok(script.includes(`"$(cat ${file} 2>/dev/null)" = 0`), file);
-    assert.ok(script.includes(`, and the sandbox needs them. Allow them on the host: echo ${setting} | sudo tee /etc/sysctl.d/60-hewn-userns.conf && sudo sysctl --system"`), setting);
+    assert.ok(script.includes(`allow ${setting} ${conf}\n`), setting);
   }
-  assert.ok(script.includes('[ -n "$missing" ] || step="${userns:-$stale}"'));
-  assert.match(read("docs/docker.md"), /the message also says when this machine's kernel allows no user namespaces, or keeps them to root, and gives the setting that allows them\. The sandbox needs them, and only the host can change the setting\./);
+  // Set now, and in a file of its own: one setting's step never overwrites the other's.
+  assert.ok(script.includes('allow() { cmds="${cmds:+$cmds && }sudo sysctl -w $1 && echo $1 | sudo tee /etc/sysctl.d/60-hewn-$2.conf >/dev/null"; }'));
+  assert.ok(script.includes(", and the sandbox needs them. Allow them on the host, now and after each restart: $cmds. docs/docker.md says what this changes for the whole machine\""));
+  // With an option missing too, it's named beside the option's step; otherwise it comes before a stale profile's.
+  assert.ok(script.includes('if [ -n "$missing" ]; then step="$step$userns"; else step="${userns:-$stale}"; fi'));
+  const page = read("docs/docker.md");
+  assert.match(page, /The message also says when this machine's kernel allows no user namespaces, or keeps them to root, and gives the commands that allow them, now and after each restart\./);
+  assert.match(page, /The setting is the whole machine's: every program on it can then make user namespaces, not just Hewn's container\./);
+  assert.ok(page.includes("grep -rsE 'user_namespaces|userns_clone' /etc/sysctl.conf /etc/sysctl.d"));
 });
 
 test("the builder Hewn downloads lives in the builders' volume: on the hewn user's PATH only, never root's, and the hewn user's home (its logins) is there too", () => {
