@@ -786,9 +786,20 @@ a.inbox-row, .inbox-row.link { color: inherit; text-decoration: none; cursor: po
 .step:has(.spec-step[open]) { align-items: start; }
 .step:has(.spec-step[open])::before { align-self: start; margin-top: 7px; }
 .spec-step > .spec-text { margin-top: 8px; padding: 12px; border-radius: 10px; background: var(--surface-2); }
-/* What the intake remembered for later builds, and the owner's instructions (one per line). */
-.memory-notice { align-items: center; }
+/* A rule the intake proposed for later builds (amber: it waits for the owner; green: kept; neutral: not kept), and the
+   owner's instructions (one per line). Its colours lie on a solid ground: the page's art doesn't show through. */
+.memory-notice { align-items: center; background: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--surface-solid); }
+.memory-notice.ok { background: linear-gradient(var(--ok-soft), var(--ok-soft)), var(--surface-solid); }
+.memory-notice.dismissed { background: var(--surface-solid); color: var(--text-2); }
+.memory-notice.dismissed::before { background: var(--text-3); }
 .memory-notice .memory-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.memory-actions { flex: none; display: flex; gap: var(--s2); }
+/* A phone: the buttons on their own line under the rule, at the right. */
+@media (max-width: 480px) {
+  .memory-notice { flex-wrap: wrap; }
+  .memory-notice .memory-text { flex: 1 1 calc(100% - 8px - var(--s3)); }
+  .memory-actions { flex-basis: 100%; justify-content: flex-end; }
+}
 textarea.instructions { width: 100%; min-height: 160px; resize: vertical; }
 
 .fix-slot:empty { display: none; }

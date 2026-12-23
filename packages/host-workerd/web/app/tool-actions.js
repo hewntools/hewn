@@ -304,8 +304,7 @@ function memoryNotice(what, { scope, text, id }, cap, session) {
     "div",
     { class: "notice memory-notice" },
     h("span", { class: "grow memory-text" }, what === "remember" ? ["Press Keep to save this as a rule", ...where, ": "] : ["Press Remove to remove this rule", ...where, ": "], text),
-    notNow,
-    keep,
+    h("div", { class: "memory-actions" }, notNow, keep),
   );
   const answer = async (arg) => {
     keep.disabled = notNow.disabled = true;
@@ -315,9 +314,15 @@ function memoryNotice(what, { scope, text, id }, cap, session) {
       keep.disabled = notNow.disabled = false;
       return fail(e);
     }
-    if (arg === "not-now") return put(el, h("span", { class: "grow muted" }, what === "remember" ? `Not saved: ${text}` : `Kept: ${text}`));
+    if (arg === "not-now") return dismissed();
     el.classList.add("ok");
-    put(el, h("span", { class: "grow memory-text" }, what === "remember" ? ["Saved as a rule", ...(tool ? [" for ", capRef(tool, tool.id, { size: 18 })] : []), ": "] : ["Removed the rule", ...(tool ? [" for ", capRef(tool, tool.id, { size: 18 })] : []), ": "], text), undo);
+    put(el, h("span", { class: "grow memory-text" }, what === "remember" ? ["Saved as a rule", ...(tool ? [" for ", capRef(tool, tool.id, { size: 18 })] : []), ": "] : ["Removed the rule", ...(tool ? [" for ", capRef(tool, tool.id, { size: 18 })] : []), ": "], text), h("div", { class: "memory-actions" }, undo));
+  };
+  /** Not kept (Not now, or Undo after Keep): neutral, the rule as it is now, nothing to press. */
+  const dismissed = () => {
+    el.classList.remove("ok");
+    el.classList.add("dismissed");
+    put(el, h("span", { class: "grow memory-text" }, what === "remember" ? `Not saved: ${text}` : `Kept: ${text}`));
   };
   keep.addEventListener("click", () => answer("keep"));
   notNow.addEventListener("click", () => answer("not-now"));
@@ -328,7 +333,7 @@ function memoryNotice(what, { scope, text, id }, cap, session) {
       const { lines } = await api(path);
       const next = what === "remember" ? lines.filter((l) => l !== text) : lines.includes(text) ? lines : [...lines, text];
       await api(path, { method: "PUT", body: { text: next.join("\n") } });
-      put(el, h("span", { class: "grow muted" }, what === "remember" ? `Not saved: ${text}` : `Kept: ${text}`));
+      dismissed();
     } catch (e) {
       undo.disabled = false;
       fail(e);

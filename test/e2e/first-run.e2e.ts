@@ -3019,7 +3019,7 @@ export const operations = {
       await page.setViewportSize({ width: 1000, height: 900 });
       // Not now: nothing saved, and the card says so.
       await card("Metric units").getByRole("button", { name: "Not now" }).click();
-      await page.locator(".notice", { hasText: "Not saved: Metric units" }).waitFor();
+      await page.locator(".memory-notice.dismissed", { hasText: "Not saved: Metric units" }).waitFor();
       // Keep and Remove: each sent once, for its own proposal, with this conversation.
       await card("Swedish copy in every screen").getByRole("button", { name: "Keep", exact: true }).click();
       await card("Saved as a rule: Swedish copy in every screen").getByRole("button", { name: "Undo" }).waitFor();
