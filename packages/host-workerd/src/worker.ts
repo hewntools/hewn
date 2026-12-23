@@ -861,13 +861,15 @@ export class HewnDO extends DurableObject<Env> {
    */
   private async backupFolder(dir?: unknown): Promise<{ backupDir?: string }> {
     if (this.env.HOSTED === "1") return {};
-    let got: { backupDir: string | null };
+    let got: { backupDir?: string | null; refused?: string };
     try {
-      got = await supervisor(this.env).json<{ backupDir: string | null }>("/backups/dir", dir === undefined ? {} : { dir });
+      got = await supervisor(this.env).json<{ backupDir?: string | null; refused?: string }>("/backups/dir", dir === undefined ? {} : { dir });
     } catch (e) {
+      // The supervisor didn't answer: nothing was decided about the folder, so this isn't a refusal.
       if (dir === undefined) return {};
-      throw new PlatformError("invalid_request", (e as Error).message);
+      throw new PlatformError("operation_failed", `The backup folder wasn't saved: ${(e as Error).message}`);
     }
+    if (got.refused) throw new PlatformError("invalid_request", got.refused);
     return got.backupDir ? { backupDir: got.backupDir } : {};
   }
 
