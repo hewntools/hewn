@@ -149,7 +149,10 @@ function view(db: DatabaseSync) {
   // Steps of a day not over yet would pull the average down: today's count isn't in it.
   const stepDays = (ds: (Day | null)[]) => ds.filter((d) => d && d.date !== date).map((d) => d!.steps);
   const training = (ds: (Day | null)[]) => (ds.some((d) => d) ? sum(ds.map((d) => d?.active_s ?? 0)) : null);
-  const trainingBefore = before.some((d) => d) ? training(before)! / 3 : null;
+  // A week's training in the 3 weeks before, over the weeks there's history for: from the first day with anything in
+  // it (a read sets every day's activities, so a day counts once it has one, or anything else), not 3 weeks always.
+  const first = before.findIndex((d) => d && (d.activities > 0 || d.sleep_s !== null || d.steps !== null || d.hrv_ms !== null || d.bb_charged !== null));
+  const trainingBefore = first < 0 ? null : training(before.slice(first))! / ((before.length - first) / 7);
   const { refreshed_at, error, saved } = fetchState(db);
   const measures = [
     measure("training", "Training", "min/week", round(training(recent) === null ? null : training(recent)! / 60), round(trainingBefore === null ? null : trainingBefore / 60), null, (n) => (n === null ? "–" : `${hm(n * 60)} a week`)),
@@ -239,6 +242,8 @@ async function refresh(ctx: Ctx) {
   const anyRead = [sleep, steps, recovery, activities].some((r) => r.status === "fulfilled");
   // The first read from Garmin: the sample's days go, so none of them is mixed in with Garmin's.
   if (anyRead && fetchState(db).saved) db.prepare("DELETE FROM days").run();
+  // Only the window's days are kept, as the install sheet says: a day that has fallen out of it goes.
+  if (anyRead) db.prepare("DELETE FROM days WHERE date < ? OR date > ?").run(start, end);
   if (sleep.status === "fulfilled") {
     for (const n of sleep.value.nights)
       if (inWindow(n.date)) put(db, n.date, { sleep_s: num(n.sleep_s), deep_s: num(n.deep_s), light_s: num(n.light_s), rem_s: num(n.rem_s), awake_s: num(n.awake_s), sleep_score: num(n.score), sleep_stress: num(n.avg_stress) });
@@ -308,7 +313,10 @@ export const operations = {
         n.hrv_ms !== null ? `HRV ${Math.round(n.hrv_ms)} ms${n.hrv_status ? `, ${n.hrv_status.toLowerCase()}` : ""}` : null,
         n.bb_charged !== null ? `Body Battery +${Math.round(n.bb_charged)}` : null,
       ].filter(Boolean);
-      if (parts.length) lines.push({ id: "last_night", label: "Last night", text: `Last night: ${parts.join("; ")}.` });
+      // Last night only when it's today's; an older one (the watch not synced yet, a brief before the morning's read)
+      // by its date, as the screen names it.
+      const night = n.date === v.today ? "Last night" : `The night to ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${n.date}T12:00:00Z`))}`;
+      if (parts.length) lines.push({ id: "last_night", label: "Last night", text: `${night}: ${parts.join("; ")}.` });
     }
     const w = v.weeks[3]!;
     if (v.measures.some((m) => m.now !== null)) {

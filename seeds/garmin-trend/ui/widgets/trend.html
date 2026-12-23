@@ -74,7 +74,8 @@
       {{/unread}}
     </div>
     <div class="right">
-      {{#rows}}<div class="row"><span class="name">{{label}}</span><span class="val">{{value}}</span><span class="arr {{tone}}">{{arrow}}</span></div>{{/rows}}
+      {{#unread}}<p class="hint">Training, sleep, HRV and Body Battery show here once Garmin is read.</p>{{/unread}}
+      {{^unread}}{{#rows}}<div class="row"><span class="name">{{label}}</span><span class="val">{{value}}</span><span class="arr {{tone}}">{{arrow}}</span></div>{{/rows}}{{/unread}}
       {{#failed}}<p class="warn">Garmin couldn't be read: see the tool.</p>{{/failed}}
     </div>
   </div>

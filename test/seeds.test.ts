@@ -2,6 +2,7 @@
 // The example tools in seeds/ install through the full validation (manifest, bundle, contracts,
 // migrations, their own test cases, widgets drawn in every size), and do what they say.
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -1451,12 +1452,15 @@ describe("seeds", () => {
         await installFrom(t.platform, join(SEEDS, "garmin-trend"));
         t.platform.approveGrants(USER, "garmin-trend");
       };
-      /** Garmin with 28 days: the 3 weeks before at HRV 60 and an hour's run a week, the last 7 days at HRV 50 and two. */
-      const garmin = (fail: (path: string) => boolean = () => false) =>
+      /**
+       * Garmin with 28 days: the 3 weeks before at HRV 60 and an hour's run a week, the last 7 days at HRV 50 and two.
+       * `lag`: the last nights it doesn't have yet (a watch not synced), for sleep, HRV and Body Battery.
+       */
+      const garmin = (fail: (path: string) => boolean = () => false, lag = 0) =>
         fakeGarmin((url) => {
           if (url.pathname === TOKEN_PATH) return new Response(jwt(1), { headers: { "content-type": "text/plain" } });
           if (fail(url.pathname)) return Response.json({ message: "Service unavailable" }, { status: 503 });
-          const days = Array.from({ length: 28 }, (_, i) => day(i - 27));
+          const days = Array.from({ length: 28 - lag }, (_, i) => day(i - 27));
           if (url.pathname === "/sleep-service/sleep/dailySleepSummariesByDate")
             return Response.json(days.map((d, i) => ({ id: i, calendarDate: d, sleepTimeSeconds: 25200, deepSleepSeconds: 5000, lightSleepSeconds: 14000, remSleepSeconds: 6200, awakeSleepSeconds: 900, sleepScores: { overall: { value: 80 } }, avgSleepStress: 20 })));
           if (url.pathname.startsWith("/usersummary-service/stats/steps/daily/")) return Response.json(days.map((d) => ({ calendarDate: d, totalSteps: 8000, stepGoal: 10000, totalDistance: 6000 })));
@@ -1532,6 +1536,49 @@ describe("seeds", () => {
           assert.equal((await call("garmin-trend", "widget_trend")).failed, true);
         } finally {
           fake.restore();
+        }
+      });
+
+      test("only the window's 28 days are kept: a day that falls out of it is deleted at the next read", async () => {
+        await connect();
+        await trendTool();
+        const fake = garmin();
+        try {
+          // Today a day or two apart: the window moves on between the two reads (UTC−12, then UTC+14).
+          const first = await call("garmin-trend", "refresh", { timezone: "Etc/GMT+12" });
+          const second = await call("garmin-trend", "refresh", { timezone: "Etc/GMT-14" });
+          assert.ok(first.days[0].date < second.days[0].date, `${first.days[0].date} → ${second.days[0].date}`);
+          const db = new DatabaseSync(join(t.home.capabilities, "garmin-trend", "state.db"), { readOnly: true });
+          try {
+            assert.deepEqual({ ...(db.prepare("SELECT MIN(date) AS first, MAX(date) AS last, COUNT(*) AS n FROM days").get() as object) }, { first: second.days[0].date, last: second.today, n: 28 });
+          } finally {
+            db.close();
+          }
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("the brief names a night that isn't last night by its date, as the screen does (the watch not synced yet)", async () => {
+        await connect();
+        await trendTool();
+        const fake = garmin(undefined, 1);
+        try {
+          const r = await call("garmin-trend", "refresh");
+          assert.equal(r.last_night.date, day(-1));
+          const night = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${day(-1)}T12:00:00Z`));
+          const line = (await call("garmin-trend", "brief_lines")).lines.find((l: { id: string }) => l.id === "last_night");
+          assert.equal(line.text, `The night to ${night}: slept 7 h 00 min (score 80); HRV 50 ms, balanced; Body Battery +60.`);
+        } finally {
+          fake.restore();
+        }
+        // Synced: last night again.
+        const synced = garmin();
+        try {
+          await call("garmin-trend", "refresh");
+          assert.match((await call("garmin-trend", "brief_lines")).lines.find((l: { id: string }) => l.id === "last_night").text, /^Last night: /);
+        } finally {
+          synced.restore();
         }
       });
 
