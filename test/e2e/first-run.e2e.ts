@@ -684,7 +684,7 @@ try {
     await page.screenshot({ path: shot("home") });
   });
 
-  await step("an updated Hewn: the notice after the update names Get started; its row opens Install on its page, nothing before; installed, it shows what's set as done; Home never shows a first run (#499)", async () => {
+  await step("an updated Hewn: the notice after the update names Get started; its row opens Install on its page, nothing before; installed, it hears what's set up, and that isn't left for later; Home never shows a first run (#499)", async () => {
     // The notice itself crosses 0.5.0 only on a Hewn that runs 0.5.0 (test/upgrade-notice.test.ts covers when it names
     // Get started): here the Inbox's answer is given that item, on a Hewn with tools and without Get started.
     await sv.admin("call", { method: "purge", args: ["get-started", "get-started"] }).catch(() => {});
@@ -723,10 +723,19 @@ try {
       await page.waitForURL(/#\/b\//);
       const until = Date.now() + 120_000;
       while (Date.now() < until && !(await sv.admin("status", {})).capabilities.some((c: any) => c.id === "get-started" && c.version)) await new Promise((r) => setTimeout(r, 500));
-      // Opened: who builds (chosen earlier) and an agent (connected earlier) show done.
+      // Opened: it hears that who builds (chosen earlier) and an agent (connected earlier) are set up, and on its last
+      // screen neither is left for later.
       await page.goto(`${web}/#/app/get-started`);
-      const steps = getStarted().getByRole("list", { name: "Set up" });
-      for (const done of ["Who builds your tools", "An agent connected"]) await steps.locator("li", { hasText: done }).and(getStarted().locator(".done")).waitFor();
+      await getStarted().getByRole("heading", { name: "Make your own tools." }).waitFor();
+      const gs = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+      const heard = await gs.evaluate(() => (window as any).hewn.setup());
+      if (heard.builder !== true || heard.agents !== true) throw new Error(`heard ${JSON.stringify(heard)}`);
+      await gs.evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "done" }));
+      await page.reload();
+      await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
+      const left = getStarted().getByRole("list", { name: "Set up" });
+      await left.locator("li").first().waitFor();
+      for (const done of ["Who builds your tools", "An agent connected"]) if (await left.locator("li", { hasText: done }).count()) throw new Error(`${done} is left for later`);
       await page.screenshot({ path: shot("update-get-started-done") });
     } finally {
       await page.unroute(INBOX);
