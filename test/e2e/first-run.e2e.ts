@@ -631,7 +631,7 @@ try {
     });
     await page.reload();
     const card = getStarted().getByRole("region", { name: "Usage counts" });
-    await card.getByText("Counts, never content. Off until you say yes.").waitFor();
+    await card.getByText("Only counts are sent, not what's in your tools. They stay off until you say yes.").waitFor();
     await card.getByRole("button", { name: "Answer…" }).click();
     const dlg = page.locator("dialog[open]", { hasText: "Send anonymous usage counts?" });
     await dlg.getByRole("link", { name: "What Hewn sends ›" }).waitFor();
