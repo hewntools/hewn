@@ -860,13 +860,16 @@ try {
     await page.screenshot({ path: shot("home") });
   });
 
-  await step("an updated Hewn: the notice after the update names Get started; its row opens Install on its page, nothing before; installed, it hears what's set up, and that isn't left for later; Home never shows a first run (#499)", async () => {
+  await step("an updated Hewn: under the notice after the update, a row for Get started; it opens Install on its page and goes, nothing before; installed, it hears what's set up, and that isn't left for later; Home never shows a first run (#499)", async () => {
     // The notice itself crosses 0.5.0 only on a Hewn that runs 0.5.0 (test/upgrade-notice.test.ts covers when it names
     // Get started): here the Inbox's answer is given that item, on a Hewn with tools and without Get started.
     await sv.admin("call", { method: "purge", args: ["get-started", "get-started"] }).catch(() => {});
     const hub = await page.evaluate(() => fetch("/api/hub", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
     const card = hub.tools.find((t: any) => t.id === "get-started");
-    const release = { kind: "release", id: "0.5.0", title: "Hewn is updated to 0.5.0", detail: "What's new ›", severity: "info", action: "What's new ›", getStarted: { id: card.id, name: card.name, icon: card.icon } };
+    const release = [
+      { kind: "release", id: "0.5.0", title: "Hewn is updated to 0.5.0", detail: "What's new ›", severity: "info", action: "What's new ›" },
+      { kind: "get-started", id: "get-started", title: "Get started is in Official Tools", detail: "Set up Hewn step by step.", severity: "info", action: "Add Get started ›", getStarted: { id: card.id, name: card.name, icon: card.icon } },
+    ];
     const INBOX = /\/api\/inbox(\?|$)/;
     await page.route(INBOX, async (r: any) => {
       // Sent on to the loopback address (sendOn): a runner whose resolver doesn't know hewn.localhost (macOS) fails a
@@ -874,7 +877,7 @@ try {
       // then fail it, never the whole run.
       try {
         const body = await (await sendOn(r)).json();
-        await r.fulfill({ json: { ...body, needs: [...body.needs.filter((n: any) => n.kind !== "release"), release] } });
+        await r.fulfill({ json: { ...body, needs: [...body.needs.filter((n: any) => n.kind !== "release" && n.kind !== "get-started"), ...release] } });
       } catch {}
     });
     try {
@@ -891,7 +894,10 @@ try {
       if (at < 0 || !order[at + 1]?.includes("get-started-row")) throw new Error(`rows: ${JSON.stringify(order)}`);
       await page.screenshot({ path: shot("update-notice-get-started") });
       if ((await sv.admin("status", {})).capabilities.some((c: any) => c.id === "get-started" && c.version)) throw new Error("installed by the notice");
+      // Opened, the row goes for good: Hewn is told.
+      const told = page.waitForRequest((q: any) => q.method() === "POST" && q.url().endsWith("/api/inbox/get-started"));
       await row.click();
+      await told;
       await page.waitForURL(/#\/new\/tools\/get-started$/);
       const sheet = page.locator("dialog[open]", { hasText: "Install Get started" });
       await sheet.waitFor();
