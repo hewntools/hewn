@@ -60,7 +60,7 @@ function keySheet(m, providerId, { use = false } = {}) {
       setTimeout(() => key.focus());
       return [
         h("label", { class: "field" }, h("span", { class: "label" }, replace ? "New key" : "Key"), key, h("span", { class: "hint" }, "Get one at ", h("a", { href: PROVIDERS[providerId].keys, target: "_blank", rel: "noopener noreferrer" }, PROVIDERS[providerId].keys.replace(/^https:\/\//, "")))),
-        h("label", { class: "field" }, h("span", { class: "label" }, "Expires on (optional)"), expires, h("span", { class: "hint" }, replace ? "If the new key has an expiry date, or to change the date of the one you have. The Inbox tells you a week before." : "If the key has an expiry date. The Inbox tells you a week before.")),
+        h("label", { class: "field" }, h("span", { class: "label" }, "Expires on (optional)"), expires, h("span", { class: "hint" }, replace ? "If the new key has an expiry date, or to change the date of the one you have. A reminder shows in the Inbox a week before." : "If the key has an expiry date. A reminder shows in the Inbox a week before.")),
         sheetActions(h("button", { onclick: () => close(null) }, "Cancel"), save),
       ];
     },
