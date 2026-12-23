@@ -613,6 +613,8 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 
 /* I1 Accounts rows, L1 Agents rows, O5 choices */
 .account-row { min-height: 64px; }
+/* The one the Inbox opened Connections at (?c=). */
+.account-row[aria-current="true"] { background: var(--surface-3); }
 .account-row .health-detail { min-width: 0; max-width: 100%; }
 .agent-row { min-height: 72px; }
 .add-choice { min-height: 72px; }
