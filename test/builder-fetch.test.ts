@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { builderFetcher, failedWhy, inImage, installSteps, linkBuilders, npmRun, rebuildJail, type RunResult } from "@hewntools/cli/builders/fetch.ts";
+import { builderFetcher, builderGate, failedWhy, inImage, installSteps, linkBuilders, npmRun, rebuildJail, type RunResult } from "@hewntools/cli/builders/fetch.ts";
 
 /**
  * npm, pretend, in the prefix each step names: the install puts `version` of the package there (or fails with `fail`);
@@ -244,5 +244,43 @@ test("real npm: a dependency's install script never runs, only the package's own
   } finally {
     process.env.HOME = home;
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a build or an intake waits for its own builder's download, says so first, and isn't held up by another's; an update waits for none to run", async () => {
+  const { fetcher, npm, done } = setup();
+  try {
+    const gate = builderGate(fetcher);
+    let open!: () => void;
+    npm.next.gate = new Promise((r) => (open = r));
+    void fetcher.fetch("opencode");
+    assert.equal(fetcher.busy("opencode"), true);
+    assert.equal(fetcher.busy("claude"), false);
+    // Another builder's: it runs at once, with no wait line.
+    const said: string[] = [];
+    assert.equal(await gate.run("claude", async () => "built", (l) => said.push(l)), "built");
+    assert.deepEqual(said, []);
+    // Its own: the line first, the body only once the download is done; counted while it waits.
+    const order: string[] = [];
+    const p = gate.run("opencode", async () => (order.push("body"), "built"), (l) => order.push(l));
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(order, ["Waiting for OpenCode to finish downloading or updating"]);
+    assert.equal(gate.running(), true);
+    open();
+    assert.equal(await p, "built");
+    assert.deepEqual(order, ["Waiting for OpenCode to finish downloading or updating", "body"]);
+    assert.equal(gate.running(), false);
+    // An update asks the gate: nothing runs while one does.
+    npm.next.gate = undefined;
+    let during: boolean | undefined;
+    await gate.run("codex", async () => {
+      during = await fetcher.update(() => gate.running());
+    });
+    assert.equal(during, false);
+    // Outside the image (no fetcher) and for a builder that isn't downloaded (a remote one): straight through.
+    assert.equal(await builderGate().run("claude", async () => 1), 1);
+    assert.equal(await gate.run("copy:x", async () => 2), 2);
+  } finally {
+    done();
   }
 });
