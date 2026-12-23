@@ -89,7 +89,9 @@ async function route() {
     // Home itself, so it's left off there.
     const again = e?.timedOut ? h("button", { class: "btn primary", onclick: () => location.reload() }, "Try again") : null;
     const back = p === "" ? null : h("a", { class: "btn", href: "#/" }, "‹ Home");
-    if (n === routing) page("", 680, errorBox(e), (again || back) && h("div", { class: "row tight self-start" }, again, back));
+    // Beside Try again, the message doesn't say it too.
+    const shown = again ? { message: String(e.message).replace(/: try again\.$/, ".") } : e;
+    if (n === routing) page("", 680, errorBox(shown), (again || back) && h("div", { class: "row tight self-start" }, again, back));
   } finally {
     clearTimeout(bar);
     if (n === routing) (releaseHeld(n), document.body.classList.remove("routing"), (shownAt = hops), forgetHanded(true));
