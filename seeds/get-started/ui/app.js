@@ -466,14 +466,21 @@ const SCREENS = {
         el("div", { class: "power" }, el("span", { class: "tag warn" }, "make"), el("b", {}, "Make and change tools"), el("span", { class: "small muted" }, "Build new ones and change yours. Each waits for your approval until you choose otherwise.")),
       ),
       // One row per agent. Get started hears only whether any agent is connected, never which: each row's Connect opens
-      // Hewn's own sheet, which shows the agents on this Mac and which are connected.
+      // Hewn's own sheet, which shows the agents on this Mac and which are connected. A hosted Hewn isn't on this Mac:
+      // its rows are the agents in the cloud, which reach it as it is (#491).
       el(
         "div",
         { class: "card agent-rows" },
         el("p", { class: connected ? "small ok-ink" : "small muted" }, connected ? "An agent is connected. Connect another, or go on." : "No agent is connected yet. Each one asks you to approve what it may do."),
-        el("div", { class: "agent-row" }, logo("claude", 36), el("div", { class: "col grow" }, el("span", {}, "Claude Code"), el("span", { class: "small muted" }, "On this Mac")), el("button", { class: "btn sm", onclick: askHewn("agent") }, "Connect…")),
-        el("div", { class: "agent-row" }, logo("openai", 36), el("div", { class: "col grow" }, el("span", {}, "Codex"), el("span", { class: "small muted" }, "On this Mac")), el("button", { class: "btn sm", onclick: askHewn("agent") }, "Connect…")),
-        el("div", { class: "agent-row" }, el("div", { class: "pics" }, logo("claude", 36), logo("openai", 36)), el("div", { class: "col grow" }, el("span", {}, "claude.ai, ChatGPT"), el("span", { class: "small muted" }, "In the cloud. They need Hewn reachable from outside, two screens on."))),
+        !hosted && el("div", { class: "agent-row" }, logo("claude", 36), el("div", { class: "col grow" }, el("span", {}, "Claude Code"), el("span", { class: "small muted" }, "On this Mac")), el("button", { class: "btn sm", onclick: askHewn("agent") }, "Connect…")),
+        !hosted && el("div", { class: "agent-row" }, logo("openai", 36), el("div", { class: "col grow" }, el("span", {}, "Codex"), el("span", { class: "small muted" }, "On this Mac")), el("button", { class: "btn sm", onclick: askHewn("agent") }, "Connect…")),
+        el(
+          "div",
+          { class: "agent-row" },
+          el("div", { class: "pics" }, logo("claude", 36), logo("openai", 36)),
+          el("div", { class: "col grow" }, el("span", {}, "claude.ai, ChatGPT"), el("span", { class: "small muted" }, hosted ? "In the cloud." : "In the cloud. They need Hewn reachable from outside, two screens on.")),
+          hosted && el("button", { class: "btn sm", onclick: askHewn("agent") }, "Connect…"),
+        ),
       ),
       el("div", { class: "foot" }, el("button", { class: "btn primary", onclick: () => go({ screen: "approve" }) }, "Next")),
     ];

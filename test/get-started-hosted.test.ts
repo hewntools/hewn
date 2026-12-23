@@ -107,6 +107,28 @@ describe("Get started on a hosted Hewn (#491)", () => {
     }
   });
 
+  test("the agents step: a hosted Hewn isn't on this Mac, so only the agents in the cloud are there, and their Connect asks Hewn's sheet", { skip }, async () => {
+    const p = await open(HOSTED, { path: "connect", screen: "agents", done: [] });
+    try {
+      const rows = () => p.eval<string[]>(`[...document.querySelectorAll(".agent-row")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`);
+      assert.deepEqual(await rows(), ["claude.ai, ChatGPT In the cloud. Connect…"]);
+      assert.doesNotMatch(await text(p), /On this Mac|reachable from outside|\bhost/i);
+      await click(p, ".agent-row button", "Connect…");
+      await settle();
+      assert.deepEqual(await p.eval<string[]>("window.__asked"), ["agent"]);
+    } finally {
+      await p.close();
+    }
+    // Self-hosted: Claude Code and Codex on this Mac, each with its Connect, and the ones in the cloud, which need an address.
+    const own = await open(SELF, { path: "connect", screen: "agents", done: [] });
+    try {
+      const rows = await own.eval<string[]>(`[...document.querySelectorAll(".agent-row")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`);
+      assert.deepEqual(rows, ["Claude Code On this Mac Connect…", "Codex On this Mac Connect…", "claude.ai, ChatGPT In the cloud. They need Hewn reachable from outside, two screens on."]);
+    } finally {
+      await own.close();
+    }
+  });
+
   test("Build something goes straight to describing a tool, and Back to the start; Describe asks Hewn's box; no screen names a host", { skip }, async () => {
     const p = await open(HOSTED);
     try {
