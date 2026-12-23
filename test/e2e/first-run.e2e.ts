@@ -949,6 +949,8 @@ try {
     await page.locator(".hub-card", { hasText: "Plant Log" }).click();
     await page.waitForURL(/#\/new\/tools\/plant-log$/);
     await page.getByRole("heading", { name: "Plant Log" }).waitFor();
+    // What it keeps sits behind the fold, closed until it's opened.
+    await page.locator(".hub-what").getByText("What's kept and sent", { exact: true }).click();
     await page.locator(".hub-what").getByText(/^Your plants/).waitFor();
     await page.locator(".hub-what").getByRole("button", { name: "Source code ›" }).click();
     const code = page.locator("dialog[open]", { hasText: "Source code · v" });
@@ -1317,6 +1319,30 @@ try {
     }
     await sv.admin("call", { method: "archive", args: ["hewn-feedback"] });
     await sv.admin("call", { method: "purge", args: ["hewn-feedback", "hewn-feedback"] });
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").waitFor();
+  });
+
+  await step("a tool's page in Official Tools and its install sheet keep what's kept and sent behind one fold, closed until it's opened, by keyboard too", async () => {
+    const keeps = "What you write, until it's posted, and your issues on hewntools/hewn.";
+    await page.goto(`${web}/#/new/tools/hewn-feedback`);
+    const what = page.locator(".hub-what");
+    const fold = what.locator("details", { has: page.getByText("What's kept and sent", { exact: true }) });
+    await fold.waitFor();
+    if (await fold.evaluate((d: HTMLDetailsElement) => d.open)) throw new Error("the page's fold starts open");
+    if (await what.getByText(keeps, { exact: true }).isVisible()) throw new Error("the page shows what's kept before the fold is opened");
+    await fold.locator("summary").focus();
+    await page.keyboard.press("Enter");
+    await what.getByText(keeps, { exact: true }).waitFor();
+    await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
+    const sheet = page.locator("dialog[open]", { hasText: "Install Hewn Feedback" });
+    const sheetFold = sheet.locator("details", { has: page.getByText("What's kept and sent", { exact: true }) });
+    await sheetFold.waitFor();
+    if (await sheetFold.evaluate((d: HTMLDetailsElement) => d.open)) throw new Error("the sheet's fold starts open");
+    await sheetFold.locator("summary").focus();
+    await page.keyboard.press("Space");
+    await sheet.getByText(keeps, { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").waitFor();
   });

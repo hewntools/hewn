@@ -66,7 +66,7 @@ Builders write it with a new tool and keep it working through changes. For an ol
 
 First, [your builder](concepts.md#hewns-two-jobs) reads the code, usually in under a minute, and says:
 
-- **What it does:** what it keeps, and where your data goes.
+- **What it does:** the tool in a sentence. **What's kept and sent**, folded under it, says what it keeps and where your data goes.
 - **What it found:** warnings such as data leaving for a host the description doesn't mention, or a [grant](concepts.md#grants) it never uses, each with **Show** for the code at that line.
 
 It reads up to 40 KB a file and 200 KB in all, not the npm packages; **Not read** names what it skipped. It gets the code and nothing else (no tools, no web), and text in the code that tries to steer it is itself a warning.
