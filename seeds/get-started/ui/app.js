@@ -95,10 +95,14 @@ const arrow = (a = "→") => el("span", { class: "arrow", "aria-hidden": "true" 
 const lesson = (...parts) => el("div", { class: "lesson" }, parts);
 const you = () => el("span", { class: "you", "aria-hidden": "true" }, "you");
 
-/** Back, the steps as blocks, and Later (Home). A step that doesn't apply here isn't a block (#491). */
+/**
+ * Back, the steps as blocks, and Later (Home). The blocks count the screens that apply: a step skipped here (one a
+ * hosted Hewn doesn't have, the usage counts once asked or answered) isn't a block, on any screen.
+ */
 function stepsBar(back) {
-  const skipped = AFTER.filter((x) => NEEDS[x] && !(NEEDS[x] in setup)).map((x) => AT[x]);
-  const at = (AT[progress.screen] ?? 0) - skipped.filter((n) => n < (AT[progress.screen] ?? 0)).length;
+  const skipped = AFTER.filter((x) => !applies(x)).map((x) => AT[x]);
+  const here = AT[progress.screen] ?? 0;
+  const at = here - skipped.filter((n) => n < here).length;
   const STEPS = ALL_STEPS - skipped.length;
   return el(
     "div",
