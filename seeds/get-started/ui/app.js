@@ -344,7 +344,7 @@ const SCREENS = {
       ),
       el("details", { class: "fine" }, el("summary", {}, "Set each agent on its own ›"), el("p", { class: "small muted" }, "Each agent follows the style you set here, unless you give it its own. Give an agent its own in ", el("a", { href: "/#/agents" }, "Agents"), ", under that agent.")),
       said,
-      el("div", { class: "foot" }, el("span", { class: "grow" }), setUp, el("button", { class: "btn", onclick: () => go({ screen: nextAfter("approve") }) }, "Next")),
+      el("div", { class: "foot" }, setUp, el("button", { class: "btn", onclick: () => go({ screen: nextAfter("approve") }) }, "Next")),
     ];
   },
 
@@ -363,7 +363,6 @@ const SCREENS = {
         ),
       );
       foot.replaceChildren(
-        el("span", { class: "grow" }),
         ...(own && !(setup.publicAddress && setup.passkey) ? [el("button", { class: "btn", onclick: askHewn(setup.publicAddress ? "passkey" : "publicAddress") }, setup.publicAddress ? "Add a passkey…" : "Set it up…")] : []),
         el("button", { class: "btn primary", onclick: () => go({ screen: nextAfter("reach") }) }, "Next"),
       );
