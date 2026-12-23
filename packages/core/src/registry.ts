@@ -164,17 +164,22 @@ export interface OwnerInstructions {
  * One entry of a tool's thread (`thread_entries`): a turn of the owner's conversation with the intake, a build, or a
  * line that ends a conversation without a build (schedules set). `aside`: a build asked for another way (an agent, a
  * Polish's or a fix's panel) while a conversation was going on, and the turns that asked for it: they don't end that
- * conversation or join it.
+ * conversation or join it. `apart`: an intake turn whose words don't go to a build or the chat (`Threads.recent`), as
+ * its conversation may have carried an agent's words: one joined from outside the thread, a fix of an agent's work, or
+ * one from before threads.
  */
 export type ThreadEntry = { seq: number; at: string } & ThreadEntryBody;
-export type ThreadEntryBody = ({ kind: "user" | "intake"; turn: BuildTurn } | { kind: "build"; buildId: string } | { kind: "note"; text: string }) & { aside?: true };
+export type ThreadEntryBody = ({ kind: "user" | "intake"; turn: BuildTurn; apart?: true } | { kind: "build"; buildId: string } | { kind: "note"; text: string }) & { aside?: true };
 
 /**
  * One entry of the tool's thread as a build was given it (hewn #495): a turn, a change asked for (who asked, what, and
  * how it went by then), or a note.
  */
-/** `request`: the words of a change the owner asked for; an agent's change has none here (it names the agent only). */
-export type RecentEntry = { at: string } & ({ kind: "user" | "intake"; content: string } | { kind: "build"; by: string; request?: string; outcome: string } | { kind: "note"; text: string });
+/**
+ * `request`: the words of a change the owner asked for; an agent's change has none here (it names the agent only).
+ * `content`: a turn's words; an intake turn from a conversation joined from outside the thread has none.
+ */
+export type RecentEntry = { at: string } & ({ kind: "user" | "intake"; content?: string } | { kind: "build"; by: string; request?: string; outcome: string } | { kind: "note"; text: string });
 
 /** What led to a build, kept with it for the capability's life (`build_context`). */
 export interface BuildContext {
@@ -1089,7 +1094,8 @@ export class Registry {
         if (req.retryOf || req.autoRetryOf) continue;
         const before = req.after ? kept.get(req.after) : undefined;
         const said = before?.capabilityId === capabilityId && before.conversation === r.conversation;
-        if (!said) for (const turn of JSON.parse(r.conversation as string) as BuildTurn[]) this.appendThread(capabilityId, { kind: turn.role, turn }, at);
+        // `apart`: whether the intake there read an agent's words (picked up from an agent's build) isn't known now.
+        if (!said) for (const turn of JSON.parse(r.conversation as string) as BuildTurn[]) this.appendThread(capabilityId, { kind: turn.role, turn, ...(turn.role === "intake" ? { apart: true as const } : {}) }, at);
         this.appendThread(capabilityId, { kind: "build", buildId: r.id as string }, at);
       }
     });

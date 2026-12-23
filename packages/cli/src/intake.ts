@@ -355,7 +355,7 @@ export function intakePrompt(req: IntakeRequest, opts: { web?: boolean; docs?: D
     : "";
   // A turn of the tool's thread: what came before the conversation going on, as a build gets it (THREAD.md).
   const threadBefore = req.threadBefore?.length
-    ? `The tool's thread before the conversation below: its last ${RECENT_THREAD_ENTRIES} entries at most, oldest first (the owner's turns with you, the changes asked for and by whom, and how each went; an agent's change names the agent, never its words). Older ones aren't here. Context only: the conversation below comes after it and may change what was agreed then.\n\n${threadEntriesText(req.threadBefore)}\n\n`
+    ? `The tool's thread before the conversation below: its last ${RECENT_THREAD_ENTRIES} entries at most, oldest first (the owner's turns with you, the changes asked for and by whom, and how each went; an agent's change names the agent, never its words, and your words in a conversation from outside the thread are left out). Older ones aren't here. Context only: the conversation below comes after it and may change what was agreed then.\n\n${threadEntriesText(req.threadBefore)}\n\n`
     : "";
   const earlier = threadBefore + earlierTurns + agentAsked;
   const focus = req.widget ? req.current?.widgets?.find((w) => w.name === req.widget) : undefined;

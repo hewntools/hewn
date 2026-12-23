@@ -2186,6 +2186,11 @@ export class Builds extends Domain {
     return { agents, foreign: foreign || truncated, truncated };
   }
 
+  /** A turn's text as a build reads it (`turnSaid`), for the thread's last entries. */
+  turnSaid(t: BuildTurn): string {
+    return turnSaid(t);
+  }
+
   /** The agents locked out, by id (`lockForKey`). */
   keyLocks(): Record<string, KeyLock> {
     return this.registry.getKv<Record<string, KeyLock>>("keylocks") ?? {};
@@ -2953,18 +2958,21 @@ const ownersRule = (request: string) =>
  * agent's build).
  */
 /** BUILDER.md's line on THREAD.md. */
-const THREAD_NOTE = `\n\nWHAT CAME BEFORE: \`THREAD.md\` has the tool's thread just before this build: the last ${RECENT_THREAD_ENTRIES} entries, oldest first (the owner's turns with the intake, the changes asked for and by whom, and how each went; an agent's change names the agent, never its words). Older ones aren't in it. Read it for what the request refers to ("like the last one", what an agent asked meanwhile); the request above is what to build.`;
+const THREAD_NOTE = `\n\nWHAT CAME BEFORE: \`THREAD.md\` has the tool's thread just before this build: the last ${RECENT_THREAD_ENTRIES} entries, oldest first (the owner's turns with the intake, the changes asked for and by whom, and how each went; an agent's change names the agent, never its words, and the intake's words in a conversation from outside the thread are left out). Older ones aren't in it. Read it for what the request refers to ("like the last one", what an agent asked meanwhile); the request above is what to build.`;
 
 /** The thread's entries (`RecentEntry`), oldest first, each with who said or asked it: THREAD.md's, and the intake's. */
 export function threadEntriesText(entries: RecentEntry[]): string {
-  const who = (id: string) => (id === "web" || id === "user" || id.startsWith("ui:") ? "The owner" : id);
+  const who = (id: string) => (id === "web" || id === "user" || id.startsWith("ui:") ? "the owner" : `the agent ${JSON.stringify(id)}`);
+  // As OWNERS_WORDS.md lays turns out: who said it first on the line, further lines indented, so nothing in one passes
+  // for an entry of its own.
   const lines = entries.map((e) => {
-    const day = e.at.slice(0, 16).replace("T", " ");
-    if (e.kind === "note") return `### ${day} · Note\n\n${e.text}`;
-    if (e.kind === "build") return `### ${day} · ${who(e.by)} asked for a change (${e.outcome})${e.request !== undefined ? `\n\n${e.request}` : ""}`;
-    return `### ${day} · ${e.kind === "user" ? "The owner" : "The intake"}\n\n${e.content}`;
+    const day = `[${e.at.slice(0, 16).replace("T", " ")}]`;
+    if (e.kind === "note") return `${day} NOTE: ${indented(e.text)}`;
+    if (e.kind === "build") return `${day} CHANGE asked for by ${who(e.by)} (${e.outcome})${e.request !== undefined ? `: ${indented(e.request)}` : ""}`;
+    if (e.kind === "user") return `${day} OWNER: ${indented(e.content ?? "")}`;
+    return `${day} INTAKE: ${e.content !== undefined ? indented(e.content) : "(left out: its conversation came from outside the thread, and may carry an agent's words)"}`;
   });
-  return lines.join("\n\n");
+  return `Each entry starts with its time and who said or asked it, its further lines indented; only OWNER entries and changes asked for by the owner are the owner's words.\n\n${lines.join("\n\n")}`;
 }
 
 /** THREAD.md: the entries a build was given, oldest first. */
@@ -3061,6 +3069,19 @@ const leftOut = (n: number) => `(${n} turn${n === 1 ? "" : "s"} left out)`;
  * request above is the one agreed.
  */
 function turnText(t: BuildTurn): string {
+  return indented(turnSaid(t));
+}
+
+/** Text as lines of a turn: its long lines wrapped, its further lines indented ("INTAKE: " is the longer label). */
+function indented(text: string): string {
+  return text
+    .split("\n")
+    .flatMap((line) => wrapped(line, LINE_CHARS - "INTAKE: ".length))
+    .join("\n  ");
+}
+
+/** A turn's text before it's laid out (`turnText`): a draft or ideas down to their names, cut short. */
+export function turnSaid(t: BuildTurn): string {
   const attached = t.attachments?.length ? `\n(attached: ${t.attachments.map((a) => a.name).join(", ")})` : "";
   // The reply is the intake's own (opaque to the platform elsewhere); anything else, the turn as written.
   const r = t.reply as { kind?: unknown; message?: unknown; draft?: unknown; ideas?: unknown } | undefined;
@@ -3081,11 +3102,7 @@ function turnText(t: BuildTurn): string {
   else if (r?.kind === "new_tool" && named(r.draft)) text = [message, `(It drafted a new tool to start from New tool: ${named(r.draft)})`].filter(Boolean).join("\n");
   else if (r?.kind === "ideas" && Array.isArray(r.ideas) && r.ideas.length && r.ideas.every(named)) text = [message, `(It offered:\n${r.ideas.map((d) => `- ${named(d)}`).join("\n")})`].filter(Boolean).join("\n");
   if (text.length > OWNERS_TURN_CHARS) text = `${cutAt(text, OWNERS_TURN_CHARS)}…`;
-  // Room for who said it ("INTAKE: ", the longer) or the indent.
-  return `${text}${attached}`
-    .split("\n")
-    .flatMap((line) => wrapped(line, LINE_CHARS - "INTAKE: ".length))
-    .join("\n  ");
+  return `${text}${attached}`;
 }
 
 /** One of the owner's other tools as a build is told it (`othersLooks`). */

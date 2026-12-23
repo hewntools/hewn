@@ -146,7 +146,9 @@ export class Threads extends Domain {
     // What was said and asked before it, without its own conversation: the thread's, when it's that one.
     const recent = this.recent(theThreads ? this.besideOpen(entries) : entries);
     this.registry.transaction(() => {
-      if (conversation?.length && !theThreads) for (const turn of conversation) this.registry.appendThread(capabilityId, { kind: turn.role, turn, ...aside });
+      // A conversation from outside the thread (a Polish's, a fix's or held work's panel, one picked up from a version):
+      // `apart`, as the intake there may have read an agent's words (its request, as the agent's).
+      if (conversation?.length && !theThreads) for (const turn of conversation) this.registry.appendThread(capabilityId, { kind: turn.role, turn, ...(turn.role === "intake" ? { apart: true as const } : {}), ...aside });
       this.registry.appendThread(capabilityId, { kind: "build", buildId, ...aside });
       // Only an owner's build gets them: an agent's has none of the owner's words (no OWNERS_WORDS.md either).
       const build = this.registry.getBuild(buildId);
@@ -164,7 +166,10 @@ export class Threads extends Domain {
     const cut = (s: string) => (s.length > RECENT_ENTRY_CHARS ? `${s.slice(0, RECENT_ENTRY_CHARS)}…` : s);
     return entries.slice(-RECENT_THREAD_ENTRIES).flatMap((e): RecentEntry[] => {
       if (e.kind === "note") return [{ at: e.at, kind: "note", text: e.text }];
-      if (e.kind !== "build") return [{ at: e.at, kind: e.kind, content: cut(e.turn.content) }];
+      // A turn as OWNERS_WORDS.md has it (a draft down to its name); the intake's words from a conversation apart from the
+      // thread not at all (they may carry an agent's).
+      if (e.kind === "intake" && e.apart) return [{ at: e.at, kind: "intake" }];
+      if (e.kind !== "build") return [{ at: e.at, kind: e.kind, content: cut(this.d.builds.turnSaid(e.turn)) }];
       const b = this.registry.getBuild(e.buildId);
       if (!b) return [];
       const r = b.request as { request?: string; note?: string; polish?: boolean; purpose?: string };
@@ -189,7 +194,10 @@ export class Threads extends Domain {
     if (entries.length && this.registry.getCapability(b.capabilityId)?.activeVersion) return;
     const conversation = this.registry.buildContext(b.buildId)?.conversation ?? [];
     this.registry.transaction(() => {
-      for (const turn of conversation) this.registry.appendThread(b.capabilityId, { kind: turn.role, turn });
+      // A fix of an agent's new tool (held or failed): its intake read the agent's request.
+      const row = this.registry.getBuild(b.buildId);
+      const apart = row && ownersAsk(row, (id) => this.registry.getBuild(id)) ? {} : { apart: true as const };
+      for (const turn of conversation) this.registry.appendThread(b.capabilityId, { kind: turn.role, turn, ...(turn.role === "intake" ? apart : {}) });
       this.registry.appendThread(b.capabilityId, { kind: "build", buildId: b.buildId });
       // Its widgets are a build of their own, after it.
       if (b.widgetsBuildId) this.registry.appendThread(b.capabilityId, { kind: "build", buildId: b.widgetsBuildId });
