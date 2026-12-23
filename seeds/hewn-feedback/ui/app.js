@@ -4,7 +4,7 @@
 
   const $ = (id) => document.getElementById(id);
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-  const fmtWhen = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const fmtWhen = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const fmtDay = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
   /** The screen looks at GitHub when it opens, at most this often. */
   const LOOK_EVERY_MS = 15 * 60_000;
@@ -204,8 +204,13 @@
   const issueLabel = (i) => `#${i.number}, ${i.state === "closed" ? (i.state_reason === "not_planned" ? "closed as not planned" : "closed") : "open"}${i.changes.length ? ", changed" : ""}`;
 
   function renderHero(drafts, issues, counts, github) {
-    $("count").textContent = !issues.length && github.status !== "ok" ? "–" : String(counts.open);
-    $("hero-sub").textContent = ["Your issues on GitHub", counts.closed ? `${counts.closed} closed` : "", counts.drafts ? plural(counts.drafts, "draft") : ""].filter(Boolean).join(" · ");
+    // Nothing read from GitHub yet: no number to show, a plain line in its place (and the drafts' marks, if any).
+    const unread = !issues.length && github.status !== "ok";
+    $("count").textContent = String(counts.open);
+    $("hero-top").hidden = unread;
+    $("hero-sub").textContent = unread
+      ? ["Your issues on GitHub show here once they've been read", counts.drafts ? plural(counts.drafts, "draft") : ""].filter(Boolean).join(" · ")
+      : ["Your issues on GitHub", counts.closed ? `${counts.closed} closed` : "", counts.drafts ? plural(counts.drafts, "draft") : ""].filter(Boolean).join(" · ");
     // The picture: a mark per issue, open ones first, then closed, then drafts; a dot on one that changed.
     const shown = [...issues.filter((i) => i.state === "open"), ...issues.filter((i) => i.state === "closed")];
     const room = Math.max(0, 24 - drafts.length);
@@ -217,7 +222,7 @@
       ...drafts.map((d) => h("li", {}, h("button", { type: "button", class: `big${boxDraft() === d.id ? " here" : ""}`, title: d.title, onclick: () => openDraft(d) }, mark("draft", `Draft: ${d.title}`), h("span", { class: "big-num" }, "draft")))),
     );
     $("strip").hidden = shown.length + drafts.length === 0;
-    $("looked").textContent = github.checked_at && github.status === "ok" ? ` GitHub looked at ${fmtWhen.format(new Date(github.checked_at))}.` : "";
+    $("looked").textContent = github.checked_at && github.status === "ok" ? ` Read from GitHub ${fmtWhen.format(new Date(github.checked_at))}.` : "";
     const others = drafts.filter((d) => d.id !== boxDraft()).length;
     $("drafts-link").replaceChildren(others ? " · " : "", others ? h("a", { href: "#drafts-sec", class: "drafts-n" }, plural(others, boxDraft() === null ? "draft" : "other draft")) : "");
   }

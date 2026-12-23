@@ -11,8 +11,8 @@
     "closedDark": "#c9a8ff",
     "draft": "#a86400",
     "draftDark": "#ffbf5c",
-    "talk": "#1f6f8b",
-    "talkDark": "#86d3ee",
+    "talk": "#a86400",
+    "talkDark": "#ffbf5c",
     "neutrals": "platform --bg / --surface / --text greys"
   },
   "type": {
