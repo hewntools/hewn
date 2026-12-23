@@ -607,6 +607,14 @@ else render(out.result);                 // { capabilityId, operation, result }
 
 `hewn.setup()` tells Get started how far Hewn is set up (since Hewn 0.5.0): an object with `true` (done) or `false` for each of `builder` (who builds tools, chosen and signed in), `agents` (one connected), `publicAddress`, `passkey`, `backupFolder` and `usageCounts` (answered). A step with nothing to do on this Hewn is left out. It never carries a value: no key, address or name. Like `hewn.ask`, it's for Hewn's own Get started, and resolves to `"refused"` for any other tool and outside the web client.
 
+`hewn.allow({ area, set })` asks Hewn to change some of its own settings (since Hewn 0.5.0). Hewn's own confirm opens over the screen, where the screen can't draw over it or press it. It lists each change in Hewn's words, from what it is now to what it would be. Only **Allow** sets them; **Not now** sets nothing. The one area is `"agents"` (how agents work), and `set` may hold:
+
+- `approvalMode`: `"wait"` (Checking required) or `"live"` (Full auto), for each connected agent. The screen never learns which agents those are.
+- `codeReading`: `"always"` (every time) or `"asked"` (when you ask).
+- `secondLook`: `"both"` (critique and craft), `"critique"` or `"off"`, for new tools.
+
+It resolves to `"done"` once all of them are set, or when none needed to change, and to `"not-now"` otherwise. When only some could be set, Hewn says which were set and which weren't, and the screen hears `"not-now"`. Anything else in the ask is `"refused"`, with no confirm. Like `hewn.ask`, it's for Hewn's own Get started, from the owner's click, and resolves to `"refused"` for any other tool and outside the web client.
+
 The UI acts for the owner, with authority limited to its own tool (`caller` is `{ kind: "ui", id: "ui:<id>" }`). The host doesn't hold a UI's destructive calls for confirmation, since the owner is the one acting: ask before you call one.
 
 ## Example: a running log
