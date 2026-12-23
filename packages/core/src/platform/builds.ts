@@ -25,6 +25,7 @@ import { ownerInstructionFiles, ownerInstructionsNote } from "./instructions.ts"
 import type { ApprovedSchedule } from "./schedules.ts";
 import { Domain, type Shared } from "./context.ts";
 import { byOwner, type Candidate, reviewShotKey, SCRATCH_KINDS, warningText } from "./validation.ts";
+import { ownersAsk } from "./hands.ts";
 import { candidateFiles } from "./submissions.ts";
 import { placed, readable, type SummaryInput } from "./sharing.ts";
 import { skillText } from "../skill.ts";
@@ -820,12 +821,14 @@ export class Builds extends Domain {
 
   /**
    * Changes to a capability on their way (queued or building), oldest first: a new
-   * change lands after them, so whoever drafts it (the intake, an agent) builds on them.
+   * change lands after them, so whoever drafts it (the intake, an agent) builds on them. `ownersAsk`: the owner alone
+   * asked for it (`ownersAsk`), so its request is the owner's words.
    */
-  changesComing(agent: Agent, capabilityId: string): { buildId: string; kind: BuildKind; status: BuildRow["status"]; request: string }[] {
+  changesComing(agent: Agent, capabilityId: string): { buildId: string; kind: BuildKind; status: BuildRow["status"]; request: string; requestedBy: string; ownersAsk: boolean }[] {
     requireScope(agent, "modify");
     this.visibleActive(agent, capabilityId);
-    return this.registry.pendingChanges(capabilityId).map((b) => ({ buildId: b.id, kind: b.kind, status: b.status, request: String(b.request.request ?? "") }));
+    const get = (id: string) => this.registry.getBuild(id);
+    return this.registry.pendingChanges(capabilityId).map((b) => ({ buildId: b.id, kind: b.kind, status: b.status, request: String(b.request.request ?? ""), requestedBy: b.requestedBy, ownersAsk: ownersAsk(b, get) }));
   }
 
   /** Waiting its turn behind an earlier change to the same capability, not for a build it needs (`after`). */
