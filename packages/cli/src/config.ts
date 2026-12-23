@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { HOME_IDLE_MINUTES, type HomeIdleMinutes, type JobModel, modelPrefProblems, ownerPrefProblems, RUNS_ON, type RunsOn, settingsProblems, TOOL_DATA_LIMIT_MB } from "@hewntools/host-workerd/surface/host.ts";
@@ -158,9 +158,9 @@ export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "ba
   const before = next.backupDir;
   if (backupDir !== undefined) {
     if (!backupDir) delete next.backupDir;
-    else if (typeof backupDir !== "string" || !isAbsolute(backupDir)) bad.push("backupDir must be an absolute path");
-    else if (holdsHome(backupDir, home.root)) bad.push("backupDir can't be / or a folder Hewn's home is in");
-    else if (SYSTEM_FOLDERS.some((f) => holdsHome(backupDir, f))) bad.push("backupDir can't be a system or tool folder (such as /usr/local or /opt/homebrew), or one holding one");
+    else if (typeof backupDir !== "string" || !isAbsolute(backupDir)) bad.push("The backup folder must be an absolute path, such as /Volumes/Backup/hewn or ~/Dropbox/hewn-backups.");
+    else if (holdsHome(backupDir, home.root)) bad.push("The backup folder can't be / or a folder Hewn's home is in.");
+    else if (SYSTEM_FOLDERS.some((f) => holdsHome(backupDir, f))) bad.push("The backup folder can't be a system or tool folder (such as /usr/local or /opt/homebrew), or one that holds one.");
     else {
       try {
         mkdirSync(backupDir, { recursive: true });
@@ -169,7 +169,7 @@ export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "ba
         rmSync(probe);
         next.backupDir = backupDir;
       } catch (e) {
-        bad.push(`can't write to ${backupDir}: ${(e as Error).message}`);
+        bad.push(`The backup folder ${backupDir} can't be written to: ${(e as Error).message}.`);
       }
     }
   }
@@ -182,7 +182,10 @@ export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "ba
   }
   // Those gone since are left out: no backup is there to close.
   if (before && before !== next.backupDir) out.pastBackupDirs = [...new Set([...(Array.isArray(out.pastBackupDirs) ? out.pastBackupDirs : []), before])].filter((d) => typeof d === "string" && existsSync(d));
-  writeFileSync(path(home), JSON.stringify(out, null, 2) + "\n");
+  // Written whole or not at all: a write cut short (a full disk, a crash) leaves the last config, not half of one.
+  const file = path(home);
+  writeFileSync(`${file}.tmp`, JSON.stringify(out, null, 2) + "\n", { mode: 0o600 });
+  renameSync(`${file}.tmp`, file);
   return next;
 }
 
