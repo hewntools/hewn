@@ -603,17 +603,19 @@ try {
     }
   });
 
-  await step("Get started's Set up: who builds and an agent connected show done; a step done in Settings shows done on coming back; yes or no only (#490)", async () => {
-    // Back on its first screen (where the owner left it is the describe step).
+  await step("Get started's last screen lists only what's left for later: who builds and an agent connected aren't listed; a step done in Settings leaves the list on coming back; yes or no only (#490)", async () => {
+    // On its last screen, Done for now (where the owner left it is the describe step).
     await page.goto(`${web}/#/app/get-started`);
     await getStarted().getByRole("button", { name: "Describe a tool…" }).waitFor();
     const gs = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
-    await gs.evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "start" }));
+    await gs.evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "done" }));
     await page.reload();
+    await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
     const steps = getStarted().getByRole("list", { name: "Set up" });
     const row = (label: string) => steps.locator("li", { hasText: label });
-    for (const done of ["Who builds your tools", "An agent connected"]) await row(done).and(getStarted().locator(".done")).waitFor();
-    await row("Usage counts: your answer").getByRole("link", { name: "Set up ›" }).waitFor();
+    await row("Usage counts: your answer").waitFor();
+    for (const done of ["Who builds your tools", "An agent connected"]) if ((await row(done).count()) !== 0) throw new Error(`${done} is listed as left for later`);
+    await row("Usage counts: your answer").getByRole("link", { name: "Set it up" }).waitFor();
     // What the screen hears: yes or no per step, never a value.
     const frame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
     const heard = await frame.evaluate(() => (window as any).hewn.setup());
@@ -623,11 +625,11 @@ try {
     await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ usageCounts: false }) }));
     await page.goto(`${web}/#/settings/about`);
     await page.goBack();
-    await row("Usage counts: your answer").and(getStarted().locator(".done")).waitFor();
+    await row("Usage counts: your answer").waitFor({ state: "detached" });
   });
 
-  await step("Get started's Set up: a step only a terminal does shows its exact command, and turns done on its own once it's done (#500)", async () => {
-    // This Hewn runs in a terminal (no service): the step is open, with the command and where it runs.
+  await step("Get started's last screen: a step only a terminal does shows its exact command, and leaves the list on its own once it's done (#500)", async () => {
+    // This Hewn runs in a terminal (no service): the step is left, with the command and where it runs.
     const steps = getStarted().getByRole("list", { name: "Set up" });
     const row = steps.locator("li[data-step='background']");
     await row.getByText("Hewn runs in the background").waitFor();
@@ -636,7 +638,7 @@ try {
     await row.getByRole("button", { name: "Copy" }).waitFor();
     if (await row.getByRole("link").count()) throw new Error("a terminal's step has a link too");
     await page.screenshot({ path: shot("get-started-terminal-step") });
-    // Done in the terminal: the row turns done while the screen stays as it is (it looks again every 3 s).
+    // Done in the terminal: the row leaves the list while the screen stays as it is (it looks again every 3 s).
     await page.route("**/api/status", async (route: any) => {
       // Sent on by loopback (sendOn: not every machine can look hewn.localhost up); one still on its way when the
       // step unroutes is the page's own: let it go.
@@ -646,8 +648,7 @@ try {
       } catch {}
     });
     try {
-      await row.and(getStarted().locator(".done")).waitFor({ timeout: 10_000 });
-      if (await row.locator("code").count()) throw new Error("a done step still shows its command");
+      await row.waitFor({ state: "detached", timeout: 10_000 });
     } finally {
       await page.unroute("**/api/status");
     }

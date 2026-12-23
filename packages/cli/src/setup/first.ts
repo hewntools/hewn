@@ -39,8 +39,8 @@ async function confirm(io: WizardIO, question: string): Promise<boolean> {
 
 /**
  * Run Hewn in the background, register it with the agents here, sign the builder in when it needs it, then offer to
- * open Get started, which shows what's done and the command for what isn't. It asks nothing else, and nothing at all
- * without a terminal.
+ * open Get started, which lists what's left, with the command for a step only a terminal does. It asks nothing else,
+ * and nothing at all without a terminal.
  */
 export async function runFirstSetup(o: FirstSetup): Promise<{ skipped: string[] }> {
   const { io } = o;
@@ -76,7 +76,7 @@ export async function runFirstSetup(o: FirstSetup): Promise<{ skipped: string[] 
     } else skipped.push("builder");
   }
 
-  // Then Get started, which shows these as done, and the command for any skipped.
+  // Then Get started, whose list of what's left has the command for any skipped.
   io.print("");
   if (skipped.length) io.print(`Skipped: ${skipped.map((s) => FIRST_COMMANDS[s as keyof typeof FIRST_COMMANDS]).join(", ")}. Run hewn setup again when you're ready: it skips what's done. Get started lists what's open too.`);
   if (await o.running()) {
