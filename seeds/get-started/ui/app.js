@@ -339,7 +339,7 @@ const SCREENS = {
       { class: "map" },
       el("div", { class: "place" }, grey("##.##/##.##/...../##.##/##.##", 28), el("b", {}, "Home"), el("span", {}, "Your tools and their widgets.")),
       el("div", { class: "place" }, grey(".#.#./#####/.#.#./#####/.#.#.", 28), el("b", {}, "Agents"), el("span", {}, "Who uses and changes your tools.")),
-      el("div", { class: "place" }, grey("..#../.#.#./.#.#./#####/#####", 28), el("b", {}, "Connections"), el("span", {}, "Services your tools reach, and their keys.")),
+      el("div", { class: "place" }, grey("..#../.#.#./.#.#./#####/#####", 28), el("b", {}, "Connections"), el("span", {}, "Services your tools reach, and their secrets.")),
       el("div", { class: "place" }, grey("#.#.#/.###./##.##/.###./#.#.#", 28), el("b", {}, "Settings"), el("span", {}, "Your builder, reach from outside, backups.")),
     ),
     el("div", { class: "eyebrow", style: "margin-bottom:6px" }, "Left for later"),
@@ -355,7 +355,7 @@ const SETUP = [
   ["publicAddress", "Reach Hewn from anywhere", "For your phone, claude.ai and ChatGPT: an address of your own.", "/#/settings/remote"],
   ["passkey", "A passkey", "Signs you in from your phone and other devices.", "/#/settings/remote"],
   ["backupFolder", "A backup folder", "A copy of your data every night, best on another disk.", "/#/settings/data"],
-  ["usageCounts", "Usage counts: your answer", "Whether this Hewn sends a few counts, never your data.", "/#/settings/about"],
+  ["usageCounts", "Usage counts: your answer", "Whether this Hewn sends a few counts. Your data stays here.", "/#/settings/about"],
 ];
 
 /** What's left: only the steps still open. Read again whenever this screen is shown again. */
