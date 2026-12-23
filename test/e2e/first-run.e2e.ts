@@ -642,8 +642,10 @@ try {
       await card.getByRole("heading", { name: "Start with something ready" }).waitFor();
       for (const part of ["A screen", "A widget", "Things your agents can do", "Its own data"]) await card.getByText(part, { exact: true }).waitFor();
       if ((await card.getByRole("link", { name: "Back to Get started" }).getAttribute("href")) !== "#/app/get-started") throw new Error("Back to Get started doesn't lead there");
-      // Below the card: Official Tools as ever.
+      // Below the card: Official Tools as ever, without Get started itself (it's the card).
       await page.getByRole("heading", { name: "Official Tools" }).waitFor();
+      await page.locator(".hub-card", { hasText: "Idea Tracker" }).waitFor();
+      if (await page.locator(".hub-card", { hasText: "What Hewn is" }).count()) throw new Error("Get started is in the grid under its own card");
       await page.screenshot({ path: shot("get-started-install") });
       // A tool's page keeps the way: its Back goes to Official Tools with the card.
       await page.locator(".hub-card", { hasText: "Idea Tracker" }).click();

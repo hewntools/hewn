@@ -131,6 +131,8 @@ async function hubPage(q) {
   const names = { all, shelf: tools };
   if (!here()) return;
   const guide = guided(q, all);
+  // Under Get started's card, the grid starts at the first tool to try: Get started itself is the card above it.
+  const listed = guide ? tools.filter((t) => t.id !== GET_STARTED) : tools;
   let filter = q?.get("tag") ?? "all";
   let text = "";
   let at = 0;
@@ -139,14 +141,14 @@ async function hubPage(q) {
   const chips = h("div", { class: "row tight wrap grow" });
   // Popular tags: the ones on the most tools.
   const counts = new Map();
-  for (const t of tools) for (const tag of t.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  for (const t of listed) for (const tag of t.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
   const popular = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 6).map(([t]) => t);
-  const search = h("input", { type: "search", class: "grow", placeholder: `Search ${tools.length} tools`, "aria-label": "Search Official Tools" });
+  const search = h("input", { type: "search", class: "grow", placeholder: `Search ${listed.length} tools`, "aria-label": "Search Official Tools" });
   search.addEventListener("input", () => ((text = search.value.trim().toLowerCase()), (at = 0), draw()));
   const chip = (key, label) => h("button", { class: `chip plain ${filter === key ? "selected" : ""}`, onclick: () => ((filter = key), (at = 0), draw()) }, label);
   const draw = () => {
     put(chips, chip("all", "All"), h("button", { class: `chip plain ${filter === "official" ? "selected" : ""}`, onclick: () => ((filter = "official"), (at = 0), draw()) }, brandTile(16), "Official"), popular.length > 0 && h("span", { class: "chip-divider" }), popular.map((t) => chip(t, t)));
-    const shown = tools.filter((t) => (filter === "all" || filter === "official" ? true : t.tags.includes(filter)) && (!text || `${t.name} ${t.line} ${t.tags.join(" ")}`.toLowerCase().includes(text)));
+    const shown = listed.filter((t) => (filter === "all" || filter === "official" ? true : t.tags.includes(filter)) && (!text || `${t.name} ${t.line} ${t.tags.join(" ")}`.toLowerCase().includes(text)));
     put(grid, shown.length ? shown.slice(at, at + PER_PAGE).map((c) => hubCard(c, { modelReady, names, guide: !!guide })) : h("div", { class: "muted hub-none" }, "None of the Official Tools matches that."));
     const pages = shown.length > PER_PAGE;
     put(
