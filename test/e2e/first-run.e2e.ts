@@ -667,7 +667,7 @@ try {
       }
     });
 
-  await step("Get started: Start with something ready opens Official Tools under its card, tools with a screen only; the tool installed there opens, Home has it beside Get started, and Get started offers the rest without forcing any (#488)", async () => {
+  await step("Get started: Start with something ready opens Official Tools under its card, tools with a screen only; the tool installed there opens, Home has it beside Get started, and Get started offers the rest without forcing any; it's left on its last screen (#488)", async () => {
     try {
       // Back to Get started's first screen.
       await page.goto(`${web}/#/app/get-started`);
@@ -716,6 +716,8 @@ try {
         const headers = { "x-hewn-ui": "1", "content-type": "application/json" };
         await fetch("/api/capabilities/idea-tracker", { method: "DELETE", headers, body: JSON.stringify({ confirm: "idea-tracker" }) });
         await fetch("/api/capabilities/idea-tracker/purge", { method: "POST", headers, body: JSON.stringify({ confirm: "idea-tracker" }) });
+        // Get started back on its last screen, where the steps after this one start.
+        await fetch("/api/capabilities/get-started/invoke", { method: "POST", headers, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "done" } }) });
       });
     }
   });
