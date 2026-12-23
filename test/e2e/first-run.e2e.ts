@@ -1267,6 +1267,9 @@ try {
   });
 
   await step("Get started off a Mac says this computer and where the secrets key is, on a Mac this Mac; the background row has Skip and Undo, and is left out for another Hewn's home; Home says Get started is being installed, or why it couldn't be, with Try again", async () => {
+    // Before part(1), so on Get started's last screen, yet nothing after it builds on it: once, in part 1 (the parts
+    // have a time limit each).
+    if (onlyPart && onlyPart !== 1) return;
     const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
     let where: Record<string, unknown> = { mac: false, secretsKey: "libsecret", background: false, usualService: true };
     const statusUrl = (u: URL) => u.pathname === "/api/status";
