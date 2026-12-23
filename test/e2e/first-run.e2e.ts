@@ -603,7 +603,7 @@ try {
     }
   });
 
-  await step("Get started's last screen lists what's left for later: who builds and an agent connected show done; a step done in Settings shows done on coming back; yes or no only (#490)", async () => {
+  await step("Get started's last screen lists only what's left for later: who builds and an agent connected aren't listed; a step done in Settings leaves the list on coming back; yes or no only (#490)", async () => {
     // On its last screen, Done for now (where the owner left it is the describe step).
     await page.goto(`${web}/#/app/get-started`);
     await getStarted().getByRole("button", { name: "Describe a tool…" }).waitFor();
@@ -613,7 +613,8 @@ try {
     await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
     const steps = getStarted().getByRole("list", { name: "Set up" });
     const row = (label: string) => steps.locator("li", { hasText: label });
-    for (const done of ["Who builds your tools", "An agent connected"]) await row(done).and(getStarted().locator(".done")).waitFor();
+    await row("Usage counts: your answer").waitFor();
+    for (const done of ["Who builds your tools", "An agent connected"]) if ((await row(done).count()) !== 0) throw new Error(`${done} is listed as left for later`);
     await row("Usage counts: your answer").getByRole("link", { name: "Set it up" }).waitFor();
     // What the screen hears: yes or no per step, never a value.
     const frame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
@@ -624,7 +625,7 @@ try {
     await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ usageCounts: false }) }));
     await page.goto(`${web}/#/settings/about`);
     await page.goBack();
-    await row("Usage counts: your answer").and(getStarted().locator(".done")).waitFor();
+    await row("Usage counts: your answer").waitFor({ state: "detached" });
   });
 
   await step("Get started changed by the owner is an ordinary tool: Hewn's setup can't be read there, and its asks are refused (#490)", async () => {
