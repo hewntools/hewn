@@ -111,7 +111,7 @@ To stay on one version, name it in place of `latest`, as in `ghcr.io/hewntools/h
   - `backups`: its backups, [made each day](data.md);
   - `builders`: the builder Hewn downloaded, and its sign-ins ([Its builder](#its-builder)).
 - **The port:** the public listener, on this machine only. Hewn's local port and admin stay inside the container.
-- **A tunnel, off until you turn it on** ([A Cloudflare tunnel](#a-cloudflare-tunnel)). Without its token, it doesn't start and nothing fails.
+- **A tunnel, off until you turn it on** with `COMPOSE_PROFILES=tunnel` in `.env`, its token in `tunnel.token` ([A Cloudflare tunnel](#a-cloudflare-tunnel)). Turned on without the token, the tunnel's container fails and Hewn runs on.
 
 ## A Cloudflare tunnel
 
