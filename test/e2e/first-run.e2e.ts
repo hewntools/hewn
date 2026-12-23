@@ -964,13 +964,15 @@ try {
       await page.locator(".inbox-row", { hasText: "Test Helper" }).click({ timeout: 15_000 });
       const sheet = page.locator("dialog[open]", { hasText: "Test Helper (hewn) wants to connect" });
       await sheet.getByText("New tools and changes").waitFor({ timeout: 15_000 });
-      if (!(await sheet.getByRole("radio", { name: "Full auto" }).isChecked())) throw new Error("Full auto isn't selected");
-      if (await sheet.getByRole("radio", { name: "Checking required" }).isChecked()) throw new Error("Checking required is selected too");
+      const modeButton = (name: string) => sheet.getByRole("group", { name: "New tools and changes" }).getByRole("button", { name, exact: true });
+      if ((await modeButton("Full auto").getAttribute("aria-pressed")) !== "true") throw new Error("Full auto isn't selected");
+      if ((await modeButton("Checking required").getAttribute("aria-pressed")) === "true") throw new Error("Checking required is selected too");
       await page.mouse.move(1, 1);
       await sheet.screenshot({ path: shot("approval-style") });
       // Nothing set before Approve: no such agent yet.
       if ((await get("/agents")).some((a: any) => a.id === "test-helper")) throw new Error("connected before Approve");
-      await sheet.getByRole("radio", { name: "Checking required" }).check();
+      await modeButton("Checking required").click();
+      await sheet.getByText("Everything waits for your approval.").waitFor({ timeout: 15_000 });
       await sheet.getByRole("button", { name: "Approve" }).click();
       await sheet.waitFor({ state: "detached" });
       const a = (await get("/agents")).find((x: any) => x.id === "test-helper");

@@ -502,11 +502,17 @@ async function agentRequestSheet(p, { inline } = {}) {
         "div",
         { class: "stack-xs" },
         h("div", { class: "eyebrow" }, "New tools and changes"),
-        APPROVAL.map(([m, text, lines]) => {
-          const r = h("input", { type: "radio", name: `approval-${p.id}`, value: m, checked: mode === m, "aria-label": text });
-          r.addEventListener("change", () => r.checked && (mode = m));
-          return h("label", { class: "setting compact" }, h("div", { class: "grow stack-xs" }, h("span", {}, text), h("span", { class: "small muted" }, lines.map((l, i) => [i ? h("br") : null, l]))), r);
-        }),
+        (() => {
+          // Two modes, so a switch: the line under it says what the chosen one does.
+          const toggle = h("div", { class: "segmented self-start", role: "group", "aria-label": "New tools and changes" });
+          const line = h("div", { class: "small muted" });
+          const draw = () => {
+            put(toggle, APPROVAL.map(([m, text]) => h("button", { type: "button", "aria-pressed": String(mode === m), onclick: () => ((mode = m), draw()) }, text)));
+            put(line, APPROVAL.find(([m]) => m === mode)[2].join(" "));
+          };
+          draw();
+          return [toggle, line];
+        })(),
       ),
     h("label", { class: "field" }, h("span", { class: "label" }, p.reconnects ? `Name · replaces “${p.reconnects}” if kept` : "Name"), name),
     h("div", { class: "small faint row tight" }, "Check the code matches the one in its browser window:", h("code", { class: "user-code" }, p.userCode)),

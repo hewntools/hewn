@@ -48,7 +48,7 @@ async function changesOf({ set }) {
   // sheet still shows the question.
   if (set.approvalMode) {
     const later = s.agentApprovalMode ?? "wait";
-    if (later !== set.approvalMode) rows.push({ icon: brandTile(28), what: "Agents that connect later", from: MODES[later], to: MODES[set.approvalMode], setting: { agentApprovalMode: set.approvalMode } });
+    if (later !== set.approvalMode) rows.push({ what: "Agents that connect later", from: MODES[later], to: MODES[set.approvalMode], setting: { agentApprovalMode: set.approvalMode } });
     else if (!s.agentApprovalMode) rows.quiet = { agentApprovalMode: set.approvalMode };
   }
   const reading = s.codeReading ?? "always";
@@ -103,7 +103,7 @@ const changeList = (rows) =>
   h(
     "ul",
     { class: "allow-list" },
-    rows.map((r) => h("li", {}, r.icon, h("span", { class: "what" }, r.what), h("span", { class: "chg", "aria-label": `from ${r.from} to ${r.to}` }, h("s", {}, r.from), "→", h("b", {}, r.to)))),
+    rows.map((r) => h("li", r.icon ? {} : { class: "no-icon" }, r.icon, h("span", { class: "what" }, r.what), h("span", { class: "chg", "aria-label": `from ${r.from} to ${r.to}` }, h("s", {}, r.from), "→", h("b", {}, r.to)))),
   );
 
 /** One sheet open at a time: a second ask while one is open is refused. */
@@ -140,7 +140,7 @@ async function allowSheet(c, ask) {
       (close) => [
         h("h2", {}, set.length ? "Some changes weren't set" : "The changes weren't set"),
         set.length > 0 && h("div", { class: "stack-xs" }, h("span", { class: "eyebrow" }, "Set"), changeList(set)),
-        h("div", { class: "stack-xs" }, h("span", { class: "eyebrow" }, "Not set"), h("ul", { class: "allow-list" }, failed.map(([r, e]) => h("li", {}, r.icon, h("span", { class: "what" }, rowLine(r)), h("span", { class: "chg" }, whyNot(r, e)))))),
+        h("div", { class: "stack-xs" }, h("span", { class: "eyebrow" }, "Not set"), h("ul", { class: "allow-list" }, failed.map(([r, e]) => h("li", r.icon ? {} : { class: "no-icon" }, r.icon, h("span", { class: "what" }, rowLine(r)), h("span", { class: "chg" }, whyNot(r, e)))))),
         h("p", { class: "small muted" }, ...whereToChange(failed.map(([r]) => r), close)),
         sheetActions(h("button", { class: "primary", onclick: () => close() }, "OK")),
       ],
