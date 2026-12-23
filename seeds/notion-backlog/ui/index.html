@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Notion Backlog</title>
+  <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main class="page">
+    <!-- Picking a database: shown until one is picked, and on Change database. -->
+    <section id="pick" hidden aria-labelledby="pick-title">
+      <h1 id="pick-title" class="title">Pick a database as your backlog</h1>
+      <p class="lede">Its open items show here and on Home. Ticking one off ticks it off in Notion; adding one adds it there.</p>
+      <p class="hint" id="pick-hint" hidden></p>
+      <ul class="dbs" id="dbs"></ul>
+      <p class="loading" id="pick-loading">Reading the databases the Notion connection can see…</p>
+      <button type="button" class="sm ghost" id="pick-cancel" hidden>Back to the backlog</button>
+    </section>
+
+    <!-- The backlog. -->
+    <section id="list" hidden>
+      <header class="hero">
+        <p class="from">From Notion<span id="db-open"></span></p>
+        <h1 id="db-title">Backlog</h1>
+        <p class="sub"><span class="n" id="count">0</span> <span id="count-word">open items</span><span id="done-sum"></span></p>
+      </header>
+
+      <div class="notice danger" id="fetch-error" role="alert" hidden>
+        <p id="fetch-error-text"></p>
+        <button type="button" class="sm" id="retry">Try again</button>
+      </div>
+
+      <form class="add" id="add" autocomplete="off">
+        <label class="visually-hidden" for="add-title">New item</label>
+        <input type="text" id="add-title" maxlength="2000" placeholder="Add an item" required>
+        <button type="submit" class="primary" id="add-go">Add</button>
+      </form>
+
+      <ol class="cards" id="items" aria-live="polite"></ol>
+      <p class="calm" id="calm" hidden>Nothing open. Every item is done.</p>
+
+      <details class="done" id="done" hidden>
+        <summary id="done-word">Done today</summary>
+        <ul class="done-list" id="done-list"></ul>
+      </details>
+
+      <footer class="foot">
+        <p class="fetched" id="fetched"></p>
+        <div class="foot-actions">
+          <button type="button" class="sm ghost" id="change">Change database</button>
+          <button type="button" class="sm" id="refresh">Refresh</button>
+        </div>
+      </footer>
+    </section>
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

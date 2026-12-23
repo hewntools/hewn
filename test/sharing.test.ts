@@ -579,6 +579,7 @@ describe("sharing: a tool as a file", () => {
     await assert.rejects(t.platform.hubStage(t.claude, shelf, "plant-log"), /cannot perform owner actions/);
     for (const call of [() => t.platform.hubDetail(USER, shelf, "nope"), () => t.platform.hubCode(USER, shelf, "nope"), () => t.platform.hubFile(USER, shelf, "nope", "capability.json"), () => t.platform.hubImage(USER, shelf, "nope", "screen")]) assert.throws(call, /isn't one of the Official Tools/);
     assert.deepEqual(t.platform.hubImage(USER, shelf, "plant-log", "screen"), { id: "plant-log", name: "screen" });
+    assert.deepEqual(t.platform.hubImage(USER, shelf, "plant-log", "screen-dark"), { id: "plant-log", name: "screen-dark" });
     for (const name of ["listing", "../capability", "../../shelf"]) assert.throws(() => t.platform.hubImage(USER, shelf, "plant-log", name), (e: any) => e.code === "not_found", name);
     t.platform.version = "0.4.9";
     const preview = await t.platform.hubStage(USER, shelf, "plant-log");

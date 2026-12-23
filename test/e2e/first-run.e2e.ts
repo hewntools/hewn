@@ -863,11 +863,13 @@ try {
       await page.reload();
       await getStarted().getByRole("button", { name: /Connect something you already use/ }).click();
       await getStarted().getByRole("heading", { name: "What do you already use?" }).waitFor();
-      // GitHub is picked: it has a tool made for it, as Todoist and Garmin do. Another service opens Connections instead.
+      // GitHub is picked: it has a tool made for it, as Todoist, Garmin and Notion do. Telegram opens Connections instead.
       if ((await getStarted().getByRole("button", { name: /^GitHub/ }).getAttribute("aria-pressed")) !== "true") throw new Error("GitHub isn't picked");
       await getStarted().getByRole("button", { name: /^Todoist/ }).click();
       await getStarted().getByRole("button", { name: "Connect Todoist", exact: true }).waitFor();
       await getStarted().getByRole("button", { name: /^Notion/ }).click();
+      await getStarted().getByRole("button", { name: "Connect Notion", exact: true }).waitFor();
+      await getStarted().getByRole("button", { name: /^Telegram/ }).click();
       await getStarted().getByRole("button", { name: "Open Connections" }).waitFor();
       await getStarted().getByRole("button", { name: /^GitHub/ }).click();
       await getStarted().getByRole("button", { name: "Connect GitHub", exact: true }).click();
@@ -922,7 +924,7 @@ try {
       await okJson("Get started on its services", ownerApi("/capabilities/get-started/invoke", "POST", { operation: "save_progress", input: { path: null, screen: "services" } }));
       await page.goto(`${web}/#/app/get-started`);
       await page.reload();
-      await getStarted().getByRole("button", { name: /^Notion/ }).click();
+      await getStarted().getByRole("button", { name: /^Telegram/ }).click();
       await getStarted().getByRole("button", { name: "Open Connections" }).click();
       await page.waitForURL(/#\/connections/);
       await page.goto(`${web}/#/app/get-started`);
@@ -1608,6 +1610,45 @@ try {
     await page.getByRole("searchbox", { name: "Search Official Tools" }).fill("");
     await card("Plant Log").click();
     await page.waitForURL(/#\/new\/tools\/plant-log$/);
+  });
+
+  await step("Official Tools' pictures come in the page's theme: dark on a dark page, the switch followed while it's open; the owner's Light in Settings over a dark system", async () => {
+    const picture = () => page.locator(".hub-card", { hasText: "Plant Log" }).locator("img");
+    const shows = (name: string) => page.waitForFunction((n: string) => /\/image\/([a-z-]+)\?/.exec(document.querySelector<HTMLImageElement>(".hub-card img")?.getAttribute("src") ?? "")?.[1] === n, name);
+    try {
+      await page.emulateMedia({ colorScheme: "light" });
+      await page.goto(`${web}/#/new/tools`);
+      await picture().waitFor();
+      await shows("screen");
+      // The system turns dark with the page open: the picture follows, and it loads.
+      await page.emulateMedia({ colorScheme: "dark" });
+      await shows("screen-dark");
+      await page.waitForFunction(() => {
+        const img = document.querySelector<HTMLImageElement>(".hub-card img");
+        return !!img && img.complete && img.naturalWidth > 0;
+      });
+      // A tool's page, and its picture larger: dark too.
+      await page.locator(".hub-card", { hasText: "Plant Log" }).click();
+      await page.waitForURL(/#\/new\/tools\/plant-log$/);
+      const own = page.locator(".hub-shot-btn.screen img");
+      if (!/\/image\/screen-dark\?/.test((await own.getAttribute("src")) ?? "")) throw new Error(`the tool's page shows ${await own.getAttribute("src")}`);
+      await page.locator(".hub-shot-btn.screen").click();
+      const large = page.locator(".lightbox-img");
+      if (!/\/image\/screen-dark\?/.test((await large.getAttribute("src")) ?? "")) throw new Error(`larger, it shows ${await large.getAttribute("src")}`);
+      await large.click();
+      await large.waitFor({ state: "detached" });
+      // The owner's Light over the dark system: light pictures.
+      await page.goto(`${web}/#/settings/general`);
+      await page.locator(".setting", { hasText: "Appearance" }).getByRole("button", { name: "Light" }).click();
+      await page.goto(`${web}/#/new/tools`);
+      await picture().waitFor();
+      await shows("screen");
+    } finally {
+      // Back to the system's, as the steps after this one expect.
+      await page.evaluate(() => localStorage.removeItem("hewn.theme"));
+      await page.emulateMedia({ colorScheme: null });
+      await page.reload();
+    }
   });
 
   await step("Official Tools under + New: the Official tools, a tool's page, its Source code, Install opens the install sheet (cancelled); no Hub tab; ⌘K has Official Tools last", async () => {

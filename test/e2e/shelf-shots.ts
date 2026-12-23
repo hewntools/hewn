@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The card images of Official Tools: each tool on the shelf (seeds/shelf.json) installed with its
 // sample data on a test host, then its screen (its own UI, or its widget, or the Run view) and a
-// widget shot into seeds/<id>/.hub/. Run per release, before it's cut:
+// widget shot into seeds/<id>/.hub/, light (screen.png, widget.png) and dark (screen-dark.png,
+// widget-dark.png): the web client shows the one in its page's theme. Run per release, before it's cut:
 // PLAYWRIGHT_NODE_MODULES=<playwright-core dir> node test/e2e/shelf-shots.ts [id…]
 import { existsSync, readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
@@ -47,12 +48,15 @@ const api = (path: string, method = "GET", body?: unknown) =>
     [path, method, body] as const,
   );
 const settle = (buildId: string) => t.platform.settle(buildId);
+/** The 16:9 frame's background, on the tool's colour: light, or dark for the dark pictures. */
+const backdrop = (hue: number, dark: boolean, at = "30% 20%") =>
+  dark ? `radial-gradient(circle at ${at}, oklch(0.34 0.05 ${hue}), oklch(0.2 0.02 ${hue}) 70%)` : `radial-gradient(circle at ${at}, oklch(0.93 0.05 ${hue}), oklch(0.97 0.012 ${hue}) 70%)`;
 /** The 16:9 frame: the UI (as on a phone) and its widget, side by side on the tool's colour. */
 const stager = await browser.newPage({ viewport: SCREEN, deviceScaleFactor: 1.5 });
-async function stage(path: string, hue: number, ui: Buffer, widget: Buffer | null) {
+async function stage(path: string, hue: number, ui: Buffer, widget: Buffer | null, dark: boolean) {
   const img = (b: Buffer, style: string) => `<img style="${style}" src="data:image/png;base64,${b.toString("base64")}">`;
   await stager.setContent(
-    `<body style="margin:0;width:${SCREEN.width}px;height:${SCREEN.height}px;overflow:hidden;display:flex;align-items:flex-start;justify-content:center;gap:44px;padding-top:40px;box-sizing:border-box;background:radial-gradient(circle at 30% 20%, oklch(0.93 0.05 ${hue}), oklch(0.97 0.012 ${hue}) 70%)">` +
+    `<body style="margin:0;width:${SCREEN.width}px;height:${SCREEN.height}px;overflow:hidden;display:flex;align-items:flex-start;justify-content:center;gap:44px;padding-top:40px;box-sizing:border-box;background:${backdrop(hue, dark)}">` +
       img(ui, `width:${PHONE.width * 0.9}px;border-radius:22px;box-shadow:0 18px 48px oklch(0.3 0.04 ${hue} / 0.22);border:1px solid oklch(0.3 0.02 ${hue} / 0.12)`) +
       (widget ? img(widget, `width:${Math.round(PHONE.width * 0.72)}px;margin-top:56px;border-radius:20px;box-shadow:0 14px 36px oklch(0.3 0.04 ${hue} / 0.18)`) : "") +
       "</body>",
@@ -105,6 +109,11 @@ const LIVED: Record<string, () => Promise<void>> = {
     await call("hewn-feedback", "refresh", {});
     FEEDBACK.change();
     await call("hewn-feedback", "refresh", {});
+  },
+  // One item ticked off today, so Done today has one. The tick goes to the fake api.notion.com (BEFORE).
+  "notion-backlog": async () => {
+    const { items } = await call("notion-backlog", "backlog");
+    await call("notion-backlog", "tick", { id: items[2].id });
   },
   "plant-log": async () => {
     const { plants } = await call("plant-log", "list_plants", {});
@@ -274,6 +283,24 @@ const BEFORE: Record<string, () => Promise<void>> = {
     await installShelf("garmin");
     t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-placeholder-for-screenshots");
   },
+  // Notion Backlog reads through the Notion connection: a fake api.notion.com answers here, marking an item done and
+  // otherwise saying it's unavailable, so the sample's backlog is what's drawn.
+  "notion-backlog": async () => {
+    const real = globalThis.fetch;
+    const DB = "5a5a5a5a-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const status = { id: "st", name: "Status", type: "status", status: { options: [{ id: "o1", name: "Not started" }, { id: "o3", name: "Done" }], groups: [{ name: "To-do", option_ids: ["o1"] }, { name: "Complete", option_ids: ["o3"] }] } };
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const req = new Request(input, init);
+      const url = new URL(req.url);
+      if (url.host !== "api.notion.com") return real(input, init);
+      const page = (id: string) => ({ object: "page", id, url: "https://www.notion.so/x", parent: { type: "database_id", database_id: DB }, properties: { Status: { id: "st", type: "status", status: { id: "o1", name: "Not started" } } } });
+      if (url.pathname === `/v1/databases/${DB}`) return Response.json({ object: "database", id: DB, title: [], url: "https://www.notion.so/x", properties: { Name: { id: "title", name: "Name", type: "title", title: {} }, Status: status } });
+      if (url.pathname.startsWith("/v1/pages/")) return Response.json(page(url.pathname.split("/").at(-1)!));
+      return Response.json({ object: "error", status: 503, code: "service_unavailable", message: "Service unavailable" }, { status: 503 });
+    }) as typeof fetch;
+    await installShelf("notion");
+    t.platform.setSecret(USER, "notion", "NOTION_TOKEN", "ntn_placeholder0for0screenshots0only");
+  },
 };
 const AFTER: Record<string, () => Promise<void>> = {
   "daily-brief": async () => {
@@ -296,73 +323,81 @@ try {
     const status = (await api(`/capabilities/${id}`)).status;
     if (!status.ready) console.log(`  ${id} isn't ready:`, JSON.stringify(status));
     const manifest = JSON.parse(readFileSync(join(SEEDS, id, "capability.json"), "utf8"));
-    const out = (name: string) => join(SEEDS, id, ".hub", `${name}.png`);
-    // Its own UI first, as on a phone (how tools' screens are made): a screen that fetches when it opens (Aurora
-    // Watch's tonight) leaves that in the tool's data, so the widget shows it too.
-    let ui: Buffer | null = null;
-    if (manifest.ui?.available) {
-      await page.setViewportSize({ width: PHONE.width, height: 900 });
-      await page.goto(`${web}/#/app/${id}`);
-      const frame = page.locator(".app-frame");
-      await frame.waitFor();
-      await page.waitForTimeout(2000);
-      // Not "Got what you asked for?": that's for the owner after a build, not the tool.
-      await page.evaluate(() => document.querySelectorAll<HTMLElement>(".feedback-slot").forEach((e) => (e.style.display = "none")));
-      // A tab that shows more than the first one does, after a first fetch (Issue Tracker: its open issues).
-      if (TAB[id]) {
-        await page.frameLocator(".app-frame").getByRole("tab", { name: TAB[id] }).click();
-        await page.waitForTimeout(800);
-      }
-      const top = (await frame.boundingBox())!.y + 1;
-      await page.setViewportSize({ width: PHONE.width, height: Math.ceil(top + PHONE.height) });
-      await page.waitForTimeout(800);
-      ui = await page.screenshot({ clip: { x: 0, y: top, width: PHONE.width, height: PHONE.height } });
-    }
-    // A widget, drawn as Info shows it (with the sample data), at the size it's meant for.
+    // A connection has no screen: its card shows its icon.
+    if (manifest.kind === "connection") continue;
+    // Light, then dark: the page and the tool's frame drawn as on a system set to it (Appearance follows the system).
     let widget = false;
-    if (manifest.widgets?.length) {
-      await page.setViewportSize({ width: 1100, height: 760 });
-      await page.goto(`${web}/#/c/${id}`);
-      const w = page.locator(".info-widget .widget-preview").first();
-      await w.waitFor();
-      await page.waitForTimeout(800);
-      await w.screenshot({ path: out("widget") });
-      widget = true;
+    for (const dark of [false, true]) {
+      await page.emulateMedia({ colorScheme: dark ? "dark" : "light" });
+      const out = (name: string) => join(SEEDS, id, ".hub", `${name}${dark ? "-dark" : ""}.png`);
+      // Its own UI first, as on a phone (how tools' screens are made): a screen that fetches when it opens (Aurora
+      // Watch's tonight) leaves that in the tool's data, so the widget shows it too.
+      let ui: Buffer | null = null;
+      if (manifest.ui?.available) {
+        await page.setViewportSize({ width: PHONE.width, height: 900 });
+        await page.goto(`${web}/#/app/${id}`);
+        const frame = page.locator(".app-frame");
+        await frame.waitFor();
+        await page.waitForTimeout(2000);
+        // Not "Got what you asked for?": that's for the owner after a build, not the tool.
+        await page.evaluate(() => document.querySelectorAll<HTMLElement>(".feedback-slot").forEach((e) => (e.style.display = "none")));
+        // A tab that shows more than the first one does, after a first fetch (Issue Tracker: its open issues).
+        if (TAB[id]) {
+          await page.frameLocator(".app-frame").getByRole("tab", { name: TAB[id] }).click();
+          await page.waitForTimeout(800);
+        }
+        const top = (await frame.boundingBox())!.y + 1;
+        await page.setViewportSize({ width: PHONE.width, height: Math.ceil(top + PHONE.height) });
+        await page.waitForTimeout(800);
+        ui = await page.screenshot({ clip: { x: 0, y: top, width: PHONE.width, height: PHONE.height } });
+      }
+      // A widget, drawn as Info shows it (with the sample data), at the size it's meant for.
+      widget = false;
+      if (manifest.widgets?.length) {
+        await page.setViewportSize({ width: 1100, height: 760 });
+        await page.goto(`${web}/#/c/${id}`);
+        const w = page.locator(".info-widget .widget-preview").first();
+        await w.waitFor();
+        await page.waitForTimeout(800);
+        await w.screenshot({ path: out("widget") });
+        widget = true;
+      }
+      // Its screen, at 16:9 (the card's frame), set out on its colour: its own UI with its widget beside it; else its
+      // widget, large; else the Run view.
+      await page.setViewportSize(SCREEN);
+      const hue = manifest.hue ?? 250;
+      if (ui) {
+        await stage(out("screen"), hue, ui, widget ? readFileSync(out("widget")) : null, dark);
+      } else if (widget) {
+        await page.goto(`${web}/#/c/${id}`);
+        await page.locator(".info-widget .widget-preview").first().waitFor();
+        await page.waitForTimeout(800);
+        await page.evaluate((bg: string) => {
+          const w = document.querySelector(".info-widget .widget-preview")!.cloneNode(true) as HTMLElement;
+          const stage = document.createElement("div");
+          stage.id = "shot-stage";
+          stage.style.cssText = `position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:${bg}`;
+          w.style.transform = "scale(1.5)";
+          stage.append(w);
+          document.body.append(stage);
+        }, backdrop(hue, dark, "50% 45%"));
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: out("screen") });
+        await page.evaluate(() => document.getElementById("shot-stage")?.remove());
+      } else {
+        const op = manifest.operations.find((o: any) => o.sideEffect === "read");
+        await page.goto(`${web}/#/run/${id}?op=${op.name}`);
+        await page.locator("main.run").waitFor();
+        await page.locator("main.run button[type=submit]").first().click({ force: true });
+        await page.waitForTimeout(1200);
+        // The Run view under the top bar, 16:9.
+        const top = Math.max(0, (await page.locator("main.run").boundingBox())!.y - 12);
+        await page.setViewportSize({ width: SCREEN.width, height: Math.ceil(top + SCREEN.height) });
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: out("screen"), clip: { x: 0, y: top, width: SCREEN.width, height: SCREEN.height } });
+      }
     }
-    // Its screen, at 16:9 (the card's frame), set out on its colour: its own UI with its widget beside it; else its
-    // widget, large; else the Run view.
-    await page.setViewportSize(SCREEN);
-    const hue = manifest.hue ?? 250;
-    if (ui) {
-      await stage(out("screen"), hue, ui, widget ? readFileSync(out("widget")) : null);
-    } else if (widget) {
-      await page.goto(`${web}/#/c/${id}`);
-      await page.locator(".info-widget .widget-preview").first().waitFor();
-      await page.waitForTimeout(800);
-      await page.evaluate((hue: number) => {
-        const w = document.querySelector(".info-widget .widget-preview")!.cloneNode(true) as HTMLElement;
-        const stage = document.createElement("div");
-        stage.id = "shot-stage";
-        stage.style.cssText = `position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%, oklch(0.93 0.05 ${hue}), oklch(0.97 0.01 ${hue}) 70%)`;
-        w.style.transform = "scale(1.5)";
-        stage.append(w);
-        document.body.append(stage);
-      }, hue);
-      await page.waitForTimeout(300);
-      await page.screenshot({ path: out("screen") });
-      await page.evaluate(() => document.getElementById("shot-stage")?.remove());
-    } else {
-      const op = manifest.operations.find((o: any) => o.sideEffect === "read");
-      await page.goto(`${web}/#/run/${id}?op=${op.name}`);
-      await page.locator("main.run").waitFor();
-      await page.locator("main.run button[type=submit]").first().click({ force: true });
-      await page.waitForTimeout(1200);
-      // The Run view under the top bar, 16:9.
-      const top = Math.max(0, (await page.locator("main.run").boundingBox())!.y - 12);
-      await page.setViewportSize({ width: SCREEN.width, height: Math.ceil(top + SCREEN.height) });
-      await page.waitForTimeout(300);
-      await page.screenshot({ path: out("screen"), clip: { x: 0, y: top, width: SCREEN.width, height: SCREEN.height } });
-    }
+    await page.emulateMedia({ colorScheme: "light" });
     console.log("✔", id, widget ? "screen, widget" : "screen");
   }
 } finally {
