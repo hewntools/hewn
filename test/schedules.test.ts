@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { rmSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { TOOL_DELETED } from "@hewntools/core/schedules.ts";
 import { MemorySecretStore } from "@hewntools/core/platform.ts";
 import { nodePlatform } from "@hewntools/test-host/index.ts";
-import { installSeed, serve, setup } from "./helpers.ts";
+import { installFrom, installSeed, serve, setup } from "./helpers.ts";
 
 const HOUR = 3600_000;
 const code = (c: string) => (e: unknown) => e instanceof PlatformError && e.code === c;
@@ -72,6 +73,38 @@ describe("schedules", () => {
     assert.equal(after.failures, 3);
     assert.match(after.pausedReason!, /3 failures/);
     assert.equal(t.platform.nextScheduleAt(), null);
+  });
+
+  test("a tool whose hosts wait for the owner's approval: its due runs are skipped, nothing shows as failed and nothing counts toward pausing; once the owner says no, they count again (follow-up to #531)", async () => {
+    await installFrom(t.platform, resolve(import.meta.dirname, "../seeds/aurora-watch"));
+    assert.ok(t.platform.readiness("aurora-watch").pendingGrants.length, "just installed, its hosts wait for approval");
+    const s = t.platform.createSchedule(USER, { capabilityId: "aurora-watch", operation: "fetch_tonight", cadence: "hourly" });
+    for (let i = 0; i < 4; i++) assert.deepEqual(await t.platform.runDueSchedules(Date.now() + (i + 1) * 2 * HOUR), [], "skipped: not a run");
+    let after = t.platform.schedules.get(s.id)!;
+    assert.equal(after.status, "active", "never paused");
+    assert.equal(after.failures, 0, "nothing counts toward pausing");
+    assert.equal(after.lastRunAt, null, "no last run, so Info shows nothing failed");
+    assert.equal(after.lastOutcome, null);
+    assert.ok(after.nextRunAt! > Date.now() + 8 * HOUR - HOUR, "its next time moves on, as a run's would");
+    // The owner says no to its hosts: that's not waiting any more, and the runs count as before.
+    for (const g of t.platform.readiness("aurora-watch").pendingGrants) t.platform.declineGrant(USER, "aurora-watch", g);
+    for (let i = 0; i < 3; i++) await t.platform.runDueSchedules(after.nextRunAt! + i * 2 * HOUR);
+    after = t.platform.schedules.get(s.id)!;
+    assert.match(after.lastOutcome!, /^not_ready: aurora-watch is not ready/);
+    assert.equal(after.status, "paused");
+    assert.equal(after.failures, 3);
+  });
+
+  test("a tool missing something besides approval (here, its key) still fails its runs: only waiting for approval is skipped (follow-up to #531)", async () => {
+    await installFrom(t.platform, resolve(import.meta.dirname, "../seeds/github"));
+    const r = t.platform.readiness("github");
+    assert.ok(r.pendingGrants.length && r.missingSecrets.length, "its host waits for approval and its token is missing");
+    const s = t.platform.createSchedule(USER, { capabilityId: "github", operation: "get_account", cadence: "hourly" });
+    for (let i = 0; i < 3; i++) await t.platform.runDueSchedules(Date.now() + (i + 1) * 2 * HOUR);
+    const after = t.platform.schedules.get(s.id)!;
+    assert.match(after.lastOutcome!, /^not_ready: github is not ready/);
+    assert.equal(after.failures, 3);
+    assert.equal(after.status, "paused");
   });
 
   test("Try again: the owner runs a schedule now, as itself; a success clears its failures, a failure doesn't count toward pausing", async () => {

@@ -15,6 +15,21 @@ test("the Docker page's compose file is docker/compose.yaml", () => {
   assert.equal(block, read("docker/compose.yaml"));
 });
 
+test("the compose file's tunnel is off until turned on: its own profile, its token from a file, a pinned image, no capabilities and no port", () => {
+  const compose = read("docker/compose.yaml");
+  const tunnel = /\n {2}tunnel:\n((?: {4}.*\n| {6}.*\n)+)/.exec(compose)?.[1] ?? "";
+  assert.match(tunnel, /^ {4}image: cloudflare\/cloudflared:\d{4}\.\d+\.\d+\n/);
+  assert.match(tunnel, /\n {4}profiles:\n {6}- tunnel\n/);
+  assert.match(tunnel, /\n {4}command: tunnel --no-autoupdate run --token-file \/run\/secrets\/tunnel_token\n/);
+  assert.match(tunnel, /\n {4}secrets:\n {6}- tunnel_token\n/);
+  assert.match(tunnel, /\n {4}read_only: true\n {4}cap_drop:\n {6}- ALL\n {4}security_opt:\n {6}- no-new-privileges:true\n/);
+  assert.doesNotMatch(tunnel, /ports:|environment:|TUNNEL_TOKEN=/);
+  assert.match(compose, /\n {2}tunnel_token:\n {4}file: \.\/tunnel\.token\n/);
+  // The docs turn it on, and say what Linux needs: the image's own user reads the token.
+  const page = read("docs/docker.md");
+  for (const s of ["echo COMPOSE_PROFILES=tunnel >> .env", "(umask 077; cat > tunnel.token)", "sudo chown 65532 tunnel.token", "`http://hewn:7718`", "docker compose rm -sf tunnel"]) assert.ok(page.includes(s), s);
+});
+
 test("the compose file, the image and its hewn script agree: volumes, the key's tmpfs, the user, the security options", () => {
   const compose = read("docker/compose.yaml");
   const image = read("docker/Dockerfile");
@@ -86,4 +101,22 @@ test("hewn url's proxy steps: a Caddy block to copy as it is; in Docker the publ
   const lan = proxySteps("https://hewn.example.com", 7717, { docker: false, network: "192.168.1.50" });
   assert.match(lan, /reverse_proxy 192\.168\.1\.50:7718\n/);
   assert.match(proxySteps("https://hewn.example.com", 7717, { docker: false }), /Caddy on another machine\? hewn url --listen/);
+});
+
+test("the builder Hewn downloads lives in the builders' volume: on the hewn user's PATH only, never root's, and the hewn user's home (its logins) is there too", () => {
+  const image = read("docker/Dockerfile");
+  const script = read("docker/hewn");
+  // Root runs both scripts: its PATH holds the system's folders only, set before anything runs by name.
+  assert.doesNotMatch(image, /ENV PATH/);
+  for (const f of ["docker/hewn", "docker/hewn-health"]) assert.match(read(f), /\nset -eu\n(#[^\n]*\n)*PATH=\/usr\/local\/sbin:\/usr\/local\/bin:\/usr\/sbin:\/usr\/bin:\/sbin:\/bin\nexport PATH\n/, f);
+  assert.match(script, /exec env PATH="\$HEWN_BUILDER_HOME\/cli\/bin:\$PATH" "\$HEWN" "\$@"\n$/);
+  assert.match(image, /useradd --uid 10001 [^\n]*--home-dir \/hewn\/builders\/home /);
+  assert.match(script, /exec env HOME="\$HEWN_BUILDER_HOME\/home" /);
+  assert.doesNotMatch(image + script + read("docker/hewn-health"), /\/home\/hewn\b/);
+});
+
+test("the image's own npm installs run no package's install script but esbuild's and workerd's, by name", () => {
+  const image = read("docker/Dockerfile");
+  for (const line of image.split("\n").filter((l) => /\bnpm (i|install)\b/.test(l))) assert.match(line, /--ignore-scripts/, line);
+  assert.match(image, /npm rebuild -g --allow-scripts=esbuild,workerd esbuild workerd/);
 });

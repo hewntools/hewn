@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { DOCKER_SIGN_IN, inImage } from "./builders/fetch.ts";
 import { execFile, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { platform } from "node:os";
@@ -258,14 +259,15 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
       // One of the CLIs: its binary and its own install and sign-in words (the descriptor's); another name is checked as is.
       const cli = isCliAgent(agent) ? CLI_AGENTS[agent] : undefined;
       const label = cli?.label ?? agent;
-      if (!which(cli?.bin ?? agent)) return { name, state: "fail", detail: `${label} isn't on PATH`, fix: `${cli ? cli.install : `install ${agent}`}, or pick another in Settings › AI` };
+      // Hewn's Docker image: Hewn downloads it, and it's signed in with the `docker compose exec` line.
+      if (!which(cli?.bin ?? agent)) return { name, state: "fail", detail: `${label} isn't on PATH`, fix: cli && inImage((d.env ?? process.env)) ? `download it: docker compose exec hewn hewn builder fetch ${agent} (or pick it again in Settings › AI)` : `${cli ? cli.install : `install ${agent}`}, or pick another in Settings › AI` };
       if (agent === "claude" && onKey) return { name, state: "ok", detail: `${label} found, runs on your Anthropic API key (Settings › AI › Runs on)${model}` };
       const li = await loggedIn(agent);
       // Claude Code: its own sign-in on this Hewn, made once in the terminal.
       if (agent === "claude" && li === false) return { name, state: "fail", detail: `${label} isn't signed in on this Hewn: its builds stop until it is`, fix: claudeSignInCommand(d.home.root) };
       if (agent === "claude" && li === undefined) return { name, state: "warn", detail: `${label} found, but asked, it didn't answer whether it's signed in on this Hewn${unclearWhy()}`, fix: unclearFix(d.home.root) };
       if (agent === "claude") return { name, state: "ok", detail: `${label} found${li ? ", signed in on this Hewn" : ""}${model}` };
-      if (li === false) return { name, state: "fail", detail: `${label} isn't logged in`, fix: cli ? cli.login : `run ${agent} once and log in` };
+      if (li === false) return { name, state: "fail", detail: `${label} isn't logged in`, fix: cli && inImage((d.env ?? process.env)) ? DOCKER_SIGN_IN[cli.name] : cli ? cli.login : `run ${agent} once and log in` };
       return { name, state: "ok", detail: `${label} found${li ? ", logged in" : ""}${model}` };
     };
     add(await builds());

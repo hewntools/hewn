@@ -150,6 +150,8 @@ export class Grants extends Domain {
     const req = manifest.requires ?? {};
     const granted = this.registry.grants(capabilityId);
     const items: { grant: string; kind: "capability" | "host" | "secret" | "model"; approved: boolean; label: string; sideEffect?: string; target?: string; description?: string; host?: string | null; optional?: boolean }[] = [];
+    // Optional as optionalGrants has it: an operation also named in an entry without "optional" is needed.
+    const optional = optionalGrants(manifest);
     for (const c of req.capabilities ?? []) {
       const callee = this.registry.getCapability(c.id);
       const calleeName = callee?.displayName ?? callee?.name ?? c.id;
@@ -167,7 +169,7 @@ export class Grants extends Domain {
           sideEffect: m?.sideEffect ?? "missing",
           target: c.id,
           description: m?.description ?? "(not available)",
-          ...(c.optional ? { optional: true } : {}),
+          ...(optional.has(`capability:${c.id}/${op}`) ? { optional: true } : {}),
         });
       }
     }
