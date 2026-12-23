@@ -25,7 +25,7 @@ function grantText(i, all, { inSentence = false } = {}) {
   return h("span", { class: "mono" }, i.grant.slice(7));
 }
 /**
- * A host as one piece (.host-name): it moves to the next line whole if it fits there ("api.github.com" isn't split),
+ * A host as one piece (.host-name): it moves to the next line whole if it fits there ("api.met.no" isn't split),
  * and only one longer than its line (services.swpc.noaa.gov on a phone) wraps, after a dot (<wbr>), not inside a word.
  * Copied, it's the same text.
  */
