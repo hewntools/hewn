@@ -100,6 +100,7 @@ Press `⌘K` (or `Ctrl K`, or `/`), or click Search. Type to find a tool, a page
 
 The **Inbox** button on the right of the top bar holds everything that needs you, with a count:
 - tools waiting for your approval of what they need (a host, a key, another tool, a model)
+- a tool that can also use another tool you have, once you allow it (it's optional: the tool runs without it)
 - an agent's change to a tool, waiting for [your approval](building-tools.md#your-approval) (opening the tool shows it too)
 - agents waiting to be approved
 - schedules an agent proposed
