@@ -78,7 +78,7 @@ grep -q "missing security_opt: systempaths=unconfined;" <<<"$out" || fail "under
 ok "under Hewn's seccomp profile: its filter passes, only what's missing is named"
 # A seccomp.json older than the image (an upgrade that didn't fetch it again): one without pivot_root, which the
 # sandbox makes, is refused, sending the reader to fetch it again, and nothing is named as missing.
-python3 -c 'import json, sys; p = json.load(open(sys.argv[1])); r = p["syscalls"][-1]; r["names"].remove("pivot_root"); json.dump(p, open(sys.argv[2], "w"))' "$WORK/seccomp.json" "$WORK/seccomp-stale.json" || fail "couldn't make a profile without pivot_root"
+node -e 'const fs = require("node:fs"); const p = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); const r = p.syscalls.at(-1); r.names = r.names.filter((n) => n !== "pivot_root"); fs.writeFileSync(process.argv[2], JSON.stringify(p));' "$WORK/seccomp.json" "$WORK/seccomp-stale.json" || fail "couldn't make a profile without pivot_root"
 out=$(docker run --rm --security-opt seccomp="$WORK/seccomp-stale.json" --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} "$IMAGE" 2>&1) && fail "it started under a profile without pivot_root: $out"
 grep -qF "If the image was upgraded, fetch seccomp.json again beside the compose file: docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json.new && mv seccomp.json.new seccomp.json" <<<"$out" || fail "under a profile without pivot_root it said: $out"
 ! grep -q "missing security_opt" <<<"$out" || fail "under a profile without pivot_root it named something missing: $out"

@@ -111,7 +111,7 @@ sudo apparmor_parser -r -W /etc/apparmor.d/hewn
 docker compose up -d
 ```
 
-To stay on one version, name it in place of `latest` in the compose file, as in `ghcr.io/hewntools/hewn:0.5.0`, and in these commands too. An auto-updater (Watchtower) or a NAS's "pull and recreate" fetches the image but not `seccomp.json`: after one, fetch it as above. A `seccomp.json` older than the image can lack a call it makes. When that call is the sandbox's, Hewn's refusal at start names this command. Any other "Operation not permitted" after an upgrade means the same: fetch `seccomp.json` again.
+To stay on one version, name it in place of `latest` in the compose file, as in `ghcr.io/hewntools/hewn:0.5.0`, and in these commands too. An auto-updater (Watchtower) or a NAS's "pull and recreate" fetches the image but not `seccomp.json`: after one, fetch it as above. A `seccomp.json` older than the image can lack a call it makes. When that call is the sandbox's, Hewn's refusal at start names this command. Another "Operation not permitted" after an upgrade can mean the same: fetch `seccomp.json` again. If it stays, `docker compose logs hewn` shows where it comes from: Hewn's AppArmor profile, a file's mode and the sandbox answer it too.
 
 ## What the compose file sets
 
@@ -227,7 +227,9 @@ With the key of the Hewn that made the backup, its secrets work. With a new key,
 
 - **Docker says "opening seccomp profile (./seccomp.json) failed"** before Hewn starts: `seccomp.json` isn't beside the compose file. Fetch it as in [Start it](#start-it). A stack manager (Portainer, a NAS's container app) keeps its own copy of the compose file elsewhere: there, name the file by its full path, as in `seccomp=/volume1/docker/hewn/seccomp.json`.
 - **Docker says "unable to apply apparmor profile"** before Hewn starts: Hewn's AppArmor profile isn't loaded on this machine. Load it as in [Start it](#start-it).
-- **"Hewn's sandbox can't run in this container":** the security options are missing; it names which. Without Hewn's seccomp profile, it names the command that fetches it; on Ubuntu or Debian, the step that loads Hewn's AppArmor profile, too (above). With all three set, the message also says when this machine's kernel allows no user namespaces, or keeps them to root, and gives the setting that allows them. The sandbox needs them, and only the host can change the setting.
+- **"Hewn's sandbox can't run in this container":** the security options are missing; it names which. Without Hewn's seccomp profile, it names the command that fetches it; on Ubuntu or Debian, the step that loads Hewn's AppArmor profile, too (above). The message also says when this machine's kernel allows no user namespaces, or keeps them to root, and gives the commands that allow them, now and after each restart. The sandbox needs them, and only the host can change the setting.
+  - The setting is the whole machine's: every program on it can then make user namespaces, not just Hewn's container. Where they were turned off on purpose (a hardening guide, a security policy), the choice is between that and Hewn's sandbox.
+  - If the message comes back after the machine restarts, a file read later sets 0 again: `grep -rsE 'user_namespaces|userns_clone' /etc/sysctl.conf /etc/sysctl.d` shows which.
 - **"no secrets key is handed in":** make `hewn.key` beside the compose file (above).
 - **"others can read the secrets key's file on the host":** `chmod 600 hewn.key`. On Windows, keep the compose folder on WSL's own disk, where that works.
 - **"the secrets key handed in isn't this home's":** see [The key](#the-key).
