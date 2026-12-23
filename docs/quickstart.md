@@ -66,7 +66,13 @@ A new Hewn opens **Get started**, a tool from [Official Tools](using-hewn.md#off
 
 ![Get started: Make your own tools. What Hewn is, drawn as you, your tools and your agents, then three ways in: Start with something ready, Build something, and Connect something you already use](images/get-started.png)
 
-Under **Set up**, Get started lists what's done and what's still open: who builds your tools, an agent connected, reaching Hewn from anywhere, a passkey, a backup folder and your answer on usage counts. Each open one links to where it's done, and a step done elsewhere, in Settings or a terminal, shows as done when you come back.
+After the way you picked, the same screens come for everyone, one at a time:
+- **Let your agents use it**: what an agent does with your tools, and whether one is connected.
+- **Reach Hewn from outside**: an address of your own, for your phone and agents in the cloud.
+- **Keep a copy of your data**: the nightly backup, and where it goes.
+- **Done for now**: where things are in Hewn, and what's left for later.
+
+**Left for later** lists only the steps still open: who builds your tools, an agent connected, reaching Hewn from anywhere, a passkey, a backup folder and your answer on usage counts. Each one links to where it's done. A step done elsewhere, in Settings or a terminal, leaves the list when you come back.
 
 Get started opens by itself while it's your only tool. **Later** goes to Home, where its tile stays; delete it when you're done, and Official Tools have it again. Agents don't see it.
 
