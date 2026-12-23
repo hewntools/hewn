@@ -747,11 +747,13 @@ try {
       await page.reload();
       await getStarted().getByRole("button", { name: /Connect something you already use/ }).click();
       await getStarted().getByRole("heading", { name: "What do you already use?" }).waitFor();
-      // GitHub is picked: it has a tool made for it, as Todoist and Garmin do. Another service opens Connections instead.
+      // GitHub is picked: it has a tool made for it, as Todoist, Garmin and Notion do. Telegram opens Connections instead.
       if ((await getStarted().getByRole("button", { name: /^GitHub/ }).getAttribute("aria-pressed")) !== "true") throw new Error("GitHub isn't picked");
       await getStarted().getByRole("button", { name: /^Todoist/ }).click();
       await getStarted().getByRole("button", { name: "Connect Todoist", exact: true }).waitFor();
       await getStarted().getByRole("button", { name: /^Notion/ }).click();
+      await getStarted().getByRole("button", { name: "Connect Notion", exact: true }).waitFor();
+      await getStarted().getByRole("button", { name: /^Telegram/ }).click();
       await getStarted().getByRole("button", { name: "Open Connections" }).waitFor();
       await getStarted().getByRole("button", { name: /^GitHub/ }).click();
       await getStarted().getByRole("button", { name: "Connect GitHub", exact: true }).click();
@@ -806,7 +808,7 @@ try {
       await okJson("Get started on its services", ownerApi("/capabilities/get-started/invoke", "POST", { operation: "save_progress", input: { path: null, screen: "services" } }));
       await page.goto(`${web}/#/app/get-started`);
       await page.reload();
-      await getStarted().getByRole("button", { name: /^Notion/ }).click();
+      await getStarted().getByRole("button", { name: /^Telegram/ }).click();
       await getStarted().getByRole("button", { name: "Open Connections" }).click();
       await page.waitForURL(/#\/connections/);
       await page.goto(`${web}/#/app/get-started`);
