@@ -175,4 +175,23 @@ describe("UI session shim: the owner's light or dark", () => {
     f.message({ hewn: 1, type: "answer", id: f.posted.at(-1).id, result: "Track my beans" });
     assert.equal(await odd, "refused");
   });
+
+  test("hewn.allow (Get started): sends the ask as plain data, hears done or not-now from the web client, anything else refused; refused outside it", async () => {
+    const change = { area: "agents", set: { approvalMode: "live", codeReading: "asked" } };
+    assert.equal(await frame("").win.hewn.allow(change), "refused");
+    const f = frame("", { embedded: true });
+    const asked = f.win.hewn.allow(change);
+    const { id } = f.posted.at(-1);
+    assert.deepEqual(plain(f.posted.at(-1)), { hewn: 1, type: "allow", change, id });
+    // An answer from another window, or of another kind, isn't this one's.
+    f.message({ hewn: 1, type: "allowed", id, result: "done" }, {});
+    f.message({ hewn: 1, type: "answer", id, result: "done" });
+    f.message({ hewn: 1, type: "allowed", id, result: "not-now" });
+    assert.equal(await asked, "not-now");
+    // Something that isn't data (a function) goes as nothing; Hewn refuses it.
+    const odd = f.win.hewn.allow({ area: "agents", set: { approvalMode: () => "live" } });
+    assert.deepEqual(plain(f.posted.at(-1).change), { area: "agents", set: {} });
+    f.message({ hewn: 1, type: "allowed", id: f.posted.at(-1).id, result: { approvalMode: "live" } });
+    assert.equal(await odd, "refused");
+  });
 });

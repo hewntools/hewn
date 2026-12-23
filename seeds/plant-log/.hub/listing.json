@@ -26,7 +26,7 @@
         "title": "A photo goes to the model when you ask for a plant's name",
         "detail": "Only that photo, and only then.",
         "file": "src/index.ts",
-        "line": 651
+        "line": 586
       },
       {
         "kind": "ok",
