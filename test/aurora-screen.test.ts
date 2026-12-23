@@ -18,6 +18,10 @@ describe("aurora watch's screen: opening it updates a stale forecast", () => {
   let t: ReturnType<typeof setup>;
   beforeEach(() => void (t = setup()));
   afterEach(() => t.cleanup());
+  // Its start may take a while on a busy machine (the suite starts other browsers at the same time): it's given that
+  // time, and each test with it, where a start once had 30 s.
+  const START_MS = 90_000;
+  const TEST_MS = START_MS + 60_000;
   const call = async (operation: string, input: Record<string, unknown> = {}) => (await t.platform.invoke(USER, { capabilityId: "aurora-watch", operation, input })).result as any;
 
   /**
@@ -54,25 +58,27 @@ describe("aurora watch's screen: opening it updates a stale forecast", () => {
         }
       },
     });
-    const b = await launchBrowser(browser!);
+    const b = await launchBrowser(browser!, { startTimeoutMs: START_MS });
     try {
       const page = await b.page({ name: "desk", width: 1000, height: 900, mobile: false, scale: 1 });
       await page.goto(site.url, 800);
       const shown = () => page.eval<{ word: string; fetched: string; reason: string }>(`(() => ({ word: document.querySelector(".verdict .word")?.textContent ?? "", fetched: document.querySelector(".verdict .fetched")?.textContent ?? "", reason: document.querySelector(".verdict .reason")?.textContent ?? "" }))()`);
+      // Settled: tonight is drawn, and not updating. The screen decides to fetch as it first draws tonight (a stale one
+      // is drawn updating), so a drawn tonight that isn't updating is the end: one fetched, failed, or left alone.
+      // Waited for as long as the test may take, not a count of tries.
       let seen = await shown();
-      for (let i = 0; i < 50 && (!seen.fetched || seen.fetched.includes("updating")); i++) {
+      while (!seen.fetched || seen.fetched.includes("updating")) {
         await new Promise((r) => setTimeout(r, 100));
         seen = await shown();
       }
-      await new Promise((r) => setTimeout(r, 300));
-      return { fetched, seen: await shown(), errors: page.errors };
+      return { fetched, seen, errors: page.errors };
     } finally {
       await b.close();
       await site.close();
     }
   };
 
-  test("fetched over half an hour ago: fetch_tonight runs quietly on open, and the new forecast is shown", { skip, timeout: 60_000 }, async () => {
+  test("fetched over half an hour ago: fetch_tonight runs quietly on open, and the new forecast is shown", { skip, timeout: TEST_MS }, async () => {
     const r = await open(120, "ok");
     assert.deepEqual(r.fetched.map((i: any) => i.quiet), [true], "one quiet fetch");
     assert.equal(r.seen.word, "Good");
@@ -81,14 +87,14 @@ describe("aurora watch's screen: opening it updates a stale forecast", () => {
     assert.deepEqual(r.errors, []);
   });
 
-  test("an update that fails keeps the forecast on screen and says it couldn't update", { skip, timeout: 60_000 }, async () => {
+  test("an update that fails keeps the forecast on screen and says it couldn't update", { skip, timeout: TEST_MS }, async () => {
     const r = await open(120, "fails");
     assert.equal(r.fetched.length, 1);
     assert.equal(r.seen.word, "Good", "the stored forecast stays");
     assert.match(r.seen.fetched, /^Fetched .+ · couldn't update just now$/);
   });
 
-  test("fetched a few minutes ago: nothing is fetched on open", { skip, timeout: 60_000 }, async () => {
+  test("fetched a few minutes ago: nothing is fetched on open", { skip, timeout: TEST_MS }, async () => {
     const r = await open(5, "ok");
     assert.deepEqual(r.fetched, []);
     assert.doesNotMatch(r.seen.fetched, /couldn't|updating/);

@@ -203,7 +203,7 @@ const pickAsk = (o: ModelAsk): ModelAsk => ({ ...(o.model !== undefined ? { mode
 
 /** The most turns a conversation kept with a build may have, and the longest turn. */
 const MAX_TURNS = 200;
-const MAX_TURN_CHARS = 50_000;
+export const MAX_TURN_CHARS = 50_000;
 /** The longest note with the owner's answer to "Got what you asked for?". */
 const MAX_FEEDBACK_NOTE = 1000;
 /** The longest note the owner may give a Polish ("try a bolder look"). */
@@ -691,7 +691,7 @@ export class Builds extends Domain {
    * the owner's only; an agent's build carries its request instead. A turn's attachments are refs
    * into the owner's attachments; what they are comes from the store, not the client.
    */
-  private checkConversation(agent: Agent, c: unknown): BuildTurn[] | undefined {
+  checkConversation(agent: Agent, c: unknown): BuildTurn[] | undefined {
     if (c === undefined) return undefined;
     requireOwner(agent);
     if (!Array.isArray(c) || c.length > MAX_TURNS) throw new PlatformError("invalid_request", `conversation: a list of at most ${MAX_TURNS} turns`);

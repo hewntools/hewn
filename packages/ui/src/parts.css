@@ -173,6 +173,14 @@ dialog.palette[open] { display: flex; flex-direction: column; }
 .palette-empty { padding: 12px; }
 @media (max-width: 640px) { .palette-btn > span, .palette-btn kbd { display: none; } .palette-btn::before { content: "⌕"; font-size: 16px; } .palette-btn { width: 40px; padding: 0; justify-content: center; } }
 
+/* ---------- A tool's thread in the Change drawer: a day's line, a build's line (a version, or how it ended), a note ---------- */
+.thr-day { font: 500 var(--fs-2xs)/1.4 var(--mono); letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--text-3); margin-top: var(--s3); }
+.thr-ver { display: flex; align-items: center; gap: var(--s2); padding: 6px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
+.thr-ver + .thr-ver { border-top: 0; }
+.thr-ver > .grow { min-width: 0; }
+.thr-time { flex: none; font: var(--fs-xs) var(--mono); font-variant-numeric: tabular-nums; color: var(--text-3); }
+.thr-note { font-size: var(--fs-sm); color: var(--text-2); }
+
 /* ---------- Composer: a chat's box, the message on top, then the model chip and Send inside it ---------- */
 textarea.composer-input { flex: 1; min-height: 44px; max-height: 40vh; resize: none; overflow-x: hidden; overflow-y: auto; border-radius: var(--radius); line-height: 1.45; }
 .composer { flex-wrap: nowrap; align-items: flex-end; }

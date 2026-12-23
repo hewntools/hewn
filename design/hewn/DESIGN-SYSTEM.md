@@ -167,6 +167,14 @@ Same `<dialog class="dialog">`, widths 440 or 520, primary bottom-right.
 ### Change while you use it: the drawer
 Every Change… opens the tool with `.with-drawer > .drawer-main + .drawer` (400px; a bottom sheet under 860px): `.drawer-head` (eyebrow "Change" + the tool), `.drawer-body` with the intake, then the build (steps and log), then `.notice.ok` "vN is ready" with Reload and Undo. A tool without a UI gets the Run view on the left. Routes: `#/app/:id?change=1`, `#/run/:id?change=1`; `#/change/:id` and `#/widgets/:id` redirect there.
 
+**The drawer is the tool's thread** (#482, topic 5 A of the 0.5.0 design pass, the maintainer's pick 2026-12-22). One thread per tool, kept in Hewn, the same from any tab on any day. It scrolls back through every turn, its box at its foot:
+- A day starts with `.thr-day` ("Today", "Yesterday", "Mon 14 Dec").
+- The owner's turns and the intake's replies are bubbles, as in any chat. What led to an earlier version shows as it was, its proposal read-only.
+- Each build started from the thread is its panel while it runs, then "vN is ready" with Reload and Undo in its place. Opened later, it is one `.thr-ver` line: a dot (`.dot.ok` on the live version), "v5 · live · what it changed", Details, and its time (`.thr-time`). A build that is held, failed or stopped says so on its line, with View.
+- Schedules set from the thread end its conversation with a `.thr-note`.
+- The box stays at the foot while a build runs. A message sent then is a change after it (the worker's call for the owner's look, not a ruling).
+- Opened on a Polish, new widgets, held work or a failed build, the drawer is that conversation only, as before.
+
 ### Proposals and builds
 - One `proposalCard` for every reply that proposes something (a tool, a change, ideas, widgets, a schedule, a connection): eyebrow "Proposal · N tools", a row per item (tick box when several, 40px icon, name, purpose, summary pills), ▸ for details on `--surface-2`. A revised proposal collapses the earlier one to one line.
 - **No progress bars, milestones only:** `.milestones` pills `spec ✓` `code ✓` `tests 4/6` `you`, or `waiting`. Builds live in Activity (`#/activity?view=builds`).
