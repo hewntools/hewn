@@ -3,6 +3,7 @@
 // saving another setting doesn't store the defaults, and a builder stored that way is repaired on start.
 import assert from "node:assert/strict";
 import { request } from "node:http";
+import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { startTestHost, type TestHost } from "./workerd-helpers.ts";
 
@@ -30,6 +31,50 @@ describe("settings with the host's builder", () => {
     await h.sv.restart();
     s = await settings();
     assert.deepEqual([s.builder, s.intake], ["claude", "claude"]);
+  });
+});
+
+// The backup folder is Hewn's config, not a platform setting: the web client saves and reads it through the supervisor.
+describe("the backup folder from the web client, on the workerd host", () => {
+  let h: TestHost;
+  let api: (path: string, method?: string, body?: unknown) => Promise<{ status: number; body: any }>;
+  before(async () => {
+    h = await startTestHost({});
+    const send = (path: string, headers: Record<string, string>, method = "GET", body?: string) =>
+      new Promise<{ status: number; headers: Record<string, unknown>; body: string }>((res, rej) => {
+        const r = request({ host: "127.0.0.1", port: h.port, path, method, headers: { host: `hewn.localhost:${h.port}`, ...headers, ...(body ? { "content-type": "application/json" } : {}) } }, (m) => {
+          let text = "";
+          m.on("data", (d) => (text += d));
+          m.on("end", () => res({ status: m.statusCode!, headers: m.headers, body: text }));
+        });
+        r.on("error", rej);
+        r.end(body);
+      });
+    const { ticket } = await h.sv.admin("web-ticket", {});
+    const cookie = String([(await send(`/auth?ticket=${ticket}`, {})).headers["set-cookie"]].flat()[0]).split(";")[0];
+    api = async (path, method, body) => {
+      const r = await send(`/api${path}`, { cookie, "x-hewn-ui": "1" }, method, body === undefined ? undefined : JSON.stringify(body));
+      return { status: r.status, body: JSON.parse(r.body || "null") };
+    };
+  });
+  after(() => h?.stop());
+
+  test("saved, it's kept and read back, and backups go there; a folder Hewn can't use is refused; null is the default again", async () => {
+    assert.equal((await api("/settings")).body.backupDir, undefined, "the default: none chosen");
+    const dir = join(h.root, "..", `backups-${Date.now()}`);
+    const saved = await api("/settings", "PUT", { backupDir: dir });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(saved.body.backupDir, dir);
+    assert.equal((await api("/settings")).body.backupDir, dir);
+    assert.equal((await api("/backups")).body.dir, dir);
+    // Another setting saved alone leaves the folder as it is.
+    assert.equal((await api("/settings", "PUT", { timeZone: "Europe/Stockholm" })).body.backupDir, dir);
+    const bad = await api("/settings", "PUT", { backupDir: "relative/folder" });
+    assert.equal(bad.status, 400, JSON.stringify(bad.body));
+    assert.match(JSON.stringify(bad.body), /absolute path/);
+    assert.equal((await api("/settings")).body.backupDir, dir);
+    assert.equal((await api("/settings", "PUT", { backupDir: null })).body.backupDir, undefined);
+    assert.equal((await api("/settings")).body.backupDir, undefined);
   });
 });
 
