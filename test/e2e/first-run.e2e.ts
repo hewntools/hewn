@@ -645,8 +645,9 @@ try {
     // On the Install path, where a tool installed from Official Tools leaves Get started (its first screen after the
     // door: the Install itself is the Official Tools step below), Next through the screens after it reaches the
     // question: after Backups, before Done for now.
+    // Whatever screen the steps before left it on: its progress is set here.
     await page.goto(`${web}/#/app/get-started`);
-    await getStarted().getByRole("heading", { name: "What first?" }).waitFor();
+    await getStarted().locator("h1").first().waitFor();
     const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
     await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: "ready", screen: "agents" }));
     await page.reload();
