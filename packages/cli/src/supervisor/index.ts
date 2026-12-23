@@ -34,7 +34,7 @@ import { readConfig } from "../config.ts";
 import { type KeySource, masterKey } from "./master-key.ts";
 import { Tunnel, validTunnelConfig } from "./tunnel.ts";
 import { type ToolStatus, toolStatus } from "../setup/tools.ts";
-import { builderFetcher, fetchPrefix, inImage, npmRun, rebuildJail } from "../builders/fetch.ts";
+import { builderFetcher, builderGate, fetchPrefix, inImage, npmRun, rebuildJail } from "../builders/fetch.ts";
 import { type CliAgentName, isCliAgent } from "../builders/cli-agents.ts";
 import { claudeSignInCommand } from "../builders/sign-in.ts";
 import { builderSandboxAvailable } from "../builders/sandbox.ts";
@@ -722,23 +722,11 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   /** Builders' checks waiting for the core's answer (`${buildId}/${id}`). */
   const checks = new Map<string, { resolve: (r: CheckResult) => void; reject: (e: Error) => void }>();
   // Hewn's Docker image: the builder the owner picks is downloaded into the builders' volume and kept current (fetch.ts).
-  // Builds and intakes are counted, so an update never runs under one, and one that starts meanwhile waits for it.
-  let builderRuns = 0;
+  // Builds and intakes are counted, so an update never runs under one, and one whose builder is downloading or updating
+  // waits for it, and says so (builderGate).
   // The publisher's install script runs in a sandbox of its own (rebuildJail): it can't read the key or Hewn's data.
   const fetcher = !o.hosted && inImage() ? builderFetcher({ prefix: fetchPrefix(), log, run: (steps, signal) => npmRun(steps, { jail: rebuildJail(fetchPrefix()), signal }) }) : undefined;
-  /** What a build or an intake shows while it waits for the builder's download or update (up to npm's limit each). */
-  const BUILDER_WAIT = "Waiting for the builder to finish downloading or updating";
-  const builderRun = async <T>(body: () => Promise<T>, onWait?: (line: string) => void): Promise<T> => {
-    // Counted while it waits too, so an update queued behind a running download doesn't start under it.
-    builderRuns++;
-    try {
-      if (fetcher?.busy()) onWait?.(BUILDER_WAIT);
-      await fetcher?.settled();
-      return await body();
-    } finally {
-      builderRuns--;
-    }
-  };
+  const gate = builderGate(fetcher);
   /** In the image: download a builder; `wait`: answer once it's done (the terminal), else at once (the web). */
   const fetchBuilder = async (name: unknown, wait: boolean) => {
     if (!fetcher) throw new Error("A builder is downloaded only in Hewn's Docker image");
@@ -758,7 +746,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   const updateTimers: ReturnType<typeof setTimeout>[] = [];
   if (fetcher) {
     const update = () =>
-      void fetcher.update(() => builderRuns > 0).then(
+      void fetcher.update(() => gate.running()).then(
         (all) => {
           if (!all) updateTimers.push(setTimeout(update, 10 * 60_000).unref());
         },
@@ -798,7 +786,8 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
           send({ check: { id } });
         });
       try {
-        await builderRun(
+        await gate.run(
+          String(job.builder),
           () => workbench.build(job, { signal: abort.signal, onActivity: (activity) => send({ activity }), onModel: (model) => send({ model }), onCharge: (charge) => send({ charge }), ...(check === true ? { onCheck } : {}) }),
           (activity) => send({ activity }),
         );
@@ -878,7 +867,8 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       try {
         if (!o.intake) throw new Error("intake is not configured");
         const intake = o.intake;
-        const reply = await builderRun(
+        const reply = await gate.run(
+          String(b.intake),
           () => intake(b.intake, b.run ?? {}, typeof b.apiKey === "string" && b.apiKey ? b.apiKey : undefined)(b.req, (progress) => send({ progress }), abort.signal),
           (activity) => send({ progress: { activity } }),
         );
