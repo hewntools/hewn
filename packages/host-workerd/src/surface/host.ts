@@ -208,7 +208,7 @@ export interface SurfaceHost {
   fetch?: typeof fetch;
   /** The public address agents in the cloud use (hewn tunnel). Absent: no tunnel support here. */
   tunnel?: () => Promise<TunnelStatus>;
-  /** Hewn's own tools (the Official shelf), as this release ships them. Absent: an empty shelf. */
+  /** Official Tools, as this release ships them. Absent: an empty shelf. */
   shelf?: {
     tools(): Promise<{ tools: ShelfTool[]; firstRun: string[] }>;
     image(id: string, name: string): Promise<Uint8Array | undefined>;

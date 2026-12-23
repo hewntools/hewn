@@ -153,7 +153,7 @@ describe("a license on a shared tool", () => {
     assert.equal(licenseOf(shared), theirs);
   });
 
-  test("one of Hewn's tools without a license in its manifest (installed before it said so) starts at Apache-2.0", async () => {
+  test("one of the Official Tools without a license in its manifest (installed before it said so) starts at Apache-2.0", async () => {
     t.platform.setShareLicense(USER, "running-log", { license: "none" });
     const bare = (await t.platform.shareBundle(USER, "running-log")).bundle;
     other = setup();
@@ -197,7 +197,7 @@ describe("the license texts and the field", () => {
     assert.ok(validateManifest({ ...m, abi: "2.7", license: "MIT; rm -rf" }, m.id).length > 0);
   });
 
-  test("Hewn's own tools say Apache-2.0, as seeds/LICENSE does", () => {
+  test("Official Tools say Apache-2.0, as seeds/LICENSE does", () => {
     const seeds = resolve(import.meta.dirname, "../seeds");
     assert.match(readFileSync(join(seeds, "LICENSE"), "utf8"), /Apache License\s+Version 2\.0/);
     for (const id of readdirSync(seeds, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
