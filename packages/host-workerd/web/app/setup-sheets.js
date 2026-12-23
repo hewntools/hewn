@@ -62,13 +62,19 @@ async function passkeySheet() {
           fail(new Error(passkeyError(e)));
         }
       });
+      // No public address yet: the way forward is that sheet, opened from here.
+      const toAddress = !here && !settings?.hosted && !remote?.url && h("button", { class: "primary", onclick: () => close("address") }, "Set up the public address");
       return [
         sheetHead(null, "A passkey", here ? "On this device: it signs in with Face ID, a fingerprint or the screen lock." : where),
-        sheetActions(h("button", { onclick: () => close(false) }, here ? "Cancel" : "Close"), here && add),
+        sheetActions(h("button", { onclick: () => close(false) }, here ? "Cancel" : "Close"), here ? add : toAddress),
       ];
     },
     { width: 440 },
-  );
+  ).then(async (out) => {
+    // The address set up from here doesn't add a passkey: that's done on the public address, so the step stays open.
+    if (out === "address") await addressSheet(remote);
+    return out === true;
+  });
 }
 
 /**

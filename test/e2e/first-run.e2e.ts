@@ -708,7 +708,10 @@ try {
     await setUp("A passkey").click();
     await dialog("A passkey").getByText("Passkeys work on the public address").waitFor();
     await page.screenshot({ path: shot("get-started-sheet-passkey") });
-    await dialog("A passkey").getByRole("button", { name: "Close" }).click();
+    // No public address yet: the passkey sheet leads to its sheet, and the passkey step stays open after it.
+    await dialog("A passkey").getByRole("button", { name: "Set up the public address" }).click();
+    await dialog("Public address").getByText("url https://hewn.example.com").waitFor();
+    await dialog("Public address").getByRole("button", { name: "Done" }).click();
     await setUp("Reach Hewn from anywhere").click();
     await dialog("Public address").getByText("url https://hewn.example.com").waitFor();
     await dialog("Public address").getByRole("button", { name: "Done" }).click();
