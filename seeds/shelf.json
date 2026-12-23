@@ -1,5 +1,6 @@
 {
   "tools": [
+    "get-started",
     "habits",
     "plant-log",
     "gift-ideas",
@@ -17,10 +18,5 @@
     "garmin-trend",
     "notion",
     "daily-brief"
-  ],
-  "firstRun": [
-    "habits",
-    "gift-ideas",
-    "idea-tracker"
   ]
 }

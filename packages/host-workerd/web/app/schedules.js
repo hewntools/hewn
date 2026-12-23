@@ -60,7 +60,6 @@ function scheduleRow(c, x, after, leave = () => {}, { allow } = {}) {
   };
   const sw = h("input", { type: "checkbox", class: "switch", checked: x.status === "active", "aria-label": "On" });
   sw.addEventListener("change", () => act({ status: sw.checked ? "active" : "paused" }, sw.checked ? "Schedule on" : "Schedule paused")());
-  const failed = x.lastRunAt && x.lastOutcome && x.lastOutcome !== "ok";
   const sub =
     x.status === "proposed"
       ? h("span", { class: "sub" }, `${cadenceText(x.cadence)} · proposed by ${actorLabel(x.createdBy)}`)
@@ -72,6 +71,8 @@ function scheduleRow(c, x, after, leave = () => {}, { allow } = {}) {
   // Its runs are skipped until the owner allows what the tool asks for: say where, and it runs at its next time after.
   // The line on its own, the way in under it, as a failed run's are: side by side, a phone squeezes the line.
   const waiting = x.status === "active" && x.waitsForApproval;
+  // While it waits, an earlier failed run isn't shown, nor Try again (refused while it waits): the row says what's next.
+  const failed = !waiting && x.lastRunAt && x.lastOutcome && x.lastOutcome !== "ok";
   const waits = waiting && h("span", { class: "sub" }, "Allow what it needs, and it runs at its time.");
   const waitsFix =
     waiting &&

@@ -42,7 +42,7 @@ describe("workerd host (integration)", () => {
         await s(job.workspace, job as any);
       },
     };
-    ({ sv, port } = await onFreePorts((ports, log) => startSupervisor({ home, ...ports, builders: { claude: scripted }, log, watchdog: { intervalMs: 200, stallMs: 1500 }, keySource: "file" })));
+    ({ sv, port } = await onFreePorts((ports, log) => startSupervisor({ home, ...ports, getStarted: false, builders: { claude: scripted }, log, watchdog: { intervalMs: 200, stallMs: 1500 }, keySource: "file" })));
     token = await oauthToken(sv.url, sv.admin, "claude-code", ["discover", "invoke", "create", "modify"]);
     await sv.admin("settings", { maxBuildAttempts: 1 });
   });

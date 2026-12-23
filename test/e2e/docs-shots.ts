@@ -138,13 +138,14 @@ const shot = async (name: string, opts: { width: number; height: number; clip?: 
 };
 
 try {
-  // 1. The first run: both agents found, nobody chosen yet.
+  // 1. Get started, which a new Hewn opens (#478). Deleted after, so Home's pictures show the tools they're about.
   const { ticket } = await sv.admin("web-ticket", {});
   await page.goto(`${web}/auth?ticket=${ticket}`);
-  await page.getByText("Make your own tools.").waitFor();
-  await page.getByText("Codex").first().waitFor();
-  await page.getByText("Found").first().waitFor();
-  await shot("first-run", { width: 1280, height: 800 });
+  await page.waitForURL(/#\/app\/get-started$/, { timeout: 60_000 });
+  await page.frameLocator(".app-frame").getByText("Connect something you already use").waitFor();
+  await page.waitForTimeout(300);
+  await shot("get-started", { width: 1280, height: 800 });
+  await page.evaluate(() => fetch("/api/capabilities/get-started", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "get-started" }) }));
 
   // 2. Settings › AI, with Claude Code chosen.
   await sv.admin("settings", { builder: "claude", intake: "claude", maxBuildAttempts: 3 });
