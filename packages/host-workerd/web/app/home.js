@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home: the first run, the grid of tools and widgets, and Edit Home; and who builds tools.
-import { api, appIcon, caps, closeMenu, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, quietFocus, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
+import { api, appIcon, capRef, caps, closeMenu, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, quietFocus, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
 import { PALETTE_GLYPHS } from "./glyphs.js";
 import { grantsSheet } from "./grants.js";
 import { arrange, bar, go, leaving, moment, moveTo, onKey, onLeave, put, routeAgain, sandboxNotice, setSettings, settings, stillHere, topBar, view, viewKeeping } from "./frame.js";
@@ -695,7 +695,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   onKey("Escape", () => (!drawer.hidden ? closeDrawer(true) : grid.classList.contains("editing") && exitEdit()));
   // Beside Home's box, not in it: that box is a container, and the button is pinned to the window.
   // Drawn again in place: what is around Home's box changes, and the box stays where it is in the page.
-  (prev ? viewKeeping : view)(header, sandboxNotice(), main, editBtn, editTip, drawer);
+  (prev ? viewKeeping : view)(header, sandboxNotice(), getStartedNotice(list.length ? null : homeData.getStarted, signal), main, editBtn, editTip, drawer);
   drawn = { main, grid, widgets, stop: () => drawing.abort() };
   // A folder just made: its name ready to type.
   if (rename && folders.has(rename)) folders.get(rename).el.rename();
@@ -1875,4 +1875,31 @@ function tile(c, { editHome, hide, renamed, moves, intoFolder, outOfFolder, badg
 /** "New": straight to the intake (it handles widget and schedule requests too). */
 function newTile() {
   return h("a", { class: "tile", href: "#/new", "aria-label": "New tool" }, h("span", { class: "tile-icon" }, h("span", { class: "app-icon add", style: { "--size": "60px" } }, "+")), h("span", { class: "tile-label muted" }, "New"));
+}
+
+/**
+ * A new Hewn's empty Home while Get started is still to be installed: it says Get started is on its way, or that it
+ * couldn't be installed and why, with Try again. Looked at again every 3 s while it's being installed; Home is drawn
+ * again once it's there (Home then opens it).
+ */
+function getStartedNotice(at, signal) {
+  if (!at) return null;
+  const again = routeAgain({ once: true });
+  const name = capRef(at.card, at.card.id, { size: 18 });
+  if (at.state === "installing") {
+    const look = () =>
+      !signal.aborted &&
+      api("/home")
+        .then((d) => (d.getStarted?.state === "installing" ? setTimeout(look, 3000) : again()))
+        .catch(() => setTimeout(look, 3000));
+    setTimeout(look, 3000);
+    return h("div", { class: "notice get-started-notice", role: "status" }, h("span", { class: "grow" }, name, " is being installed. It opens here when it's ready."));
+  }
+  const retry = h("button", { class: "sm", type: "button" }, "Try again");
+  retry.addEventListener("click", async () => {
+    retry.disabled = true;
+    await api("/home/get-started", { method: "POST" }).catch(() => {});
+    again();
+  });
+  return h("div", { class: "notice danger get-started-notice", role: "status" }, h("span", { class: "grow" }, name, ` couldn't be installed: ${at.reason}${/[.!?]$/.test(at.reason ?? "") ? "" : "."}`), retry);
 }

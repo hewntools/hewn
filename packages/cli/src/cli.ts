@@ -388,6 +388,18 @@ async function main() {
     case "service": {
       const sub = args[0] ?? "status";
       if (sub === "install") {
+        // A Hewn for this home already running, not as the service (in a terminal): the service would start a second
+        // one on its port, which can't start. That one stops first.
+        const info = supervisorInfo(home);
+        const alive = !!info?.pid && (() => {
+          try {
+            return process.kill(info.pid, 0), true;
+          } catch {
+            return false;
+          }
+        })();
+        if (alive && !service.status().running && !flag("force"))
+          throw new Error(`Hewn is running for ${home.root} (pid ${info!.pid}), but not as a service. Stop it first (Ctrl-C in its terminal), then run hewn service install again.`);
         service.install(service.defaultSpec(home.root, port), { force: flag("force") });
         console.log(`✔ Hewn installed as a ${service.KIND} service: starts at login, restarts if it stops\n  log: ${service.logFile(home.root)}`);
       } else if (sub === "uninstall") {

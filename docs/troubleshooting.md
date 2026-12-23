@@ -65,6 +65,9 @@ The sockets are safer: their folder is open to you alone, and a port can be reac
 **Port 7717 is in use**
 Another Hewn is probably running (`hewn doctor` says "something answers on port 7717, but not as this home's Hewn"; right after a restart, run it again first; or that this home's `supervisor.json` is left from a Hewn that stopped). Choose another port: `HEWN_PORT=7727 hewn service install`. If doctor says instead that this home's workerd from a stopped run still answers, it isn't another Hewn: `hewn service start` (or `hewn serve` in a terminal, if you don't run Hewn as a service) stops it and starts again. The tunnel listener uses the next port (7728). If something else holds the tunnel port, `hewn serve` stops with "workerd did not start" instead of staying up without it: free the port or choose another.
 
+**`hewn service install` says Hewn is running, but not as a service**
+A Hewn for this home runs in a terminal (`hewn serve`), and the service would start a second one on its port, which can't start. Stop the one in the terminal first (Ctrl-C there), then run `hewn service install` again. `--force` installs the service anyway.
+
 **Hewn won't start: "this Hewn home holds … stored secrets but its secrets key isn't …"**
 The home holds secrets, and their key isn't where Hewn keeps it: the home was moved to another folder, restored on another machine, or its key file is gone. Hewn won't make a new key over them, as that would leave them unreadable. Bring the old key back ([Moving to a new machine](data.md#moving-to-a-new-machine)) and start Hewn again. If the key is lost for good, `hewn secrets-key new --yes` makes a new one, and each tool asks for its keys again.
 

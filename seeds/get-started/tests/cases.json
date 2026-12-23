@@ -12,5 +12,10 @@
   {"name": "a step saved keeps the style", "operation": "save_progress", "version": 1, "input": {"screen": "agents"}, "expect": {"screen": "agents", "style": {"style": "balanced"}}},
   {"name": "a screen name that isn't one", "operation": "save_progress", "version": 1, "input": {"screen": "Not A Screen"}, "expectError": true},
   {"name": "a style that isn't one", "operation": "save_style", "version": 1, "input": {"style": "yolo", "approvalMode": "live", "codeReading": "asked", "secondLook": "off", "set": false}, "expectError": true},
-  {"name": "an answer that isn't one", "operation": "save_style", "version": 1, "input": {"style": "balanced", "approvalMode": "sometimes", "codeReading": "asked", "secondLook": "off", "set": false}, "expectError": true}
+  {"name": "an answer that isn't one", "operation": "save_style", "version": 1, "input": {"style": "balanced", "approvalMode": "sometimes", "codeReading": "asked", "secondLook": "off", "set": false}, "expectError": true},
+  {"name": "the background step skipped", "operation": "skip_step", "version": 1, "input": {"step": "background", "skipped": true}, "expect": {"skipped": ["background"]}},
+  {"name": "skipped twice, listed once", "operation": "skip_step", "version": 1, "input": {"step": "background", "skipped": true}, "expect": {"skipped": ["background"]}},
+  {"name": "the skip kept by get_progress", "operation": "get_progress", "version": 1, "input": {}, "expect": {"skipped": ["background"]}},
+  {"name": "the background step back in", "operation": "skip_step", "version": 1, "input": {"step": "background", "skipped": false}, "expect": {"skipped": []}},
+  {"name": "a step that can't be skipped", "operation": "skip_step", "version": 1, "input": {"step": "agents", "skipped": true}, "expectError": true}
 ]
