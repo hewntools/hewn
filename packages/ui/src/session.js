@@ -199,9 +199,10 @@
 
   /**
    * How far Hewn is set up (since Hewn 0.5.0; Get started as shipped with Hewn only): each step true (done) or false,
-   * never a value. "refused" for any other tool, and outside the web client.
+   * never a value. Besides the steps: `builderSignIn` (what's left of the builder is its sign-in in a terminal) and
+   * `docker` (that terminal's command goes through Docker). "refused" for any other tool, and outside the web client.
    */
-  const SETUP_STEPS = ["builder", "agents", "publicAddress", "passkey", "backupFolder", "usageCounts"];
+  const SETUP_STEPS = ["background", "builder", "builderSignIn", "agents", "publicAddress", "passkey", "backupFolder", "usageCounts", "docker"];
   const setups = new Map();
   let setupAsked = 0;
   const setup = () =>
