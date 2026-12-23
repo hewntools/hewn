@@ -806,9 +806,12 @@ try {
 
   await step("a connection that asks for a secret shows it: a chip on its card, and on its page \"Secret\" above \"What it needs\", with what the secret may do, where to paste it and where to make one (follow-up to #392)", async () => {
     await page.goto(`${web}/#/new/tools`);
+    await page.locator(".hub-card", { hasText: "Habits" }).waitFor();
+    if (await page.locator(".hub-card", { hasText: "Habits" }).locator(".secret-chip").count()) throw new Error("Habits asks for no secret, yet its card has a chip");
+    // GitHub's card, on whichever page of Official Tools it is: found by its name.
+    await page.getByRole("searchbox", { name: "Search Official Tools" }).fill("GitHub");
     const card = page.locator(".hub-card", { hasText: "GitHub" }).filter({ has: page.locator(".secret-chip") });
     await card.locator(".secret-chip", { hasText: "Your GitHub token · read-only" }).waitFor();
-    if (await page.locator(".hub-card", { hasText: "Habits" }).locator(".secret-chip").count()) throw new Error("Habits asks for no secret, yet its card has a chip");
     await page.goto(`${web}/#/new/tools/github`);
     const key = page.locator(".secret-card");
     await key.getByText("A GitHub token", { exact: true }).waitFor();
@@ -826,6 +829,7 @@ try {
           await ctx.addCookies(await page.context().cookies());
           const p = await ctx.newPage();
           await p.goto(`${web}/#/new/tools`);
+          await p.getByRole("searchbox", { name: "Search Official Tools" }).fill("GitHub");
           await p.locator(".secret-chip").first().evaluate((e: Element) => e.closest(".hub-card")!.scrollIntoView({ block: "center" }));
           await p.screenshot({ path: shot(`secret-card-${form}-${scheme}`) });
           await p.goto(`${web}/#/new/tools/github`);
