@@ -144,7 +144,7 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
         const m = { ...toAgent(got), operations: got.operations.map((o) => ({ ...o, description: cut(o.description, AGENT_TEXT.description) })) };
         // For an agent that can change it: the changes on their way, which a new one lands after.
         const coming = agent.scopes.has("modify") ? platform.changesComing(agent, a.capabilityId) : [];
-        return coming.length ? { ...m, changesComing: coming } : m;
+        return coming.length ? { ...m, changesComing: coming.map(({ buildId, kind, status, request }) => ({ buildId, kind, status, request })) } : m;
       },
     },
     capabilities_invoke: { handler: (a) => platform.invoke(agent, a as any) },
