@@ -89,9 +89,17 @@
 
 
     /* Your agents: an example chat, what an agent can do, and whether one is connected. */
-    .chat { border-radius: 14px; background: var(--log-bg); color: var(--log-text); font: 12.5px/1.55 var(--mono); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border); }
-    .chat .p { color: var(--gs-a); }
-    .chat .t { opacity: .65; }
+    /* The terminal as the docs' diagrams draw it (docs/images/diagrams/diagrams.css, .sb-log): dark in both themes. */
+    .term { border-radius: 14px; background: var(--log-bg); color: var(--log-text); font: 12.5px/1.65 var(--mono); padding: 0 14px 12px; border: 1px solid var(--border-strong); overflow: hidden; }
+    .term > span { display: block; white-space: pre-wrap; }
+    .term-bar { display: flex; align-items: center; gap: 7px; margin: 0 -14px 8px; padding: 7px 14px; border-bottom: 1px solid oklch(1 0 0 / 0.08); font: 12px var(--font); color: oklch(0.75 0.01 260); }
+    .term-logo { flex: none; width: 12px; height: 12px; background: currentColor; -webkit-mask: url(logos/claude.svg) center / contain no-repeat; mask: url(logos/claude.svg) center / contain no-repeat; }
+    .term .pr { color: var(--c1); }
+    .term .tool { color: oklch(0.95 0 0); margin-top: 6px; }
+    .term .tool::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 1.2ch 0 2px; border-radius: 1px; background: var(--c1); vertical-align: 1px; }
+    .term .out { color: oklch(0.7 0.01 260); padding-left: 2ch; }
+    .term .out::before { content: "⎿ "; }
+    .term .ans { margin-top: 6px; }
     .powers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0; }
     .power { border-radius: 14px; border: 1px solid var(--border); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
     .tag.warn { background: var(--gs-a-soft); color: var(--gs-a-ink); }
