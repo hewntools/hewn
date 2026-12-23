@@ -13,7 +13,7 @@ import { titleCase } from "./models.js";
 import { cadenceText } from "./schedules.js";
 import { licenseWords } from "./share.js";
 
-export { bundleTile, firstNotice, installFromFileOrLink, installSheet, sourceSheet, toolNames, toolRef };
+export { bundleTile, firstNotice, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolNames, toolRef };
 
 /** A file may be at most this big (Hewn says so too). */
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -136,9 +136,17 @@ const unreadNote = (unread) =>
   unread?.length > 0 &&
   h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `Not read: ${unread.slice(0, 5).join(", ")}${unread.length > 5 ? ` and ${unread.length - 5} more` : ""}. The reading covers the rest; open Source code for these.`));
 
+/**
+ * What a tool keeps and where its data goes, under its one sentence: folded, closed until the owner opens it (the owner,
+ * 2026-12-23: "fold them"). Nothing when the reading says neither.
+ */
+const keptAndSent = (summary) =>
+  (summary.keeps || summary.reaches) &&
+  h("details", { class: "spec-step small" }, h("summary", {}, "What's kept and sent"), summary.keeps && h("div", { class: "muted" }, summary.keeps), summary.reaches && h("div", { class: "muted" }, summary.reaches));
+
 /** What it does: the reading's message, then what it keeps and where data goes (or the tool's own description, unread). */
 const whatItDoes = (p, summary) =>
-  summary ? [h("div", { class: "pretty" }, summary.message), summary.keeps && h("div", { class: "small muted" }, summary.keeps), summary.reaches && h("div", { class: "small muted" }, summary.reaches)] : h("div", { class: "pretty" }, p.description ?? p.purpose);
+  summary ? [h("div", { class: "pretty" }, summary.message), keptAndSent(summary)] : h("div", { class: "pretty" }, p.description ?? p.purpose);
 
 /**
  * R2: reading the code (typing dots, and what it's doing), then the result in the same sheet: what
