@@ -28,7 +28,7 @@
   }
  },
  {
-  "name": "a list kept from elsewhere, days counted from today",
+  "name": "a list saved here, days counted from today: not taken for Todoist's, and no Todoist links",
   "operation": "save_tasks",
   "input": {
    "tasks": [
@@ -81,7 +81,7 @@
    ]
   },
   "expect": {
-   "refreshed_at": "$any",
+   "refreshed_at": null,
    "error": null,
    "overdue": [
     {
@@ -89,7 +89,8 @@
      "content": "Pay the rent",
      "project": "Home",
      "priority": 4,
-     "overdue": true
+     "overdue": true,
+     "url": null
     },
     {
      "id": "b",
@@ -114,7 +115,8 @@
      "id": "c",
      "time": "18:00"
     }
-   ]
+   ],
+   "saved": true
   }
  },
  {
@@ -154,25 +156,48 @@
   }
  },
  {
-  "name": "brief lines from the kept list when Todoist can't be read",
+  "name": "a list saved here, and Todoist can't be read: no brief lines (it isn't Todoist's)",
   "operation": "brief_lines",
   "expect": {
-   "lines": [
+   "lines": []
+  }
+ },
+ {
+  "name": "a saved task can't carry a link",
+  "operation": "save_tasks",
+  "input": {
+   "tasks": [
     {
-     "id": "overdue",
-     "label": "Overdue tasks",
-     "text": "Overdue in Todoist: 2 tasks. Pay the rent, Call the bank."
-    },
+     "id": "j",
+     "content": "Click me",
+     "due": {
+      "in_days": 0
+     },
+     "url": "javascript:alert(document.cookie)"
+    }
+   ]
+  },
+  "expectError": true
+ },
+ {
+  "name": "ticking off a task of a saved list stays here: Todoist isn't asked",
+  "operation": "complete",
+  "input": {
+   "id": "b"
+  },
+  "calls": {},
+  "expect": {
+   "saved": true,
+   "done_today": [
     {
-     "id": "today",
-     "label": "Due today",
-     "text": "Due today in Todoist: 3 tasks. Write the report, Stretch, Gym."
+     "id": "b",
+     "content": "Call the bank"
     }
    ]
   }
  },
  {
-  "name": "a refresh reads today's and overdue tasks, and the project names",
+  "name": "a refresh reads today's and overdue tasks, and the project names; a task's link is made from its id, never the one given",
   "operation": "refresh",
   "calls": {
    "todoist/list_tasks@1": {
@@ -214,7 +239,7 @@
       },
       "completed": false,
       "added_at": null,
-      "url": "https://app.todoist.com/app/task/x2"
+      "url": "javascript:alert(document.cookie)"
      }
     ],
     "next_cursor": null
@@ -248,7 +273,8 @@
      "id": "x2",
      "content": "Clean the oven",
      "project": "Home",
-     "due_date": "2026-01-04"
+     "due_date": "2026-01-04",
+     "url": "https://app.todoist.com/app/task/x2"
     },
     {
      "id": "x1",
@@ -257,7 +283,9 @@
      "url": "https://app.todoist.com/app/task/x1"
     }
    ],
-   "due_today": []
+   "due_today": [],
+   "saved": false,
+   "done_today": []
   }
  },
  {
@@ -475,6 +503,150 @@
     {
      "id": "today",
      "text": "Nothing is due today in Todoist."
+    }
+   ]
+  }
+ },
+ {
+  "name": "a task fixed to a time zone (a Z date), with no zone from the browser: its day and time in the zone Todoist gives",
+  "operation": "refresh",
+  "calls": {
+   "todoist/list_tasks@1": {
+    "filter": "today | overdue",
+    "tasks": [
+     {
+      "id": "z1",
+      "content": "Call the Tokyo office",
+      "description": "",
+      "project_id": "p2",
+      "section_id": null,
+      "parent_id": null,
+      "labels": [],
+      "priority": 4,
+      "due": {
+       "date": "2020-01-01T20:00:00Z",
+       "string": "Jan 2 5am",
+       "is_recurring": false,
+       "timezone": "Asia/Tokyo"
+      },
+      "completed": false,
+      "added_at": null,
+      "url": "https://app.todoist.com/app/task/z1"
+     }
+    ],
+    "next_cursor": null
+   },
+   "todoist/list_projects@1": {
+    "projects": [
+     {
+      "id": "p1",
+      "name": "Home",
+      "parent_id": null,
+      "is_inbox": false,
+      "is_favorite": false,
+      "url": "https://app.todoist.com/app/project/p1"
+     },
+     {
+      "id": "p2",
+      "name": "Work",
+      "parent_id": null,
+      "is_inbox": false,
+      "is_favorite": false,
+      "url": "https://app.todoist.com/app/project/p2"
+     }
+    ],
+    "next_cursor": null
+   }
+  },
+  "expect": {
+   "error": null,
+   "overdue": [
+    {
+     "id": "z1",
+     "due_date": "2020-01-02",
+     "time": "05:00",
+     "overdue": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "with the owner's zone from the browser: its day and time there",
+  "operation": "refresh",
+  "input": {
+   "timezone": "Europe/Stockholm"
+  },
+  "calls": {
+   "todoist/list_tasks@1": {
+    "filter": "today | overdue",
+    "tasks": [
+     {
+      "id": "z1",
+      "content": "Call the Tokyo office",
+      "description": "",
+      "project_id": "p2",
+      "section_id": null,
+      "parent_id": null,
+      "labels": [],
+      "priority": 4,
+      "due": {
+       "date": "2020-01-01T20:00:00Z",
+       "string": "Jan 2 5am",
+       "is_recurring": false,
+       "timezone": "Asia/Tokyo"
+      },
+      "completed": false,
+      "added_at": null,
+      "url": "https://app.todoist.com/app/task/z1"
+     }
+    ],
+    "next_cursor": null
+   },
+   "todoist/list_projects@1": {
+    "projects": [
+     {
+      "id": "p1",
+      "name": "Home",
+      "parent_id": null,
+      "is_inbox": false,
+      "is_favorite": false,
+      "url": "https://app.todoist.com/app/project/p1"
+     },
+     {
+      "id": "p2",
+      "name": "Work",
+      "parent_id": null,
+      "is_inbox": false,
+      "is_favorite": false,
+      "url": "https://app.todoist.com/app/project/p2"
+     }
+    ],
+    "next_cursor": null
+   }
+  },
+  "expect": {
+   "error": null,
+   "overdue": [
+    {
+     "id": "z1",
+     "due_date": "2020-01-01",
+     "time": "21:00"
+    }
+   ]
+  }
+ },
+ {
+  "name": "a zone this runtime doesn't know is left out",
+  "operation": "list_today",
+  "input": {
+   "timezone": "Not/AZone"
+  },
+  "expect": {
+   "overdue": [
+    {
+     "id": "z1",
+     "due_date": "2020-01-01",
+     "time": "21:00"
     }
    ]
   }

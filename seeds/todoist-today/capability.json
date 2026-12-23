@@ -36,13 +36,20 @@
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {}
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The owner's time zone (an IANA name, such as Europe/Stockholm), from their browser: kept, and today, overdue and a task's time are counted in it. Without one: the zone Todoist gives with a timed task, else UTC."
+          }
+        }
       },
       "outputSchema": {
         "type": "object",
         "required": [
           "today",
           "refreshed_at",
+          "saved",
           "error",
           "overdue",
           "due_today",
@@ -140,7 +147,7 @@
                     "string",
                     "null"
                   ],
-                  "description": "The task in Todoist."
+                  "description": "The task's page in Todoist, made from its id (https://app.todoist.com/app/task/<id>); null for a task of a list saved here."
                 }
               }
             },
@@ -219,7 +226,7 @@
                     "string",
                     "null"
                   ],
-                  "description": "The task in Todoist."
+                  "description": "The task's page in Todoist, made from its id (https://app.todoist.com/app/task/<id>); null for a task of a list saved here."
                 }
               }
             },
@@ -247,6 +254,10 @@
               }
             },
             "description": "Tasks ticked off here today."
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the list was saved here (save_tasks, the sample data), not read from Todoist. refreshed_at stays null, and a tick stays here."
           }
         }
       }
@@ -259,13 +270,20 @@
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {}
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The owner's time zone (an IANA name, such as Europe/Stockholm), from their browser: kept, and today, overdue and a task's time are counted in it. Without one: the zone Todoist gives with a timed task, else UTC."
+          }
+        }
       },
       "outputSchema": {
         "type": "object",
         "required": [
           "today",
           "refreshed_at",
+          "saved",
           "error",
           "overdue",
           "due_today",
@@ -363,7 +381,7 @@
                     "string",
                     "null"
                   ],
-                  "description": "The task in Todoist."
+                  "description": "The task's page in Todoist, made from its id (https://app.todoist.com/app/task/<id>); null for a task of a list saved here."
                 }
               }
             },
@@ -442,7 +460,7 @@
                     "string",
                     "null"
                   ],
-                  "description": "The task in Todoist."
+                  "description": "The task's page in Todoist, made from its id (https://app.todoist.com/app/task/<id>); null for a task of a list saved here."
                 }
               }
             },
@@ -470,6 +488,10 @@
               }
             },
             "description": "Tasks ticked off here today."
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the list was saved here (save_tasks, the sample data), not read from Todoist. refreshed_at stays null, and a tick stays here."
           }
         }
       }
@@ -498,6 +520,7 @@
         "required": [
           "today",
           "refreshed_at",
+          "saved",
           "error",
           "overdue",
           "due_today",
@@ -595,7 +618,7 @@
                     "string",
                     "null"
                   ],
-                  "description": "The task in Todoist."
+                  "description": "The task's page in Todoist, made from its id (https://app.todoist.com/app/task/<id>); null for a task of a list saved here."
                 }
               }
             },
@@ -674,7 +697,7 @@
                     "string",
                     "null"
                   ],
-                  "description": "The task in Todoist."
+                  "description": "The task's page in Todoist, made from its id (https://app.todoist.com/app/task/<id>); null for a task of a list saved here."
                 }
               }
             },
@@ -702,6 +725,10 @@
               }
             },
             "description": "Tasks ticked off here today."
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the list was saved here (save_tasks, the sample data), not read from Todoist. refreshed_at stays null, and a tick stays here."
           }
         }
       }
@@ -744,6 +771,7 @@
           "added",
           "today",
           "refreshed_at",
+          "saved",
           "error",
           "overdue",
           "due_today",
@@ -868,7 +896,7 @@
                     "string",
                     "null"
                   ],
-                  "description": "The task in Todoist."
+                  "description": "The task's page in Todoist, made from its id (https://app.todoist.com/app/task/<id>); null for a task of a list saved here."
                 }
               }
             },
@@ -947,7 +975,7 @@
                     "string",
                     "null"
                   ],
-                  "description": "The task in Todoist."
+                  "description": "The task's page in Todoist, made from its id (https://app.todoist.com/app/task/<id>); null for a task of a list saved here."
                 }
               }
             },
@@ -975,6 +1003,10 @@
               }
             },
             "description": "Tasks ticked off here today."
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the list was saved here (save_tasks, the sample data), not read from Todoist. refreshed_at stays null, and a tick stays here."
           }
         }
       }
@@ -1062,10 +1094,6 @@
                     }
                   },
                   "description": "date, or in_days (and time)."
-                },
-                "url": {
-                  "type": "string",
-                  "maxLength": 300
                 }
               }
             }
@@ -1077,6 +1105,7 @@
         "required": [
           "today",
           "refreshed_at",
+          "saved",
           "error",
           "overdue",
           "due_today",
@@ -1174,7 +1203,7 @@
                     "string",
                     "null"
                   ],
-                  "description": "The task in Todoist."
+                  "description": "The task's page in Todoist, made from its id (https://app.todoist.com/app/task/<id>); null for a task of a list saved here."
                 }
               }
             },
@@ -1253,7 +1282,7 @@
                     "string",
                     "null"
                   ],
-                  "description": "The task in Todoist."
+                  "description": "The task's page in Todoist, made from its id (https://app.todoist.com/app/task/<id>); null for a task of a list saved here."
                 }
               }
             },
@@ -1281,6 +1310,10 @@
               }
             },
             "description": "Tasks ticked off here today."
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the list was saved here (save_tasks, the sample data), not read from Todoist. refreshed_at stays null, and a tick stays here."
           }
         }
       }
