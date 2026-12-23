@@ -111,7 +111,7 @@ sudo apparmor_parser -r -W /etc/apparmor.d/hewn
 docker compose up -d
 ```
 
-To stay on one version, name it in place of `latest` in the compose file, as in `ghcr.io/hewntools/hewn:0.5.0`, and in these commands too. An auto-updater (Watchtower) or a NAS's "pull and recreate" fetches the image but not `seccomp.json`: after one, fetch it as above. A `seccomp.json` older than the image can lack a call it makes. When that call is the sandbox's, Hewn's refusal at start names this command. Another "Operation not permitted" after an upgrade can mean the same: fetch `seccomp.json` again. If it stays, `docker compose logs hewn` shows where it comes from: Hewn's AppArmor profile, a file's mode and the sandbox answer it too.
+To stay on one version, name it in place of `latest` in the compose file, as in `ghcr.io/hewntools/hewn:0.5.0`, and in these commands too. An auto-updater (Watchtower) or a NAS's "pull and recreate" fetches the image, not `seccomp.json` or Hewn's AppArmor profile: after one, fetch `seccomp.json` and, on Ubuntu or Debian, load the profile again, as above. A `seccomp.json` older than the image can lack a call it makes. When that call is the sandbox's, Hewn's refusal at start names this command. Another "Operation not permitted" after an upgrade can mean the same: fetch `seccomp.json` again. Hewn's AppArmor profile, a file's permissions and the sandbox can also refuse with it: `docker compose logs hewn` shows which call was refused, and on Ubuntu or Debian, `sudo journalctl -k | grep DENIED` on the host shows whether AppArmor refused it.
 
 ## What the compose file sets
 
