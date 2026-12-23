@@ -188,8 +188,8 @@ describe("UI session shim: the owner's light or dark", () => {
     assert.match(sent[0][0], /\/tools\/reading-log\/~k3y\/api\/allow$/);
     assert.deepEqual(plain(sent[0][1]), { change });
     const { id } = f.posted.at(-1);
-    // The web client hears the record's id, not the change.
-    assert.deepEqual(plain(f.posted.at(-1)), { hewn: 1, type: "allow", ask: "A1", id });
+    // The web client hears the click's start at once, then the record's id, not the change.
+    assert.deepEqual(plain(f.posted.filter((m: any) => m.id === id)), [{ hewn: 1, type: "allow-start", id }, { hewn: 1, type: "allow", ask: "A1", id }]);
     // An answer from another window, or of another kind, isn't this one's.
     f.message({ hewn: 1, type: "allowed", id, result: "done" }, {});
     f.message({ hewn: 1, type: "answer", id, result: "done" });

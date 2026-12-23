@@ -1447,9 +1447,14 @@ const shippedGetStarted = (platform: Platform, id: string) => id === GET_STARTED
  * The owner's Allow on an ask (allow-asks.ts): used up whatever happens next, then exactly its change. Hewn's own
  * settings in one write; each agent the confirm listed (`agents`), one at a time. What was set and what wasn't, with why.
  */
-async function confirmAsk(platform: Platform, host: SurfaceHost, owner: Agent, id: string, body: { load?: unknown; agents?: unknown } | undefined) {
+async function confirmAsk(platform: Platform, host: SurfaceHost, owner: Agent, id: string, body: { load?: unknown; agents?: unknown; settings?: unknown } | undefined) {
   const { change } = readAsk(platform, id, String(body?.load ?? ""), { take: true });
-  const { approvalMode, codeReading, secondLook } = change.set;
+  // Only what the confirm listed: its own settings by name (`settings`), and the agents (`agents`). A recorded setting
+  // the confirm didn't show (it was already so when the confirm opened) is left as it is now.
+  const listed = new Set(Array.isArray(body?.settings) ? body.settings.filter((k): k is string => typeof k === "string") : []);
+  const { approvalMode } = change.set;
+  const codeReading = listed.has("codeReading") ? change.set.codeReading : undefined;
+  const secondLook = listed.has("secondLook") ? change.set.secondLook : undefined;
   const out: { settings: Record<string, unknown> | null; settingsError?: { status: number; message: string }; agents: { id: string; ok: boolean; status?: number; message?: string }[] } = { settings: null, agents: [] };
   const settings = { ...(codeReading ? { codeReading } : {}), ...(secondLook ? { buildPasses: passesOf(secondLook) } : {}) };
   if (Object.keys(settings).length) {
