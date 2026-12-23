@@ -8,7 +8,7 @@ import type { Deadline } from "./deadline.ts";
 import type { CapabilityManifest, ModelRequirement, WidgetManifest } from "./manifest.ts";
 import type { HostModels, ModelSettings } from "./models.ts";
 import type { Blobs, CapabilityRuntime, Files, SecretStore, Sql, Workbench } from "./ports.ts";
-import { type AttachmentRef, type BuildContext, type BuildFeedback, type BuildKind, type BuildReading, type BuildRow, type BuildTurn, type Confirmation, Registry, type ShareLink } from "./registry.ts";
+import { type AttachmentRef, type BuildContext, type BuildFeedback, type BuildKind, type BuildReading, type BuildRow, type BuildTurn, type Confirmation, type RecentEntry, Registry, type ShareLink } from "./registry.ts";
 import type { AssertionResponse, RegistrationResponse } from "./webauthn.ts";
 import { type Schedule, ScheduleStore } from "./schedules.ts";
 import { Discovery, type CapabilitySummary } from "./platform/discovery.ts";
@@ -533,6 +533,7 @@ export class Platform {
   thread(owner: Agent, capabilityId: string): ThreadView { return this.d.threads.thread(owner, capabilityId); }
   threadTurns(capabilityId: string): BuildTurn[] { return this.d.threads.openTurns(capabilityId); }
   threadLastBuild(capabilityId: string): string | undefined { return this.d.threads.lastBuild(capabilityId); }
+  threadRecent(capabilityId: string): RecentEntry[] { return this.d.threads.recentBefore(capabilityId); }
   addThreadTurn(owner: Agent, capabilityId: string, turn: BuildTurn): number { return this.d.threads.addTurn(owner, capabilityId, turn); }
   dropThreadTurn(owner: Agent, capabilityId: string, seq: number) { return this.d.threads.dropTurn(owner, capabilityId, seq); }
   buildFromThread(owner: Agent, capabilityId: string, start: (conversation: BuildTurn[] | undefined) => Promise<BuildView>): Promise<BuildView> { return this.d.threads.buildFrom(owner, capabilityId, start); }

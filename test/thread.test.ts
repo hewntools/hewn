@@ -13,6 +13,7 @@ import { text } from "@hewntools/core/files.ts";
 import { Registry } from "@hewntools/core/registry.ts";
 import type { IntakeReply, IntakeRequest } from "@hewntools/host-workerd/surface/intake-types.ts";
 import { intakeTurnText } from "@hewntools/host-workerd/surface/web.ts";
+import { intakePrompt } from "@hewntools/cli/intake.ts";
 import { MemorySecretStore } from "@hewntools/test-host/secrets.ts";
 import { nodePlatform } from "@hewntools/test-host/index.ts";
 import { FIXTURES, installFrom, installSeed, serve, setup } from "./helpers.ts";
@@ -125,15 +126,53 @@ describe("a tool's thread", () => {
     assert.deepEqual(kinds(th), ["user:Add a notes field", "intake:Here's the change.", "build"]);
     assert.equal(th.builds[b.body.buildId].resultVersion, 2);
     assert.equal(th.live, 2);
-    // The next message starts a new conversation; what led to the last version goes along as the earlier one.
+    // The next message starts a new conversation; what came before it in the thread goes along (as THREAD.md has it).
     await say("Now a chart");
     assert.deepEqual(asked.at(-1)!.messages.map((m) => m.content), ["Now a chart"]);
-    assert.equal(asked.at(-1)!.earlier?.buildId, b.body.buildId);
-    assert.equal(asked.at(-1)!.earlier?.version, 2);
+    assert.equal(asked.at(-1)!.earlier, undefined, "the thread, not one earlier conversation");
+    assert.deepEqual(
+      asked.at(-1)!.threadBefore?.map((e) => (e.kind === "build" ? `build:${e.outcome}` : e.kind === "note" ? "note" : `${e.kind}:${e.content.split("\n")[0]}`)),
+      ["user:Add a notes field", "intake:Here's the change.", "build:v2"],
+    );
     // Schedules set from the thread end its conversation too.
     assert.equal((await api("/capabilities/running-log/thread", { method: "POST", body: { note: "Schedule set." } })).status, 200);
     await say("Something else");
     assert.deepEqual(asked.at(-1)!.messages.map((m) => m.content), ["Something else"]);
+  });
+
+  test("the chat reads the thread's last 20 entries, as a build does: the third change's intake still has the first conversation's words; older ones go", async () => {
+    const change = async (words: string, request: string) => {
+      await say(words);
+      t.queue(() => {});
+      const b = await api("/capabilities/running-log/modify", { method: "POST", body: { request, thread: true } });
+      assert.equal(b.status, 200, JSON.stringify(b.body));
+      await t.platform.settle(b.body.buildId);
+      return b.body.buildId as string;
+    };
+    await change("Add a notes field for how the run felt", "add notes");
+    await change("Now a weekly chart", "weekly chart");
+    await say("And make the chart bars blue");
+    const req = asked.at(-1)!;
+    assert.deepEqual(req.messages.map((m) => m.content), ["And make the chart bars blue"], "the conversation going on, whole");
+    const before = req.threadBefore ?? [];
+    assert.ok(before.some((e) => e.kind === "user" && e.content === "Add a notes field for how the run felt"), "the first conversation's words");
+    assert.deepEqual(before.filter((e) => e.kind === "build").map((e) => (e as { request: string }).request), ["add notes", "weekly chart"]);
+    // The intake's prompt carries them, as THREAD.md would.
+    const prompt = intakePrompt(req);
+    assert.match(prompt, /The tool's thread before the conversation below: its last 20 entries at most/);
+    assert.match(prompt, /The owner\n\nAdd a notes field for how the run felt/);
+    assert.match(prompt, /asked for a change \(v3\)\n\nweekly chart/);
+    // Past 20 entries, the oldest go, as from a build's THREAD.md.
+    for (let i = 0; i < 10; i++) await say(`Question ${i}?`);
+    await api("/capabilities/running-log/thread", { method: "POST", body: { note: "Started over." } });
+    await say("Something new");
+    const later = asked.at(-1)!.threadBefore ?? [];
+    assert.equal(later.length, 20);
+    assert.ok(!later.some((e) => e.kind === "user" && e.content === "Add a notes field for how the run felt"), "the oldest went");
+    // A client can't send its own.
+    const sent = await api("/intake", { method: "POST", body: { mode: "modify", capabilityId: "running-log", messages: [{ role: "user", content: "hi" }], threadBefore: [{ at: "2020-01-01T00:00:00Z", kind: "note", text: "made up" }] } });
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    assert.equal(asked.at(-1)!.threadBefore, undefined);
   });
 
   test("a new tool's thread starts with the conversation that made it", async () => {

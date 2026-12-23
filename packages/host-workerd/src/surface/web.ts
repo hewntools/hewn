@@ -854,6 +854,8 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     // A turn of the tool's thread: the owner's message joins the thread now (another tab sees it on its way), the
     // conversation the intake reads is the thread's, and the reply joins it once it comes. One at a time per tool.
     let thread: ThreadReply | undefined;
+    // Hewn's to fill in, never the client's.
+    delete body.threadBefore;
     if (body.thread === true) {
       if (body.mode !== "modify" || !body.capabilityId || body.polish) throw new PlatformError("invalid_request", "a thread is a tool's: mode modify, with its capabilityId");
       if (typeof body.turn?.content !== "string" || !body.turn.content.trim()) throw new PlatformError("invalid_request", "turn: the owner's message, as text");
@@ -863,9 +865,9 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       thread = new ThreadReply(capabilityId, seq);
       threadReplies.set(capabilityId, thread);
       body.messages = platform.threadTurns(capabilityId);
-      // What led to the thread's last version goes along, as "Continue the last conversation" sent it.
-      const last = platform.threadLastBuild(capabilityId);
-      if (body.earlier === undefined && last) body.earlier = { buildId: last };
+      // What came before it in the thread: its last entries, as a build gets them (THREAD.md), not one earlier conversation.
+      const before = platform.threadRecent(capabilityId);
+      if (before.length) body.threadBefore = before;
     }
     // Nothing may leave the thread waiting: a request refused before the intake runs ends its turn there too.
     const prepare = async () => {

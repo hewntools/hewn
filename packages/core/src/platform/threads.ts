@@ -76,6 +76,16 @@ export class Threads extends Domain {
     return entries.slice(from + 1).flatMap((e) => (e.kind === "user" || e.kind === "intake" ? [e.turn] : []));
   }
 
+  /**
+   * What came before the conversation going on, as the intake reads it (hewn #495, the owner's ruling): the same
+   * entries a build gets in THREAD.md, with the same cut (the last `RECENT_THREAD_ENTRIES`).
+   */
+  recentBefore(capabilityId: string): RecentEntry[] {
+    const entries = this.registry.threadEntries(capabilityId);
+    const from = entries.findLastIndex((e) => e.kind === "build" || e.kind === "note");
+    return this.recent(entries.slice(0, from + 1));
+  }
+
   /** The thread's last build, if it has one. */
   lastBuild(capabilityId: string): string | undefined {
     const last = this.registry.threadEntries(capabilityId).findLast((e) => e.kind === "build");

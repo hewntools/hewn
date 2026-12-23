@@ -2951,8 +2951,8 @@ const ownersRule = (request: string) =>
 /** BUILDER.md's line on THREAD.md. */
 const THREAD_NOTE = `\n\nWHAT CAME BEFORE: \`THREAD.md\` has the tool's thread just before this build: the last ${RECENT_THREAD_ENTRIES} entries, oldest first (the owner's turns with the intake, the changes asked for and by whom, and how each went). Older ones aren't in it. Read it for what the request refers to ("like the last one", what an agent asked meanwhile); the request above is what to build.`;
 
-/** THREAD.md: the entries a build was given (`RecentEntry`), oldest first, each with who said or asked it. */
-export function threadText(entries: RecentEntry[]): string {
+/** The thread's entries (`RecentEntry`), oldest first, each with who said or asked it: THREAD.md's, and the intake's. */
+export function threadEntriesText(entries: RecentEntry[]): string {
   const who = (id: string) => (id === "web" || id === "user" || id.startsWith("ui:") ? "The owner" : id);
   const lines = entries.map((e) => {
     const day = e.at.slice(0, 16).replace("T", " ");
@@ -2960,7 +2960,12 @@ export function threadText(entries: RecentEntry[]): string {
     if (e.kind === "build") return `### ${day} · ${who(e.by)} asked for a change (${e.outcome})\n\n${e.request}`;
     return `### ${day} · ${e.kind === "user" ? "The owner" : "The intake"}\n\n${e.content}`;
   });
-  return `# The tool's thread before this build\n\nThe last ${RECENT_THREAD_ENTRIES} entries at most, oldest first; older ones aren't here. This build's own conversation is in \`OWNERS_WORDS.md\`, not here.\n\n${lines.join("\n\n")}\n`;
+  return lines.join("\n\n");
+}
+
+/** THREAD.md: the entries a build was given, oldest first. */
+export function threadText(entries: RecentEntry[]): string {
+  return `# The tool's thread before this build\n\nThe last ${RECENT_THREAD_ENTRIES} entries at most, oldest first; older ones aren't here. This build's own conversation is in \`OWNERS_WORDS.md\`, not here.\n\n${threadEntriesText(entries)}\n`;
 }
 
 function ownersWordsNote(conversation: BuildTurn[] | undefined): string {
