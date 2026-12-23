@@ -8456,6 +8456,48 @@ export const operations = {
         await page.evaluate(([p, m]: string[]) => fetch(`/api/capabilities/${p}`, { method: m, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "film-diary" }) }), [path, method]).catch(() => {});
     }
   });
+  await step("a tool's thread (#494): a change an agent asked for over MCP lands in the tool's thread, a turn that names the agent above its build", async () => {
+    const reply = { kind: "draft", message: "A list of the books you read, with a rating.", draft: { name: "Book Diary", purpose: "The books I read", requirements: "Each book: its title, when I finished it, a rating out of five." } };
+    const client = new Client({ name: "e2e", version: "0" });
+    try {
+      const b = await page.evaluate(
+        async (body: unknown) => (await fetch("/api/capabilities", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify(body) })).json(),
+        { name: "Book Diary", purpose: reply.draft.purpose, requirements: reply.draft.requirements, conversation: [{ role: "user", content: "Track the books I read" }, { role: "intake", content: "DRAFT\nBook Diary: The books I read", reply }] },
+      );
+      if (!b.buildId) throw new Error(`no build: ${JSON.stringify(b)}`);
+      const done = async (id: string) => {
+        for (let i = 0; i < 120; i++, await page.waitForTimeout(250)) {
+          const now = (await sv.admin("call", { method: "getBuild", args: [id] })).result.status;
+          if (!["waiting", "open", "building", "validating"].includes(now)) return now;
+        }
+        throw new Error(`build ${id} never finished`);
+      };
+      if ((await done(b.buildId)) !== "promoted") throw new Error("Book Diary wasn't made");
+      await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
+      const r: any = await client.callTool({ name: "capabilities_modify", arguments: { capabilityId: "book-diary", request: "Add a reading streak" } });
+      if (r.isError) throw new Error(r.content[0].text);
+      const id = JSON.parse(r.content[0].text).buildId as string;
+      await done(id);
+      await page.goto(`${web}/#/run/book-diary?change=1`);
+      const d = page.locator(".drawer");
+      // The owner's conversation that made the tool, its version, then the agent's turn and its build.
+      await d.locator(".bubble.me", { hasText: "Track the books I read" }).waitFor({ timeout: 10_000 });
+      const turn = d.locator(".thr-turn", { hasText: "asked" });
+      await turn.waitFor({ timeout: 10_000 }).catch(() => {
+        throw new Error("no turn in the thread for the agent's request");
+      });
+      if (!(await turn.locator(".thr-turn-head b").innerText()).trim()) throw new Error("the agent's turn doesn't name the agent");
+      if (!(await turn.locator(".quote", { hasText: "Add a reading streak" }).count())) throw new Error("the agent's turn doesn't say what it asked");
+      const order = await d.locator(".thread").evaluate((el: Element) => [...el.children].map((c) => (c.classList.contains("thr-turn") ? "turn" : c.classList.contains("thr-ver") ? "ver" : c.classList.contains("bubble") ? "bubble" : "")).filter(Boolean).join(" "));
+      if (!/bubble.*ver.*turn/.test(order)) throw new Error(`the thread is out of order: ${order}`);
+      await page.screenshot({ path: shot("thread-agent") });
+      await d.getByRole("button", { name: "Close" }).click();
+    } finally {
+      await client.close().catch(() => {});
+      for (const [path, method] of [["book-diary", "DELETE"], ["book-diary/purge", "POST"]])
+        await page.evaluate(([p, m]: string[]) => fetch(`/api/capabilities/${p}`, { method: m, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "book-diary" }) }), [path, method]).catch(() => {});
+    }
+  });
   const waitBuildDone = async (id: string) => {
     for (let i = 0; i < 120; i++, await page.waitForTimeout(250)) if (!["waiting", "open", "building", "validating"].includes((await sv.admin("call", { method: "getBuild", args: [id] })).result.status)) return;
     throw new Error(`build ${id} still running`);

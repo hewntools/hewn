@@ -1137,6 +1137,8 @@ export class Builds extends Domain {
       this.registry.setBuildModel(buildId, model);
       this.recordContext(buildId, cap.id, conversation);
       this.takePlace(buildId, marks);
+      // Into the tool's thread, whoever asked (a retry carries on its card instead; a fix joins in retryBuild).
+      if (!marks.retryOf) this.d.threads.joined(cap.id, buildId, conversation);
     });
     if (dependsOn) this.waitFor(buildId, cap.id, dependsOn, `build ${buildId} [modify ${cap.id} by ${agent.id}]`, !after);
     // A start that fails (the tool archived meanwhile, a fix whose held work moved on) fails the build, never leaves it open.
@@ -1170,6 +1172,8 @@ export class Builds extends Domain {
       this.registry.setBuildModel(buildId, model);
       this.recordContext(buildId, cap.id, conversation);
       this.takePlace(buildId, marks);
+      // A live tool's: into its thread (a new tool's widgets join with it, when its thread starts).
+      if (!marks.retryOf && cap.activeVersion) this.d.threads.joined(cap.id, buildId, conversation);
     });
     if (dependsOn) this.waitFor(buildId, cap.id, dependsOn, `build ${buildId} [widgets ${cap.id} by ${agent.id}]`, !after);
     else await this.startModify(buildId);
@@ -1209,6 +1213,7 @@ export class Builds extends Domain {
       this.registry.setBuildModel(buildId, model);
       this.recordContext(buildId, cap.id, conversation);
       this.takePlace(buildId, marks);
+      if (!marks.retryOf) this.d.threads.joined(cap.id, buildId, conversation);
     });
     if (dependsOn) this.waitFor(buildId, cap.id, dependsOn, `build ${buildId} [polish ${cap.id} by ${owner.id}]`, true);
     else await this.startModify(buildId);
@@ -1473,7 +1478,13 @@ export class Builds extends Domain {
       const again = typeof old.request.site === "string" ? "this was Allow on a site; use Allow on its row again" : typeof old.request.widget === "string" ? "this deleted a widget; delete it again" : "this was a model replacement; replace the model again";
       throw new PlatformError("conflict", `${again} instead of retrying`);
     }
-    return (async () => {
+    // "Ask builder to fix" on a live tool's failed change: the owner's words join its thread, as a change does.
+    const fixed = async (b: Promise<BuildView>) => {
+      const v = await b;
+      if (opts.fix && old.kind !== "create" && this.registry.getCapability(old.capabilityId)?.activeVersion) this.d.threads.joined(old.capabilityId, v.buildId, kept ?? [{ role: "user", content: opts.text?.trim() ?? "" }].filter((t) => t.content) as BuildTurn[]);
+      return v;
+    };
+    return fixed((async () => {
       // A Polish again, with its conversation (`polish` takes it from the build it retries).
       if (old.kind === "modify" && isPolish(old.request)) return this.polish(agent, { capabilityId: old.capabilityId, ...(typeof req.note === "string" ? { note: req.note } : {}), ...(req.realData ? { realData: true } : {}), ...pickAsk(req) }, marks);
       if (old.kind === "modify") return this.modify(agent, { ...(req as { capabilityId: string; request: string; after?: string }), ...(kept ? { conversation: kept } : {}) }, marks);
@@ -1495,7 +1506,7 @@ export class Builds extends Domain {
       else req.after = dependsOn;
       Object.assign(req, marks);
       return this.openCreateBuild(agent, old.capabilityId, req as CreateRequest, !cap, builder, undefined, dependsOn, kept ?? this.retried(marks));
-    })();
+    })());
   }
 
   /**

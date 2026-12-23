@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
 import { readZip } from "@hewntools/core/bundle.ts";
@@ -13,7 +14,7 @@ import type { IntakeReply, IntakeRequest } from "@hewntools/host-workerd/surface
 import { intakeTurnText } from "@hewntools/host-workerd/surface/web.ts";
 import { MemorySecretStore } from "@hewntools/test-host/secrets.ts";
 import { nodePlatform } from "@hewntools/test-host/index.ts";
-import { installSeed, serve, setup } from "./helpers.ts";
+import { FIXTURES, installFrom, installSeed, serve, setup } from "./helpers.ts";
 
 const draft = (request: string): IntakeReply => ({ kind: "draft", message: "Here's the change.", draft: { request } }) as IntakeReply;
 
@@ -174,5 +175,62 @@ describe("a tool's thread", () => {
       entries.map((e) => (e.kind === "build" ? e.buildId : e.kind)),
       ["user", "intake", m.buildId],
     );
+  });
+
+  // #494: the four doors (the drawer, an agent over MCP, a Polish, Ask builder to fix) land in the one thread.
+  test("an agent's change joins the thread as a build that names it, where it happened among the owner's turns (#494)", async () => {
+    await say("Add a notes field");
+    t.queue(() => {});
+    const agent = await t.build(() => t.platform.modify(t.claude, { capabilityId: "running-log", request: "Add a weekly total" }));
+    const th = await thread();
+    assert.deepEqual(kinds(th), ["user:Add a notes field", "intake:Here's the change.", "build"]);
+    const card = th.builds[th.entries[2].buildId];
+    assert.equal(card.buildId, agent.buildId);
+    assert.equal(card.requestedBy, t.claude.id, "the card says which agent asked");
+    assert.equal(card.request.request, "Add a weekly total");
+    // The owner's conversation goes on after it, and builds from the thread after that.
+    await say("And a mood");
+    t.queue(() => {});
+    const own = await api("/capabilities/running-log/modify", { method: "POST", body: { request: "add a mood", thread: true } });
+    await t.platform.settle(own.body.buildId);
+    assert.deepEqual(kinds(await thread()), ["user:Add a notes field", "intake:Here's the change.", "build", "user:And a mood", "intake:Here's the change.", "build"]);
+  });
+
+  test("a Polish and a fix from a build's page join the thread with the conversation in their panel; a retry adds nothing; each build once (#494)", async () => {
+    // A change that fails: its card is in the thread.
+    t.queue(() => {
+      throw new Error("the builder gave up");
+    });
+    const failed = await t.build(() => t.platform.modify(USER, { capabilityId: "running-log", request: "Add a chart" }));
+    assert.equal(failed.status, "failed");
+    // Ask builder to fix, from its page's panel: the owner's words, then the fix's build.
+    t.queue(() => {});
+    const fix = await t.build(() => t.platform.modify(USER, { capabilityId: "running-log", request: "Use a bar chart, not a line", failed: failed.buildId, conversation: [{ role: "user", content: "Use a bar chart, not a line" }] }));
+    const th = await thread();
+    assert.deepEqual(kinds(th), ["build", "user:Use a bar chart, not a line", "build"]);
+    assert.equal(th.entries[0].buildId, failed.buildId);
+    assert.equal(th.entries[2].buildId, fix.buildId);
+    assert.ok(th.builds[fix.buildId].request.retryOf, "the fix's card says what it fixes");
+    // A Polish from the drawer's Polish (a tool with a screen): its conversation, then its card, once.
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"), "UI Counter");
+    const polish = await t.platform.polish(USER, { capabilityId: "ui-counter", note: "a bolder look", conversation: [{ role: "user", content: "Polish it." }, { role: "intake", content: "A bolder look, same layout." }] });
+    const after = (await api("/capabilities/ui-counter/thread")).body;
+    assert.deepEqual(kinds(after), ["user:Polish it.", "intake:A bolder look, same layout.", "build"]);
+    assert.equal(after.builds[polish.buildId].request.polish, true);
+    await t.platform.settle(polish.buildId).catch(() => {});
+    assert.equal((await api("/capabilities/ui-counter/thread")).body.entries.filter((e: any) => e.kind === "build").length, 1);
+  });
+
+  test("a retry of a change adds nothing to the thread: its card says how it went (#494)", async () => {
+    t.queue(() => {
+      throw new Error("the builder's login expired");
+    });
+    const failed = await t.build(() => t.platform.modify(USER, { capabilityId: "running-log", request: "Add a chart" }));
+    t.queue(() => {});
+    const retry = await t.build(() => t.platform.retryBuild(USER, failed.buildId));
+    assert.equal(retry.status, "promoted");
+    const th = await thread();
+    assert.deepEqual(kinds(th), ["build"]);
+    assert.equal(th.builds[failed.buildId].retriedAs.id, retry.buildId);
   });
 });

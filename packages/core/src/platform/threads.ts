@@ -96,8 +96,27 @@ export class Threads extends Domain {
     this.mustTool(owner, capabilityId);
     const turns = this.openTurns(capabilityId);
     const b = await start(turns.length ? turns : undefined);
-    this.registry.appendThread(capabilityId, { kind: "build", buildId: b.buildId });
+    // It joined as it started (`joined`); a build that didn't (a retry) joins here.
+    this.joined(capabilityId, b.buildId, turns);
     return b;
+  }
+
+  /**
+   * A build that changes a tool joins its thread as it starts, whichever way it was asked for (hewn #494): the Change
+   * drawer, an agent over MCP, a Polish, a fix from a build's page. The conversation that asked for it comes first when
+   * it isn't the thread's own (a Polish's or a fix's, in their panel); an agent's request is its card, which names the
+   * agent. Once per build.
+   */
+  joined(capabilityId: string, buildId: string, conversation: BuildTurn[] | undefined) {
+    const entries = this.registry.threadEntries(capabilityId);
+    if (entries.some((e) => e.kind === "build" && e.buildId === buildId)) return;
+    const open = this.openTurns(capabilityId);
+    const theThreads = !!conversation && conversation.length === open.length && conversation.every((t, i) => t.role === open[i].role && t.content === open[i].content);
+    this.registry.transaction(() => {
+      if (conversation?.length && !theThreads) for (const turn of conversation) this.registry.appendThread(capabilityId, { kind: turn.role, turn });
+      this.registry.appendThread(capabilityId, { kind: "build", buildId });
+    });
+    this.trim(capabilityId);
   }
 
   /** A new tool's thread starts with the conversation that made it, and its first build. */
