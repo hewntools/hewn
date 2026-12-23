@@ -160,9 +160,11 @@ export class Validation extends Domain {
     } catch (e) {
       return fail(`capability.json is not valid JSON: ${(e as Error).message}`);
     }
-    // The platform's own fields come from its record (or, installing from a file, the install's), never the builder.
-    // An update from Official Tools brings its own (the new version's); anything else keeps the record's.
-    const source = installedFrom(build) ?? this.registry.getCapability(id)?.source ?? null;
+    // The platform's own fields come from the version it changes (or, installing from a file, the install's), never the
+    // builder. An update from Official Tools brings its own (the new version's); anything else keeps its base's, so a
+    // change made after a rollback names where that version came from, not the version rolled back from.
+    const baseRow = build.baseVersion ? this.registry.getVersion(id, build.baseVersion) : undefined;
+    const source = installedFrom(build) ?? (baseRow ? baseRow.manifest.source : this.registry.getCapability(id)?.source) ?? null;
     const stamped = stampSource(manifest, source);
     if (JSON.stringify(stamped) !== JSON.stringify(manifest)) {
       manifest = stamped;
