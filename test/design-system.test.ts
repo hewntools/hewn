@@ -506,6 +506,53 @@ test("Hewn's edit glyph is one shape: in the web client's table, in its file, an
   for (const [, svg] of icons) assert.deepEqual(rowsOf(svg), rows, "the edit glyph on the icons card");
 });
 
+/** Each `h("button", …)` call in a source, whole: from its name to its closing parenthesis (strings skipped). */
+function buttonCalls(src: string): string[] {
+  const calls: string[] = [];
+  for (const m of src.matchAll(/\bh\("button",/g)) {
+    let depth = 0;
+    let quote = "";
+    for (let i = m.index + 1; i < src.length; i++) {
+      const c = src[i];
+      if (quote) {
+        if (c === "\\") i++;
+        else if (c === quote) quote = "";
+      } else if (c === '"' || c === "'" || c === "`") quote = c;
+      else if (c === "(") depth++;
+      else if (c === ")" && --depth === 0) {
+        calls.push(src.slice(m.index, i + 1));
+        break;
+      }
+    }
+  }
+  return calls;
+}
+
+test("Hewn's install glyph is one shape, in the web client's table, in its file and on the icons card, and every Install button carries it", () => {
+  const rows = /^\s*install: \[([^\]]+)\]/m.exec(read(GLYPH_TABLE))?.[1].match(/[.#]{5}/g);
+  assert.equal(rows?.length, 5, `${GLYPH_TABLE} has an install glyph of five rows`);
+  assert.deepEqual(rowsOf(read("design/hewn/glyphs/hewn/install.svg")), rows, "design/hewn/glyphs/hewn/install.svg");
+  const icons = [...read("design/hewn/cards/guidelines/icons-hewn.card.html").matchAll(/(<svg\b(?:(?!<svg\b).)*?<\/svg>)<\/span><span class="lbl"[^>]*>install</g)];
+  assert.ok(icons.length > 0, "the icons card shows the install glyph");
+  for (const [, svg] of icons) assert.deepEqual(rowsOf(svg), rows, "the install glyph on the icons card");
+  // A button whose words are an Install ("Install", "Install a copy", "Install anyway", "Install from a file or link…")
+  // has the glyph before them. Official Tools' own buttons go through installButton, which adds it.
+  const APP = "packages/host-workerd/web/app";
+  const bare: string[] = [];
+  let withGlyph = 0;
+  for (const f of readdirSync(join(ROOT, APP)).filter((n) => n.endsWith(".js"))) {
+    for (const call of buttonCalls(read(join(APP, f)))) {
+      if (!/,\s*(?:h\("span", \{\}, )?"Install\b/.test(call)) continue;
+      if (call.includes('btnGlyph("install")')) withGlyph++;
+      else bare.push(`${f}: ${call.slice(0, 120)}`);
+    }
+  }
+  assert.deepEqual(bare, [], "Install buttons without the install glyph");
+  assert.ok(withGlyph >= 3, `the sheet's Install, Install anyway and Settings' Install… carry it (${withGlyph} found)`);
+  const hub = read(join(APP, "hub.js"));
+  assert.match(hub, /const installButton = \(attrs, words = "Install"\) => h\("button", attrs, btnGlyph\("install"\)/, "Official Tools' Install buttons come with the glyph");
+});
+
 /** An `oklch(L C h)` colour (no alpha) as gamma-encoded sRGB, 0 to 1 per channel. */
 function srgb(oklch: string): number[] {
   const [L, C, h] = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(oklch)!.slice(1).map(Number);

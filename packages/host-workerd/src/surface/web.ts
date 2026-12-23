@@ -376,8 +376,10 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         // `section`: where a widget's tap lands ("ui#today" → the UI opens at #today).
         const section = /^[A-Za-z0-9_-]{1,40}$/.exec(String((await readJson(req)).section ?? ""))?.[0];
         const ticket = platform.createUiTicket(id);
+        // The version the frame opens at, and whether it's Get started as shipped: the page's gates hold to this load.
         // `load`: the frame's load this way in starts; an ask from its screen is read back with it (allow-asks.ts).
-        return { url: `${site.ui(id)}/auth?ticket=${ticket}${section ? `&section=${section}` : ""}`, load: loadOfTicket(ticket) };
+        const version = platform.registry.getCapability(id)?.activeVersion ?? null;
+        return { url: `${site.ui(id)}/auth?ticket=${ticket}${section ? `&section=${section}` : ""}`, version, getStarted: shippedGetStarted(platform, id), load: loadOfTicket(ticket) };
       }
       case "GET logs":
         return { lines: platform.logLines(id, n) };
@@ -1262,7 +1264,7 @@ async function capabilityList(platform: Platform, owner: Agent) {
       saturation: platform.saturationOf(c.id),
       ui: !!m.ui?.available,
       // Get started as shipped with Hewn (unchanged since Official Tools made it): its screen may ask Hewn to open a sheet.
-      getStarted: c.id === GET_STARTED && platform.madeByOfficialTools(c.id) === GET_STARTED,
+      getStarted: shippedGetStarted(platform, c.id),
       version: row?.activeVersion ?? null,
       requests: platform.registry.accessRequests(c.id).length,
       // Not ready only because the owner said no (Deny) to what it asks: nothing to nag about.
@@ -1438,6 +1440,9 @@ export const GET_STARTED_ROW = "inbox:get-started";
  * itself): a row that opens its page in Official Tools, while they have it. It stays until Get started is installed (and
  * comes back if it's deleted) or the row is opened.
  */
+/** Get started as shipped with Hewn: its active version is the one Official Tools made, unchanged since. */
+const shippedGetStarted = (platform: Platform, id: string) => id === GET_STARTED && platform.madeByOfficialTools(id) === GET_STARTED;
+
 /**
  * The owner's Allow on an ask (allow-asks.ts): used up whatever happens next, then exactly its change. Hewn's own
  * settings in one write; each agent the confirm listed (`agents`), one at a time. What was set and what wasn't, with why.
