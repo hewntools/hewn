@@ -20,7 +20,7 @@
   "operations": [
     {
       "name": "health",
-      "description": "Whether Garmin takes the Personal API key.",
+      "description": "Whether the Personal API key works.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },

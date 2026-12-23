@@ -1,7 +1,7 @@
 {
   "id": "telegram",
   "name": "Telegram",
-  "purpose": "Send messages to you on Telegram, from your own bot to your own chat. It sends to that one chat and nowhere else, and reads no messages once it knows it.",
+  "purpose": "Get messages from your own bot on Telegram, in your own chat. Messages go to that one chat and nowhere else, and once the chat is set, no messages are read.",
   "description": "A connection to Telegram's Bot API through a bot you make with BotFather. A bot can only message someone who wrote to it first, and anyone can find a bot by its name, so the connection makes a one-time pairing code: only a message to the bot that carries it (/start and the code, which the bot's t.me link sends) sets the chat it sends to. Any other message is ignored and not kept. Its send operation takes no destination, and once the chat is set it reads no messages.",
   "abi": "2.8",
   "license": "Apache-2.0",
@@ -26,7 +26,7 @@
   "operations": [
     {
       "name": "health",
-      "description": "Whether Telegram takes the token, and which chat it sends to. Until a chat is set, it shows the owner the pairing code and the link to send it with (an agent or another tool gets no code). When it finds a message with the code, it sets that chat, marks the bot's messages read at Telegram and tells that chat once that it sends there: the one time this read changes anything. Once the chat is set it makes one request and changes nothing. A token for another bot than the one the chat was set with is expired: that bot can't write to the chat.",
+      "description": "Whether the token works, and which chat messages go to. Until a chat is set, the owner sees the pairing code and the link to send it with (an agent or another tool gets no code). Once a message with the code is found, that chat is set, the bot's messages are marked read at Telegram, and that chat is told once that messages go there: the one time this read changes anything. Once the chat is set, one request is made and nothing changes. A token for another bot than the one the chat was set with is expired: that bot can't write to the chat.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -56,7 +56,7 @@
     },
     {
       "name": "send_message",
-      "description": "Send a message to your own chat with the bot, as plain text (no formatting, no link previews). It takes no destination: it can only reach your chat. `silent` sends it without a sound.",
+      "description": "Send a message to your own chat with the bot, as plain text (no formatting, no link previews). There is no destination to give: messages only reach your chat. `silent` sends it without a sound.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {

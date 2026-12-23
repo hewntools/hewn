@@ -55,6 +55,35 @@ const feederCases = [
   { name: "feeds", operation: "feed", input: { runs: [{ date: "2026-10-01", distanceKm: 5, durationSeconds: 1500 }] }, calls: { "running-log/list_runs@1": { runs: [] }, "running-log/record_run@1": { runId: "x" } }, expect: { added: 1 } },
 ];
 
+/** Reads runs, and books too when Reading List is there and allowed: an optional call (ABI 2.9) whose error's code the tool reads. */
+const READER_TS = `
+export const operations = {
+  async "summary@1"(_: unknown, ctx: any) {
+    const { runs } = await ctx.call("running-log", "list_runs@1", {});
+    try {
+      const { books } = await ctx.call("reading-list", "list_books@1", {});
+      return { runs: runs.length, books: books.length };
+    } catch (e: any) {
+      // As spec/tools.md shows: only not_allowed and not_installed are left out; anything else fails.
+      if (e.code !== "not_allowed" && e.code !== "not_installed") throw e;
+      return { runs: runs.length, books: null, code: e.code };
+    }
+  },
+};
+`;
+const reader = {
+  id: "run-reader",
+  abi: "2.9",
+  name: "Run Reader",
+  purpose: "Test: reads runs, and books if there are any.",
+  requires: { capabilities: [{ id: "running-log", operations: ["list_runs@1"] }, { id: "reading-list", operations: ["list_books@1"], optional: true }] },
+  operations: [{ name: "summary", description: "Counts", version: 1, sideEffect: "read", inputSchema: obj(), outputSchema: { type: "object" } }],
+};
+const readerCases = [
+  { name: "with books", operation: "summary", input: {}, calls: { "running-log/list_runs@1": { runs: [] }, "reading-list/list_books@1": { books: [{}] } }, expect: { runs: 0, books: 1 } },
+  { name: "without books", operation: "summary", input: {}, calls: { "running-log/list_runs@1": { runs: [] } }, expect: { runs: 0, books: null } },
+];
+
 const RELAY_TS = `
 export const operations = {
   async "relay@1"(input: { path?: string[] }, ctx: any) {
@@ -153,6 +182,22 @@ describe("composition on the workerd host", () => {
     const v2 = await h.sv.admin("modify", { capabilityId: "running-log", request: "record_run@2", wait: true });
     assert.equal(v2.status, "promoted", v2.log.join("\n"));
     assert.deepEqual((await call(codex, "run-feeder", "feed", { runs: [{ date: "2026-10-05", distanceKm: 3, durationSeconds: 900 }] })).result, { added: 1 });
+  });
+
+  test("an optional call's error reaches the tool with its code, across workerd's hops: not_allowed, then not_installed (#533)", async () => {
+    const r = await build(reader, READER_TS, readerCases);
+    assert.equal(r.status, "promoted", r.log.join("\n"));
+    await h.sv.admin("approve", { capabilityId: "run-reader" });
+    // Reading List isn't installed: the tool reads not_allowed in its own code, and goes on without books.
+    const shown = (out: any) => ({ books: out.books, code: out.code });
+    assert.deepEqual(shown((await call(codex, "run-reader", "summary")).result), { books: null, code: "not_allowed" });
+    const books = await h.sv.admin("install", { name: "Reading List", purpose: "books", dir: join(import.meta.dirname, "..", "seeds", "reading-list"), wait: true });
+    assert.equal(books.status, "promoted", books.log.join("\n"));
+    await h.sv.admin("approve", { capabilityId: "run-reader" });
+    assert.equal((await call(codex, "run-reader", "summary")).result.books, 0, "allowed: the call goes through");
+    // Allowed, then gone: not_installed.
+    await h.sv.admin("call", { method: "archive", args: ["reading-list"] });
+    assert.deepEqual(shown((await call(codex, "run-reader", "summary")).result), { books: null, code: "not_installed" });
   });
 
   test("chains report provenance; depth > 3 and cycles are refused", async () => {

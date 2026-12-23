@@ -10,7 +10,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { hostname, networkInterfaces, platform as osPlatform } from "node:os";
+import { homedir, hostname, networkInterfaces, platform as osPlatform } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CapabilityBuilder } from "../builders/types.ts";
@@ -30,10 +30,12 @@ import { harnessStatuses } from "../setup/harnesses.ts";
 import { assetDirs, buildHost, TOOLS_FILES } from "./bundle.ts";
 import { chromiumCheck, findBrowser } from "../visual.ts";
 import { backedUpToday, backupLocation, backupNow, listBackups, restoreBackup, sameDisk } from "../backup.ts";
-import { readConfig } from "../config.ts";
+import { readConfig, writeConfig as saveConfig } from "../config.ts";
 import { type KeySource, masterKey } from "./master-key.ts";
 import { Tunnel, validTunnelConfig } from "./tunnel.ts";
 import { type ToolStatus, toolStatus } from "../setup/tools.ts";
+import { builderFetcher, builderGate, fetchPrefix, inImage, npmRun, rebuildJail } from "../builders/fetch.ts";
+import { type CliAgentName, isCliAgent } from "../builders/cli-agents.ts";
 import { claudeSignInCommand } from "../builders/sign-in.ts";
 import { builderSandboxAvailable } from "../builders/sandbox.ts";
 import { cliCatalogs } from "../builders/cli-agents.ts";
@@ -719,6 +721,39 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   };
   /** Builders' checks waiting for the core's answer (`${buildId}/${id}`). */
   const checks = new Map<string, { resolve: (r: CheckResult) => void; reject: (e: Error) => void }>();
+  // Hewn's Docker image: the builder the owner picks is downloaded into the builders' volume and kept current (fetch.ts).
+  // Builds and intakes are counted, so an update never runs under one, and one whose builder is downloading or updating
+  // waits for it, and says so (builderGate).
+  // The publisher's install script runs in a sandbox of its own (rebuildJail): it can't read the key or Hewn's data.
+  const fetcher = !o.hosted && inImage() ? builderFetcher({ prefix: fetchPrefix(), log, run: (steps, signal) => npmRun(steps, { jail: rebuildJail(fetchPrefix()), signal }) }) : undefined;
+  const gate = builderGate(fetcher);
+  /** In the image: download a builder; `wait`: answer once it's done (the terminal), else at once (the web). */
+  const fetchBuilder = async (name: unknown, wait: boolean) => {
+    if (!fetcher) throw new Error("A builder is downloaded only in Hewn's Docker image");
+    if (!isCliAgent(String(name))) throw new Error(`no builder named ${String(name)}`);
+    const n = name as CliAgentName;
+    const done = fetcher.fetch(n);
+    // The web and the terminal read its state as it goes (fetchState): the outcome is in it, never thrown here.
+    done.catch(() => {});
+    return wait ? await done : fetcher.status(n);
+  };
+  const fetchState = (name: unknown) => {
+    if (!fetcher) throw new Error("A builder is downloaded only in Hewn's Docker image");
+    if (!isCliAgent(String(name))) throw new Error(`no builder named ${String(name)}`);
+    return fetcher.status(name as CliAgentName) ?? null;
+  };
+  // Updates: 2 minutes after the start, then daily; one that met a build is tried again 10 minutes later.
+  const updateTimers: ReturnType<typeof setTimeout>[] = [];
+  if (fetcher) {
+    const update = () =>
+      void fetcher.update(() => gate.running()).then(
+        (all) => {
+          if (!all) updateTimers.push(setTimeout(update, 10 * 60_000).unref());
+        },
+        (e) => log(`builder: updates failed: ${(e as Error).message}`),
+      );
+    updateTimers.push(setTimeout(update, 2 * 60_000).unref(), setInterval(update, 24 * 60 * 60_000).unref());
+  }
   const routes: Record<string, (body: any, req: IncomingMessage, res: ServerResponse) => Promise<unknown>> = {
     "/workbench/open": async (b) => workbench.open(buildIdOf(b.buildId, o.home.builds), decodeFiles(b.files)),
     "/workbench/read": async (b) => ({ files: Object.fromEntries(Object.entries(await workbench.read(buildIdOf(b.buildId, o.home.builds))).map(([p, x]) => [p, toBase64(x)])) }),
@@ -751,7 +786,11 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
           send({ check: { id } });
         });
       try {
-        await workbench.build(job, { signal: abort.signal, onActivity: (activity) => send({ activity }), onModel: (model) => send({ model }), onCharge: (charge) => send({ charge }), ...(check === true ? { onCheck } : {}) });
+        await gate.run(
+          String(job.builder),
+          () => workbench.build(job, { signal: abort.signal, onActivity: (activity) => send({ activity }), onModel: (model) => send({ model }), onCharge: (charge) => send({ charge }), ...(check === true ? { onCheck } : {}) }),
+          (activity) => send({ activity }),
+        );
         send({ done: true });
       } catch (e) {
         send({ error: (e as Error).message, unavailable: (e as { unavailable?: boolean }).unavailable, refused: (e as { refused?: boolean }).refused, paused: (e as { paused?: boolean }).paused, modelUnavailable: (e as { modelUnavailable?: boolean }).modelUnavailable, signIn: (e as { signIn?: boolean }).signIn, notSignedIn: (e as { notSignedIn?: boolean }).notSignedIn, signInUnused: (e as { signInUnused?: boolean }).signInUnused, keyRefused: (e as { keyRefused?: boolean }).keyRefused });
@@ -788,6 +827,25 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       return { data: png ? toBase64(png) : null };
     },
     "/backups/list": async () => ({ dir: backupDir(), backups: listBackups(backupDir()), sameDisk: sameDisk(o.home.root, backupDir()) }),
+    // The folder the owner chose (Settings › Backups, Get started), or null for the default; with `dir`, saved first.
+    // A folder typed as ~/… is under the home of the account Hewn runs as, as a shell would read it. A folder that can't
+    // be used is an answer (`refused`, in words for Settings), not a failure: the worker tells the two apart.
+    "/backups/dir": async (b) => {
+      if (b && "dir" in b) {
+        const dir = b.dir === null ? null : String(b.dir);
+        try {
+          saveConfig(o.home, { backupDir: dir === "~" ? homedir() : dir?.startsWith("~/") ? join(homedir(), dir.slice(2)) : dir });
+        } catch (e) {
+          if ((e as { code?: string }).code === "invalid_request") {
+            const raw = (e as { details?: { raw?: string } }).details?.raw;
+            if (raw) log(`backup folder ${dir} refused: ${raw}`);
+            return { refused: (e as Error).message };
+          }
+          throw e;
+        }
+      }
+      return { backupDir: readConfig(o.home).backupDir ?? null };
+    },
     "/backups/now": async () => backupNow(o.home, backupDir()),
     "/workbench/visual": async (b) => {
       // Render the candidate UI from its workspace; its API calls go back to the owner's DO.
@@ -827,7 +885,12 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       res.on("close", () => !res.writableFinished && abort.abort());
       try {
         if (!o.intake) throw new Error("intake is not configured");
-        const reply = await o.intake(b.intake, b.run ?? {}, typeof b.apiKey === "string" && b.apiKey ? b.apiKey : undefined)(b.req, (progress) => send({ progress }), abort.signal);
+        const intake = o.intake;
+        const reply = await gate.run(
+          String(b.intake),
+          () => intake(b.intake, b.run ?? {}, typeof b.apiKey === "string" && b.apiKey ? b.apiKey : undefined)(b.req, (progress) => send({ progress }), abort.signal),
+          (activity) => send({ progress: { activity } }),
+        );
         send({ reply });
       } catch (e) {
         send({ error: (e as Error).message });
@@ -861,7 +924,9 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     // Hosted: no agents on the machine, only the host's builder.
     // The command that signs Claude Code in for this Hewn, as Hewn makes it: the only one the web shows to copy.
     "/setup/sign-in-command": async () => (o.hosted ? {} : { command: claudeSignInCommand(o.home.root) }),
-    "/setup/tools": async () => [...(o.hosted ? [] : await (o.tools ?? (() => toolStatus(o.home.root)))()), ...(o.remote ? [{ name: "remote", label: o.remote.label, found: true, loggedIn: true, remote: true }] : [])],
+    // In the image: download a builder the owner picked in the web client (it answers at once; /setup/tools says how it goes).
+    "/setup/fetch-builder": async (b) => fetchBuilder(b.name, false),
+    "/setup/tools": async () => [...(o.hosted ? [] : await (o.tools ?? (() => toolStatus(o.home.root, undefined, undefined, fetcher)))()), ...(o.remote ? [{ name: "remote", label: o.remote.label, found: true, loggedIn: true, remote: true }] : [])],
     "/models/catalog": async (b) => models(String(b.agent), b.fresh === true),
     "/models/allowance": async (b) => ({ allowance: await allowance(b.fresh === true) }),
     "/status/info": async (b) => {
@@ -910,6 +975,9 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       idle: await (async () => status(afterParam(b.after === undefined ? null : String(b.after))))().catch(() => null),
     }),
     "/control/backup": async () => backupNow(o.home, backupDir()),
+    // `hewn builder fetch <name>` (the image): answers once the download is done or failed.
+    // The terminal starts a download, then asks how it goes: npm can take longer than a request may wait for headers.
+    "/control/fetch-builder": async (b) => (b.poll ? fetchState(b.name) : fetchBuilder(b.name, false)),
     "/control/backups": async () => ({ dir: backupDir(), backups: listBackups(backupDir()) }),
     "/control/restore": async (b) => {
       // Stop both workerd processes, swap the data in, start them again.
@@ -1539,6 +1607,8 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       clearInterval(gcTimer);
       if (resumeTimer) clearInterval(resumeTimer);
       for (const t of recheckTimers) clearTimeout(t);
+      for (const t of updateTimers) clearTimeout(t);
+      fetcher?.stop();
       for (const t of backupTimers) clearTimeout(t as ReturnType<typeof setTimeout>);
       usage?.stop();
       await shutdown();
