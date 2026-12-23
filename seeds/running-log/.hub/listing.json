@@ -24,8 +24,8 @@
     "findings": [
       {
         "kind": "ok",
-        "title": "Your data stays inside the tool",
-        "detail": "Nothing is sent outside the tool."
+        "title": "No requests go out from the tool itself",
+        "detail": "Your agents read your runs through its operations."
       }
     ]
   }

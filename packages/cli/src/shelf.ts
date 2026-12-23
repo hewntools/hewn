@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Official shelf: Hewn's own tools, shipped in the release under seeds/ (no network). Each is a
+// Official Tools, shipped in the release under seeds/ (no network). Each is a
 // tool's source directory plus a .hub/ folder (its listing and card images) that never becomes
 // part of a version; seeds/shelf.json says which are on the shelf, in order, and which three the
 // hosted first run shows.

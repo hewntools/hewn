@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The docs screenshots of Home and of one tool (Reading List), from a test host with Hewn's own tools installed with
+// The docs screenshots of Home and of one tool (Reading List), from a test host with Official Tools installed with
 // their sample data: Home (README, docs/using-hewn.md, docs/concepts.md), Reading List's operations on Info and its
 // screen (docs/concepts.md#tools), its books table as concepts.md shows it (books.txt), Aurora Watch's host to
 // authorize (concepts.md#grants), Running Log's schedules (concepts.md#schedules), and

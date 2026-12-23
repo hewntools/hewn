@@ -292,7 +292,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     for (const k of ["held", "fix", "failed"]) p.delete(k);
     rewrite(`${path}${[...p].length ? `?${p}` : ""}`);
   };
-  // Q1 New: or install one: one of Hewn's tools, or a file or link someone shared (gone once you're talking).
+  // Q1 New: or install one: one of the Official Tools, or a file or link someone shared (gone once you're talking).
   const option = (glyph, title, sub, props) => h(props.href ? "a" : "button", { class: "card start-option", ...props }, glyph, h("span", { class: "grow col" }, h("span", { class: "strong" }, title), h("span", { class: "small muted" }, sub)), h("span", { class: "faint" }, "›"));
   const installOptions =
     mode === "create" &&
@@ -306,7 +306,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
       h(
         "div",
         { class: "start-options" },
-        option(brandTile(32), "One of Hewn's tools", "Official, ready to install", { href: HEWNS_TOOLS }),
+        option(brandTile(32), "Official Tools", "Ready to install", { href: HEWNS_TOOLS }),
         option(h("span", { class: "start-file", "aria-hidden": "true" }, ".zip"), "A file or a link someone shared", "A .hewn.zip or its https link, up to 5 MB", { type: "button", onclick: () => installFromFileOrLink().catch(fail) }),
       ),
     );
@@ -571,7 +571,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
 }
 
 /**
- * Hewn's own tools the intake named as covering the request: each by its name with its glyph, linked to its page among
+ * Official Tools the intake named as covering the request: each by its name with its glyph, linked to its page among
  * Official Tools, where the owner installs it. Only tools on the shelf are drawn: Hewn kept only those, and an id it
  * doesn't find there (a shelf changed since) isn't shown.
  */

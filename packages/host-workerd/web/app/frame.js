@@ -274,7 +274,7 @@ const brandGlyph = () => pixelGlyph(rowCells(GLYPH));
 const brandTile = (size = 28) => h("span", { class: `app-icon brand${size < 24 ? " mini" : ""}`, style: { "--size": `${size}px` } }, brandGlyph());
 const brand = () => h("a", { class: "brand-link", href: "#/" }, brandTile(), h("span", { class: "brand-name" }, BRAND));
 
-/** Where Hewn's own tools (Official) are: one step into + New. */
+/** Where Official Tools are: one step into + New. */
 const HEWNS_TOOLS = "#/new/tools";
 
 const NAV = [
@@ -293,7 +293,7 @@ const glassBack = (label, href) => h("div", { class: "glass-bar" }, h("a", { hre
 
 /**
  * Main pages: brand left; the tabs and the Inbox right. On a phone the tabs fold into a ☰ menu
- * while the Inbox stays visible. `back` ([label, href]): a page one step in (New, Hewn's tools) has
+ * while the Inbox stays visible. `back` ([label, href]): a page one step in (New, Official Tools) has
  * its back button where the brand is.
  */
 const topBar = (active, { back } = {}) => {

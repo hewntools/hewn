@@ -34,5 +34,12 @@ export const ABI_HISTORY: { version: string; added: string[] }[] = [
       "taps in a widget's layout: `data-run` with `data-input` (run one of the tool's own operations), `data-open` (open the tool's screen, at a place) and `data-show` (show a hidden part of the widget)",
     ],
   },
-  { version: "2.9", added: ["`requires.capabilities[]` `optional`: another tool this one works with but doesn't need; it is ready without it, and a call to it fails, naming it, until it is installed and allowed"] },
+  {
+    version: "2.9",
+    added: [
+      "`requires.capabilities[]` `optional`: another tool this one works with but doesn't need; it is ready without it, and a call to it fails, naming it, until it is installed and allowed",
+      "the `code` of that failure (`OptionalCallCode`): `not_allowed` until it is installed and allowed, `not_installed` once it was allowed and has gone",
+      "sample data's calls to other tools fail with `code` `not_allowed`, optional or not",
+    ],
+  },
 ];

@@ -28,9 +28,29 @@ services:
     ports:
       - "127.0.0.1:7718:7718"
 
+  # Optional: a named Cloudflare tunnel to Hewn's public listener, for agents in the cloud (docs/docker.md). Off until
+  # you turn it on: its token in tunnel.token beside this file, and COMPOSE_PROFILES=tunnel in .env beside it.
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.2
+    profiles:
+      - tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token-file /run/secrets/tunnel_token
+    secrets:
+      - tunnel_token
+    depends_on:
+      - hewn
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
 secrets:
   hewn_key:
     file: ./hewn.key
+  tunnel_token:
+    file: ./tunnel.token
 
 volumes:
   home:

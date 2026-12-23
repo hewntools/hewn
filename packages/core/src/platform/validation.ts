@@ -1046,7 +1046,7 @@ export class Validation extends Domain {
    * `only`: these reads. `twice` (the old version's, between the keys' snapshot and the migrations): read-only, as a
    * widget's call (a read that writes fails, and is left out), and called twice, keeping the ids both calls returned
    * (a read that picks at random keeps none). One that stalled in this code isn't called (`onSkip` says so): it would restart
-   * Hewn's tools, the live ones with them. One that stalls now (on workerd;
+   * Official Tools, the live ones with them. One that stalls now (on workerd;
    * `via` says whose code it is, stalls.ts) is left out with the reads after it, so the check restarts them once at
    * most; one past its deadline, or held up by another tool, is left out. Each call ends by `until` (its deadline), and past it the rest aren't called. Read-only is the
    * isolate's own wrapper (abi.ts readOnlyDb): it keeps honest code from writing, not an adversary.
@@ -1118,8 +1118,10 @@ export class Validation extends Domain {
       manifest,
       target,
       { capabilityId: manifest.id, operation: c.operation, operationVersion: c.version, input: c.input ?? {} },
+      // Nothing is granted, so a call to another tool fails as any call before the owner's Allow does: `not_allowed`,
+      // which a tool can read to show "not yet" rather than an error (spec/tools.md, Sample data).
       async (call) => {
-        throw new PlatformError("forbidden", `sample data can't call other tools (${call.capabilityId})`);
+        throw new PlatformError("not_allowed", `sample data can't call other tools (${call.capabilityId})`);
       },
       manifest.requires?.model && abiAtLeast(manifest, "2.2")
         ? async () => {

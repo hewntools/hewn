@@ -12,7 +12,7 @@ For: Claude Code in `hewntools/hewn`. From: the Hewn design project, pass 3. Bui
 - **One Share… sheet that grows:** what's in it on top, ways to share as rows below. 0.4.10 and 0.5 add rows, not screens.
 - **One code browser** (`CodeBrowser`) everywhere code is shown: Versions › Files, a Hub page's Source code, the install sheet, updates.
 - **Sample data is required to share** (all three ways). Hub cards and listing screenshots use it, never the owner's data.
-- Copy: "Hub" capitalised as a name ("Publish to Hub", "on Hub"); review is passive ("listed after review", "held", "removed"). Hewn's own tools are **Official**.
+- Copy: "Hub" capitalised as a name ("Publish to Hub", "on Hub"); review is passive ("listed after review", "held", "removed"). Hewn's own tools are **Official Tools**.
 - Sheets only for adding and confirming. Everything else is inline on the page.
 
 ---

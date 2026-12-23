@@ -434,7 +434,7 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .schedule-ticks input { margin-top: 2px; flex: none; }
 
 /* ---------- Design pass 2: layout for the new pieces (components are in ui.css) ---------- */
-/* Q1–Q3 Hewn's tools under + New (design pass 3's Hub): one grid of cards, a tool's page, the options under New, the hosted first run. */
+/* Q1–Q3 Official Tools under + New (design pass 3's Hub): one grid of cards, a tool's page, the options under New, the hosted first run. */
 .hub-head { gap: 16px; align-items: center; }
 .hub-head > input { flex: 1; min-width: 0; }
 .hub-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 16px; }

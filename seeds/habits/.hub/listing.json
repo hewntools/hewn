@@ -29,8 +29,8 @@
     "findings": [
       {
         "kind": "ok",
-        "title": "Your data stays inside the tool",
-        "detail": "Nothing is sent outside the tool."
+        "title": "No requests go out from the tool itself",
+        "detail": "Your agents read your habits through its operations. With Daily Brief allowed to read Habits, your habit lines go into the brief and on to your Telegram chat."
       },
       {
         "kind": "ok",

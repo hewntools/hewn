@@ -4,9 +4,9 @@
 // a time; an update never runs while a build or an intake does, and one that starts meanwhile waits for it. Outside
 // the image nothing here runs.
 import { spawn } from "node:child_process";
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import type { CliAgentName } from "./cli-agents.ts";
 
 /** In Hewn's Docker image, which sets both. */
@@ -14,6 +14,12 @@ export const inImage = (env: NodeJS.ProcessEnv = process.env) => env.HEWN_CONTAI
 
 /** Where downloaded builders go: npm's global layout (bin/, lib/node_modules/) in the builders' volume. */
 export const fetchPrefix = (env: NodeJS.ProcessEnv = process.env) => join(env.HEWN_BUILDER_HOME!, "cli");
+
+/**
+ * Where a download or an update is made first, beside the prefix (the same volume): its package moves into the prefix
+ * only once both steps worked, so one that fails halfway never leaves a builder without its program.
+ */
+export const stagePrefix = (prefix: string) => `${prefix}.next`;
 
 /**
  * Each builder's package on npm, as its publisher ships it, and whether its own install script runs: Claude Code's and
@@ -92,11 +98,14 @@ const NPM_ENV = /^(npm_config_registry|NPM_CONFIG_REGISTRY|https?_proxy|HTTPS?_P
  * (/run/hewn), the home, the backups or the hewn user's home with the builders' sign-ins. Its environment is npm's alone.
  * The download itself (`install --ignore-scripts`) runs no code of the package's, so it stays outside.
  */
-export function rebuildJail(prefix: string, bwrap = "bwrap"): Jail {
+export function rebuildJail(builders: string, bwrap = "bwrap"): Jail {
   return (npmArgs, dir) => {
     if (npmArgs[0] !== "rebuild") return undefined;
     const pkg = npmArgs.find((a) => a.startsWith("--allow-scripts="))?.slice("--allow-scripts=".length);
     if (!pkg) throw new Error("a rebuild names the one package whose script runs");
+    // The prefix it runs in: the builders' own, or the one a download is made in first (stagePrefix).
+    const prefix = npmArgs[npmArgs.indexOf("--prefix") + 1];
+    if (prefix !== builders && prefix !== stagePrefix(builders)) throw new Error(`a rebuild runs in the builders' prefix, not ${prefix}`);
     for (const d of ["home", "tmp"]) mkdirSync(join(dir, d), { recursive: true });
     // The root's own links (bin -> usr/bin on Debian) as links, its other folders read-only.
     const root = ["bin", "lib", "lib32", "lib64", "libx32", "sbin"].flatMap((d) => {
@@ -232,6 +241,8 @@ export interface BuilderFetcher {
   update(busy: () => boolean): Promise<boolean>;
   /** Resolves once no download or update runs: a build or an intake waits for it before it starts. */
   settled(): Promise<void>;
+  /** A download or an update runs, or waits to: a build or an intake that starts now says it waits. */
+  busy(): boolean;
   /** Hewn stops: npm, if it runs, is stopped too. */
   stop(): void;
 }
@@ -247,16 +258,40 @@ export function builderFetcher(o: { prefix: string; log: (line: string) => void;
   const run = o.run ?? ((steps, signal) => npmRun(steps, { signal }));
   const states = new Map<CliAgentName, FetchState>();
   let chain: Promise<unknown> = Promise.resolve();
+  let queued = 0;
   const queue = <T>(job: () => Promise<T>): Promise<T> => {
-    const next = chain.then(job, job);
+    queued++;
+    const next = chain.then(job, job).finally(() => queued--);
     chain = next.catch(() => {});
     return next;
+  };
+  const stage = stagePrefix(o.prefix);
+  /** The package made in the stage, moved into the prefix in place of the one there (the same volume: renames). */
+  const place = (name: CliAgentName) => {
+    const rel = join("lib", "node_modules", PACKAGES[name].pkg);
+    const to = join(o.prefix, rel);
+    const old = `${to}.old`;
+    mkdirSync(dirname(to), { recursive: true });
+    rmSync(old, { recursive: true, force: true });
+    if (existsSync(to)) renameSync(to, old);
+    renameSync(join(stage, rel), to);
+    rmSync(old, { recursive: true, force: true });
   };
   const install = async (name: CliAgentName, why: "fetch" | "update"): Promise<FetchState> => {
     const before = installedVersion(o.prefix, name);
     if (why === "fetch") states.set(name, { state: "fetching" });
+    // Made in the stage, and moved in only once every step worked: the one there before stays until then.
+    rmSync(stage, { recursive: true, force: true });
     // npm that can't even start (no room for its folder in /tmp) is a failed download too, never an unhandled error.
-    const r = await run(installSteps(name, o.prefix), stopped.signal).catch((e): RunResult => ({ code: null, out: (e as Error).message }));
+    let r = await run(installSteps(name, stage), stopped.signal).catch((e): RunResult => ({ code: null, out: (e as Error).message }));
+    if (r.code === 0 && installedVersion(stage, name)) {
+      try {
+        place(name);
+      } catch (e) {
+        r = { code: null, out: (e as Error).message };
+      }
+    } else if (r.code === 0) r = { code: r.code, out: `${r.out}\nnpm installed no ${PACKAGES[name].pkg}` };
+    rmSync(stage, { recursive: true, force: true });
     try {
       linkBuilders(o.prefix);
     } catch (e) {
@@ -272,7 +307,7 @@ export function builderFetcher(o: { prefix: string; log: (line: string) => void;
     }
     const s: FetchState = { state: "failed", why: failedWhy(r) };
     o.log(`builder: ${why === "fetch" ? "downloading" : "updating"} ${PACKAGES[name].pkg} failed: ${s.why}`);
-    // An update that fails leaves the one installed in place: still usable, so not shown as failed.
+    // An update that fails leaves the one installed before in place, untouched: still usable, so not shown as failed.
     if (why === "fetch" || !before) states.set(name, s);
     return s;
   };
@@ -295,6 +330,7 @@ export function builderFetcher(o: { prefix: string; log: (line: string) => void;
         return true;
       }),
     settled: () => chain.then(() => {}),
+    busy: () => queued > 0,
     stop: () => stopped.abort(),
   };
 }

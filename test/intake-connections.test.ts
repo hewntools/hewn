@@ -23,7 +23,7 @@ test("agents creating a tool are told the same", () => {
   assert.match(create.description, /signs in with a key or token the user pastes, or with a username-and-password sign-in step; services that only allow OAuth \(Google Calendar, Gmail, Spotify…\) can't be connected yet/);
 });
 
-test("intake: Hewn's own tools the owner hasn't installed are listed, and one that covers the request is named, not drafted again", () => {
+test("intake: Official Tools the owner hasn't installed are listed, and one that covers the request is named, not drafted again", () => {
   const ask = [{ role: "user" as const, content: "Put my overdue Todoist tasks on Home" }];
   const official = [{ id: "todoist", name: "Todoist", purpose: "Your Todoist tasks.", operations: ["list_tasks@1"], kind: "connection" as const }];
   for (const mode of ["create", "modify"] as const) {
@@ -32,6 +32,9 @@ test("intake: Hewn's own tools the owner hasn't installed are listed, and one th
     assert.match(p, /don't draft it again, and don't draft a connection of your own to that service: reply kind "answer"[^\n]*Put its id in "official"/);
     assert.match(p, /named as "the Official <its name> connection" for a connection and "the Official <its name> tool" otherwise/);
     assert.match(p, /Only when the owner asks to build their own[^\n]*draft it as usual/);
+    // The owner's own connection to the service, under another id than the Official one's: theirs is used.
+    assert.match(p, /When one of the owner's existing capabilities \(listed above\) already covers that need, under whatever id or name[^\n]*use theirs as usual, and don't name an Official one for it/);
+    assert.ok(p.indexOf("The owner's existing capabilities:") < p.indexOf("Official Tools the owner hasn't installed"), "the list it points to is above it");
   }
   assert.doesNotMatch(intakePrompt({ mode: "create", messages: ask }), /Official Tools the owner hasn't installed/, "none left to offer: not mentioned");
   assert.ok(SCHEMA.required.includes("official"));

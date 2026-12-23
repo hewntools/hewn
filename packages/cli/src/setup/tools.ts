@@ -46,9 +46,8 @@ export async function toolStatus(platformHome: string, which = onPath, signedIn:
       const found = fetch?.state !== "fetching" && which(a.bin);
       let li = found ? await signedIn(name) : undefined;
       if (image) {
-        // OpenCode says only that it holds a credential, never that it doesn't: in the image, none is "not signed in", so
-        // its sign-in shows until it has one.
-        if (name === "opencode" && found && li === undefined) li = false;
+        // OpenCode says only that it holds a credential, never that it doesn't: without one it still runs, on its free
+        // models or a provider's key from the container's environment, so it isn't shown as signed out (as outside).
         const fix = !found ? (fetch?.state === "fetching" ? "Downloading…" : fetch?.state === "failed" ? `Couldn't download: ${fetch.why}` : "Downloaded when you pick it") : li === false ? "Not signed in · sign it in from the terminal on the machine that runs Docker" : undefined;
         const command = found && li === false ? DOCKER_SIGN_IN[name] : undefined;
         const state = found ? {} : fetch?.state === "fetching" ? { fetching: true as const } : fetch?.state === "failed" ? { fetchFailed: fetch.why } : {};

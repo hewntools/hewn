@@ -494,7 +494,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
 
   if (resource === "accounts") return platform.accounts(owner);
 
-  // Hewn's own tools (Official, shipped with the release; offline; under + New since 0.4.11, the Hub tab before): cards, a tool's page, its images and code, and staging one to install.
+  // Official Tools (shipped with the release; offline; under + New since 0.4.11, the Hub tab before): cards, a tool's page, its images and code, and staging one to install.
   if (resource === "hub") {
     const shelf = host.shelf ? await host.shelf.tools() : { tools: [], firstRun: [] };
     if (!id && method === "GET") return { tools: platform.hubCards(owner, shelf.tools), firstRun: shelf.firstRun };
@@ -837,9 +837,19 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     const intake = host.intake;
     const body = (await readJson(req)) as IntakeRequest;
     const catalog = platform.list(owner).map((c) => ({ id: c.id, name: c.name, purpose: c.purpose, operations: c.operations, ...(c.kind ? { kind: c.kind } : {}) }));
-    // Hewn's own tools the owner hasn't installed: one that covers the request is named (and linked), not drafted again.
-    const shelf = body.mode === "summarize" || !host.shelf ? [] : (await host.shelf.tools()).tools;
-    const official = platform.officialForIntake(owner, shelf);
+    // Official Tools the owner hasn't installed: one that covers the request is named (and linked), not drafted again.
+    // They help the answer, nothing more: if they can't be read (or one's manifest doesn't parse), the intake goes on
+    // without them, as it did before there were any.
+    let shelf: Awaited<ReturnType<NonNullable<typeof host.shelf>["tools"]>>["tools"] = [];
+    let official: ReturnType<typeof platform.officialForIntake> = [];
+    if (body.mode !== "summarize" && host.shelf)
+      try {
+        shelf = (await host.shelf.tools()).tools;
+        official = platform.officialForIntake(owner, shelf);
+      } catch {
+        shelf = [];
+        official = [];
+      }
     if (body.mode === "modify" && !body.capabilityId) throw new PlatformError("invalid_request", "a change needs a capabilityId");
     if (body.session !== undefined && (typeof body.session !== "string" || !/^[\w-]{1,80}$/.test(body.session))) throw new PlatformError("invalid_request", "session must be a short id");
     // "Continue from here" on a version: that build's conversation, from the platform (the client only names the build).
@@ -864,7 +874,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     const coming = currentManifest ? platform.changesComing(owner, body.capabilityId!).map((b) => b.request || `(${b.kind})`) : [];
     const request = { ...body, messages, catalog, ...(official.length ? { official } : {}), current: currentManifest, coming: coming.length ? coming : undefined, instructions, ...(earlier ? { earlier } : {}) } as IntakeRequest;
     const kept = (whole: IntakeReply): IntakeReply => {
-      // Only Hewn's own tools are drawn as links to their page: an id the intake made up is dropped.
+      // Only Official Tools are drawn as links to their page: an id the intake made up is dropped.
       const { official: named, ...reply } = whole;
       const ships = new Set(shelf.map((t) => t.id));
       const linked = (named ?? []).filter((id) => ships.has(id));
@@ -1489,7 +1499,7 @@ async function activity(platform: Platform, owner: Agent, q: { capability?: stri
       buildId: b.buildId,
       buildKind: b.kind,
       builder: b.builder,
-      // An install: "from a file", "from <host>", "from Hewn's tools" (Activity says "Installed from a file · v1").
+      // An install: "from a file", "from <host>", "from Official Tools" (Activity says "Installed from a file · v1").
       ...(b.builder === "bundle" && b.request?.source ? { installed: sourceWords(b.request.source as ToolSource) } : {}),
       // A client's submission: "submitted by Claude Code".
       ...(b.submittedBy ? { submittedBy: b.submittedBy } : {}),

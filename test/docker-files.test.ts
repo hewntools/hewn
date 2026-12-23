@@ -16,6 +16,21 @@ test("the Docker page's compose file is docker/compose.yaml", () => {
   assert.equal(block, read("docker/compose.yaml"));
 });
 
+test("the compose file's tunnel is off until turned on: its own profile, its token from a file, a pinned image, no capabilities and no port", () => {
+  const compose = read("docker/compose.yaml");
+  const tunnel = /\n {2}tunnel:\n((?: {4}.*\n| {6}.*\n)+)/.exec(compose)?.[1] ?? "";
+  assert.match(tunnel, /^ {4}image: cloudflare\/cloudflared:\d{4}\.\d+\.\d+\n/);
+  assert.match(tunnel, /\n {4}profiles:\n {6}- tunnel\n/);
+  assert.match(tunnel, /\n {4}command: tunnel --no-autoupdate run --token-file \/run\/secrets\/tunnel_token\n/);
+  assert.match(tunnel, /\n {4}secrets:\n {6}- tunnel_token\n/);
+  assert.match(tunnel, /\n {4}read_only: true\n {4}cap_drop:\n {6}- ALL\n {4}security_opt:\n {6}- no-new-privileges:true\n/);
+  assert.doesNotMatch(tunnel, /ports:|environment:|TUNNEL_TOKEN=/);
+  assert.match(compose, /\n {2}tunnel_token:\n {4}file: \.\/tunnel\.token\n/);
+  // The docs turn it on, and say what Linux needs: the image's own user reads the token.
+  const page = read("docs/docker.md");
+  for (const s of ["echo COMPOSE_PROFILES=tunnel >> .env", "(umask 077; cat > tunnel.token)", "sudo chown 65532 tunnel.token", "`http://hewn:7718`", "docker compose rm -sf tunnel"]) assert.ok(page.includes(s), s);
+});
+
 test("the compose file, the image and its hewn script agree: volumes, the key's tmpfs, the user, the security options", () => {
   const compose = read("docker/compose.yaml");
   const image = read("docker/Dockerfile");

@@ -5,6 +5,8 @@
 #     and says what's missing;
 #   - with them, Hewn runs as uid 10001 with no capabilities and its sandbox on (hewn doctor says so), and nothing in
 #     the container runs as root, its health check included;
+#   - the optional tunnel stays off until its profile is on: Hewn starts alone, with no error; turned on without its
+#     token, only the tunnel's container fails, and Hewn runs on;
 #   - the browser for the visual check renders, with its own sandbox;
 #   - /proc/sys and /proc/sysrq-trigger stay unwritable (for root too, where Hewn's AppArmor profile applies);
 #   - a builder Hewn downloads lands in the builders' volume, runs, and outlives a container made again, and a build
@@ -95,6 +97,19 @@ $doctor"
 done
 grep -Eq '^Seccomp:[[:space:]]*2' <<<"$(dc "$P" exec -T hewn cat /proc/1/status)" || fail "no seccomp filter on Hewn's processes"
 ok "started: hewn doctor says uid 10001, no capabilities, the sandbox on (under Hewn's seccomp profile), the key handed in"
+# The optional tunnel (its own profile, its token in tunnel.token): with neither, nothing but Hewn started.
+services=$(dc "$P" ps --format '{{.Service}}' 2>&1)
+[ "$services" = hewn ] || fail "with the tunnel's profile off, these started: $services"
+[ "$(dc "$P" --profile tunnel config --services 2>&1 | sort | tr '\n' ' ')" = "hewn tunnel " ] || fail "the compose file has no tunnel service"
+# Turned on without its token: only the tunnel's container fails, and Hewn runs on, the same container, never restarted.
+started=$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(dc "$P" ps -q hewn)")
+out=$(dc "$P" --profile tunnel up -d 2>&1) && fail "the tunnel started without its token: $out"
+grep -q "tunnel.token" <<<"$out" || fail "turned on without its token, Docker said: $out"
+dc "$P" --profile tunnel rm -sf tunnel >/dev/null 2>&1 || true
+healthy "$P"
+[ "$(dc "$P" ps --format '{{.Service}}' 2>&1)" = hewn ] || fail "after the tunnel failed, Hewn isn't running alone"
+[ "$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(dc "$P" ps -q hewn)")" = "$started" ] || fail "turning the tunnel on made Hewn's container again, or restarted it"
+ok "the optional tunnel: off until its profile is on; on without its token, it alone fails and Hewn runs on"
 # The visual check's browser renders in the container, as the hewn user, with its own sandbox on (no --no-sandbox).
 page=$(dc "$P" exec -T -u 10001 hewn sh -c 'd=$(mktemp -d) && HOME=$d timeout 90 hewn-browser --headless=new --disable-gpu --no-first-run --user-data-dir="$d/p" --dump-dom "data:text/html,<p>rendered-here</p>" 2>&1; rm -rf "$d"' || true)
 grep -q "<p>rendered-here</p>" <<<"$page" || fail "the browser didn't render: $(grep -E "FATAL|denied|not permitted" <<<"$page" | head -3)"

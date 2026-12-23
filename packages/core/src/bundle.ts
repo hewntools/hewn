@@ -25,7 +25,7 @@ export interface BundleSummary {
   findings?: { kind: "warn" | "ok"; title: string; detail?: string; file?: string; line?: number }[];
 }
 
-/** A tool on the Official shelf (seeds/<id>/.hub/listing.json): what Hewn's tools show about it. */
+/** A tool on the Official shelf (seeds/<id>/.hub/listing.json): what Official Tools show about it. */
 export interface HubListing {
   /** One line for its card. */
   line: string;
@@ -155,7 +155,7 @@ export interface Sidecar {
   /** The tool and version it was exported from: becomes the installed tool's `source`. */
   tool: { id: string; version: number; hash: string };
   summary?: BundleSummary;
-  /** One of Hewn's own tools: the schedules its listing suggests. Read only when Hewn staged it from its own shelf. */
+  /** One of the Official Tools: the schedules its listing suggests. Read only when Hewn staged it from its own shelf. */
   schedules?: SuggestedSchedule[];
 }
 
@@ -168,7 +168,7 @@ const SUMMARY_MAX = { message: 600, keeps: 300, reaches: 500, title: 160, detail
 /**
  * A reading, checked and cut to size: its message (none: null), what it keeps and where data goes,
  * and its well-formed findings, warnings first, at most six. For the intake's reply, and for the one
- * one of Hewn's tools ships with (a file's own is never read: it could say anything).
+ * one of the Official Tools ships with (a file's own is never read: it could say anything).
  */
 export function readSummary(v: unknown): Required<BundleSummary> | null {
   const j = v && typeof v === "object" ? (v as Record<string, unknown>) : {};

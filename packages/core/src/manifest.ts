@@ -93,14 +93,15 @@ export function stampSource(m: CapabilityManifest, source: ToolSource | null): C
 
 /**
  * Where an installed tool came from, in words, the same everywhere (a build's log, Activity, Info):
- * "from Hewn's tools", "from example.com" (a link), "from a file". `long` (Info's pill) adds what
- * it was: "from a file · Plant Log v7", "from a link · example.com", "from Hewn's tools · Official".
- * (`from: "hub"` is the ABI's value for Hewn's own tools; the word isn't shown.)
+ * "from Official Tools", "from example.com" (a link), "from a file". `long` (Info's pill) adds what
+ * it was: "from a file · Plant Log v7", "from a link · example.com", "from Official Tools".
+ * (`from: "hub"` is the ABI's value for Official Tools; the word isn't shown.)
  */
 export function sourceWords(s: ToolSource, long = false): string {
   if (long && s.from === "link") return `from a link · ${s.host ?? "unknown"}`;
-  const where = s.from === "hub" ? "from Hewn's tools" : s.from === "link" ? `from ${s.host ?? "a link"}` : "from a file";
-  return long ? `${where} · ${s.from === "hub" ? "Official" : `${s.name ?? s.id} v${s.version}`}` : where;
+  const where = s.from === "hub" ? "from Official Tools" : s.from === "link" ? `from ${s.host ?? "a link"}` : "from a file";
+  // "Official" is in the name already: nothing to add.
+  return long && s.from !== "hub" ? `${where} · ${s.name ?? s.id} v${s.version}` : where;
 }
 
 /** A compiled JSON Schema check. `errors` holds the last failure's messages. */
