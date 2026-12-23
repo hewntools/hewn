@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
-import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -106,7 +106,7 @@ describe("web client (owner surface)", () => {
           // An agent that finishes anyway, after the request closed.
           if (reading === "late") await new Promise((r) => signal?.addEventListener("abort", r, { once: true }));
           setImmediate(() => lateEnded());
-          return { kind: "summary", message: "Log your runs and see them summed up.", keeps: "Your runs (date, distance, time, notes) are kept in the tool.", reaches: "", findings: [{ kind: "ok", title: "Your data stays inside the tool" }, { kind: "warn", title: "Agents can delete runs", file: "src/index.ts", line: 3 }] };
+          return { kind: "summary", message: "Log your runs and see them summed up.", keeps: "Your runs (date, distance, time, notes) are kept in the tool.", reaches: "", findings: [{ kind: "ok", title: "No requests go out from the tool itself" }, { kind: "warn", title: "Agents can delete runs", file: "src/index.ts", line: 3 }] };
         }
         // A rule stated in passing is remembered (global, or for the tool when modifying); "forget" drops one.
         const last = req.messages.at(-1)?.content ?? "";
@@ -454,6 +454,34 @@ describe("web client (owner surface)", () => {
       assert.ok(offered.find((c) => c.id === "todoist")!.operations.every((o) => /^[a-z_]+@\d+$/.test(o)));
       assert.ok(offered.some((c) => c.id === "issue-tracker" && !c.kind));
       assert.ok(!offered.some((c) => c.id === "running-log"), "installed: in the catalog, not offered");
+    });
+
+    test("intake: Official Tools that can't be read (the list, or a manifest that doesn't parse) leave the intake to answer without them", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-shelf-"));
+      const ask = { mode: "create", messages: [{ role: "user", content: "a coffee log" }] };
+      const intake = async (req: IntakeRequest) => (intakeCalls.push(req), { kind: "answer" as const, message: "A coffee log, then.", official: [] });
+      const main = port;
+      try {
+        for (const broken of ["list", "manifest"]) {
+          rmSync(dir, { recursive: true, force: true });
+          cpSync(resolve(import.meta.dirname, "../seeds/plant-log"), join(dir, "plant-log"), { recursive: true });
+          writeFileSync(join(dir, "shelf.json"), broken === "list" ? "{ not json" : JSON.stringify({ tools: ["plant-log"] }));
+          if (broken === "manifest") writeFileSync(join(dir, "plant-log", "capability.json"), "{ not json");
+          const other = await serve(platform, t.home, { intake, shelfDir: dir });
+          port = (other.address() as AddressInfo).port;
+          try {
+            const r = await api("/intake", { method: "POST", body: ask });
+            assert.equal(r.status, 200, `${broken}: ${JSON.stringify(r.json)}`);
+            assert.equal(r.json.message, "A coffee log, then.", broken);
+            assert.equal(intakeCalls.at(-1)!.official, undefined, `${broken}: no Official Tools offered`);
+          } finally {
+            port = main;
+            await new Promise((done) => other.close(done));
+          }
+        }
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     });
 
     test("instructions: the intake remembers a rule (the owner sees what was saved), reads them next time; the owner edits them", async () => {

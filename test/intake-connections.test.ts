@@ -32,6 +32,9 @@ test("intake: Official Tools the owner hasn't installed are listed, and one that
     assert.match(p, /don't draft it again, and don't draft a connection of your own to that service: reply kind "answer"[^\n]*Put its id in "official"/);
     assert.match(p, /named as "the Official <its name> connection" for a connection and "the Official <its name> tool" otherwise/);
     assert.match(p, /Only when the owner asks to build their own[^\n]*draft it as usual/);
+    // The owner's own connection to the service, under another id than the Official one's: theirs is used.
+    assert.match(p, /When one of the owner's existing capabilities \(listed above\) already covers that need, under whatever id or name[^\n]*use theirs as usual, and don't name an Official one for it/);
+    assert.ok(p.indexOf("The owner's existing capabilities:") < p.indexOf("Official Tools the owner hasn't installed"), "the list it points to is above it");
   }
   assert.doesNotMatch(intakePrompt({ mode: "create", messages: ask }), /Official Tools the owner hasn't installed/, "none left to offer: not mentioned");
   assert.ok(SCHEMA.required.includes("official"));

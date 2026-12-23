@@ -12,7 +12,7 @@ To let a tool use your account with a service, mention the service when you ask 
 
 > Put my overdue Todoist tasks on Home.
 
-- **A service with a connection that ships with Hewn**, such as Todoist: if you haven't installed it, the answer names it, with a link to its page in **Official Tools**. Install it there, then ask again: the proposal builds a tool that uses it. The same goes for a whole tool that ships with Hewn, such as [Issue Tracker](#issue-tracker) when you ask to follow GitHub issues. To build your own instead, say so ("build my own Todoist connection").
+- **A service with a connection that ships with Hewn**, such as Todoist: if you haven't installed it, the answer names it, with a link to its page in **Official Tools**. Install it there, then ask again: the proposal builds a tool that uses it. The same goes for a whole tool that ships with Hewn, such as [Issue Tracker](#issue-tracker) when you ask to follow GitHub issues. To build your own instead, say so ("build my own Todoist connection"). If you already have your own connection to that service, the proposal uses yours, and no Official one is named.
 - **Any other service:** the proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it.
 
 Or start from the connection: **Connections → Add a connection**, name the service, and describe what you want from it.
@@ -46,7 +46,7 @@ On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), as
 
 Issue Tracker, in Official Tools, follows issues on GitHub through this connection. Install the connection first: Issue Tracker's page in Official Tools says so, with a link to it, and its **Install** waits until you have it.
 - **Follow:** a repository (`owner/name`, its open issues) or one issue (`owner/name#12`), or paste its GitHub link. What is there when you start following doesn't count as new.
-- **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date. Its sample data follows three public repositories (Hewn, workerd and the Model Context Protocol): Refresh fetches them like any you follow.
+- **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date. Its sample data follows three public repositories (Hewn, workerd and the Model Context Protocol). They show as not fetched yet until the first Refresh, which fetches them like any you follow.
 - **Since you last looked:** each issue says what changed: new, closed, reopened, new comments, labels, a new title. **Looked at** clears it, for one issue or all.
 - **Yours:** a priority (urgent, high, normal, low) and a note on each issue. They stay in the tool: GitHub never sees them.
 - **Needs you:** every issue with something new since you looked, and every open one you marked urgent or high. The screen, the widget and your agents (`needs_attention`) get the same list.

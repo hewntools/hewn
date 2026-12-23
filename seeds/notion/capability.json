@@ -1,7 +1,7 @@
 {
   "id": "notion",
   "name": "Notion",
-  "purpose": "Read and add to Notion databases: list the databases it can see and a database's items with their properties and whether each is done (or only the open ones), mark an item done and add an item. It changes nothing else on an item, and deletes or archives nothing.",
+  "purpose": "Read and add to Notion databases: list the databases the token can see and a database's items with their properties and whether each is done (or only the open ones), mark an item done and add an item. Nothing else on an item changes, and nothing is deleted or archived.",
   "description": "A connection to Notion's API with an internal connection token, which sees only the pages and databases shared with it, or a personal access token, which sees what you see. It reads databases and their items, ticks an item off (its checkbox or its status) and adds items. It has no operation that deletes, archives or changes an item's other properties.",
   "abi": "2.8",
   "license": "Apache-2.0",
