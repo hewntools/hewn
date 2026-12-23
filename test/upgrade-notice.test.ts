@@ -261,13 +261,15 @@ describe("the Inbox's notice after an upgrade", () => {
     const SEEDS = join(import.meta.dirname, "../seeds");
     const shelf = { tools: async () => ({ tools: readShelf(SEEDS).tools }), image: async () => undefined };
     const at = (version: string, withShelf = true) => ({ version: async () => version, ...(withShelf ? { shelf } : {}) });
-    const named = async (version: string, withShelf = true) => (await releaseNotice(t.platform, at(version, withShelf)))[0]?.getStarted;
+    const items = (version: string, withShelf = true) => releaseNotice(t.platform, at(version, withShelf));
+    const named = async (version: string, withShelf = true) => (await items(version, withShelf)).find((n) => n.kind === "get-started")?.getStarted;
 
-    test("an updated Hewn with tools: the notice names Get started, with its tile, and nothing is installed", async () => {
+    test("an updated Hewn with tools: under the notice, a row for Get started, with its tile, and nothing is installed", async () => {
       await installSeed(t.platform);
       t.platform.registry.setKv(TOLD, "0.4.17");
-      const [n] = await releaseNotice(t.platform, at("0.5.0"));
-      assert.equal(n.id, "0.5.0");
+      const [release, n] = await releaseNotice(t.platform, at("0.5.0"));
+      assert.deepEqual([release.kind, release.id, release.getStarted], ["release", "0.5.0", undefined]);
+      assert.deepEqual([n.kind, n.title, n.action], ["get-started", "Get started is in Official Tools", "Add Get started ›"]);
       assert.deepEqual([n.getStarted?.id, n.getStarted?.name, typeof n.getStarted?.icon.hue], ["get-started", "Get started", "number"]);
       assert.ok(n.getStarted?.icon.glyph?.length, "its glyph, as Official Tools show it");
       assert.equal(t.platform.registry.getCapability("get-started"), undefined, "not installed by the notice");
@@ -296,6 +298,29 @@ describe("the Inbox's notice after an upgrade", () => {
       // Deleted: named again (Official Tools have it).
       await t.platform.archive(USER, "get-started");
       assert.ok(await named("0.5.0"));
+    });
+
+    test("the row stays once the notice is seen, until it's opened (only by the owner) or Get started is installed; deleted, it's back", async () => {
+      await installSeed(t.platform);
+      t.platform.registry.setKv(TOLD, "0.4.17");
+      assert.deepEqual((await items("0.5.0")).map((n) => n.kind), ["release", "get-started"]);
+      // What's new read first: the Inbox that showed the notice closed.
+      t.platform.registry.setKv(TOLD, "0.5.0");
+      assert.deepEqual((await items("0.5.0")).map((n) => n.kind), ["get-started"], "the row outlives the notice");
+      assert.deepEqual((await items("0.5.1")).map((n) => n.kind), ["release", "get-started"], "and the next update's notice");
+      t.platform.registry.setKv(TOLD, "0.5.1");
+      await installFrom(t.platform, join(SEEDS, "get-started"));
+      assert.equal(await named("0.5.1"), undefined, "installed");
+      await t.platform.archive(USER, "get-started");
+      assert.ok(await named("0.5.1"), "deleted: back, as Official Tools have it");
+      const owner = cookie;
+      cookie = "";
+      assert.equal((await http("/api/inbox/get-started", "POST")).status, 401);
+      assert.ok(await named("0.5.1"), "an agent's or a stranger's call doesn't take it away");
+      cookie = owner;
+      assert.equal((await http("/api/inbox/get-started", "POST")).status, 200);
+      assert.equal(await named("0.5.1"), undefined, "opened: gone");
+      assert.equal(await named("0.6.0"), undefined, "for good");
     });
 
     test("the notice's link: Get started's page in Official Tools installs it, and it opens with the steps", async () => {

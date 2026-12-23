@@ -325,6 +325,8 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     }
     latest = { card, summary };
     thread.append(card);
+    // Drawn while a reply is on its way: its Build starts off.
+    card.querySelectorAll("button[data-build]").forEach((b) => b.recount?.());
     card.scrollIntoView({ block: "nearest" });
   };
   const keepTalking = () => input.focus();
@@ -383,8 +385,9 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   const ask = async (e) => {
     e?.preventDefault();
     const text = input.value.trim() || modeText;
-    // One turn at a time: the box is disabled while the intake answers (Draft now submits through here too).
-    if (!text || input.disabled) return;
+    // One turn at a time: the box is disabled while the intake answers (Draft now submits through here too), and Send
+    // is Stop while a reply another tab asked for is on its way.
+    if (!text || input.disabled || pendingStop) return;
     // A message may be attachments alone ("like this", with a screenshot).
     if (!text && !pending.length) return;
     if (focus === null && widgetParam && !widgetsMode && capId) focus = ((await api(`/capabilities/${enc(capId)}`).catch(() => null))?.widgets ?? []).find((w) => w.name === widgetParam) ?? false;
@@ -446,6 +449,11 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     }
   };
 
+  /** A reply on its way (sent here or in another tab): a proposal's Build is off until it comes. */
+  const replying = (on) => {
+    thread.toggleAttribute("data-replying", on);
+    thread.querySelectorAll("button[data-build]").forEach((b) => b.recount?.());
+  };
   /** A reply on its way, shown here: the typing dots, what it's doing, its words as they come. Send is Stop. Returns the clean-up. */
   const awaitReply = (flight) => {
     const typing = h("div", { class: "bubble them typing", role: "status", "aria-label": "Thinking" }, h("i"), h("i"), h("i"));
@@ -457,6 +465,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     startOver.disabled = true;
     const stopBtn = h("button", { type: "button", class: `stop-btn ${embedded ? "" : "lg"}`, "aria-label": "Stop", title: "Stop", onclick: () => flight.stop() }, h("span", { class: "stop-square", "aria-hidden": "true" }));
     send.replaceWith(stopBtn);
+    replying(true);
     const showProgress = (p) => {
       if (p.activity) activity.textContent = `${p.activity}…`;
       if (p.message === undefined && p.questions === undefined) return;
@@ -471,6 +480,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
       live.remove();
       activity.remove();
       stopBtn.replaceWith(send);
+      replying(false);
       input.disabled = false;
       draftNow.disabled = false;
       startOver.disabled = false;
@@ -629,13 +639,38 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     api(`/capabilities/${enc(capId)}/thread`, { method: "POST", body: { note: text } }).then(announce, fail);
     input.focus();
   };
-  // A reply on its way that another tab sent: its dots and what it's doing, until it lands there.
+  // A reply on its way that this view didn't send (another tab, or this one before a reload): its dots and what it's
+  // doing, until it lands. Send is Stop meanwhile, as for a reply sent here; stopped, or failed, its message goes back
+  // in the box (an empty one).
   let pendingEl = null;
   let pollTimer = null;
+  /** The pending reply shown: the owner's turn it answers, its words, and whether Stop was pressed here. */
+  let watched = null;
+  let pendingStop = null;
+  const pendingControls = (on) => {
+    if (on && !pendingStop) {
+      pendingStop = h("button", { type: "button", class: `stop-btn ${embedded ? "" : "lg"}`, "aria-label": "Stop", title: "Stop" }, h("span", { class: "stop-square", "aria-hidden": "true" }));
+      pendingStop.onclick = () => {
+        if (watched) watched.stopped = true;
+        pendingStop.disabled = true;
+        api(`/capabilities/${enc(capId)}/thread/reply`, { method: "DELETE" }).then(() => refresh(), fail);
+      };
+      send.replaceWith(pendingStop);
+      draftNow.disabled = startOver.disabled = true;
+      replying(true);
+    } else if (!on && pendingStop) {
+      pendingStop.replaceWith(send);
+      pendingStop = null;
+      draftNow.disabled = startOver.disabled = false;
+      replying(false);
+      syncSend();
+    }
+  };
   const showPending = (p) => {
     pendingEl?.remove();
     pendingEl = null;
     clearTimeout(pollTimer);
+    pendingControls(!!p && !sending);
     if (!p || sending) return;
     pendingEl = h("div", { class: "thread" }, h("div", { class: "bubble them typing", role: "status", "aria-label": "Thinking" }, h("i"), h("i"), h("i")), p.progress?.activity && h("div", { class: "small faint intake-activity" }, `${p.progress.activity}…`));
     thread.append(pendingEl);
@@ -646,6 +681,9 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   /** The whole thread: what led to each version (as it was, read-only), the versions, then the conversation going on. */
   const drawThread = async (t) => {
     shownAt = sigOf(t);
+    // The pending reply shown here ended without one: its turn left the thread (stopped, or it failed).
+    const dropped = watched && !t.pending && !t.entries.some((e) => e.seq === watched.seq) ? watched : null;
+    watched = null;
     liveVersion = t.live;
     all = await caps().catch(() => all);
     const nextVersion = await nextVersionOf();
@@ -688,6 +726,15 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     if (threadParts.building && !t.entries.some((e) => e.kind === "build" && (e.buildId === threadParts.building || t.builds[e.buildId]?.retriedAs?.id === threadParts.building))) thread.append(buildEntry(threadParts.building, null));
     stoppedNote = null;
     showPending(t.pending);
+    if (t.pending && !sending) {
+      const turn = t.entries.find((e) => e.seq === t.pending.seq);
+      watched = { seq: t.pending.seq, text: turn?.turn?.content ?? "", stopped: false };
+    }
+    if (dropped) {
+      const back = !!dropped.text && !input.value.trim();
+      if (back) ((input.value = dropped.text), keepDraft(), grow(), syncSend());
+      thread.append((stoppedNote = h("div", { class: "small faint" }, dropped.stopped ? "Stopped." : back ? "No reply came. Your message is back in the box." : "No reply came.")));
+    }
     heading.hidden = t.entries.length > 0;
     startOver.hidden = !messages.length;
     draftNow.hidden = !messages.length || messages.at(-1)?.reply?.kind !== "questions";
@@ -1258,7 +1305,8 @@ function proposalCard(kind, list, ctx) {
   let talking = false;
   const count = () => {
     const n = chosen().length;
-    build.disabled = n === 0 || talking;
+    // Off while a reply in this conversation is on its way (the thread marks it): it would build without what it says.
+    build.disabled = n === 0 || talking || !!build.closest("[data-replying]");
     build.textContent =
       kind === "widgets"
         ? single
@@ -1460,6 +1508,8 @@ function proposalCard(kind, list, ctx) {
     }
   });
   count();
+  build.dataset.build = "";
+  build.recount = count;
   const n = rows.length;
   const summary = kind === "widgets" ? plural(n, "widget") : kind === "schedules" ? plural(n, "schedule") : kind === "polish" ? "polish" : connection ? "connection" : mode === "modify" ? "change" : plural(n, "tool");
   const card = h(
