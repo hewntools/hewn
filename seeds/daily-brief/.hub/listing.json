@@ -23,7 +23,7 @@
     }
   ],
   "summary": {
-    "message": "Get one short message a day on Telegram, through the Telegram connection: a line or two from the Official Tools you have, how yesterday's habits went, the issues that need you, your overdue tasks and today's, and how you slept and recovered. On its screen, turn single lines off, see the brief as it would go, and send it now. Add a schedule in Info › Schedules, and the brief comes each morning. Every brief sent is recorded.",
+    "message": "Get one short message a day on Telegram, with a line or two from each Official Tool you have.",
     "keeps": "Which lines you turned off, and every brief sent or tried (its text, when, and to whose chat) are kept in the tool. The lines themselves stay in the tools they come from.",
     "reaches": "",
     "findings": [

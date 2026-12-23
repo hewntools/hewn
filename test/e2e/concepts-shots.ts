@@ -9,10 +9,10 @@
 // Models (models.md), Activity › Builds (building-tools.md), and the passkey sign-in page (remote-access.md).
 // PLAYWRIGHT_NODE_MODULES=<playwright-core dir> node test/e2e/concepts-shots.ts → /tmp/shots/ (or SHOTS_DIR), then copy
 // the PNGs into docs/images/ and the table into concepts.md.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { USER } from "@hewntools/core/auth.ts";
 import { CATALOG_URL } from "@hewntools/core/models.ts";
@@ -27,6 +27,7 @@ mkdirSync(OUT, { recursive: true });
 const pw = createRequire(process.env.PLAYWRIGHT_NODE_MODULES ?? import.meta.url)("playwright-core");
 // Home's tools, in order, and the widgets put under them (each tool's first, medium where it has one). Aurora Watch's
 // widget is left off: offline it has nothing fetched to show. Its host isn't authorized: that's the Inbox's grant.
+const SEEDS = resolve(import.meta.dirname, "../../seeds");
 const TOOLS = ["running-log", "reading-list", "habits", "plant-log", "kid-quotes", "aurora-watch", "gift-ideas"];
 const WIDGETS = ["habits", "reading-list", "kid-quotes", "plant-log"];
 // Home is cut 32 px below its widgets.
@@ -72,6 +73,9 @@ try {
     const b = await t.platform.settle((await api(`/bundles/${preview.token}/install`, "POST", { name: preview.name, sample: true })).buildId);
     if (b.status !== "promoted") throw new Error(`${id}: ${b.log.join("\n")}`);
     if (id !== "aurora-watch") await api(`/capabilities/${id}/grants/approve`, "POST");
+    // A tool without sample data (Aurora Watch: its place is the owner's) is drawn from the calls its pictures use.
+    const shots = join(SEEDS, id, ".hub", "shots.json");
+    if (existsSync(shots)) for (const c of JSON.parse(readFileSync(shots, "utf8")) as { operation: string; input?: Record<string, unknown> }[]) await t.platform.invoke(USER, { capabilityId: id, operation: c.operation, input: c.input ?? {} });
   }
   const { gallery, layout } = await api("/home");
   const onHome = new Set((layout ?? []).map((e: { id: string; widget?: string }) => `${e.id}/${e.widget}`));
