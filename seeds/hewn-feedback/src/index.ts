@@ -6,7 +6,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown> };
 
-/** Hewn's own repository: where feedback goes. Not a setting. */
+/** The repository feedback goes to, hewntools/hewn on GitHub. Not a setting. */
 const REPO = "hewntools/hewn";
 const GITHUB = "github";
 /** Longer than this, GitHub's New issue address may not open with the text in it: the text goes on the clipboard. */
@@ -48,7 +48,6 @@ type IssueRow = {
   created_at: string | null;
   updated_at: string | null;
   closed_at: string | null;
-  saved: number;
   comments_read: number;
   last_author: string | null;
   last_at: string | null;
@@ -118,8 +117,8 @@ function issueOut(r: IssueRow, login: string | null) {
     created_at: r.created_at,
     updated_at: r.updated_at,
     closed_at: r.closed_at,
-    // Always built from the number on Hewn's repository: never a link from GitHub's data or one an agent saved.
-    url: r.saved ? null : `https://github.com/${REPO}/issues/${r.number}`,
+    // Always built from the number on hewntools/hewn: never a link from GitHub's data.
+    url: `https://github.com/${REPO}/issues/${r.number}`,
     draft: r.draft,
     changes: changes(r, login),
   };
@@ -135,30 +134,29 @@ function issues(db: DatabaseSync): Issue[] {
 }
 
 /**
- * Keep an issue as GitHub (or save_issues) gave it. `baseline`: the first look at GitHub, so the issues already there
- * count as seen. `saved`: from save_issues, not read from GitHub.
+ * Keep an issue as GitHub gave it. `baseline`: the first look at GitHub, so the issues already there count as seen.
  */
-function upsert(db: DatabaseSync, i: GitHubIssue, baseline: boolean, saved: boolean) {
+function upsert(db: DatabaseSync, i: GitHubIssue, baseline: boolean) {
   const milestone = typeof i.milestone === "string" ? i.milestone : (i.milestone?.title ?? null);
   const labels = JSON.stringify(i.labels ?? []);
   const comments = i.comment_count ?? i.comments ?? 0;
   const state = i.state === "closed" ? "closed" : "open";
-  const known = db.prepare("SELECT state, state_reason, saved FROM issues WHERE number = ?").get(i.number) as { state: string; state_reason: string | null; saved: number } | undefined;
+  const known = db.prepare("SELECT state, state_reason FROM issues WHERE number = ?").get(i.number) as { state: string; state_reason: string | null } | undefined;
   if (known) {
     // list_issues doesn't say why an issue was closed: what get_issue said stays while the state does.
     const reason = i.state_reason !== undefined ? i.state_reason : known.state === state ? known.state_reason : null;
     db.prepare(
-      "UPDATE issues SET title = ?, state = ?, state_reason = ?, labels = ?, milestone = ?, comments = ?, created_at = COALESCE(?, created_at), updated_at = ?, closed_at = ?, saved = ? WHERE number = ?",
-    ).run(i.title, state, reason, labels, milestone, comments, i.created_at ?? null, i.updated_at ?? null, i.closed_at ?? null, saved && known.saved ? 1 : 0, i.number);
+      "UPDATE issues SET title = ?, state = ?, state_reason = ?, labels = ?, milestone = ?, comments = ?, created_at = COALESCE(?, created_at), updated_at = ?, closed_at = ? WHERE number = ?",
+    ).run(i.title, state, reason, labels, milestone, comments, i.created_at ?? null, i.updated_at ?? null, i.closed_at ?? null, i.number);
     return;
   }
   const at = now();
   db.prepare(
-    `INSERT INTO issues (number, title, state, state_reason, labels, milestone, comments, created_at, updated_at, closed_at, saved, comments_read,
+    `INSERT INTO issues (number, title, state, state_reason, labels, milestone, comments, created_at, updated_at, closed_at, comments_read,
        seen_state, seen_title, seen_labels, seen_milestone, seen_comments, seen_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
-    i.number, i.title, state, i.state_reason ?? null, labels, milestone, comments, i.created_at ?? null, i.updated_at ?? null, i.closed_at ?? null, saved ? 1 : 0,
+    i.number, i.title, state, i.state_reason ?? null, labels, milestone, comments, i.created_at ?? null, i.updated_at ?? null, i.closed_at ?? null,
     // Comments there at the baseline aren't new: they're not read one by one.
     baseline ? comments : 0,
     ...(baseline ? [state, i.title, labels, milestone, comments, at] : [null, null, null, null, null, null]),
@@ -272,19 +270,19 @@ export const operations = {
       let count = 0;
       for (let page = 1; page <= PAGES; page++) {
         const r = (await ctx.call(GITHUB, "list_issues@1", { repo: REPO, state: "all", creator: login, per_page: 100, page })) as { issues: GitHubIssue[]; next_page: number | null };
-        for (const i of r.issues) (upsert(db, i, baseline, false), count++);
+        for (const i of r.issues) (upsert(db, i, baseline), count++);
         if (r.next_page === null) break;
       }
       // Read one by one: an issue with comments not read yet (who wrote the last), or just closed (why).
-      const recheck = (db.prepare("SELECT number, state, comments, comments_read, saved FROM issues ORDER BY updated_at DESC").all() as { number: number; state: string; comments: number; comments_read: number; saved: number }[])
-        .filter((r) => !r.saved && (r.comments > r.comments_read || (r.state === "closed" && before.get(r.number) === "open")))
+      const recheck = (db.prepare("SELECT number, state, comments, comments_read FROM issues ORDER BY updated_at DESC").all() as { number: number; state: string; comments: number; comments_read: number }[])
+        .filter((r) => r.comments > r.comments_read || (r.state === "closed" && before.get(r.number) === "open"))
         .slice(0, RECHECK);
       const started = Date.now();
       for (const { number } of recheck) {
         if (Date.now() - started > BUDGET_MS) break;
         const full = (await ctx.call(GITHUB, "get_issue@1", { repo: REPO, number })) as FullIssue;
         const list = Array.isArray(full.comments) ? full.comments : [];
-        upsert(db, { ...full, comments: full.comment_count }, false, false);
+        upsert(db, { ...full, comments: full.comment_count }, false);
         const last = list[list.length - 1];
         db.prepare("UPDATE issues SET comments_read = ?, last_author = COALESCE(?, last_author), last_at = COALESCE(?, last_at) WHERE number = ?").run(full.comment_count, last?.author ?? null, last?.created_at ?? null, number);
       }
@@ -296,11 +294,6 @@ export const operations = {
       db.prepare("UPDATE sync SET status = ?, login = ?, error = ?, checked_at = ? WHERE one = 1").run(f.status, login, f.error, at);
       return { github: github(db), issues: 0, changed: changedCount(db), matched: match(db) };
     }
-  },
-
-  "save_issues@1"(input: { issues: GitHubIssue[] }, { db }: Ctx) {
-    for (const i of input.issues) upsert(db, i, false, true);
-    return { saved: input.issues.length, matched: match(db) };
   },
 
   "mark_seen@1"(input: { number?: number }, { db }: Ctx) {

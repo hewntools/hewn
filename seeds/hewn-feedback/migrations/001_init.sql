@@ -10,7 +10,7 @@ CREATE TABLE drafts (
   issue       INTEGER
 );
 -- The owner's issues on hewntools/hewn, as GitHub last gave them and as the owner last saw them (seen_*: null until
--- they first do). saved: kept from save_issues (sample data, an agent), not read from GitHub yet, so no link.
+-- they first do).
 CREATE TABLE issues (
   number         INTEGER PRIMARY KEY,
   title          TEXT NOT NULL,
@@ -22,7 +22,6 @@ CREATE TABLE issues (
   created_at     TEXT,
   updated_at     TEXT,
   closed_at      TEXT,
-  saved          INTEGER NOT NULL DEFAULT 0,
   comments_read  INTEGER NOT NULL DEFAULT 0,
   last_author    TEXT,
   last_at        TEXT,

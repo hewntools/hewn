@@ -52,7 +52,7 @@
   <div class="fw s">
     <div class="head"><p class="count">{{shown}}</p><p class="word">{{word}}</p></div>
     <div class="dots">{{#dots}}<i class="mk {{k}}"></i>{{/dots}}</div>
-    {{#none}}<p class="hint">{{#missing}}Following needs the GitHub connection.{{/missing}}{{^missing}}No issues on Hewn's GitHub yet.{{/missing}}</p>{{/none}}
+    {{#none}}<p class="hint">{{#missing}}Following needs the GitHub connection.{{/missing}}{{^missing}}No issues on GitHub yet.{{/missing}}</p>{{/none}}
     {{#calm}}<p class="calm">Nothing new</p>{{/calm}}
     {{#last}}<div class="last {{tone}}"><i class="bar"></i><div class="txt"><p class="meta"><span class="num">{{at}}</span><b>{{what}}</b></p><p class="title">{{title}}</p></div></div>{{/last}}
   </div>
@@ -61,7 +61,7 @@
 <template data-size="medium">
   <div class="fw m">
     <div class="top"><div class="head"><p class="count">{{shown}}</p><p class="word">{{word}}</p></div><div class="dots">{{#dots}}<i class="mk {{k}}"></i>{{/dots}}</div></div>
-    {{#none}}<p class="hint">{{#missing}}Following your issues needs the GitHub connection. Writing and posting work without it.{{/missing}}{{^missing}}No issues on Hewn's GitHub yet. Write one on the tool's screen.{{/missing}}</p>{{/none}}
+    {{#none}}<p class="hint">{{#missing}}Following your issues needs the GitHub connection. Writing and posting work without it.{{/missing}}{{^missing}}No issues on GitHub yet. Write one on the tool's screen.{{/missing}}</p>{{/none}}
     {{#calm}}<p class="calm">Nothing new since you last looked</p>{{/calm}}
     <div class="rows">
       {{#m}}<div class="row {{tone}}"><i class="bar"></i><div class="txt"><p class="title">{{title}}</p><p class="meta"><span class="num">{{at}}</span><b>{{what}}</b></p></div></div>{{/m}}
@@ -74,7 +74,7 @@
     <div class="head"><p class="count">{{shown}}</p><p class="word">{{word}}</p></div>
     <div class="dots">{{#dots}}<i class="mk {{k}}"></i>{{/dots}}</div>
     <p class="sub">{{closed}} closed · {{drafts}} {{draftWord}}</p>
-    {{#none}}<p class="hint">{{#missing}}Following your issues needs the GitHub connection. Writing and posting work without it.{{/missing}}{{^missing}}No issues on Hewn's GitHub yet. Write one on the tool's screen, and post it there.{{/missing}}</p>{{/none}}
+    {{#none}}<p class="hint">{{#missing}}Following your issues needs the GitHub connection. Writing and posting work without it.{{/missing}}{{^missing}}No issues on GitHub yet. Write one on the tool's screen, and post it there.{{/missing}}</p>{{/none}}
     {{#calm}}<p class="calm">Nothing new since you last looked</p>{{/calm}}
     {{^none}}<div class="rows">
       {{#l}}<div class="row {{tone}}"><i class="bar"></i><div class="txt"><p class="title">{{title}}</p><p class="meta"><span class="num">{{at}}</span><b>{{what}}</b></p></div></div>{{/l}}

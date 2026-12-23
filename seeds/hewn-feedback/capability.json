@@ -1,8 +1,8 @@
 {
   "id": "hewn-feedback",
   "name": "Hewn Feedback",
-  "purpose": "Write feedback on Hewn, post it as an issue on Hewn's own GitHub repository, and follow how each issue you opened there is going. Drafts stay here until you post them. Posting opens GitHub's New issue page in a new tab with the title and text filled in, and you press Submit there: the tool itself posts nothing, so no agent can. Following reads your issues through the GitHub connection: open or closed, labels, milestone and new comments.",
-  "description": "Drafts are kept in the tool; an agent can write one for you with add_draft. post_link gives GitHub's New issue address for hewntools/hewn with a draft's title and text filled in; a text too long for an address goes on the clipboard instead, from the screen. Following needs the GitHub connection: refresh reads which account its token belongs to, then the issues that account opened on hewntools/hewn, and get_issue where new comments came in. A posted draft is matched to its issue by title, or linked by hand. Without the connection, writing and posting still work.",
+  "purpose": "Write feedback on Hewn, post it on GitHub as an issue on hewntools/hewn, and follow how your issues there are going.",
+  "description": "What you write is kept as a draft until you post it; an agent can write one for you with add_draft. Posting opens GitHub's New issue page for hewntools/hewn in a new tab with the title and text filled in, and you press Submit there: nothing is posted from here, so no agent can post. post_link gives that address for a draft; a text too long for an address goes on the clipboard instead, from the screen. Following needs the GitHub connection: refresh reads which account its token belongs to, then the issues that account opened on hewntools/hewn, and get_issue where new comments came in. A posted draft is matched to its issue by title, or linked by hand. Without the connection, writing and posting still work.",
   "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 232,
@@ -506,109 +506,6 @@
       }
     },
     {
-      "name": "save_issues",
-      "version": 1,
-      "description": "Keep issues on hewntools/hewn read some other way, each as the GitHub connection's list_issues gives it (an agent that read them itself, sample data). They get no link to GitHub until a refresh reads them there. Posted drafts are matched as on a refresh.",
-      "sideEffect": "write",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "issues"
-        ],
-        "properties": {
-          "issues": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": [
-                "number",
-                "title",
-                "state"
-              ],
-              "properties": {
-                "number": {
-                  "type": "integer",
-                  "minimum": 1
-                },
-                "title": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 300
-                },
-                "state": {
-                  "type": "string",
-                  "enum": [
-                    "open",
-                    "closed"
-                  ]
-                },
-                "state_reason": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "labels": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "maxLength": 100
-                  },
-                  "maxItems": 50
-                },
-                "milestone": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "maxLength": 200
-                },
-                "comments": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "created_at": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "updated_at": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "closed_at": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
-              }
-            },
-            "maxItems": 300
-          }
-        }
-      },
-      "outputSchema": {
-        "type": "object",
-        "required": [
-          "saved",
-          "matched"
-        ],
-        "properties": {
-          "saved": {
-            "type": "integer"
-          },
-          "matched": {
-            "type": "integer"
-          }
-        }
-      }
-    },
-    {
       "name": "mark_seen",
       "version": 1,
       "description": "Mark issues as looked at, so what changed in them no longer counts: one issue (number), or all of them.",
@@ -799,11 +696,8 @@
                   ]
                 },
                 "url": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "Built from the number on hewntools/hewn; null for an issue saved here (sample data) and not yet read from GitHub."
+                  "type": "string",
+                  "description": "https://github.com/hewntools/hewn/issues/N, built from the number: never a link from GitHub's data."
                 },
                 "draft": {
                   "type": [

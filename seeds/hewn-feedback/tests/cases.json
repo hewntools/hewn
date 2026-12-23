@@ -68,7 +68,7 @@
   }
  },
  {
-  "name": "posting is GitHub's New issue page on Hewn's repository, with the title and text filled in",
+  "name": "posting is GitHub's New issue page on hewntools/hewn, with the title and text filled in",
   "operation": "post_link",
   "input": {
    "id": 1
@@ -452,50 +452,6 @@
    "calm": true,
    "last": null,
    "m": []
-  }
- },
- {
-  "name": "issues kept from elsewhere have no link to GitHub until a look reads them there",
-  "operation": "save_issues",
-  "input": {
-   "issues": [
-    {
-     "number": 20,
-     "title": "Saved by an agent",
-     "state": "open"
-    }
-   ]
-  },
-  "expect": {
-   "saved": 1,
-   "matched": 0
-  }
- },
- {
-  "name": "its link",
-  "operation": "list_feedback",
-  "expect": {
-   "issues": [
-    {
-     "number": 20,
-     "url": null,
-     "changes": [
-      {
-       "kind": "opened",
-       "text": "Opened"
-      }
-     ]
-    },
-    {
-     "number": 10
-    },
-    {
-     "number": 12
-    },
-    {
-     "number": 7
-    }
-   ]
   }
  },
  {

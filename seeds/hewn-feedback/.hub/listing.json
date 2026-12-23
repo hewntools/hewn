@@ -13,8 +13,8 @@
     }
   ],
   "summary": {
-    "message": "Write feedback on Hewn, post it on Hewn's GitHub from GitHub's own page, and follow how your issues there are going. Following needs the GitHub connection; writing and posting work without it.",
-    "keeps": "Your drafts and your issues on hewntools/hewn are kept in the tool. A draft goes nowhere until you press Submit on GitHub's page.",
+    "message": "Write feedback on Hewn, post it on GitHub as an issue on hewntools/hewn, and follow how it's going.",
+    "keeps": "What you write, until it's posted, and your issues on hewntools/hewn.",
     "reaches": "",
     "findings": [
       {
@@ -27,7 +27,7 @@
       {
         "kind": "warn",
         "title": "Issues on GitHub are public",
-        "detail": "What you post can be read by anyone. The screen says so above every Open on GitHub button."
+        "detail": "What you post can be read by anyone. The screen says so above the Post on GitHub button."
       },
       {
         "kind": "warn",

@@ -10,15 +10,12 @@
 <body>
   <main class="page fb">
     <header class="hero">
-      <div class="hero-count">
-        <h1><span class="count" id="count">–</span> <span class="count-word">open on Hewn's GitHub</span></h1>
-        <p class="hero-sub" id="hero-sub"></p>
-        <ol class="marks" id="marks" aria-label="Your issues and drafts"></ol>
+      <div class="hero-top">
+        <h1><span class="count" id="count">–</span> <span class="count-word">open</span></h1>
+        <button type="button" class="quiet" id="refresh">Refresh</button>
       </div>
-      <div class="hero-side">
-        <button type="button" id="refresh">Refresh</button>
-        <p class="looked" id="looked"></p>
-      </div>
+      <p class="hero-sub" id="hero-sub">Your issues on GitHub</p>
+      <ol class="strip" id="strip" aria-label="Your issues and drafts" hidden></ol>
     </header>
 
     <div class="notice" id="github" hidden></div>
@@ -27,42 +24,40 @@
       <button type="button" class="sm" id="retry">Try again</button>
     </div>
 
+    <form class="box" id="box" autocomplete="off">
+      <label class="visually-hidden" for="text">Your feedback</label>
+      <textarea id="text" rows="6" maxlength="60000" placeholder="What happened, or what you wish for. The first line becomes the title."></textarea>
+      <p class="box-note" id="too-long" hidden>The text is too long to fill in on GitHub's page. Pressing Post puts it on your clipboard, to paste there.</p>
+      <div class="match" id="match" hidden></div>
+      <p class="box-note">Issues on GitHub are public: anyone can read what you post.</p>
+      <div class="box-foot">
+        <p class="kept"><span id="kept">Kept as a draft as you type</span><span id="drafts-link"></span></p>
+        <button type="button" class="quiet" id="new" hidden>New</button>
+        <a class="btn post" id="post" href="https://github.com/hewntools/hewn/issues/new" target="_blank" rel="noopener noreferrer">Post on GitHub ↗</a>
+      </div>
+      <p class="after" id="after" role="status" hidden></p>
+    </form>
+
+    <section id="drafts-sec" hidden aria-labelledby="drafts-h">
+      <h2 class="small-h" id="drafts-h">Drafts</h2>
+      <ol class="rows" id="drafts"></ol>
+    </section>
+
     <section id="changed-sec" hidden aria-labelledby="changed-h">
       <div class="sec-head">
         <h2 id="changed-h">What changed</h2>
-        <button type="button" class="sm" id="all-seen">All looked at</button>
+        <button type="button" class="quiet" id="all-seen">All looked at</button>
       </div>
-      <ol class="cards" id="changed"></ol>
-    </section>
-
-    <section aria-labelledby="write-h">
-      <div class="sec-head"><h2 id="write-h">Write</h2></div>
-      <form class="composer" id="composer" autocomplete="off">
-        <label for="title">Title</label>
-        <input type="text" id="title" name="title" maxlength="256" placeholder="What it's about, in a few words" required>
-        <label for="body">What happened, or what you wish for</label>
-        <textarea id="body" name="body" rows="6" maxlength="60000" placeholder="What you did, what you expected, what happened instead. Or the idea, and why it would help."></textarea>
-        <div class="composer-foot">
-          <p class="hint">A draft stays here until you post it on GitHub.</p>
-          <button type="submit" class="primary" id="save">Save draft</button>
-        </div>
-      </form>
-    </section>
-
-    <section id="drafts-sec" hidden aria-labelledby="drafts-h">
-      <div class="sec-head"><h2 id="drafts-h">Drafts</h2></div>
-      <ol class="cards" id="drafts"></ol>
+      <ol class="rows" id="changed"></ol>
     </section>
 
     <section id="issues-sec" aria-labelledby="issues-h">
-      <div class="sec-head"><h2 id="issues-h">Your issues</h2></div>
-      <ol class="issues" id="issues">
-        <li><span class="skeleton row-skeleton"></span></li>
-        <li><span class="skeleton row-skeleton"></span></li>
-      </ol>
+      <h2 id="issues-h">All your issues</h2>
+      <ol class="rows" id="issues"></ol>
       <p class="empty" id="issues-empty" hidden></p>
     </section>
-    <p class="hint about">Nothing is posted from here: you press Submit on GitHub's page. Your issues are read through the GitHub connection.</p>
+
+    <p class="about">Nothing is posted from here: you press Submit on GitHub's page.<span id="looked"></span></p>
   </main>
   <div class="toast-region" id="toasts" aria-live="polite"></div>
   <script src="app.js"></script>

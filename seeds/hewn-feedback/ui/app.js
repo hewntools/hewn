@@ -5,10 +5,16 @@
   const $ = (id) => document.getElementById(id);
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   const fmtWhen = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  const fmtDay = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const fmtDay = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
   /** The screen looks at GitHub when it opens, at most this often. */
   const LOOK_EVERY_MS = 15 * 60_000;
-  const TONE = { opened: "open", reopened: "open", closed: "closed", comments: "talk", labels: "label", milestone: "label", title: "label" };
+  /** What's typed is kept as a draft this long after the last key. */
+  const KEEP_MS = 700;
+  /** Where posting goes, and the same address rule as the tool's post_link: never a link from anywhere else. */
+  const NEW_ISSUE = "https://github.com/hewntools/hewn/issues/new";
+  const MAX_URL = 7000;
+  const PASTE = "(The text is on your clipboard, from Hewn Feedback: paste it here, in place of this line.)";
+  const TONE = { opened: "open", reopened: "open", closed: "closed", comments: "new", labels: "label", milestone: "label", title: "label" };
 
   /** An element. Strings become text nodes, never markup: titles, labels and names come from GitHub, written by anyone. */
   function h(tag, attrs, ...kids) {
@@ -26,9 +32,11 @@
 
   const state = {
     data: null,
-    links: {}, // post_link by draft id
-    after: {}, // what happened after Open on GitHub was pressed, by draft id: { paste }
-    editing: null, // the draft being edited
+    box: 0, // which box this is: a new one each time a draft opens or New is pressed
+    ids: {}, // the draft each box became, by box
+    keeping: Promise.resolve(), // the saves of what's typed, one after the other
+    timer: 0,
+    dirty: false, // typed since the last keep
     deleting: null, // the draft asked about before it's deleted
     busy: false,
   };
@@ -49,14 +57,119 @@
     setTimeout(() => t.remove(), 4500);
   }
 
+  // ---------- The box: the first line is the title, the rest the text ----------
+  function split(text) {
+    const lines = text.replace(/^\s*\n/, "").split("\n");
+    return { title: (lines[0] ?? "").trim().slice(0, 256), body: lines.slice(1).join("\n").trim() };
+  }
+  /** GitHub's New issue address for what's in the box, as post_link makes it for a draft. */
+  function postLink({ title, body }) {
+    const base = `${NEW_ISSUE}?title=${encodeURIComponent(title)}`;
+    const full = `${base}&body=${encodeURIComponent(body)}`;
+    const fits = full.length <= MAX_URL;
+    return { url: fits ? full : `${base}&body=${encodeURIComponent(PASTE)}`, fits, text: body };
+  }
+
+  /** The draft in the box now: its id, or null while it's new. */
+  const boxDraft = () => state.ids[state.box] ?? null;
+
+  /**
+   * Keep what's typed: a new draft, the box's draft changed, or gone when the box is emptied. What's in the box is read
+   * now; the saves run one after the other, each for the box it was typed in, so a late one never lands in the next box.
+   */
+  function keep() {
+    clearTimeout(state.timer);
+    state.dirty = false;
+    const box = state.box;
+    const { title, body } = split($("text").value);
+    state.keeping = state.keeping.then(async () => {
+      const id = state.ids[box] ?? null;
+      if (!title) {
+        if (id === null) return;
+        await call("delete_draft", { id });
+        state.ids[box] = null;
+      } else {
+        const r = id === null ? await call("add_draft", { title, body }) : await call("update_draft", { id, title, body });
+        if (r.error) return void toast(r.error);
+        state.ids[box] = r.result.id;
+      }
+      if (box === state.box) $("kept").textContent = title ? "Kept as a draft" : "Kept as a draft as you type";
+      await load();
+    });
+    return state.keeping;
+  }
+
+  function drawBox() {
+    const parts = split($("text").value);
+    const link = postLink(parts);
+    $("too-long").hidden = link.fits || !parts.title;
+    $("post").href = link.url;
+    $("post").setAttribute("aria-disabled", parts.title ? "false" : "true");
+    $("new").hidden = boxDraft() === null && !$("text").value;
+  }
+
+  function onType() {
+    state.dirty = true;
+    $("after").hidden = true;
+    $("kept").textContent = "Kept as a draft as you type";
+    drawBox();
+    clearTimeout(state.timer);
+    state.timer = setTimeout(keep, KEEP_MS);
+  }
+
+  function openDraft(d) {
+    if (state.dirty) keep();
+    state.box++;
+    state.ids[state.box] = d.id;
+    $("text").value = d.body ? `${d.title}\n\n${d.body}` : d.title;
+    $("after").hidden = true;
+    $("kept").textContent = "Kept as a draft";
+    drawBox();
+    render();
+    $("text").focus();
+  }
+
+  function newDraft() {
+    state.box++;
+    $("text").value = "";
+    $("kept").textContent = "Kept as a draft as you type";
+    drawBox();
+    render();
+    $("text").focus();
+  }
+
+  /** Post on GitHub: the link opens GitHub's page; the clipboard write happens in the press itself, or not at all. */
+  function post(e) {
+    const parts = split($("text").value);
+    if (!parts.title) {
+      e.preventDefault();
+      $("text").focus();
+      return;
+    }
+    const link = postLink(parts);
+    $("post").href = link.url;
+    if (!link.fits) navigator.clipboard?.writeText(link.text).catch(() => toast("The text couldn't go on the clipboard: copy it from the box."));
+    $("after").textContent = link.fits
+      ? `GitHub's page is open in a new tab, with the title and text filled in. Press Submit there.`
+      : "The text is on your clipboard: paste it into GitHub's box, in place of the line that asks for it. Then press Submit there.";
+    $("after").hidden = false;
+    const box = state.box;
+    (async () => {
+      await keep();
+      const id = state.ids[box] ?? null;
+      if (id !== null) await call("mark_opened", { id });
+      await load();
+    })();
+  }
+
   // ---------- Loading ----------
   async function load() {
     const r = await call("list_feedback", {});
     $("load-error").hidden = !r.error;
     if (r.error) return void ($("load-error-text").textContent = r.error);
     state.data = r.result;
-    const links = await Promise.all(r.result.drafts.map((d) => call("post_link", { id: d.id })));
-    state.links = Object.fromEntries(r.result.drafts.map((d, i) => [d.id, links[i].result ?? null]));
+    // The draft in the box was posted and matched, or deleted elsewhere: the box starts a new one.
+    if (boxDraft() !== null && !r.result.drafts.some((d) => d.id === boxDraft())) state.ids[state.box] = null;
     render();
   }
 
@@ -76,27 +189,37 @@
 
   // ---------- Drawing ----------
   function render() {
+    if (!state.data) return;
     const { drafts, issues, counts, github } = state.data;
     renderHero(drafts, issues, counts, github);
     renderGithub(github);
-    renderChanged(issues.filter((i) => i.changes.length > 0));
-    renderDrafts(drafts, issues);
-    renderIssues(issues, github);
+    renderMatch(drafts, issues);
+    renderDrafts(drafts);
+    const changed = issues.filter((i) => i.changes.length > 0);
+    renderChanged(changed);
+    renderIssues(issues.filter((i) => i.changes.length === 0), issues.length, github);
+    drawBox();
   }
+
+  const issueLabel = (i) => `#${i.number}, ${i.state === "closed" ? (i.state_reason === "not_planned" ? "closed as not planned" : "closed") : "open"}${i.changes.length ? ", changed" : ""}`;
 
   function renderHero(drafts, issues, counts, github) {
     $("count").textContent = !issues.length && github.status !== "ok" ? "–" : String(counts.open);
-    $("hero-sub").replaceChildren(
-      h("span", {}, mark("open"), `${counts.open} open`),
-      h("span", {}, mark("closed"), `${counts.closed} closed`),
-      h("span", {}, mark("draft"), plural(counts.drafts, "draft")),
+    $("hero-sub").textContent = ["Your issues on GitHub", counts.closed ? `${counts.closed} closed` : "", counts.drafts ? plural(counts.drafts, "draft") : ""].filter(Boolean).join(" · ");
+    // The picture: a mark per issue, open ones first, then closed, then drafts; a dot on one that changed.
+    const shown = [...issues.filter((i) => i.state === "open"), ...issues.filter((i) => i.state === "closed")];
+    const room = Math.max(0, 24 - drafts.length);
+    $("strip").replaceChildren(
+      ...shown.slice(0, room).map((i) =>
+        h("li", {}, h("a", { class: "big", href: i.url, target: "_blank", rel: "noopener noreferrer", title: i.title, onclick: () => i.changes.length && seen(i.number) }, mark(`${i.state}${i.changes.length ? " news" : ""}`, issueLabel(i)), h("span", { class: "big-num" }, `#${i.number}`))),
+      ),
+      ...(shown.length > room ? [h("li", { class: "more" }, `+${shown.length - room}`)] : []),
+      ...drafts.map((d) => h("li", {}, h("button", { type: "button", class: `big${boxDraft() === d.id ? " here" : ""}`, title: d.title, onclick: () => openDraft(d) }, mark("draft", `Draft: ${d.title}`), h("span", { class: "big-num" }, "draft")))),
     );
-    $("marks").replaceChildren(
-      ...[...issues.filter((i) => i.state === "open"), ...issues.filter((i) => i.state === "closed")].map((i) => h("li", {}, mark(i.state, `#${i.number}, ${i.state}`))),
-      ...drafts.map((d) => h("li", {}, mark("draft", `Draft: ${d.title}`))),
-    );
-    $("marks").hidden = issues.length + drafts.length === 0;
-    $("looked").textContent = github.checked_at && github.status === "ok" ? `GitHub looked at ${fmtWhen.format(new Date(github.checked_at))}` : "";
+    $("strip").hidden = shown.length + drafts.length === 0;
+    $("looked").textContent = github.checked_at && github.status === "ok" ? ` GitHub looked at ${fmtWhen.format(new Date(github.checked_at))}.` : "";
+    const others = drafts.filter((d) => d.id !== boxDraft()).length;
+    $("drafts-link").replaceChildren(others ? " · " : "", others ? h("a", { href: "#drafts-sec", class: "drafts-n" }, plural(others, boxDraft() === null ? "draft" : "other draft")) : "");
   }
 
   function renderGithub(github) {
@@ -113,112 +236,68 @@
     box.hidden = false;
   }
 
-  function changeChips(i) {
-    return h("div", { class: "chips" }, i.changes.map((c) => h("span", { class: `ch ${TONE[c.kind]}` }, c.text)));
+  /** A draft in the box that was opened on GitHub, with a title changed there: matched to its issue by hand. */
+  function renderMatch(drafts, issues) {
+    const d = drafts.find((x) => x.id === boxDraft());
+    const free = issues.filter((i) => i.draft === null);
+    const box = $("match");
+    box.hidden = !d?.opened_at || free.length === 0;
+    if (box.hidden) return void box.replaceChildren();
+    const select = h("select", { "aria-label": "Your issue" }, h("option", { value: "" }, "Choose your issue"), free.map((i) => h("option", { value: String(i.number) }, `#${i.number} ${i.title}`)));
+    box.replaceChildren(h("span", {}, "Posted, with another title on GitHub? Match it:"), select, h("button", { type: "button", class: "sm", onclick: () => select.value && linkIssue(d.id, Number(select.value)) }, "Match"));
   }
-  const issueNum = (i) => h("span", { class: "num" }, `#${i.number}`);
-  const ghLink = (i, text) => (i.url ? h("a", { class: "gh", href: i.url, target: "_blank", rel: "noopener noreferrer" }, text) : null);
-  const issueMeta = (i) =>
-    h("div", { class: "meta" }, i.labels.map((l) => h("span", { class: "lbl" }, l)), i.milestone ? h("span", {}, `Milestone ${i.milestone}`) : null, i.comments ? h("span", {}, plural(i.comments, "comment")) : null, i.draft !== null ? h("span", {}, "Posted from here") : null);
+
+  function renderDrafts(drafts) {
+    const others = drafts.filter((d) => d.id !== boxDraft());
+    $("drafts-sec").hidden = others.length === 0;
+    $("drafts").replaceChildren(
+      ...others.map((d) =>
+        h(
+          "li",
+          { class: "row" },
+          mark("draft"),
+          h("button", { type: "button", class: "row-title linkish", onclick: () => openDraft(d) }, d.title),
+          state.deleting === d.id
+            ? h("span", { class: "row-end" }, h("button", { type: "button", class: "sm danger", onclick: () => remove(d.id) }, "Delete"), h("button", { type: "button", class: "sm ghost", onclick: () => ((state.deleting = null), render()) }, "Keep"))
+            : h("span", { class: "row-end" }, h("span", { class: "row-what" }, d.opened_at ? `Opened on GitHub ${fmtDay.format(new Date(d.opened_at))}` : fmtDay.format(new Date(d.updated_at))), h("button", { type: "button", class: "x", "aria-label": `Delete the draft ${d.title}`, onclick: () => ((state.deleting = d.id), render()) }, "×")),
+        ),
+      ),
+    );
+  }
+
+  const issueRow = (i, end) =>
+    h(
+      "li",
+      { class: "row" },
+      mark(i.state, i.state === "closed" ? "closed" : "open"),
+      h("span", { class: "num" }, `#${i.number}`),
+      h("a", { class: "row-title", href: i.url, target: "_blank", rel: "noopener noreferrer", onclick: () => i.changes.length && seen(i.number) }, i.title),
+      h("span", { class: "row-end" }, end),
+    );
 
   function renderChanged(changed) {
     $("changed-sec").hidden = changed.length === 0;
     $("changed").replaceChildren(
       ...changed.map((i) =>
-        h(
-          "li",
-          { class: "card-fb" },
-          h("div", { class: "card-top" }, mark(i.state, i.state), h("div", { class: "card-title" }, issueNum(i), h("b", {}, i.title))),
-          changeChips(i),
-          h("div", { class: "card-actions" }, h("button", { type: "button", class: "sm", onclick: () => seen(i.number) }, "Looked at"), h("span", { class: "grow" }), ghLink(i, "Open on GitHub ↗")),
-        ),
+        issueRow(i, [
+          h("span", { class: "row-what" }, i.changes.map((c, n) => h("span", { class: `ch ${TONE[c.kind]}` }, n ? ` · ${c.text}` : c.text))),
+          h("button", { type: "button", class: "tick", "aria-label": `Looked at #${i.number}`, title: "Looked at", onclick: () => seen(i.number) }, "✓"),
+        ]),
       ),
     );
   }
 
-  function renderDrafts(drafts, issues) {
-    $("drafts-sec").hidden = drafts.length === 0;
-    const free = issues.filter((i) => i.draft === null);
-    $("drafts").replaceChildren(...drafts.map((d) => (state.editing === d.id ? editCard(d) : draftCard(d, free))));
-  }
-
-  function draftCard(d, free) {
-    const link = state.links[d.id];
-    const after = state.after[d.id];
-    const fits = !link || link.fits;
-    const actions =
-      state.deleting === d.id
-        ? h("div", { class: "card-actions" }, h("span", {}, "Delete this draft for good?"), h("button", { type: "button", class: "sm danger", onclick: () => remove(d.id) }, "Delete"), h("button", { type: "button", class: "sm ghost", onclick: () => ((state.deleting = null), render()) }, "Keep it"))
-        : h("div", { class: "card-actions" }, h("button", { type: "button", class: "sm", onclick: () => ((state.editing = d.id), render()) }, "Edit"), h("button", { type: "button", class: "sm ghost", onclick: () => ((state.deleting = d.id), render()) }, "Delete"));
-    return h(
-      "li",
-      { class: "card-fb draft-card" },
-      h("div", { class: "card-top" }, mark("draft"), h("div", { class: "card-title" }, h("b", {}, d.title), h("span", { class: "meta" }, d.opened_at ? `Opened on GitHub ${fmtWhen.format(new Date(d.opened_at))}` : `Saved ${fmtDay.format(new Date(d.updated_at))}`))),
-      d.body ? h("p", { class: "excerpt" }, d.body) : null,
-      actions,
-      h(
-        "div",
-        { class: "post" },
-        h("p", { class: "public" }, "Issues on GitHub are public: anyone can read what you post."),
-        !fits && !after ? h("p", { class: "public" }, "The text is too long to fill in on GitHub's page. Pressing the button puts it on your clipboard, to paste there.") : null,
-        h("div", { class: "post-row" }, link ? h("a", { class: "btn post-btn", href: link.url, target: "_blank", rel: "noopener noreferrer", onclick: () => opened(d, link) }, "Open on GitHub to post ↗") : null),
-        after ? h("p", { class: `after${after.paste ? " paste" : ""}` }, after.paste ? "The text is on your clipboard: paste it into GitHub's box, in place of the line that asks for it. Then press Submit there." : "GitHub's page is open in a new tab, with the title and text filled in. Press Submit there.") : null,
-        d.opened_at && !after ? h("p", { class: "public" }, "Once you've pressed Submit on GitHub, the issue shows here at the next look.") : null,
-        d.opened_at && free.length ? linkRow(d, free) : null,
-      ),
-    );
-  }
-
-  function linkRow(d, free) {
-    const select = h("select", { "aria-label": "Your issue" }, h("option", { value: "" }, "Choose your issue"), free.map((i) => h("option", { value: String(i.number) }, `#${i.number} ${i.title}`)));
-    return h("div", { class: "link-row" }, h("span", {}, "Changed the title on GitHub? Match it by hand:"), select, h("button", { type: "button", class: "sm", onclick: () => select.value && linkIssue(d.id, Number(select.value)) }, "Match"));
-  }
-
-  function editCard(d) {
-    const title = h("input", { type: "text", maxlength: "256", value: d.title, "aria-label": "Title" });
-    const body = h("textarea", { rows: "6", maxlength: "60000", "aria-label": "What happened, or what you wish for" });
-    body.value = d.body;
-    const save = async (e) => {
-      e.preventDefault();
-      const r = await call("update_draft", { id: d.id, title: title.value, body: body.value });
-      if (r.error) return void toast(r.error);
-      state.editing = null;
-      delete state.after[d.id];
-      await load();
-    };
-    return h(
-      "li",
-      { class: "card-fb draft-card" },
-      h("form", { class: "edit", onsubmit: save }, title, body, h("div", { class: "card-actions" }, h("button", { type: "submit", class: "primary sm" }, "Save"), h("button", { type: "button", class: "sm ghost", onclick: () => ((state.editing = null), render()) }, "Cancel"))),
-    );
-  }
-
-  function renderIssues(issues, github) {
-    $("issues").hidden = issues.length === 0;
-    $("issues").replaceChildren(
-      ...issues.map((i) =>
-        h(
-          "li",
-          {},
-          mark(i.state, i.state === "closed" ? (i.state_reason === "not_planned" ? "closed as not planned" : "closed") : "open"),
-          h("div", { class: "issue-main" }, h("div", { class: "title-line" }, issueNum(i), i.url ? h("a", { href: i.url, target: "_blank", rel: "noopener noreferrer" }, i.title) : h("span", { class: "t" }, i.title)), issueMeta(i)),
-        ),
-      ),
-    );
+  function renderIssues(rest, all, github) {
+    $("issues-sec").hidden = all > 0 && rest.length === 0;
+    $("issues").hidden = rest.length === 0;
+    $("issues").replaceChildren(...rest.map((i) => issueRow(i, h("span", { class: `row-what${i.state === "closed" ? " ch closed" : ""}` }, i.state === "closed" ? "Closed" : i.comments ? plural(i.comments, "comment") : ""))));
     const empty = $("issues-empty");
-    empty.hidden = issues.length > 0;
+    empty.hidden = all > 0;
     empty.textContent =
-      github.status === "ok" ? `No issues opened by ${github.login ?? "your account"} on Hewn's GitHub yet. A draft you post shows here.` : github.status === "unknown" ? "Not looked at GitHub yet." : "Your issues show here once the GitHub connection can read them.";
+      github.status === "ok" ? `No issues opened by ${github.login ?? "your account"} on hewntools/hewn yet. What you post shows here.` : github.status === "unknown" ? "GitHub hasn't been looked at yet." : "Your issues show here once the GitHub connection can read them.";
   }
 
   // ---------- Actions ----------
-  function opened(d, link) {
-    // In the click itself: the clipboard takes text only while the press is happening.
-    if (!link.fits) navigator.clipboard?.writeText(link.text).catch(() => toast("The text couldn't go on the clipboard: copy it from Edit."));
-    state.after[d.id] = { paste: !link.fits };
-    call("mark_opened", { id: d.id }).then(load);
-  }
-
   async function seen(number) {
     const r = await call("mark_seen", number === undefined ? {} : { number });
     if (r.error) return void toast(r.error);
@@ -237,20 +316,17 @@
     const r = await call("link_issue", { id, number });
     if (r.error) return void toast(r.error);
     toast(`Matched to #${number}.`);
+    newDraft();
     await load();
   }
 
-  $("composer").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const title = $("title").value.trim();
-    if (!title) return void $("title").focus();
-    $("save").disabled = true;
-    const r = await call("add_draft", { title, body: $("body").value });
-    $("save").disabled = false;
-    if (r.error) return void toast(r.error);
-    $("composer").reset();
-    toast("Draft saved. Post it from Drafts when it's ready.");
-    await load();
+  $("text").addEventListener("input", onType);
+  $("text").addEventListener("blur", () => state.dirty && keep());
+  $("box").addEventListener("submit", (e) => e.preventDefault());
+  $("post").addEventListener("click", post);
+  $("new").addEventListener("click", () => {
+    if (state.dirty) keep();
+    newDraft();
   });
   $("refresh").addEventListener("click", () => refresh(false));
   $("retry").addEventListener("click", load);

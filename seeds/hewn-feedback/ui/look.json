@@ -20,7 +20,7 @@
     "body": "system-ui",
     "numbers": "ui-serif with tabular numerals; ui-monospace for #numbers"
   },
-  "layout": "One column. Hero: the count of your open issues on Hewn's GitHub, very large in serif, with closed and drafts under it, and a row of marks, one per issue and draft (open a moss ring, closed a plum disc, a draft a dashed marigold ring), with Refresh and when GitHub was last looked at. Then What changed (cards with change chips and Looked at), Write (title and text), Drafts (each with Open on GitHub to post, the public line above it, and what happened after), and Your issues (a row each: state mark, #number in mono, title, labels, milestone, comments).",
+  "layout": "One column on a neutral page. Top: the count of your open issues on GitHub, very large in serif indigo, a quiet line under it (your issues on GitHub · closed · drafts), and a strip of big marks, one per issue and draft with its #number under it (open a moss ring, closed a plum disc, a draft a dashed marigold ring; a marigold dot on one that changed). Then one box: a textarea whose first line is the title, kept as a draft as you type, the public line, and Post on GitHub (the indigo button). Then the other drafts, What changed and All your issues as one-line rows: mark, #number in mono, title, and what changed in the state's colour.",
   "signature": "The marks: every issue and draft is a mark in the hero, and the same marks start each row and card, so a glance says how many are open, closed or waiting to be posted.",
   "mood": "A postbox on the workbench: letters out, replies back."
 }
