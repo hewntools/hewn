@@ -1,0 +1,482 @@
+[
+ {
+  "name": "nothing read yet",
+  "operation": "list_today",
+  "expect": {
+   "refreshed_at": null,
+   "error": null,
+   "overdue": [],
+   "due_today": [],
+   "done_today": []
+  }
+ },
+ {
+  "name": "nothing read yet: the widget says so",
+  "operation": "widget_today",
+  "expect": {
+   "count": 0,
+   "unread": true,
+   "none": false,
+   "text": "Todoist Today hasn't read Todoist yet."
+  }
+ },
+ {
+  "name": "nothing read yet, and Todoist can't be read: no brief lines",
+  "operation": "brief_lines",
+  "expect": {
+   "lines": []
+  }
+ },
+ {
+  "name": "a list kept from elsewhere, days counted from today",
+  "operation": "save_tasks",
+  "input": {
+   "tasks": [
+    {
+     "id": "a",
+     "content": "Pay the rent",
+     "project": "Home",
+     "priority": 4,
+     "due": {
+      "in_days": -3
+     }
+    },
+    {
+     "id": "b",
+     "content": "Call the bank",
+     "priority": 1,
+     "due": {
+      "in_days": -1
+     }
+    },
+    {
+     "id": "c",
+     "content": "Gym",
+     "priority": 1,
+     "due": {
+      "in_days": 0,
+      "time": "18:00"
+     }
+    },
+    {
+     "id": "d",
+     "content": "Write the report",
+     "project": "Work",
+     "priority": 4,
+     "due": {
+      "in_days": 0
+     }
+    },
+    {
+     "id": "e",
+     "content": "Stretch",
+     "priority": 1,
+     "due": {
+      "in_days": 0,
+      "time": "07:30",
+      "string": "every day",
+      "is_recurring": true
+     }
+    }
+   ]
+  },
+  "expect": {
+   "refreshed_at": "$any",
+   "error": null,
+   "overdue": [
+    {
+     "id": "a",
+     "content": "Pay the rent",
+     "project": "Home",
+     "priority": 4,
+     "overdue": true
+    },
+    {
+     "id": "b",
+     "project": null,
+     "overdue": true
+    }
+   ],
+   "due_today": [
+    {
+     "id": "d",
+     "project": "Work",
+     "time": null,
+     "overdue": false
+    },
+    {
+     "id": "e",
+     "time": "07:30",
+     "recurring": true,
+     "due_string": "every day"
+    },
+    {
+     "id": "c",
+     "time": "18:00"
+    }
+   ]
+  }
+ },
+ {
+  "name": "the widget: overdue first, a tick each",
+  "operation": "widget_today",
+  "expect": {
+   "count": 5,
+   "word": "left today",
+   "overdue": 2,
+   "overdueWord": "2 overdue",
+   "none": false,
+   "unread": false,
+   "top": {
+    "id": "a",
+    "content": "Pay the rent",
+    "when": "Overdue",
+    "late": true,
+    "p": "p1"
+   },
+   "m": [
+    {
+     "id": "a"
+    },
+    {
+     "id": "b",
+     "p": ""
+    },
+    {
+     "id": "d",
+     "when": "",
+     "late": false,
+     "p": "p1"
+    }
+   ],
+   "mMore": "+2 more",
+   "lMore": ""
+  }
+ },
+ {
+  "name": "brief lines from the kept list when Todoist can't be read",
+  "operation": "brief_lines",
+  "expect": {
+   "lines": [
+    {
+     "id": "overdue",
+     "label": "Overdue tasks",
+     "text": "Overdue in Todoist: 2 tasks. Pay the rent, Call the bank."
+    },
+    {
+     "id": "today",
+     "label": "Due today",
+     "text": "Due today in Todoist: 3 tasks. Write the report, Stretch, Gym."
+    }
+   ]
+  }
+ },
+ {
+  "name": "a refresh reads today's and overdue tasks, and the project names",
+  "operation": "refresh",
+  "calls": {
+   "todoist/list_tasks@1": {
+    "filter": "today | overdue",
+    "tasks": [
+     {
+      "id": "x1",
+      "content": "File the taxes",
+      "description": "",
+      "project_id": "p2",
+      "section_id": null,
+      "parent_id": null,
+      "labels": [],
+      "priority": 4,
+      "due": {
+       "date": "2026-01-05",
+       "string": "Jan 5",
+       "is_recurring": false,
+       "timezone": null
+      },
+      "completed": false,
+      "added_at": null,
+      "url": "https://app.todoist.com/app/task/x1"
+     },
+     {
+      "id": "x2",
+      "content": "Clean the oven",
+      "description": "",
+      "project_id": "p1",
+      "section_id": null,
+      "parent_id": null,
+      "labels": [],
+      "priority": 1,
+      "due": {
+       "date": "2026-01-04",
+       "string": "Jan 5",
+       "is_recurring": false,
+       "timezone": null
+      },
+      "completed": false,
+      "added_at": null,
+      "url": "https://app.todoist.com/app/task/x2"
+     }
+    ],
+    "next_cursor": null
+   },
+   "todoist/list_projects@1": {
+    "projects": [
+     {
+      "id": "p1",
+      "name": "Home",
+      "parent_id": null,
+      "is_inbox": false,
+      "is_favorite": false,
+      "url": "https://app.todoist.com/app/project/p1"
+     },
+     {
+      "id": "p2",
+      "name": "Work",
+      "parent_id": null,
+      "is_inbox": false,
+      "is_favorite": false,
+      "url": "https://app.todoist.com/app/project/p2"
+     }
+    ],
+    "next_cursor": null
+   }
+  },
+  "expect": {
+   "error": null,
+   "overdue": [
+    {
+     "id": "x2",
+     "content": "Clean the oven",
+     "project": "Home",
+     "due_date": "2026-01-04"
+    },
+    {
+     "id": "x1",
+     "project": "Work",
+     "priority": 4,
+     "url": "https://app.todoist.com/app/task/x1"
+    }
+   ],
+   "due_today": []
+  }
+ },
+ {
+  "name": "ticking one off closes it in Todoist and moves it to done today",
+  "operation": "complete",
+  "input": {
+   "id": "x2"
+  },
+  "calls": {
+   "todoist/complete_task@1": {
+    "id": "x2",
+    "completed": true
+   }
+  },
+  "expect": {
+   "overdue": [
+    {
+     "id": "x1"
+    }
+   ],
+   "done_today": [
+    {
+     "id": "x2",
+     "content": "Clean the oven"
+    }
+   ]
+  }
+ },
+ {
+  "name": "the widget counts what's done",
+  "operation": "widget_today",
+  "expect": {
+   "count": 1,
+   "done": 1,
+   "doneWord": "1 done today"
+  }
+ },
+ {
+  "name": "adding one adds it in Todoist, for today unless said",
+  "operation": "add",
+  "input": {
+   "content": "Book a table"
+  },
+  "calls": {
+   "todoist/add_task@1": {
+    "id": "n1",
+    "content": "Book a table",
+    "description": "",
+    "project_id": "p1",
+    "section_id": null,
+    "parent_id": null,
+    "labels": [],
+    "priority": 1,
+    "due": {
+     "date": "2026-01-05",
+     "string": "Jan 5",
+     "is_recurring": false,
+     "timezone": null
+    },
+    "completed": false,
+    "added_at": null,
+    "url": "https://app.todoist.com/app/task/n1"
+   },
+   "todoist/list_tasks@1": {
+    "filter": "today | overdue",
+    "tasks": [
+     {
+      "id": "x1",
+      "content": "File the taxes",
+      "description": "",
+      "project_id": "p2",
+      "section_id": null,
+      "parent_id": null,
+      "labels": [],
+      "priority": 4,
+      "due": {
+       "date": "2026-01-05",
+       "string": "Jan 5",
+       "is_recurring": false,
+       "timezone": null
+      },
+      "completed": false,
+      "added_at": null,
+      "url": "https://app.todoist.com/app/task/x1"
+     },
+     {
+      "id": "n1",
+      "content": "Book a table",
+      "description": "",
+      "project_id": "p1",
+      "section_id": null,
+      "parent_id": null,
+      "labels": [],
+      "priority": 1,
+      "due": {
+       "date": "2026-01-05",
+       "string": "Jan 5",
+       "is_recurring": false,
+       "timezone": null
+      },
+      "completed": false,
+      "added_at": null,
+      "url": "https://app.todoist.com/app/task/n1"
+     }
+    ],
+    "next_cursor": null
+   },
+   "todoist/list_projects@1": {
+    "projects": [
+     {
+      "id": "p1",
+      "name": "Home",
+      "parent_id": null,
+      "is_inbox": false,
+      "is_favorite": false,
+      "url": "https://app.todoist.com/app/project/p1"
+     },
+     {
+      "id": "p2",
+      "name": "Work",
+      "parent_id": null,
+      "is_inbox": false,
+      "is_favorite": false,
+      "url": "https://app.todoist.com/app/project/p2"
+     }
+    ],
+    "next_cursor": null
+   }
+  },
+  "expect": {
+   "added": {
+    "id": "n1",
+    "content": "Book a table",
+    "due_date": "2026-01-05",
+    "today": true
+   },
+   "overdue": [
+    {
+     "id": "x1"
+    },
+    {
+     "id": "n1"
+    }
+   ]
+  }
+ },
+ {
+  "name": "a refresh that fails keeps the list, with why",
+  "operation": "refresh",
+  "calls": {},
+  "expect": {
+   "error": "$any",
+   "overdue": [
+    {
+     "id": "x1"
+    },
+    {
+     "id": "n1"
+    }
+   ]
+  }
+ },
+ {
+  "name": "a task id that isn't one is refused",
+  "operation": "complete",
+  "input": {
+   "id": "no spaces"
+  },
+  "expectError": true
+ },
+ {
+  "name": "an empty task is refused",
+  "operation": "add",
+  "input": {
+   "content": ""
+  },
+  "expectError": true
+ },
+ {
+  "name": "brief lines read from Todoist when it can be read",
+  "operation": "brief_lines",
+  "calls": {
+   "todoist/list_tasks@1": {
+    "filter": "today | overdue",
+    "tasks": [
+     {
+      "id": "y1",
+      "content": "Renew the passport",
+      "description": "",
+      "project_id": "p1",
+      "section_id": null,
+      "parent_id": null,
+      "labels": [],
+      "priority": 2,
+      "due": {
+       "date": "2026-01-02",
+       "string": "Jan 5",
+       "is_recurring": false,
+       "timezone": null
+      },
+      "completed": false,
+      "added_at": null,
+      "url": "https://app.todoist.com/app/task/y1"
+     }
+    ],
+    "next_cursor": null
+   }
+  },
+  "expect": {
+   "lines": [
+    {
+     "id": "overdue",
+     "text": "Overdue in Todoist: 1 task. Renew the passport."
+    },
+    {
+     "id": "today",
+     "text": "Nothing is due today in Todoist."
+    }
+   ]
+  }
+ }
+]

@@ -23,6 +23,10 @@
     {
      "id": "issue-tracker",
      "answered": false
+    },
+    {
+     "id": "todoist-today",
+     "answered": false
     }
    ]
   }
@@ -82,6 +86,9 @@
     },
     {
      "answered": true
+    },
+    {
+     "answered": false
     }
    ]
   }
@@ -115,6 +122,10 @@
     {
      "id": "issue-tracker",
      "answered": true
+    },
+    {
+     "id": "todoist-today",
+     "answered": false
     }
    ]
   }
@@ -167,6 +178,9 @@
    "tools": [
     {
      "answered": true
+    },
+    {
+     "answered": false
     },
     {
      "answered": false
@@ -443,6 +457,68 @@
    "sent": {
     "to": "Ada Lovelace (@ada)"
    }
+  }
+ },
+ {
+  "name": "Todoist Today's lines come after the others'",
+  "operation": "preview",
+  "calls": {
+   "habits/brief_lines@1": {
+    "lines": [
+     {
+      "id": "yesterday",
+      "label": "How yesterday went",
+      "text": "Habits yesterday: all 3 done."
+     }
+    ]
+   },
+   "todoist-today/brief_lines@1": {
+    "lines": [
+     {
+      "id": "overdue",
+      "label": "Overdue tasks",
+      "text": "Overdue in Todoist: 1 task. Pay the rent."
+     },
+     {
+      "id": "today",
+      "label": "Due today",
+      "text": "Due today in Todoist: 2 tasks. Gym, Call the bank."
+     }
+    ]
+   }
+  },
+  "expect": {
+   "lines": [
+    {
+     "tool": "habits",
+     "id": "yesterday"
+    },
+    {
+     "tool": "todoist-today",
+     "tool_name": "Todoist Today",
+     "id": "overdue",
+     "on": true
+    },
+    {
+     "tool": "todoist-today",
+     "id": "today",
+     "on": true
+    }
+   ],
+   "tools": [
+    {
+     "id": "habits",
+     "answered": true
+    },
+    {
+     "id": "issue-tracker",
+     "answered": false
+    },
+    {
+     "id": "todoist-today",
+     "answered": true
+    }
+   ]
   }
  }
 ]

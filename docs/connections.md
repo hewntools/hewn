@@ -77,7 +77,7 @@ Install [Daily Brief](#daily-brief), ask for a tool that uses it ("Message me on
 ### Daily Brief
 
 With Daily Brief, in Official Tools, you get one short message a day through this connection, with a line or two from the Official Tools you have. Install the connection first: Daily Brief's **Install** waits until you have it.
-- **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#official-tools), and how many issues need you, from [Issue Tracker](#issue-tracker). Each is optional: a tool you don't have, or haven't allowed it to read yet, is left out with no error. Once you install one, allow Daily Brief to read it on Daily Brief's page, under **Allowed to**.
+- **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#official-tools), how many issues need you, from [Issue Tracker](#issue-tracker), and your overdue tasks and today's, from [Todoist Today](#todoist-today). Each is optional: a tool you don't have, or haven't allowed it to read yet, is left out with no error. Once you install one, allow Daily Brief to read it on Daily Brief's page, under **Allowed to**.
 - **Its screen:** the brief as it would go now, **Send now**, a switch for each line, and every brief it sent, with why when one didn't go.
 - **Each morning:** the brief goes only when you press **Send now** or a schedule runs it. On its page, under **Schedules**, press **+ Add schedule** and pick `send_brief`, daily at the time you want it.
 
@@ -112,7 +112,18 @@ Hewn's own Todoist connection reads your tasks, and changes them only by complet
 
 It has no operation that edits or deletes a task or a project. It asks to reach `api.todoist.com` and for your API token: in Todoist, **Settings › Integrations › Developer**, then **Copy API token**. Todoist's token can do anything in your account, so the connection's operations are what limit it. Paste it in the connection's **Set up** on Connections. A token Todoist refuses later (wrong, or reset) shows as **expired** there, with where to find it: paste the new one with **Replace** on the connection's page.
 
-On its own it shows nothing on Home. Ask for a tool that uses it ("Put my overdue Todoist tasks on Home"), or let an agent call it.
+On its own it shows nothing on Home. Install [Todoist Today](#todoist-today), ask for a tool that uses it ("Put my Todoist tasks tagged @errands on Home"), or let an agent call it.
+
+### Todoist Today
+
+Todoist Today, in Official Tools, shows today's and overdue tasks from Todoist through this connection. Install the connection first: Todoist Today's page in Official Tools says so, with a link to it, and its **Install** waits until you have it.
+- **The list:** overdue tasks first, oldest first, then today's; within a day, p1 first, then by time. Each shows its project, its time or how late it is, and a link to the task in Todoist.
+- **Tick off and add:** a tick closes the task in Todoist (a recurring one moves on to its next date there). **Add** adds a task in Todoist, due today unless you write another day (`tomorrow`, `every friday`).
+- **On Home:** its widget shows how many tasks are left for today, overdue ones counted apart, with a tick on each row.
+- **Refresh:** the screen reads Todoist again when you open it. Its install sheet suggests an hourly schedule for `refresh`, so the widget keeps up without the screen being opened. The last list read stays in the tool, with when it was read; when Todoist can't be read, the screen and the widget say so and show that list.
+- **Your agents and Daily Brief:** `list_today`, `complete` and `add` for agents you allow, and two lines for [Daily Brief](#daily-brief): overdue tasks, and what's due today.
+
+Todoist stays where your tasks live: nothing is edited or deleted there, and a task is only ticked off or added when you or an agent you allowed does it.
 
 ## Hewn's Notion connection
 

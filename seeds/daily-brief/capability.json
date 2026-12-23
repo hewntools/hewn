@@ -1,8 +1,8 @@
 {
   "id": "daily-brief",
   "name": "Daily Brief",
-  "purpose": "Send you one short message a day on Telegram, with a line or two from the Official Tools you have: your habits, the issues that need you. Pick the lines, see the brief before it goes, and send it now or on a schedule; every brief sent is kept.",
-  "description": "Builds a brief from the lines the Official Tools give through their brief_lines operation (Habits, Issue Tracker), each one optional: a tool you don't have, or haven't allowed it to read yet, is left out without an error. It sends through the Telegram connection's send_message, so it reaches only your own chat. Tools you built yourself are not in it, unless a builder changes it. Nothing sends it until you do: press Send now, or add a schedule for send_brief on its page (each morning, say).",
+  "purpose": "Send you one short message a day on Telegram, with a line or two from the Official Tools you have: your habits, the issues that need you, your tasks for today. Pick the lines, see the brief before it goes, and send it now or on a schedule; every brief sent is kept.",
+  "description": "Builds a brief from the lines the Official Tools give through their brief_lines operation (Habits, Issue Tracker, Todoist Today), each one optional: a tool you don't have, or haven't allowed it to read yet, is left out without an error. It sends through the Telegram connection's send_message, so it reaches only your own chat. Tools you built yourself are not in it, unless a builder changes it. Nothing sends it until you do: press Send now, or add a schedule for send_brief on its page (each morning, say).",
   "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 42,
@@ -31,6 +31,13 @@
       },
       {
         "id": "issue-tracker",
+        "operations": [
+          "brief_lines@1"
+        ],
+        "optional": true
+      },
+      {
+        "id": "todoist-today",
         "operations": [
           "brief_lines@1"
         ],
