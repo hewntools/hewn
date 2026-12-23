@@ -3,6 +3,7 @@
 import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, loaderAfter, offerReload, requiredGrants, setWallpaper, skeleton, tintOf, toast } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, jobPicker } from "./agents.js";
+import { allowSheet, readAllowAsk } from "./allow.js";
 import { buildPanel } from "./build.js";
 import { connectService } from "./connect-service.js";
 import { bar, glassBack, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
@@ -334,6 +335,19 @@ async function answerAsk(m, frame, c, drawerApi) {
   answer("refused");
 }
 
+/**
+ * Get started asks Hewn to change some of its settings (session.js `hewn.allow`, since Hewn 0.5.0): Hewn's own confirm
+ * over the tool lists the changes, and only its Allow sets them. Only Get started as shipped with Hewn may ask, only
+ * from the owner's click in its frame, and only for what Hewn knows; anything else is refused. The tool hears "done"
+ * or "not-now", never a value.
+ */
+async function answerAllow(m, frame, c) {
+  const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "allowed", id: m.id, result }, "*");
+  const ask = readAllowAsk(m.change);
+  if (!c.getStarted || !ask || document.activeElement !== frame || navigator.userActivation?.isActive === false) return answer("refused");
+  answer(await allowSheet(c, ask).catch((e) => (fail(e), "not-now")));
+}
+
 /** The least time between two renewals of a tool screen's session (one page, one frame). */
 const RENEW_GAP_MS = 3000;
 /**
@@ -449,6 +463,8 @@ async function appPage(id, q) {
     if (m.type === "ask") answerAsk(m, frame, c, drawerApi);
     // Get started reads how far Hewn is set up (session.js hewn.setup).
     if (m.type === "setup") answerSetup(m, frame, c);
+    // Get started asks Hewn to change some of its settings: Hewn's own confirm, and only its Allow sets them (session.js hewn.allow).
+    if (m.type === "allow") answerAllow(m, frame, c);
     // Its session ran out (session.js asks, on a call): a new ticket for the page that's open.
     if (m.type === "session") renewSession();
     if (m.type === "ready") {

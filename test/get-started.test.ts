@@ -77,13 +77,13 @@ describe("Get started (#478)", () => {
     assert.equal(t.platform.madeByOfficialTools(GET_STARTED), null);
   });
 
-  test("Hewn's setup (#490): no agent's call, schedule or widget can read it; only the web client answers, and only Get started as shipped", async () => {
+  test("Hewn's setup (#490) and its Allow (#497): no agent's call, schedule or widget can read or ask; only the web client answers, and only Get started as shipped", async () => {
     const t = fresh();
     await installGetStarted(t.platform, host);
     // An agent: no MCP tool tells of setup, and Get started itself is out of its reach.
     const agent: Agent = { id: "claude-code", kind: "agent", scopes: new Set(["discover", "invoke", "create", "modify"]), capabilities: "*" };
     const names = toolsFor(t.platform, agent).map((x) => `${x.name} ${x.description}`).join("\n");
-    assert.doesNotMatch(names, /setup state|hewn\.setup|passkey|backup folder|usage counts/i);
+    assert.doesNotMatch(names, /setup state|hewn\.setup|hewn\.allow|passkey|backup folder|usage counts/i);
     // A schedule: an agent can't propose one on Get started, and its own operations hold only where the owner is in it.
     assert.throws(() => t.platform.proposeSchedule(agent, { capabilityId: GET_STARTED, operation: "get_progress", cadence: "daily 07:00" }), /no capability 'get-started'/);
     const progress = (await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} })).result as Record<string, unknown>;
@@ -92,14 +92,17 @@ describe("Get started (#478)", () => {
     // answers a "setup" message, and it answers Get started as shipped alone.
     assert.equal(t.platform.get(USER, GET_STARTED).widgets, undefined);
     const app = resolve(import.meta.dirname, "../packages/host-workerd/web/app");
-    const answering = readdirSync(app).filter((f) => f.endsWith(".js") && /type === "setup"/.test(readFileSync(resolve(app, f), "utf8")));
-    assert.deepEqual(answering, ["tool.js"]);
+    for (const type of ["setup", "ask", "allow"]) {
+      const answering = readdirSync(app).filter((f) => f.endsWith(".js") && new RegExp(`m\\.type === "${type}"`).test(readFileSync(resolve(app, f), "utf8")));
+      assert.deepEqual(answering, ["tool.js"], type);
+    }
     const toolJs = readFileSync(resolve(app, "tool.js"), "utf8");
     assert.match(toolJs, /async function answerSetup\(m, frame, c\) \{[\s\S]{0,300}?if \(!c\.getStarted\) return answer\("refused"\);/);
+    assert.match(toolJs, /async function answerAllow\(m, frame, c\) \{[\s\S]{0,400}?if \(!c\.getStarted \|\| !ask \|\| document\.activeElement !== frame[^)]*\) return answer\("refused"\);/);
     for (const f of ["widget-frame.js", "widget-own.js"]) {
       const p = resolve(import.meta.dirname, "../packages/ui/src", f);
       try {
-        assert.doesNotMatch(readFileSync(p, "utf8"), /"setup"/, f);
+        assert.doesNotMatch(readFileSync(p, "utf8"), /"setup"|"allow"/, f);
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
       }
