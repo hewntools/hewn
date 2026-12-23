@@ -1,0 +1,349 @@
+// SPDX-License-Identifier: Apache-2.0
+// Hewn Feedback: drafts written here, posted by the owner on GitHub's own New issue page, and the owner's issues on
+// hewntools/hewn followed through the GitHub connection. Nothing here posts to GitHub: the connection's operations
+// this tool may call all read, and posting is a link the owner opens and submits themselves.
+import type { DatabaseSync } from "node:sqlite";
+
+type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown> };
+
+/** The repository feedback goes to, hewntools/hewn on GitHub. Not a setting. */
+const REPO = "hewntools/hewn";
+const GITHUB = "github";
+/** Longer than this, GitHub's New issue address may not open with the text in it: the text goes on the clipboard. */
+const MAX_URL = 7000;
+/** What the issue's text says when the real text didn't fit in the address and is on the clipboard. */
+const PASTE = "(The text is on your clipboard, from Hewn Feedback: paste it here, in place of this line.)";
+/** A refresh reads at most this many pages of 100 issues, and at most this many issues one by one for their comments. */
+const PAGES = 3;
+const RECHECK = 10;
+/** A refresh reads no more issues one by one after this long: a call has 30 s in all. */
+const BUDGET_MS = 20_000;
+/** A draft matches an issue opened from this long before its page was last opened (clocks differ a little). */
+const SLACK_MS = 10 * 60_000;
+
+type GitHubIssue = {
+  number: number;
+  title: string;
+  state: string;
+  state_reason?: string | null;
+  labels?: string[];
+  milestone?: string | { title: string } | null;
+  comments?: number;
+  comment_count?: number;
+  created_at?: string | null;
+  updated_at?: string | null;
+  closed_at?: string | null;
+};
+/** One issue as get_issue gives it: its comments are a list, and comment_count is how many. */
+type FullIssue = Omit<GitHubIssue, "comments"> & { comment_count: number; comments: { author: string | null; created_at: string }[] };
+type DraftRow = { id: number; title: string; body: string; created_at: string; updated_at: string; opened_at: string | null; issue: number | null };
+type IssueRow = {
+  number: number;
+  title: string;
+  state: string;
+  state_reason: string | null;
+  labels: string;
+  milestone: string | null;
+  comments: number;
+  created_at: string | null;
+  updated_at: string | null;
+  closed_at: string | null;
+  comments_read: number;
+  last_author: string | null;
+  last_at: string | null;
+  seen_state: string | null;
+  seen_title: string | null;
+  seen_labels: string | null;
+  seen_milestone: string | null;
+  seen_comments: number | null;
+  seen_at: string | null;
+  draft: number | null;
+};
+type SyncRow = { status: string; login: string | null; checked_at: string | null; error: string | null; baseline_at: string | null };
+type Change = { kind: "opened" | "closed" | "reopened" | "labels" | "milestone" | "comments" | "title"; text: string };
+
+const now = () => new Date().toISOString();
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** Titles compared as GitHub's page might leave them: trimmed, spaces folded, case ignored. */
+const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+
+const sync = (db: DatabaseSync) => db.prepare("SELECT status, login, checked_at, error, baseline_at FROM sync WHERE one = 1").get() as SyncRow;
+const github = (db: DatabaseSync) => {
+  const s = sync(db);
+  return { status: s.status, login: s.login, checked_at: s.checked_at, error: s.error };
+};
+
+function draftRow(db: DatabaseSync, id: number): DraftRow {
+  const r = db.prepare("SELECT id, title, body, created_at, updated_at, opened_at, issue FROM drafts WHERE id = ?").get(id) as DraftRow | undefined;
+  if (!r) throw new Error(`There's no draft ${id}.`);
+  return r;
+}
+const draftOut = (r: DraftRow) => ({ id: r.id, title: r.title, body: r.body, created_at: r.created_at, updated_at: r.updated_at, opened_at: r.opened_at, issue: r.issue });
+
+const SELECT = `SELECT i.*, (SELECT d.id FROM drafts d WHERE d.issue = i.number ORDER BY d.id LIMIT 1) AS draft FROM issues i`;
+
+/** What changed in an issue since the owner last looked at it. */
+function changes(r: IssueRow, login: string | null): Change[] {
+  if (r.seen_at === null) return [{ kind: "opened", text: r.draft !== null ? "Posted from here" : "Opened" }];
+  const out: Change[] = [];
+  if (r.seen_state === "open" && r.state === "closed") out.push({ kind: "closed", text: r.state_reason === "not_planned" ? "Closed as not planned" : "Closed" });
+  if (r.seen_state === "closed" && r.state === "open") out.push({ kind: "reopened", text: "Reopened" });
+  const more = r.comments - (r.seen_comments ?? r.comments);
+  if (more > 0) {
+    const from = r.last_author && (!login || r.last_author.toLowerCase() !== login.toLowerCase()) ? `, the last from ${r.last_author}` : "";
+    out.push({ kind: "comments", text: `${plural(more, "new comment")}${from}` });
+  }
+  const was: string[] = JSON.parse(r.seen_labels ?? "[]");
+  const is: string[] = JSON.parse(r.labels);
+  const added = is.filter((l) => !was.includes(l));
+  const removed = was.filter((l) => !is.includes(l));
+  const said = [added.length ? `labelled ${added.join(", ")}` : "", removed.length ? `unlabelled ${removed.join(", ")}` : ""].filter(Boolean).join("; ");
+  if (said) out.push({ kind: "labels", text: said[0].toUpperCase() + said.slice(1) });
+  if ((r.seen_milestone ?? null) !== (r.milestone ?? null)) out.push({ kind: "milestone", text: r.milestone ? `In milestone ${r.milestone}` : "Taken out of its milestone" });
+  if (r.seen_title !== null && r.seen_title !== r.title) out.push({ kind: "title", text: "Retitled" });
+  return out;
+}
+
+function issueOut(r: IssueRow, login: string | null) {
+  return {
+    number: r.number,
+    title: r.title,
+    state: r.state === "closed" ? "closed" : "open",
+    state_reason: r.state_reason,
+    labels: JSON.parse(r.labels) as string[],
+    milestone: r.milestone,
+    comments: r.comments,
+    last_comment: r.last_at ? { author: r.last_author, at: r.last_at } : null,
+    created_at: r.created_at,
+    updated_at: r.updated_at,
+    closed_at: r.closed_at,
+    // Always built from the number on hewntools/hewn: never a link from GitHub's data.
+    url: `https://github.com/${REPO}/issues/${r.number}`,
+    draft: r.draft,
+    changes: changes(r, login),
+  };
+}
+type Issue = ReturnType<typeof issueOut>;
+
+/** Every issue, what changed first, then the newest change. */
+function issues(db: DatabaseSync): Issue[] {
+  const login = sync(db).login;
+  return (db.prepare(SELECT).all() as IssueRow[])
+    .map((r) => issueOut(r, login))
+    .sort((a, b) => Number(b.changes.length > 0) - Number(a.changes.length > 0) || String(b.updated_at ?? b.created_at ?? "").localeCompare(String(a.updated_at ?? a.created_at ?? "")) || b.number - a.number);
+}
+
+/**
+ * Keep an issue as GitHub gave it. `baseline`: the first look at GitHub, so the issues already there count as seen.
+ */
+function upsert(db: DatabaseSync, i: GitHubIssue, baseline: boolean) {
+  const milestone = typeof i.milestone === "string" ? i.milestone : (i.milestone?.title ?? null);
+  const labels = JSON.stringify(i.labels ?? []);
+  const comments = i.comment_count ?? i.comments ?? 0;
+  const state = i.state === "closed" ? "closed" : "open";
+  const known = db.prepare("SELECT state, state_reason FROM issues WHERE number = ?").get(i.number) as { state: string; state_reason: string | null } | undefined;
+  if (known) {
+    // list_issues doesn't say why an issue was closed: what get_issue said stays while the state does.
+    const reason = i.state_reason !== undefined ? i.state_reason : known.state === state ? known.state_reason : null;
+    db.prepare(
+      "UPDATE issues SET title = ?, state = ?, state_reason = ?, labels = ?, milestone = ?, comments = ?, created_at = COALESCE(?, created_at), updated_at = ?, closed_at = ? WHERE number = ?",
+    ).run(i.title, state, reason, labels, milestone, comments, i.created_at ?? null, i.updated_at ?? null, i.closed_at ?? null, i.number);
+    return;
+  }
+  const at = now();
+  db.prepare(
+    `INSERT INTO issues (number, title, state, state_reason, labels, milestone, comments, created_at, updated_at, closed_at, comments_read,
+       seen_state, seen_title, seen_labels, seen_milestone, seen_comments, seen_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    i.number, i.title, state, i.state_reason ?? null, labels, milestone, comments, i.created_at ?? null, i.updated_at ?? null, i.closed_at ?? null,
+    // Comments there at the baseline aren't new: they're not read one by one.
+    baseline ? comments : 0,
+    ...(baseline ? [state, i.title, labels, milestone, comments, at] : [null, null, null, null, null, null]),
+  );
+}
+
+/** Match drafts whose New issue page was opened to an issue with the same title, opened after it and not matched yet. */
+function match(db: DatabaseSync): number {
+  const waiting = db.prepare("SELECT id, title, body, created_at, updated_at, opened_at, issue FROM drafts WHERE opened_at IS NOT NULL AND issue IS NULL ORDER BY opened_at").all() as DraftRow[];
+  let matched = 0;
+  for (const d of waiting) {
+    const free = db.prepare("SELECT number, title, created_at FROM issues WHERE number NOT IN (SELECT issue FROM drafts WHERE issue IS NOT NULL) ORDER BY created_at DESC, number DESC").all() as { number: number; title: string; created_at: string | null }[];
+    const since = Date.parse(d.opened_at!) - SLACK_MS;
+    const hit = free.find((i) => norm(i.title) === norm(d.title) && (!i.created_at || Date.parse(i.created_at) >= since));
+    if (!hit) continue;
+    db.prepare("UPDATE drafts SET issue = ? WHERE id = ?").run(hit.number, d.id);
+    matched++;
+  }
+  return matched;
+}
+
+/** Why a call to the GitHub connection failed, as a status: not there, there without its token, or failed. */
+function failure(e: unknown): { status: "missing" | "not_ready" | "failed"; error: string | null } {
+  const code = (e as { code?: unknown })?.code;
+  if (code === "not_allowed" || code === "not_installed") return { status: "missing", error: null };
+  const message = String((e as { message?: unknown })?.message ?? e).slice(0, 300);
+  if (code === "not_ready" || /^github is not ready/.test(message)) return { status: "not_ready", error: null };
+  return { status: "failed", error: message };
+}
+
+const changedCount = (db: DatabaseSync) => issues(db).filter((i) => i.changes.length > 0).length;
+
+function counts(db: DatabaseSync, all: Issue[]) {
+  const drafts = Number((db.prepare("SELECT COUNT(*) AS n FROM drafts WHERE issue IS NULL").get() as { n: number }).n);
+  return {
+    open: all.filter((i) => i.state === "open").length,
+    closed: all.filter((i) => i.state === "closed").length,
+    drafts,
+    changed: all.filter((i) => i.changes.length > 0).length,
+  };
+}
+
+const TONE: Record<Change["kind"], string> = { opened: "open", reopened: "open", closed: "closed", comments: "talk", labels: "label", milestone: "label", title: "label" };
+
+export const operations = {
+  "add_draft@1"(input: { title: string; body: string }, { db }: Ctx) {
+    const title = input.title.trim();
+    if (!title) throw new Error("A draft needs a title.");
+    const at = now();
+    const r = db.prepare("INSERT INTO drafts (title, body, created_at, updated_at) VALUES (?, ?, ?, ?)").run(title, input.body.trim(), at, at);
+    return draftOut(draftRow(db, Number(r.lastInsertRowid)));
+  },
+
+  "update_draft@1"(input: { id: number; title?: string; body?: string }, { db }: Ctx) {
+    const d = draftRow(db, input.id);
+    if (d.issue !== null) throw new Error(`This draft is posted as #${d.issue}: change the issue on GitHub.`);
+    const title = input.title === undefined ? d.title : input.title.trim();
+    if (!title) throw new Error("A draft needs a title.");
+    const body = input.body === undefined ? d.body : input.body.trim();
+    db.prepare("UPDATE drafts SET title = ?, body = ?, updated_at = ? WHERE id = ?").run(title, body, now(), d.id);
+    return draftOut(draftRow(db, d.id));
+  },
+
+  "delete_draft@1"(input: { id: number }, { db }: Ctx) {
+    return { deleted: db.prepare("DELETE FROM drafts WHERE id = ?").run(input.id).changes > 0 };
+  },
+
+  "get_draft@1"(input: { id: number }, { db }: Ctx) {
+    return draftOut(draftRow(db, input.id));
+  },
+
+  "post_link@1"(input: { id: number }, { db }: Ctx) {
+    const d = draftRow(db, input.id);
+    const base = `https://github.com/${REPO}/issues/new?title=${encodeURIComponent(d.title)}`;
+    const full = `${base}&body=${encodeURIComponent(d.body)}`;
+    const fits = full.length <= MAX_URL;
+    return { url: fits ? full : `${base}&body=${encodeURIComponent(PASTE)}`, fits, text: d.body };
+  },
+
+  "mark_opened@1"(input: { id: number }, { db }: Ctx) {
+    const d = draftRow(db, input.id);
+    db.prepare("UPDATE drafts SET opened_at = ? WHERE id = ?").run(now(), d.id);
+    return draftOut(draftRow(db, d.id));
+  },
+
+  "link_issue@1"(input: { id: number; number: number | null }, { db }: Ctx) {
+    const d = draftRow(db, input.id);
+    if (input.number !== null) {
+      if (!db.prepare("SELECT 1 FROM issues WHERE number = ?").get(input.number)) throw new Error(`#${input.number} isn't among your issues on ${REPO}: refresh first, or check the number.`);
+      const other = db.prepare("SELECT id FROM drafts WHERE issue = ? AND id <> ?").get(input.number, d.id) as { id: number } | undefined;
+      if (other) throw new Error(`#${input.number} is already matched to another draft.`);
+    }
+    db.prepare("UPDATE drafts SET issue = ? WHERE id = ?").run(input.number, d.id);
+    return draftOut(draftRow(db, d.id));
+  },
+
+  async "refresh@1"(_input: unknown, ctx: Ctx) {
+    const { db } = ctx;
+    const at = now();
+    let login: string;
+    try {
+      login = String(((await ctx.call(GITHUB, "get_account@1", {})) as { login: string }).login);
+    } catch (e) {
+      const f = failure(e);
+      db.prepare("UPDATE sync SET status = ?, error = ?, checked_at = ? WHERE one = 1").run(f.status, f.error, at);
+      return { github: github(db), issues: 0, changed: changedCount(db), matched: 0 };
+    }
+    const baseline = sync(db).baseline_at === null;
+    try {
+      const before = new Map((db.prepare("SELECT number, state FROM issues").all() as { number: number; state: string }[]).map((r) => [r.number, r.state]));
+      let count = 0;
+      for (let page = 1; page <= PAGES; page++) {
+        const r = (await ctx.call(GITHUB, "list_issues@1", { repo: REPO, state: "all", creator: login, per_page: 100, page })) as { issues: GitHubIssue[]; next_page: number | null };
+        for (const i of r.issues) (upsert(db, i, baseline), count++);
+        if (r.next_page === null) break;
+      }
+      // Read one by one: an issue with comments not read yet (who wrote the last), or just closed (why).
+      const recheck = (db.prepare("SELECT number, state, comments, comments_read FROM issues ORDER BY updated_at DESC").all() as { number: number; state: string; comments: number; comments_read: number }[])
+        .filter((r) => r.comments > r.comments_read || (r.state === "closed" && before.get(r.number) === "open"))
+        .slice(0, RECHECK);
+      const started = Date.now();
+      for (const { number } of recheck) {
+        if (Date.now() - started > BUDGET_MS) break;
+        const full = (await ctx.call(GITHUB, "get_issue@1", { repo: REPO, number })) as FullIssue;
+        const list = Array.isArray(full.comments) ? full.comments : [];
+        upsert(db, { ...full, comments: full.comment_count }, false);
+        const last = list[list.length - 1];
+        db.prepare("UPDATE issues SET comments_read = ?, last_author = COALESCE(?, last_author), last_at = COALESCE(?, last_at) WHERE number = ?").run(full.comment_count, last?.author ?? null, last?.created_at ?? null, number);
+      }
+      const matched = match(db);
+      db.prepare("UPDATE sync SET status = 'ok', login = ?, error = NULL, checked_at = ?, baseline_at = COALESCE(baseline_at, ?) WHERE one = 1").run(login, at, at);
+      return { github: github(db), issues: count, changed: changedCount(db), matched };
+    } catch (e) {
+      const f = failure(e);
+      db.prepare("UPDATE sync SET status = ?, login = ?, error = ?, checked_at = ? WHERE one = 1").run(f.status, login, f.error, at);
+      return { github: github(db), issues: 0, changed: changedCount(db), matched: match(db) };
+    }
+  },
+
+  "mark_seen@1"(input: { number?: number }, { db }: Ctx) {
+    const where = input.number !== undefined ? "WHERE number = ?" : "";
+    const args = input.number !== undefined ? [input.number] : [];
+    const marked = db
+      .prepare(`UPDATE issues SET seen_state = state, seen_title = title, seen_labels = labels, seen_milestone = milestone, seen_comments = comments, seen_at = ? ${where}`)
+      .run(now(), ...args).changes;
+    return { marked: Number(marked) };
+  },
+
+  "list_feedback@1"(_input: unknown, { db }: Ctx) {
+    const drafts = (db.prepare("SELECT id, title, body, created_at, updated_at, opened_at, issue FROM drafts WHERE issue IS NULL ORDER BY updated_at DESC, id DESC").all() as DraftRow[]).map(draftOut);
+    const all = issues(db);
+    return { drafts, issues: all, counts: counts(db, all), github: github(db) };
+  },
+
+  "widget_feedback@1"(_input: unknown, { db }: Ctx) {
+    const all = issues(db);
+    const c = counts(db, all);
+    const g = github(db);
+    const changed = all.filter((i) => i.changes.length > 0);
+    const row = (i: Issue) => ({ at: `#${i.number}`, title: i.title, what: i.changes[0]?.text ?? (i.state === "closed" ? "Closed" : "Open"), tone: i.changes[0] ? TONE[i.changes[0].kind] : i.state });
+    const last = changed[0] ?? null;
+    const none = all.length === 0;
+    const missing = g.status === "missing" || g.status === "not_ready";
+    const draftWords = c.drafts ? `${plural(c.drafts, "draft")} to post` : "";
+    const text = none
+      ? `Hewn Feedback: no issues on ${REPO} yet${c.drafts ? `; ${draftWords}` : ""}.${missing ? " Following issues needs the GitHub connection." : ""}`
+      : `Hewn Feedback: ${plural(c.open, "issue")} open on ${REPO}, ${c.closed} closed${c.drafts ? `, ${draftWords}` : ""}. ${
+          changed.length ? `What changed: ${changed.slice(0, 6).map((i) => `#${i.number} ${i.title} (${i.changes.map((x) => x.text).join(", ")})`).join("; ")}.` : "Nothing changed since you last looked."
+        }`;
+    return {
+      open: c.open,
+      // The number shown: none while GitHub hasn't been read and nothing is kept.
+      shown: none && g.status !== "ok" ? "–" : String(c.open),
+      word: "open",
+      closed: c.closed,
+      drafts: c.drafts,
+      draftWord: c.drafts === 1 ? "draft" : "drafts",
+      none,
+      missing,
+      calm: !none && changed.length === 0,
+      // The marks, as on the screen: one per issue (open first) and draft, at most 14.
+      dots: [...all.filter((i) => i.state === "open").map(() => ({ k: "open" })), ...all.filter((i) => i.state === "closed").map(() => ({ k: "closed" })), ...Array.from({ length: c.drafts }, () => ({ k: "draft" }))].slice(0, 14),
+      last: last ? row(last) : null,
+      m: changed.slice(0, 2).map(row),
+      l: (changed.length ? changed : all).slice(0, 5).map(row),
+      more: changed.length > 2 ? `+${changed.length - 2} more changed` : "",
+      text: text.slice(0, 2000),
+    };
+  },
+};
