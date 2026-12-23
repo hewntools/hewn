@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { HOME_IDLE_MINUTES, type HomeIdleMinutes, type JobModel, modelPrefProblems, ownerPrefProblems, RUNS_ON, type RunsOn, settingsProblems, TOOL_DATA_LIMIT_MB } from "@hewntools/host-workerd/surface/host.ts";
@@ -150,6 +151,7 @@ export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "ba
   const { backupDir, publicListen, ...rest } = change;
   const next: PlatformConfig = { ...readConfig(home), ...rest };
   const bad: string[] = [];
+  const raw: string[] = [];
   if (publicListen !== undefined) {
     if (!publicListen) delete next.publicListen;
     else if (typeof publicListen !== "string" || !IPV4.test(publicListen)) bad.push("publicListen must be an IPv4 address of this machine (e.g. 192.168.1.50), or 0.0.0.0 for every interface");
@@ -161,9 +163,9 @@ export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "ba
   const before = next.backupDir;
   if (backupDir !== undefined) {
     if (!backupDir) delete next.backupDir;
-    else if (typeof backupDir !== "string" || !isAbsolute(backupDir)) bad.push("backupDir must be an absolute path");
-    else if (holdsHome(backupDir, home.root)) bad.push("backupDir can't be / or a folder Hewn's home is in");
-    else if (SYSTEM_FOLDERS.some((f) => holdsHome(backupDir, f))) bad.push("backupDir can't be a system or tool folder (such as /usr/local or /opt/homebrew), or one holding one");
+    else if (typeof backupDir !== "string" || !isAbsolute(backupDir)) bad.push("The backup folder must be an absolute path, such as /Volumes/Backup/hewn or ~/Dropbox/hewn-backups.");
+    else if (holdsHome(backupDir, home.root)) bad.push("The backup folder can't be / or a folder Hewn's home is in.");
+    else if (SYSTEM_FOLDERS.some((f) => holdsHome(backupDir, f))) bad.push("The backup folder can't be a system or tool folder (such as /usr/local or /opt/homebrew), or one that holds one.");
     else {
       try {
         mkdirSync(backupDir, { recursive: true });
@@ -172,12 +174,14 @@ export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "ba
         rmSync(probe);
         next.backupDir = backupDir;
       } catch (e) {
-        bad.push(`can't write to ${backupDir}: ${(e as Error).message}`);
+        bad.push(unwritable(backupDir, e as NodeJS.ErrnoException));
+        raw.push((e as Error).message);
       }
     }
   }
   bad.push(...settingsProblems(next as unknown as Record<string, unknown>, { remote: !!process.env.HEWN_BUILD_URL, changed: Object.keys(rest) }));
-  if (bad.length) throw new PlatformError("invalid_request", bad.join("; "));
+  // Node's own error stays out of the words and goes along for the log (`details.raw`).
+  if (bad.length) throw new PlatformError("invalid_request", bad.join("; "), raw.length ? { raw: raw.join("; ") } : undefined);
   const out: Record<string, unknown> = stored(home);
   for (const k of [...Object.keys(rest), ...(backupDir !== undefined ? ["backupDir"] : []), ...(publicListen !== undefined ? ["publicListen"] : [])] as (keyof PlatformConfig)[]) {
     if (next[k] === undefined) delete out[k];
@@ -185,8 +189,32 @@ export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "ba
   }
   // Those gone since are left out: no backup is there to close.
   if (before && before !== next.backupDir) out.pastBackupDirs = [...new Set([...(Array.isArray(out.pastBackupDirs) ? out.pastBackupDirs : []), before])].filter((d) => typeof d === "string" && existsSync(d));
-  writeFileSync(path(home), JSON.stringify(out, null, 2) + "\n");
+  // Written whole or not at all: a write cut short (a full disk, a crash) leaves the last config, not half of one.
+  const file = path(home);
+  // A temp name of this process's own: a terminal and Hewn saving at the same moment each rename their own file.
+  const temp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  try {
+    writeFileSync(temp, JSON.stringify(out, null, 2) + "\n", { mode: 0o600 });
+    renameSync(temp, file);
+  } catch (e) {
+    rmSync(temp, { force: true });
+    throw e;
+  }
   return next;
+}
+
+/**
+ * Why a backup folder can't be written to, in whole sentences: the common causes by name, anything else as it came.
+ * On a Mac, a disk that isn't connected leaves its /Volumes path to root (EACCES), and a folder its privacy settings
+ * keep (iCloud Drive, Documents, Desktop) answers EPERM.
+ */
+export function unwritable(dir: string, e: NodeJS.ErrnoException, os: NodeJS.Platform = process.platform): string {
+  if (e.code === "EPERM" && os === "darwin") return `The backup folder ${dir} can't be written to: macOS keeps that folder private. Allow it in System Settings › Privacy & Security, under Files and Folders or Full Disk Access, for the app Hewn runs in, such as your terminal.`;
+  if (e.code === "EACCES" || e.code === "EPERM") return `The backup folder ${dir} can't be written to: the account Hewn runs as isn't allowed to write there.${dir.startsWith("/Volumes/") ? " If it's on another disk, check that the disk is connected." : ""}`;
+  if (e.code === "EROFS") return `The backup folder ${dir} can't be written to: it's on a disk that can only be read.`;
+  if (e.code === "EEXIST") return `The backup folder ${dir} can't be made: there's a file at that path, not a folder. Pick another folder, or move the file.`;
+  if (e.code === "ENOENT" || e.code === "ENOTDIR") return `The backup folder ${dir} can't be made: part of the path isn't there, or isn't a folder. If it's on another disk, check that the disk is connected.`;
+  return `The backup folder ${dir} can't be written to (${e.code ?? "unknown error"}).`;
 }
 
 /**
