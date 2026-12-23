@@ -1153,7 +1153,7 @@ export class Validation extends Domain {
         }
         if (!c.calls || !(key in c.calls)) {
           // An optional tool's call with no mock fails as it does while that tool isn't there: the case tests that path.
-          if (declared.filter((d) => d.id === call.capabilityId && d.operations.includes(call.operation)).every((d) => d.optional)) throw new PlatformError("forbidden", `${key} isn't installed, or ${manifest.id} isn't allowed to call it yet`);
+          if (declared.filter((d) => d.id === call.capabilityId && d.operations.includes(call.operation)).every((d) => d.optional)) throw new PlatformError("not_allowed", `${key} isn't installed, or ${manifest.id} isn't allowed to call it yet`);
           throw new PlatformError("operation_failed", `no mock for ${key} in test case '${c.name}' ("calls")`);
         }
         return c.calls[key];

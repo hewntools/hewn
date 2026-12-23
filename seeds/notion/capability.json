@@ -1,7 +1,7 @@
 {
   "id": "notion",
   "name": "Notion",
-  "purpose": "Read and add to Notion databases: list the databases it can see and a database's items with their properties, mark an item done and add an item. It changes nothing else on an item, and deletes or archives nothing.",
+  "purpose": "Read and add to Notion databases: list the databases it can see and a database's items with their properties and whether each is done (or only the open ones), mark an item done and add an item. It changes nothing else on an item, and deletes or archives nothing.",
   "description": "A connection to Notion's API with an internal connection token, which sees only the pages and databases shared with it, or a personal access token, which sees what you see. It reads databases and their items, ticks an item off (its checkbox or its status) and adds items. It has no operation that deletes, archives or changes an item's other properties.",
   "abi": "2.8",
   "license": "Apache-2.0",
@@ -26,7 +26,7 @@
   "operations": [
     {
       "name": "health",
-      "description": "Whether Notion takes the key, and whether anything is shared with it yet.",
+      "description": "Whether the token works, and whether anything is shared with it yet.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -56,7 +56,7 @@
     },
     {
       "name": "list_databases",
-      "description": "The databases the key can see, a page at a time, each with its properties and their types (and the options of a select or status). When it sees none, `hint` says how to share a database with it. `next_cursor` is the cursor to ask for next, or null on the last page.",
+      "description": "The databases the token can see, a page at a time, each with its properties and their types (and the options of a select or status). A status also has its groups (To-do, In progress, Complete), each with its options: an item whose status is in Complete is done. When it sees none, `hint` says how to share a database with it. `next_cursor` is the cursor to ask for next, or null on the last page.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -123,6 +123,28 @@
                         "items": {
                           "type": "string"
                         }
+                      },
+                      "groups": {
+                        "type": "array",
+                        "description": "A status's groups, in Notion's order.",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "options"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "options": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
                       }
                     }
                   }
@@ -147,7 +169,7 @@
     },
     {
       "name": "list_items",
-      "description": "A database's items, a page at a time, as Notion orders them, each with its title and its properties as plain values: text as a string, a checkbox as true or false, a select or status as its name, a multi-select as a list of names, a date as its start (and `end` in `<name> end` when it has one), people as names. `next_cursor` is the cursor to ask for next, or null on the last page.",
+      "description": "A database's items, a page at a time, in Notion's order, each with its title, its properties as plain values, and whether it's done. A property's value: text as a string, a checkbox as true or false, a select or status as its name, a multi-select as a list of names, a date as its start (with its end, if any, in `<name> end`), people as names. `done` is true when the item is done by the rule mark_done marks it by: its checkbox ticked, or its status in the Complete group. `done_property` names the property that decides: the one given as `property`, else the database's one status or, with none, its one checkbox. With no single one, `done` is null until you name one. Give `done` as false for only the items not done, or true for only those done. `next_cursor` is the cursor to ask for next, or null on the last page.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -171,6 +193,16 @@
             "minimum": 1,
             "maximum": 100,
             "description": "Default 30."
+          },
+          "property": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The checkbox or status property that says whether an item is done, as for mark_done."
+          },
+          "done": {
+            "type": "boolean",
+            "description": "false: only the items not done; true: only those done. Left out: all."
           }
         }
       },
@@ -178,12 +210,20 @@
         "type": "object",
         "required": [
           "database_id",
+          "done_property",
           "items",
           "next_cursor"
         ],
         "properties": {
           "database_id": {
             "type": "string"
+          },
+          "done_property": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The property `done` reads, or null when the database has no single one."
           },
           "items": {
             "type": "array",
@@ -195,7 +235,8 @@
                 "url",
                 "properties",
                 "created_time",
-                "last_edited_time"
+                "last_edited_time",
+                "done"
               ],
               "properties": {
                 "id": {
@@ -215,6 +256,12 @@
                 },
                 "last_edited_time": {
                   "type": "string"
+                },
+                "done": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
                 }
               }
             }
@@ -230,7 +277,7 @@
     },
     {
       "name": "mark_done",
-      "description": "Marks an item done, and changes nothing else on it: it ticks its checkbox, or sets its status to the first option in the status's Complete group. An item already done (its checkbox ticked, or its status any option in the Complete group) is left as it is. `property` names which, and can be left out when the item's database has one status or, with none, one checkbox.",
+      "description": "Mark an item done, and nothing else on it: its checkbox is ticked, or its status set to the first option in the status's Complete group. An item already done (its checkbox ticked, or its status any option in the Complete group) is left as it is. `property` names which, and can be left out when the item's database has one status or, with none, one checkbox.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -279,7 +326,7 @@
     },
     {
       "name": "add_item",
-      "description": "Adds an item to a database, with its title and, if you give them, other properties as plain values by name: text as a string, a number, a checkbox as true or false, a select or status as one of its options' names, a multi-select as a list of them (a name that isn't an option is refused: it adds no options to the database), a date as an ISO date, a URL, email or phone number as a string. Other kinds of property can't be set here.",
+      "description": "Add an item to a database, with its title and, if you give them, other properties as plain values by name: text as a string, a number, a checkbox as true or false, a select or status as one of its options' names, a multi-select as a list of them (a name that isn't an option is refused: no options are added to the database), a date as an ISO date, a URL, email or phone number as a string. Other kinds of property can't be set here.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {

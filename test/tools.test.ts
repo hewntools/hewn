@@ -16,3 +16,30 @@ test("first run / doctor: a missing or signed-out builder CLI comes with its fix
   assert.ok(ok.every((t) => t.found && t.loggedIn && !t.fix && !t.command));
   assert.equal(claudeSignInCommand("/nowhere"), "HEWN_HOME=/nowhere hewn builder sign-in claude");
 });
+
+test("in Hewn's Docker image: a builder that isn't there is downloaded when picked (no command), and its sign-in is the docker compose line", async () => {
+  const states = { claude: { state: "failed", why: "the builders' volume is full" }, codex: { state: "fetching" }, opencode: undefined } as const;
+  const fetcher = { status: (name: keyof typeof states) => states[name] };
+  const s = await toolStatus("/nowhere", (bin) => bin === "codex", () => false, fetcher, true);
+  assert.deepEqual(s, [
+    { name: "claude", label: "Claude Code", harnessId: "claude-code", found: false, fetchable: true, fetchFailed: "the builders' volume is full", fix: "Couldn't download: the builders' volume is full" },
+    // Downloading: not found yet, even where npm has already put a part of it.
+    { name: "codex", label: "Codex", harnessId: "codex", found: false, fetchable: true, fetching: true, fix: "Downloading…" },
+    { name: "opencode", label: "OpenCode", harnessId: "opencode", found: false, fetchable: true, fix: "Downloaded when you pick it" },
+  ]);
+  const there = await toolStatus("/nowhere", () => true, () => false, { status: () => ({ state: "done", version: "1.0.0" }) }, true);
+  assert.deepEqual(
+    there.map((t) => t.command),
+    ["docker compose exec hewn hewn builder sign-in claude", "docker compose exec -u hewn hewn /hewn/builders/cli/bin/codex login --device-auth", "docker compose exec -u hewn hewn /hewn/builders/cli/bin/opencode auth login"],
+  );
+  // The web looks again while it waits for the sign-in in the terminal; only here, never outside the image.
+  assert.ok(there.every((t) => t.fix === "Not signed in · sign it in from the terminal on the machine that runs Docker" && !t.fetchable && t.signInWaits));
+  // OpenCode never says "no", only that it holds a credential: in the image, none shows its sign-in until it has one.
+  const open = await toolStatus("/nowhere", () => true, (name) => (name === "opencode" ? undefined : true), { status: () => undefined }, true);
+  assert.deepEqual(
+    open.map((t) => [t.name, t.loggedIn, !!t.signInWaits]),
+    [["claude", true, false], ["codex", true, false], ["opencode", false, true]],
+  );
+  const outside = await toolStatus("/nowhere", () => true, () => false, undefined, false);
+  assert.ok(outside.every((t) => !t.signInWaits));
+});

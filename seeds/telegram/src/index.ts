@@ -131,8 +131,12 @@ export const operations = {
     try {
       const { chat: c, bot, code } = await chat(ctx);
       if (!c) return { status: "broken", detail: owner(ctx) ? sendCode(bot, code!) : notYet(bot) };
-      // Kept: one cheap request that the token still works.
-      await api(ctx, "getMe");
+      // Kept: one cheap request that the token still works, and is still the bot the chat was set with. A token for
+      // another bot can't write to the chat (Telegram refuses every send): it needs the right token, or a new pairing.
+      const me = await api<{ username?: string }>(ctx, "getMe");
+      const now = me.username ? `@${me.username}` : null;
+      if (c.bot && now && now !== c.bot)
+        return { status: "expired", detail: `The token is for ${now}, but your chat is with ${c.bot}. Paste ${c.bot}'s token, or use forget_chat and pair your chat with ${now}.` };
       return { status: "connected", detail: `Sends to ${c.name}, as ${bot}.` };
     } catch (e) {
       if (e instanceof TelegramError && e.status === 401) return { status: "expired", detail: e.message };

@@ -45,12 +45,15 @@ export {
   agentTileOf,
   ALL_JOBS,
   buildJobs,
+  builderFetchButton,
   catalogOf,
+  fetchBuilder,
   confirmationSheet,
   jobPicker,
   modelSheet,
   providerTile,
   setJobs,
+  watchBuilder,
 };
 
 // ---------- L: Agents (agents that use your tools), O: who works for Hewn ----------
@@ -148,6 +151,35 @@ async function buildJobs() {
   return { tools, settings: s, ready, label, fixCommand };
 }
 
+/** Hewn's Docker image: download a builder that isn't there (`fetchable`), unless it's downloading now. */
+async function fetchBuilder(t) {
+  if (!t?.fetchable || t.fetching) return;
+  await api(`/tools/${enc(t.name)}/fetch`, { method: "POST" });
+  toast(`Downloading ${t.label}…`);
+}
+
+/**
+ * Hewn's Docker image: the button that downloads the chosen builder when it isn't there, or after a download that
+ * failed ("Download", "Try again"), then calls `then` (a redraw); null otherwise. Settings › AI, Home's first run and
+ * Get started's builder step show it.
+ */
+function builderFetchButton(t, then) {
+  return t?.fetchable && !t.fetching ? h("button", { class: "sm", onclick: () => fetchBuilder(t).then(then) }, t.fetchFailed ? "Try again" : "Download") : null;
+}
+
+/** The look-again timers of the views that show a builder's row, by view: one each. */
+const builderWatches = new Map();
+
+/**
+ * Hewn's Docker image: while the builder `t` downloads, or waits for its sign-in in the terminal, call `redraw` again in
+ * a few seconds, so the row changes once it's done. One timer per view (`key`): a redraw for another reason replaces it.
+ */
+function watchBuilder(key, t, redraw) {
+  clearTimeout(builderWatches.get(key));
+  builderWatches.delete(key);
+  if (t && (t.fetching || t.signInWaits)) builderWatches.set(key, setTimeout(redraw, t.fetching ? 3000 : 5000));
+}
+
 /** Save who does these jobs (and that the owner chose them). */
 async function setJobs(keys, tool) {
   const s = await api("/settings");
@@ -170,7 +202,8 @@ async function jobPicker({ thenModel = false } = {}) {
       value: t.name,
       label: t.label,
       tile: agentTileOf(t, 28),
-      disabled: !ready(t),
+      // Hewn's Docker image downloads one that isn't there when it's picked: its words say so.
+      disabled: !ready(t) && !t.fetchable,
       sub: !ready(t) ? (fixCommand(t) ? [`${t.fix}: `, h("code", {}, fixCommand(t))] : t.fix ?? "Not installed") : t.remote ? "" : `On ${machine.word} · signed in`,
     })),
     ...AGENT_CATALOG.filter((c) => c.buildSoon).map((c) => ({ value: c.id, label: c.label, tile: agentTile(c.id, c.label, 28), disabled: true, sub: "Coming soon" })),
@@ -180,6 +213,7 @@ async function jobPicker({ thenModel = false } = {}) {
   if (!pick) return null;
   await setJobs(ALL_JOBS, pick);
   const t = tools.find((x) => x.name === pick);
+  if (t?.fetchable) return (await fetchBuilder(t), pick);
   toast(`${t?.label ?? pick} builds tools`);
   if (thenModel && pick !== chosen) await modelSheet(t ?? { name: pick, label: pick });
   return pick;
@@ -572,9 +606,12 @@ function hewnAgentsSheet() {
               "li",
               {},
               agentTile(t.harnessId ?? t.name, t.label),
-              h("div", { class: "grow" }, h("span", {}, t.label), h("span", { class: "sub" }, !t.found ? "Not installed" : ready(t) ? ["Installed · signed in", ...does(t)].join(" · ") : "Installed · not signed in")),
-              ready(t)
-                ? h("button", { class: "primary sm", onclick: () => pickJob(t) }, "Use")
+              h("div", { class: "grow" }, h("span", {}, t.label), h("span", { class: "sub" }, t.fetchable ? t.fix : !t.found ? "Not installed" : ready(t) ? ["Installed · signed in", ...does(t)].join(" · ") : "Installed · not signed in")),
+              // Hewn's Docker image: Use downloads it (or tries again); nothing to do while it downloads.
+              ready(t) || (t.fetchable && !t.fetching)
+                ? h("button", { class: "primary sm", onclick: () => pickJob(t) }, t.fetchFailed ? "Try again" : t.fetchable ? "Download" : "Use")
+                : t.fetching
+                ? null
                 : h("button", { class: "sm", onclick: () => put(detail, h("div", { class: "stack-sm" }, h("div", { class: "small" }, `${t.label}, in a terminal on ${machine.word}:`), commandBlock(t.command ?? t.fix?.replace(/^(Install it|Sign in): (run )?/, "") ?? t.name)) ) }, "How"),
             ),
           ),
@@ -583,7 +620,8 @@ function hewnAgentsSheet() {
       };
       const pickJob = async (t) => {
         await setJobs(ALL_JOBS, t.name);
-        toast(`${t.label} builds tools`);
+        if (t.fetchable) await fetchBuilder(t);
+        else toast(`${t.label} builds tools`);
         render();
       };
       render();
