@@ -18,12 +18,14 @@ Agents on the same machine (Claude Code, Codex, OpenCode) work whenever it's awa
 | A NAS | no | [in Docker](docker.md) |
 | A VM or a VPS | only when its host stops it | [installed](quickstart.md), or [in Docker](docker.md) |
 
-Each needs a public address for agents in the cloud: see [Using Hewn from anywhere](remote-access.md).
+A box that serves agents in the cloud needs a public address: see [Using Hewn from anywhere](remote-access.md).
 
 ## A Mac mini
 
 - **Energy:** in System Settings › Energy, turn on **Prevent automatic sleeping when the display is off** and **Start up automatically after a power failure**.
-- **After a restart:** `hewn service install` starts Hewn when you log in, and Hewn's secrets key is in your login Keychain. So after a restart, Hewn starts once you've logged in. macOS logs in by itself only with automatic login on, which FileVault turns off.
+- **After a restart or a power cut:** `hewn service install` starts Hewn when you log in, and Hewn's secrets key is in your login Keychain. So Hewn starts again only once someone logs in.
+  - **With FileVault on** (the default on a new Mac): log in after each restart or power cut, at the Mac or over Screen Sharing. Until then, agents in the cloud get no answer.
+  - **Automatic login** starts it by itself, but needs FileVault off: the Mac's disk is then not encrypted, and whoever has the Mac in hand gets your account, Hewn's data with it.
 
 ## A Raspberry Pi
 

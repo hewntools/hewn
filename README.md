@@ -47,7 +47,7 @@ hewn open              # connect an agent, build your first tool
 
 You need Node.js 24 and Claude Code, Codex or OpenCode, signed in. macOS, Linux and Windows (WSL). See the [quickstart](docs/quickstart.md).
 
-You also need a machine that stays on, for agents in the cloud: they call when you're not there, and schedules run on Hewn's clock. Your laptop is the place to try it. See [Which box](docs/which-box.md), and [Hewn in Docker](docs/docker.md) for a server or a NAS.
+Your laptop is the place to try it. For agents in the cloud, Hewn needs a machine that stays on: they call when you're not there, and schedules run on Hewn's clock. See [Which box](docs/which-box.md), and [Hewn in Docker](docs/docker.md) for a server or a NAS.
 
 Rather not install it, or keep a machine running? [Hewn Cloud](https://hewn.tools/?source=readme#cloud), the hosted version, is an invite-only alpha. Invites go out in small waves, to people on the waitlist. The price isn't set yet.
 

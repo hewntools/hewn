@@ -52,7 +52,7 @@ hewn url https://hewn.example.com
 
 It must be `https://` and a domain name (passkeys can't be made for an IP address). Everything is on that one name: the web client, sign-in, MCP, and tool apps under `https://hewn.example.com/tools/<id>/`.
 
-`hewn url` prints everything below for your address. Run it again at any time to see it.
+`hewn url` prints the reverse proxy's block and the sign-in command for your address. Run it again at any time to see them.
 
 ## 2. A named cloudflared tunnel
 
@@ -110,6 +110,47 @@ In a container, or to answer on every interface, use `hewn url --listen 0.0.0.0`
 
 Then point the proxy at `192.168.1.50:7718`. Only the public listener goes on the network; the web client's local port and admin stay on `127.0.0.1`. To allow only the proxy: `sudo ufw allow from <proxy's address> to any port 7718 proto tcp` (with the firewall on). `hewn url --listen off` goes back to this machine only.
 
+### Only through your proxy (`HEWN_PROXY_SECRET`)
+
+If the public listener can be reached without your proxy (a host with its own public address), put a secret in a file only you can read and name it in `HEWN_PROXY_SECRET_FILE` in `hewn serve`'s environment (or set `HEWN_PROXY_SECRET` itself, which any program running as you can read from `hewn serve`'s environment), and have the proxy send it as the `x-hewn-proxy-secret` header. Requests without it get 403, and `X-Forwarded-*` headers count only on requests that had it. A tunnel doesn't send the header, so don't combine the two. The local port isn't affected.
+
+To rate limit per visitor rather than per proxy:
+
+1. Have the proxy set the visitor's address as `x-hewn-proxy-client-ip`, overwriting any a client sent.
+   - Caddy: `header_up x-hewn-proxy-client-ip {remote_host}`
+   - nginx: `proxy_set_header x-hewn-proxy-client-ip $remote_addr;`
+2. Set `HEWN_PROXY_CLIENT_IP=1`.
+
+Only with a proxy that overwrites it: otherwise a visitor could choose their own address. Hewn reads it only on requests with the right secret; without it, it uses the last `X-Forwarded-For` hop. IPv6 visitors count by /64.
+
+### Other reverse proxies
+
+Anything that serves `hewn.example.com` over HTTPS and forwards to the public listener with the original `Host` works (nginx: `proxy_set_header Host $host;`, and turn off buffering for `text/event-stream`).
+
+## 4. Sign in, then add a passkey
+
+On the server, over SSH:
+
+```sh
+hewn open --print
+```
+
+It prints a one-time link on the public URL and a QR code. Scan it with your phone (or open the link on your laptop). The link works once, for two minutes.
+
+You're signed in, and Hewn offers to **add a passkey** on the device: Face ID, a fingerprint or the screen lock. From then on, open `https://hewn.example.com` and tap **Sign in with a passkey**.
+
+A link to one of Hewn's pages (a bookmark, a tool's Info) asks for it too when the browser isn't signed in, and then opens that page. A link on another website (a webmail too, or a site under the same domain as Hewn) opens Hewn at Home when this browser is already signed in, whichever page it points to. An agent's link to approve it opens Agents, and its request waits in your Inbox. A link in an app (a mail or chat app on your computer or phone) opens in the browser like an address you typed, so it opens the page it points to, even when it goes through a redirect first.
+
+![The sign-in page on the public URL, on a phone: Sign in with a passkey, and for a new device, hewn open --print on the server](images/passkey-sign-in.png)
+
+Passkeys sync through iCloud Keychain or Google Password Manager, so a passkey added on your phone often works on your other devices too. Settings › **Remote access** lists your passkeys (remove one there) and the browsers that are signed in.
+
+New device, or lost the passkey? `hewn open --print` again.
+
+## Settings on the server
+
+For a Hewn reached through a tunnel or a proxy alike.
+
 ### Settings for `hewn serve`
 
 For a public listener that others can reach, or a Hewn you run for someone else. Set these in `hewn serve`'s environment:
@@ -126,19 +167,6 @@ For a public listener that others can reach, or a Hewn you run for someone else.
 | [`HEWN_BUILD_URL`](#running-hewn-for-someone-else-hewn_hosted) | your builder's service, for a hosted Hewn |
 | [`HEWN_HOST_SIGNIN_URL`](#running-hewn-for-someone-else-hewn_hosted) | where you sign the owner in, for a hosted Hewn (optional) |
 | [`HEWN_METRICS_PORT`](#metrics-hewn_metrics_port) | serves Prometheus metrics and the idle report on that port |
-
-### Only through your proxy (`HEWN_PROXY_SECRET`)
-
-If the public listener can be reached without your proxy (a host with its own public address), put a secret in a file only you can read and name it in `HEWN_PROXY_SECRET_FILE` in `hewn serve`'s environment (or set `HEWN_PROXY_SECRET` itself, which any program running as you can read from `hewn serve`'s environment), and have the proxy send it as the `x-hewn-proxy-secret` header. Requests without it get 403, and `X-Forwarded-*` headers count only on requests that had it. A tunnel doesn't send the header, so don't combine the two. The local port isn't affected.
-
-To rate limit per visitor rather than per proxy:
-
-1. Have the proxy set the visitor's address as `x-hewn-proxy-client-ip`, overwriting any a client sent.
-   - Caddy: `header_up x-hewn-proxy-client-ip {remote_host}`
-   - nginx: `proxy_set_header x-hewn-proxy-client-ip $remote_addr;`
-2. Set `HEWN_PROXY_CLIENT_IP=1`.
-
-Only with a proxy that overwrites it: otherwise a visitor could choose their own address. Hewn reads it only on requests with the right secret; without it, it uses the last `X-Forwarded-For` hop. IPv6 visitors count by /64.
 
 ### Running Hewn for someone else (`HEWN_HOSTED`)
 
@@ -205,30 +233,6 @@ It has counts and sums, never what's in your tools, and its labels are fixed cat
 `/status` on the same port is the one place with times rather than counts: when Hewn was last used (`lastRequestAt`, `lastCallAt`) and when its next schedule runs. Still no names, but keep the port private.
 
 Calls come from the call logs, so they reach back only as far as those are kept ([Call logs](data.md#call-logs)). A build or schedule status Hewn doesn't know shows as `other`. For calls per tool or per agent, look in [Activity](using-hewn.md#activity), which filters by both.
-
-### Other reverse proxies
-
-Anything that serves `hewn.example.com` over HTTPS and forwards to the public listener with the original `Host` works (nginx: `proxy_set_header Host $host;`, and turn off buffering for `text/event-stream`).
-
-## 4. Sign in, then add a passkey
-
-On the server, over SSH:
-
-```sh
-hewn open --print
-```
-
-It prints a one-time link on the public URL and a QR code. Scan it with your phone (or open the link on your laptop). The link works once, for two minutes.
-
-You're signed in, and Hewn offers to **add a passkey** on the device: Face ID, a fingerprint or the screen lock. From then on, open `https://hewn.example.com` and tap **Sign in with a passkey**.
-
-A link to one of Hewn's pages (a bookmark, a tool's Info) asks for it too when the browser isn't signed in, and then opens that page. A link on another website (a webmail too, or a site under the same domain as Hewn) opens Hewn at Home when this browser is already signed in, whichever page it points to. An agent's link to approve it opens Agents, and its request waits in your Inbox. A link in an app (a mail or chat app on your computer or phone) opens in the browser like an address you typed, so it opens the page it points to, even when it goes through a redirect first.
-
-![The sign-in page on the public URL, on a phone: Sign in with a passkey, and for a new device, hewn open --print on the server](images/passkey-sign-in.png)
-
-Passkeys sync through iCloud Keychain or Google Password Manager, so a passkey added on your phone often works on your other devices too. Settings › **Remote access** lists your passkeys (remove one there) and the browsers that are signed in.
-
-New device, or lost the passkey? `hewn open --print` again.
 
 ## What the public address exposes
 
