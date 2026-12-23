@@ -254,8 +254,13 @@ async function sourceSheet(p, { code = p && `/bundles/${enc(p.token)}/code`, at,
  * "Install it first" linked to its page in Official Tools when it's one of them (with several, each name is the
  * link). Install waits until they're there (validation would refuse it). `close`: closes the sheet the link is in.
  */
-function firstNotice(ids, close) {
-  const box = h("div", { class: "notice warn install-first" });
+/**
+ * The tools something needs that the owner doesn't have, each linked to its page in Official Tools, and that they go
+ * first. `subject`: what needs them ("This tool", or an update's "v2"); `cls`: its box (a notice of its own by default,
+ * or a line inside another, as an update's band has it).
+ */
+function firstNotice(ids, close, { subject = "This tool", cls = "notice warn install-first" } = {}) {
+  const box = h("div", { class: cls });
   const said = (cards) => {
     const on = (id) => cards.find((x) => x.id === id);
     const href = (id) => (on(id) ? `#/new/tools/${enc(id)}` : null);
@@ -270,7 +275,7 @@ function firstNotice(ids, close) {
     };
     const one = ids.length === 1;
     const list = ids.map((id) => named(id, !one)).flatMap((w, i) => (i === 0 ? [w] : [i === ids.length - 1 ? " and " : ", ", w]));
-    put(box, h("span", { class: "grow" }, "This tool depends on ", list, ". ", one ? link(ids[0], "Install it first") : "Install them first", "."));
+    put(box, h("span", { class: "grow" }, `${subject} depends on `, list, ". ", one ? link(ids[0], "Install it first") : "Install them first", "."));
   };
   said([]);
   api("/hub").then((r) => said(r.tools ?? []), () => {});
