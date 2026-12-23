@@ -634,14 +634,22 @@ try {
         j.needs.unshift({ kind: "release", id: "0.5.0", title: "Hewn is updated to 0.5.0", detail: "What's new ›", severity: "info", action: "What's new ›", askUsage: true });
         await route.fulfill({ response: r, json: j });
       });
+    // Get started is the only tool: a visit opens it once by itself (a new page, or this one after the step
+    // before cleared its session), and Home, with the Inbox, comes after.
+    const toHome = async (p: any) => {
+      await p.goto(`${web}/#/`);
+      const opened = await p.waitForURL(/#\/app\/get-started/, { timeout: 5000 }).then(() => true, () => false);
+      if (opened) await p.goto(`${web}/#/`);
+      await p.locator(".inbox-btn").waitFor();
+    };
     await shots("usage-inbox", async (p) => {
       await fake(p);
-      await p.goto(`${web}/#/`);
+      await toHome(p);
       await p.locator(".inbox-btn").click();
       await p.locator(".usage-ask").getByRole("button", { name: "Send them" }).waitFor();
     });
     await fake(page);
-    await page.goto(`${web}/#/`);
+    await toHome(page);
     await page.locator(".inbox-btn").click();
     const ask = page.locator(".usage-ask");
     await ask.getByText("Send anonymous usage counts?").waitFor();
