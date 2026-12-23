@@ -184,6 +184,21 @@ describe("a tool's thread", () => {
     assert.deepEqual(kinds(await thread()), ["user:Add a notes field", "intake:Here's the change."]);
   });
 
+  test("Start over sets the conversation aside: it stays in the thread, and the next intake doesn't read it", async () => {
+    await say("Add a mood field");
+    await say("with five faces");
+    const STARTED = "Started over. What's above doesn't go with your next message.";
+    assert.equal((await api("/capabilities/running-log/thread", { method: "POST", body: { note: STARTED } })).status, 200);
+    await say("Show pace per km");
+    assert.deepEqual(asked.at(-1)!.messages.map((m) => m.content), ["Show pace per km"], "the set-aside turns don't go with the next message");
+    assert.deepEqual(kinds(await thread()), ["user:Add a mood field", "intake:Here's the change.", "user:with five faces", "intake:Here's the change.", `note:${STARTED}`, "user:Show pace per km", "intake:Here's the change."]);
+    // A build from here carries only the new conversation.
+    t.queue(() => {});
+    const b = await api("/capabilities/running-log/modify", { method: "POST", body: { request: "pace", thread: true } });
+    await t.platform.settle(b.body.buildId);
+    assert.deepEqual(t.platform.buildContext(USER, b.body.buildId).conversation?.map((x) => x.content.split("\n")[0]), ["Show pace per km", "Here's the change."]);
+  });
+
   test("a reply longer than a turn keeps is cut to fit, and still joins the thread", async () => {
     answer = async () => ({ kind: "answer", message: "x".repeat(60_000) }) as IntakeReply;
     assert.equal((await say("Tell me everything")).status, 200);
