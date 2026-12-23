@@ -16,7 +16,7 @@ Backups go to `~/.hewn-backups` (next to the home, named after it). Put them som
 hewn backup dir ~/Library/Mobile\ Documents/com~apple~CloudDocs/hewn-backups
 ```
 
-Or in Settings › Data: **Change** beside the folder, and **Save**. The folder must be an absolute path (one that starts with `~/` is in your home folder) that Hewn can write to. It can't be:
+Or in Settings › Data: **Change** beside the folder, and **Save**. The folder must be an absolute path (one that starts with `~/` is in the home folder of the account Hewn runs as) that Hewn can write to. It can't be:
 - `/` or a folder Hewn's home is in
 - a system or tool folder, such as `/usr/local` or `/opt/homebrew`, or one that holds one
 

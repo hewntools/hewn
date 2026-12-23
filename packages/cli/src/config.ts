@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { PlatformError } from "@hewntools/core/errors.ts";
@@ -147,6 +148,7 @@ export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "ba
   const { backupDir, publicListen, ...rest } = change;
   const next: PlatformConfig = { ...readConfig(home), ...rest };
   const bad: string[] = [];
+  const raw: string[] = [];
   if (publicListen !== undefined) {
     if (!publicListen) delete next.publicListen;
     else if (typeof publicListen !== "string" || !IPV4.test(publicListen)) bad.push("publicListen must be an IPv4 address of this machine (e.g. 192.168.1.50), or 0.0.0.0 for every interface");
@@ -169,12 +171,14 @@ export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "ba
         rmSync(probe);
         next.backupDir = backupDir;
       } catch (e) {
-        bad.push(`The backup folder ${backupDir} can't be written to: ${(e as Error).message}.`);
+        bad.push(unwritable(backupDir, e as NodeJS.ErrnoException));
+        raw.push((e as Error).message);
       }
     }
   }
   bad.push(...settingsProblems(next as unknown as Record<string, unknown>, { remote: !!process.env.HEWN_BUILD_URL, changed: Object.keys(rest) }));
-  if (bad.length) throw new PlatformError("invalid_request", bad.join("; "));
+  // Node's own error stays out of the words and goes along for the log (`details.raw`).
+  if (bad.length) throw new PlatformError("invalid_request", bad.join("; "), raw.length ? { raw: raw.join("; ") } : undefined);
   const out: Record<string, unknown> = stored(home);
   for (const k of [...Object.keys(rest), ...(backupDir !== undefined ? ["backupDir"] : []), ...(publicListen !== undefined ? ["publicListen"] : [])] as (keyof PlatformConfig)[]) {
     if (next[k] === undefined) delete out[k];
@@ -184,9 +188,24 @@ export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "ba
   if (before && before !== next.backupDir) out.pastBackupDirs = [...new Set([...(Array.isArray(out.pastBackupDirs) ? out.pastBackupDirs : []), before])].filter((d) => typeof d === "string" && existsSync(d));
   // Written whole or not at all: a write cut short (a full disk, a crash) leaves the last config, not half of one.
   const file = path(home);
-  writeFileSync(`${file}.tmp`, JSON.stringify(out, null, 2) + "\n", { mode: 0o600 });
-  renameSync(`${file}.tmp`, file);
+  // A temp name of this process's own: a terminal and Hewn saving at the same moment each rename their own file.
+  const temp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  try {
+    writeFileSync(temp, JSON.stringify(out, null, 2) + "\n", { mode: 0o600 });
+    renameSync(temp, file);
+  } catch (e) {
+    rmSync(temp, { force: true });
+    throw e;
+  }
   return next;
+}
+
+/** Why a backup folder can't be written to, in whole sentences: the common causes by name, anything else as it came. */
+function unwritable(dir: string, e: NodeJS.ErrnoException): string {
+  if (e.code === "EACCES" || e.code === "EPERM") return `The backup folder ${dir} can't be written to: the account Hewn runs as isn't allowed to write there.`;
+  if (e.code === "EROFS") return `The backup folder ${dir} can't be written to: it's on a disk that can only be read.`;
+  if (e.code === "ENOENT" || e.code === "ENOTDIR") return `The backup folder ${dir} can't be made: part of the path isn't there, or isn't a folder. If it's on another disk, check that the disk is connected.`;
+  return `The backup folder ${dir} can't be written to (${e.code ?? "unknown error"}).`;
 }
 
 /**

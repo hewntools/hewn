@@ -86,6 +86,7 @@ describe("schedules", () => {
     assert.equal(after.lastRunAt, null, "no last run, so Info shows nothing failed");
     assert.equal(after.lastOutcome, null);
     assert.ok(after.nextRunAt! > Date.now() + 8 * HOUR - HOUR, "its next time moves on, as a run's would");
+    assert.equal(t.platform.scheduleWaitsForApproval("aurora-watch"), true, "Info › Schedules says it waits for the owner's approval");
     // The owner says no to its hosts: that's not waiting any more, and the runs count as before.
     for (const g of t.platform.readiness("aurora-watch").pendingGrants) t.platform.declineGrant(USER, "aurora-watch", g);
     for (let i = 0; i < 3; i++) await t.platform.runDueSchedules(after.nextRunAt! + i * 2 * HOUR);
@@ -93,6 +94,7 @@ describe("schedules", () => {
     assert.match(after.lastOutcome!, /^not_ready: aurora-watch is not ready/);
     assert.equal(after.status, "paused");
     assert.equal(after.failures, 3);
+    assert.equal(t.platform.scheduleWaitsForApproval("aurora-watch"), false, "a no isn't waiting");
   });
 
   test("a tool missing something besides approval (here, its key) still fails its runs: only waiting for approval is skipped (follow-up to #531)", async () => {
@@ -105,6 +107,7 @@ describe("schedules", () => {
     assert.match(after.lastOutcome!, /^not_ready: github is not ready/);
     assert.equal(after.failures, 3);
     assert.equal(after.status, "paused");
+    assert.equal(t.platform.scheduleWaitsForApproval("github"), false, "its runs fail: it isn't only waiting");
   });
 
   test("Try again: the owner runs a schedule now, as itself; a success clears its failures, a failure doesn't count toward pausing", async () => {

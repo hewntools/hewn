@@ -845,6 +845,36 @@ try {
     if (mine.length !== 1 || mine[0].operation !== "fetch_tonight" || mine[0].cadence !== "daily 18:00" || mine[0].status !== "active") throw new Error(`Aurora Watch's schedules: ${JSON.stringify(mine)}`);
     await page.goto(`${web}/#/c/aurora-watch`);
     const info = page.locator(".info-section", { hasText: "Schedules" }).locator("li", { hasText: "fetch_tonight" });
+    // Its hosts wait for the owner's approval after the install: its runs are skipped until then, and the row says so,
+    // with where to give it (follow-up to #541).
+    const ready = async () => (await sv.admin("readiness", { capabilityId: "aurora-watch" })).ready;
+    if (await ready()) throw new Error("Aurora Watch is ready right after its install: its hosts were to wait for approval");
+    {
+      await info.getByText("Daily 18:00 · waits for your approval", { exact: true }).waitFor();
+      await info.getByText("Allow what it needs, and it runs at its time.", { exact: true }).waitFor();
+      for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const)
+        for (const scheme of ["light", "dark"] as const) {
+          const ctx = await browser.newContext({ viewport, isMobile: form === "phone", hasTouch: form === "phone", deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: "reduce" });
+          try {
+            await ctx.addCookies(await page.context().cookies());
+            const p = await ctx.newPage();
+            await p.goto(`${web}/#/c/aurora-watch`);
+            const waits = p.getByText("Daily 18:00 · waits for your approval", { exact: true });
+            await waits.waitFor();
+            await waits.evaluate((e: Element) => e.scrollIntoView({ block: "center" }));
+            await p.screenshot({ path: shot(`schedule-waits-${form}-${scheme}`) });
+          } finally {
+            await ctx.close();
+          }
+        }
+      await info.getByRole("button", { name: "View", exact: true }).click();
+      await page.locator("dialog[open]").waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator("dialog[open]").waitFor({ state: "hidden" });
+      await sv.admin("approve", { capabilityId: "aurora-watch" });
+      if (!(await ready())) throw new Error("Aurora Watch isn't ready after its approval");
+      await page.reload();
+    }
     await info.getByText(/Daily 18:00 · next /).waitFor();
     if (!(await info.getByRole("checkbox", { name: "On" }).isChecked())) throw new Error("Info › Schedules: its switch isn't on");
     // Gone again, schedule and all: later steps count what Home shows (a widget its tool draws, its marks), as before.
@@ -917,7 +947,7 @@ try {
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
     await page.goto(`${web}/#/c/host-counter`);
-    await page.locator(".info-notice", { hasText: "Wants to Reach api.example.com" }).getByRole("button", { name: "Deny" }).click();
+    await page.locator(".info-notice", { hasText: "Wants to reach api.example.com" }).getByRole("button", { name: "Deny" }).click();
     const saidNo = page.locator(".info-notice", { hasText: "You said no to letting it connect to api.example.com" });
     await saidNo.waitFor();
     await page.locator(".pill", { hasText: "you said no" }).waitFor();
