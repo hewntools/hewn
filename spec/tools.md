@@ -604,7 +604,7 @@ else render(out.result);                 // { capabilityId, operation, result }
 
 `hewn.manifest()` fetches the manifest, and `hewn.embedded` is `true` when the page is framed by the web client.
 
-`hewn.ask(sheet, options?)` asks the web client to open one of its own sheets over the screen (since Hewn 0.5.0). It's for Hewn's own Get started: for any other tool it resolves to `"refused"`, as it does outside the web client. Get started may ask, from the owner's click, for:
+`hewn.ask(sheet, options?)` asks the web client to open one of its own sheets over the screen (since Hewn 0.5.0). It's for Hewn's own Get started: for any other tool it resolves to `"refused"`, as it does outside the web client and in a preview (Try it), where `hewn.setup()` and `hewn.allow()` are `"refused"` too. Get started may ask, from the owner's click, for:
 - `"builder"`: who builds tools
 - `"new"`: the box for a new tool
 - `"agent"`: connect an agent

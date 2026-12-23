@@ -2,7 +2,7 @@
 // Authority: whether a capability is ready, the grants it asks for and the owner approves, its
 // secrets and config, delegated agents, and the owner's confirmation of agents' destructive calls.
 import type { AgentDetails, ApprovalMode, PendingRequest } from "../agents.ts";
-import { type Agent, canSee, requireOwner, requireScope, type Scope } from "../auth.ts";
+import { type Agent, requireOwner, requireScope, type Scope } from "../auth.ts";
 import type { Deadline } from "../deadline.ts";
 import { PlatformError } from "../errors.ts";
 import { SECRET_CHARS } from "../abi.ts";
@@ -13,7 +13,7 @@ import type { Confirmation, GrantKind } from "../registry.ts";
 import { randomToken, sha256 } from "../sha256.ts";
 import { hostReachable, privateHost } from "../hosts.ts";
 import type { BuildView } from "./builds.ts";
-import { Domain } from "./context.ts";
+import { Domain, madeByOfficial } from "./context.ts";
 
 /** What stands between a capability and being usable. Only the user can resolve it. */
 export interface Readiness {
@@ -55,7 +55,7 @@ export class Grants extends Domain {
    * is reckoned on everything all the same.
    */
   readiness(capabilityId: string, viewer?: Agent): Readiness {
-    const sees = (callee: string) => !viewer || viewer.kind === "user" || canSee(viewer, callee);
+    const sees = (callee: string) => !viewer || viewer.kind === "user" || this.canSee(viewer, callee);
     const shownGrant = (g: string) => !g.startsWith("capability:") || sees(calleeOf(g)[0]);
     const manifest = this.activeManifest(capabilityId);
     const req = manifest.requires ?? {};
@@ -388,7 +388,7 @@ export class Grants extends Domain {
   capabilityAgents(owner: Agent, capabilityId: string) {
     requireOwner(owner);
     this.visibleActive(owner, capabilityId);
-    return this.agentStore.forTool(capabilityId);
+    return this.agentStore.forTool(capabilityId, (id) => madeByOfficial(this.registry, id) === id);
   }
 
   /**
@@ -402,7 +402,7 @@ export class Grants extends Domain {
     this.agentStore.setTool(agentId, capabilityId, canUse);
     this.registry.addAuthorityEvent({ actor: owner.id, action: "agent_tool", subject: agentId, capabilityId, detail: canUse ? "on" : "off" });
     this.logger(`agent ${agentId} ${canUse ? "can use" : "can no longer use"} ${capabilityId} (by ${owner.id})`);
-    return this.agentStore.forTool(capabilityId).find((a) => a.id === agentId)!;
+    return this.agentStore.forTool(capabilityId, (id) => madeByOfficial(this.registry, id) === id).find((a) => a.id === agentId)!;
   }
 
   /** Secrets stored under another key (a backup from another machine): they count as not set until set again. */

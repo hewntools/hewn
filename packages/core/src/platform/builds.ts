@@ -2,7 +2,7 @@
 // Builds: every change to a capability. Requests (create, modify, widgets, install), the order they
 // run in, the builder's attempts with their live steps, retries and cancels, the owner's review, and
 // what a build shows and keeps.
-import { type Agent, canSee, requireOwner, requireScope, type Scope, USER, WEB_USER } from "../auth.ts";
+import { type Agent, requireOwner, requireScope, type Scope, USER, WEB_USER } from "../auth.ts";
 import { type CodeFile, codeFiles, type CodeText, codeText } from "../code.ts";
 import { PlatformError } from "../errors.ts";
 import { type BuildFailure, explainFailure, testCounts } from "../failure.ts";
@@ -1170,7 +1170,7 @@ export class Builds extends Domain {
     const after = this.dependency(agent, req.after);
     const cap = after ? this.registry.getCapability(req.capabilityId) : this.visibleActive(agent, req.capabilityId);
     if (cap) this.ownersWorkNotLocked(agent, cap.id, cap.activeVersion, marks);
-    if (!cap || cap.archivedAt || !canSee(agent, cap.id)) throw new PlatformError("not_found", `no capability ${req.capabilityId}`);
+    if (!cap || cap.archivedAt || !this.canSee(agent, cap.id)) throw new PlatformError("not_found", `no capability ${req.capabilityId}`);
     if (cap.activeVersion && isConnection(this.activeManifest(cap.id))) throw new PlatformError("invalid_request", `${cap.id} is a connection; connections have no widgets`);
     const builder = this.requireBuilder();
     const model = this.modelFor(agent, builder, req);
@@ -1678,7 +1678,7 @@ export class Builds extends Domain {
 
   /** An agent may see a build of a capability it can see, or one it requested. */
   private sees(agent: Agent, b: BuildRow): boolean {
-    return canSee(agent, b.capabilityId) || b.requestedBy === agent.id;
+    return this.canSee(agent, b.capabilityId) || b.requestedBy === agent.id;
   }
 
   private assertSubmittable(build: BuildRow) {

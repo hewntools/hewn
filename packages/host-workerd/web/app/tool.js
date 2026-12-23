@@ -128,7 +128,14 @@ function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false, creat
   };
   const showIntake = () => {
     intake = create
-      ? intakeView({ mode: "create", q: new URLSearchParams(), embedded: true, onBuilt: (b) => (invalidateCaps(), onSent?.(b), showBuild(b.buildId)) })
+      ? intakeView({
+          mode: "create",
+          q: new URLSearchParams(),
+          embedded: true,
+          onBuilt: (b) => (invalidateCaps(), onSent?.(b), showBuild(b.buildId)),
+          // Several at once: each is a tile on Home that fills in as it builds; the drawer goes, the tool stays open.
+          onSeveral: onSent && ((bs) => (invalidateCaps(), onSent(bs[0]), onClose?.())),
+        })
       : intakeView({
           mode: "modify",
           cap: c,

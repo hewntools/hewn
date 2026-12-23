@@ -733,6 +733,8 @@ function setupList() {
   let watchUntil = 0;
   const fill = async () => {
     clearTimeout(timer);
+    // Gone from the screen (another one drawn in its place): it looks no more.
+    if (timer && !list.isConnected) return;
     await readSetup();
     const steps = SETUP.filter(([key]) => key in setup);
     if (!steps.length) return list.replaceChildren(el("li", { class: "note" }, "Hewn's setup can't be read here."));

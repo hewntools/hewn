@@ -5,7 +5,7 @@
 import { PlatformError } from "../errors.ts";
 import { dependencyProblems, LOCKFILES, LONG_RANDOM, ownValuesIn, readSample, SAMPLE_FILE, scanFiles } from "../bundle.ts";
 import { countsSince, type KeysSince, lostRows, rowsSince } from "../abi.ts";
-import { type Agent, canSee } from "../auth.ts";
+import { type Agent } from "../auth.ts";
 import { agentHand, byOwner } from "./hands.ts";
 import { deadlineOf } from "../deadline.ts";
 import { fuzz } from "../fuzz.ts";
@@ -229,7 +229,7 @@ export class Validation extends Domain {
     const base = build.baseVersion ? await this.loadVersion(id, build.baseVersion) : undefined;
     // A client (an agent's build or check) is told nothing of a tool it can't see.
     const viewer = this.viewerOf(build);
-    const hidden = (callee: string) => !!viewer && !canSee(viewer, callee);
+    const hidden = (callee: string) => !!viewer && !this.canSee(viewer, callee);
     if (base) {
       const breaks = contractBreaks(base.row.manifest, manifest, (key) => {
         // To a client, a tool it can't see that still uses the operation is one, never named.
@@ -919,7 +919,7 @@ export class Validation extends Domain {
     // What the owner is asked for: an optional tool that isn't installed is left out (it's asked for once it is). For a
     // client's build, so is one it can't see: whether the build waits for review says nothing of the owner's other tools.
     const viewer = this.viewerOf(build);
-    const asked = askedGrants(manifest, (callee, op) => (!viewer || canSee(viewer, callee)) && this.d.grants.offers(callee, op));
+    const asked = askedGrants(manifest, (callee, op) => (!viewer || this.canSee(viewer, callee)) && this.d.grants.offers(callee, op));
     const asks = mode === "live" ? asksOf(live, manifest, asked) : undefined;
     const held = mode === "wait" || asks || moved ? (base ? reviewOf(base, { manifest, files }, code.hash, views, asked) : newToolReview(manifest, code.hash, views)) : undefined;
     const review = held && { ...held, ...(mode === "wait" ? { approval: "wait" as const } : {}), ...(asks ? { asks } : {}), ...(moved ? { moved: true as const } : {}), allow: allowOf(manifest, asks?.grants ?? held.changes?.newGrants ?? asked) };

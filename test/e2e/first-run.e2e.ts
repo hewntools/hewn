@@ -3231,6 +3231,13 @@ export const operations = {
     // A preview's session isn't renewed: with it run out, its call fails and nothing asks the web client.
     const tryFrame = tab.frames().find((f: { url(): string }) => /\/try\/b-/.test(f.url()));
     if (!tryFrame) throw new Error("no preview frame");
+    // A preview reads none of Hewn's setup and opens none of its sheets: each ask is answered "refused" at once.
+    const answers = await tryFrame.evaluate(() => {
+      const w = window as any;
+      const within = (p: Promise<unknown>) => Promise.race([p, new Promise((r) => setTimeout(() => r("no answer"), 2000))]);
+      return Promise.all([within(w.hewn.setup()), within(w.hewn.ask("new"))]);
+    });
+    if (JSON.stringify(answers) !== '["refused","refused"]') throw new Error(`a preview's setup and ask were answered ${JSON.stringify(answers)}`);
     const renewals: string[] = [];
     const renewalsSeen = (r: { url(): string }) => /\/renew$|\/api\/session$/.test(new URL(r.url()).pathname) && renewals.push(r.url());
     tab.on("request", renewalsSeen);
