@@ -253,6 +253,16 @@ test("a browser that doesn't get the pipe it is told to use (a wrapper that clos
     assert.equal(r.skipped, "the browser (chrome) didn't start: Remote debugging pipe file descriptors are not open.");
     assert.deepEqual(r.errors, []);
     assert.equal((await chromiumCheck(late)({ uiDir: dir, manifest: {}, invoke: async () => ({}) })).skipped, "the browser (chromium) didn't start: Remote debugging pipe file descriptors are not open.");
+    // A Linux without a session bus says so on every start: never the reason it didn't start.
+    const bus = join(dir, "chromium-browser");
+    writeFileSync(bus, `#!/bin/sh\necho "[1:1:1223/141212.1:ERROR:dbus/bus.cc:408] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \\"tcp\\" and on UNIX \\"unix\\")" >&2\necho "[1:1:1223/141212.2:ERROR:headless/lib/headless_content_main_delegate.cc:250] Remote debugging pipe file descriptors are not open." >&2\nexit 1\n`, { mode: 0o755 });
+    assert.equal((await chromiumCheck(bus)({ uiDir: dir, manifest: {}, invoke: async () => ({}) })).skipped, "the browser (chromium-browser) didn't start: Remote debugging pipe file descriptors are not open.");
+    // One that never answers is given up on after the start's own time, not a fixed one.
+    const mute = join(dir, "chrome-mute");
+    writeFileSync(mute, `#!/bin/sh\nexec sleep 30\n`, { mode: 0o755 });
+    const began = Date.now();
+    await assert.rejects(launchBrowser(mute, { startTimeoutMs: 300 }), /^Error: the browser \(chrome-mute\) didn't start$/);
+    assert.ok(Date.now() - began < 10_000, `gave up after ${Date.now() - began} ms`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

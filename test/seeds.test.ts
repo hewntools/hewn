@@ -771,6 +771,7 @@ describe("seeds", () => {
             { id: "habits", name: "Habits", answered: false },
             { id: "issue-tracker", name: "Issue Tracker", answered: false },
             { id: "todoist-today", name: "Todoist Today", answered: false },
+            { id: "garmin-trend", name: "Garmin Trend", answered: false },
           ]);
           const sent = await call("daily-brief", "send_brief");
           assert.deepEqual([sent.sent, sent.lines, sent.to], [true, 0, "Ada Lovelace (@ada)"]);
@@ -794,7 +795,7 @@ describe("seeds", () => {
           const walk = (await call("habits", "add_habit", { name: "Walk" })).habitId;
           for (const n of [-3, -2, -1]) await call("habits", "check_in", { habitId: read, date: day(n) });
           await call("habits", "check_in", { habitId: walk, date: day(-2) });
-          assert.deepEqual((await call("daily-brief", "preview")).tools.map((x: { answered: boolean }) => x.answered), [false, false, false]);
+          assert.deepEqual((await call("daily-brief", "preview")).tools.map((x: { answered: boolean }) => x.answered), [false, false, false, false]);
           t.platform.approveGrants(USER, "daily-brief");
           await installFrom(t.platform, join(SEEDS, "github"));
           await installFrom(t.platform, join(SEEDS, "issue-tracker"));
@@ -1433,6 +1434,126 @@ describe("seeds", () => {
       } finally {
         fake.restore();
       }
+    });
+
+    describe("Garmin Trend, through the Garmin connection", () => {
+      const day = (n: number) => {
+        const d = new Date();
+        d.setDate(d.getDate() + n);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      };
+      const connect = async () => {
+        await installFrom(t.platform, join(SEEDS, "garmin"));
+        t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", KEY);
+        t.platform.approveGrants(USER, "garmin");
+      };
+      const trendTool = async () => {
+        await installFrom(t.platform, join(SEEDS, "garmin-trend"));
+        t.platform.approveGrants(USER, "garmin-trend");
+      };
+      /** Garmin with 28 days: the 3 weeks before at HRV 60 and an hour's run a week, the last 7 days at HRV 50 and two. */
+      const garmin = (fail: (path: string) => boolean = () => false) =>
+        fakeGarmin((url) => {
+          if (url.pathname === TOKEN_PATH) return new Response(jwt(1), { headers: { "content-type": "text/plain" } });
+          if (fail(url.pathname)) return Response.json({ message: "Service unavailable" }, { status: 503 });
+          const days = Array.from({ length: 28 }, (_, i) => day(i - 27));
+          if (url.pathname === "/sleep-service/sleep/dailySleepSummariesByDate")
+            return Response.json(days.map((d, i) => ({ id: i, calendarDate: d, sleepTimeSeconds: 25200, deepSleepSeconds: 5000, lightSleepSeconds: 14000, remSleepSeconds: 6200, awakeSleepSeconds: 900, sleepScores: { overall: { value: 80 } }, avgSleepStress: 20 })));
+          if (url.pathname.startsWith("/usersummary-service/stats/steps/daily/")) return Response.json(days.map((d) => ({ calendarDate: d, totalSteps: 8000, stepGoal: 10000, totalDistance: 6000 })));
+          if (url.pathname.startsWith("/hrv-service/hrv/daily/")) return Response.json({ hrvSummaries: days.map((d, i) => ({ calendarDate: d, lastNightAvg: i >= 21 ? 50 : 60, weeklyAvg: 57, status: "BALANCED" })) });
+          if (url.pathname === "/wellness-service/wellness/bodyBattery/reports/daily") return Response.json(days.map((d) => ({ calendarDate: d, charged: 60, drained: 58 })));
+          if (url.pathname === "/activitylist-service/activities/search/activities") {
+            if (url.searchParams.get("start") !== "0" && url.searchParams.get("start") !== null) return Response.json([]);
+            const runs = [-24, -17, -10, -3, -1].map((n, i) => ({ activityId: 100 + i, activityName: "Run", activityType: { typeKey: "running" }, startTimeLocal: `${day(n)} 07:00:00`, duration: 3600, distance: 10000 }));
+            return Response.json([...runs, { activityId: 200, activityName: "Old", activityType: { typeKey: "running" }, startTimeLocal: `${day(-40)} 07:00:00`, duration: 3600, distance: 1 }]);
+          }
+          return Response.json({ message: "Not Found" }, { status: 404 });
+        });
+
+      test("on Official Tools it needs the Garmin connection; installing it asks for the connection's four reads; Daily Brief reads its lines", async () => {
+        const shelf = readShelf(SEEDS).tools;
+        const card = () => t.platform.hubCards(USER, shelf).find((c) => c.id === "garmin-trend")!;
+        assert.deepEqual(card().missing, ["garmin"]);
+        await connect();
+        assert.deepEqual(card().missing, []);
+        const m = JSON.parse(text(shelf.find((x) => x.id === "garmin-trend")!.files["capability.json"]));
+        assert.deepEqual(m.requires.capabilities, [{ id: "garmin", operations: ["get_sleep@1", "get_steps@1", "get_recovery@1", "list_activities@1"] }]);
+        const brief = JSON.parse(text(shelf.find((x) => x.id === "daily-brief")!.files["capability.json"]));
+        assert.deepEqual(brief.requires.capabilities.find((c: { id: string }) => c.id === "garmin-trend"), { id: "garmin-trend", operations: ["brief_lines@1"], optional: true });
+      });
+
+      test("reads the last 28 days and draws the trend: the last 7 days against the 21 before; only GETs reach Garmin besides the token", async () => {
+        await connect();
+        await trendTool();
+        const fake = garmin();
+        try {
+          const r = await call("garmin-trend", "refresh");
+          assert.equal(r.error, null);
+          assert.equal(r.headline, "More training than the 3 weeks before; recovery is down.");
+          const m = (id: string) => r.measures.find((x: { id: string }) => x.id === id);
+          assert.deepEqual([m("training").now, m("training").before, m("training").direction], [120, 60, "up"]);
+          assert.deepEqual([m("hrv").now, m("hrv").before, m("hrv").direction, m("hrv").better], [50, 60, "down", false]);
+          assert.deepEqual([m("sleep").now, m("sleep").direction, m("steps").now, m("body_battery").now], [7, "steady", 8000, 60]);
+          assert.deepEqual(r.weeks.map((w: { training_min: number; activities: number }) => [w.training_min, w.activities]), [[60, 1], [60, 1], [60, 1], [120, 2]]);
+          assert.deepEqual(r.weeks[3].kinds, [{ kind: "running", label: "Running", minutes: 120 }]);
+          assert.deepEqual(r.last_night, { date: day(0), sleep_s: 25200, sleep_score: 80, hrv_ms: 50, hrv_week_ms: 57, hrv_status: "Balanced", bb_charged: 60 });
+          assert.equal(r.days.length, 28);
+          const sleepAsked = fake.seen.find((s) => s.url.pathname === "/sleep-service/sleep/dailySleepSummariesByDate")!.url.searchParams;
+          assert.deepEqual([sleepAsked.get("startDate"), sleepAsked.get("endDate")], [day(-27), day(0)], "four weeks, ending today");
+          assert.deepEqual([...new Set(fake.seen.filter((s) => s.url.pathname !== TOKEN_PATH).map((s) => s.method))], ["GET"]);
+          // Kept: the widget and an agent get the same numbers without Garmin.
+          fake.restore();
+          const again = await call("garmin-trend", "trend");
+          assert.deepEqual(again.measures, r.measures);
+          const w = await call("garmin-trend", "widget_trend");
+          assert.deepEqual([w.hrv, w.hrvStatus, w.hrvArrow, w.hrvTone, w.sleep], [50, "Balanced", "↓", "low", "7 h 00 min"]);
+          assert.deepEqual(w.bars.map((b: { now: boolean }) => b.now), [false, false, false, true]);
+          assert.deepEqual((await call("garmin-trend", "brief_lines")).lines.map((l: { id: string }) => l.id), ["last_night", "trend"]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a source Garmin can't give leaves its days as they were and says why; the others are read", async () => {
+        await connect();
+        await trendTool();
+        let fake = garmin();
+        try {
+          await call("garmin-trend", "refresh");
+        } finally {
+          fake.restore();
+        }
+        fake = garmin((path) => path.startsWith("/hrv-service/"));
+        try {
+          const r = await call("garmin-trend", "refresh");
+          assert.match(r.error, /Garmin answered 503/);
+          assert.equal(r.last_night.hrv_ms, 50, "the HRV kept from before stays");
+          assert.equal(r.measures.find((x: { id: string }) => x.id === "steps").now, 8000);
+          assert.equal((await call("garmin-trend", "widget_trend")).failed, true);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("before the Garmin connection has its key, a refresh says what's missing, and the brief gets no lines", async () => {
+        await installFrom(t.platform, join(SEEDS, "garmin"));
+        t.platform.approveGrants(USER, "garmin");
+        await trendTool();
+        const r = await call("garmin-trend", "refresh");
+        assert.equal(r.refreshed_at, null);
+        assert.equal(r.error, "The Garmin connection isn't set up yet: add your Personal API key under Connections.");
+        assert.deepEqual(await call("garmin-trend", "brief_lines"), { lines: [] });
+      });
+
+      test("its sample data is four weeks up to today, whatever day it's shown: more training in the last 7 days, HRV down", async () => {
+        await connect();
+        await trendTool();
+        await t.platform.startOver(USER, "garmin-trend", { confirm: "garmin-trend", sample: true });
+        const r = await call("garmin-trend", "trend");
+        assert.equal(r.days.filter((d: { hrv_ms: number | null }) => d.hrv_ms !== null).length, 28);
+        assert.deepEqual([r.measures[0].direction, r.measures[2].direction], ["up", "down"]);
+        assert.equal(r.last_night.date, day(0));
+      });
     });
   });
 

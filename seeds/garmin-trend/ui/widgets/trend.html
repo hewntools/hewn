@@ -1,0 +1,98 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- "Training and recovery", drawn by Garmin Trend itself: last night's HRV and each measure's direction over the last
+     7 days against the 3 weeks before, and the four weeks' training time. Hewn fills a size's template with what
+     widget_trend@1 returns. The top right corner (36 × 36) stays free for Hewn's icon. -->
+<style>
+.gt { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; color: var(--text);
+  font: 13px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif;
+  --effort: light-dark(#d9622b, #ff9a5c); --rest: light-dark(#23845a, #6fd6a1); --low: light-dark(#b8432f, #ff8a73);
+  --night: light-dark(#3f4fb8, #9aa6ff); --bar: light-dark(#e9e3dc, #2e3238);
+  --round: ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
+.gt * { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
+.gt .k { font-size: 11px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+.gt .big { font: 760 34px/0.95 var(--round); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gt .unit { font: 650 13px/1 system-ui, sans-serif; color: var(--text-2); margin-left: 2px; }
+.gt .status { font-size: 12.5px; font-weight: 650; }
+.gt .hint { font-size: 12px; color: var(--text-2); }
+.gt .warn { font-size: 11.5px; color: var(--low); }
+.gt .line { font-size: 12.5px; color: var(--text-2); }
+.gt .good { color: var(--rest); }
+.gt .low { color: var(--low); }
+.gt .flat { color: var(--text-2); }
+/* A measure: its name, the last 7 days, and an arrow for its direction. */
+.gt .row { display: flex; align-items: baseline; gap: 8px; min-height: 22px; }
+.gt .row .name { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-2); font-size: 12.5px; }
+.gt .row .val { font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gt .row .arr { width: 1em; text-align: center; font-weight: 800; }
+/* Four weeks of training time, the last 7 days in the effort colour. */
+.gt .bars { display: flex; align-items: flex-end; gap: 8px; height: 64px; }
+.gt .bar { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
+.gt .bar i { display: block; border-radius: 5px 5px 2px 2px; background: var(--bar); }
+.gt .bar.now i { background: var(--effort); }
+.gt .bar b { display: block; margin-top: 4px; font-size: 10.5px; font-weight: 500; color: var(--text-2); text-align: center; white-space: nowrap; }
+
+/* small */
+.gt.s { padding: 12px 12px 10px; }
+.gt.s .head { padding-right: 30px; }
+.gt.s .big { margin-top: 6px; }
+.gt.s .foot { margin-top: auto; }
+/* medium */
+.gt.m { padding: 12px 14px 10px; flex-direction: row; gap: 14px; }
+.gt.m .left { flex: 0 0 38%; display: flex; flex-direction: column; }
+.gt.m .left .big { margin-top: 6px; }
+.gt.m .left .foot { margin-top: auto; }
+.gt.m .right { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; padding-top: 24px; }
+/* large */
+.gt.l { padding: 14px 14px 12px; }
+.gt.l .head { display: flex; align-items: baseline; gap: 10px; padding-right: 30px; }
+.gt.l .headline { margin-top: 6px; font: 650 14px/1.3 var(--round); }
+.gt.l .rows { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--border); }
+.gt.l .bars { margin-top: auto; height: 84px; }
+</style>
+
+<template data-size="small">
+  <div class="gt s">
+    <p class="k head">Overnight HRV</p>
+    {{#unread}}<p class="big">–</p><p class="hint foot">Open the tool once Garmin is set up.</p>{{/unread}}
+    {{^unread}}
+    <p class="big">{{#hrv}}{{hrv}}{{/hrv}}{{^hrv}}–{{/hrv}}<span class="unit">ms</span></p>
+    {{#hrvStatus}}<p class="status {{hrvStatusTone}}">{{hrvStatus}}</p>{{/hrvStatus}}
+    <p class="line foot">{{#sleep}}Slept {{sleep}}{{/sleep}}</p>
+    {{/unread}}
+  </div>
+</template>
+
+<template data-size="medium">
+  <div class="gt m">
+    <div class="left">
+      <p class="k">Overnight HRV</p>
+      {{#unread}}<p class="big">–</p><p class="hint foot">Open the tool once Garmin is set up.</p>{{/unread}}
+      {{^unread}}
+      <p class="big">{{#hrv}}{{hrv}}{{/hrv}}{{^hrv}}–{{/hrv}}<span class="unit">ms</span></p>
+      {{#hrvStatus}}<p class="status {{hrvStatusTone}}">{{hrvStatus}}</p>{{/hrvStatus}}
+      <p class="line foot">{{#sleep}}Slept {{sleep}}{{/sleep}}</p>
+      {{/unread}}
+    </div>
+    <div class="right">
+      {{#rows}}<div class="row"><span class="name">{{label}}</span><span class="val">{{value}}</span><span class="arr {{tone}}">{{arrow}}</span></div>{{/rows}}
+      {{#failed}}<p class="warn">Garmin couldn't be read: see the tool.</p>{{/failed}}
+    </div>
+  </div>
+</template>
+
+<template data-size="large">
+  <div class="gt l">
+    <div class="head"><p class="k">Last 7 days</p></div>
+    {{#unread}}<p class="headline">Not read yet</p><p class="hint">Set up the Garmin connection under Connections, then open the tool: the last four weeks of training and recovery show here.</p>{{/unread}}
+    {{^unread}}
+    <p class="headline">{{headline}}</p>
+    <div class="rows">
+      {{#rows}}<div class="row"><span class="name">{{label}}</span><span class="val">{{value}}</span><span class="arr {{tone}}">{{arrow}}</span></div>{{/rows}}
+    </div>
+    {{#failed}}<p class="warn">Garmin couldn't be read: see the tool.</p>{{/failed}}
+    <div class="bars">
+      {{#bars}}<div class="bar{{#now}} now{{/now}}"><i style="height:{{ht}}%"></i><b>{{min}}</b></div>{{/bars}}
+    </div>
+    {{/unread}}
+  </div>
+</template>

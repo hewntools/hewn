@@ -20,10 +20,16 @@ function grantText(i, all, { inSentence = false } = {}) {
     const verb = i.sideEffect === "read" ? "Read" : i.sideEffect === "destructive" ? "Change" : i.sideEffect === "missing" ? "Use" : "Write to";
     return h("span", { class: "row tight wrap" }, `${w(verb)} `, capRef(all.get(i.target), i.target));
   }
-  if (i.kind === "host") return h("span", {}, `${w("Reach")} ${reachText(i.grant.slice(5), i.host)}`);
+  if (i.kind === "host") return h("span", {}, `${w("Reach")} `, hostName(reachText(i.grant.slice(5), i.host)));
   if (i.kind === "model") return h("span", {}, w("Use a model"));
   return h("span", { class: "mono" }, i.grant.slice(7));
 }
+/**
+ * A host as one piece (.host-name): it moves to the next line whole if it fits there ("api.met.no" isn't split),
+ * and only one longer than its line (services.swpc.noaa.gov on a phone) wraps, after a dot (<wbr>), not inside a word.
+ * Copied, it's the same text.
+ */
+const hostName = (text) => h("span", { class: "host-name" }, text.split(/(?<=\.)/).flatMap((part, n) => (n ? [h("wbr"), part] : [part])));
 /** A host as the owner reads it: on this machine or their own network (as Hewn refuses a link there), it says so. */
 const hostWords = (host) => (privateHost(host) ? `${host}, an address on your own network` : host);
 /** A declared host as the owner reads it: "api.example.com", "any site ending in .example.com", "the host in FEED (example.com)". */
