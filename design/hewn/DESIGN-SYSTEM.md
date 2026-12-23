@@ -49,6 +49,19 @@ What a change to anything built on `ui.css` is judged by. The design system stew
 - Status is a word, not a sentence: *needs you*, *failed*, *live*, *v3*.
 - No emoji. No exclamation marks.
 
+## Tool screens (Official Tools and Hewn's own)
+Check a screen against this list before its pictures go to the design steward. The copy rules are in [Content fundamentals](#content-fundamentals).
+- **A sketch is the look to port**, with its CSS, not only a layout.
+- **Neutral page and surfaces.** Colour only in the tool's accents, its glyph and its state marks. No tinted cards or form boxes.
+- **One big visual over forms:** a big number, a row of marks, a chart.
+- **Less text.** A one-sentence description; details behind a fold or a tooltip.
+- **No half-empty cards.** Use a one-line row where a row will do.
+- **One flow where two steps could be one.** For example, one box that keeps a draft by itself and one Post button, not Save draft and then a separate Post card.
+- **No Hewn, tool or page as actor or owner**, possessive included: not "Hewn's GitHub".
+- **Tool names with their glyph** and name, never a bare name.
+- **No sample data for a tool whose data is the owner's own.** The install sheet ticks "Start with sample data" by default.
+- **Hosted never shows "this Mac" or the Keychain.**
+
 ## Visual foundations
 - **Colour.** Ink background (`--bg` oklch 0.17, cool). Surfaces are translucent white over it (glass), with three text levels. A single accent, leaf green `--accent`, used as a **fill** (primary button, live dot, progress). Accent-coloured text uses `--accent-ink`, which darkens in light mode. Status: ok/warn/danger/info, each with a `-soft` fill. Charts: `--c1…--c8`, ordered for stacking, with leaf green first.
 - **Type.** System sans (SF Pro on Mac), weights 450/550/650, tight tracking (−0.02em) at 24px and above. Mono (`ui-monospace`/SF Mono) for op names, IDs, logs, table headers, stat labels and eyebrows: 11px caps at +0.06em. Scale: 11/12/13/15/18/24/32/44. A text box (an `input` to type in, a `textarea`, a `select`) is 16px at least on a touch screen, as an iPhone zooms into a smaller one when it takes the focus: its size is written `max(var(--fs-field-min), <size>)`, and `--fs-field-min` is 0 with a mouse and 16px where `(pointer: coarse)`, as elsewhere in the web client. `maximum-scale` would stop the zoom too, and pinch zoom with it. `test/design-system.test.ts` fails a rule that makes a text box smaller.
