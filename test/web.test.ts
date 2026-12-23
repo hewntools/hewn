@@ -111,7 +111,7 @@ describe("web client (owner surface)", () => {
         // A rule stated in passing is remembered (global, or for the tool when modifying); "forget" drops one.
         const last = req.messages.at(-1)?.content ?? "";
         const memory = /always Swedish/.test(last) ? { remember: [{ scope: "global" as const, text: "Swedish copy in every screen" }, { scope: "tool" as const, text: "One screen only" }] } : /drop the Swedish rule/.test(last) ? { forget: [{ scope: "global" as const, text: "Swedish copy in every screen" }] } : {};
-        // One of Hewn's own tools covers it, while it isn't installed: named (an id it made up too), not drafted.
+        // One of the Official Tools covers it, while it isn't installed: named (an id it made up too), not drafted.
         if (/overdue Todoist tasks/.test(last) && req.official?.some((c) => c.id === "todoist")) return { kind: "answer", message: "The Official Todoist connection covers this: install it, then ask again.", official: ["todoist", "made-up-tool"] };
         // A question about Hewn itself is answered: nothing to build.
         if (/^how .*\?$/i.test(last)) return { kind: "answer", message: "Through a connection: it holds the sign-in." };
@@ -443,7 +443,7 @@ describe("web client (owner surface)", () => {
       assert.equal(d.json.draft.name, "Coffee Log");
     });
 
-    test("intake: one of Hewn's own tools that isn't installed is named, linked by id; an id it made up isn't; an installed one isn't offered", async () => {
+    test("intake: one of the Official Tools that isn't installed is named, linked by id; an id it made up isn't; an installed one isn't offered", async () => {
       const ask = { mode: "create", messages: [{ role: "user", content: "Put my overdue Todoist tasks on Home" }] };
       const r = await api("/intake", { method: "POST", body: ask });
       assert.equal(r.status, 200, JSON.stringify(r.json));
