@@ -160,6 +160,12 @@ export interface OwnerInstructions {
   thisTool: string[];
 }
 
+/**
+ * One entry of a tool's thread (`thread_entries`): a turn of the owner's conversation with the intake, a build
+ * started from the thread, or a line that ends a conversation without a build (schedules set).
+ */
+export type ThreadEntry = { seq: number; at: string } & ({ kind: "user" | "intake"; turn: BuildTurn } | { kind: "build"; buildId: string } | { kind: "note"; text: string });
+
 /** What led to a build, kept with it for the capability's life (`build_context`). */
 export interface BuildContext {
   /** The web client's conversation; an agent's build has none (its request is on the build). */
@@ -420,6 +426,18 @@ CREATE TABLE IF NOT EXISTS attachments (
   created_at     TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS attachments_by_session ON attachments (session);
+-- A tool's thread, kept in this Hewn for the tool's life, its newest 1,000 entries (never in a shared file; Delete
+-- keeps it for Restore, Delete forever removes it): the owner's turns
+-- with the intake ("user", "intake"), each build started from it ("build", its id) and a line that
+-- ends a conversation without a build ("note"), in order (seq). body is JSON.
+CREATE TABLE IF NOT EXISTS thread_entries (
+  capability_id  TEXT NOT NULL,
+  seq            INTEGER NOT NULL,
+  at             TEXT NOT NULL,
+  kind           TEXT NOT NULL,
+  body           TEXT NOT NULL,
+  PRIMARY KEY (capability_id, seq)
+);
 -- Everything the host charged, one row per charge (a build attempt, an intake turn, a model call),
 -- in its own unit: "Credits used this month" when it runs them.
 CREATE TABLE IF NOT EXISTS host_charges (
@@ -593,6 +611,7 @@ export class Registry {
     // after an upgrade) can tell a new Hewn from one updated from a version before the mark.
     const fresh = !this.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'capabilities'").get();
     this.fresh = fresh;
+    const hadThreads = !!this.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'thread_entries'").get();
     this.db.exec(SCHEMA);
     if (fresh) this.setKv(STORE_CREATED, new Date().toISOString());
     if (fresh && version) this.setKv(STORE_MADE_BY, version);
@@ -600,6 +619,8 @@ export class Registry {
     for (const [table, column, type] of ADDED_COLUMNS) {
       if (!(this.db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).some((c) => c.name === column)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
     }
+    // Updated from a Hewn before threads: each tool's thread starts with the conversations its builds kept.
+    if (!fresh && !hadThreads) this.threadsFromBuilds();
   }
 
   // ---------- metrics (aggregates only; never inputs, outputs or names of data) ----------
@@ -982,13 +1003,74 @@ export class Registry {
     return dropped;
   }
 
-  /** Attachments no build took, older than `before`: a conversation that never led to one. */
+  /** Attachments no build took, older than `before`: a conversation that never led to one (one a tool's thread still shows stays). */
   staleAttachments(before: string): string[] {
-    return this.db.prepare("SELECT ref FROM attachments WHERE build_id IS NULL AND created_at < ?").all(before).map((r) => (r as Row).ref as string);
+    const shown = this.db.prepare("SELECT 1 FROM thread_entries WHERE kind = 'user' AND body LIKE ? LIMIT 1");
+    return this.db
+      .prepare("SELECT ref FROM attachments WHERE build_id IS NULL AND created_at < ?")
+      .all(before)
+      .map((r) => (r as Row).ref as string)
+      .filter((ref) => !shown.get(`%"ref":${JSON.stringify(ref)}%`));
   }
 
   deleteAttachment(ref: string) {
     this.db.prepare("DELETE FROM attachments WHERE ref = ?").run(ref);
+  }
+
+  // ---------- a tool's thread ----------
+
+  /** A tool's thread, in order. */
+  threadEntries(capabilityId: string): ThreadEntry[] {
+    return this.db
+      .prepare("SELECT seq, at, kind, body FROM thread_entries WHERE capability_id = ? ORDER BY seq")
+      .all(capabilityId)
+      .map((r) => {
+        const x = r as Row;
+        return { seq: x.seq as number, at: x.at as string, kind: x.kind, ...JSON.parse(x.body as string) } as ThreadEntry;
+      });
+  }
+
+  /** Add to the end of a tool's thread; returns the entry's seq. */
+  appendThread(capabilityId: string, entry: { kind: "user" | "intake"; turn: BuildTurn } | { kind: "build"; buildId: string } | { kind: "note"; text: string }, at = now()): number {
+    const { kind, ...body } = entry;
+    const last = this.db.prepare("SELECT max(seq) AS seq FROM thread_entries WHERE capability_id = ?").get(capabilityId) as { seq: number | null } | undefined;
+    const seq = (last?.seq ?? 0) + 1;
+    this.db.prepare("INSERT INTO thread_entries (capability_id, seq, at, kind, body) VALUES (?, ?, ?, ?, ?)").run(capabilityId, seq, at, kind, JSON.stringify(body));
+    return seq;
+  }
+
+  /** Keep a tool's thread to its newest `keep` entries. */
+  trimThread(capabilityId: string, keep: number) {
+    this.db.prepare("DELETE FROM thread_entries WHERE capability_id = ? AND seq <= (SELECT max(seq) FROM thread_entries WHERE capability_id = ?) - ?").run(capabilityId, capabilityId, keep);
+  }
+
+  /** Take an entry back out (a turn the intake never answered). */
+  dropThreadEntry(capabilityId: string, seq: number) {
+    this.db.prepare("DELETE FROM thread_entries WHERE capability_id = ? AND seq = ?").run(capabilityId, seq);
+  }
+
+  /**
+   * Once, on a Hewn updated from a version before threads: each tool's thread starts with what its builds kept, in
+   * the order they were made: the conversation that led to each (if one was kept), then the build.
+   */
+  private threadsFromBuilds() {
+    const rows = this.db
+      .prepare(
+        `SELECT b.id, b.capability_id, b.created_at, b.request, c.conversation FROM builds b JOIN build_context c ON c.build_id = b.id
+         JOIN capabilities t ON t.id = b.capability_id WHERE c.conversation IS NOT NULL ORDER BY b.created_at, b.rowid`,
+      )
+      .all() as Row[];
+    this.transaction(() => {
+      for (const r of rows) {
+        const capabilityId = r.capability_id as string;
+        const at = r.created_at as string;
+        // A retry carries the conversation of the build it retries: the thread shows it through that build.
+        const req = JSON.parse(r.request as string) as { retryOf?: string; autoRetryOf?: string };
+        if (req.retryOf || req.autoRetryOf) continue;
+        for (const turn of JSON.parse(r.conversation as string) as BuildTurn[]) this.appendThread(capabilityId, { kind: turn.role, turn }, at);
+        this.appendThread(capabilityId, { kind: "build", buildId: r.id as string }, at);
+      }
+    });
   }
 
   // ---------- share links ----------
@@ -1465,7 +1547,7 @@ export class Registry {
     this.transaction(() => {
       // Attachments go first (`releaseAttachments`): shared ones move to a sibling build, the rest with their blobs.
       for (const table of ["build_context", "build_feedback"]) this.db.prepare(`DELETE FROM ${table} WHERE build_id IN (SELECT id FROM builds WHERE capability_id = ?)`).run(id);
-      for (const table of ["grants", "grant_declines", "blocked_sites", "config_values", "grant_events", "access_requests", "ui_sessions", "builds", "capability_versions", "capability_logs", "confirmations", "share_links"]) {
+      for (const table of ["grants", "grant_declines", "blocked_sites", "config_values", "grant_events", "access_requests", "ui_sessions", "builds", "capability_versions", "capability_logs", "confirmations", "share_links", "thread_entries"]) {
         this.db.prepare(`DELETE FROM ${table} WHERE capability_id = ?`).run(id);
       }
       this.db.prepare("DELETE FROM capabilities WHERE id = ?").run(id);
