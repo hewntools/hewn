@@ -49,6 +49,19 @@ What a change to anything built on `ui.css` is judged by. The design system stew
 - Status is a word, not a sentence: *needs you*, *failed*, *live*, *v3*.
 - No emoji. No exclamation marks.
 
+## Tool screens (Official Tools and Hewn's own)
+Check a screen against this list before its pictures go to the design steward. The copy rules are in [Content fundamentals](#content-fundamentals).
+- **A sketch is the look to port**, with its CSS, not only a layout.
+- **Neutral page and surfaces.** Colour only in the tool's accents, its glyph and its state marks. No tinted cards or form boxes.
+- **One big visual over forms:** a big number, a row of marks, a chart.
+- **Less text.** A one-sentence description; details behind a fold or a tooltip.
+- **No half-empty cards.** Use a one-line row where a row will do.
+- **One flow where two steps could be one.** For example, one box that keeps a draft by itself and one Post button, not Save draft and then a separate Post card.
+- **No Hewn, tool or page as actor or owner**, possessive included: not "Hewn's GitHub".
+- **Tool names with their glyph** and name, never a bare name.
+- **No sample data for a tool whose data is the owner's own.** The install sheet ticks "Start with sample data" by default.
+- **Hosted never shows "this Mac" or the Keychain.**
+
 ## Visual foundations
 - **Colour.** Ink background (`--bg` oklch 0.17, cool). Surfaces are translucent white over it (glass), with three text levels. A single accent, leaf green `--accent`, used as a **fill** (primary button, live dot, progress). Accent-coloured text uses `--accent-ink`, which darkens in light mode. Status: ok/warn/danger/info, each with a `-soft` fill. Charts: `--c1…--c8`, ordered for stacking, with leaf green first.
 - **Type.** System sans (SF Pro on Mac), weights 450/550/650, tight tracking (−0.02em) at 24px and above. Mono (`ui-monospace`/SF Mono) for op names, IDs, logs, table headers, stat labels and eyebrows: 11px caps at +0.06em. Scale: 11/12/13/15/18/24/32/44. A text box (an `input` to type in, a `textarea`, a `select`) is 16px at least on a touch screen, as an iPhone zooms into a smaller one when it takes the focus: its size is written `max(var(--fs-field-min), <size>)`, and `--fs-field-min` is 0 with a mouse and 16px where `(pointer: coarse)`, as elsewhere in the web client. `maximum-scale` would stop the zoom too, and pinch zoom with it. `test/design-system.test.ts` fails a rule that makes a text box smaller.
@@ -172,6 +185,7 @@ Every Change… opens the tool with `.with-drawer > .drawer-main + .drawer` (400
 - The owner's turns and the intake's replies are bubbles, as in any chat. What led to an earlier version shows as it was, its proposal read-only.
 - Each build started from the thread is its panel while it runs, then "vN is ready" with Reload and Undo in its place. Opened later, it is one `.thr-ver` line: a dot (`.dot.ok` on the live version), "v5 · live · what it changed", Details, and its time (`.thr-time`). A build that is held, failed or stopped says so on its line, with View.
 - Schedules set from the thread end its conversation with a `.thr-note`.
+- A build asked for another way (hewn #494) has a `.thr-turn` above it: a `.thr-turn-head` (the agent's tile, or the Polish or fix glyph; "**Claude Code** asked", "**Polish** · you sent", "**Ask builder to fix** · you sent"; its time) and what was asked as a `.quote`. A Polish's or a fix's conversation in its panel shows above it, as the thread's own does. A new pattern: the maintainer OK'd it on #568.
 - The box stays at the foot while a build runs. A message sent then is a change after it (the worker's call for the owner's look, not a ruling).
 - Opened on a Polish, new widgets, held work or a failed build, the drawer is that conversation only, as before.
 
