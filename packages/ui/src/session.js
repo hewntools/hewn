@@ -227,7 +227,8 @@
    * Ask Hewn to change some of its own settings (since Hewn 0.5.0; Get started as shipped with Hewn only). Called from a
    * click: `hewn.allow({ area: "agents", set: { approvalMode, codeReading, secondLook } })`. Hewn shows its own confirm
    * listing each change, and the owner allows it there or not. Resolves "done" or "not-now"; never a value. Anything
-   * Hewn doesn't know, or any other tool: "refused".
+   * Hewn doesn't know, or any other tool: "refused". Hewn records the ask first (only Get started as shipped may make
+   * one), and the web client is handed only the record's id: what Allow sets is what Hewn recorded.
    */
   const allows = new Map();
   let allowAsked = 0;
@@ -242,7 +243,13 @@
       } catch {
         plain = null;
       }
-      window.parent.postMessage({ hewn: 1, type: "allow", change: plain, id }, "*");
+      fetch("/api/allow", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ change: plain }) })
+        .then(async (r) => (r.ok ? (await r.json()).ask : null))
+        .catch(() => null)
+        .then((ask) => {
+          if (typeof ask !== "string") return allows.delete(id), resolve("refused");
+          window.parent.postMessage({ hewn: 1, type: "allow", ask, id }, "*");
+        });
     });
   if (window.top !== window.self)
     addEventListener("message", (e) => {
