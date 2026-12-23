@@ -69,11 +69,21 @@ test("the Inbox's Recent on a phone: each row on one line; one part ends in an e
         assert.ok(last.cut && last.ending === "ellipsis", `${r.text}: its last part gives way, ending in …`);
       }
       // The others stay whole: "list_tags" and "on" at their full width, a failed build's "· discarded" and its charge.
-      // (A failed build's tool name may give way too, after its reason.)
+      // A part is cut when what it holds is a pixel or more wider than it's shown (under a pixel is a font's rounding).
+      // A failed build's tool name gives way after its reason; its notes may give way only once both are at their least,
+      // where a font this wide leaves no room (Linux's are wider than the Mac's).
       const cutOthers = await page.eval<string[]>(`[...document.querySelectorAll(".inbox-recent > li .grow > .row")].flatMap((row) => {
-        const gives = row.querySelector(":scope > .gives");
-        const others = [...row.children].filter((k) => (gives ? k !== gives && !k.matches(".cap-ref") : k !== row.lastElementChild));
-        return others.filter((k) => k.scrollWidth > k.clientWidth).map((k) => row.textContent + " › " + k.textContent);
+        const cut = (k) => k.scrollWidth - k.getBoundingClientRect().width >= 1;
+        const gives = row.querySelector(":scope > .gives"), cap = row.querySelector(":scope > .cap-ref");
+        const others = [...row.children].filter((k) => (gives ? k !== gives && k !== cap : k !== row.lastElementChild));
+        if (gives) {
+          // No room: the reason and the name at their least, the rest whole, and the gaps, are wider than the row.
+          const min = (k) => (k ? parseFloat(getComputedStyle(k).minWidth) : 0);
+          const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+          const needed = min(gives) + min(cap) + others.reduce((n, k) => n + k.scrollWidth, 0) + gap * (row.children.length - 1);
+          if (needed > row.clientWidth + 1) return [];
+        }
+        return others.filter(cut).map((k) => row.textContent + " › " + k.textContent);
       })`);
       assert.deepEqual(cutOthers, [], "no other part is cut");
       assert.match(row("Build failed", "discarded").text, /· discarded$/, "a failed build's note is there, at the row's end");
