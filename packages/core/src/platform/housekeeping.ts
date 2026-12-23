@@ -25,10 +25,11 @@ export interface UsageCounts {
   id: string;
   ageWeeks: number;
   tools: number;
-  /** Builds by who built: Hewn's builder (any builder's name, or none), files an agent handed in, an install or update. */
+  /** Builds by who built: a builder ran it, an agent handed its files in, an install or update, a quick change (no builder). */
   builderBuilds: number;
   agentBuilds: number;
   installs: number;
+  quickChanges: number;
   agents: number;
   agentsActive7d: number;
   personCalls24h: number;
@@ -129,8 +130,8 @@ export class Housekeeping extends Domain {
     const calls24h = uses(m.calls24h);
     const calls7d = uses(m.calls7d);
     // Get started's own builds never count (#492).
-    const { builder, agent, installs } = this.registry.buildsByWho(GET_STARTED);
-    const byWho = { builderBuilds: builder, agentBuilds: agent, installs };
+    const { builder, agent, installs, quick } = this.registry.buildsByWho(GET_STARTED);
+    const byWho = { builderBuilds: builder, agentBuilds: agent, installs, quickChanges: quick };
     return {
       id: this.installId(),
       ageWeeks: Math.max(0, Math.floor((now - Date.parse(this.firstRun(now))) / (7 * 86_400_000))),
