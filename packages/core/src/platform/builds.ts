@@ -1085,6 +1085,8 @@ export class Builds extends Domain {
     this.registry.transaction(() => {
       this.registry.insertBuild({ id: buildId, capabilityId: cap.id, kind: "modify", request, requestedBy: actor.id, baseVersion: cap.activeVersion, builder: o.builder });
       this.recordContext(buildId, cap.id);
+      // Into the tool's thread, as any change asked for is: an agent's own files, its request the card.
+      this.d.threads.joined(cap.id, buildId, undefined);
     });
     await this.workbench.open(buildId, files);
     if (this.cancelledWhileOpening(buildId)) return this.buildView(this.mustBuild(buildId));

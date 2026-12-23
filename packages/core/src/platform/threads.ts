@@ -60,11 +60,11 @@ export class Threads extends Domain {
     return { entries, builds, live: cap.activeVersion };
   }
 
-  /** The conversation going on now: the turns since the thread's last build (or note). */
+  /** The conversation going on now: the turns since the thread's last build (or note), past any set aside in it. */
   openTurns(capabilityId: string): BuildTurn[] {
     const entries = this.registry.threadEntries(capabilityId);
-    const from = entries.findLastIndex((e) => e.kind === "build" || e.kind === "note");
-    return entries.slice(from + 1).flatMap((e) => (e.kind === "user" || e.kind === "intake" ? [e.turn] : []));
+    const from = entries.findLastIndex((e) => (e.kind === "build" || e.kind === "note") && !e.aside);
+    return entries.slice(from + 1).flatMap((e) => ((e.kind === "user" || e.kind === "intake") && !e.aside ? [e.turn] : []));
   }
 
   /** The thread's last build, if it has one. */
@@ -106,16 +106,18 @@ export class Threads extends Domain {
    * A build that changes a tool joins its thread as it starts, whichever way it was asked for (hewn #494): the Change
    * drawer, an agent over MCP, a Polish, a fix from a build's page. The conversation that asked for it comes first when
    * it isn't the thread's own (a Polish's or a fix's, in their panel); an agent's request is its card, which names the
-   * agent. Once per build.
+   * agent. Once per build. Such a build while the owner is in a conversation in the thread is set aside: it doesn't end
+   * that conversation, which goes on past it, nor do its turns join it.
    */
   joined(capabilityId: string, buildId: string, conversation: BuildTurn[] | undefined) {
     const entries = this.registry.threadEntries(capabilityId);
     if (entries.some((e) => e.kind === "build" && e.buildId === buildId)) return;
     const open = this.openTurns(capabilityId);
     const theThreads = !!conversation && conversation.length === open.length && conversation.every((t, i) => t.role === open[i].role && t.content === open[i].content);
+    const aside = !theThreads && open.length > 0 ? { aside: true as const } : {};
     this.registry.transaction(() => {
-      if (conversation?.length && !theThreads) for (const turn of conversation) this.registry.appendThread(capabilityId, { kind: turn.role, turn });
-      this.registry.appendThread(capabilityId, { kind: "build", buildId });
+      if (conversation?.length && !theThreads) for (const turn of conversation) this.registry.appendThread(capabilityId, { kind: turn.role, turn, ...aside });
+      this.registry.appendThread(capabilityId, { kind: "build", buildId, ...aside });
     });
     this.trim(capabilityId);
   }

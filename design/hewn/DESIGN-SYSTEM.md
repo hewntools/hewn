@@ -172,7 +172,7 @@ Every Change… opens the tool with `.with-drawer > .drawer-main + .drawer` (400
 - The owner's turns and the intake's replies are bubbles, as in any chat. What led to an earlier version shows as it was, its proposal read-only.
 - Each build started from the thread is its panel while it runs, then "vN is ready" with Reload and Undo in its place. Opened later, it is one `.thr-ver` line: a dot (`.dot.ok` on the live version), "v5 · live · what it changed", Details, and its time (`.thr-time`). A build that is held, failed or stopped says so on its line, with View.
 - Schedules set from the thread end its conversation with a `.thr-note`.
-- A build asked for another way (hewn #494) has a `.thr-turn` above it: a `.thr-turn-head` (the agent's tile, or the Polish or fix glyph; "**Claude Code** asked", "**Polish** · you sent", "**Ask builder to fix** · you sent"; its time) and what was asked as a `.quote`. A Polish's or a fix's conversation in its panel shows above it, as the thread's own does.
+- A build asked for another way (hewn #494) has a `.thr-turn` above it: a `.thr-turn-head` (the agent's tile, or the Polish or fix glyph; "**Claude Code** asked", "**Polish** · you sent", "**Ask builder to fix** · you sent"; its time) and what was asked as a `.quote`. A Polish's or a fix's conversation in its panel shows above it, as the thread's own does. A new pattern: the maintainer OK'd it on #568.
 - The box stays at the foot while a build runs. A message sent then is a change after it (the worker's call for the owner's look, not a ruling).
 - Opened on a Polish, new widgets, held work or a failed build, the drawer is that conversation only, as before.
 
