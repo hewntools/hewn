@@ -757,6 +757,17 @@ try {
     await getStarted().getByRole("list", { name: "Set up" }).locator("li").first().waitFor();
     const unasked = await Promise.race([gs().evaluate(() => (window as any).hewn.ask("passkey")), new Promise((r) => setTimeout(() => r("timeout"), 5000))]);
     if (unasked !== "refused" || (await page.locator("dialog[open]").count())) throw new Error(`an ask without a click: ${unasked}`);
+    // Reach: the owner's pick stays once the address sheet closes, though the address is still unset.
+    await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "reach" }));
+    await page.reload();
+    await getStarted().getByRole("heading", { name: "Reach Hewn from outside" }).waitFor();
+    const mine = getStarted().getByRole("button", { name: /An address of my own/ });
+    await mine.click();
+    await getStarted().getByRole("button", { name: "Set it up…" }).click();
+    await dialog("Public address").getByRole("button", { name: "Done" }).click();
+    await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+    await getStarted().getByRole("button", { name: "Set it up…" }).waitFor();
+    if ((await mine.getAttribute("aria-pressed")) !== "true") throw new Error("the pick went back to Only this Mac after the sheet");
     // Put back: later steps expect the default folder.
     await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ backupDir: null }) }));
   });

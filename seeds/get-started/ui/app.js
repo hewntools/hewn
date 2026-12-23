@@ -47,6 +47,8 @@ const go = async (next) => {
  * A step done in Hewn's own sheet, opened over this screen (hewn.ask): Get started never sees an address, a key or a
  * folder. Once the sheet closes, what's set up is read again and the screen drawn again.
  */
+/** Reach's pick (an address of my own or not), once the owner made one on this visit. */
+let reachOwn = null;
 const askHewn = (sheet) => async (e) => {
   const b = e.currentTarget;
   b.disabled = true;
@@ -274,22 +276,24 @@ const SCREENS = {
 
   // Where Hewn runs and who can reach it.
   reach: () => {
-    let own = setup.publicAddress === true;
+    // The owner's pick stays while the screen is drawn again (after a sheet closes, the address is usually still unset).
+    const pick = (v) => ((reachOwn = v), drawCards());
+    const own = () => reachOwn ?? setup.publicAddress === true;
     const cards = el("div", { class: "pipes" });
     const foot = el("div", { class: "foot" });
     const drawCards = () => {
       cards.replaceChildren(
-        el("button", { class: "pipe", "aria-pressed": String(!own), onclick: () => ((own = false), drawCards()) }, el("div", { class: "col" }, el("h4", {}, "Only this Mac"), el("p", {}, "For now. Claude Code and Codex here work as they are.")), el("span", { class: "small muted" }, "Nothing to set up. You can add an address later in Settings.")),
+        el("button", { class: "pipe", "aria-pressed": String(!own()), onclick: () => pick(false) }, el("div", { class: "col" }, el("h4", {}, "Only this Mac"), el("p", {}, "For now. Claude Code and Codex here work as they are.")), el("span", { class: "small muted" }, "Nothing to set up. You can add an address later in Settings.")),
         el(
           "button",
-          { class: "pipe", "aria-pressed": String(own), onclick: () => ((own = true), drawCards()) },
+          { class: "pipe", "aria-pressed": String(own()), onclick: () => pick(true) },
           el("div", { class: "col" }, el("h4", {}, "An address of my own"), el("p", {}, setup.publicAddress ? "Hewn has one already." : "Once, with a few steps.")),
           el("ol", { class: "steps-ol" }, el("li", {}, "A domain you own"), el("li", {}, "One command in a terminal on this Mac"), el("li", {}, "A DNS record and a proxy, written out for you to copy"), el("li", {}, "A passkey on your phone")),
         ),
       );
       foot.replaceChildren(
         el("span", { class: "small faint grow" }, "A Mac that sleeps can't answer. A machine that stays on can: a Mac mini, a home server."),
-        ...(own && !(setup.publicAddress && setup.passkey) ? [el("button", { class: "btn", onclick: askHewn(setup.publicAddress ? "passkey" : "publicAddress") }, setup.publicAddress ? "Add a passkey…" : "Set it up…")] : []),
+        ...(own() && !(setup.publicAddress && setup.passkey) ? [el("button", { class: "btn", onclick: askHewn(setup.publicAddress ? "passkey" : "publicAddress") }, setup.publicAddress ? "Add a passkey…" : "Set it up…")] : []),
         el("button", { class: "btn primary", onclick: () => go({ screen: nextAfter("reach") }) }, "Next"),
       );
     };
