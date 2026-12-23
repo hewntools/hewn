@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { test } from "node:test";
+
+test("the web client's tools list: an answer that never comes is given up on, and the next draw asks again (follow-up to #609)", async (t) => {
+  Object.assign(globalThis, { document: { addEventListener() {}, hidden: false }, window: { addEventListener() {} } });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const realFetch = globalThis.fetch;
+  const asked: string[] = [];
+  let answer = false;
+  globalThis.fetch = ((url: string, init?: RequestInit) => {
+    asked.push(url);
+    // The first request is lost on the way: it never answers, until it's given up on.
+    if (!answer)
+      return new Promise((_, fail) => init?.signal?.addEventListener("abort", () => fail(Object.assign(new Error("aborted"), { name: "AbortError" }))));
+    return Promise.resolve(new Response(JSON.stringify([{ id: "running-log", name: "Running Log" }]), { status: 200, headers: { "content-type": "application/json" } }));
+  }) as typeof fetch;
+  try {
+    const kit = (await import(join(import.meta.dirname, "../packages/host-workerd/web/kit.js"))) as {
+      caps: (refresh?: boolean) => Promise<Map<string, { name: string }>>;
+      CAPS_TIMEOUT_MS: number;
+    };
+    const first = kit.caps(true);
+    // Every draw meanwhile waits on the same request (the cache), and asks nothing more.
+    const draw = kit.caps();
+    await Promise.resolve();
+    assert.deepEqual(asked, ["/api/capabilities"]);
+    t.mock.timers.tick(kit.CAPS_TIMEOUT_MS);
+    await assert.rejects(first, (e: Error & { timedOut?: boolean }) => (assert.equal(e.message, "No answer came in time: try again."), assert.equal(e.timedOut, true), true));
+    await assert.rejects(draw, /No answer came in time/);
+    // The next draw asks again, and gets the list.
+    answer = true;
+    const list = await kit.caps();
+    assert.equal(asked.length, 2);
+    assert.equal(list.get("running-log")?.name, "Running Log");
+    // Answered, the list is kept: a draw after asks nothing.
+    await kit.caps();
+    assert.equal(asked.length, 2);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
