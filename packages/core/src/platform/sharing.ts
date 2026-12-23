@@ -79,6 +79,12 @@ export interface ShareLicense {
   arrivedWithout: boolean;
 }
 
+/**
+ * What a tool's calls to another one do, from that tool's own operations: "read" when every one it calls only reads,
+ * "write" when any writes or deletes; null when you don't have that tool with all of them (nothing to say yet).
+ */
+export type CallEffect = "read" | "write" | null;
+
 /** A card in Official Tools (Q2): enough to choose, and whether you have it. */
 export interface HubCard {
   id: string;
@@ -173,7 +179,7 @@ export interface BundlePreview {
   unread: string[] | null;
   /** What it will ask for once installed (grants still happen then). */
   /** `tools[].installed`: whether you have that tool with the operations it calls; one it needs that you don't have is installed first. */
-  asks: { hosts: string[]; model: { tier?: string; model?: string; images: boolean } | null; tools: { id: string; operations: string[]; optional?: true; installed: boolean }[]; secrets: string[]; config: string[] };
+  asks: { hosts: string[]; model: { tier?: string; model?: string; images: boolean } | null; tools: { id: string; operations: string[]; optional?: true; installed: boolean; effect: CallEffect }[]; secrets: string[]; config: string[] };
   /** Sample calls it ships with. */
   sample: number | null;
   /** One of the Official Tools: the schedules its listing suggests, each a switch on the sheet; none for a file or a link. */
@@ -554,7 +560,7 @@ export class Sharing extends Domain {
       asks: {
         hosts: m.requires?.hosts ?? [],
         model: model ? { ...(model.tier ? { tier: model.tier } : {}), ...(model.model ? { model: model.model } : {}), images: !!model.input?.includes("image") } : null,
-        tools: (m.requires?.capabilities ?? []).map((c) => ({ id: c.id, operations: c.operations, ...(c.optional ? { optional: true as const } : {}), installed: this.offersAll(c) })),
+        tools: (m.requires?.capabilities ?? []).map((c) => ({ id: c.id, operations: c.operations, ...(c.optional ? { optional: true as const } : {}), installed: this.offersAll(c), effect: this.effectOf(c) })),
         secrets: (m.requires?.secrets ?? []).map((x) => x.name),
         config: (m.config ?? []).map((x) => x.name),
       },
@@ -762,6 +768,18 @@ export class Sharing extends Domain {
   /** The tools a manifest needs (not optional) that you don't have with every operation it calls. */
   private missingFor(m: CapabilityManifest): string[] {
     return (m.requires?.capabilities ?? []).filter((c) => !c.optional && !this.offersAll(c)).map((c) => c.id);
+  }
+
+  /** What the calls `c` names do, from the tool you have (see CallEffect). */
+  private effectOf(c: { id: string; operations: string[] }): CallEffect {
+    if (!this.offersAll(c)) return null;
+    const ops = this.activeManifest(c.id).operations;
+    return c.operations.every((op) => {
+      const [name, v] = op.split("@");
+      return ops.find((o) => o.name === name && o.version === Number(v))?.sideEffect === "read";
+    })
+      ? "read"
+      : "write";
   }
 
   /** Whether you have this tool with every operation another one calls (what validation holds a build to). */
