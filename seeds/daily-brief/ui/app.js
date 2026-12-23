@@ -79,10 +79,13 @@
     const p = el("p", "group-none");
     const old = BEFORE_05.has(tool.id);
     // Allowed to is on Daily Brief's Info page (••• › Info), not on this screen.
+    // One way on, in order: have a version that gives lines (install it, or update one from before 0.5), then allow it.
     p.append(
-      `No lines from ${tool.name} yet. Install ${tool.name} from Official Tools${old ? "," : " and"} allow it under `,
+      old
+        ? `No lines from ${tool.name} yet. Install ${tool.name} from Official Tools, or update it on its own page if you have it from before Hewn 0.5. Then allow it under `
+        : `No lines from ${tool.name} yet. Install ${tool.name} from Official Tools, then allow it under `,
       el("b", "", "Allowed to"),
-      ` on Daily Brief's Info page${old ? `, or update ${tool.name} on its own page.` : "."}`,
+      " on Daily Brief's Info page.",
     );
     return p;
   }
