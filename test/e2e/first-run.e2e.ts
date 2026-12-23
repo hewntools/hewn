@@ -606,7 +606,121 @@ try {
     await row("Usage counts: your answer").and(getStarted().locator(".done")).waitFor();
   });
 
-  await step("Get started changed by the owner is an ordinary tool: Hewn's setup can't be read there, and its asks are refused (#490)", async () => {
+  await step("Hewn's Allow: Get started's ask changes nothing until Allow, Not now sets nothing, Allow sets exactly what it lists; the tool's screen can't cover the confirm or press it; a setting that can't be set is named; an ask Hewn doesn't know is refused (#497)", async () => {
+    const ui = { "x-hewn-ui": "1", "content-type": "application/json" };
+    const get = (path: string) => page.evaluate((p: string) => fetch(`/api${p}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()), path);
+    const putJson = (path: string, body: unknown) => page.evaluate(([p, b, h]: [string, unknown, Record<string, string>]) => fetch(`/api${p}`, { method: "PUT", headers: h, body: JSON.stringify(b) }).then((r) => r.status), [path, body, ui] as [string, unknown, Record<string, string>]);
+    const before = await get("/settings");
+    const agentsBefore: any[] = await get("/agents");
+    if (!agentsBefore.length) throw new Error("no agent connected to ask about");
+    // Where each starts: Checking required, code read every time, both looks.
+    const start = async () => {
+      for (const a of agentsBefore) await putJson(`/agents/${encodeURIComponent(a.id)}`, { approvalMode: "wait" });
+      await putJson("/settings", { codeReading: "always", buildPasses: ["critique", "craft"] });
+    };
+    /** What the owner's click in Get started asks (a button put in its screen), and its answer once it comes. */
+    const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    const askFromScreen = async (change: unknown) => {
+      await gs().evaluate((c: unknown) => {
+        document.getElementById("allow-497")?.remove();
+        const b = document.createElement("button");
+        b.id = "allow-497";
+        b.textContent = "Set it up";
+        b.onclick = async () => (b.dataset.answer = await (window as any).hewn.allow(c));
+        document.body.append(b);
+      }, change);
+      await getStarted().locator("#allow-497").click({ timeout: 15_000 });
+      return () => getStarted().locator("#allow-497").getAttribute("data-answer", { timeout: 5_000 });
+    };
+    const answered = async (answer: () => Promise<string | null>, want: string) => {
+      for (let i = 0; i < 50 && (await answer()) === null; i++) await page.waitForTimeout(100);
+      const got = await answer();
+      if (got !== want) throw new Error(`the tool heard ${got}, not ${want}`);
+    };
+    const balanced = { area: "agents", set: { approvalMode: "live", codeReading: "asked", secondLook: "critique" } };
+    const sheet = page.locator("dialog.allow-sheet[open]");
+    try {
+      await start();
+      await page.goto(`${web}/#/app/get-started`);
+      await page.reload();
+      await getStarted().getByRole("list", { name: "Set up" }).waitFor({ timeout: 15_000 });
+      // Not from the owner's click (nothing clicked since the page loaded): refused, and no confirm.
+      const unclicked = await Promise.race([gs().evaluate((c: unknown) => (window as any).hewn.allow(c), balanced), page.waitForTimeout(10_000).then(() => "no answer")]);
+      if (unclicked !== "refused" || (await sheet.count())) throw new Error(`an ask without a click: ${unclicked}`);
+      const asked = await askFromScreen(balanced);
+      await sheet.getByText("Allow these changes?").waitFor({ timeout: 15_000 });
+      await sheet.getByText("From Get started · How agents work").waitFor({ timeout: 15_000 });
+      const rows = sheet.locator(".allow-list li");
+      if ((await rows.count()) !== agentsBefore.length + 2) throw new Error(`the confirm lists ${await rows.count()} changes`);
+      for (const a of agentsBefore) await rows.filter({ hasText: a.name }).getByText("Full auto").waitFor({ timeout: 15_000 });
+      await rows.filter({ hasText: "Reading code" }).getByText("When I ask").waitFor({ timeout: 15_000 });
+      await rows.filter({ hasText: "Second look for new tools" }).getByText("Critique only").waitFor({ timeout: 15_000 });
+      // Nothing set while it's open.
+      if ((await get("/settings")).codeReading !== "always" || (await get("/agents")).some((a: any) => a.approvalMode === "live")) throw new Error("set before Allow");
+      // The tool's screen can't cover it, reach it or take a press meant for it.
+      const reach = await gs().evaluate(() => {
+        const cover = document.createElement("div");
+        cover.style.cssText = "position:fixed;inset:-100vh;z-index:2147483647;background:red";
+        document.body.append(cover);
+        try {
+          return String(window.parent.document.querySelector("dialog"));
+        } catch {
+          return "no";
+        }
+      });
+      if (reach !== "no") throw new Error("the tool's screen reached Hewn's page");
+      const allowBox = (await sheet.getByRole("button", { name: "Allow", exact: true }).boundingBox())!;
+      const frameBox = (await page.locator(".app-frame").boundingBox())!;
+      const onTop = await page.evaluate(
+        ([x, y, fx, fy]: number[]) => ({ allow: document.elementFromPoint(x, y)?.textContent, overFrame: document.elementFromPoint(fx, fy)?.tagName, focus: document.activeElement?.tagName }),
+        [allowBox.x + allowBox.width / 2, allowBox.y + allowBox.height / 2, frameBox.x + 8, frameBox.y + frameBox.height - 8],
+      );
+      if (onTop.allow !== "Allow" || onTop.overFrame === "IFRAME" || onTop.focus === "IFRAME") throw new Error(`under the confirm: ${JSON.stringify(onTop)}`);
+      await gs().evaluate(() => document.querySelector("div[style*='2147483647']")?.remove());
+      await sheet.screenshot({ path: shot("allow-sheet") });
+      // Not now: nothing set, and the tool hears not-now.
+      await sheet.getByRole("button", { name: "Not now" }).click({ timeout: 15_000 });
+      await answered(asked, "not-now");
+      if ((await get("/settings")).codeReading !== "always" || (await get("/agents")).some((a: any) => a.approvalMode === "live")) throw new Error("Not now set something");
+      // Allow: exactly the listed changes, and no other setting.
+      const again = await askFromScreen(balanced);
+      await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
+      await answered(again, "done");
+      const after = await get("/settings");
+      if (after.codeReading !== "asked" || JSON.stringify(after.buildPasses) !== JSON.stringify(["critique"])) throw new Error(`settings after Allow: ${after.codeReading} ${after.buildPasses}`);
+      const others = (x: any) => Object.fromEntries(Object.entries(x).filter(([k]) => k !== "codeReading" && k !== "buildPasses").sort(([a], [b]) => a.localeCompare(b)));
+      const changed = Object.keys({ ...others(before), ...others(after) }).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
+      if (changed.length) throw new Error(`Allow changed settings it didn't list: ${changed.join(", ")}`);
+      if (!(await get("/agents")).every((a: any) => a.approvalMode === "live")) throw new Error("an agent isn't Full auto after Allow");
+      // Asked again with nothing to change: no confirm, done.
+      const same = await askFromScreen(balanced);
+      await answered(same, "done");
+      if (await sheet.count()) throw new Error("a confirm with nothing to change");
+      // A setting that can't be set: the confirm's Allow sets the rest and names which were set and which weren't.
+      await start();
+      await page.route(/\/api\/agents\/[^/]+$/, (r: any) => (r.request().method() === "PUT" ? r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "internal", message: "The agent couldn't be changed" }) }) : r.continue()));
+      const partly = await askFromScreen(balanced);
+      await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
+      const report = page.locator("dialog.allow-sheet[open]", { hasText: "Some changes weren't set" });
+      await report.getByText("Reading code").waitFor({ timeout: 15_000 });
+      await report.getByText("The agent couldn't be changed").first().waitFor({ timeout: 15_000 });
+      await report.screenshot({ path: shot("allow-partly") });
+      await report.getByRole("button", { name: "OK" }).click({ timeout: 15_000 });
+      await answered(partly, "not-now");
+      await page.unroute(/\/api\/agents\/[^/]+$/);
+      if ((await get("/settings")).codeReading !== "asked" || (await get("/agents")).some((a: any) => a.approvalMode === "live")) throw new Error("the partly set changes aren't as the report said");
+      // An ask Hewn doesn't know (who builds, here) is refused, and no confirm shows.
+      const odd = await askFromScreen({ area: "agents", set: { builder: "codex" } });
+      await answered(odd, "refused");
+      if (await sheet.count()) throw new Error("a confirm for an ask Hewn doesn't know");
+    } finally {
+      await page.unroute(/\/api\/agents\/[^/]+$/).catch(() => {});
+      for (const a of agentsBefore) await putJson(`/agents/${encodeURIComponent(a.id)}`, { approvalMode: a.approvalMode ?? "wait" });
+      await putJson("/settings", { codeReading: before.codeReading ?? "always", buildPasses: before.buildPasses ?? ["critique", "craft"] });
+    }
+  });
+
+  await step("Get started changed by the owner is an ordinary tool: Hewn's setup can't be read there, and its asks are refused, its Allow too (#490, #497)", async () => {
     // A quick change (its sample data): no longer as shipped.
     const r = await page.evaluate(() =>
       fetch("/api/capabilities/get-started/sample", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ text: JSON.stringify([{ operation: "save_progress", input: { screen: "start" } }]) }) }).then((r) => r.json()),
@@ -622,6 +736,7 @@ try {
     await getStarted().getByText("Hewn's setup can't be read here.").waitFor();
     const frame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
     if ((await frame.evaluate(() => (window as any).hewn.ask("builder"))) !== "refused") throw new Error("a changed copy's ask was answered");
+    if ((await frame.evaluate(() => (window as any).hewn.allow({ area: "agents", set: { codeReading: "asked" } }))) !== "refused") throw new Error("a changed copy's Allow ask was answered (#497)");
     if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened for a changed copy");
   });
 
@@ -1214,7 +1329,7 @@ export const operations = {
     if (!/, and again$/.test(now?.purpose)) throw new Error(`purpose ${now?.purpose}`);
   });
 
-  await step("another tool's screen asking for Hewn's setup or one of its sheets is refused, with no sheet opened (#490)", async () => {
+  await step("another tool's screen asking for Hewn's setup, one of its sheets or its Allow is refused, with no sheet opened (#490, #497)", async () => {
     await page.goto(`${web}/#/app/ui-counter`);
     await page.frameLocator(".app-frame").getByRole("button", { name: "+1" }).waitFor();
     const frame = page.frames().find((f: any) => /\/tools\/ui-counter\//.test(f.url()))!;
@@ -1230,6 +1345,17 @@ export const operations = {
     await page.frameLocator(".app-frame").locator("#ask-490").click();
     await page.frameLocator(".app-frame").locator("#ask-490[data-answer='refused']").waitFor();
     if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened for another tool");
+    // Nor may it ask for Hewn's Allow (#497).
+    await frame.evaluate(() => {
+      const b = document.createElement("button");
+      b.id = "allow-497";
+      b.textContent = "Allow";
+      b.onclick = async () => (b.dataset.answer = await (window as any).hewn.allow({ area: "agents", set: { approvalMode: "live" } }));
+      document.body.append(b);
+    });
+    await page.frameLocator(".app-frame").locator("#allow-497").click();
+    await page.frameLocator(".app-frame").locator("#allow-497[data-answer='refused']").waitFor();
+    if (await page.locator("dialog[open]").count()) throw new Error("Hewn's Allow opened for another tool");
   });
 
   await step("the loader in the three waits that show nothing: opening Hewn with its pages' code still on its way shows it at 80 px in the middle of the window, still with its word under it when motion is reduced, and the first screen takes its place, as it does with Hewn's first answer held back; a tool's screen held back shows it at 44 px in the middle of where the screen will be, still there when the frame is shown empty after 1.5 s, then the screen without it, by its page's load for a tool that doesn't say it is ready, it goes from over a way in that failed, and a reload that gets no new way in brings none; Install held back shows it at 16 px before the button's words, in the button's colour, and the button is itself again when the wait fails; a link dropped while Fetch works is left out (hewn #373)", async () => {
