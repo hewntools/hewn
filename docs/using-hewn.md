@@ -108,7 +108,7 @@ The **Inbox** button on the right of the top bar holds everything that needs you
 - model spend at 80% of your [budget](models.md#spending), or calls refused over it
 - tools Hewn suspended because they kept it from responding ([Troubleshooting](troubleshooting.md#tools))
 
-After Hewn is updated, the Inbox also has a notice that names the new version: **Hewn is updated to 0.4.14 · What's new ›**. It asks for nothing, so it sits below the rest. Opening it shows the [changelog](https://hewn.tools/changelog) in a new tab. It counts on the Inbox's badge until you've seen it: once the Inbox has shown it, it's gone when you close the Inbox, until the next update. If Hewn is updated again while the Inbox is open, the newer notice still shows. A new Hewn doesn't get one, but if it's updated before you ever open the Inbox, you get the notice for that update.
+After Hewn is updated, the Inbox also has a notice that names the new version: **Hewn is updated to 0.4.14 · What's new ›**. It asks for nothing, so it sits below the rest. Opening it shows the [changelog](https://hewn.tools/changelog) in a new tab. It counts on the Inbox's badge until you've seen it: once the Inbox has shown it, it's gone when you close the Inbox, until the next update. If Hewn is updated again while the Inbox is open, the newer notice still shows. A new Hewn doesn't get one, but if it's updated before you ever open the Inbox, you get the notice for that update. On an update from a version before 0.5.0, a row under the notice names [Get started](quickstart.md), the first screen on a new Hewn: open the row to install it from Official Tools.
 
 Each row has one action. **Activity** in the Inbox shows what just happened, and builds in progress pulse.
 

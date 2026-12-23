@@ -70,6 +70,8 @@ Under **Set up**, Get started lists what's done and what's still open: who build
 
 Get started opens by itself while it's your only tool. **Later** goes to Home, where its tile stays; delete it when you're done, and Official Tools have it again. Agents don't see it.
 
+A Hewn updated from a version before 0.5.0 already has its tools and settings, so Get started isn't added by itself. The Inbox's notice after the update names it: **Get started is in Official Tools**. Opening that row shows Get started's page with its install sheet, and it's added once you press **Install**. Its **Set up** list then shows what you'd set already as done.
+
 To connect the agents on this machine that will use your tools (Claude Code, Codex, OpenCode), see [Connecting agents](agents.md).
 
 Each agent you connect asks to be approved. Check that the code matches the one in its browser window, choose what it may do, and **Approve** ([Connecting agents](agents.md)):
