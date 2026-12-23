@@ -160,8 +160,11 @@ export class Validation extends Domain {
     } catch (e) {
       return fail(`capability.json is not valid JSON: ${(e as Error).message}`);
     }
-    // The platform's own fields come from its record (or, installing from a file, the install's), never the builder.
-    const source = this.registry.getCapability(id)?.source ?? installedFrom(build) ?? null;
+    // The platform's own fields come from the version it changes (or, installing from a file, the install's), never the
+    // builder. An update from Official Tools brings its own (the new version's); anything else keeps its base's, so a
+    // change made after a rollback names where that version came from, not the version rolled back from.
+    const baseRow = build.baseVersion ? this.registry.getVersion(id, build.baseVersion) : undefined;
+    const source = installedFrom(build) ?? (baseRow ? baseRow.manifest.source : this.registry.getCapability(id)?.source) ?? null;
     const stamped = stampSource(manifest, source);
     if (JSON.stringify(stamped) !== JSON.stringify(manifest)) {
       manifest = stamped;
@@ -966,8 +969,9 @@ export class Validation extends Domain {
       this.registry.transaction(() => {
         this.registry.insertVersion({ capabilityId: id, version: next, manifest, contentHash: code.hash, buildId: build.id });
         this.registry.promote({ id, name: manifest.name, purpose: manifest.purpose, version: next });
-        // Installed from a file: where it came from becomes the record every later version is stamped from.
-        if (installed && !this.registry.getCapability(id)?.source) this.registry.setSource(id, installed);
+        // Installed from a file (or updated from Official Tools): where it came from becomes the record every later
+        // version is stamped from.
+        if (installed) this.registry.setSource(id, installed);
         withIt?.(next);
       });
     } catch (e) {

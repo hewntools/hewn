@@ -3,13 +3,14 @@
 // release, so it works offline. A tool's page: its screens, Hewn's reading, its operations, what it
 // needs, Source code, Install (or Open and Install a copy). Installing opens the one install sheet.
 // (The file keeps the name of the Hub tab it was until 0.4.11.)
-import { api, caps, enc, fail, h, modal, setWallpaper, sheetActions, skeleton } from "../kit.js";
-import { brandTile, HEWNS_TOOLS, hues, page, put, settings, stillHere, topBar, view } from "./frame.js";
+import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
+import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, settings, stillHere, topBar, view } from "./frame.js";
 import { bundleTile, firstNotice, installFromFileOrLink, installSheet, sourceSheet, toolRef } from "./install.js";
+import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
 import { openCapability } from "./tool-actions.js";
 
-export { hubCard, hubPage, hubToolPage };
+export { hubCard, hubPage, hubToolPage, offerUpdatesAgain, updateTool, updatesNotNow, updatesSheet };
 
 const PER_PAGE = 9;
 
@@ -206,4 +207,116 @@ async function hubToolPage(id) {
       ),
     ),
   );
+}
+
+// ---------- updates (#472): a later version of an Official tool you installed and haven't changed ----------
+
+/** "A and B", "A, B and C". */
+const andList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+
+/** Starts one tool's update (`u` from /api/hub-updates): its next version, through the usual checks. Resolves with the build. */
+async function startUpdate(u) {
+  const b = await api(`/hub-updates/${enc(u.capabilityId)}`, { method: "POST" });
+  invalidateCaps();
+  return b;
+}
+
+/** Update, from a tool's page or the sheet's row: the build's page follows, as an install's does. */
+async function updateTool(u, button) {
+  const waited = button && buttonWaits(button, "Updating…");
+  const goOn = goAfter();
+  try {
+    const b = await startUpdate(u);
+    waited?.(false);
+    goOn(`#/b/${enc(b.buildId)}`);
+    return true;
+  } catch (e) {
+    waited?.();
+    fail(e);
+    return false;
+  }
+}
+
+/**
+ * The Inbox's "Updates · N" row opens this: each tool with v1 → v2 and what it brings, an Update for each, and one
+ * button for all of them. Each keeps its data; the owner's press starts it.
+ */
+async function updatesSheet() {
+  // The Inbox row's: those not set aside (Not now) and still offered.
+  let updates = (await api("/hub-updates")).filter((u) => u.offered && !u.notNow);
+  const all = await caps().catch(() => new Map());
+  if (!updates.length) return toast("Your Official Tools are up to date", { dot: "" });
+  return modal(
+    (close) => {
+      const list = h("ul", { class: "list upd-list" });
+      const every = h("button", { class: "primary" });
+      const draw = () => {
+        if (!updates.length) return close(true);
+        put(list, updates.map(row));
+        every.textContent = updates.length === 2 ? "Update both" : `Update all ${updates.length}`;
+        every.hidden = updates.length < 2;
+      };
+      // Updates for this tool stop being offered: out of this list and the Inbox; its page turns them back on.
+      const stopOffering = async (u, button) => {
+        const waited = buttonWaits(button);
+        try {
+          await api(`/hub-updates/${enc(u.capabilityId)}/offered`, { method: "PUT", body: { offered: false } });
+        } catch (e) {
+          return waited(), fail(e);
+        }
+        updates = updates.filter((x) => x !== u);
+        pollInbox();
+        toast(`Updates for ${u.name} are off. Turn them on again on its page.`);
+        draw();
+      };
+      const row = (u) => {
+        const update = h("button", { class: "sm" }, "Update");
+        update.addEventListener("click", async () => (await updateTool(u, update)) && close(true));
+        const off = h("button", { class: "link sm upd-off" }, "Turn off updates for this tool");
+        off.addEventListener("click", () => stopOffering(u, off));
+        return h(
+          "li",
+          {},
+          appIcon(all.get(u.capabilityId) ?? { id: u.capabilityId, name: u.name }, { size: 36 }),
+          h("div", { class: "grow col" }, h("span", {}, `${u.name} · v${u.from} → v${u.to}`), u.line && h("span", { class: "sub" }, u.line), off),
+          update,
+        );
+      };
+      every.addEventListener("click", async () => {
+        const waited = buttonWaits(every, "Updating…");
+        const started = [];
+        for (const u of updates) {
+          try {
+            await startUpdate(u);
+            started.push(u.name);
+          } catch (e) {
+            fail(e);
+          }
+        }
+        waited(false);
+        close(true);
+        if (started.length) toast(`${andList(started)} ${started.length === 1 ? "is" : "are"} updating`);
+      });
+      draw();
+      return [
+        h("div", { class: "row sheet-head" }, brandTile(48), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, "Updates"), h("div", { class: "small faint" }, "Official Tools you haven't changed"))),
+        list,
+        h("div", { class: "small muted" }, "Data, secrets, settings and schedules stay as they are."),
+        sheetActions(h("button", { onclick: () => close() }, "Close"), every),
+      ];
+    },
+    { width: 520, cls: "upd-sheet" },
+  );
+}
+
+/** Not now: the Inbox's Updates row goes until Official Tools have a newer version of one of them. */
+async function updatesNotNow(capabilityIds) {
+  for (const id of capabilityIds) await api(`/hub-updates/${enc(id)}/not-now`, { method: "POST" }).catch(() => {});
+  pollInbox();
+}
+
+/** The way back, on the tool's page: its updates offered again. */
+async function offerUpdatesAgain(u) {
+  await api(`/hub-updates/${enc(u.capabilityId)}/offered`, { method: "PUT", body: { offered: true } });
+  pollInbox();
 }

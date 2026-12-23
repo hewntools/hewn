@@ -30,6 +30,7 @@ test("intake: Official Tools the owner hasn't installed are listed, and one that
     const p = intakePrompt({ mode, capabilityId: "x", messages: ask, official });
     assert.match(p, /Official Tools the owner hasn't installed[^\n]*\n- Todoist \(todoist\) \[connection\]: Your Todoist tasks\. \[list_tasks@1\]/);
     assert.match(p, /don't draft it again, and don't draft a connection of your own to that service: reply kind "answer"[^\n]*Put its id in "official"/);
+    assert.match(p, /When one of these covers what the request needs \([^)]*\), and none of the owner's existing capabilities already does, don't draft it again/);
     assert.match(p, /named as "the Official <its name> connection" for a connection and "the Official <its name> tool" otherwise/);
     assert.match(p, /Only when the owner asks to build their own[^\n]*draft it as usual/);
     // The owner's own connection to the service, under another id than the Official one's: theirs is used.

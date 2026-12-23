@@ -10,7 +10,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { hostname, networkInterfaces, platform as osPlatform } from "node:os";
+import { homedir, hostname, networkInterfaces, platform as osPlatform } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CapabilityBuilder } from "../builders/types.ts";
@@ -30,11 +30,11 @@ import { harnessStatuses } from "../setup/harnesses.ts";
 import { assetDirs, buildHost, TOOLS_FILES } from "./bundle.ts";
 import { chromiumCheck, findBrowser } from "../visual.ts";
 import { backedUpToday, backupLocation, backupNow, listBackups, restoreBackup, sameDisk } from "../backup.ts";
-import { readConfig } from "../config.ts";
+import { readConfig, writeConfig as saveConfig } from "../config.ts";
 import { type KeySource, masterKey } from "./master-key.ts";
 import { Tunnel, validTunnelConfig } from "./tunnel.ts";
 import { type ToolStatus, toolStatus } from "../setup/tools.ts";
-import { builderFetcher, fetchPrefix, inImage, npmRun, rebuildJail } from "../builders/fetch.ts";
+import { builderFetcher, builderGate, fetchPrefix, inImage, npmRun, rebuildJail } from "../builders/fetch.ts";
 import { type CliAgentName, isCliAgent } from "../builders/cli-agents.ts";
 import { claudeSignInCommand } from "../builders/sign-in.ts";
 import { builderSandboxAvailable } from "../builders/sandbox.ts";
@@ -722,23 +722,11 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   /** Builders' checks waiting for the core's answer (`${buildId}/${id}`). */
   const checks = new Map<string, { resolve: (r: CheckResult) => void; reject: (e: Error) => void }>();
   // Hewn's Docker image: the builder the owner picks is downloaded into the builders' volume and kept current (fetch.ts).
-  // Builds and intakes are counted, so an update never runs under one, and one that starts meanwhile waits for it.
-  let builderRuns = 0;
+  // Builds and intakes are counted, so an update never runs under one, and one whose builder is downloading or updating
+  // waits for it, and says so (builderGate).
   // The publisher's install script runs in a sandbox of its own (rebuildJail): it can't read the key or Hewn's data.
   const fetcher = !o.hosted && inImage() ? builderFetcher({ prefix: fetchPrefix(), log, run: (steps, signal) => npmRun(steps, { jail: rebuildJail(fetchPrefix()), signal }) }) : undefined;
-  /** What a build or an intake shows while it waits for the builder's download or update (up to npm's limit each). */
-  const BUILDER_WAIT = "Waiting for the builder to finish downloading or updating";
-  const builderRun = async <T>(body: () => Promise<T>, onWait?: (line: string) => void): Promise<T> => {
-    // Counted while it waits too, so an update queued behind a running download doesn't start under it.
-    builderRuns++;
-    try {
-      if (fetcher?.busy()) onWait?.(BUILDER_WAIT);
-      await fetcher?.settled();
-      return await body();
-    } finally {
-      builderRuns--;
-    }
-  };
+  const gate = builderGate(fetcher);
   /** In the image: download a builder; `wait`: answer once it's done (the terminal), else at once (the web). */
   const fetchBuilder = async (name: unknown, wait: boolean) => {
     if (!fetcher) throw new Error("A builder is downloaded only in Hewn's Docker image");
@@ -758,7 +746,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   const updateTimers: ReturnType<typeof setTimeout>[] = [];
   if (fetcher) {
     const update = () =>
-      void fetcher.update(() => builderRuns > 0).then(
+      void fetcher.update(() => gate.running()).then(
         (all) => {
           if (!all) updateTimers.push(setTimeout(update, 10 * 60_000).unref());
         },
@@ -798,7 +786,8 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
           send({ check: { id } });
         });
       try {
-        await builderRun(
+        await gate.run(
+          String(job.builder),
           () => workbench.build(job, { signal: abort.signal, onActivity: (activity) => send({ activity }), onModel: (model) => send({ model }), onCharge: (charge) => send({ charge }), ...(check === true ? { onCheck } : {}) }),
           (activity) => send({ activity }),
         );
@@ -838,6 +827,21 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       return { data: png ? toBase64(png) : null };
     },
     "/backups/list": async () => ({ dir: backupDir(), backups: listBackups(backupDir()), sameDisk: sameDisk(o.home.root, backupDir()) }),
+    // The folder the owner chose (Settings › Backups, Get started), or null for the default; with `dir`, saved first.
+    // A folder typed as ~/… is under the home of the account Hewn runs as, as a shell would read it. A folder that can't
+    // be used is an answer (`refused`, in words for Settings), not a failure: the worker tells the two apart.
+    "/backups/dir": async (b) => {
+      if (b && "dir" in b) {
+        const dir = b.dir === null ? null : String(b.dir);
+        try {
+          saveConfig(o.home, { backupDir: dir === "~" ? homedir() : dir?.startsWith("~/") ? join(homedir(), dir.slice(2)) : dir });
+        } catch (e) {
+          if ((e as { code?: string }).code === "invalid_request") return { refused: (e as Error).message };
+          throw e;
+        }
+      }
+      return { backupDir: readConfig(o.home).backupDir ?? null };
+    },
     "/backups/now": async () => backupNow(o.home, backupDir()),
     "/workbench/visual": async (b) => {
       // Render the candidate UI from its workspace; its API calls go back to the owner's DO.
@@ -878,7 +882,8 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       try {
         if (!o.intake) throw new Error("intake is not configured");
         const intake = o.intake;
-        const reply = await builderRun(
+        const reply = await gate.run(
+          String(b.intake),
           () => intake(b.intake, b.run ?? {}, typeof b.apiKey === "string" && b.apiKey ? b.apiKey : undefined)(b.req, (progress) => send({ progress }), abort.signal),
           (activity) => send({ progress: { activity } }),
         );

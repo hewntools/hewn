@@ -43,7 +43,8 @@ export interface Ctx {
   update_secret(name: string, value: string): void;
   /**
    * Calls another tool's operation ("op@N"), if `requires.capabilities` lists it and the owner granted it. A call to
-   * one marked `optional` (ABI 2.9) that can't go through fails with an error whose `code` is an {@link OptionalCallCode}.
+   * one marked `optional` (ABI 2.9) that can't go through fails with an error whose `code` is an {@link OptionalCallCode},
+   * and so does, in sample data, any call to another tool (`not_allowed`).
    */
   call(capabilityId: string, operation: string, input?: unknown): Promise<unknown>;
   /** Who made this call (informational). */
