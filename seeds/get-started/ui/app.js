@@ -467,7 +467,7 @@ const SCREENS = {
       ),
       // One row per agent. Get started hears only whether any agent is connected, never which: each row's Connect opens
       // Hewn's own sheet, which shows the agents on this Mac and which are connected. A hosted Hewn isn't on this Mac:
-      // its rows are the agents in the cloud, which reach it as it is (#491).
+      // its one row is the agents in the cloud, which reach it as it is, with no line under their names (#491).
       el(
         "div",
         { class: "card agent-rows" },
@@ -478,7 +478,7 @@ const SCREENS = {
           "div",
           { class: "agent-row" },
           el("div", { class: "pics" }, logo("claude", 36), logo("openai", 36)),
-          el("div", { class: "col grow" }, el("span", {}, "claude.ai, ChatGPT"), el("span", { class: "small muted" }, hosted ? "In the cloud." : "In the cloud. They need Hewn reachable from outside, two screens on.")),
+          el("div", { class: "col grow" }, el("span", {}, "claude.ai, ChatGPT"), !hosted && el("span", { class: "small muted" }, "In the cloud. They need Hewn reachable from outside, two screens on.")),
           hosted && el("button", { class: "btn sm", onclick: askHewn("agent") }, "Connect…"),
         ),
       ),

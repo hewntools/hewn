@@ -111,7 +111,7 @@ describe("Get started on a hosted Hewn (#491)", () => {
     const p = await open(HOSTED, { path: "connect", screen: "agents", done: [] });
     try {
       const rows = () => p.eval<string[]>(`[...document.querySelectorAll(".agent-row")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`);
-      assert.deepEqual(await rows(), ["claude.ai, ChatGPT In the cloud. Connect…"]);
+      assert.deepEqual(await rows(), ["claude.ai, ChatGPT Connect…"]);
       assert.doesNotMatch(await text(p), /On this Mac|reachable from outside|\bhost/i);
       await click(p, ".agent-row button", "Connect…");
       await settle();
