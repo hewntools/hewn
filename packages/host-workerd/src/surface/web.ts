@@ -760,7 +760,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       const change = await readJson(req);
       // Hosted: the host manages how long an untouched Home keeps asking (HOSTED_HOME_IDLE_MINUTES).
       if (host.hosted && change?.homeIdleMinutes !== undefined) throw new PlatformError("invalid_request", `the host sets how long an untouched Home keeps asking for changes (${HOSTED_HOME_IDLE_MINUTES} minutes)`);
-      const next = await host.settings.write(pick(change, ["builder", "intake", "maxBuildAttempts", "sandbox", "backupDir", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "releaseCheck", "usageCounts", "claudeRunsOn", "homeIdleMinutes"]));
+      const next = await host.settings.write(pick(change, ["builder", "intake", "maxBuildAttempts", "sandbox", "backupDir", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "agentApprovalMode", "releaseCheck", "usageCounts", "claudeRunsOn", "homeIdleMinutes"]));
       host.log(`web settings changed: ${JSON.stringify(next)}`);
       return { ...next, ...asked, ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
     }
@@ -903,7 +903,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       // OAuth connection requests waiting for the owner.
       if (sub && method === "POST") {
         const b = await readJson(req);
-        return platform.decideAgent(owner, sub, b.approve ? { approve: true, name: b.name, scopes: b.scopes as Scope[], capabilities: b.capabilities } : { approve: false });
+        return platform.decideAgent(owner, sub, b.approve ? { approve: true, name: b.name, scopes: b.scopes as Scope[], capabilities: b.capabilities, ...(b.approvalMode !== undefined ? { approvalMode: b.approvalMode } : {}) } : { approve: false });
       }
       return platform.pendingAgents(owner);
     }
@@ -1509,8 +1509,10 @@ async function confirmAsk(platform: Platform, host: SurfaceHost, owner: Agent, i
   const { approvalMode } = change.set;
   const codeReading = listed.has("codeReading") ? change.set.codeReading : undefined;
   const secondLook = listed.has("secondLook") ? change.set.secondLook : undefined;
+  // An approval style also sets where the agents that connect later start (#506), when the confirm listed that too.
+  const later = listed.has("agentApprovalMode") ? approvalMode : undefined;
   const out: { settings: Record<string, unknown> | null; settingsError?: { status: number; message: string }; agents: { id: string; ok: boolean; status?: number; message?: string }[] } = { settings: null, agents: [] };
-  const settings = { ...(codeReading ? { codeReading } : {}), ...(secondLook ? { buildPasses: passesOf(secondLook) } : {}) };
+  const settings = { ...(codeReading ? { codeReading } : {}), ...(secondLook ? { buildPasses: passesOf(secondLook) } : {}), ...(later ? { agentApprovalMode: later } : {}) };
   if (Object.keys(settings).length) {
     try {
       out.settings = { ...(await host.settings.write(settings)), ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
