@@ -687,6 +687,18 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 
 /* Design pass 2, round 2 */
 .dialog:focus { outline: none; }
+/* Hewn's Allow (#497): a tool's ask for some of Hewn's settings, each change from → to, in Hewn's words. */
+.allow-from { font-size: var(--fs-sm); }
+.allow-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.allow-list li { display: grid; grid-template-columns: 28px 1fr; gap: 2px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+.allow-list li:first-child { border-top: 0; }
+.allow-list li > :first-child { grid-row: span 2; }
+.allow-list .what { font-size: var(--fs); }
+.allow-list .chg { grid-column: 2; font-size: var(--fs-sm); color: var(--text-2); display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.allow-list .chg s { color: var(--text-3); }
+.allow-list .chg b { font-weight: 600; color: var(--text); }
+.allow-proof { font-size: var(--fs-xs); color: var(--text-2); display: flex; gap: 8px; align-items: flex-start; }
+.allow-proof .app-icon { flex: none; }
 /* Brand logos on agent and provider tiles (masks, in the tile's glyph colour). */
 .app-icon .icon-mask.logo { width: 54%; height: 54%; }
 /* Someone is typing: three dots bouncing in turn, each the accent green at the top of its bounce and grey as it falls. */
