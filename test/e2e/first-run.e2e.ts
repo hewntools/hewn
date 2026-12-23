@@ -665,6 +665,11 @@ try {
       if (b.status === "failed") throw new Error(`the change failed: ${JSON.stringify(b.log?.slice(-3))}`);
       await page.waitForTimeout(500);
     }
+    // On its last screen, whichever one the steps before left it on: the list there is where the setup would show.
+    const done = await page.evaluate(() =>
+      fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "done" } }) }).then((r) => r.status),
+    );
+    if (done !== 200) throw new Error(`save_progress: ${done}`);
     await page.goto(`${web}/#/`);
     await page.goto(`${web}/#/app/get-started`);
     await getStarted().getByText("Hewn's setup can't be read here.").waitFor();
