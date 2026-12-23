@@ -4,7 +4,7 @@
     "Messages",
     "Daily"
   ],
-  "version": 3,
+  "version": 4,
   "versions": [
     {
       "version": 1,
@@ -19,6 +19,11 @@
     {
       "version": 3,
       "line": "Lines from Garmin Trend: last night, and the training and recovery trend",
+      "date": "2026-12-23"
+    },
+    {
+      "version": 4,
+      "line": "A line from Notion Backlog: how many items are open, and the next ones",
       "date": "2026-12-23"
     }
   ],
@@ -36,8 +41,8 @@
       },
       {
         "kind": "ok",
-        "title": "Only the brief lines of Habits, Issue Tracker, Todoist Today and Garmin Trend are read",
-        "detail": "Habits, Issue Tracker, Todoist Today and Garmin Trend, each optional: one you don't have, haven't allowed the brief to read, or have from before Hewn 0.5 (no brief lines yet) is left out with no error. Tools you built yourself are not in the brief.",
+        "title": "Only the brief lines of Official Tools are read",
+        "detail": "Habits, Issue Tracker, Todoist Today, Garmin Trend and Notion Backlog, each optional: one you don't have, haven't allowed the brief to read, or have from before Hewn 0.5 (no brief lines yet) is left out with no error. Tools you built yourself are not in the brief.",
         "file": "src/index.ts",
         "line": 17
       },

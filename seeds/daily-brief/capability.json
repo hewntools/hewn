@@ -1,8 +1,8 @@
 {
   "id": "daily-brief",
   "name": "Daily Brief",
-  "purpose": "Get one short message a day on Telegram, with a line or two from the Official Tools you have: your habits, the issues that need you, your tasks for today, how you slept and recovered. Pick the lines, see the brief before it goes, and send it now or on a schedule; every brief sent is kept.",
-  "description": "Builds a brief from the lines the Official Tools give through their brief_lines operation (Habits, Issue Tracker, Todoist Today, Garmin Trend), each one optional: a tool you don't have, haven't allowed it to read yet, or have from before Hewn 0.5 (no brief_lines yet) is left out without an error. It sends through the Telegram connection's send_message, so it reaches only your own chat. Tools you built yourself are not in it, unless a builder changes it. Nothing sends it until you do: press Send now, or add a schedule for send_brief on its page (each morning, say).",
+  "purpose": "Get one short message a day on Telegram, with a line or two from the Official Tools you have: your habits, the issues that need you, your tasks for today, how you slept and recovered, your Notion backlog. Pick the lines, see the brief before it goes, and send it now or on a schedule; every brief sent is kept.",
+  "description": "Builds a brief from the lines the Official Tools give through their brief_lines operation (Habits, Issue Tracker, Todoist Today, Garmin Trend, Notion Backlog), each one optional: a tool you don't have, haven't allowed it to read yet, or have from before Hewn 0.5 (no brief_lines yet) is left out without an error. It sends through the Telegram connection's send_message, so it reaches only your own chat. Tools you built yourself are not in it, unless a builder changes it. Nothing sends it until you do: press Send now, or add a schedule for send_brief on its page (each morning, say).",
   "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 42,
@@ -45,6 +45,13 @@
       },
       {
         "id": "garmin-trend",
+        "operations": [
+          "brief_lines@1"
+        ],
+        "optional": true
+      },
+      {
+        "id": "notion-backlog",
         "operations": [
           "brief_lines@1"
         ],
@@ -208,7 +215,8 @@
               "habits",
               "issue-tracker",
               "todoist-today",
-              "garmin-trend"
+              "garmin-trend",
+              "notion-backlog"
             ]
           },
           "line": {
