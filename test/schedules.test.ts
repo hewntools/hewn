@@ -97,6 +97,22 @@ describe("schedules", () => {
     assert.equal(t.platform.scheduleWaitsForApproval("aurora-watch"), false, "a no isn't waiting");
   });
 
+  test("a schedule whose tool waits for approval, with an earlier failed run: Try again is refused and adds no failure, until it's allowed (follow-up to #571)", async () => {
+    await installFrom(t.platform, resolve(import.meta.dirname, "../seeds/aurora-watch"));
+    const s = t.platform.createSchedule(USER, { capabilityId: "aurora-watch", operation: "fetch_tonight", cadence: "daily 18:00" });
+    // A run that failed before the tool came to wait (an update that asks for more, say).
+    const before = { lastRunAt: new Date(Date.now() - 2 * HOUR).toISOString(), lastOutcome: "operation_failed: fetch_tonight@1 failed: NOAA is unreachable", failures: 1 };
+    t.platform.schedules.update(s.id, before);
+    assert.equal(t.platform.scheduleWaitsForApproval("aurora-watch"), true);
+    await assert.rejects(t.platform.runScheduleNow(USER, s.id), (e: PlatformError) => e.code === "invalid_request" && /aurora-watch waits for your approval/.test(e.message));
+    const after = t.platform.schedules.get(s.id)!;
+    assert.deepEqual({ lastRunAt: after.lastRunAt, lastOutcome: after.lastOutcome, failures: after.failures }, before, "its last run stays as it was: no new failure");
+    assert.equal(after.status, "active");
+    // Allowed: it no longer waits, so Try again runs it again (not run here: its hosts are on the internet).
+    t.platform.approveGrants(USER, "aurora-watch");
+    assert.equal(t.platform.scheduleWaitsForApproval("aurora-watch"), false);
+  });
+
   test("a tool missing something besides approval (here, its key) still fails its runs: only waiting for approval is skipped (follow-up to #531)", async () => {
     await installFrom(t.platform, resolve(import.meta.dirname, "../seeds/github"));
     const r = t.platform.readiness("github");
