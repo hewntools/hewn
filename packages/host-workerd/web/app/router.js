@@ -85,7 +85,11 @@ async function route() {
     if (p === "passkey") return await passkeyPage(q);
     page("", 680, empty("Not found", "That page doesn't exist."), h("a", { class: "btn self-center", href: "#/" }, "Home"));
   } catch (e) {
-    if (n === routing) page("", 680, errorBox(e), h("a", { class: "btn self-start", href: "#/" }, "‹ Home"));
+    // A request that got no answer in time (kit.js) is asked again by loading the page again. ‹ Home goes nowhere on
+    // Home itself, so it's left off there.
+    const again = e?.timedOut ? h("button", { class: "btn primary", onclick: () => location.reload() }, "Try again") : null;
+    const back = p === "" ? null : h("a", { class: "btn", href: "#/" }, "‹ Home");
+    if (n === routing) page("", 680, errorBox(e), (again || back) && h("div", { class: "row tight self-start" }, again, back));
   } finally {
     clearTimeout(bar);
     if (n === routing) (releaseHeld(n), document.body.classList.remove("routing"), (shownAt = hops), forgetHanded(true));
