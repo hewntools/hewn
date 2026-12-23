@@ -3,7 +3,7 @@
 // URL is set (see site.ts; passkey sign-in exists only there). Principal = the owner (kind "user"), so
 // owner actions (secrets, grants, agents, settings, connecting local agent harnesses) are
 // available here, unlike for agents. Install and service management stay CLI-only.
-import { type Agent, GET_STARTED, type Scope, WEB_USER } from "@hewntools/core/auth.ts";
+import { type Agent, canSee, GET_STARTED, type Scope, WEB_USER } from "@hewntools/core/auth.ts";
 import { AGENT_POINTER } from "../pointer.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { readSummary } from "@hewntools/core/bundle.ts";
@@ -11,6 +11,7 @@ import { ABI, sourceWords, type ToolSource } from "@hewntools/core/manifest.ts";
 import { fromBase64 } from "@hewntools/core/files.ts";
 import { cellsFromRows, cellsFromSvg } from "@hewntools/core/glyph.ts";
 import type { CallLogEntry, Platform } from "@hewntools/core/platform.ts";
+import type { Schedule } from "@hewntools/core/schedules.ts";
 import { failureOf } from "@hewntools/core/platform/builds.ts";
 import { type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
 import { SKILL_URL } from "@hewntools/core/skill.ts";
@@ -469,7 +470,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         platform.deleteSecret(owner, id, arg);
         return { ok: true };
       case "GET schedules":
-        return platform.listSchedules(owner, id);
+        return withWaits(platform, platform.listSchedules(owner, id));
       case "POST schedules": {
         const body = await readJson(req);
         return platform.createSchedule(owner, { capabilityId: id, operation: body.operation, operationVersion: body.operationVersion, input: body.input, cadence: String(body.cadence ?? "") });
@@ -649,7 +650,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
 
   if (resource === "schedules") {
     if (!id && method === "POST") return platform.createSchedule(owner, pick(await readJson(req), ["capabilityId", "operation", "operationVersion", "input", "cadence"]) as any);
-    if (!id) return platform.listSchedules(owner);
+    if (!id) return withWaits(platform, platform.listSchedules(owner));
     if (method === "PUT") return platform.updateSchedule(owner, id, pick(await readJson(req), ["status", "cadence", "input"]) as any);
     if (method === "DELETE") return platform.deleteSchedule(owner, id), { ok: true };
     if (method === "POST" && sub === "run") return platform.runScheduleNow(owner, id);
@@ -1198,6 +1199,11 @@ export interface InboxItem {
   command?: string;
   /** "updates": the tools that have one, for the row's icons. */
   capabilityIds?: string[];
+  /**
+   * "grant", "connection": the other tool the detail names (what it wants to read or write to), and the detail without
+   * that name, for an agent that may not see it (`inbox_list`).
+   */
+  about?: { capabilityId: string; detail: string };
 }
 
 /** The version of Hewn the owner was last told about (the Inbox's notice after an upgrade), in platform_kv. */
@@ -1295,6 +1301,13 @@ const recentBuilds = (platform: Platform, owner: Agent) => platform.registry.rec
 /** A key-lock row as an agent reads it (`inbox_list`): it can't build until the owner looks, and nothing of why. */
 export const KEY_LOCK_WORDS = "can't build until you look at the Inbox";
 
+/** A tool's schedules for Info › Schedules: an active one whose runs are skipped while the tool waits for the owner's approval says so. */
+function withWaits(platform: Platform, list: Schedule[]): (Schedule & { waitsForApproval?: true })[] {
+  const waits = new Map<string, boolean>();
+  const of = (id: string) => (waits.has(id) ? waits.get(id)! : (waits.set(id, platform.scheduleWaitsForApproval(id)), waits.get(id)!));
+  return list.map((s) => (s.status === "active" && of(s.capabilityId) ? { ...s, waitsForApproval: true as const } : s));
+}
+
 /** Where the owner deals with an Inbox item in the web client: the page its row leads to, else Home, where the Inbox is. */
 export function inboxLink(n: InboxItem): string {
   const enc = encodeURIComponent;
@@ -1313,7 +1326,7 @@ export function inboxLink(n: InboxItem): string {
  * ones in the same order, each with a link into the web client (on `origin`, the address the agent reached Hewn at,
  * where there is one), and counts by kind. Read-only: nothing in it approves or changes anything.
  */
-export async function inboxList(platform: Platform, host: SurfaceHost, origin?: string) {
+export async function inboxList(platform: Platform, host: SurfaceHost, origin?: string, agent?: Agent, etag?: string) {
   const needs = await needsOf(platform, host, WEB_USER, recentBuilds(platform, WEB_USER));
   // A key-lock row says no more than the rest of the list does (an agent reads this, the locked one too, and the scan
   // must never be an oracle on the owner's keys: security-and-authority.md). Which keys: never. Which tool and when:
@@ -1325,9 +1338,11 @@ export async function inboxList(platform: Platform, host: SurfaceHost, origin?: 
   const items = needs.map((n) =>
     n.kind === "key-lock"
       ? shown(n)
-        ? { kind: n.kind, title: n.title, detail: `${n.agentName ?? "An agent"} ${KEY_LOCK_WORDS}`, severity: n.severity, at: rows.get(n.buildId!)!.at, link: `${origin ?? ""}${inboxLink(n)}`, cut: false }
-        : { kind: n.kind, title: n.agentName ?? "An agent", detail: KEY_LOCK_WORDS, severity: n.severity, link: `${origin ?? ""}${inboxLink(n)}`, cut: true }
+        ? { kind: n.kind, title: n.title, detail: `${n.agentName ?? "An agent"} ${KEY_LOCK_WORDS}`, severity: n.severity, at: rows.get(n.buildId!)!.at, link: `${origin ?? ""}${inboxLink(n)}`, cut: false, tool: n.capabilityId }
+        : { kind: n.kind, title: n.agentName ?? "An agent", detail: KEY_LOCK_WORDS, severity: n.severity, link: `${origin ?? ""}${inboxLink(n)}`, cut: true, tool: undefined, self: !!agent && n.agentId === agent.id }
       : {
+          tool: n.capabilityId,
+          about: n.about,
           kind: n.kind,
           title: n.title,
           detail: n.detail,
@@ -1344,10 +1359,34 @@ export async function inboxList(platform: Platform, host: SurfaceHost, origin?: 
   let at = 0;
   rest.forEach((n, i) => n.severity === "danger" && (at = i + 1));
   rest.splice(at, 0, ...locks);
-  const listed = rest.map(({ cut: _, ...n }) => n);
-  const counts: Record<string, number> = {};
-  for (const n of listed) counts[n.kind] = (counts[n.kind] ?? 0) + 1;
-  return { items: listed, counts, total: listed.length };
+  // Kinds in name order, not the rows' order: rows an agent doesn't get changing places move no count, so its etag stays.
+  const tally: Record<string, number> = {};
+  for (const n of rest) tally[n.kind] = (tally[n.kind] ?? 0) + 1;
+  const counts = Object.fromEntries(Object.entries(tally).sort(([a], [b]) => (a < b ? -1 : 1)));
+  // An agent limited to some tools (hewn #496): rows about its tools; the rest, a row about another tool or about none
+  // (an agent waiting to connect, a setting, the spend), only in the counts. Nothing of another tool's: no title, no
+  // detail, no link. An agent that may see every tool gets every row. A cut key-lock row is decided without its tool,
+  // which it hides: the locked agent gets its own (KEY_LOCKED tells it as much), any other limited agent the count.
+  const limited = !!agent && (agent.capabilities !== "*" || !!agent.except?.size);
+  // A row about its tool can name another (what that tool wants to read or write to): for a limited agent that may not
+  // see it, the row says "another tool" instead.
+  const mine = (n: { cut: boolean; tool?: string; self?: boolean }) => (n.cut ? !!n.self : !!n.tool && canSee(agent!, n.tool));
+  type Row = { cut: boolean; tool?: string; self?: boolean; about?: InboxItem["about"]; detail: string } & Record<string, unknown>;
+  const listed = rest
+    .filter((n) => !limited || mine(n))
+    .map(({ cut: _, tool: __, self: ___, about, ...n }: Row) => (limited && about && !canSee(agent!, about.capabilityId) ? { ...n, detail: about.detail } : n));
+  // Rows counted but not listed: Home is where the owner sees them all.
+  const answer = { items: listed, counts, total: rest.length, shown: listed.length, ...(listed.length < rest.length ? { more: `${origin ?? ""}/#/` } : {}) };
+  // Cheap polling: the same answer has the same etag, made from this agent's answer only (so a change to a row it
+  // doesn't get shows only where a count moves). A call with the current one gets `unchanged` and no rows.
+  const tag = await inboxEtag(answer);
+  return etag === tag ? { unchanged: true, etag: tag } : { ...answer, unchanged: false, etag: tag };
+}
+
+/** An `inbox_list` answer's etag: a short hash of what it says, as bare hex (24 characters, no quotes). */
+async function inboxEtag(answer: unknown): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(answer))));
+  return [...digest.slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /** The Inbox's "Needs you": everything that waits for the owner, most urgent first. */
@@ -1409,21 +1448,27 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
           : first.kind === "secret"
             ? `needs ${first.grant.slice(7)}`
             : "wants to use a model";
+    // The other tool an ask names, and the same words without its name (as when it has none), for an agent that may not see it.
+    const aboutOf = (first?: ReturnType<typeof unasked>[number]) =>
+      first?.kind === "capability" && first.target ? { about: { capabilityId: first.target, detail: askWords({ ...first, target: undefined }) } } : {};
     if (needed.length || st.missingConfig.length || (st.missingSecrets.length && !connection)) {
       const first = unasked(needed)[0];
       // Held back by unset settings alone: name them (the grant sheet takes them). Anything else it lacks (a no, a
       // key, a model) keeps the general words, since setting them wouldn't be enough.
       const onlySettings = !needed.length && !neededNo && !st.missingSecrets.length && !st.missingModel && st.missingConfig.length > 0;
       const words = onlySettings ? `Set ${andList(st.missingConfig)} before it runs` : first ? askWords(first) : connection ? "needs setting up" : "needs your authorization";
-      needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: words, severity: "warn", action: connection ? "Set up" : onlySettings ? "Set…" : "Review" });
+      needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: words, severity: "warn", action: connection ? "Set up" : onlySettings ? "Set…" : "Review", ...(!onlySettings ? aboutOf(first) : {}) });
     } else if (st.retiredModel) {
       needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "its pinned model was retired", severity: "danger", action: "Replace…" });
     } else if (st.missingModel && !connection) {
       needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "needs a model", severity: "warn", action: "Set up" });
-    } else if (asking.length) {
-      // Only an optional ask left: it runs without it, and this says what it would add.
+    } else if (asking.length && !(connection && st.missingSecrets.length)) {
+      // Only an optional ask left: this says what it would add. A connection that still has to sign in gets its sign-in
+      // row (below) instead: that's what it needs first. Ready, it runs without it: told (info). Not ready for another
+      // reason no row here names (a needed tool's operation gone, a version Hewn can't run, a connection without a
+      // model), it doesn't run either way: warned.
       const first = unasked(asking)[0];
-      needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: first ? askWords(first) : "needs your authorization", severity: "warn", action: connection ? "Set up" : "Review" });
+      needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: first ? askWords(first) : "needs your authorization", severity: st.ready ? "info" : "warn", action: connection ? "Set up" : "Review", ...aboutOf(first) });
     }
   }
   for (const x of (await platform.accounts(owner)).connections) {
