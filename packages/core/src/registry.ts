@@ -1054,7 +1054,9 @@ export class Registry {
 
   /**
    * Once, on a Hewn updated from a version before threads: each tool's thread starts with what its builds kept, in
-   * the order they were made: the conversation that led to each (if one was kept), then the build.
+   * the order they were made: the conversation that led to each (if one was kept), then the build. Once per
+   * conversation in a tool: a build chained after the same tool's, with its conversation (a new tool's widgets), adds
+   * only its build.
    */
   private threadsFromBuilds() {
     const rows = this.db
@@ -1063,14 +1065,20 @@ export class Registry {
          JOIN capabilities t ON t.id = b.capability_id WHERE c.conversation IS NOT NULL ORDER BY b.created_at, b.rowid`,
       )
       .all() as Row[];
+    // Each build's tool and conversation, as kept, by build: a build chained after another of the same tool (a new tool's
+    // widgets, after the tool) carries the same conversation, already in that thread through the build it waited on. One
+    // chained after another tool's (a new tool after its new connection, or new tools from one draft) has it only here.
+    const kept = new Map(rows.map((r) => [r.id as string, { capabilityId: r.capability_id as string, conversation: r.conversation as string }]));
     this.transaction(() => {
       for (const r of rows) {
         const capabilityId = r.capability_id as string;
         const at = r.created_at as string;
         // A retry carries the conversation of the build it retries: the thread shows it through that build.
-        const req = JSON.parse(r.request as string) as { retryOf?: string; autoRetryOf?: string };
+        const req = JSON.parse(r.request as string) as { retryOf?: string; autoRetryOf?: string; after?: string };
         if (req.retryOf || req.autoRetryOf) continue;
-        for (const turn of JSON.parse(r.conversation as string) as BuildTurn[]) this.appendThread(capabilityId, { kind: turn.role, turn }, at);
+        const before = req.after ? kept.get(req.after) : undefined;
+        const said = before?.capabilityId === capabilityId && before.conversation === r.conversation;
+        if (!said) for (const turn of JSON.parse(r.conversation as string) as BuildTurn[]) this.appendThread(capabilityId, { kind: turn.role, turn }, at);
         this.appendThread(capabilityId, { kind: "build", buildId: r.id as string }, at);
       }
     });

@@ -14,7 +14,7 @@
   ],
   "summary": {
     "message": "See today's and overdue Todoist tasks, and tick them off or add one, on the screen or on Home.",
-    "keeps": "The last list read from Todoist (today's and overdue tasks, with their project names), when it was read, and the tasks ticked off here today are kept in the tool. The tasks themselves stay in Todoist.",
+    "keeps": "The last list read from Todoist (today's and overdue tasks, with their project names), when it was read, the tasks ticked off here today, and your time zone (so today is your today) are kept in the tool. The tasks themselves stay in Todoist.",
     "reaches": "",
     "findings": [
       {
