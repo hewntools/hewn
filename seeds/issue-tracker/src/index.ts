@@ -335,6 +335,7 @@ export const operations = {
     const all = attention(db);
     const following = Number((db.prepare("SELECT COUNT(*) AS n FROM follows").get() as { n: number }).n);
     const failed = Number((db.prepare("SELECT COUNT(*) AS n FROM follows WHERE error IS NOT NULL").get() as { n: number }).n);
+    const pending = Number((db.prepare("SELECT COUNT(*) AS n FROM follows WHERE refreshed_at IS NULL AND error IS NULL").get() as { n: number }).n);
     const row = (i: Issue & { reasons: string[] }) => ({
       key: i.key,
       title: i.title,
@@ -352,13 +353,15 @@ export const operations = {
         : waiting
           ? "Issue Tracker: nothing is fetched from GitHub yet. Press Refresh on its screen to fetch what it follows."
           : count === 0
-          ? `Issue Tracker: nothing needs your attention${failed ? `; ${plural(failed, "follow")} couldn't be fetched` : ""}.`
+          ? `Issue Tracker: nothing needs your attention${failed ? `; ${plural(failed, "follow")} couldn't be fetched` : ""}${pending ? `; ${plural(pending, "follow")} not fetched yet` : ""}.`
           : `Issue Tracker: ${plural(count, "issue needs", "issues need")} your attention. ${all
               .slice(0, 8)
               .map((i) => `${i.repo}#${i.number} ${i.title} (${i.reasons.join(", ")})`)
               .join("; ")}${count > 8 ? `; and ${count - 8} more` : ""}.`;
     return {
       count,
+      // The number shown: none while nothing is fetched yet.
+      shown: waiting ? "–" : String(count),
       word: count === 1 ? "needs you" : "need you",
       none: following > 0 && count === 0 && !waiting,
       nothing: following === 0,

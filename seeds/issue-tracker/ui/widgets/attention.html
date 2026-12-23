@@ -65,7 +65,7 @@
   <div class="it s">
     {{#nothing}}<p class="count">0</p><p class="word">following</p><p class="hint">Follow a repository on the tool's screen.</p>{{/nothing}}
     {{#none}}<p class="count">0</p><p class="word">need you</p><p class="calm">All caught up</p>{{/none}}
-    {{#unfetched}}<p class="count">0</p><p class="word">need you</p><p class="hint">Not fetched yet: Refresh on the tool's screen.</p>{{/unfetched}}
+    {{#unfetched}}<p class="count">–</p><p class="word">need you</p><p class="hint">Not fetched yet: Refresh on the tool's screen.</p>{{/unfetched}}
     {{#count}}
     <div class="head"><p class="count">{{count}}</p><p class="word">{{word}}</p></div>
     {{#top}}<div class="top {{tone}}" data-open="ui#i-{{key}}"><i class="flag"></i><div class="txt"><p class="why">{{why}}</p><p class="title">{{title}}</p></div></div>{{/top}}
@@ -75,7 +75,7 @@
 
 <template data-size="medium">
   <div class="it m">
-    <div class="head"><p class="count">{{count}}</p><p class="word">{{word}}</p>{{#mMore}}<span class="rest">{{mMore}}</span>{{/mMore}}</div>
+    <div class="head"><p class="count">{{shown}}</p><p class="word">{{word}}</p>{{#mMore}}<span class="rest">{{mMore}}</span>{{/mMore}}</div>
     {{#nothing}}<p class="hint">Follow a repository on the tool's screen, and what changes in its issues shows here.</p>{{/nothing}}
     {{#none}}<p class="calm">All caught up</p>{{#failed}}<p class="warn">Something couldn't be fetched: see the tool.</p>{{/failed}}{{/none}}
     {{#unfetched}}<p class="hint">Not fetched from GitHub yet. Refresh on the tool's screen, and what changes in its issues shows here.</p>{{/unfetched}}
@@ -87,7 +87,7 @@
 
 <template data-size="large">
   <div class="it l">
-    <div class="head"><p class="count">{{count}}</p><p class="word">{{word}}</p></div>
+    <div class="head"><p class="count">{{shown}}</p><p class="word">{{word}}</p></div>
     {{#nothing}}<p class="calm">Nothing followed yet</p><p class="hint">Follow a repository or an issue on the tool's screen. New issues, comments, labels and closings show here, with the ones you marked urgent or high.</p>{{/nothing}}
     {{#unfetched}}<p class="calm">Not fetched yet</p><p class="hint">What you follow hasn't been fetched from GitHub yet. Refresh on the tool's screen, and new issues, comments, labels and closings show here.</p>{{/unfetched}}
     {{#none}}<p class="calm">All caught up</p><p class="hint">Nothing changed since you last looked, and nothing open is marked urgent or high.</p>{{#failed}}<p class="warn">Something couldn't be fetched: see the tool.</p>{{/failed}}{{/none}}

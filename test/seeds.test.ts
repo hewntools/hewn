@@ -425,6 +425,7 @@ describe("seeds", () => {
         assert.deepEqual(follows.map((f: { error: string | null; refreshed_at: string | null }) => [f.error, f.refreshed_at]), [[null, null], [null, null], [null, null]]);
         const w = await call("issue-tracker", "widget_attention");
         assert.deepEqual([w.unfetched, w.none, w.failed], [true, false, false], "the widget says nothing is fetched yet, not all caught up, and nothing failed");
+        assert.equal(w.shown, "–", "no number before anything is fetched");
         assert.equal(w.text, "Issue Tracker: nothing is fetched from GitHub yet. Press Refresh on its screen to fetch what it follows.");
         assert.equal((await call("issue-tracker", "brief_lines")).lines[0].text, "Issues: not fetched from GitHub yet.", "Daily Brief's line too");
       });
@@ -519,6 +520,8 @@ describe("seeds", () => {
           open.set("/repos/hewntools/hewn/issues", [issue(1, { title: "First" }), issue(3, { title: "Since" })]);
           const r = await call("issue-tracker", "refresh");
           assert.deepEqual([r.follows.length, r.changed], [3, 1]);
+          const w = await call("issue-tracker", "widget_attention");
+          assert.deepEqual([w.unfetched, w.shown, w.count], [false, "1", 1], "fetched: the widget is as before");
           assert.deepEqual((await call("issue-tracker", "needs_attention")).issues.map((i: { repo: string; number: number }) => `${i.repo}#${i.number}`), ["hewntools/hewn#3"]);
         } finally {
           fake.restore();

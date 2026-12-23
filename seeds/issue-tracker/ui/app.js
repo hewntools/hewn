@@ -77,7 +77,8 @@
 
   function renderHero() {
     const n = state.attention.length;
-    $("count").textContent = String(n);
+    // Nothing fetched yet: no count to give.
+    $("count").textContent = unfetched() ? "–" : String(n);
     $("count-word").textContent = n === 1 ? "needs you" : "need you";
     document.querySelector(".hero").classList.toggle("calm", n === 0);
     const tally = {};
@@ -93,10 +94,12 @@
     $("refresh").hidden = state.follows.length === 0;
     const times = state.follows.map((f) => f.refreshed_at).filter(Boolean).sort();
     const failed = state.follows.filter((f) => f.error).length;
+    const pending = state.follows.filter((f) => !f.refreshed_at && !f.error).length;
     $("fetched").hidden = !state.follows.length || unfetched(); // the line above already says to refresh
     $("fetched").textContent = [
       times.length ? `Fetched from GitHub ${fmtWhen.format(new Date(times[0]))}` : "Not fetched from GitHub yet",
       failed ? `${plural(failed, "follow")} couldn't be fetched: see Following` : "",
+      pending ? `${plural(pending, "follow")} not fetched yet` : "",
     ]
       .filter(Boolean)
       .join(" · ");
@@ -182,7 +185,7 @@
         const how = f.error
           ? `<span class="state bad">Couldn't fetch: ${esc(f.error)}</span>`
           : !f.refreshed_at
-            ? `<span class="state">Not fetched yet · <button type="button" class="linkish" data-refresh-now>Refresh</button></span>`
+            ? `<span class="state">Not fetched yet · <button type="button" class="link" data-refresh-now aria-label="Refresh everything you follow">Refresh</button></span>`
             : `<span class="state">${f.number ? "One issue" : plural(f.issues, "open issue")}${f.refreshed_at ? ` · fetched ${fmtWhen.format(new Date(f.refreshed_at))}` : ""}</span>`;
         return `<li><span class="what">${esc(what)}</span>${how}<button type="button" class="sm" data-unfollow="${esc(f.repo)}"${f.number ? ` data-number="${f.number}"` : ""}>Unfollow</button></li>`;
       })
