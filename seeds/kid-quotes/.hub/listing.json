@@ -24,8 +24,8 @@
     "findings": [
       {
         "kind": "ok",
-        "title": "Your data stays inside the tool",
-        "detail": "Names, birth dates and quotes stay inside the tool."
+        "title": "No requests go out from the tool itself",
+        "detail": "Your agents read names, birth dates and quotes through its operations."
       }
     ]
   }

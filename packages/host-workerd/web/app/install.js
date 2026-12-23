@@ -289,9 +289,9 @@ async function installSheet(p, { from }) {
       // The schedules one of the Official Tools suggests: a switch each, on until the owner turns it off.
       // Each runs in Hewn's time zone, named on its row as the Add schedule form names it.
       const zone = settings?.timeZone ?? browserZone();
-      const suggested = (p.schedules ?? []).map((x) => ({ ...x, on: h("input", { type: "checkbox", class: "switch", checked: true, "aria-label": `Run ${x.operation} ${cadenceText(x.cadence)}` }) }));
+      const suggested = (p.schedules ?? []).map((x) => ({ ...x, on: h("input", { type: "checkbox", class: "switch", checked: true, "aria-label": `${x.operation}, ${cadenceText(x.cadence)}` }) }));
       // What happens to them follows the switches: said while one is on, gone once all are off (then nothing runs).
-      const willRun = h("div", { class: "small faint" }, "The above operations will run at the suggested time once the tool is installed. Turn them off in Info › Schedules.");
+      const willRun = h("div", { class: "small faint" }, "Schedules that are on run at their time once the tool is installed. Change them later in Info › Schedules.");
       for (const x of suggested) x.on.addEventListener("change", () => (willRun.hidden = !suggested.some((y) => y.on.checked)));
       const status = h("div", { class: "small error" });
       // A tool it calls that you don't have: installed first, so Install waits.

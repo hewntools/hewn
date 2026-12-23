@@ -2,24 +2,35 @@
 // Hewn's Docker image downloads the builder the owner picks and keeps it current (builders/fetch.ts).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { builderFetcher, failedWhy, inImage, installSteps, linkBuilders, npmRun, rebuildJail, type RunResult } from "@hewntools/cli/builders/fetch.ts";
 
-/** npm, pretend: puts `version` of the package the arguments name under the prefix, or fails with `fail`. */
-function fakeNpm(prefix: string) {
+/**
+ * npm, pretend, in the prefix each step names: the install puts `version` of the package there (or fails with `fail`);
+ * the rebuild puts its program beside it (or fails with `failRebuild`).
+ */
+function fakeNpm() {
   const calls: string[][] = [];
-  const next: { version?: string; fail?: RunResult; gate?: Promise<void> } = {};
+  const next: { version?: string; fail?: RunResult; failRebuild?: RunResult; gate?: Promise<void> } = {};
   const run = async (steps: string[][]): Promise<RunResult> => {
-    const args = steps[0];
-    calls.push(args);
+    calls.push(steps[0]);
     await next.gate;
-    if (next.fail) return next.fail;
-    const pkg = args.at(-1)!.replace(/@latest$/, "");
-    mkdirSync(join(prefix, "lib", "node_modules", pkg), { recursive: true });
-    writeFileSync(join(prefix, "lib", "node_modules", pkg, "package.json"), JSON.stringify({ version: next.version ?? "1.0.0" }));
+    for (const args of steps) {
+      const prefix = args[args.indexOf("--prefix") + 1];
+      const pkg = args.at(-1)!.replace(/@latest$/, "");
+      const dir = join(prefix, "lib", "node_modules", pkg);
+      if (args[0] === "install") {
+        if (next.fail) return next.fail;
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, "package.json"), JSON.stringify({ version: next.version ?? "1.0.0" }));
+      } else {
+        if (next.failRebuild) return next.failRebuild;
+        writeFileSync(join(dir, "program"), next.version ?? "1.0.0");
+      }
+    }
     return { code: 0, out: "" };
   };
   return { calls, next, run };
@@ -27,7 +38,7 @@ function fakeNpm(prefix: string) {
 
 const setup = () => {
   const prefix = mkdtempSync(join(tmpdir(), "hewn-fetch-"));
-  const npm = fakeNpm(prefix);
+  const npm = fakeNpm();
   const log: string[] = [];
   return { prefix, npm, log, fetcher: builderFetcher({ prefix, log: (l) => log.push(l), run: npm.run }), done: () => rmSync(prefix, { recursive: true, force: true }) };
 };
@@ -141,17 +152,51 @@ test("the publisher's install script runs in bubblewrap: the network, its own pa
     const passed = /^(npm_config_registry|NPM_CONFIG_REGISTRY|https?_proxy|HTTPS?_PROXY|no_proxy|NO_PROXY)$/;
     assert.deepEqual(Object.keys(j.env).filter((k) => !passed.test(k)).sort(), ["HOME", "PATH", "TMPDIR", "npm_config_audit", "npm_config_fund", "npm_config_update_notifier"]);
     assert.throws(() => jail(["rebuild", "x"], dir), /names the one package/);
+    // Where a download is made first, beside the builders' prefix: its own package writable there; nowhere else.
+    const staged = jail(["rebuild", "--global", "--prefix", "/hewn/builders/cli.next", "--bin-links=false", "--allow-scripts=opencode-ai", "opencode-ai"], dir)!;
+    assert.deepEqual(staged.args.flatMap((x, i) => (x === "--bind" ? [staged.args[i + 1]] : [])), ["/hewn/builders/cli.next/lib/node_modules/opencode-ai", dir]);
+    assert.throws(() => jail(["rebuild", "--global", "--prefix", "/hewn/home", "--allow-scripts=opencode-ai", "opencode-ai"], dir), /builders' prefix/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("a build that starts while a download runs waits for it (settled)", async () => {
+test("a download or an update whose second step fails changes nothing: made beside the builder first, moved in only once it worked", async () => {
+  const { fetcher, npm, prefix, done } = setup();
+  try {
+    const own = join(prefix, "lib", "node_modules", "@anthropic-ai/claude-code");
+    await fetcher.fetch("claude");
+    assert.equal(readFileSync(join(own, "program"), "utf8"), "1.0.0");
+    // The install worked, the publisher's script didn't (no program for this machine): the one before stays, whole.
+    npm.next.version = "1.1.0";
+    npm.next.failRebuild = { code: 1, out: "npm error code ECONNRESET" };
+    await fetcher.update(() => false);
+    assert.equal(JSON.parse(readFileSync(join(own, "package.json"), "utf8")).version, "1.0.0");
+    assert.equal(readFileSync(join(own, "program"), "utf8"), "1.0.0");
+    assert.deepEqual(fetcher.status("claude"), { state: "done", version: "1.0.0" });
+    // A first download that fails the same way leaves nothing: the row says why, with Try again.
+    assert.equal((await fetcher.fetch("opencode")).state, "failed");
+    assert.ok(!existsSync(join(prefix, "lib", "node_modules", "opencode-ai")));
+    assert.ok(!existsSync(`${prefix}.next`));
+    // Then it works: in its place, with its program.
+    npm.next.failRebuild = undefined;
+    await fetcher.update(() => false);
+    assert.equal(readFileSync(join(own, "program"), "utf8"), "1.1.0");
+    assert.ok(!existsSync(`${own}.old`) && !existsSync(`${prefix}.next`));
+  } finally {
+    done();
+    rmSync(`${prefix}.next`, { recursive: true, force: true });
+  }
+});
+
+test("a build that starts while a download runs waits for it (settled), and can say so (busy)", async () => {
   const { fetcher, npm, done } = setup();
   try {
     let open!: () => void;
     npm.next.gate = new Promise((r) => (open = r));
+    assert.equal(fetcher.busy(), false);
     void fetcher.fetch("codex");
+    assert.equal(fetcher.busy(), true);
     let settled = false;
     const s = fetcher.settled().then(() => (settled = true));
     await new Promise((r) => setTimeout(r, 10));
@@ -159,6 +204,7 @@ test("a build that starts while a download runs waits for it (settled)", async (
     open();
     await s;
     assert.equal(settled, true);
+    assert.equal(fetcher.busy(), false);
   } finally {
     done();
   }

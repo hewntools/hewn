@@ -187,6 +187,9 @@ async function fetchFollow(ctx: Ctx, repo: string, number: number): Promise<{ re
     db.prepare("UPDATE follows SET refreshed_at = ?, error = NULL WHERE repo = ? AND number = ?").run(now(), repo, number);
     return { repo, number: number || null, issues: count, error: null };
   } catch (e) {
+    // Not allowed: GitHub is a dependency, so only its sample data (replayed before anything is allowed) gets this.
+    // The follow stays as not fetched yet, with no error to show; the first refresh fetches it.
+    if ((e as { code?: string })?.code === "not_allowed") return { repo, number: number || null, issues: 0, error: null };
     const error = why(e);
     db.prepare("UPDATE follows SET error = ? WHERE repo = ? AND number = ?").run(error, repo, number);
     return { repo, number: number || null, issues: 0, error };

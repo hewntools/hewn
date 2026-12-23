@@ -1118,8 +1118,10 @@ export class Validation extends Domain {
       manifest,
       target,
       { capabilityId: manifest.id, operation: c.operation, operationVersion: c.version, input: c.input ?? {} },
+      // Nothing is granted, so a call to another tool fails as any call before the owner's Allow does: `not_allowed`,
+      // which a tool can read to show "not yet" rather than an error (spec/tools.md, Sample data).
       async (call) => {
-        throw new PlatformError("forbidden", `sample data can't call other tools (${call.capabilityId})`);
+        throw new PlatformError("not_allowed", `sample data can't call other tools (${call.capabilityId})`);
       },
       manifest.requires?.model && abiAtLeast(manifest, "2.2")
         ? async () => {

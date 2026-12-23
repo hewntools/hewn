@@ -30,7 +30,8 @@
       },
       {
         "kind": "ok",
-        "title": "Nothing leaves the tool except for suggestions"
+        "title": "No requests go out from the tool itself",
+        "detail": "Your agents read the people and ideas through its operations. A person's notes and gift history go to the model only for suggestions."
       }
     ]
   }

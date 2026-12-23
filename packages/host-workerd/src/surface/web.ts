@@ -838,8 +838,18 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     const body = (await readJson(req)) as IntakeRequest;
     const catalog = platform.list(owner).map((c) => ({ id: c.id, name: c.name, purpose: c.purpose, operations: c.operations, ...(c.kind ? { kind: c.kind } : {}) }));
     // Official Tools the owner hasn't installed: one that covers the request is named (and linked), not drafted again.
-    const shelf = body.mode === "summarize" || !host.shelf ? [] : (await host.shelf.tools()).tools;
-    const official = platform.officialForIntake(owner, shelf);
+    // They help the answer, nothing more: if they can't be read (or one's manifest doesn't parse), the intake goes on
+    // without them, as it did before there were any.
+    let shelf: Awaited<ReturnType<NonNullable<typeof host.shelf>["tools"]>>["tools"] = [];
+    let official: ReturnType<typeof platform.officialForIntake> = [];
+    if (body.mode !== "summarize" && host.shelf)
+      try {
+        shelf = (await host.shelf.tools()).tools;
+        official = platform.officialForIntake(owner, shelf);
+      } catch {
+        shelf = [];
+        official = [];
+      }
     if (body.mode === "modify" && !body.capabilityId) throw new PlatformError("invalid_request", "a change needs a capabilityId");
     if (body.session !== undefined && (typeof body.session !== "string" || !/^[\w-]{1,80}$/.test(body.session))) throw new PlatformError("invalid_request", "session must be a short id");
     // "Continue from here" on a version: that build's conversation, from the platform (the client only names the build).

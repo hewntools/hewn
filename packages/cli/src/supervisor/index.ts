@@ -726,10 +726,13 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   let builderRuns = 0;
   // The publisher's install script runs in a sandbox of its own (rebuildJail): it can't read the key or Hewn's data.
   const fetcher = !o.hosted && inImage() ? builderFetcher({ prefix: fetchPrefix(), log, run: (steps, signal) => npmRun(steps, { jail: rebuildJail(fetchPrefix()), signal }) }) : undefined;
-  const builderRun = async <T>(body: () => Promise<T>): Promise<T> => {
+  /** What a build or an intake shows while it waits for the builder's download or update (up to npm's limit each). */
+  const BUILDER_WAIT = "Waiting for the builder to finish downloading or updating";
+  const builderRun = async <T>(body: () => Promise<T>, onWait?: (line: string) => void): Promise<T> => {
     // Counted while it waits too, so an update queued behind a running download doesn't start under it.
     builderRuns++;
     try {
+      if (fetcher?.busy()) onWait?.(BUILDER_WAIT);
       await fetcher?.settled();
       return await body();
     } finally {
@@ -795,7 +798,10 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
           send({ check: { id } });
         });
       try {
-        await builderRun(() => workbench.build(job, { signal: abort.signal, onActivity: (activity) => send({ activity }), onModel: (model) => send({ model }), onCharge: (charge) => send({ charge }), ...(check === true ? { onCheck } : {}) }));
+        await builderRun(
+          () => workbench.build(job, { signal: abort.signal, onActivity: (activity) => send({ activity }), onModel: (model) => send({ model }), onCharge: (charge) => send({ charge }), ...(check === true ? { onCheck } : {}) }),
+          (activity) => send({ activity }),
+        );
         send({ done: true });
       } catch (e) {
         send({ error: (e as Error).message, unavailable: (e as { unavailable?: boolean }).unavailable, refused: (e as { refused?: boolean }).refused, paused: (e as { paused?: boolean }).paused, modelUnavailable: (e as { modelUnavailable?: boolean }).modelUnavailable, signIn: (e as { signIn?: boolean }).signIn, notSignedIn: (e as { notSignedIn?: boolean }).notSignedIn, signInUnused: (e as { signInUnused?: boolean }).signInUnused, keyRefused: (e as { keyRefused?: boolean }).keyRefused });
@@ -872,7 +878,10 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       try {
         if (!o.intake) throw new Error("intake is not configured");
         const intake = o.intake;
-        const reply = await builderRun(() => intake(b.intake, b.run ?? {}, typeof b.apiKey === "string" && b.apiKey ? b.apiKey : undefined)(b.req, (progress) => send({ progress }), abort.signal));
+        const reply = await builderRun(
+          () => intake(b.intake, b.run ?? {}, typeof b.apiKey === "string" && b.apiKey ? b.apiKey : undefined)(b.req, (progress) => send({ progress }), abort.signal),
+          (activity) => send({ progress: { activity } }),
+        );
         send({ reply });
       } catch (e) {
         send({ error: (e as Error).message });

@@ -726,7 +726,9 @@ try {
     }
     const { sheet, row } = await open(page);
     if ((await row.getByRole("checkbox").count()) !== 1 || !(await row.getByRole("checkbox").isChecked())) throw new Error("the suggested schedule isn't a switch that's on");
-    const willRun = sheet.getByText("The above operations will run at the suggested time once the tool is installed. Turn them off in Info › Schedules.", { exact: true });
+    // Its label names what it is, for a screen reader: the operation and when it runs.
+    await row.getByRole("checkbox", { name: "fetch_tonight, Daily 18:00", exact: true }).waitFor();
+    const willRun = sheet.getByText("Schedules that are on run at their time once the tool is installed. Change them later in Info › Schedules.", { exact: true });
     await willRun.waitFor();
     // The line follows the switch: turned off, nothing will run and it isn't said; on again, it is.
     await row.getByRole("checkbox").uncheck();
@@ -1685,7 +1687,7 @@ export const operations = {
         findings: [
           { kind: "warn", title: "Its purpose changes, its code doesn't", detail: "Only the description is new." },
           { kind: "warn", title: "Resets the count without asking", file: "src/index.ts", line: 2 },
-          { kind: "ok", title: "Your data stays inside the tool" },
+          { kind: "ok", title: "No requests go out from the tool itself" },
         ],
       },
     };
