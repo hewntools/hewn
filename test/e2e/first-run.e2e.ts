@@ -815,7 +815,7 @@ try {
             await ctx.close();
           }
         }
-      await info.getByRole("button", { name: "Give it what it needs" }).first().click();
+      await info.getByRole("button", { name: "View", exact: true }).click();
       await page.locator("dialog[open]").waitFor();
       await page.keyboard.press("Escape");
       await page.locator("dialog[open]").waitFor({ state: "hidden" });

@@ -78,7 +78,7 @@ function scheduleRow(c, x, after, leave = () => {}, { allow } = {}) {
     h(
       "div",
       { class: "row tight schedule-fixes" },
-      allow ? h("button", { class: "link sm", type: "button", onclick: () => allow() }, "Give it what it needs") : h("a", { class: "link sm", href: `#/c/${enc(c.id)}`, onclick: () => leave() }, "Open Info ›"),
+      allow ? h("button", { class: "link sm", type: "button", onclick: () => allow() }, "View") : h("a", { class: "link sm", href: `#/c/${enc(c.id)}`, onclick: () => leave() }, "Open Info ›"),
     );
   // Why the last run failed, and when: the tool's own words, without the call's prefixes.
   const why = failed && expandable(`Last run ${ago(x.lastRunAt)} failed: ${runFailure(x.lastOutcome, x.operation)}`, "sub danger-text");
