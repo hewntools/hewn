@@ -294,4 +294,18 @@ describe("a tool's thread", () => {
       ["user", "intake", b.buildId, b.widgetsBuildId],
     );
   });
+
+  test("before threads, new tools chained from one conversation (a tool after its new connection, tools from one draft): each tool's thread has it", async () => {
+    t.queue(() => {}, () => {});
+    const conversation = [{ role: "user" as const, content: "my site's uptime, and a tool for it" }, { role: "intake" as const, content: "DRAFT\na connection and a tool" }];
+    const conn = await t.platform.create(USER, { name: "Site Link", purpose: "Reach my site.", requirements: "A connection.", kind: "connection", conversation });
+    const tool = await t.platform.create(USER, { name: "Uptime", purpose: "Watch my site.", requirements: "A tool.", after: conn.buildId, conversation });
+    await t.platform.settle(conn.buildId);
+    await t.platform.settle(tool.buildId);
+    t.platform.registry.db.exec("DROP TABLE thread_entries");
+    const r = new Registry(t.platform.registry.db);
+    const shape = (id: string) => r.threadEntries(id).map((e) => (e.kind === "build" ? e.buildId : e.kind));
+    assert.deepEqual(shape(conn.capabilityId), ["user", "intake", conn.buildId]);
+    assert.deepEqual(shape(tool.capabilityId), ["user", "intake", tool.buildId], "the tool made after another keeps the conversation that made it");
+  });
 });
