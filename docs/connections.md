@@ -12,7 +12,7 @@ To let a tool use your account with a service, mention the service when you ask 
 
 > Put my overdue Todoist tasks on Home.
 
-- **A service with a connection that ships with Hewn**, such as Todoist: if you haven't installed it, the answer names it, with a link to its page in **Official Tools**. Install it there, then ask again: the proposal builds a tool that uses it. The same goes for a whole tool that ships with Hewn, such as [Issue Tracker](#issue-tracker) when you ask to follow GitHub issues. To build your own instead, say so ("build my own Todoist connection").
+- **A service with a connection that ships with Hewn**, such as Todoist: if you haven't installed it, the answer names it, with a link to its page in **Official Tools**. Install it there, then ask again: the proposal builds a tool that uses it. The same goes for a whole tool that ships with Hewn, such as [Issue Tracker](#issue-tracker) when you ask to follow GitHub issues. To build your own instead, say so ("build my own Todoist connection"). If you already have your own connection to that service, the proposal uses yours, and no Official one is named.
 - **Any other service:** the proposal says it **needs a new connection**, and Hewn builds the connection first, then the tool that uses it.
 
 Or start from the connection: **Connections → Add a connection**, name the service, and describe what you want from it.
