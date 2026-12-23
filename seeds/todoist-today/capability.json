@@ -1,0 +1,1550 @@
+{
+  "id": "todoist-today",
+  "name": "Todoist Today",
+  "purpose": "See today's and overdue Todoist tasks, tick one off and add one, on its screen, on Home and for your agents. Todoist stays where your tasks live: a task ticked off or added here is ticked off or added in Todoist.",
+  "description": "Today's and overdue tasks come through the Todoist connection's list_tasks (the filter today | overdue), with project names from list_projects; the last list read is kept, and the widget draws from it. A task ticked off goes to complete_task; a task added goes to add_task, due today unless another day is given. No task is edited or deleted. brief_lines gives Daily Brief a line for overdue tasks and one for today's.",
+  "abi": "2.9",
+  "license": "Apache-2.0",
+  "hue": 8,
+  "tags": [
+    "todoist",
+    "tasks",
+    "today"
+  ],
+  "ui": {
+    "available": true
+  },
+  "requires": {
+    "capabilities": [
+      {
+        "id": "todoist",
+        "operations": [
+          "list_tasks@1",
+          "list_projects@1",
+          "complete_task@1",
+          "add_task@1"
+        ]
+      }
+    ]
+  },
+  "operations": [
+    {
+      "name": "refresh",
+      "description": "Read today's and overdue tasks from Todoist again, and keep them. When Todoist can't be read, the last list stays, with why (error).",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The owner's time zone (an IANA name, such as Europe/Stockholm), from their browser: kept, and today, overdue and a task's time are counted in it. Without one: the zone Todoist gives with a timed task, else UTC."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "today",
+          "refreshed_at",
+          "saved",
+          "error",
+          "overdue",
+          "due_today",
+          "done_today"
+        ],
+        "properties": {
+          "today": {
+            "type": "string",
+            "description": "Today, YYYY-MM-DD."
+          },
+          "refreshed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When Todoist was last read; null before the first time."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Todoist couldn't be read the last time, with what to do; null when it could."
+          },
+          "overdue": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "description",
+                "project",
+                "labels",
+                "priority",
+                "due_date",
+                "due_string",
+                "time",
+                "recurring",
+                "overdue",
+                "url"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string",
+                  "description": "The task, as written in Todoist."
+                },
+                "description": {
+                  "type": "string"
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its project's name."
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "priority": {
+                  "type": "integer",
+                  "description": "4 is the most urgent (p1 in Todoist), 1 is none (p4)."
+                },
+                "due_date": {
+                  "type": "string",
+                  "description": "Its day, YYYY-MM-DD."
+                },
+                "due_string": {
+                  "type": "string",
+                  "description": "Its due date as written in Todoist, e.g. every monday."
+                },
+                "time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its time, HH:MM, when it has one."
+                },
+                "recurring": {
+                  "type": "boolean"
+                },
+                "overdue": {
+                  "type": "boolean",
+                  "description": "Its day is before today."
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The task's page in Todoist, made from its id (https://app.todoist.com/app/task/<id>); null for a task of a list saved here."
+                }
+              }
+            },
+            "description": "Overdue tasks, oldest first."
+          },
+          "due_today": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "description",
+                "project",
+                "labels",
+                "priority",
+                "due_date",
+                "due_string",
+                "time",
+                "recurring",
+                "overdue",
+                "url"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string",
+                  "description": "The task, as written in Todoist."
+                },
+                "description": {
+                  "type": "string"
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its project's name."
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "priority": {
+                  "type": "integer",
+                  "description": "4 is the most urgent (p1 in Todoist), 1 is none (p4)."
+                },
+                "due_date": {
+                  "type": "string",
+                  "description": "Its day, YYYY-MM-DD."
+                },
+                "due_string": {
+                  "type": "string",
+                  "description": "Its due date as written in Todoist, e.g. every monday."
+                },
+                "time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its time, HH:MM, when it has one."
+                },
+                "recurring": {
+                  "type": "boolean"
+                },
+                "overdue": {
+                  "type": "boolean",
+                  "description": "Its day is before today."
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The task's page in Todoist, made from its id (https://app.todoist.com/app/task/<id>); null for a task of a list saved here."
+                }
+              }
+            },
+            "description": "Today's tasks, p1 first, then by time."
+          },
+          "done_today": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "done_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "done_at": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Tasks ticked off here today."
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the list was saved here (save_tasks, the sample data), not read from Todoist. refreshed_at stays null, and a tick stays here."
+          }
+        }
+      }
+    },
+    {
+      "name": "list_today",
+      "description": "Today's and overdue tasks as Todoist last gave them (refresh reads it again), the ones ticked off here today, and when Todoist was last read.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The owner's time zone (an IANA name, such as Europe/Stockholm), from their browser: kept, and today, overdue and a task's time are counted in it. Without one: the zone Todoist gives with a timed task, else UTC."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "today",
+          "refreshed_at",
+          "saved",
+          "error",
+          "overdue",
+          "due_today",
+          "done_today"
+        ],
+        "properties": {
+          "today": {
+            "type": "string",
+            "description": "Today, YYYY-MM-DD."
+          },
+          "refreshed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When Todoist was last read; null before the first time."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Todoist couldn't be read the last time, with what to do; null when it could."
+          },
+          "overdue": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "description",
+                "project",
+                "labels",
+                "priority",
+                "due_date",
+                "due_string",
+                "time",
+                "recurring",
+                "overdue",
+                "url"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string",
+                  "description": "The task, as written in Todoist."
+                },
+                "description": {
+                  "type": "string"
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its project's name."
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "priority": {
+                  "type": "integer",
+                  "description": "4 is the most urgent (p1 in Todoist), 1 is none (p4)."
+                },
+                "due_date": {
+                  "type": "string",
+                  "description": "Its day, YYYY-MM-DD."
+                },
+                "due_string": {
+                  "type": "string",
+                  "description": "Its due date as written in Todoist, e.g. every monday."
+                },
+                "time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its time, HH:MM, when it has one."
+                },
+                "recurring": {
+                  "type": "boolean"
+                },
+                "overdue": {
+                  "type": "boolean",
+                  "description": "Its day is before today."
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The task's page in Todoist, made from its id (https://app.todoist.com/app/task/<id>); null for a task of a list saved here."
+                }
+              }
+            },
+            "description": "Overdue tasks, oldest first."
+          },
+          "due_today": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "description",
+                "project",
+                "labels",
+                "priority",
+                "due_date",
+                "due_string",
+                "time",
+                "recurring",
+                "overdue",
+                "url"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string",
+                  "description": "The task, as written in Todoist."
+                },
+                "description": {
+                  "type": "string"
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its project's name."
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "priority": {
+                  "type": "integer",
+                  "description": "4 is the most urgent (p1 in Todoist), 1 is none (p4)."
+                },
+                "due_date": {
+                  "type": "string",
+                  "description": "Its day, YYYY-MM-DD."
+                },
+                "due_string": {
+                  "type": "string",
+                  "description": "Its due date as written in Todoist, e.g. every monday."
+                },
+                "time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its time, HH:MM, when it has one."
+                },
+                "recurring": {
+                  "type": "boolean"
+                },
+                "overdue": {
+                  "type": "boolean",
+                  "description": "Its day is before today."
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The task's page in Todoist, made from its id (https://app.todoist.com/app/task/<id>); null for a task of a list saved here."
+                }
+              }
+            },
+            "description": "Today's tasks, p1 first, then by time."
+          },
+          "done_today": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "done_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "done_at": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Tasks ticked off here today."
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the list was saved here (save_tasks, the sample data), not read from Todoist. refreshed_at stays null, and a tick stays here."
+          }
+        }
+      }
+    },
+    {
+      "name": "complete",
+      "description": "Tick a task off in Todoist (a recurring one moves on to its next date there). It leaves today's list.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The task's id, from list_today."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "today",
+          "refreshed_at",
+          "saved",
+          "error",
+          "overdue",
+          "due_today",
+          "done_today"
+        ],
+        "properties": {
+          "today": {
+            "type": "string",
+            "description": "Today, YYYY-MM-DD."
+          },
+          "refreshed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When Todoist was last read; null before the first time."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Todoist couldn't be read the last time, with what to do; null when it could."
+          },
+          "overdue": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "description",
+                "project",
+                "labels",
+                "priority",
+                "due_date",
+                "due_string",
+                "time",
+                "recurring",
+                "overdue",
+                "url"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string",
+                  "description": "The task, as written in Todoist."
+                },
+                "description": {
+                  "type": "string"
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its project's name."
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "priority": {
+                  "type": "integer",
+                  "description": "4 is the most urgent (p1 in Todoist), 1 is none (p4)."
+                },
+                "due_date": {
+                  "type": "string",
+                  "description": "Its day, YYYY-MM-DD."
+                },
+                "due_string": {
+                  "type": "string",
+                  "description": "Its due date as written in Todoist, e.g. every monday."
+                },
+                "time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its time, HH:MM, when it has one."
+                },
+                "recurring": {
+                  "type": "boolean"
+                },
+                "overdue": {
+                  "type": "boolean",
+                  "description": "Its day is before today."
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The task's page in Todoist, made from its id (https://app.todoist.com/app/task/<id>); null for a task of a list saved here."
+                }
+              }
+            },
+            "description": "Overdue tasks, oldest first."
+          },
+          "due_today": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "description",
+                "project",
+                "labels",
+                "priority",
+                "due_date",
+                "due_string",
+                "time",
+                "recurring",
+                "overdue",
+                "url"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string",
+                  "description": "The task, as written in Todoist."
+                },
+                "description": {
+                  "type": "string"
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its project's name."
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "priority": {
+                  "type": "integer",
+                  "description": "4 is the most urgent (p1 in Todoist), 1 is none (p4)."
+                },
+                "due_date": {
+                  "type": "string",
+                  "description": "Its day, YYYY-MM-DD."
+                },
+                "due_string": {
+                  "type": "string",
+                  "description": "Its due date as written in Todoist, e.g. every monday."
+                },
+                "time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its time, HH:MM, when it has one."
+                },
+                "recurring": {
+                  "type": "boolean"
+                },
+                "overdue": {
+                  "type": "boolean",
+                  "description": "Its day is before today."
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The task's page in Todoist, made from its id (https://app.todoist.com/app/task/<id>); null for a task of a list saved here."
+                }
+              }
+            },
+            "description": "Today's tasks, p1 first, then by time."
+          },
+          "done_today": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "done_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "done_at": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Tasks ticked off here today."
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the list was saved here (save_tasks, the sample data), not read from Todoist. refreshed_at stays null, and a tick stays here."
+          }
+        }
+      }
+    },
+    {
+      "name": "add",
+      "description": "Add a task in Todoist, due today unless due_string says another day, then read today's list again.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "The task, as you'd type it in Todoist."
+          },
+          "due_string": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "When it's due, in words: tomorrow, friday, every monday. Default today."
+          },
+          "priority": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4,
+            "description": "4 is the most urgent (p1 in Todoist), 1 is none (p4)."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "added",
+          "today",
+          "refreshed_at",
+          "saved",
+          "error",
+          "overdue",
+          "due_today",
+          "done_today"
+        ],
+        "properties": {
+          "added": {
+            "type": "object",
+            "required": [
+              "id",
+              "content",
+              "due_date",
+              "today"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "content": {
+                "type": "string"
+              },
+              "due_date": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "today": {
+                "type": "boolean",
+                "description": "It's in today's list (due today or before)."
+              }
+            }
+          },
+          "today": {
+            "type": "string",
+            "description": "Today, YYYY-MM-DD."
+          },
+          "refreshed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When Todoist was last read; null before the first time."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Todoist couldn't be read the last time, with what to do; null when it could."
+          },
+          "overdue": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "description",
+                "project",
+                "labels",
+                "priority",
+                "due_date",
+                "due_string",
+                "time",
+                "recurring",
+                "overdue",
+                "url"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string",
+                  "description": "The task, as written in Todoist."
+                },
+                "description": {
+                  "type": "string"
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its project's name."
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "priority": {
+                  "type": "integer",
+                  "description": "4 is the most urgent (p1 in Todoist), 1 is none (p4)."
+                },
+                "due_date": {
+                  "type": "string",
+                  "description": "Its day, YYYY-MM-DD."
+                },
+                "due_string": {
+                  "type": "string",
+                  "description": "Its due date as written in Todoist, e.g. every monday."
+                },
+                "time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its time, HH:MM, when it has one."
+                },
+                "recurring": {
+                  "type": "boolean"
+                },
+                "overdue": {
+                  "type": "boolean",
+                  "description": "Its day is before today."
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The task's page in Todoist, made from its id (https://app.todoist.com/app/task/<id>); null for a task of a list saved here."
+                }
+              }
+            },
+            "description": "Overdue tasks, oldest first."
+          },
+          "due_today": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "description",
+                "project",
+                "labels",
+                "priority",
+                "due_date",
+                "due_string",
+                "time",
+                "recurring",
+                "overdue",
+                "url"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string",
+                  "description": "The task, as written in Todoist."
+                },
+                "description": {
+                  "type": "string"
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its project's name."
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "priority": {
+                  "type": "integer",
+                  "description": "4 is the most urgent (p1 in Todoist), 1 is none (p4)."
+                },
+                "due_date": {
+                  "type": "string",
+                  "description": "Its day, YYYY-MM-DD."
+                },
+                "due_string": {
+                  "type": "string",
+                  "description": "Its due date as written in Todoist, e.g. every monday."
+                },
+                "time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its time, HH:MM, when it has one."
+                },
+                "recurring": {
+                  "type": "boolean"
+                },
+                "overdue": {
+                  "type": "boolean",
+                  "description": "Its day is before today."
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The task's page in Todoist, made from its id (https://app.todoist.com/app/task/<id>); null for a task of a list saved here."
+                }
+              }
+            },
+            "description": "Today's tasks, p1 first, then by time."
+          },
+          "done_today": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "done_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "done_at": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Tasks ticked off here today."
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the list was saved here (save_tasks, the sample data), not read from Todoist. refreshed_at stays null, and a tick stays here."
+          }
+        }
+      }
+    },
+    {
+      "name": "save_tasks",
+      "description": "Keep a list of tasks read some other way as today's list, in place of the one kept (the sample data uses it). Nothing goes to Todoist.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tasks"
+        ],
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "maxItems": 400,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "content",
+                "due"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                },
+                "content": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "description": {
+                  "type": "string",
+                  "maxLength": 16000
+                },
+                "project": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "labels": {
+                  "type": "array",
+                  "maxItems": 20,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 100
+                  }
+                },
+                "priority": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4
+                },
+                "due": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [],
+                  "properties": {
+                    "date": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}(:\\d{2})?)?$"
+                    },
+                    "string": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "is_recurring": {
+                      "type": "boolean"
+                    },
+                    "in_days": {
+                      "type": "integer",
+                      "minimum": -60,
+                      "maximum": 60,
+                      "description": "Its day counted from today, in place of date: -1 is yesterday, 0 today. A time can follow as time."
+                    },
+                    "time": {
+                      "type": "string",
+                      "pattern": "^\\d{2}:\\d{2}$",
+                      "description": "With in_days: its time, HH:MM."
+                    }
+                  },
+                  "description": "date, or in_days (and time)."
+                }
+              }
+            }
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "today",
+          "refreshed_at",
+          "saved",
+          "error",
+          "overdue",
+          "due_today",
+          "done_today"
+        ],
+        "properties": {
+          "today": {
+            "type": "string",
+            "description": "Today, YYYY-MM-DD."
+          },
+          "refreshed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When Todoist was last read; null before the first time."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Todoist couldn't be read the last time, with what to do; null when it could."
+          },
+          "overdue": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "description",
+                "project",
+                "labels",
+                "priority",
+                "due_date",
+                "due_string",
+                "time",
+                "recurring",
+                "overdue",
+                "url"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string",
+                  "description": "The task, as written in Todoist."
+                },
+                "description": {
+                  "type": "string"
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its project's name."
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "priority": {
+                  "type": "integer",
+                  "description": "4 is the most urgent (p1 in Todoist), 1 is none (p4)."
+                },
+                "due_date": {
+                  "type": "string",
+                  "description": "Its day, YYYY-MM-DD."
+                },
+                "due_string": {
+                  "type": "string",
+                  "description": "Its due date as written in Todoist, e.g. every monday."
+                },
+                "time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its time, HH:MM, when it has one."
+                },
+                "recurring": {
+                  "type": "boolean"
+                },
+                "overdue": {
+                  "type": "boolean",
+                  "description": "Its day is before today."
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The task's page in Todoist, made from its id (https://app.todoist.com/app/task/<id>); null for a task of a list saved here."
+                }
+              }
+            },
+            "description": "Overdue tasks, oldest first."
+          },
+          "due_today": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "description",
+                "project",
+                "labels",
+                "priority",
+                "due_date",
+                "due_string",
+                "time",
+                "recurring",
+                "overdue",
+                "url"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string",
+                  "description": "The task, as written in Todoist."
+                },
+                "description": {
+                  "type": "string"
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its project's name."
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "priority": {
+                  "type": "integer",
+                  "description": "4 is the most urgent (p1 in Todoist), 1 is none (p4)."
+                },
+                "due_date": {
+                  "type": "string",
+                  "description": "Its day, YYYY-MM-DD."
+                },
+                "due_string": {
+                  "type": "string",
+                  "description": "Its due date as written in Todoist, e.g. every monday."
+                },
+                "time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its time, HH:MM, when it has one."
+                },
+                "recurring": {
+                  "type": "boolean"
+                },
+                "overdue": {
+                  "type": "boolean",
+                  "description": "Its day is before today."
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The task's page in Todoist, made from its id (https://app.todoist.com/app/task/<id>); null for a task of a list saved here."
+                }
+              }
+            },
+            "description": "Today's tasks, p1 first, then by time."
+          },
+          "done_today": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "done_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "done_at": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Tasks ticked off here today."
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the list was saved here (save_tasks, the sample data), not read from Todoist. refreshed_at stays null, and a tick stays here."
+          }
+        }
+      }
+    },
+    {
+      "name": "brief_lines",
+      "description": "Lines for the daily brief: the overdue tasks, and what's due today. Read from Todoist as the brief is made; the last list kept when Todoist can't be read.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "label",
+                "text"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                  "description": "The line's id, the same every day: the owner turns a line off by it."
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "description": "What the line is, where the owner turns it on or off."
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 300,
+                  "description": "The line itself, in plain words."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "widget_today",
+      "description": "What the Today widget shows, from the last list read: the count, the first tasks (overdue first), and the same in plain words (text).",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "count",
+          "word",
+          "overdue",
+          "overdueWord",
+          "none",
+          "unread",
+          "failed",
+          "done",
+          "doneWord",
+          "top",
+          "m",
+          "mMore",
+          "l",
+          "lMore",
+          "text"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "word": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "integer"
+          },
+          "overdueWord": {
+            "type": "string"
+          },
+          "none": {
+            "type": "boolean"
+          },
+          "unread": {
+            "type": "boolean"
+          },
+          "failed": {
+            "type": "boolean"
+          },
+          "done": {
+            "type": "integer"
+          },
+          "doneWord": {
+            "type": "string"
+          },
+          "top": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "content",
+                  "when",
+                  "late",
+                  "p"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "content": {
+                    "type": "string"
+                  },
+                  "when": {
+                    "type": "string"
+                  },
+                  "late": {
+                    "type": "boolean"
+                  },
+                  "p": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "m": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "when",
+                "late",
+                "p"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "when": {
+                  "type": "string"
+                },
+                "late": {
+                  "type": "boolean"
+                },
+                "p": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "mMore": {
+            "type": "string"
+          },
+          "l": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "when",
+                "late",
+                "p"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "when": {
+                  "type": "string"
+                },
+                "late": {
+                  "type": "boolean"
+                },
+                "p": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "lMore": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ],
+  "widgets": [
+    {
+      "name": "today",
+      "version": 1,
+      "title": "Today",
+      "operation": "widget_today@1",
+      "layout": "ui/widgets/today.html",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "refresh": {
+        "every": "15m"
+      }
+    }
+  ]
+}

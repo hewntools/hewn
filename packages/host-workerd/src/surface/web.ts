@@ -11,6 +11,7 @@ import { ABI, sourceWords, type ToolSource } from "@hewntools/core/manifest.ts";
 import { fromBase64 } from "@hewntools/core/files.ts";
 import { cellsFromRows, cellsFromSvg } from "@hewntools/core/glyph.ts";
 import type { CallLogEntry, Platform } from "@hewntools/core/platform.ts";
+import type { HubCard } from "@hewntools/core/platform/sharing.ts";
 import type { Schedule } from "@hewntools/core/schedules.ts";
 import { failureOf } from "@hewntools/core/platform/builds.ts";
 import { type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
@@ -124,7 +125,7 @@ const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your ac
  */
 export const WEB_CODE = [
   ...["index.html", "boot.js", "app.js", "kit.js", "passkey.js", "app.css"],
-  ...["accounts", "activity", "add-passkey", "agents", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "versions", "widgets"].map((m) => `app/${m}.js`),
+  ...["accounts", "activity", "add-passkey", "agents", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "versions", "widgets"].map((m) => `app/${m}.js`),
 ];
 let webBuild: Promise<string> | undefined;
 
@@ -1200,6 +1201,11 @@ export interface InboxItem {
   /** "updates": the tools that have one, for the row's icons. */
   capabilityIds?: string[];
   /**
+   * "release": the update brought Get started, which this Hewn doesn't have (it came from before 0.5.0): the notice
+   * names it, with a link that opens its page in Official Tools to install it. Nothing is installed by itself.
+   */
+  getStarted?: { id: string; name: string; icon: HubCard["icon"] };
+  /**
    * "grant", "connection": the other tool the detail names (what it wants to read or write to), and the detail without
    * that name, for an agent that may not see it (`inbox_list`).
    */
@@ -1249,7 +1255,16 @@ function tell(platform: Platform, version: string) {
  * one told, so an upgrade before then still shows. Hewn fetches nothing for it: the version is the running one's, the
  * host's own.
  */
-export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, "version">): Promise<InboxItem[]> {
+/** The release that brought Get started: an update across it names it in the notice. */
+const GET_STARTED_FROM = [0, 5, 0];
+/** Whether `v` (a version, its pre-release ignored) is before the one that brought Get started. */
+const beforeGetStarted = (v: unknown) => {
+  const core = parseVersion(v)?.core;
+  if (!core) return false;
+  const i = core.findIndex((n, k) => n !== GET_STARTED_FROM[k]);
+  return i >= 0 && core[i] < GET_STARTED_FROM[i];
+};
+export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, "version"> & Partial<Pick<SurfaceHost, "shelf">>): Promise<InboxItem[]> {
   const version = host.version ? await host.version().catch(() => undefined) : undefined;
   // Not a release's version ("unknown"): nothing to say, nothing kept.
   if (!version || !parseVersion(version)) return [];
@@ -1260,7 +1275,19 @@ export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, 
   const told = stored !== undefined ? stored : parseVersion(madeBy) ? madeBy : undefined;
   if (told === undefined && (platform.registry.getKv(STORE_CREATED) !== undefined || (cmpVersion(version, RELEASE_TOLD_FROM) ?? 0) < 0)) return (tell(platform, version), []);
   if (told !== undefined && !newerThanTold(version, told)) return (stored === undefined && tell(platform, version), []);
-  return [{ kind: "release", id: version, title: `Hewn is updated to ${version}`, detail: "What's new ›", severity: "info", action: "What's new ›" }];
+  const item: InboxItem = { kind: "release", id: version, title: `Hewn is updated to ${version}`, detail: "What's new ›", severity: "info", action: "What's new ›" };
+  // Updated across the release that brought Get started (from one before it, or from before 0.4.14, which says no
+  // version), and without it (an updated Hewn doesn't get it by itself): the notice names it, while Official Tools
+  // have it.
+  const crossed = (told === undefined || beforeGetStarted(told)) && !beforeGetStarted(version);
+  const has = platform.registry.getCapability(GET_STARTED);
+  if (crossed && !(has?.activeVersion && !has.archivedAt) && host.shelf) {
+    const shelf = (await host.shelf.tools().catch(() => ({ tools: [] }))).tools;
+    const card = shelf.some((x) => x.id === GET_STARTED) ? platform.hubCards(WEB_USER, shelf).find((c) => c.id === GET_STARTED) : undefined;
+    // Its tile, as Official Tools show it: the row is drawn before it's installed.
+    if (card) item.getStarted = { id: card.id, name: card.name, icon: card.icon };
+  }
+  return [item];
 }
 
 /** ["A", "B", "C"] → "A, B and C". */

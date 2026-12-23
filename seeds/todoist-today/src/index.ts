@@ -1,0 +1,294 @@
+// SPDX-License-Identifier: Apache-2.0
+// Todoist Today: today's and overdue tasks, through the Todoist connection. Todoist keeps the tasks; this tool keeps
+// the last list it was given (the widget draws from it), ticks a task off there and adds one there. Nothing here
+// edits or deletes a task.
+import type { DatabaseSync } from "node:sqlite";
+
+type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown> };
+
+/** A task as the Todoist connection gives it. */
+type TodoistTask = {
+  id: string;
+  content: string;
+  description?: string;
+  project_id?: string;
+  labels?: string[];
+  priority?: number;
+  due?: { date: string; string?: string; is_recurring?: boolean; timezone?: string | null } | null;
+};
+/** `due_tz`: the time zone Todoist gives with a task that has an exact time (the owner's, in Todoist). */
+type Row = { id: string; content: string; description: string; project: string | null; labels: string; priority: number; due_date: string; due_string: string; recurring: number; due_tz?: string | null };
+/** A task as this tool gives it: `overdue` when its day is before today, `time` when it has one ("09:30"). */
+type Task = { id: string; content: string; description: string; project: string | null; labels: string[]; priority: number; due_date: string; due_string: string; time: string | null; recurring: boolean; overdue: boolean; url: string | null };
+
+const TODOIST = "todoist";
+const FILTER = "today | overdue";
+/** At most this many pages of 200 tasks are read: a list longer than that is not a day's list. */
+const PAGES = 2;
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** A time zone this runtime knows (an IANA name, or an offset such as +01:00), else undefined. */
+function knownZone(zone: unknown): string | undefined {
+  if (typeof zone !== "string" || !zone || zone.length > 64) return undefined;
+  try {
+    new Intl.DateTimeFormat("en-CA", { timeZone: zone });
+    return zone;
+  } catch {
+    return undefined;
+  }
+}
+/** The day (YYYY-MM-DD) and time (HH:MM) of `at` in `zone` (the runtime's own when there is none). */
+function dayAndTime(at: Date, zone?: string): { day: string; time: string } {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(at);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+  return { day: `${part("year")}-${part("month")}-${part("day")}`, time: `${part("hour")}:${part("minute")}` };
+}
+/**
+ * The owner's time zone: the one their browser sent (kept), else the one Todoist gives with a timed task, else none
+ * (the runtime's, which is UTC on the host). Today, overdue and a task's time are counted in it.
+ */
+function zoneOf(db: DatabaseSync): string | undefined {
+  const r = db.prepare("SELECT zone, tasks FROM list WHERE one = 1").get() as { zone: string | null; tasks: string };
+  return knownZone(r.zone) ?? (JSON.parse(r.tasks) as Row[]).map((t) => knownZone(t.due_tz)).find(Boolean);
+}
+const today = (db: DatabaseSync) => dayAndTime(new Date(), zoneOf(db)).day;
+/**
+ * A due date's day and time as the owner reads them. Todoist gives an all-day task as YYYY-MM-DD, a task at a time
+ * of day as YYYY-MM-DDTHH:MM:SS (that time wherever the owner is), and a task fixed to a time zone in UTC, with a Z:
+ * that one is moved into the owner's zone (or the task's own, when the owner's isn't known).
+ */
+function due(date: string, zone: string | undefined, taskZone?: string | null): { day: string; time: string | null } {
+  if (/(Z|[+-]\d{2}:\d{2})$/.test(date)) {
+    const at = new Date(date);
+    if (!Number.isNaN(at.getTime())) return dayAndTime(at, zone ?? knownZone(taskZone));
+  }
+  return { day: date.slice(0, 10), time: date.length > 10 ? date.slice(11, 16) : null };
+}
+/** A task's page in Todoist, made from its id: never a link the tool was given, which could be anything. */
+const taskUrl = (id: string) => `https://app.todoist.com/app/task/${encodeURIComponent(id)}`;
+/** `date` (YYYY-MM-DD) moved by `n` calendar days, counted at noon so DST changes don't matter. */
+const addDays = (date: string, n: number) => {
+  const d = new Date(`${date}T12:00:00`);
+  d.setDate(d.getDate() + n);
+  return iso(d);
+};
+const now = () => new Date().toISOString();
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** Why Todoist couldn't be read, in words; a connection that isn't set up yet says where to go. */
+function message(e: unknown): string {
+  if ((e as { code?: unknown })?.code === "not_ready") return "The Todoist connection isn't set up yet: add your Todoist token under Connections.";
+  return String((e as { message?: unknown })?.message ?? e).slice(0, 500);
+}
+
+/** `saved`: a task from a list saved here (sample data), not read from Todoist, so it has no page there. */
+function toTask(r: Row, date: string, zone: string | undefined, saved: boolean): Task {
+  const { day, time } = due(r.due_date, zone, r.due_tz);
+  return { id: r.id, content: r.content, description: r.description, project: r.project, labels: JSON.parse(r.labels), priority: r.priority, due_date: day, due_string: r.due_string, time, recurring: !!r.recurring, overdue: day < date, url: saved ? null : taskUrl(r.id) };
+}
+
+/** A task ticked off: `due`, the due date it had then (a recurring task back with a later one is a new one to do). */
+type Done = { id: string; content: string; due?: string | null; done_on: string; done_at: string };
+/**
+ * The one row the tool keeps: a cache of Todoist's list, written whole (Todoist keeps the tasks). `saved`: the list was
+ * saved here (save_tasks, the sample data), not read from Todoist: refreshed_at stays null, so nothing takes it for
+ * Todoist's (the brief, the "read" line), and a tick on one of its tasks stays here.
+ */
+function kept(db: DatabaseSync) {
+  const r = db.prepare("SELECT tasks, done, refreshed_at, error, saved FROM list WHERE one = 1").get() as { tasks: string; done: string; refreshed_at: string | null; error: string | null; saved: number };
+  const date = today(db);
+  return { rows: JSON.parse(r.tasks) as Row[], done: (JSON.parse(r.done) as Done[]).filter((d) => d.done_on === date), refreshed_at: r.refreshed_at, error: r.error, saved: !!r.saved };
+}
+
+/** The kept list: overdue first (oldest first), then today's; within a day, by priority (p1 first), then time, then name. */
+function tasks(db: DatabaseSync): Task[] {
+  const date = today(db);
+  const zone = zoneOf(db);
+  const k = kept(db);
+  const rows = k.rows.map((r) => toTask(r, date, zone, k.saved));
+  return rows.sort((a, b) => Number(b.overdue) - Number(a.overdue) || (a.overdue ? a.due_date.localeCompare(b.due_date) : 0) || b.priority - a.priority || (a.time ?? "99").localeCompare(b.time ?? "99") || a.content.localeCompare(b.content));
+}
+
+function fetchState(db: DatabaseSync) {
+  const { refreshed_at, error, saved } = kept(db);
+  return { refreshed_at, error, saved };
+}
+
+/** What the screen, the agents and the add and tick-off answers get. */
+function view(db: DatabaseSync) {
+  const all = tasks(db);
+  const date = today(db);
+  const { refreshed_at, error, saved } = fetchState(db);
+  const done = kept(db).done.map(({ id, content, done_at }) => ({ id, content, done_at }));
+  return { today: date, refreshed_at, saved, error, overdue: all.filter((t) => t.overdue), due_today: all.filter((t) => !t.overdue), done_today: done };
+}
+
+/**
+ * Keep `list` as the day's tasks, with project names from `projects`, in place of what was kept. `saved`: a list
+ * saved here, not read from Todoist (see kept). A task ticked off today stays off: a refresh that read Todoist before
+ * the tick reached it doesn't bring it back. A recurring task back with a later due date is shown again.
+ */
+function keep(db: DatabaseSync, list: TodoistTask[], projects: Map<string, string>, saved = false) {
+  // Ticked off on another day: not today's any more. Ticks on a saved list don't carry over to Todoist's, or back.
+  const k = kept(db);
+  const done = k.saved === saved ? k.done : [];
+  const off = (t: TodoistTask) => done.some((d) => d.id === t.id && (d.due == null || d.due === t.due?.date));
+  const rows: Row[] = list
+    .filter((t) => t.due?.date && !off(t))
+    .map((t) => ({ id: t.id, content: t.content, description: t.description ?? "", project: (t.project_id && projects.get(t.project_id)) ?? null, labels: JSON.stringify(t.labels ?? []), priority: t.priority ?? 1, due_date: t.due!.date, due_string: t.due!.string ?? "", recurring: t.due!.is_recurring ? 1 : 0, due_tz: t.due!.timezone ?? null }));
+  db.prepare("UPDATE list SET tasks = ?, done = ?, refreshed_at = ?, saved = ?, error = NULL WHERE one = 1").run(JSON.stringify(rows), JSON.stringify(done), saved ? null : now(), saved ? 1 : 0);
+}
+
+/** Keep the time zone the owner's browser sent, when this runtime knows it. */
+function keepZone(db: DatabaseSync, input: unknown) {
+  const zone = knownZone((input as { timezone?: unknown } | null)?.timezone);
+  if (zone) db.prepare("UPDATE list SET zone = ? WHERE one = 1").run(zone);
+}
+
+/** Today's and overdue tasks from Todoist, all pages up to PAGES. */
+async function fetchTasks(ctx: Ctx): Promise<TodoistTask[]> {
+  const out: TodoistTask[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < PAGES; page++) {
+    const r = (await ctx.call(TODOIST, "list_tasks@1", { filter: FILTER, limit: 200, ...(cursor ? { cursor } : {}) })) as { tasks: TodoistTask[]; next_cursor: string | null };
+    out.push(...r.tasks);
+    cursor = r.next_cursor;
+    if (!cursor) break;
+  }
+  return out;
+}
+
+async function fetchProjects(ctx: Ctx): Promise<Map<string, string>> {
+  const r = (await ctx.call(TODOIST, "list_projects@1", { limit: 200 })) as { projects: { id: string; name: string; is_inbox?: boolean }[] };
+  return new Map(r.projects.map((p) => [p.id, p.name]));
+}
+
+/** Read Todoist again; on a failure the kept list stays, with what went wrong. */
+async function refresh(ctx: Ctx) {
+  try {
+    const [list, projects] = await Promise.all([fetchTasks(ctx), fetchProjects(ctx)]);
+    keep(ctx.db, list, projects);
+  } catch (e) {
+    ctx.db.prepare("UPDATE list SET error = ? WHERE one = 1").run(message(e));
+  }
+}
+
+/** A line of task names that fits: the first few, then how many more. */
+function names(list: Task[], room: number): string {
+  const out: string[] = [];
+  let used = 0;
+  for (const t of list) {
+    if (out.length && used + t.content.length + 2 > room) break;
+    out.push(t.content);
+    used += t.content.length + 2;
+  }
+  const more = list.length - out.length;
+  return `${out.join(", ")}${more ? ` and ${more} more` : ""}`;
+}
+
+export const operations = {
+  async "refresh@1"(input: { timezone?: string }, ctx: Ctx) {
+    keepZone(ctx.db, input);
+    await refresh(ctx);
+    return view(ctx.db);
+  },
+
+  "list_today@1"(input: { timezone?: string }, { db }: Ctx) {
+    keepZone(db, input);
+    return view(db);
+  },
+
+  async "complete@1"(input: { id: string }, ctx: Ctx) {
+    const before = kept(ctx.db);
+    // A task of a list saved here (the sample data) isn't Todoist's: ticked off here only.
+    if (!before.saved) await ctx.call(TODOIST, "complete_task@1", { id: input.id });
+    // Read again: another tick or a refresh may have kept a list while Todoist answered.
+    const k = kept(ctx.db);
+    const row = k.rows.find((r) => r.id === input.id) ?? before.rows.find((r) => r.id === input.id);
+    const done = [...k.done.filter((d) => d.id !== input.id), { id: input.id, content: row?.content ?? input.id, due: row?.due_date ?? null, done_on: today(ctx.db), done_at: now() }];
+    ctx.db.prepare("UPDATE list SET tasks = ?, done = ? WHERE one = 1").run(JSON.stringify(k.rows.filter((r) => r.id !== input.id)), JSON.stringify(done));
+    return view(ctx.db);
+  },
+
+  async "add@1"(input: { content: string; due_string?: string; priority?: number }, ctx: Ctx) {
+    const added = (await ctx.call(TODOIST, "add_task@1", { content: input.content.trim(), due_string: input.due_string?.trim() || "today", ...(input.priority ? { priority: input.priority } : {}) })) as TodoistTask;
+    // The list as Todoist has it now, the new one in its place (or not, when it's due after today).
+    await refresh(ctx);
+    const k = kept(ctx.db);
+    const date = added.due?.date?.slice(0, 10) ?? null;
+    // When Todoist couldn't be read again, its due date says whether it's for today.
+    const listed = k.error ? !!date && date <= today(ctx.db) : k.rows.some((r) => r.id === added.id);
+    return { added: { id: added.id, content: added.content, due_date: date, today: listed }, ...view(ctx.db) };
+  },
+
+  "save_tasks@1"(input: { tasks: (Omit<TodoistTask, "due"> & { project?: string; due: { date?: string; in_days?: number; time?: string; string?: string; is_recurring?: boolean } })[] }, { db }: Ctx) {
+    const projects = new Map<string, string>();
+    const date = today(db);
+    const list = input.tasks.map((t, i): TodoistTask => {
+      const pid = t.project ? `saved-${i}` : undefined;
+      if (pid && t.project) projects.set(pid, t.project);
+      // A day counted from today (the sample data's, so it's today's whenever it's replayed), or a date as given.
+      const day = t.due.in_days !== undefined ? addDays(date, t.due.in_days) : t.due.date;
+      const due = day ? { date: t.due.in_days !== undefined && t.due.time ? `${day}T${t.due.time}:00` : day, string: t.due.string ?? "", is_recurring: t.due.is_recurring ?? false } : null;
+      return { ...t, project_id: pid, due };
+    });
+    keep(db, list, projects, true);
+    return view(db);
+  },
+
+  // Lines for the daily brief: what's overdue, and what's due today, read from Todoist as the brief is made (the kept
+  // list when Todoist can't be read).
+  async "brief_lines@1"(_input: unknown, ctx: Ctx) {
+    const date = today(ctx.db);
+    const zone = zoneOf(ctx.db);
+    let list: Task[];
+    try {
+      list = (await fetchTasks(ctx)).filter((t) => t.due?.date).map((t) => toTask({ id: t.id, content: t.content, description: "", project: null, labels: "[]", priority: t.priority ?? 1, due_date: t.due!.date, due_string: "", recurring: 0, due_tz: t.due!.timezone ?? null }, date, zone, false));
+      list.sort((a, b) => b.priority - a.priority || a.content.localeCompare(b.content));
+    } catch {
+      // Never read yet (a list saved here isn't Todoist's): nothing to say rather than "nothing due".
+      if (fetchState(ctx.db).refreshed_at === null) return { lines: [] };
+      list = tasks(ctx.db);
+    }
+    const overdue = list.filter((t) => t.overdue);
+    const due = list.filter((t) => !t.overdue);
+    const lines: { id: string; label: string; text: string }[] = [];
+    if (overdue.length) lines.push({ id: "overdue", label: "Overdue tasks", text: `Overdue in Todoist: ${plural(overdue.length, "task")}. ${names(overdue, 220)}.`.slice(0, 300) });
+    lines.push({ id: "today", label: "Due today", text: (due.length ? `Due today in Todoist: ${plural(due.length, "task")}. ${names(due, 220)}.` : "Nothing is due today in Todoist.").slice(0, 300) });
+    return { lines };
+  },
+
+  // The widget Todoist Today draws itself (ui/widgets/today.html), from the kept list: a tick on it runs complete@1.
+  "widget_today@1"(_input: unknown, { db }: Ctx) {
+    const all = tasks(db);
+    const { refreshed_at, error, saved } = fetchState(db);
+    const done = kept(db).done.length;
+    const overdue = all.filter((t) => t.overdue).length;
+    const row = (t: Task) => ({ id: t.id, content: t.content, when: t.overdue ? "Overdue" : (t.time ?? ""), late: t.overdue, p: t.priority >= 2 ? `p${5 - t.priority}` : "" });
+    const rows = all.map(row);
+    const count = all.length;
+    const unread = refreshed_at === null && !saved;
+    const text = unread
+      ? `Todoist Today hasn't read Todoist yet${error ? `: ${error}` : "."}`
+      : count === 0
+        ? `Todoist Today: nothing due today or overdue${done ? `; ${plural(done, "task")} done today` : ""}.`
+        : `Todoist Today${saved ? ", from a list saved here, not read from Todoist" : ""}: ${plural(count, "task")} for today${overdue ? `, ${overdue} of them overdue` : ""}. ${all.slice(0, 8).map((t) => `${t.content}${t.overdue ? " (overdue)" : ""}`).join("; ")}${count > 8 ? `; and ${count - 8} more` : ""}.`;
+    return {
+      count,
+      word: "left today",
+      overdue,
+      overdueWord: overdue ? `${overdue} overdue` : "",
+      none: !unread && count === 0,
+      unread,
+      failed: !!error,
+      done,
+      doneWord: done ? `${done} done today` : "",
+      top: rows[0] ?? null,
+      m: rows.slice(0, 3),
+      mMore: count > 3 ? `+${count - 3} more` : "",
+      l: rows.slice(0, 7),
+      lMore: count > 7 ? `+${count - 7} more` : "",
+      text: text.slice(0, 2000),
+    };
+  },
+};

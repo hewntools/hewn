@@ -23,6 +23,8 @@ How each kind of agent connects:
 hewn setup
 ```
 
+On a new install it first offers to run Hewn in the background, and it ends with Claude Code's sign-in for builds and Get started ([Start it](quickstart.md#start-it)). For the agents alone: `hewn setup --agents claude-code,codex,opencode`.
+
 Or, in the web client: **Agents → Add… → An agent that uses your tools**. For each one, Hewn:
 - **Claude Code:** registers Hewn (`claude mcp add … hewn http://127.0.0.1:7717/mcp`), then signs it in (`claude mcp login hewn`).
 - **Codex:** adds a pointer to `~/.codex/AGENTS.md` (Codex needs it to think of Hewn), then `codex mcp add hewn --url …`, which signs it in.

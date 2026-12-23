@@ -4,7 +4,7 @@
 // needs, Source code, Install (or Open and Install a copy). Installing opens the one install sheet.
 // (The file keeps the name of the Hub tab it was until 0.4.11.)
 import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
-import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, settings, stillHere, topBar, view } from "./frame.js";
+import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, settings, stillHere, topBar, view } from "./frame.js";
 import { bundleTile, firstNotice, installFromFileOrLink, installSheet, sourceSheet, toolRef } from "./install.js";
 import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
@@ -115,7 +115,7 @@ function guideCard(gs) {
       h("a", { class: "btn link sm", href: `#/app/${GET_STARTED}` }, "Back to Get started"),
     ),
     h("h2", { class: "flush" }, "Start with something ready"),
-    h("p", { class: "muted flush" }, "Each Official Tool below has four parts, the same as any tool you build later. Pick one and install it. It opens right after, so you can record one real thing."),
+    h("p", { class: "muted flush" }, "A tool can have four parts, and so can any tool you build later. Pick one below and install it. It opens right after, so you can record one real thing."),
     h("div", { class: "guide-parts" }, part("A screen", "Opens from Home"), part("A widget", "On Home, at a glance"), part("Things your agents can do", "Ask it, record in it"), part("Its own data", "Kept in your Hewn")),
   );
 }
@@ -131,8 +131,9 @@ async function hubPage(q) {
   const names = { all, shelf: tools };
   if (!here()) return;
   const guide = guided(q, all);
-  // Under Get started's card, the grid starts at the first tool to try: Get started itself is the card above it.
-  const listed = guide ? tools.filter((t) => t.id !== GET_STARTED) : tools;
+  // Under Get started's card, the grid holds tools to try, each with a screen: not Get started itself (it's the card
+  // above it), and not a connection (it holds a service's sign-in, and opens from Connections).
+  const listed = guide ? tools.filter((t) => t.id !== GET_STARTED && t.kind !== "connection") : tools;
   let filter = q?.get("tag") ?? "all";
   let text = "";
   let at = 0;
@@ -173,9 +174,14 @@ async function hubPage(q) {
 const enlarge = (src, alt) =>
   modal((close) => [h("img", { class: "lightbox-img", src, alt, onclick: () => close() }), sheetActions(h("button", { onclick: () => close() }, "Close"))], { width: 1200, cls: "lightbox" });
 
-/** Q3 one of the Official Tools: its page. From Get started (`?guide=get-started`), the tool opens once it's installed. */
+/**
+ * Q3 one of the Official Tools: its page. From Get started (`?guide=get-started`), the tool opens once it's installed.
+ * `?install=1` (the Inbox's link to Get started after an update) opens its install sheet over it once drawn, when it
+ * isn't installed and needs nothing first; the owner installs it there.
+ */
 async function hubToolPage(id, q) {
   const here = stillHere();
+  const rewrite = rewriter();
   let guide = q?.get("guide") === GET_STARTED;
   const back = () => ["Official Tools", guide ? `${HEWNS_TOOLS}?${GUIDE}` : HEWNS_TOOLS];
   view(topBar("", { back: back() }), h("main", { class: "column", style: { "--w": "880px" } }, skeleton("40%", "90%", "70%")));
@@ -244,6 +250,11 @@ async function hubToolPage(id, q) {
       ),
     ),
   );
+  if (q?.get("install") === "1") {
+    // Once: back on this page, or a reload, shows the page alone.
+    rewrite(`#/new/tools/${enc(id)}`);
+    if (!mine && !t.missing.length) install();
+  }
 }
 
 // ---------- updates (#472): a later version of an Official tool you installed and haven't changed ----------

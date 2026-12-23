@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// An install the owner waits for in its sheet (Get started's way in): how long, and when it has ended.
+
+/** How long an install the owner waits for in its sheet may take before its build's page takes over. */
+export const OPEN_WAIT_MS = 60_000;
+
+/** A build's statuses while it's still on its way. */
+const ON_ITS_WAY = ["waiting", "open", "building", "validating"];
+
+/**
+ * A build's end (promoted, or any other end), or null once `ms` have gone by with it still on its way. `look` reads
+ * the build; a look that fails counts as not read, and the next one tries again.
+ */
+export async function settled(look, ms, { now = Date.now, sleep = (t) => new Promise((r) => setTimeout(r, t)), every = 400 } = {}) {
+  for (const until = now() + ms; now() < until; await sleep(every)) {
+    const b = await Promise.resolve()
+      .then(look)
+      .catch(() => null);
+    if (b && !ON_ITS_WAY.includes(b.status)) return b;
+  }
+  return null;
+}
