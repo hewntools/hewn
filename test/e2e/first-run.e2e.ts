@@ -104,6 +104,26 @@ const sendOn = async (r: any) => {
 
 const browser = await pw.chromium.launch({ executablePath: findBrowser() });
 const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+/**
+ * Every route's handler, on every page and context, lets go of one error: a request still on its way when its step
+ * unroutes it (in its finally) has gone on to Hewn by itself, and answering it then throws "Route is already handled!"
+ * outside the step, which ends the whole run (first seen after #550, three runs). Playwright's own way,
+ * `unrouteAll({ behavior: "ignoreErrors" })`, takes every route of the page at once, where the steps unroute theirs one
+ * by one, some in the middle of a step; no unroute here names a handler, so wrapping it changes no unroute. Any other
+ * error is the handler's and still fails the run.
+ */
+for (const proto of [Object.getPrototypeOf(page), Object.getPrototypeOf(page.context())]) {
+  const route = proto.route;
+  proto.route = function (url: unknown, handler: (r: any, ...rest: any[]) => unknown, options?: unknown) {
+    return route.call(this, url, async (r: any, ...rest: any[]) => {
+      try {
+        await handler(r, ...rest);
+      } catch (e) {
+        if (!/Route is already handled/.test((e as Error)?.message ?? "")) throw e;
+      }
+    }, options);
+  };
+}
 // The main page's trail, printed when a step fails: every address it goes to (navigations, history.pushState and
 // replaceState, with who called them, hashchange) and which page it draws (its <main>'s class, "busy" while loading),
 // each with the time since the run began. A step that waits for a page that never comes (hewn #257) then says what
