@@ -46,13 +46,13 @@ sandbox() {
   [ "$(uname -m)" != aarch64 ] || setns=268
   if [ -n "$setns" ] && [ "$(perl -e "syscall($setns, -1, 0); print \$! + 0")" = 1 ]; then
     missing="seccomp=./seccomp.json"
-    step=". Hewn's seccomp profile goes beside the compose file: docker run --rm --entrypoint cat $IMAGE /usr/local/share/hewn/seccomp.json > seccomp.json"
+    step=". Hewn's seccomp profile goes beside the compose file: docker run --rm --entrypoint cat $IMAGE /usr/local/share/hewn/seccomp.json > seccomp.json.new && mv seccomp.json.new seccomp.json"
   fi
   # Filtered, but not by Docker's default, and nothing else missing: a seccomp.json older than this image may lack a call
   # its sandbox needs.
   stale=""
   if [ -z "$missing" ] && grep -q '^Seccomp:[[:space:]]*2$' /proc/self/status; then
-    stale=". If the image was upgraded, fetch seccomp.json again beside the compose file: docker run --rm --entrypoint cat $IMAGE /usr/local/share/hewn/seccomp.json > seccomp.json"
+    stale=". If the image was upgraded, fetch seccomp.json again beside the compose file: docker run --rm --entrypoint cat $IMAGE /usr/local/share/hewn/seccomp.json > seccomp.json.new && mv seccomp.json.new seccomp.json"
   fi
   if on /proc/kcore || awk '$2 == "/proc/sys" && $4 ~ /(^|,)ro(,|$)/ { f = 1 } END { exit !f }' /proc/mounts; then
     missing="${missing:+$missing, }systempaths=unconfined"

@@ -123,7 +123,7 @@ test("the seccomp profile is Docker's default with the sandbox's calls allowed: 
   assert.deepEqual(hewnProfile(base, /at ([0-9a-f]{40})/.exec(comment[1])![1]), profile);
   assert.throws(() => hewnProfile({ defaultAction: "SCMP_ACT_ERRNO", syscalls: [] }, "x"), /two clone rules/);
   assert.match(read("docker/Dockerfile"), /COPY --chmod=644 docker\/seccomp\.json \/usr\/local\/share\/hewn\/seccomp\.json/);
-  const fetch = "docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json";
+  const fetch = "docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json.new && mv seccomp.json.new seccomp.json";
   for (const f of ["docs/docker.md", "docker/compose.yaml", "docker/hewn"]) assert.ok(read(f).includes(f === "docker/hewn" ? fetch.replace("ghcr.io/hewntools/hewn", "$IMAGE") : fetch), f);
 });
 

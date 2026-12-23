@@ -22,7 +22,7 @@ On a machine without AppArmor (Docker Desktop, OrbStack, Fedora), skip this.
 In a folder of its own, put the compose file below in `compose.yaml`. Beside it, fetch Hewn's seccomp profile from the image and make the secrets key, then start Hewn:
 
 ```sh
-docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json
+docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json.new && mv seccomp.json.new seccomp.json
 (umask 077; head -c 32 /dev/urandom | base64 > hewn.key)
 docker compose up -d
 docker compose logs -f
@@ -45,7 +45,7 @@ The compose file:
 #   (umask 077; head -c 32 /dev/urandom | base64 > hewn.key)
 # Keep it safe and keep a copy elsewhere: Hewn keeps none, and your backups' secrets need it. And seccomp.json, from
 # the image you run (again after an update):
-#   docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json
+#   docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json.new && mv seccomp.json.new seccomp.json
 services:
   hewn:
     image: ghcr.io/hewntools/hewn:latest
@@ -100,15 +100,18 @@ volumes:
   builders:
 ```
 
-To upgrade, fetch `seccomp.json` again from the new image, between the pull and the start. On Ubuntu or Debian, load the AppArmor profile again from it there too ([above](#start-it)):
+To upgrade, fetch `seccomp.json` again from the new image, between the pull and the start, and on Ubuntu or Debian the AppArmor profile too:
 
 ```sh
 docker compose pull
-docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json
+docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json.new && mv seccomp.json.new seccomp.json
+# On Ubuntu or Debian:
+docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/apparmor | sudo tee /etc/apparmor.d/hewn >/dev/null
+sudo apparmor_parser -r -W /etc/apparmor.d/hewn
 docker compose up -d
 ```
 
-To stay on one version, name it in place of `latest` in the compose file, as in `ghcr.io/hewntools/hewn:0.5.0`, and in these commands too. An auto-updater (Watchtower) or a NAS's "pull and recreate" fetches the image but not `seccomp.json`: after one, fetch it as above. A `seccomp.json` older than the image can lack a call it makes; Hewn's refusal then names this command.
+To stay on one version, name it in place of `latest` in the compose file, as in `ghcr.io/hewntools/hewn:0.5.0`, and in these commands too. An auto-updater (Watchtower) or a NAS's "pull and recreate" fetches the image but not `seccomp.json`: after one, fetch it as above. A `seccomp.json` older than the image can lack a call it makes. When that call is the sandbox's, Hewn's refusal at start names this command. Any other "Operation not permitted" after an upgrade means the same: fetch `seccomp.json` again.
 
 ## What the compose file sets
 

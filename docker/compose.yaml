@@ -3,7 +3,7 @@
 #   (umask 077; head -c 32 /dev/urandom | base64 > hewn.key)
 # Keep it safe and keep a copy elsewhere: Hewn keeps none, and your backups' secrets need it. And seccomp.json, from
 # the image you run (again after an update):
-#   docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json
+#   docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json.new && mv seccomp.json.new seccomp.json
 services:
   hewn:
     image: ghcr.io/hewntools/hewn:latest

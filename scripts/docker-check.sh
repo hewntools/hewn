@@ -62,7 +62,7 @@ cmp -s "$WORK/seccomp.json" "$ROOT/docker/seccomp.json" || fail "the image's sec
 # Refused: no security options; then Hewn's seccomp profile alone; then the options but no key.
 out=$(docker run --rm "$IMAGE" 2>&1) && fail "it started without the security options: $out"
 grep -q "missing security_opt: seccomp=./seccomp.json, systempaths=unconfined" <<<"$out" || fail "without the options it said: $out"
-grep -qF "docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json" <<<"$out" || fail "without the options it named no way to the seccomp profile: $out"
+grep -qF "docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json.new && mv seccomp.json.new seccomp.json" <<<"$out" || fail "without the options it named no way to the seccomp profile: $out"
 ok "without the security options: refused, naming both and the command that fetches the seccomp profile"
 # A host whose Docker confines containers with AppArmor (Ubuntu, Debian): without apparmor=hewn, refused, naming the
 # one step that loads Hewn's profile.
