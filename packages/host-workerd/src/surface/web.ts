@@ -1361,6 +1361,8 @@ export interface InboxItem {
   /** "info": tells, asks for nothing (sorts after what needs the owner). */
   severity: "warn" | "danger" | "info";
   action: string;
+  /** "connection": what its health check says, not a setup it needs; the row opens Connections at it. */
+  health?: true;
   at?: string;
   /** "builder-sign-in": the command that signs it in, in a terminal on the machine that runs Hewn (shown to copy). */
   command?: string;
@@ -1555,6 +1557,7 @@ export function inboxLink(n: InboxItem): string {
   const enc = encodeURIComponent;
   if ((n.kind === "build" || n.kind === "review") && n.buildId) return `/#/b/${enc(n.buildId)}`;
   if (n.kind === "agent") return "/#/agents";
+  if (n.kind === "connection" && n.health && n.capabilityId) return `/#/connections?c=${enc(n.capabilityId)}`;
   if (n.kind === "get-started" && n.getStarted) return `/#/new/tools/${enc(n.getStarted.id)}?install=1`;
   if (n.kind === "builder-model" || n.kind === "builder-sign-in") return "/#/settings/ai";
   if (n.kind === "model-key" || (n.kind === "spend" && !n.capabilityId)) return "/#/settings/ai/models";
@@ -1716,7 +1719,10 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   }
   for (const x of (await platform.accounts(owner)).connections) {
     if (live.has(x.id) || needs.some((n) => n.capabilityId === x.id) || x.health.status === "connected") continue;
-    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? x.health.status, severity: x.health.status === "broken" ? "danger" : "warn", action: x.signIn ? "Sign in" : "Set up" });
+    // Still to set up (its key not given): its Grant sheet. Else what its health check says (broken, expired): the row
+    // opens Connections, at its row; a sign-in, the sign-in.
+    const setup = x.health.status === "needs_setup";
+    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? x.health.status, severity: x.health.status === "broken" ? "danger" : "warn", action: x.signIn ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
   }
 
   // A model key the owner said stops working: a week before, and once it has.
