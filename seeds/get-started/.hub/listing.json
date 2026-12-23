@@ -12,8 +12,8 @@
     }
   ],
   "summary": {
-    "message": "Shows what Hewn is and gets you set up, one question per screen: start with one of the Official Tools, build a first tool, or connect something you already use. Hewn opens it on a new Hewn; delete it when you're done, and Official Tools bring it back.",
-    "keeps": "Where you are in it: the way you chose, the screen, the steps done.",
+    "message": "Shows what Hewn is and gets you set up.",
+    "keeps": "",
     "reaches": "",
     "findings": [
       {

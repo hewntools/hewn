@@ -26,7 +26,7 @@ const dayText = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { 
 
 /**
  * O8 A provider's key: a Form that checks it (no tokens spent), with an optional date it stops working (providers don't
- * say; the Inbox tells a week before). With a key set, it replaces it: the new one is stored only once it passes, else
+ * say; a reminder shows in the Inbox a week before). With a key set, it replaces it: the new one is stored only once it passes, else
  * the old one stays; left empty, only the date changes. Resolves the new /models, or null.
  */
 function keySheet(m, providerId, { use = false } = {}) {
