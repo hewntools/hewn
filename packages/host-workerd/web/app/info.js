@@ -8,7 +8,7 @@ import { retryable } from "./build.js";
 import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { grantsSheet, grantText, kindPill, signInDialog, TIERS } from "./grants.js";
 import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
-import { toolNames, toolRef } from "./install.js";
+import { firstNotice, toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
 import { plural } from "./intake.js";
 import { modelPicker, titleCase } from "./models.js";
@@ -557,12 +557,19 @@ function updateBand(u) {
     });
     return line;
   }
-  const update = h("button", { class: "sm primary" }, "Update");
-  update.addEventListener("click", () => updateTool(u, update));
+  // It needs a tool the owner doesn't have: which, linked, in place of Update (its checks would fail until it's there).
+  const needs = u.missing?.length > 0;
+  const update = !needs && h("button", { class: "sm primary" }, "Update");
+  if (update) update.addEventListener("click", () => updateTool(u, update));
   return h(
     "div",
     { class: "notice info info-notice upd-band" },
-    h("span", { class: "grow" }, h("span", { class: "upd-line" }, h("b", {}, `v${u.to} is available`), u.line && ` · ${u.line}`), h("span", { class: "upd-sub" }, "Data, secrets, settings and schedules stay as they are.")),
+    h(
+      "span",
+      { class: "grow" },
+      h("span", { class: "upd-line" }, h("b", {}, `v${u.to} is available`), u.line && ` · ${u.line}`),
+      needs ? firstNotice(u.missing, undefined, { subject: `v${u.to}`, cls: "upd-sub upd-needs" }) : h("span", { class: "upd-sub" }, "Data, secrets, settings and schedules stay as they are."),
+    ),
     // What changed: this update in the Updates sheet, in this tool's numbers, with what each Official version since brings.
     h("span", { class: "row tight" }, h("button", { class: "link sm", onclick: () => updatesSheet(u.capabilityId) }, "What changed ›"), update),
   );

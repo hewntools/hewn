@@ -253,8 +253,10 @@ async function updatesSheet(only) {
       const draw = () => {
         if (!updates.length) return close(true);
         put(list, updates.map(row));
-        every.textContent = updates.length === 2 ? "Update both" : `Update all ${updates.length}`;
-        every.hidden = updates.length < 2;
+        // Those that need a tool first wait out of "all": each says what it needs.
+        const ready = updates.filter((u) => !u.missing?.length).length;
+        every.textContent = ready === 2 ? "Update both" : `Update all ${ready}`;
+        every.hidden = ready < 2;
       };
       // Updates for this tool stop being offered: out of this list and the Inbox; its page turns them back on.
       const stopOffering = async (u, button) => {
@@ -270,8 +272,9 @@ async function updatesSheet(only) {
         draw();
       };
       const row = (u) => {
-        const update = h("button", { class: "sm" }, "Update");
-        update.addEventListener("click", async () => (await updateTool(u, update)) && close(true));
+        const needs = u.missing?.length > 0;
+        const update = !needs && h("button", { class: "sm" }, "Update");
+        if (update) update.addEventListener("click", async () => (await updateTool(u, update)) && close(true));
         const off = h("button", { class: "link sm upd-off" }, "Turn off updates for this tool");
         off.addEventListener("click", () => stopOffering(u, off));
         return h(
@@ -284,6 +287,7 @@ async function updatesSheet(only) {
             h("span", {}, `${u.name} · v${u.from} → v${u.to}`),
             // What it brings: one line, or one for each Official version since, newest first.
             (u.changes?.length ?? 0) > 1 ? h("ul", { class: "upd-changes sub" }, u.changes.map((c) => h("li", {}, c.line))) : u.line && h("span", { class: "sub" }, u.line),
+            needs && firstNotice(u.missing, close, { subject: `v${u.to}`, cls: "sub upd-needs" }),
             !only && off,
           ),
           update,
@@ -292,7 +296,7 @@ async function updatesSheet(only) {
       every.addEventListener("click", async () => {
         const waited = buttonWaits(every, "Updating…");
         const started = [];
-        for (const u of updates) {
+        for (const u of updates.filter((x) => !x.missing?.length)) {
           try {
             await startUpdate(u);
             started.push(u.name);

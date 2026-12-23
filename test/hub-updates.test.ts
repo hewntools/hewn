@@ -57,7 +57,7 @@ describe("updates from Official Tools (#472)", () => {
 
     const shelf = later(SEEDS, "kid-quotes", "Says who said it", withManifest((m) => (m.purpose = `${m.purpose} Now with who said it.`)));
     const n = SEEDS.find((x) => x.id === "kid-quotes")!.listing.version;
-    assert.deepEqual(t.platform.hubUpdates(USER, shelf), [{ capabilityId: id, name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: n, to: n + 1 }, line: "Says who said it", changes: [{ line: "Says who said it", date: "2026-12-22" }], notNow: false, offered: true }]);
+    assert.deepEqual(t.platform.hubUpdates(USER, shelf), [{ capabilityId: id, name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: n, to: n + 1 }, line: "Says who said it", changes: [{ line: "Says who said it", date: "2026-12-22" }], missing: [], notNow: false, offered: true }]);
     assert.throws(() => t.platform.hubUpdates(t.claude, shelf), /cannot perform owner actions/);
     await assert.rejects(t.platform.hubUpdate(t.claude, shelf, id), /cannot perform owner actions/);
     // Offered, not taken: nothing changed until the owner pressed Update.
@@ -106,6 +106,17 @@ describe("updates from Official Tools (#472)", () => {
     assert.deepEqual([u.from, u.to, u.official.to - u.official.from], [1, 2, 2]);
     assert.deepEqual(u.changes.map((c) => c.line), ["Ratings", "Tags"]);
     assert.equal(u.line, "Ratings");
+  });
+
+  test("an update that needs a tool you don't have says which, and Update waits until it's installed", async () => {
+    const id = await install(SEEDS, "kid-quotes", "Family Quotes");
+    const shelf = later(SEEDS, "kid-quotes", "Runs too", withManifest((m) => (m.requires = { ...(m.requires ?? {}), capabilities: [...(m.requires?.capabilities ?? []), { id: "running-log", operations: ["list_runs@1"] }] })));
+    const [u] = t.platform.hubUpdates(USER, shelf).filter((x) => x.capabilityId === id);
+    assert.deepEqual(u.missing, ["running-log"]);
+    await assert.rejects(t.platform.hubUpdate(USER, shelf, id), (e: any) => e.code === "conflict" && e.message === "v2 of Family Quotes needs Running Log: install it first, then press Update.");
+    assert.equal(t.platform.registry.getCapability(id)!.activeVersion, 1, "nothing started");
+    await install(SEEDS, "running-log", "Running Log");
+    assert.deepEqual(t.platform.hubUpdates(USER, shelf).find((x) => x.capabilityId === id)!.missing, []);
   });
 
   test("Update pressed while another change is on its way says so in the owner's words", async () => {
