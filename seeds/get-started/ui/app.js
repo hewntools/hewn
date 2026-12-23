@@ -120,7 +120,7 @@ const SCREENS = {
       el("button", { class: "door", onclick: () => go({ path: "build", screen: "builder" }) }, el("span", { class: "art", "aria-hidden": "true" }, "✎"), el("h3", {}, "Build something"), el("p", {}, "Describe a tool in a sentence. A coding agent writes it for you.")),
       el("a", { class: "door", href: "/#/connections", onclick: () => save({ path: "connect", screen: "start" }) }, el("span", { class: "art", "aria-hidden": "true" }, "⇄"), el("h3", {}, "Connect something you already use"), el("p", {}, "Your GitHub, Todoist, Garmin, Notion or Telegram, with your own data in a tool of yours.")),
     ),
-    pathTaken() && usageCard(),
+    pathTaken() ? usageCard() : null,
     el("h2", {}, "Set up"),
     setupList(),
   ],
@@ -181,7 +181,8 @@ const SCREENS = {
 
 function draw() {
   const make = SCREENS[progress.screen] ?? SCREENS.start;
-  root.replaceChildren(...make());
+  // A part left out (null or false) isn't drawn: replaceChildren would show it as text.
+  root.replaceChildren(...make().filter((k) => k != null && k !== false));
 }
 
 // Back on this screen (another tab, Settings, a terminal): what's set up is read again.
