@@ -12,6 +12,7 @@ import { addressSheet, backupFolderSheet, modelKeySheet, passkeySheet } from "./
 import { grantsSheet } from "./grants.js";
 import { askFeedbackOnOpen, inThread, intakeView } from "./intake.js";
 import { runFailure } from "./schedules.js";
+import { screenGate } from "./screen-gate.js";
 import { shareButton } from "./share.js";
 import { askFix, fixButton, inlineRename, moreMenu, rollbackTo, wideOnly } from "./tool-actions.js";
 
@@ -390,9 +391,9 @@ async function answerAsk(m, frame, shipped, drawerApi) {
  * from the owner's click in its frame, and only for what Hewn knows; anything else is refused. The tool hears "done"
  * or "not-now", never a value.
  */
-async function answerAllow(m, frame, c, shipped, loadNow) {
+async function answerAllow(m, frame, c, shipped, loadNow, clicked) {
   const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "allowed", id: m.id, result }, "*");
-  if (typeof m.ask !== "string" || document.activeElement !== frame || navigator.userActivation?.isActive === false || !(await shipped())) return answer("refused");
+  if (typeof m.ask !== "string" || !clicked || !(await shipped())) return answer("refused");
   // What was asked is what was recorded on the server for the screen's load (Get started as shipped only), never what
   // the message says: an ask another screen or an earlier load had recorded isn't found.
   const load = loadNow();
@@ -404,6 +405,8 @@ async function answerAllow(m, frame, c, shipped, loadNow) {
 
 /** The least time between two renewals of a tool screen's session (one page, one frame). */
 const RENEW_GAP_MS = 3000;
+/** How long after its click Get started's Allow may come: the ask is recorded first, a round trip. */
+const ALLOW_ROUND_TRIP_MS = 30_000;
 /**
  * How long a tool's page has to come once its way in has answered, before the loader over its screen goes. The way
  * in's own page sends the frame on at once, so nothing more for this long is a way in that failed.
@@ -416,22 +419,20 @@ async function appPage(id, q) {
   document.body.classList.add("app-mode");
   // ?at=<section>: a widget's tap opens the UI there ("open": "ui#today").
   const at = q?.get("at");
-  // Each way in says the version the frame opens at and whether it's Get started as shipped. What the screen in the
-  // frame is (`opened`) changes only when that load's own page is there (the frame's second load, below): until then
-  // the screen that was there stays what it was, and its asks are answered as that one's. A way in that failed changes
-  // nothing. The first screen's asks wait for it. Its `load` is what an ask from it is read back with (allow-asks.ts).
-  let opened = null;
-  let pending = null;
-  let firstOpened;
-  const first = new Promise((r) => (firstOpened = r));
+  // Each way in says the version the frame opens at and whether it's Get started as shipped (screen-gate.js). What the
+  // screen in the frame is changes only when that load's own page is there (the frame's second load, below). Its `load`
+  // is what an ask from it is read back with (allow-asks.ts).
+  const gate = screenGate(TOOL_PAGE_MS);
   const openUrl = async () => {
     const o = await api(`/capabilities/${enc(id)}/open`, { method: "POST", ...(at ? { body: { section: at } } : {}) });
     return { url: o.url, next: { version: o.version ?? null, getStarted: o.getStarted === true, load: typeof o.load === "string" ? o.load : null } };
   };
   // Get started as shipped, for its asks: the screen's load said so, and the tool, read again now, still is at that
-  // version (a change gone live since, or a screen that reloaded itself on to one, is refused).
-  const shipped = async () => {
-    const was = opened ?? (await Promise.race([first, new Promise((r) => setTimeout(() => r(null), TOOL_PAGE_MS))]));
+  // version (a change gone live since, or a screen that reloaded itself on to one, is refused). A sheet or Allow is
+  // answered as the screen that is there; the setup read as the one a Reload in place is bringing (an Undo back to
+  // the shipped version reads it on its first ask).
+  const shipped = async ({ settled = false } = {}) => {
+    const was = settled ? await gate.settled() : await gate.now();
     if (!was?.getStarted) return false;
     invalidateCaps();
     const now = (await caps(true).catch(() => new Map())).get(id);
@@ -439,7 +440,7 @@ async function appPage(id, q) {
   };
   const [all, way] = await Promise.all([caps(true), openUrl()]);
   const url = way.url;
-  pending = way.next;
+  gate.way(way.next);
   if (!here()) return;
   const c = all.get(id) ?? { id, name: id };
   // Sandboxed without allow-same-origin (the server's CSP says the same): the app runs on an
@@ -464,10 +465,7 @@ async function appPage(id, q) {
     if (on) loads = 0;
   };
   // The way in's page, then the tool's: on the second load of a way in, the screen is that load's.
-  let wayLoads = 0;
-  frame.addEventListener("load", () => {
-    if (pending && ++wayLoads === 2) (opened = pending), (pending = null), firstOpened(opened);
-  });
+  frame.addEventListener("load", () => gate.load());
   frame.addEventListener("load", () => {
     if (!waited) return;
     if (++loads === 2) return loading(false);
@@ -480,7 +478,7 @@ async function appPage(id, q) {
     loading(true);
     try {
       const next = await openUrl();
-      (pending = next.next), (wayLoads = 0);
+      gate.way(next.next);
       frame.src = withTheme(next.url);
     } catch (e) {
       // No new way in (Hewn can't be reached, the tool is gone): the screen that is there stays, without the loader.
@@ -514,7 +512,7 @@ async function appPage(id, q) {
     else if (isOutdated()) offerReload();
     else if (Date.now() - renewedAt >= RENEW_GAP_MS) {
       renewedAt = Date.now();
-      renewal = fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1", "content-type": "application/json" }, body: JSON.stringify({ load: opened?.load ?? null }), signal: AbortSignal.timeout(10_000) })
+      renewal = fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1", "content-type": "application/json" }, body: JSON.stringify({ load: gate.opened?.load ?? null }), signal: AbortSignal.timeout(10_000) })
         .then(async (r) => (r.ok ? (await r.json()).ticket ?? null : null))
         .catch(() => null);
       try {
@@ -525,6 +523,8 @@ async function appPage(id, q) {
     }
     frame.contentWindow?.postMessage({ hewn: 1, type: "session", ticket }, "*");
   };
+  // Get started's Allow, started by the owner's click in the frame (the ask follows once recorded).
+  let allowStart = null;
   const onMessage = (e) => {
     if (e.origin !== "null" || e.source !== frame.contentWindow || e.data?.hewn !== 1) return;
     const m = e.data;
@@ -545,9 +545,16 @@ async function appPage(id, q) {
     // Get started asks Hewn to open one of its own sheets over it (session.js hewn.ask).
     if (m.type === "ask") answerAsk(m, frame, shipped, drawerApi);
     // Get started reads how far Hewn is set up (session.js hewn.setup).
-    if (m.type === "setup") answerSetup(m, frame, shipped);
+    if (m.type === "setup") answerSetup(m, frame, () => shipped({ settled: true }));
     // Get started asks Hewn to change some of its settings: Hewn's own confirm, and only its Allow sets them (session.js hewn.allow).
-    if (m.type === "allow") answerAllow(m, frame, c, shipped, () => opened?.load ?? null);
+    // Its click is checked as it starts (the frame has the focus, from the owner's click); the ask comes a round trip
+    // later, once recorded, and is answered only for the start just before it.
+    if (m.type === "allow-start") allowStart = document.activeElement === frame && navigator.userActivation?.isActive !== false ? { id: m.id, at: Date.now() } : null;
+    if (m.type === "allow") {
+      const clicked = allowStart?.id === m.id && Date.now() - allowStart.at < ALLOW_ROUND_TRIP_MS;
+      allowStart = null;
+      answerAllow(m, frame, c, shipped, () => gate.opened?.load ?? null, clicked);
+    }
     // Its session ran out (session.js asks, on a call): a new ticket for the page that's open.
     if (m.type === "session") renewSession();
     if (m.type === "ready") {

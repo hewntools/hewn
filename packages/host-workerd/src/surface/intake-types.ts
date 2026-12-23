@@ -4,6 +4,7 @@
 import type { BundleSummary } from "@hewntools/core/bundle.ts";
 import type { CapabilityManifest } from "@hewntools/core/manifest.ts";
 import type { SummaryInput } from "@hewntools/core/platform.ts";
+import type { RecentEntry } from "@hewntools/core/registry.ts";
 
 /**
  * An image or text file the owner attached with a message: a ref into the owner's attachments
@@ -61,6 +62,11 @@ export interface IntakeRequest {
    * names the build; the platform fills in the version it made and its turns.
    */
   earlier?: { buildId: string; version?: number; messages?: IntakeMessage[]; asked?: { by: string; text: string } };
+  /**
+   * A turn of a tool's thread: what came before the conversation going on, filled in by the platform. The same entries
+   * a build gets in THREAD.md, with the same cut (its last 20), oldest first.
+   */
+  threadBefore?: RecentEntry[];
   /** The owner's standing rules for building (the platform fills these in): for every tool, and for this one when modifying. */
   instructions?: { global: string[]; tool?: string[] };
   /** Summarizing: the tool's manifest and its text files (each line numbered), cut to a size; `cut` names what was left out or shortened. */
@@ -73,7 +79,10 @@ export interface IntakeInstruction {
   text: string;
 }
 
-/** What a reply asks to remember or drop, and, filled in by the platform once applied, what was saved (for the owner to see and undo). */
+/**
+ * What a reply asks to remember or drop, and, filled in by the platform, what it proposes of that: each with an id
+ * the owner keeps it by (nothing is saved until they do).
+ */
 export interface IntakeMemory {
   /**
    * Official Tools that cover the request, by id (from `official` in the request): the owner installs one from its
@@ -83,7 +92,7 @@ export interface IntakeMemory {
   official?: string[];
   remember?: IntakeInstruction[];
   forget?: IntakeInstruction[];
-  saved?: { remember: IntakeInstruction[]; forget: IntakeInstruction[] };
+  proposed?: { remember: (IntakeInstruction & { id: string })[]; forget: (IntakeInstruction & { id: string })[] };
 }
 
 /**

@@ -12,7 +12,12 @@
 // machine) and the builder check is the real one: the first run as a new user has it.
 // A Chromium-based browser must be installed (see `hewn doctor`, Visual check). Screenshots go to e2e-fr-*.png in the
 // temp folder, or in SHOTS_DIR when that's set. With OPEN_REQUESTS=1 each step that passes prints what the main page
-// still waits for (a failing one always does).
+// still waits for (a failing one always does); with E2E_STACK=1 a failing one prints its stack, to the line.
+//
+// CI runs it in parts, side by side (E2E_PART=2/4 runs part 2 of 4; without it, as above, every step runs, in one
+// Hewn). Each part starts a fresh Hewn and browser, runs the steps before `part(1)` (Get started, an agent connected,
+// the first build: what the others build on), then its own steps in order. Steps that lean on an earlier one's state
+// stay in one part; a step a later part needs too says so (`alsoIn`). A part's time is checked by its job's timeout.
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import { createRequire } from "node:module";
@@ -214,6 +219,14 @@ await page.addInitScript(() => {
   }).observe(document, { childList: true, subtree: true });
 });
 let failed = false;
+// The part asked for (E2E_PART=n/total), and the part the steps being read belong to: 0 for those every part runs.
+const PART = /^(\d+)\/(\d+)$/.exec(process.env.E2E_PART ?? "");
+const onlyPart = PART ? Number(PART[1]) : 0;
+if (process.env.E2E_PART && (!PART || onlyPart < 1 || onlyPart > Number(PART[2]))) throw new Error(`E2E_PART is ${process.env.E2E_PART}: it takes n/total, as 2/4`);
+let inPart = 0;
+let parts = 0;
+/** The steps from here on are part `n`'s. */
+const part = (n: number) => void (inPart = parts = n);
 /** The main page's fetches and event streams still open (see hewnOpen above); an answer of its own if the page won't say. */
 const stillOpen = (): Promise<string[]> =>
   Promise.race([page.evaluate(() => ((window as any).hewnOpen?.() ?? ["(no list on this page)"]) as string[]), new Promise<string[]>((ok) => setTimeout(() => ok(["(the page didn't answer in 5 s)"]), 5000).unref())]).catch((e: Error) => [`(${e.message.split("\n")[0]})`]);
@@ -252,7 +265,8 @@ const getStarted = () => page.frameLocator(".app-frame");
  * where the thing stays. Edit Home's wiggle, which never ends, doesn't count.
  */
 const settled = (p: any) => p.waitForFunction(() => !document.getAnimations().some((a) => a.playState === "running" && a.effect?.getTiming().iterations !== Infinity));
-const step = async (name: string, fn: () => Promise<void>) => {
+const step = async (name: string, fn: () => Promise<void>, { alsoIn = [] }: { alsoIn?: number[] } = {}) => {
+  if (onlyPart && inPart && inPart !== onlyPart && !alsoIn.includes(onlyPart)) return;
   try {
     await fn();
     console.log("✔", name);
@@ -260,6 +274,7 @@ const step = async (name: string, fn: () => Promise<void>) => {
   } catch (e) {
     failed = true;
     console.log("✖", name, (e as Error).message.split("\n")[0]);
+    if (process.env.E2E_STACK) console.log((e as Error).stack);
     console.log(`the main page's trail, last ${Math.min(trail.length, 80)} lines:\n${trail.slice(-80).join("\n")}`);
     console.log(`what that page still waits for, with when each began by its own clock:\n${(await stillOpen()).join("\n")}`);
     console.log(`Hewn's tools list asked for now, ${await askAfresh()}`);
@@ -732,9 +747,11 @@ try {
       await page.reload();
       await getStarted().getByRole("button", { name: /Connect something you already use/ }).click();
       await getStarted().getByRole("heading", { name: "What do you already use?" }).waitFor();
-      // GitHub is picked: it has a tool made for it. Another service opens Connections instead.
+      // GitHub is picked: it has a tool made for it, as Todoist and Garmin do. Another service opens Connections instead.
       if ((await getStarted().getByRole("button", { name: /^GitHub/ }).getAttribute("aria-pressed")) !== "true") throw new Error("GitHub isn't picked");
       await getStarted().getByRole("button", { name: /^Todoist/ }).click();
+      await getStarted().getByRole("button", { name: "Connect Todoist", exact: true }).waitFor();
+      await getStarted().getByRole("button", { name: /^Notion/ }).click();
       await getStarted().getByRole("button", { name: "Open Connections" }).waitFor();
       await getStarted().getByRole("button", { name: /^GitHub/ }).click();
       await getStarted().getByRole("button", { name: "Connect GitHub", exact: true }).click();
@@ -762,8 +779,38 @@ try {
       await getStarted().getByRole("button", { name: "Connect GitHub…" }).click();
       await key.waitFor();
       if (await install.count()) throw new Error("the install sheet came again");
+      // Save, and GitHub's answer as the connection's health gives it: only a refusal empties the field; a service
+      // that couldn't be reached (an answer that isn't a refusal, a 5xx, no answer at all) leaves the token in it.
+      const field = key.locator('input[type="password"]');
+      const said = key.getByRole("alert");
+      for (const [answer, refused] of [
+        [(r: any) => r.fulfill({ json: { status: "expired", detail: "GitHub refused the token." } }), true],
+        [(r: any) => r.fulfill({ json: { status: "broken", detail: "GitHub answered 502." } }), false],
+        [(r: any) => r.fulfill({ status: 503, json: { error: "unavailable" } }), false],
+        [(r: any) => r.abort("internetdisconnected"), false],
+      ] as const) {
+        await page.route("**/api/capabilities/github/health", answer);
+        try {
+          await field.fill("github_pat_e2e");
+          await key.getByRole("button", { name: "Save" }).click();
+          await said.filter({ hasText: refused ? "GitHub refused the token." : "GitHub couldn't be reached to check the token. It's saved: press Save to check again." }).waitFor();
+          if ((await field.inputValue()) !== (refused ? "" : "github_pat_e2e")) throw new Error(`after ${refused ? "a refusal" : "no reach"}, the field holds "${await field.inputValue()}"`);
+          if (!(await key.isVisible())) throw new Error("the token sheet closed");
+        } finally {
+          await page.unroute("**/api/capabilities/github/health");
+        }
+      }
       await key.getByRole("button", { name: "Not now" }).click();
       await key.waitFor({ state: "detached" });
+      // Open Connections, and back in Get started the path goes on at its next step.
+      await okJson("Get started on its services", ownerApi("/capabilities/get-started/invoke", "POST", { operation: "save_progress", input: { path: null, screen: "services" } }));
+      await page.goto(`${web}/#/app/get-started`);
+      await page.reload();
+      await getStarted().getByRole("button", { name: /^Notion/ }).click();
+      await getStarted().getByRole("button", { name: "Open Connections" }).click();
+      await page.waitForURL(/#\/connections/);
+      await page.goto(`${web}/#/app/get-started`);
+      await getStarted().getByRole("heading", { name: "Let your agents use it" }).waitFor();
     } finally {
       // The connection this step installed goes, for the steps after.
       await page.evaluate(async () => {
@@ -902,6 +949,27 @@ try {
       await page.goto(`${web}/#/app/get-started`);
       await page.reload();
       await getStarted().getByRole("list", { name: "Set up" }).waitFor({ timeout: 15_000 });
+      // The confirm itself refused (its ask ran out, was used, or Get started changed): one sentence says so, not a
+      // reason per row.
+      await start();
+      await page.route(CONFIRM, (r: any) => r.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "not_found", message: "no such ask" }) }));
+      await askFromScreen({ area: "agents", set: { approvalMode: "live" } });
+      await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
+      const none = page.locator("dialog.allow-sheet[open]", { hasText: "The changes weren't set" });
+      await none.getByText("This request has expired, was already answered, or Get started was changed since. Press Set it up again.").waitFor({ timeout: 15_000 });
+      if (await none.getByText("isn't connected any more").count()) throw new Error("a refused confirm blamed the agents");
+      // Its pictures, light and dark, on a desktop and a phone.
+      for (const colorScheme of ["light", "dark"] as const)
+        for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
+          await page.emulateMedia({ colorScheme });
+          await page.setViewportSize(viewport);
+          await page.waitForTimeout(300);
+          await page.screenshot({ path: shot(`allow-none-set-${colorScheme}-${form}`) });
+        }
+      await page.emulateMedia({ colorScheme: null });
+      await page.setViewportSize({ width: 1000, height: 900 });
+      await none.getByRole("button", { name: "OK" }).click({ timeout: 15_000 });
+      await page.unroute(CONFIRM);
       // An ask Hewn doesn't know (who builds, here) is refused, and no confirm shows.
       const odd = await askFromScreen({ area: "agents", set: { builder: "codex" } });
       await answered(odd, "refused");
@@ -1292,6 +1360,9 @@ try {
     }
   });
 
+  // What every part builds on ends here: Get started, done and deleted; the agent, approved; Reading List, built.
+  part(1);
+
   await step("Official Tools' cards: Install at a card's bottom right opens the install sheet at once, and the card stays; an installed tool's card has none; one that needs a tool first has it off, saying why", async () => {
     await page.goto(`${web}/#/new/tools`);
     await page.getByRole("heading", { name: "Official Tools" }).waitFor();
@@ -1303,9 +1374,12 @@ try {
     const [box, foot] = [await install.boundingBox(), await card("Plant Log").locator(".hub-card-foot").boundingBox()];
     if (!box || !foot || box.x + box.width < foot.x + foot.width - 2 || box.y < foot.y) throw new Error(`the card's Install isn't at its foot's right: ${JSON.stringify({ box, foot })}`);
     await page.screenshot({ path: shot("hub-card-install") });
-    await install.click();
+    // A double tap opens one sheet.
+    await install.dblclick();
     const sheet = page.locator("dialog[open]", { hasText: "Install Plant Log" });
     await sheet.getByText(/From Official Tools/).waitFor();
+    await page.waitForTimeout(500);
+    if ((await page.locator("dialog[open]").count()) !== 1) throw new Error(`a double tap on Install opened ${await page.locator("dialog[open]").count()} sheets`);
     if (!(await sheet.getByRole("button", { name: "Install", exact: true }).locator("svg.btn-glyph").count())) throw new Error("the sheet's Install has no glyph");
     if (!/#\/new\/tools$/.test(page.url())) throw new Error(`the card's Install went to ${page.url()}`);
     await sheet.getByRole("button", { name: "Cancel" }).click();
@@ -1318,16 +1392,27 @@ try {
     await page.getByRole("searchbox", { name: "Search Official Tools" }).fill("Issue Tracker");
     const first = card("Issue Tracker").getByRole("button", { name: "Install Issue Tracker" });
     if ((await first.getAttribute("aria-disabled")) !== "true") throw new Error("Issue Tracker's Install isn't off");
-    if ((await first.getAttribute("title")) !== "Issue Tracker depends on the GitHub connection. Install the GitHub connection first.") throw new Error(`why it's off: ${await first.getAttribute("title")}`);
+    if ((await first.getAttribute("title")) !== "Issue Tracker depends on GitHub connection, install it first.") throw new Error(`why it's off: ${await first.getAttribute("title")}`);
     // Playwright waits for a button that says it's off: the click goes anyway, as a pointer's would. It opens no sheet,
     // and shows why in the card (a phone has no hover).
     const why = card("Issue Tracker").locator(".hub-card-why");
     if (await why.isVisible()) throw new Error("why Issue Tracker's Install is off shows before a tap");
     await first.click({ force: true });
-    await why.getByText("Issue Tracker depends on the GitHub connection. Install the GitHub connection first.").waitFor();
+    await why.waitFor();
+    const said = (await why.textContent())?.replace(/\s+/g, " ").trim();
+    if (said !== "Issue Tracker depends on GitHub connection, install it first.") throw new Error(`why it's off, on a tap: ${said}`);
     await page.waitForTimeout(300);
     if (await page.locator("dialog[open]").count()) throw new Error("Issue Tracker's Install opened a sheet");
     if (!/#\/new\/tools$/.test(page.url())) throw new Error(`Issue Tracker's Install went to ${page.url()}`);
+    // The tool it needs is a link, with its glyph, to that tool's page (not the card's).
+    await page.screenshot({ path: shot("hub-card-first") });
+    const needed = why.getByRole("link", { name: "GitHub connection" });
+    if (!(await needed.locator(".cap-ref").count())) throw new Error("the tool Issue Tracker needs is named without its glyph");
+    if ((await why.locator(".cap-ref").count()) !== 2) throw new Error("the card's own tool, or the one it needs, is named without its glyph");
+    await needed.click();
+    await page.waitForURL(/#\/new\/tools\/github$/);
+    await page.goto(`${web}/#/new/tools`);
+    await page.getByRole("heading", { name: "Official Tools" }).waitFor();
     // The card itself still opens the tool's page.
     await page.getByRole("searchbox", { name: "Search Official Tools" }).fill("");
     await card("Plant Log").click();
@@ -1376,6 +1461,8 @@ try {
     await page.getByRole("button", { name: "Search and commands" }).click();
     await page.getByPlaceholder("Search tools, pages and actions").fill("log");
     await page.locator(".palette-item", { hasText: "Plant Log" }).waitFor();
+    // Its Install, as everywhere, with Hewn's install glyph before the word.
+    if (!(await page.locator(".palette-item", { hasText: "Plant Log" }).locator(".palette-tail svg.btn-glyph").count())) throw new Error("⌘K's Install has no glyph");
     const groups = await page.locator(".palette-group").allTextContents();
     if (groups.at(-1) !== "Official Tools" || groups.indexOf("Official Tools") !== groups.length - 1 || groups.length < 2) throw new Error(`groups: ${groups.join(", ")}`);
     // The arrows wrap: Up on the first item goes to the last, Down on the last back to the first.
@@ -2081,6 +2168,8 @@ try {
       if (await files.getByRole("button", { name: "Changes" }).count()) throw new Error("v1 offers Changes");
     });
 
+  // Parts 2 and 4 lean on this one too: Activity shows the call allowed here, and UI Counter stays for a phone's
+  // Settings (no wider than the screen).
   await step("an agent's destructive call waits for the owner, who allows it once", async () => {
     // A counter with a destructive reset, installed by the owner.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-reset-"));
@@ -2113,7 +2202,7 @@ export const operations = {
     if (r.isError || JSON.parse(r.content[0].text).result.count !== 0) throw new Error(r.content[0].text);
     await client.close();
     rmSync(dir, { recursive: true, force: true });
-  });
+  }, { alsoIn: [2, 4] });
 
   await step("an agent's calls of one operation, waiting together: the tab's title counts them, and Allow all 3 lets each run", async () => {
     // A counter whose destructive reset takes a value, so each call is its own.
@@ -3027,6 +3116,69 @@ export const operations = {
     const after = await page.evaluate(async (id: string) => (await fetch(`/api/builds/${id}/try`, { method: "POST", headers: { "x-hewn-ui": "1" } })).status, held.buildId);
     if (after !== 409) throw new Error(`a preview after the decision: ${after}`);
     if ((await live()) !== before) throw new Error("the owner's data changed");
+  });
+
+  part(2);
+
+  await step("a rule the intake proposes waits for the owner: nothing is saved by the reply, Not now saves nothing, Keep and Remove are sent with the conversation and show what was saved, with Undo", async () => {
+    const reply = {
+      kind: "answer",
+      message: "Noted.",
+      proposed: {
+        remember: [
+          { scope: "global", text: "Swedish copy in every screen", id: "p-keep" },
+          { scope: "global", text: "Metric units", id: "p-later" },
+        ],
+        forget: [{ scope: "global", text: "Dark screens only", id: "p-drop" }],
+      },
+    };
+    const answered: { path: string; body: any }[] = [];
+    await page.context().route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify(reply)}\n\n` }));
+    await page.context().route("**/api/instructions/proposals/**", (r: any) => {
+      const path = new URL(r.request().url()).pathname;
+      answered.push({ path, body: r.request().postDataJSON() });
+      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ kept: path.endsWith("/keep"), changed: true }) });
+    });
+    const rules = () => page.evaluate(() => fetch("/api/instructions", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
+    try {
+      const before = await rules();
+      await page.goto(`${web}/#/new`);
+      const ask = page.getByRole("textbox", { name: "Message" });
+      await ask.fill("A packing list. Always Swedish copy, metric units, and forget the dark screens rule");
+      await ask.press("Enter");
+      const card = (text: string) => page.locator(".memory-notice", { hasText: text });
+      await card("Press Keep to save this as a rule for every tool: Swedish copy in every screen").waitFor();
+      await card("Press Remove to remove this rule for every tool: Dark screens only").waitFor();
+      if (JSON.stringify(await rules()) !== JSON.stringify(before)) throw new Error("the reply saved a rule");
+      for (const colorScheme of ["light", "dark"] as const)
+        for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
+          await page.emulateMedia({ colorScheme });
+          await page.setViewportSize(viewport);
+          await card("Dark screens only").scrollIntoViewIfNeeded();
+          await page.waitForTimeout(300);
+          await page.screenshot({ path: shot(`rule-proposed-${colorScheme}-${form}`) });
+        }
+      await page.emulateMedia({ colorScheme: null });
+      await page.setViewportSize({ width: 1000, height: 900 });
+      // Not now: nothing saved, and the card says so.
+      await card("Metric units").getByRole("button", { name: "Not now" }).click();
+      await page.locator(".memory-notice.dismissed", { hasText: "Not saved: Metric units" }).waitFor();
+      // Keep and Remove: each sent once, for its own proposal, with this conversation.
+      await card("Swedish copy in every screen").getByRole("button", { name: "Keep", exact: true }).click();
+      await card("Saved as a rule: Swedish copy in every screen").getByRole("button", { name: "Undo" }).waitFor();
+      await card("Dark screens only").getByRole("button", { name: "Remove", exact: true }).click();
+      await card("Removed the rule: Dark screens only").getByRole("button", { name: "Undo" }).waitFor();
+      const sent = answered.map((a) => a.path.replace(/^.*\/proposals\//, ""));
+      if (JSON.stringify(sent) !== JSON.stringify(["p-later/not-now", "p-keep/keep", "p-drop/keep"])) throw new Error(`sent: ${JSON.stringify(sent)}`);
+      const sessions = new Set(answered.map((a) => a.body?.session));
+      if (sessions.size !== 1 || typeof [...sessions][0] !== "string" || ![...sessions][0]) throw new Error(`sent with: ${JSON.stringify([...sessions])}`);
+      await page.screenshot({ path: shot("rule-kept") });
+    } finally {
+      await page.context().unroute("**/api/instructions/proposals/**");
+      await page.context().unroute("**/api/intake");
+      await page.evaluate(() => sessionStorage.clear());
+      await page.goto(`${web}/#/`);
+    }
   });
 
   await step("a tool from a file: Share… shows its sample data, and opens on the version on screen", async () => {
@@ -5948,6 +6100,8 @@ export const operations = {
       await okJson("the tools' order as it was", ownerApi("/home/order", "PUT", { ids: orderBefore }));
     },
   };
+  part(3);
+
   await step("Home's folders: a tool's menu makes one where the tool is, its name ready to type, and moves another tool into it; the folder opens over Home with its tools, and Esc or a tap outside closes it; a tool moves out again; search finds a folder's tools by its name and says the folder on their rows; with A–Z it stands among the tools by its name; removing it puts its tools back where it was (#271)", async () => {
     const { install, same, tilesOf, shows, saved } = folders;
     const before = await okJson("Home", ownerApi("/home"));
@@ -8074,7 +8228,10 @@ export const operations = {
       }
       // At Compact, 4 columns: two small widgets side by side and a medium one, so one mark's tooltip ends at its tile's
       // edge and one is pulled back in (#376), here and below. (At Between and Spacious a phone has 3, and a small widget starts its row.)
-      const spaced = async (density: string) => okJson(`Home at ${density}`, ownerApi("/home/layout", "PUT", { entries: (await okJson("Home", ownerApi("/home"))).layout.map(storedEntry), density }));
+      // Own Widget's tiles go first, whatever else earlier steps left on Home: its icon, then its widgets as placed. So
+      // on a phone the first strip stands in the middle columns (pulled in) and a later one at the edge (.end).
+      const ownFirst = (es: any[]) => [...es.filter((e) => e.id === "own-widget"), ...es.filter((e) => e.id !== "own-widget")];
+      const spaced = async (density: string) => okJson(`Home at ${density}`, ownerApi("/home/layout", "PUT", { entries: ownFirst((await okJson("Home", ownerApi("/home"))).layout.map(storedEntry)), density }));
       await spaced("compact");
       // A tooltip that Escape put away has no box to measure, so it misses the measuring as the window changes; it is
       // measured as it comes back (#376). On a phone, a mark whose tooltip is pulled in (no room either way) focused,
@@ -9191,6 +9348,8 @@ export const operations = {
     }
   });
 
+  part(4);
+
   await step("on a phone, Info's head stacks: the name beside the icon, then the purpose and Open at the head's width (#231)", async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await ctx.addCookies(await page.context().cookies());
@@ -10244,6 +10403,11 @@ export const operations = {
     }
   } else console.log("- Firefox isn't installed here: its public sign-in steps are skipped");
 } finally {
+  // CI's matrix and the parts here agree, so no step goes unrun (read once every step was reached).
+  if (PART && !failed && Number(PART[2]) !== parts) {
+    failed = true;
+    console.log(`✖ the E2E has ${parts} parts, and E2E_PART=${process.env.E2E_PART} asks for one of ${PART[2]}: CI's matrix (ci.yml) has to list each`);
+  }
   await browser.close();
   await sv.stop();
   rmSync(root, { recursive: true, force: true });

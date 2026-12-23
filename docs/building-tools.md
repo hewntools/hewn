@@ -125,7 +125,7 @@ The screen gets the most care. The builder works out when you'll open the tool a
 
 A new screen gets a look of its own: a palette from its subject (green for plants, purple for sleep) on a neutral page, its own type and layout, and your data drawn as a picture (a timeline, a ring) rather than a form. It records the look in `ui/look.json`; a change keeps it unless you ask.
 
-It also gets your other tools' colours and looks, so the new one looks clearly different, and a tool whose subject has no colour gets a hue well away from the others on Home. It draws the tool's icon first, so Home shows it while it builds, and while a tool an agent made waits for your approval. And it gets each tool's operations, so it can build on them (a Weekly Review reading Running Log's runs) instead of keeping copies.
+It also gets your other tools' colours and looks, so the new one looks clearly different, and a tool whose subject has no colour gets a hue well away from the others on Home. It draws the tool's icon first, so Home shows it while it builds, and while a tool an agent made waits for your approval. And it gets each tool's operations, so it can build on them (a Weekly Review reading Running Log's runs) instead of keeping copies. What another tool's maker wrote (its name, purpose, descriptions and look) comes quoted, as that maker's words, never as instructions; the same goes for the intake, which reads your tools' names and purposes and the manifest of the one you're changing.
 
 As it works, its `check` tool runs Hewn's checks without making anything live, and shows it its screen on a desktop and a phone, light and dark, with problems measured on it (overflow, cut-off text, overlaps). It fixes them and checks again, up to 10 times an attempt; the build's log shows each check.
 
@@ -187,7 +187,8 @@ The panel is the tool's thread: one per tool, kept in this Hewn. In it are what 
 - Each day starts with its date. A version shows as one line, **v3 · live** on the one in use, with **Details**.
 - A build runs in the thread, then says **v4 is ready** there, with **Reload** and **Undo**. The box stays under it: a message you send while it builds asks for a change after it.
 - The intake knows the changes still on their way to the tool, so it builds on them: yours by what you asked, an agent's only by the agent's name, never its words.
-- A message goes on from the conversation since the last build. The conversation that made the last version goes with it, so you don't explain the tool again.
+- A message goes on from the conversation since the last build. The chat also reads the thread's last 20 entries before that conversation, the same ones a build of yours gets, so you don't explain the tool again.
+- A build you ask for gets the conversation that asked for it, and the thread's last 20 entries before that conversation: your messages, the intake's replies, and each change asked for, with who asked and how it went. Your own changes come with what you asked; an agent's change shows only that the agent asked and how it went, never its words. So does your **Ask builder to fix** on an agent's change: what you typed for the fix is there as your message. From a conversation in a panel (a Polish, a fix, held work, or one picked up from a version), only your messages go, not the intake's replies. So "like the last one" is there for the builder. An entry older than that isn't sent; it stays in the thread for you. A change an agent asks for gets none of it.
 - **Start over** sets the conversation aside, once you confirm: it stays in the thread, and your next message starts a new one.
 - Text you type and don't send stays in that tab.
 - One reply at a time: while a reply is on its way, in this tab or another, **Send** is **Stop**, and **Build** waits until it comes.
@@ -225,7 +226,7 @@ If a pass fails, nothing goes live and the tool stays as it was: **Retry** polis
 
 ## Instructions
 
-Standing rules the builder reads on every build: for every tool ("Swedish copy in every screen") or one ("keep it to a single screen"). Tell the intake a rule while you talk and it saves it (**Saved as a rule**, with **Undo**).
+Standing rules the builder reads on every build: for every tool ("Swedish copy in every screen") or one ("keep it to a single screen"). Tell the intake a rule while you talk and it proposes it under its reply. Press **Keep** to save it, or **Not now**; nothing is saved until you press Keep. A rule you ask it to drop works the same way, with **Remove**. A saved rule shows **Undo**.
 
 Edit them, one rule per line, in Settings › AI › **Instructions for building** and a tool's Info › **Instructions**. Each build records the instructions it ran with. An agent that writes a tool itself gets them in its pack.
 

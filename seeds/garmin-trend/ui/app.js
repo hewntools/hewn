@@ -153,7 +153,6 @@
       $("n-hrv").textContent = n.hrv_ms === null ? "–" : String(Math.round(n.hrv_ms));
       const tone = n.hrv_status === null ? "" : /^balanced$/i.test(n.hrv_status) ? "good" : "low";
       $("n-hrv-s").className = `stat-s ${tone}`;
-      $("n-hrv").parentElement.className = `stat hrv ${tone}`;
       $("n-hrv-s").textContent = [n.hrv_status, n.hrv_week_ms === null ? null : `week ${Math.round(n.hrv_week_ms)} ms`].filter(Boolean).join(" · ");
       $("n-sleep").textContent = n.sleep_s === null ? "–" : hm(n.sleep_s / 60);
       $("n-sleep-s").textContent = n.sleep_score === null ? "" : `score ${Math.round(n.sleep_score)}`;

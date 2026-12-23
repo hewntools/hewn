@@ -79,7 +79,7 @@ describe("usage counts", () => {
     assert.equal(t.platform.usageCounts(USER).tools, 0, "a deleted tool isn't counted");
   });
 
-  test("builds by who built: a builder (by name, or none), an agent's files, an install or update (a file, a folder, given files), a quick change; waiting ones and Get started's left out", () => {
+  test("builds by who built: a builder (by name), an agent's files (or no builder named), an install or update (a file, a folder, given files), a quick change; waiting ones and Get started's left out", () => {
     const before = t.platform.usageCounts(USER);
     const who = (c: typeof before) => [c.builderBuilds - before.builderBuilds, c.agentBuilds - before.agentBuilds, c.installs - before.installs, c.quickChanges - before.quickChanges];
     let n = 0;
@@ -90,6 +90,7 @@ describe("usage counts", () => {
     };
     build("claude", "promoted");
     build("codex", "failed");
+    // No builder named: an agent's own, as the rest of Hewn reads such a row (builder ?? "agent").
     build(null, "promoted");
     build("keep", "promoted");
     build("keep", "failed");
@@ -100,12 +101,12 @@ describe("usage counts", () => {
     build("copy:/some/folder", "promoted", "running-log", "create");
     build("keep", "promoted", "running-log", "create");
     build("claude", "failed", "running-log", "create");
-    assert.deepEqual(who(t.platform.usageCounts(USER)), [4, 2, 4, 2], "failed ones count, by who built");
+    assert.deepEqual(who(t.platform.usageCounts(USER)), [3, 3, 4, 2], "failed ones count, by who built");
     build("claude", "waiting");
     build("bundle", "waiting");
     build("keep", "waiting");
     build("copy:/some/folder", "waiting", "running-log", "create");
-    assert.deepEqual(who(t.platform.usageCounts(USER)), [4, 2, 4, 2], "one still waiting isn't counted");
+    assert.deepEqual(who(t.platform.usageCounts(USER)), [3, 3, 4, 2], "one still waiting isn't counted");
     // Get started's rows without the tool itself here: the store's link to it is set aside for them.
     t.platform.registry.db.exec("PRAGMA foreign_keys = OFF");
     build("bundle", "promoted", "get-started");
@@ -113,7 +114,7 @@ describe("usage counts", () => {
     build("keep", "promoted", "get-started");
     build("keep", "promoted", "get-started", "create");
     t.platform.registry.db.exec("PRAGMA foreign_keys = ON");
-    assert.deepEqual(who(t.platform.usageCounts(USER)), [4, 2, 4, 2], "Get started's builds never count (#492)");
+    assert.deepEqual(who(t.platform.usageCounts(USER)), [3, 3, 4, 2], "Get started's builds never count (#492)");
     assert.equal("builds" in t.platform.usageCounts(USER), false, "builds isn't sent any more");
   });
 
