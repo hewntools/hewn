@@ -63,21 +63,28 @@
 </template>
 
 <template data-size="medium">
+  <!-- Before the first read: one empty state across the whole width, as in the large size. -->
+  {{#unread}}
+  <div class="gt l">
+    <div class="head"><p class="k">Last 7 days</p></div>
+    <p class="headline">Not read yet</p><p class="hint">Set up the Garmin connection, then open the tool.</p>
+    {{#failed}}<p class="warn">Garmin couldn't be read: see the tool.</p>{{/failed}}
+  </div>
+  {{/unread}}
+  {{^unread}}
   <div class="gt m">
     <div class="left">
       <p class="k">Overnight HRV</p>
-      {{#unread}}<p class="big">–</p><p class="hint foot">Open the tool once Garmin is set up.</p>{{/unread}}
-      {{^unread}}
       <p class="big">{{#hrv}}{{hrv}}{{/hrv}}{{^hrv}}–{{/hrv}}<span class="unit">ms</span></p>
       {{#hrvStatus}}<p class="status {{hrvStatusTone}}">{{hrvStatus}}</p>{{/hrvStatus}}
       <p class="line foot">{{#sleep}}Slept {{sleep}}{{/sleep}}</p>
-      {{/unread}}
     </div>
     <div class="right">
       {{#rows}}<div class="row"><span class="name">{{label}}</span><span class="val">{{value}}</span><span class="arr {{tone}}">{{arrow}}</span></div>{{/rows}}
       {{#failed}}<p class="warn">Garmin couldn't be read: see the tool.</p>{{/failed}}
     </div>
   </div>
+  {{/unread}}
 </template>
 
 <template data-size="large">
