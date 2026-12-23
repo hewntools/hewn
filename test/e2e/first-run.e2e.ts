@@ -1177,6 +1177,54 @@ try {
     await ready.waitFor();
   });
 
+  await step("Info's Allowed to on a phone (390 px): a long host wraps after a dot inside its column, clear of the row's buttons; a short one that fits its line isn't split", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-long-host-"));
+    cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "long-host-counter", name: "Long Host Counter", requires: { hosts: ["services.swpc.noaa.gov", "api.met.no"] } }));
+    const installed = await sv.admin("install", { name: "Long Host Counter", purpose: "Counts, and may reach two hosts", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: "reduce" });
+    try {
+      await ctx.addCookies(await page.context().cookies());
+      const p = await ctx.newPage();
+      await p.goto(`${web}/#/c/long-host-counter`);
+      for (const host of ["services.swpc.noaa.gov", "api.met.no"]) {
+        // Not allowed yet: its row under Allowed to has Deny and Authorize beside the words.
+        const row = p.locator(".info-section .list > li", { hasText: `Reach ${host}` });
+        await row.getByRole("button").first().waitFor();
+        // Where the words are drawn (the text itself, not its box, which a long word overflows), and on how many lines the host.
+        const drawn = await row.evaluate((li: Element, host: string) => {
+          const words = li.querySelector(":scope > .grow > :first-child")!;
+          const all = document.createRange();
+          all.selectNodeContents(words);
+          const texts: Text[] = [];
+          const walk = document.createTreeWalker(words, NodeFilter.SHOW_TEXT);
+          while (walk.nextNode()) texts.push(walk.currentNode as Text);
+          // The host's own text, which <wbr>s split over several text nodes.
+          const at = words.textContent!.indexOf(host);
+          const end = at + host.length;
+          const range = document.createRange();
+          let seen = 0;
+          for (const t of texts) {
+            const len = t.data.length;
+            if (at >= seen && at <= seen + len) range.setStart(t, at - seen);
+            if (end >= seen && end <= seen + len) range.setEnd(t, end - seen);
+            seen += len;
+          }
+          const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+          return { right: all.getBoundingClientRect().right, button: li.querySelector("button")!.getBoundingClientRect().left, lines: tops.size };
+        }, host);
+        if (drawn.right > drawn.button + 0.5) throw new Error(`${host}: the words run under the row's buttons: ${JSON.stringify(drawn)}`);
+        if (host === "api.met.no" && drawn.lines !== 1) throw new Error(`api.met.no is split over ${drawn.lines} lines, though it fits on one`);
+      }
+    } finally {
+      await ctx.close();
+    }
+    await sv.admin("call", { method: "archive", args: ["long-host-counter"] });
+    await sv.admin("call", { method: "purge", args: ["long-host-counter", "long-host-counter"] });
+  });
+
   await step("a setting with a suggested value: the form opens with it in the field, and the tool is ready only after Save", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-suggested-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });

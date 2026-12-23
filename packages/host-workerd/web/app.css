@@ -288,6 +288,10 @@ body.app-mode #app { height: 100vh; }
 .info-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: 40px; padding-top: 6px; }
 .info-section .list > li { min-height: 52px; }
 .info-section .list > li > .pill { flex: none; }
+/* A long word (a host such as services.swpc.noaa.gov) wraps inside its column, not under the row's buttons. */
+.info-section .list > li > .grow { overflow-wrap: break-word; }
+/* A host as one piece: to the next line whole if it fits there, wrapped after a dot (its <wbr>s) only if it doesn't. */
+.host-name { display: inline-block; max-width: 100%; }
 .info-widgets { display: flex; flex-wrap: wrap; gap: 16px 12px; padding: 10px 0 8px; }
 .info-widget-foot { width: 100%; padding: 0 2px; }
 .info-widget-foot .size-shapes { flex: none; }
