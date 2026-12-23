@@ -66,12 +66,15 @@ A new Hewn opens **Get started**, a tool from [Official Tools](using-hewn.md#off
 
 ![Get started: Make your own tools. What Hewn is, drawn as you, your tools and your agents, then three ways in: Start with something ready, Build something, and Connect something you already use](images/get-started.png)
 
-Under **Set up**, Get started lists what's done and what's still open, in three areas:
+Under **Set up**, Get started lists what's done and what's still open, in four areas:
 - **Who builds and thinks:** who builds your tools, a model key for tools that think, and an agent connected.
+- **How agents work:** what happens when an agent changes a tool.
 - **Reachable from outside:** reaching Hewn from anywhere, and a passkey.
 - **How data is kept:** a backup folder.
 
 **Set up** on an open step opens the same sheet Settings uses, over Get started; what you enter there stays in Hewn, and Get started learns only that the step is done. Close the sheet, and nothing changes. **Skip** puts an area aside, and **Undo** brings it back. Your answer on usage counts links to Settings. A step done elsewhere, in Settings or a terminal, shows as done when you come back.
+
+**How agents work** shows the stops a change passes before it's live: its checks, a read of its code, a second look for a new tool, and your approval. Pick a style to fill in the answers below it, then change any answer. **Set it up** shows what would change in a confirm from Hewn, and nothing changes until you press **Allow**. Change them later in [Settings › AI](using-hewn.md#settings), and each agent in [Agents](agents.md#what-agents-can-do).
 
 Get started opens by itself while it's your only tool. **Later** goes to Home, where its tile stays; delete it when you're done, and Official Tools have it again. Agents don't see it.
 
