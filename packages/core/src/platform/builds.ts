@@ -2962,7 +2962,8 @@ const THREAD_NOTE = `\n\nWHAT CAME BEFORE: \`THREAD.md\` has the tool's thread j
 
 /** The thread's entries (`RecentEntry`), oldest first, each with who said or asked it: THREAD.md's, and the intake's. */
 export function threadEntriesText(entries: RecentEntry[]): string {
-  const who = (id: string) => (id === "web" || id === "user" || id.startsWith("ui:") ? "the owner" : `the agent ${JSON.stringify(id)}`);
+  // The owner as byOwner has it: a tool's own page ("ui:…") asks for no change, and isn't the owner if one says it did.
+  const who = (id: string) => (byOwner({ requestedBy: id }) ? "the owner" : `the agent ${JSON.stringify(id)}`);
   // As OWNERS_WORDS.md lays turns out: who said it first on the line, further lines indented, so nothing in one passes
   // for an entry of its own.
   const lines = entries.map((e) => {
