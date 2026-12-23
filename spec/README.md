@@ -46,7 +46,7 @@ The spec is versioned by the **ABI**, never by Hewn's releases. One version cove
 | 2.6 | Manifest `config[].suggested` (the value a setting's field opens with; the owner confirms it) |
 | 2.7 | Manifest `license` (the SPDX id a shared tool carries, with a LICENSE file; the host's to write when the owner shares it) |
 | 2.8 | Widget `layout` (a widget the tool draws itself, in `ui/widgets/<name>.html`, filled by the host with what the widget's operation returns), its taps (`data-run`, `data-open`, `data-show`), and the widget size `strip` for such a widget |
-| 2.9 | `requires.capabilities[]` `optional`: another tool it works with but doesn't need (it is ready without it, and a call to it fails, naming it, until it is installed and allowed) |
+| 2.9 | `requires.capabilities[]` `optional`: another tool it works with but doesn't need (it is ready without it, and a call to it fails, naming it, until it is installed and allowed); that failure's `code` (`OptionalCallCode`): `not_allowed` until it is installed and allowed, `not_installed` once it was allowed and has gone; sample data's calls to other tools fail with `code` `not_allowed`, optional or not |
 
 2.0 replaced the pre-release 1.x, which no Hewn runs.
 
