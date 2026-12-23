@@ -371,7 +371,7 @@ const WATCH_MS = 10 * 60_000;
 
 /** A command to copy, and where it runs. */
 function commandBlock(command, docker) {
-  const copy = el("button", { class: "btn sm copy", type: "button" }, "Copy");
+  const copy = el("button", { class: "ghost copy", type: "button" }, "Copy");
   copy.addEventListener("click", async () => {
     const ok = await navigator.clipboard?.writeText(command).then(() => true, () => false);
     copy.textContent = ok ? "Copied" : "Select it to copy";
@@ -381,7 +381,7 @@ function commandBlock(command, docker) {
     "div",
     { class: "terminal" },
     el("span", { class: "small muted" }, docker ? "Run this in a terminal, in the folder with Hewn's compose file:" : "Run this in a terminal on the machine Hewn runs on:"),
-    el("div", { class: "command" }, el("code", { class: "mono" }, command), copy),
+    el("div", { class: "command" }, el("code", {}, command), copy),
   );
 }
 

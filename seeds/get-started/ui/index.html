@@ -127,9 +127,10 @@
     .left li.terminal-step .dot { margin-top: 5px; }
     .left li .col { min-width: 0; }
     .terminal { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-    .command { display: flex; align-items: center; gap: 8px; }
-    .command code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 7px 10px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); font-size: 13px; user-select: all; }
-    .command .copy { flex: none; }
+    /* As the agents screen's chat: dark in both themes, mono, with Copy beside the command. It wraps, so all of it shows. */
+    .command { display: flex; align-items: center; gap: 8px; font: 12.5px/1.5 var(--mono); background: var(--log-bg); color: var(--log-text); border-radius: 8px; padding: 6px 10px; }
+    .command code { flex: 1; min-width: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+    .command .copy { flex: none; align-self: flex-start; color: var(--log-text); }
     .band .grow { flex: 1; }
 
     @media (max-width: 640px) {
