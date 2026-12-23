@@ -6,6 +6,7 @@
 // each), Name, Start with sample data; R4 the
 // build page; R7 one reason and one way forward when it can't be installed.
 import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, pixelGlyph, postStream, satOf, sheetActions, sheetHead } from "../kit.js";
+import { btnGlyph } from "./glyphs.js";
 import { browserZone, go, goAfter, put, routeAgain, settings } from "./frame.js";
 import { codeBrowser } from "./files.js";
 import { reachText } from "./grants.js";
@@ -167,7 +168,7 @@ function readingSheet(p, { from }) {
       const who = reader();
       const activity = h("div", { class: "small faint" });
       put(body, h("div", { class: "thread" }, h("div", { class: "bubble them typing" }, h("i"), h("i"), h("i"))), h("div", { class: "small muted" }, `${who ? `${who} is reading` : "Reading"} the code to say what it does with your data. Usually under a minute.`), activity);
-      put(actions, h("button", { class: "ghost", onclick: () => close("anyway") }, "Install anyway"), h("button", { onclick: () => close(null) }, "Cancel"));
+      put(actions, h("button", { class: "ghost", onclick: () => close("anyway") }, btnGlyph("install"), h("span", {}, "Install anyway")), h("button", { onclick: () => close(null) }, "Cancel"));
       const row = (f) =>
         h(
           "li",
@@ -300,9 +301,11 @@ const GET_STARTED = "get-started";
  * R3 the install sheet. `from`: the line under the title ("From a file · plant-log.hewn.zip"). `open`: the tool opens
  * once it's installed (Get started's way in), with Install waiting meanwhile, as opening it from Home does (its sheets
  * first: what it asks for, a connection's sign-in; a tool without a screen opens its forms); else, and if it doesn't
- * install, its build's page.
+ * install, its build's page. `stay`: Install waits the same, and the sheet resolves with the live build in place of
+ * going anywhere (Get started's Connect path goes on to the next sheet); one that doesn't go live goes to its build's
+ * page, and resolves null. `steps`: the path's steps over the sheet, this one marked (Get started's Connect path).
  */
-async function installSheet(p, { from, open = false }) {
+async function installSheet(p, { from, open = false, stay = false, steps = null }) {
   const names = await toolNames(p.asks.tools.map((x) => x.id));
   let installed = false;
   let checking = false;
@@ -321,7 +324,7 @@ async function installSheet(p, { from, open = false }) {
       // A tool it calls that you don't have: installed first, so Install waits.
       // Only a tool it needs holds Install; one it works with (optional) doesn't.
       const missing = p.asks.tools.filter((x) => !x.installed && !x.optional).map((x) => x.id);
-      const install = h("button", { class: "primary", disabled: missing.length > 0 }, "Install");
+      const install = h("button", { class: "primary", disabled: missing.length > 0 }, btnGlyph("install"), h("span", {}, "Install"));
       install.addEventListener("click", async () => {
         if (!name.value.trim()) return name.focus();
         const waited = buttonWaits(install, "Installing…");
@@ -330,23 +333,26 @@ async function installSheet(p, { from, open = false }) {
         try {
           const b = await api(`/bundles/${enc(p.token)}/install`, { method: "POST", body: { name: name.value.trim(), sample: sample.checked, schedules: suggested.filter((x) => x.on.checked).map((x) => x.operation) } });
           installed = true;
-          if (!open) {
+          if (!open && !stay) {
             waited(false);
-            close();
+            close(null);
             return goOn(`#/b/${enc(b.buildId)}`);
           }
-          // Get started's way in: Install waits, and the tool opens only if the sheet is still open and the owner is still
-          // on the page where they pressed Install. Either way, a tool that went live takes Get started on past its door.
+          // Get started's ways in: Install waits, and what comes next happens only if the sheet is still open and the owner
+          // is still on the page where they pressed Install. A tool that went live by the ready way in takes Get started on
+          // past its door.
           let here = false;
           const stayed = routeAgain({ once: true, ignoreQuery: true, draw: () => (here = true) });
           const done = await settled(() => api(`/builds/${enc(b.buildId)}`), OPEN_WAIT_MS);
-          if (done?.status === "promoted") api(`/capabilities/${GET_STARTED}/invoke`, { method: "POST", body: { operation: "save_progress", operationVersion: 1, input: { path: "ready", screen: "agents" } } }).catch(() => {});
+          if (open && done?.status === "promoted") api(`/capabilities/${GET_STARTED}/invoke`, { method: "POST", body: { operation: "save_progress", operationVersion: 1, input: { path: "ready", screen: "agents" } } }).catch(() => {});
           const sheetOpen = dlg.open;
           stayed();
           waited(false);
-          if (sheetOpen) close();
           const next = afterWait(done, { sheetOpen, stillHere: here });
-          const live = next === "tool" ? (await caps(true)).get(done.capabilityId) : null;
+          // Connect's path: the live build, for its next sheet.
+          if (stay && next === "tool") return close(done);
+          if (sheetOpen) close(null);
+          const live = open && next === "tool" ? (await caps(true)).get(done.capabilityId) : null;
           if (live) openCapability(live).catch(fail);
           else if (next) go(`#/b/${enc(b.buildId)}`);
         } catch (e) {
@@ -362,6 +368,7 @@ async function installSheet(p, { from, open = false }) {
       // a file or a link nobody read (code is read only when you ask).
       const check = (p.summaryBy === "hewn" || !p.summary) && h("button", { class: "link sm", onclick: () => ((checking = true), close()) }, "Check it yourself");
       return [
+        steps,
         installHead(p, from),
         h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, "What it does"), check), whatItDoes(p, p.summary), !p.summary && p.summaryBy !== "hewn" && settings?.codeReading === "asked" && h("div", { class: "small muted" }, "The code wasn't read: Hewn reads code only when you ask (Settings › AI). This is what the tool says of itself.")),
         flags.map((f) => h("div", { class: "notice warn" }, h("span", { class: "grow" }, f.title, f.file && h("span", { class: "mono faint" }, ` · ${findingAt(f)}`)))),
@@ -385,15 +392,16 @@ async function installSheet(p, { from, open = false }) {
         sheetActions(h("button", { onclick: () => close() }, "Cancel"), install),
       ];
     },
-    { width: 520 },
-  ).then(async () => {
+    { width: 520, cls: "install-sheet" },
+  ).then(async (live) => {
     if (checking) {
       const read = await readingSheet(p, { from });
-      if (read && read !== "anyway") return installSheet(read, { from, open });
-      if (read === "anyway") return installSheet(p, { from, open });
-    } else if (installed) return;
+      if (read && read !== "anyway") return installSheet(read, { from, open, stay, steps });
+      if (read === "anyway") return installSheet(p, { from, open, stay, steps });
+    } else if (installed) return live ?? null;
     // Cancelled: the staged file goes (it would anyway, after a day).
     api(`/bundles/${enc(p.token)}`, { method: "DELETE" }).catch(() => {});
+    return null;
   });
 }
 

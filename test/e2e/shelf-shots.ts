@@ -87,7 +87,10 @@ const LIVED: Record<string, () => Promise<void>> = {
     if (first) await call("issue-tracker", "set_note", { repo: "hewntools/hewn", number: first.number, priority: "high" });
   },
   // One task ticked off today, so the day ring has some green. The close goes to the fake api.todoist.com (BEFORE).
+  // Read from the stand-in Todoist (BEFORE), as a first look at Todoist would, then one task ticked off today, so the
+  // day ring has some green. The close goes to the stand-in too.
   "todoist-today": async () => {
+    await call("todoist-today", "refresh", {});
     await call("todoist-today", "complete", { id: "s5" });
   },
   // Hewn Feedback has no sample data (its issues are the owner's own on GitHub): the picture is a few weeks of use,
@@ -188,17 +191,39 @@ const BEFORE: Record<string, () => Promise<void>> = {
     code = (await call("telegram", "pairing_code")).code;
     await t.platform.connectionHealth(USER, "telegram");
   },
-  // Todoist Today reads through the Todoist connection: a fake api.todoist.com answers here, closing a task and
-  // otherwise saying it's unavailable, so the list from .hub/shots.json (days counted from today) is what's drawn.
+  // Todoist Today reads through the Todoist connection: a stand-in api.todoist.com answers here, as Todoist does, with
+  // the tasks of .hub/shots.json; nothing goes to the real one.
   "todoist-today": async () => {
+    // The tasks of .hub/shots.json as Todoist's API gives them (days counted from today), with their projects. A task
+    // closed here leaves the filter, as on Todoist.
+    const saved = (JSON.parse(readFileSync(join(SEEDS, "todoist-today", ".hub", "shots.json"), "utf8")) as { input: { tasks: any[] } }[])[0]!.input.tasks;
+    const names = [...new Set(saved.map((x) => x.project as string))];
+    const projects = names.map((name, i) => ({ id: `p${i + 1}`, name, inbox_project: name === "Inbox" }));
+    const closed = new Set<string>();
+    const tasks = () =>
+      saved
+        .filter((x) => !closed.has(x.id))
+        .map((x) => ({
+          id: x.id,
+          content: x.content,
+          description: "",
+          project_id: projects.find((p) => p.name === x.project)!.id,
+          labels: x.labels ?? [],
+          priority: x.priority,
+          due: { date: `${day(x.due.in_days)}${x.due.time ? `T${x.due.time}:00` : ""}`, string: x.due.string, is_recurring: !!x.due.is_recurring, timezone: null },
+          checked: false,
+        }));
     const real = globalThis.fetch;
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const req = new Request(input, init);
       const url = new URL(req.url);
       if (url.host !== "api.todoist.com") return real(input, init);
       if (url.pathname === "/api/v1/user") return Response.json({ id: "u1", full_name: "You" });
-      if (req.method === "POST" && url.pathname.endsWith("/close")) return new Response(null, { status: 204 });
-      return Response.json({ error: "Service unavailable" }, { status: 503 });
+      if (url.pathname === "/api/v1/tasks/filter") return Response.json({ results: tasks(), next_cursor: null });
+      if (url.pathname === "/api/v1/projects") return Response.json({ results: projects, next_cursor: null });
+      const close = /^\/api\/v1\/tasks\/([^/]+)\/close$/.exec(url.pathname);
+      if (req.method === "POST" && close) return (closed.add(decodeURIComponent(close[1]!)), new Response(null, { status: 204 }));
+      return Response.json({ error: "Not found" }, { status: 404 });
     }) as typeof fetch;
     await installShelf("todoist");
     t.platform.setSecret(USER, "todoist", "TODOIST_TOKEN", "todoist0placeholder0for0screenshots");

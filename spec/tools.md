@@ -604,9 +604,19 @@ else render(out.result);                 // { capabilityId, operation, result }
 
 `hewn.manifest()` fetches the manifest, and `hewn.embedded` is `true` when the page is framed by the web client.
 
-`hewn.ask(sheet)` asks the web client to open one of its own sheets over the screen (since Hewn 0.5.0). It's for Hewn's own Get started: for any other tool it resolves to `"refused"`, as it does outside the web client. Get started may ask for `"builder"` (who builds tools) or `"new"` (the box for a new tool), from the owner's click. It resolves to `"done"` once the owner chose or sent, and `"not-now"` when they closed the sheet; the screen hears nothing of what they chose or wrote.
+`hewn.ask(sheet, options?)` asks the web client to open one of its own sheets over the screen (since Hewn 0.5.0). It's for Hewn's own Get started: for any other tool it resolves to `"refused"`, as it does outside the web client. Get started may ask, from the owner's click, for:
+- `"builder"`: who builds tools
+- `"new"`: the box for a new tool
+- `"agent"`: connect an agent
+- `"modelKey"`: a model provider's key
+- `"publicAddress"`: the public address, set from a terminal
+- `"passkey"`: a passkey for this device
+- `"backupFolder"`: the backup folder
+- `"connect"` with `{ service }`: one of the Official connections, its key, then the Official tool made for it
 
-`hewn.setup()` tells Get started how far Hewn is set up (since Hewn 0.5.0): an object with `true` (done) or `false` for each of `background` (Hewn runs as a service, or in Docker), `builder` (who builds tools, chosen and signed in), `agents` (one connected), `publicAddress`, `passkey`, `backupFolder` and `usageCounts` (answered). A step with nothing to do on this Hewn is left out. Two more say how a step is done: `builderSignIn` is `true` when all the builder lacks is its sign-in, which only a terminal does, and `docker` is `true` when Hewn runs in Docker, where a terminal's command goes through `docker compose exec`. It never carries a value: no key, address or name. Like `hewn.ask`, it's for Hewn's own Get started, and resolves to `"refused"` for any other tool and outside the web client.
+These are the sheets Settings, Agents, Models and Connections open. It resolves to `"done"` once the owner chose, sent or finished the step, and `"not-now"` when they closed the sheet or the step isn't done (a key that didn't pass, an address not set yet). The screen hears nothing of what they chose or wrote: no address, key or folder. A sheet is drawn over the screen, which can't reach or press it, and one is open at a time: an ask while one is open, or one without a click, is `"refused"`. A step with nothing to do on this Hewn (on a hosted one: the address, backups and models) is `"refused"` too. A `service` whose connection isn't one of the Official Tools is `"refused"`.
+
+`hewn.setup()` tells Get started how far Hewn is set up (since Hewn 0.5.0): an object with `true` (done) or `false` for each of `background` (Hewn runs as a service, or in Docker), `builder` (who builds tools, chosen and signed in), `modelKey` (a provider's key kept), `agents` (one connected), `publicAddress`, `passkey`, `backupFolder` and `usageCounts` (answered). A step with nothing to do on this Hewn is left out. Two more say how a step is done: `builderSignIn` is `true` when all the builder lacks is its sign-in, which only a terminal does, and `docker` is `true` when Hewn runs in Docker, where a terminal's command goes through `docker compose exec`. It never carries a value: no key, address or name. Like `hewn.ask`, it's for Hewn's own Get started, and resolves to `"refused"` for any other tool and outside the web client.
 
 `hewn.allow({ area, set })` asks Hewn to change some of its own settings (since Hewn 0.5.0). Hewn's own confirm opens over the screen, where the screen can't draw over it or press it. It lists each change in Hewn's words, from what it is now to what it would be. Only **Allow** sets them; **Not now** sets nothing. The one area is `"agents"` (how agents work), and `set` may hold:
 
@@ -614,7 +624,7 @@ else render(out.result);                 // { capabilityId, operation, result }
 - `codeReading`: `"always"` (every time) or `"asked"` (when you ask).
 - `secondLook`: `"both"` (critique and craft), `"critique"` or `"off"`, for new tools.
 
-It resolves to `"done"` once all of them are set, or when none needed to change, and to `"not-now"` otherwise. When only some could be set, Hewn says which were set and which weren't, and the screen hears `"not-now"`. Anything else in the ask is `"refused"`, with no confirm. Like `hewn.ask`, it's for Hewn's own Get started, from the owner's click, and resolves to `"refused"` for any other tool and outside the web client.
+It resolves to `"done"` once all of them are set, or when none needed to change, and to `"not-now"` otherwise. When only some could be set, Hewn says which were set and which weren't, and the screen hears `"not-now"`. Anything else in the ask is `"refused"`, with no confirm. Like `hewn.ask`, it's for Hewn's own Get started, from the owner's click, and resolves to `"refused"` for any other tool and outside the web client. The ask is recorded on the server first, through the screen's own session, and only for Get started as shipped with Hewn: the confirm shows that record, and **Allow** sets exactly it, once. An ask from a copy changed after it asked isn't allowed.
 
 The UI acts for the owner, with authority limited to its own tool (`caller` is `{ kind: "ui", id: "ui:<id>" }`). The host doesn't hold a UI's destructive calls for confirmation, since the owner is the one acting: ask before you call one.
 

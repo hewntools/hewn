@@ -114,7 +114,7 @@ function windowDays(end: string) {
 }
 
 /**
- * When Garmin was last read, and why it couldn't be. `saved`: the days were saved here (save_days, the sample data),
+ * When Garmin was last read, and why it couldn't be. `saved`: the days were saved here (save_days),
  * not read from Garmin: refreshed_at stays null, so nothing takes them for Garmin's (the brief, the "read" line).
  */
 function fetchState(db: DatabaseSync) {
@@ -240,7 +240,7 @@ async function refresh(ctx: Ctx) {
   const inWindow = (d: unknown): d is string => isDay(d) && d >= start && d <= end;
   const { db } = ctx;
   const anyRead = [sleep, steps, recovery, activities].some((r) => r.status === "fulfilled");
-  // The first read from Garmin: the sample's days go, so none of them is mixed in with Garmin's.
+  // The first read from Garmin: the days saved here go, so none of them is mixed in with Garmin's.
   if (anyRead && fetchState(db).saved) db.prepare("DELETE FROM days").run();
   // Only the window's days are kept, as the install sheet says: a day that has fallen out of it goes.
   if (anyRead) db.prepare("DELETE FROM days WHERE date < ? OR date > ?").run(start, end);
@@ -275,7 +275,7 @@ async function refresh(ctx: Ctx) {
   else db.prepare("UPDATE fetches SET error = ? WHERE one = 1").run(message(failed!.reason));
 }
 
-/** A sample day: its date counted from today (in_days), or given (date). */
+/** A day saved here: its date counted from today (in_days), or given (date). */
 type SavedDay = Partial<Omit<Day, "date" | "kinds">> & { date?: string; in_days?: number; kinds?: Record<string, number> };
 
 export const operations = {

@@ -3,7 +3,7 @@
 // URL is set (see site.ts; passkey sign-in exists only there). Principal = the owner (kind "user"), so
 // owner actions (secrets, grants, agents, settings, connecting local agent harnesses) are
 // available here, unlike for agents. Install and service management stay CLI-only.
-import { type Agent, canSee, GET_STARTED, type Scope, WEB_USER } from "@hewntools/core/auth.ts";
+import { type Agent, canSee, GET_STARTED, type Scope, USER, WEB_USER } from "@hewntools/core/auth.ts";
 import { AGENT_POINTER } from "../pointer.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { readSummary } from "@hewntools/core/bundle.ts";
@@ -18,6 +18,7 @@ import { type BuildTurn, type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from
 import { SKILL_URL } from "@hewntools/core/skill.ts";
 import type { IntakeProgress, IntakeReply, IntakeRequest } from "./intake-types.ts";
 import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type Hosted, type SurfaceHost, type TunnelStatus } from "./host.ts";
+import { loadOfTicket, passesOf, readAsk, rememberRenewal } from "./allow-asks.ts";
 import { body, cookieValue, errorBody, esc, hexDigest, json, readJson, sse, STATUS, typeOf, validated } from "./http.ts";
 import { fetchLink } from "./fetch-link.ts";
 import { SHARE_PREFIX } from "./public.ts";
@@ -125,7 +126,7 @@ const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your ac
  */
 export const WEB_CODE = [
   ...["index.html", "boot.js", "app.js", "kit.js", "passkey.js", "app.css"],
-  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "turns", "versions", "widgets"].map((m) => `app/${m}.js`),
+  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "settings", "setup-sheets", "share", "tool", "tool-actions", "tool-model", "turns", "versions", "widgets"].map((m) => `app/${m}.js`),
 ];
 let webBuild: Promise<string> | undefined;
 
@@ -362,14 +363,23 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         return body.thread === true ? buildFromThread(platform, owner, id, start) : start(body.conversation);
       }
       // A renewal for the open page's frame whose session ran out (only its api/session, under the UI key, takes it).
-      case "POST renew":
+      case "POST renew": {
         platform.get(owner, id); // visibility
-        return { ticket: platform.createUiRenewal(id) };
+        const ticket = platform.createUiRenewal(id);
+        // The frame's load the page has open: the session this renewal becomes keeps it (allow-asks.ts).
+        const load = (await readJson(req).catch(() => ({})))?.load;
+        if (typeof load === "string" && /^[0-9a-f]{32}$/.test(load)) rememberRenewal(platform, ticket, load);
+        return { ticket };
+      }
       case "POST open": {
         platform.get(owner, id); // visibility
         // `section`: where a widget's tap lands ("ui#today" → the UI opens at #today).
         const section = /^[A-Za-z0-9_-]{1,40}$/.exec(String((await readJson(req)).section ?? ""))?.[0];
-        return { url: `${site.ui(id)}/auth?ticket=${platform.createUiTicket(id)}${section ? `&section=${section}` : ""}` };
+        const ticket = platform.createUiTicket(id);
+        // The version the frame opens at, and whether it's Get started as shipped: the page's gates hold to this load.
+        // `load`: the frame's load this way in starts; an ask from its screen is read back with it (allow-asks.ts).
+        const version = platform.registry.getCapability(id)?.activeVersion ?? null;
+        return { url: `${site.ui(id)}/auth?ticket=${ticket}${section ? `&section=${section}` : ""}`, version, getStarted: shippedGetStarted(platform, id), load: loadOfTicket(ticket) };
       }
       case "GET logs":
         return { lines: platform.logLines(id, n) };
@@ -710,6 +720,14 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     });
   }
 
+  // Hewn's Allow (#497): the ask Get started's screen had Hewn record, for the confirm the page draws over it, and on
+  // the owner's Allow, exactly that change, once. Only this, the owner's own session, reads or confirms one.
+  if (resource === "allow" && id) {
+    platform.agents(owner); // owner only
+    if (method === "GET" && !sub) return readAsk(platform, id, url.searchParams.get("load") ?? "");
+    if (method === "POST" && sub === "confirm") return confirmAsk(platform, host, owner, id, await readJson(req));
+  }
+
   if (resource === "settings") {
     platform.agents(owner); // owner only
     if (method === "PUT") {
@@ -942,7 +960,8 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       if (!Array.isArray(body.messages)) throw new PlatformError("invalid_request", "messages must be a list");
       const messages = await Promise.all(body.messages.map(async (m) => (m?.attachments?.length ? { ...m, attachments: await platform.attachmentsWithData(owner, m.attachments) } : { ...m })));
       // Changes on their way: this one lands after them, so the intake builds on them rather than repeating them.
-      const coming = currentManifest ? platform.changesComing(owner, body.capabilityId!).map((b) => b.request || `(${b.kind})`) : [];
+      // A change an agent asked for (or the owner's fix of one) is named, never quoted: its words are the agent's.
+      const coming = currentManifest ? platform.changesComing(owner, body.capabilityId!).map((b) => (b.ownersAsk ? b.request || `(${b.kind})` : comingFromAgent(b))) : [];
       const request = { ...body, messages, catalog, ...(official.length ? { official } : {}), current: currentManifest, coming: coming.length ? coming : undefined, instructions, ...(earlier ? { earlier } : {}) } as IntakeRequest;
       return { request, finish, shelf };
     };
@@ -1146,7 +1165,20 @@ async function readBundle(platform: Platform, host: SurfaceHost, owner: Agent, t
   );
 }
 
+/**
+ * A change on its way that an agent asked for, as the intake is told of it: who, never its words. The agent is the one
+ * whose request it carries, also through the owner's retry or fix of its build.
+ */
+function comingFromAgent(b: { kind: string; requestedBy: string; agent?: string }): string {
+  const what = b.kind === "widgets" ? "widgets build" : "change";
+  const agent = JSON.stringify(b.agent ?? b.requestedBy);
+  return b.requestedBy === USER.id || b.requestedBy === WEB_USER.id
+    ? `(the owner's ${what} that carries on from one the agent ${agent} asked for; its words aren't given here)`
+    : `(a ${what} the agent ${agent} asked for; its words aren't given here)`;
+}
+
 /** The conversation that led to a build (and the version it made), for the intake to continue from. */
+
 function earlierConversation(platform: Platform, owner: Agent, buildId: unknown): NonNullable<IntakeRequest["earlier"]> {
   if (typeof buildId !== "string") throw new PlatformError("invalid_request", "earlier.buildId must be a build id");
   const b = platform.getBuild(owner, buildId);
@@ -1248,7 +1280,7 @@ async function capabilityList(platform: Platform, owner: Agent) {
       saturation: platform.saturationOf(c.id),
       ui: !!m.ui?.available,
       // Get started as shipped with Hewn (unchanged since Official Tools made it): its screen may ask Hewn to open a sheet.
-      getStarted: c.id === GET_STARTED && platform.madeByOfficialTools(c.id) === GET_STARTED,
+      getStarted: shippedGetStarted(platform, c.id),
       version: row?.activeVersion ?? null,
       requests: platform.registry.accessRequests(c.id).length,
       // Not ready only because the owner said no (Deny) to what it asks: nothing to nag about.
@@ -1345,6 +1377,8 @@ export interface InboxItem {
   /** "info": tells, asks for nothing (sorts after what needs the owner). */
   severity: "warn" | "danger" | "info";
   action: string;
+  /** "connection": what its health check says, not a setup it needs; the row opens Connections at it. */
+  health?: true;
   at?: string;
   /** "builder-sign-in": the command that signs it in, in a terminal on the machine that runs Hewn (shown to copy). */
   command?: string;
@@ -1424,6 +1458,38 @@ export const GET_STARTED_ROW = "inbox:get-started";
  * itself): a row that opens its page in Official Tools, while they have it. It stays until Get started is installed (and
  * comes back if it's deleted) or the row is opened.
  */
+/** Get started as shipped with Hewn: its active version is the one Official Tools made, unchanged since. */
+const shippedGetStarted = (platform: Platform, id: string) => id === GET_STARTED && platform.madeByOfficialTools(id) === GET_STARTED;
+
+/**
+ * The owner's Allow on an ask (allow-asks.ts): used up whatever happens next, then exactly its change. Hewn's own
+ * settings in one write; each agent the confirm listed (`agents`), one at a time. What was set and what wasn't, with why.
+ */
+async function confirmAsk(platform: Platform, host: SurfaceHost, owner: Agent, id: string, body: { load?: unknown; agents?: unknown } | undefined) {
+  const { change } = readAsk(platform, id, String(body?.load ?? ""), { take: true });
+  const { approvalMode, codeReading, secondLook } = change.set;
+  const out: { settings: Record<string, unknown> | null; settingsError?: { status: number; message: string }; agents: { id: string; ok: boolean; status?: number; message?: string }[] } = { settings: null, agents: [] };
+  const settings = { ...(codeReading ? { codeReading } : {}), ...(secondLook ? { buildPasses: passesOf(secondLook) } : {}) };
+  if (Object.keys(settings).length) {
+    try {
+      out.settings = { ...(await host.settings.write(settings)), ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
+      host.log(`web settings changed by Allow: ${JSON.stringify(settings)}`);
+    } catch (e) {
+      out.settingsError = { status: STATUS[(e as PlatformError).code] ?? 400, message: (e as Error).message };
+    }
+  }
+  const agents = approvalMode && Array.isArray(body?.agents) ? [...new Set(body.agents.filter((a): a is string => typeof a === "string"))].slice(0, 200) : [];
+  for (const a of agents) {
+    try {
+      platform.updateAgent(owner, a, { approvalMode });
+      out.agents.push({ id: a, ok: true });
+    } catch (e) {
+      out.agents.push({ id: a, ok: false, status: STATUS[(e as PlatformError).code] ?? 400, message: (e as Error).message });
+    }
+  }
+  return out;
+}
+
 async function getStartedRow(platform: Platform, host: Partial<Pick<SurfaceHost, "shelf">>): Promise<InboxItem[]> {
   if (platform.registry.getKv(GET_STARTED_ROW) !== true || !host.shelf) return [];
   const has = platform.registry.getCapability(GET_STARTED);
@@ -1507,6 +1573,7 @@ export function inboxLink(n: InboxItem): string {
   const enc = encodeURIComponent;
   if ((n.kind === "build" || n.kind === "review") && n.buildId) return `/#/b/${enc(n.buildId)}`;
   if (n.kind === "agent") return "/#/agents";
+  if (n.kind === "connection" && n.health && n.capabilityId) return `/#/connections?c=${enc(n.capabilityId)}`;
   if (n.kind === "get-started" && n.getStarted) return `/#/new/tools/${enc(n.getStarted.id)}?install=1`;
   if (n.kind === "builder-model" || n.kind === "builder-sign-in") return "/#/settings/ai";
   if (n.kind === "model-key" || (n.kind === "spend" && !n.capabilityId)) return "/#/settings/ai/models";
@@ -1668,7 +1735,10 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   }
   for (const x of (await platform.accounts(owner)).connections) {
     if (live.has(x.id) || needs.some((n) => n.capabilityId === x.id) || x.health.status === "connected") continue;
-    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? x.health.status, severity: x.health.status === "broken" ? "danger" : "warn", action: x.signIn ? "Sign in" : "Set up" });
+    // Still to set up (its key not given): its Grant sheet. Else what its health check says (broken, expired): the row
+    // opens Connections, at its row; a sign-in, the sign-in.
+    const setup = x.health.status === "needs_setup";
+    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? x.health.status, severity: x.health.status === "broken" ? "danger" : "warn", action: x.signIn ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
   }
 
   // A model key the owner said stops working: a week before, and once it has.
