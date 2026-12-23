@@ -3,7 +3,7 @@
 // URL is set (see site.ts; passkey sign-in exists only there). Principal = the owner (kind "user"), so
 // owner actions (secrets, grants, agents, settings, connecting local agent harnesses) are
 // available here, unlike for agents. Install and service management stay CLI-only.
-import { type Agent, canSee, type Scope, WEB_USER } from "@hewntools/core/auth.ts";
+import { type Agent, canSee, GET_STARTED, type Scope, WEB_USER } from "@hewntools/core/auth.ts";
 import { AGENT_POINTER } from "../pointer.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { readSummary } from "@hewntools/core/bundle.ts";
@@ -522,8 +522,8 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
 
   // Official Tools (shipped with the release; offline; under + New since 0.4.11, the Hub tab before): cards, a tool's page, its images and code, and staging one to install.
   if (resource === "hub") {
-    const shelf = host.shelf ? await host.shelf.tools() : { tools: [], firstRun: [] };
-    if (!id && method === "GET") return { tools: platform.hubCards(owner, shelf.tools), firstRun: shelf.firstRun };
+    const shelf = host.shelf ? await host.shelf.tools() : { tools: [] };
+    if (!id && method === "GET") return { tools: platform.hubCards(owner, shelf.tools) };
     if (id && !sub && method === "GET") return platform.hubDetail(owner, shelf.tools, id);
     if (id && sub === "image" && method === "GET") {
       const image = platform.hubImage(owner, shelf.tools, id, arg ?? "");
@@ -1229,6 +1229,8 @@ async function capabilityList(platform: Platform, owner: Agent) {
       hue: platform.hueOf(c.id),
       saturation: platform.saturationOf(c.id),
       ui: !!m.ui?.available,
+      // Get started as shipped with Hewn (unchanged since Official Tools made it): its screen may ask Hewn to open a sheet.
+      getStarted: c.id === GET_STARTED && platform.madeByOfficialTools(c.id) === GET_STARTED,
       version: row?.activeVersion ?? null,
       requests: platform.registry.accessRequests(c.id).length,
       // Not ready only because the owner said no (Deny) to what it asks: nothing to nag about.

@@ -252,7 +252,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     ? h("button", { type: "button", class: "ghost sm", hidden: true, onclick: () => setAside() }, "Start over")
     : h("button", { type: "button", class: "ghost sm", hidden: true, "aria-label": "New conversation", onclick: () => askNew().catch(fail) }, "+ New");
   const heading = embedded
-    ? h("div", { class: "drawer-title" }, widgetsMode ? "What should its widgets show?" : polishMode ? `Polish ${cap?.name ?? "it"}` : "What should change?")
+    ? h("div", { class: "drawer-title" }, widgetsMode ? "What should its widgets show?" : polishMode ? `Polish ${cap?.name ?? "it"}` : mode === "create" ? "What should it do?" : "What should change?")
     : h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, connection ? "New connection" : held || fixing ? "New tool · fix" : "New tool"), startOver), h("div", { class: "display" }, connection ? `Connect ${connection}` : held || fixing ? "What should change?" : "What should it do?"));
   // Built on held work ("Ask builder to fix" on its card): what it continues, above the box, with the way back to its card.
   // Or on a failed build: the same row, saying so.
@@ -994,6 +994,8 @@ async function resizeImage(file) {
  * The answer stays in your Hewn; nothing is sent anywhere.
  */
 async function askFeedbackOnOpen(c, drawerApi, slot) {
+  // Get started as shipped wasn't built for the owner: nothing to ask about it.
+  if (c.getStarted) return;
   const d = await api(`/capabilities/${enc(c.id)}`).catch(() => null);
   const last = d?.versions?.find((v) => v.buildId);
   if (!last || Date.now() - Date.parse(last.createdAt) > 7 * 86400_000) return;

@@ -601,12 +601,16 @@ export class Registry {
    */
   private versionRows = new Map<string, Map<number, VersionRow>>();
 
+  /** The store was made here and now (this start made its schema): a new Hewn, not one updated. */
+  readonly fresh: boolean;
+
   /** `version`: this Hewn's, kept on a store made here and now (STORE_MADE_BY). */
   constructor(db: Sql, version?: string) {
     this.db = db;
     // A store made here and now (no schema yet): marked, so what keeps track of Hewn's versions (the Inbox's notice
     // after an upgrade) can tell a new Hewn from one updated from a version before the mark.
     const fresh = !this.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'capabilities'").get();
+    this.fresh = fresh;
     const hadThreads = !!this.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'thread_entries'").get();
     this.db.exec(SCHEMA);
     if (fresh) this.setKv(STORE_CREATED, new Date().toISOString());

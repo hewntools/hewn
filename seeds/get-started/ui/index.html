@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Get started</title>
+  <link rel="stylesheet" href="/_platform/ui.css">
+  <style>
+    /* Get started's own look on top of ui.css: warm amber with a deep teal, on a neutral page (look.json). */
+    :root, [data-theme] {
+      --gs-a: oklch(0.80 0.15 75);
+      --gs-a-ink: light-dark(oklch(0.55 0.14 65), oklch(0.84 0.14 78));
+      --gs-a-soft: oklch(0.80 0.15 75 / 0.16);
+      --gs-a-text: oklch(0.2 0.03 70);
+      --gs-b: oklch(0.62 0.09 195);
+      --gs-b-soft: oklch(0.62 0.09 195 / 0.16);
+    }
+    body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font: 16px/1.5 var(--font); }
+    main { box-sizing: border-box; max-width: 760px; margin: 0 auto; padding: 40px 32px 56px; }
+    main.wide { max-width: 980px; }
+    .eyebrow { font: 550 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--gs-a-ink); }
+    h1 { font-size: 40px; line-height: 1.05; letter-spacing: -0.03em; margin: 8px 0 6px; }
+    main.wide h1 { font-size: 44px; }
+    h2 { font-size: 24px; letter-spacing: -0.02em; margin: 6px 0 12px; }
+    .lede { color: var(--text-2); font-size: 17px; margin: 0 0 20px; }
+    .muted { color: var(--text-2); }
+    .faint { color: var(--text-3); }
+    .small { font-size: 13px; }
+    .col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+
+    /* Back, the steps as blocks (teal done, amber here), Later. */
+    .top { display: grid; grid-template-columns: 110px 1fr 110px; align-items: center; margin-bottom: 30px; }
+    .top > :last-child { justify-self: end; }
+    .prog { display: flex; gap: 5px; justify-content: center; flex-wrap: wrap; }
+    .prog i { width: 30px; height: 8px; border-radius: 2px; background: var(--surface-3); }
+    .prog i.done { background: var(--gs-b); }
+    .prog i.here { background: var(--gs-a); }
+    .ghost { background: none; border: 0; box-shadow: none; color: var(--text); font: 600 14px var(--font); padding: 6px 4px; cursor: pointer; text-decoration: none; justify-self: start; }
+    .ghost:hover { color: var(--text); text-decoration: underline; }
+
+    /* The lesson: how the parts work, as glyphs, nodes and arrows. */
+    .lesson { display: flex; align-items: stretch; margin: 0 0 22px; padding: 16px; border-radius: 18px; background: var(--surface-2); border: 1px solid var(--border); }
+    .node { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; min-width: 0; padding: 4px 6px; }
+    .node .col { align-items: center; gap: 2px; }
+    .node .lbl { font-size: 13px; font-weight: 600; }
+    .node .sub { font-size: 11.5px; color: var(--text-2); line-height: 1.3; }
+    .node.hl .lbl { color: var(--gs-a-ink); }
+    .arrow { flex: none; align-self: center; color: var(--text-3); font: 600 16px var(--mono); padding: 0 2px; }
+    .pics { display: flex; gap: 4px; justify-content: center; }
+    .you { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--gs-a-soft); color: var(--gs-a-ink); font: 650 12px var(--mono); flex: none; }
+    .app-icon .icon-mask.logo { width: 54%; height: 54%; }
+
+    /* The three ways in. */
+    .doors { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .door { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 22px; border-radius: 22px; border: 1px solid var(--border); background: var(--surface-2); text-align: left; color: var(--text); cursor: pointer; font: inherit; text-decoration: none; white-space: normal; height: auto; box-shadow: none; }
+    .door:hover { border-color: var(--gs-a); background: var(--surface-2); }
+    .door .art { min-height: 70px; display: flex; align-items: flex-end; }
+    .door h3 { font-size: 20px; margin: 6px 0 0; letter-spacing: -0.01em; }
+    .door p { margin: 0; color: var(--text-2); font-size: 15px; }
+    .door .meta { margin-top: auto; padding-top: 14px; font: 12px/1.5 var(--mono); color: var(--text-3); }
+    .px { display: grid; grid-template-columns: repeat(5, auto); gap: 3px; }
+    .px i { width: 12px; height: 12px; border-radius: 2px; background: var(--gs-a); }
+    .px i.o { opacity: .18; }
+    .px i.b { background: var(--gs-b); }
+    .logos { display: flex; gap: 6px; }
+
+    .card { border: 1px solid var(--border); background: var(--surface); border-radius: 18px; padding: 18px; }
+    .card p { margin: 0 0 12px; }
+    .card + p { margin: 12px 0 0; }
+    .btn { border-radius: 12px; padding: 10px 16px; font: 600 15px var(--font); cursor: pointer; text-decoration: none; }
+    .primary { background: var(--gs-a); color: var(--gs-a-text); border: 1px solid transparent; font-weight: 650; }
+    .primary:hover { background: var(--gs-a); filter: brightness(1.05); }
+    .primary[disabled] { opacity: .55; cursor: default; filter: none; }
+    .foot { display: flex; gap: 10px; justify-content: flex-end; align-items: center; margin-top: 18px; flex-wrap: wrap; }
+    .foot .grow { flex: 1; min-width: 14em; }
+    .said { margin: 12px 0 0; color: var(--text-2); font-size: 14px; }
+    .said:empty { display: none; }
+
+    /* Describe a tool: what a good request says. */
+    .hints { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 4px; }
+    .hint { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-2); padding: 12px; border-radius: 14px; border: 1px solid var(--border); }
+    .hint em { font-style: normal; color: var(--text); }
+    .tag { align-self: flex-start; font: 600 11.5px/1 var(--mono); padding: 4px 8px; border-radius: 6px; background: var(--surface-3); color: var(--text-2); }
+    .tries { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+    .try-chip { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 5px 12px; font: 500 13px var(--font); cursor: pointer; box-shadow: none; }
+    .try-chip[aria-pressed="true"] { border-color: var(--gs-a); box-shadow: 0 0 0 3px var(--gs-a-soft); }
+    .band { display: flex; gap: 10px; align-items: center; border-radius: 12px; padding: 10px 12px; background: var(--gs-a-soft); margin-top: 14px; font-size: 13.5px; }
+
+    @media (max-width: 640px) {
+      main { padding: 24px 18px 40px; }
+      h1, main.wide h1 { font-size: 30px; }
+      .top { grid-template-columns: 70px 1fr 60px; margin-bottom: 20px; }
+      .prog i { width: 14px; }
+      .lesson { flex-direction: column; align-items: stretch; gap: 2px; padding: 12px; }
+      .node { flex-direction: row; text-align: left; align-items: center; gap: 10px; }
+      .node .col { align-items: flex-start; }
+      .arrow { transform: rotate(90deg); align-self: flex-start; margin-left: 12px; }
+      .doors { grid-template-columns: 1fr; }
+      .door { flex-direction: row; align-items: center; gap: 14px; padding: 16px; }
+      .door .art { min-height: 0; flex: none; }
+      .door .meta { display: none; }
+      .door .px { gap: 2px; }
+      .door .px i { width: 6px; height: 6px; }
+      .door .logos { display: grid; grid-template-columns: repeat(3, auto); gap: 3px; }
+      .door .logos .app-icon { --size: 20px !important; }
+      .door h3 { margin: 0; font-size: 17px; }
+      .door p { font-size: 13px; }
+      .hints { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main id="screen" aria-live="polite"></main>
+  <script src="app.js"></script>
+</body>
+</html>

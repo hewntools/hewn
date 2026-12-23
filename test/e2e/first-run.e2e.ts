@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Real-browser E2E on a fresh workerd host (not part of npm test): the first run, an agent's
-// approval (from the Inbox), choosing who builds, a starter build, Official Tools under + New, schedules, Info's own
+// Real-browser E2E on a fresh workerd host (not part of npm test): Get started, an agent's
+// approval (from the Inbox), choosing who builds, a first build, Official Tools under + New, schedules, Info's own
 // actions (Run, a rule, Deny then Authorize, Restore… cancelled), a version's Files, a destructive
 // call confirmed from the banner, Share… on a tool installed from a file (a file, a link served on the
 // public listener, Revoke), and the authority trail on
@@ -243,8 +243,10 @@ const askAfresh = async () => {
   const there = within(page.evaluate(() => fetch("/api/capabilities", { headers: { "x-hewn-ui": "1" } }).then((r) => `${r.status}`)));
   return `from here: ${await here}; from the page: ${await there}`;
 };
-/** How many times Home has been drawn (its own <main>: first run's, or Home's once a tool exists), by the trail's count. */
-const homeDraws = () => page.evaluate(() => (((window as any).hewnDraws?.["first-run"] ?? 0) + ((window as any).hewnDraws?.home ?? 0)) as number);
+/** How many times Home has been drawn, by the trail's count. */
+const homeDraws = () => page.evaluate(() => ((window as any).hewnDraws?.home ?? 0) as number);
+/** Get started's screen (#478): the tool a new Hewn installs and opens. */
+const getStarted = () => page.frameLocator(".app-frame");
 /**
  * Home's motions have ended (a tile sliding to its place, an open folder growing out of its tile): a box read now is
  * where the thing stays. Edit Home's wiggle, which never ends, doesn't count.
@@ -301,19 +303,27 @@ const agentToken = async () => {
 };
 
 try {
-  await step("fresh Hewn: hewn open lands on the first run (one moment screen; nobody chosen yet)", async () => {
+  await step("fresh Hewn: hewn open lands on Get started, an Official tool Hewn installed by itself, once a visit (#478)", async () => {
     const { ticket } = await sv.admin("web-ticket", {});
     await page.goto(`${web}/auth?ticket=${ticket}`);
-    await page.getByText("Make your own tools.").waitFor();
-    await page.getByText(/Agents on this/).waitFor();
-    await page.getByText("Who builds your tools").waitFor();
-    if ((await page.getByText("Not chosen").count()) !== 1) throw new Error("chosen before the owner chose");
-    if (!(await page.getByLabel("Describe it").isDisabled())) throw new Error("Make something is open before a builder is chosen");
+    await page.waitForURL(/#\/app\/get-started$/, { timeout: 60_000 });
+    await getStarted().getByText("Make your own tools.").waitFor();
+    for (const door of ["Start with something ready", "Build something", "Connect something you already use"]) await getStarted().getByText(door).waitFor();
+    const s = await page.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
+    if (s.jobsChosen?.length || s.firstRunDone) throw new Error(`chosen before the owner chose: ${JSON.stringify(s.jobsChosen)}`);
+    // Once a visit: Home is Home after that, with Get started's tile.
+    await page.goto(`${web}/#/`);
+    await page.locator(".tile-label", { hasText: "Get started" }).waitFor();
+    if (!/#\/$/.test(page.url())) throw new Error(`Home went on to ${page.url()}`);
+    await page.goto(`${web}/#/app/get-started`);
+    await getStarted().getByText("Make your own tools.").waitFor();
     await page.screenshot({ path: shot("welcome") });
   });
 
   await step("an agent asks to connect: the Inbox has it, a Request sheet shows its code", async () => {
     await askToConnect();
+    // Home has the Inbox (Get started's page doesn't).
+    await page.goto(`${web}/#/`);
     await page.locator(".inbox-count:not([hidden])").waitFor({ timeout: 20_000 });
     await page.locator(".inbox-btn").click();
     const row = page.locator(".inbox-row", { hasText: "wants to connect" });
@@ -357,13 +367,13 @@ try {
     await sheet.waitFor({ state: "detached" });
   });
 
-  await step("first run: choose who builds; Codex can't be picked and says how to fix", async () => {
-    // Home is drawn once on the way there. The agent's sheet just closed on Agents, whose page used to draw itself
-    // again once the sheet's promise settled, on whatever page was shown by then: Home, a second time, closing the
-    // picker opened in between (hewn #327).
-    const before = await homeDraws();
-    await page.goto(`${web}/#/`);
-    await page.locator(".first-card li", { hasText: "Builds tools" }).getByRole("button", { name: "Choose…" }).click();
+  await step("Get started: Build something asks who builds, in Hewn's own sheet; Codex can't be picked and says how to fix (#478)", async () => {
+    // The agent's sheet just closed on Agents, whose page used to draw itself again once the sheet's promise settled,
+    // on whatever page was shown by then, closing the picker opened in between (hewn #327).
+    await page.goto(`${web}/#/app/get-started`);
+    await getStarted().getByRole("button", { name: /Build something/ }).click();
+    await getStarted().getByText("Who builds your tools?").waitFor();
+    await getStarted().getByRole("button", { name: "Choose who builds…" }).click();
     const picker = page.locator("dialog[open]", { hasText: "Who builds tools?" });
     await picker.waitFor();
     if (!real) {
@@ -372,10 +382,9 @@ try {
     }
     await picker.locator("label.job-option", { hasText: "Claude Code" }).locator("input").check();
     await picker.getByRole("button", { name: "Use Claude Code" }).click();
-    await page.locator(".first-card li", { hasText: "Builds tools" }).getByText(/Claude Code/).waitFor();
-    await page.getByLabel("Describe it").and(page.locator(":enabled")).waitFor();
-    const drawn = (await homeDraws()) - before;
-    if (drawn !== 1) throw new Error(`Home was drawn ${drawn} times on the way there`);
+    await picker.waitFor({ state: "detached" });
+    await getStarted().getByText("Your builder is chosen.").waitFor();
+    await getStarted().getByRole("button", { name: "Next: describe a tool" }).and(page.locator(":enabled")).waitFor();
     await page.screenshot({ path: shot("agents") });
   });
 
@@ -400,13 +409,19 @@ try {
     await picker.getByRole("button", { name: "Cancel" }).click();
     await picker.waitFor({ state: "detached" });
     await page.goto(`${web}/#/`);
-    await page.locator(".first-card li", { hasText: "Builds tools" }).getByRole("button", { name: "Choose…" }).click();
-    const again = page.locator("dialog[open]", { hasText: "Who builds tools?" });
-    await again.waitFor();
+    await page.locator(".tile-label", { hasText: "Get started" }).waitFor();
     const drawn = (await homeDraws()) - before;
     if (drawn !== 1) throw new Error(`Home was drawn ${drawn} times after Settings' picker`);
+    // The picker opened from Get started right after stays: nothing redraws over it.
+    await page.goto(`${web}/#/app/get-started`);
+    await getStarted().getByRole("button", { name: "Choose another…" }).click();
+    const again = page.locator("dialog[open]", { hasText: "Who builds tools?" });
+    await again.waitFor();
+    await page.waitForTimeout(600);
+    if (!(await again.count())) throw new Error("the picker opened from Get started closed by itself");
     await again.getByRole("button", { name: "Cancel" }).click();
     await again.waitFor({ state: "detached" });
+    await getStarted().getByText("Nothing changed. Choose one when you're ready.").waitFor();
   });
 
   await step("Settings › AI: Second look for new tools is Critique and craft at first; Critique only and Off set the passes, and back", async () => {
@@ -533,19 +548,19 @@ try {
     if (toIntake) throw new Error(`${where}: ${toIntake} request(s) to the intake`);
     if (await p.locator(".bubble.me").count()) throw new Error(`${where}: a message was sent`);
   };
-  await step("Home's box sends what you typed, once; a link in the intake's reply to a Hewn address that asks to send opens an empty box and sends nothing", async () => {
+  await step("New's box sends what you typed, once; a link in the intake's reply to a Hewn address that asks to send opens an empty box and sends nothing", async () => {
     const reply = { kind: "answer", message: `Here: [open it](${web}/#/new?m=Hello%20from%20a%20reply&send=1)` };
     await page.context().route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify(reply)}\n\n` }));
     try {
       toIntake = 0;
-      const ask = page.getByLabel("Describe it");
+      await page.goto(`${web}/#/new`);
+      const ask = page.getByRole("textbox", { name: "Message" });
       await ask.fill("Track my coffee beans");
       await ask.press("Enter");
-      await page.waitForURL(/#\/new$/);
       await page.locator(".bubble.me", { hasText: "Track my coffee beans" }).waitFor();
       await page.getByRole("link", { name: "open it" }).waitFor();
       await page.waitForTimeout(600);
-      if (toIntake !== 1) throw new Error(`Home's box sent ${toIntake} times`);
+      if (toIntake !== 1) throw new Error(`New's box sent ${toIntake} times`);
       toIntake = 0;
       const [tab] = await Promise.all([page.context().waitForEvent("page"), page.getByRole("link", { name: "open it" }).click()]);
       await tab.waitForLoadState();
@@ -553,7 +568,7 @@ try {
       await tab.close();
       // Home, then Back: the conversation comes back as it was, and nothing is sent again.
       await page.goto(`${web}/#/`);
-      await page.getByLabel("Describe it").waitFor();
+      await page.locator(".tile-label", { hasText: "Get started" }).waitFor();
       await page.goBack();
       await page.waitForURL(/#\/new$/);
       await page.locator(".bubble.me", { hasText: "Track my coffee beans" }).waitFor();
@@ -572,9 +587,64 @@ try {
     }
   });
 
-  await step("build a starter: the build runs on the chosen model and the tool lands on Home", async () => {
-    await page.getByRole("button", { name: "Reading list" }).click();
-    await page.waitForURL(/#\/b\//);
+  await step("Get started: Describe a tool opens Hewn's New box over it, empty; Send sends what you typed, once; closed with no build, Get started hears so (#478)", async () => {
+    const reply = { kind: "answer", message: "Which beans, and how do you rate a brew?" };
+    await page.context().route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify(reply)}\n\n` }));
+    try {
+      toIntake = 0;
+      // Get started opens where the owner left it: who builds, chosen.
+      await page.goto(`${web}/#/app/get-started`);
+      await getStarted().getByRole("button", { name: "Next: describe a tool" }).click();
+      await getStarted().getByRole("button", { name: "Describe a tool…" }).click();
+      const drawer = page.locator("aside.drawer[aria-label='New tool']");
+      const box = drawer.getByRole("textbox", { name: "Message" });
+      await nothingPut(page, "Get started's New box", box);
+      await page.screenshot({ path: shot("get-started-new") });
+      await box.fill("Track my coffee beans");
+      await box.press("Enter");
+      await drawer.locator(".bubble.me", { hasText: "Track my coffee beans" }).waitFor();
+      await drawer.getByText("Which beans, and how do you rate a brew?").waitFor();
+      await page.waitForTimeout(600);
+      if (toIntake !== 1) throw new Error(`Get started's New box sent ${toIntake} times`);
+      // An answer starts no build: closed, Get started hears "not now".
+      await drawer.locator(".drawer-head").getByRole("button", { name: "Close", exact: true }).click();
+      await drawer.waitFor({ state: "detached" });
+      await getStarted().getByText("No build started. Describe one when you're ready.").waitFor();
+    } finally {
+      await page.context().unroute("**/api/intake");
+      await page.evaluate(() => sessionStorage.clear());
+    }
+  });
+
+  await step("Get started deleted: it isn't put back, Home doesn't open it, and Official Tools still have it (#478)", async () => {
+    const del = await page.evaluate(() =>
+      fetch("/api/capabilities/get-started", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "get-started" }) }).then((r) => r.status),
+    );
+    if (del !== 200) throw new Error(`delete: ${del}`);
+    await page.evaluate(() => sessionStorage.clear());
+    await page.goto(`${web}/#/`);
+    await page.locator("main.home").waitFor();
+    await page.waitForTimeout(800);
+    if (!/#\/$/.test(page.url())) throw new Error(`Home went on to ${page.url()}`);
+    if (await page.locator(".tile-label", { hasText: "Get started" }).count()) throw new Error("Get started is still on Home");
+    const hub = await page.evaluate(() => fetch("/api/hub", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
+    if (!hub.tools.some((t: any) => t.id === "get-started")) throw new Error("Official Tools don't have Get started");
+  });
+
+  await step("a first build: the build runs on the chosen model and the tool lands on Home", async () => {
+    // What the first run's Reading list starter sent (it went with #478): a new tool's request, straight to a build.
+    const b = await page.evaluate(() =>
+      fetch("/api/capabilities", {
+        method: "POST",
+        headers: { "x-hewn-ui": "1", "content-type": "application/json" },
+        body: JSON.stringify({
+          name: "Reading List",
+          purpose: "Books and articles I want to read, with where I am on each.",
+          requirements: "Operations: add_item (title, optional author/url, status to_read by default), set_status (to_read | reading | done, optional note), list_items (optional status filter; newest first). Keep a finished date when an item is marked done.",
+        }),
+      }).then((r) => r.json()),
+    );
+    await page.goto(`${web}/#/b/${b.buildId}`);
     await page.screenshot({ path: shot("building") });
     await page.getByText(/is ready|v1/).first().waitFor({ timeout: real ? 15 * 60_000 : 60_000 });
     await page.getByText(/Built with Claude Code · /).waitFor();
@@ -648,9 +718,12 @@ try {
 
   await step("a connection that asks for a secret shows it: a chip on its card, and on its page \"Secret\" above \"What it needs\", with what the secret may do, where to paste it and where to make one (follow-up to #392)", async () => {
     await page.goto(`${web}/#/new/tools`);
+    await page.locator(".hub-card", { hasText: "Habits" }).waitFor();
+    if (await page.locator(".hub-card", { hasText: "Habits" }).locator(".secret-chip").count()) throw new Error("Habits asks for no secret, yet its card has a chip");
+    // GitHub's card, on whichever page of Official Tools it is: found by its name.
+    await page.getByRole("searchbox", { name: "Search Official Tools" }).fill("GitHub");
     const card = page.locator(".hub-card", { hasText: "GitHub" }).filter({ has: page.locator(".secret-chip") });
     await card.locator(".secret-chip", { hasText: "Your GitHub token · read-only" }).waitFor();
-    if (await page.locator(".hub-card", { hasText: "Habits" }).locator(".secret-chip").count()) throw new Error("Habits asks for no secret, yet its card has a chip");
     await page.goto(`${web}/#/new/tools/github`);
     const key = page.locator(".secret-card");
     await key.getByText("A GitHub token", { exact: true }).waitFor();
@@ -668,6 +741,7 @@ try {
           await ctx.addCookies(await page.context().cookies());
           const p = await ctx.newPage();
           await p.goto(`${web}/#/new/tools`);
+          await p.getByRole("searchbox", { name: "Search Official Tools" }).fill("GitHub");
           await p.locator(".secret-chip").first().evaluate((e: Element) => e.closest(".hub-card")!.scrollIntoView({ block: "center" }));
           await p.screenshot({ path: shot(`secret-card-${form}-${scheme}`) });
           await p.goto(`${web}/#/new/tools/github`);
@@ -9086,7 +9160,7 @@ export const operations = {
     const sse = ([name, data]: readonly [string, unknown]) => ({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: ${name}\ndata: ${JSON.stringify(data)}\n\n` });
     await page.context().route("**/api/intake", (r: any) => r.fulfill(sse(replies[Math.min(n++, replies.length - 1)])));
     try {
-      // Home has tools by now (its box is for the first run): New's.
+      // Home has no box of its own: New's.
       await page.evaluate(() => sessionStorage.clear());
       await page.goto(`${web}/#/new`);
       const send = async (text: string) => (await page.getByLabel("Message").fill(text), await page.getByLabel("Message").press("Enter"));
