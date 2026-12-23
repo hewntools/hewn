@@ -803,19 +803,34 @@ try {
       const same = await askFromScreen(balanced);
       await answered(same, "done");
       if (await sheet.count()) throw new Error("a confirm with nothing to change");
-      // A setting that can't be set: the confirm's Allow sets the rest and names which were set and which weren't.
+      // A setting that can't be set: the confirm's Allow sets the rest and names which were set and which weren't, and why
+      // (the agent disconnected since the confirm opened), with a link to where each can be changed.
       await start();
-      await page.route(/\/api\/agents\/[^/]+$/, (r: any) => (r.request().method() === "PUT" ? r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "internal", message: "The agent couldn't be changed" }) }) : r.continue()));
+      await page.route(/\/api\/agents\/[^/]+$/, (r: any) => (r.request().method() === "PUT" ? r.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "not_found", message: "no agent" }) }) : r.continue()));
       const partly = await askFromScreen(balanced);
       await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
       const report = page.locator("dialog.allow-sheet[open]", { hasText: "Some changes weren't set" });
       await report.getByText("Reading code").waitFor({ timeout: 15_000 });
-      await report.getByText("The agent couldn't be changed").first().waitFor({ timeout: 15_000 });
+      await report.getByText(`${agentsBefore[0].name} isn't connected any more`).waitFor({ timeout: 15_000 });
+      // Only the agents weren't set: the way to act is Agents, not Settings.
+      if ((await report.getByRole("link", { name: "Agents" }).getAttribute("href", { timeout: 5_000 })) !== "#/agents") throw new Error("the report's Agents link");
+      if (await report.getByRole("link", { name: "Settings" }).count()) throw new Error("a Settings link for changes that were set");
       await report.screenshot({ path: shot("allow-partly") });
       await report.getByRole("button", { name: "OK" }).click({ timeout: 15_000 });
       await answered(partly, "not-now");
-      await page.unroute(/\/api\/agents\/[^/]+$/);
       if ((await get("/settings")).codeReading !== "asked" || (await get("/agents")).some((a: any) => a.approvalMode === "live")) throw new Error("the partly set changes aren't as the report said");
+      // The report's link closes it and goes there.
+      await askFromScreen({ area: "agents", set: { approvalMode: "live" } });
+      await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
+      await page.locator("dialog.allow-sheet[open]", { hasText: "The changes weren't set" }).getByText("Change it in Agents.").waitFor({ timeout: 15_000 });
+      await page.locator("dialog.allow-sheet[open]").getByRole("link", { name: "Agents" }).click({ timeout: 15_000 });
+      await page.waitForURL(/#\/agents$/, { timeout: 15_000 });
+      if (await sheet.count()) throw new Error("the report stayed open after its link");
+      await page.unroute(/\/api\/agents\/[^/]+$/);
+      // Back on Get started from a fresh page: the old screen's frame is gone, not still listed.
+      await page.goto(`${web}/#/app/get-started`);
+      await page.reload();
+      await getStarted().getByRole("list", { name: "Set up" }).waitFor({ timeout: 15_000 });
       // An ask Hewn doesn't know (who builds, here) is refused, and no confirm shows.
       const odd = await askFromScreen({ area: "agents", set: { builder: "codex" } });
       await answered(odd, "refused");
