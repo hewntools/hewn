@@ -84,7 +84,7 @@ function hubCard(c, { modelReady = true, names, guide = false } = {}) {
     const waits = c.missing.length > 0;
     // Off, it says why: on hover (its title), to a screen reader (described by the line), and on a tap or click, which
     // shows the line above the card's foot (a phone has no hover).
-    const why = waits ? h("p", { class: "small warn-text hub-card-why", id: `hub-first-${c.id}`, role: "status", hidden: true }, firstWords(c, names)) : null;
+    const why = waits ? h("p", { class: "small warn-text hub-card-why", id: `hub-first-${c.id}`, role: "status", hidden: true }, h("span", {}, firstWords(c, names))) : null; // one span: the line is a sentence, not flex items
     const button = installButton({ class: "sm hub-card-install", "aria-label": `Install ${c.name}`, ...(waits ? { "aria-disabled": "true", title: why.textContent, "aria-describedby": why.id } : {}) });
     button.addEventListener("click", () => (waits ? (why.hidden = false) : installFromHub(c.id, { open: guide }).catch(fail)));
     install = { why, button };

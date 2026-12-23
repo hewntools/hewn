@@ -255,7 +255,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
         } }, "Start over")
     : h("button", { type: "button", class: "ghost sm", hidden: true, "aria-label": "New conversation", onclick: () => askNew().catch(fail) }, "+ New");
   const heading = embedded
-    ? h("div", { class: "drawer-title" }, widgetsMode ? "What should its widgets show?" : polishMode ? `Polish ${cap?.name ?? "it"}` : mode === "create" ? "What should it do?" : "What should change?")
+    ? h("div", { class: "drawer-title" }, widgetsMode ? "What should its widgets show?" : polishMode ? ["Polish ", cap ? capRef(cap, cap.id) : "it"] : mode === "create" ? "What should it do?" : "What should change?")
     : h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, connection ? "New connection" : held || fixing ? "New tool · fix" : "New tool"), startOver), h("div", { class: "display" }, connection ? `Connect ${connection}` : held || fixing ? "What should change?" : "What should it do?"));
   // Built on held work ("Ask builder to fix" on its card): what it continues, above the box, with the way back to its card.
   // Or on a failed build: the same row, saying so.

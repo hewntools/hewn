@@ -2697,7 +2697,9 @@ export const operations = {
     // Why Allow is off, in the warning beside it.
     // A change: it waits for CITY, and the version live now keeps working.
     const warning = card.locator(".notice.warn", { hasText: "once CITY is filled in" });
-    await warning.getByText("This change goes live once CITY is filled in, so Allow waits until it is. UI Counter keeps working as it is.").waitFor();
+    // The tool is named with its glyph (an icon with no pixel glyph has its letters: the pattern lets them be).
+    await warning.getByText(/^This change goes live once CITY is filled in, so Allow waits until it is\. \S* ?UI Counter keeps working as it is\.$/).waitFor();
+    await warning.locator(".cap-ref", { hasText: "UI Counter" }).waitFor();
     // Switched off, the warning names what won't work (and the row says so); back on, neither does.
     await hostRow.locator("input.switch").uncheck();
     // A change to a tool that works now: switched off, the whole tool stops (a tool not ready takes no calls).

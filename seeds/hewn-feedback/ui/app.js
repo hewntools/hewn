@@ -301,8 +301,9 @@
     $("issues").replaceChildren(...rest.map((i) => issueRow(i, h("span", { class: `row-what${i.state === "closed" ? " ch closed" : ""}` }, i.state === "closed" ? "Closed" : i.comments ? plural(i.comments, "comment") : ""))));
     const empty = $("issues-empty");
     empty.hidden = all > 0;
+    // One span, as the words were one text: the box lays out its children, not a sentence's parts.
     empty.replaceChildren(
-      ...(github.status === "ok" ? [`No issues opened by ${github.login ?? "your account"} on hewntools/hewn yet. What you post shows here.`] : github.status === "unknown" ? ["GitHub hasn't been looked at yet."] : ["Your issues show here once ", ...githubConnection(), " can read them."]),
+      h("span", {}, ...(github.status === "ok" ? [`No issues opened by ${github.login ?? "your account"} on hewntools/hewn yet. What you post shows here.`] : github.status === "unknown" ? ["GitHub hasn't been looked at yet."] : ["Your issues show here once ", ...githubConnection(), " can read them."])),
     );
   }
 

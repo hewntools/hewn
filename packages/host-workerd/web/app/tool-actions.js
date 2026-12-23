@@ -175,7 +175,7 @@ async function setOnHome(c, on, undo = true) {
     const again = location.hash === "" || location.hash === "#/" ? routeAgain({ once: true }) : () => {};
     return setOnHome(c, true, false).then(() => again());
   };
-  toast(on ? `${c.name} is on Home again` : `${c.name} is off Home. You can still find it by searching, and your agents can still find it as normal.`, undo && !on ? { undo: back } : {});
+  toast([capRef(c, c.id), on ? " is on Home again" : " is off Home. You can still find it by searching, and your agents can still find it as normal."], undo && !on ? { undo: back } : {});
 }
 
 /**
