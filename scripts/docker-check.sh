@@ -62,12 +62,13 @@ cmp -s "$WORK/seccomp.json" "$ROOT/docker/seccomp.json" || fail "the image's sec
 # Refused: no security options; then Hewn's seccomp profile alone; then the options but no key.
 out=$(docker run --rm "$IMAGE" 2>&1) && fail "it started without the security options: $out"
 grep -q "missing security_opt: seccomp=./seccomp.json, systempaths=unconfined" <<<"$out" || fail "without the options it said: $out"
-grep -qF "docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json.new && mv seccomp.json.new seccomp.json" <<<"$out" || fail "without the options it named no way to the seccomp profile: $out"
+# Each step on lines of its own: its sentence, then the command alone, so copying the line copies nothing more.
+grep -qxF "Hewn's seccomp profile goes beside the compose file:" <<<"$out" && grep -qxF "  docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json.new && mv seccomp.json.new seccomp.json" <<<"$out" || fail "without the options it named no way to the seccomp profile, or not on a line of its own: $out"
 ok "without the security options: refused, naming both and the command that fetches the seccomp profile"
 # A host whose Docker confines containers with AppArmor (Ubuntu, Debian): without apparmor=hewn, refused, naming the
 # one step that loads Hewn's profile.
 if grep -q "missing security_opt: [^;]*apparmor=hewn" <<<"$out"; then
-  grep -qF "sudo apparmor_parser -r -W /etc/apparmor.d/hewn" <<<"$out" || fail "under Docker's AppArmor profile it said: $out"
+  grep -qxF "  docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/apparmor | sudo tee /etc/apparmor.d/hewn >/dev/null && sudo apparmor_parser -r -W /etc/apparmor.d/hewn" <<<"$out" || fail "under Docker's AppArmor profile it said: $out"
   ok "under Docker's own AppArmor profile: refused, naming the step that loads Hewn's"
   apparmor=1
 fi
@@ -78,9 +79,9 @@ grep -q "missing security_opt: systempaths=unconfined;" <<<"$out" || fail "under
 ok "under Hewn's seccomp profile: its filter passes, only what's missing is named"
 # A seccomp.json older than the image (an upgrade that didn't fetch it again): one without pivot_root, which the
 # sandbox makes, is refused, sending the reader to fetch it again, and nothing is named as missing.
-node -e 'const fs = require("node:fs"); const p = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); const r = p.syscalls.at(-1); r.names = r.names.filter((n) => n !== "pivot_root"); fs.writeFileSync(process.argv[2], JSON.stringify(p));' "$WORK/seccomp.json" "$WORK/seccomp-stale.json" || fail "couldn't make a profile without pivot_root"
+node -e 'const fs = require("node:fs"); const p = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); const r = p.syscalls.at(-1); if (!r.names.includes("pivot_root")) process.exit(1); r.names = r.names.filter((n) => n !== "pivot_root"); fs.writeFileSync(process.argv[2], JSON.stringify(p));' "$WORK/seccomp.json" "$WORK/seccomp-stale.json" || fail "the profile's last rule has no pivot_root to take out: read docker/seccomp.json before changing this step"
 out=$(docker run --rm --security-opt seccomp="$WORK/seccomp-stale.json" --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} "$IMAGE" 2>&1) && fail "it started under a profile without pivot_root: $out"
-grep -qF "If the image was upgraded, fetch seccomp.json again beside the compose file: docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json.new && mv seccomp.json.new seccomp.json" <<<"$out" || fail "under a profile without pivot_root it said: $out"
+grep -qxF "If the image was upgraded, fetch seccomp.json again beside the compose file:" <<<"$out" && grep -qxF "  docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json.new && mv seccomp.json.new seccomp.json" <<<"$out" || fail "under a profile without pivot_root it said: $out"
 ! grep -q "missing security_opt" <<<"$out" || fail "under a profile without pivot_root it named something missing: $out"
 ok "a seccomp.json older than the image (no pivot_root): refused, naming the command that fetches it again"
 out=$(docker run --rm --security-opt seccomp="$WORK/seccomp.json" --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} "$IMAGE" 2>&1) && fail "it started without the key: $out"
