@@ -575,6 +575,10 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 .drawer .proposal { gap: 12px; }
 .log.short { max-height: 150px; }
 .build-panel .build-title { font-size: 20px; }
+/* A finished build in a tool's thread: one card, its ready line part of it (not a box of its own). */
+.card.thread-built { margin: 0; padding: var(--s4); display: flex; flex-direction: column; gap: var(--s3); }
+.card.thread-built .build-title { font-size: 17px; }
+.card.thread-built .notice { background: none; padding: 0; }
 
 /* G: one proposal card */
 .proposal .list > li.proposal-row { align-items: flex-start; padding: 12px 0; }

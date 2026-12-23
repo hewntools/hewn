@@ -415,7 +415,12 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
           );
         }
       }
-      if (compact && onPromoted) return put(card, head(appIcon(c, { size: 36 }), `${c.name} · v${b.resultVersion ?? ""}`, [kindWord(b), tests].filter(Boolean).join(" · ")), onPromoted(b), logBlock(false));
+      if (compact && onPromoted) {
+        const built = head(appIcon(c, { size: 36 }), `${c.name} · v${b.resultVersion ?? ""}`, [kindWord(b), tests].filter(Boolean).join(" · "));
+        // In a tool's thread: one card, the version and its tests over the line that it's ready (Reload, Undo).
+        if (inThread) return put(card, h("div", { class: "card thread-built" }, built, onPromoted(b)), logBlock(false));
+        return put(card, built, onPromoted(b), logBlock(false));
+      }
       // H4: a quick change (manifest only): no builder, no steps.
       if (b.builder === "keep" || b.request?.manifestOnly)
         return put(card, head(appIcon(c, { size: 56 }), `${c.name} · v${b.resultVersion ?? ""}`, `${titleCase(String(b.request?.request ?? "changed").replace(/^use /, "uses "))}. No builder needed.`, kindTag("quick change", "ok")), h("div", { class: "row tight" }, h("a", { class: "btn primary", href: `#/c/${enc(c.id)}` }, "Done")));
