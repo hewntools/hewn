@@ -110,6 +110,11 @@ const LIVED: Record<string, () => Promise<void>> = {
     FEEDBACK.change();
     await call("hewn-feedback", "refresh", {});
   },
+  // One item ticked off today, so Done today has one. The tick goes to the fake api.notion.com (BEFORE).
+  "notion-backlog": async () => {
+    const { items } = await call("notion-backlog", "backlog");
+    await call("notion-backlog", "tick", { id: items[2].id });
+  },
   "plant-log": async () => {
     const { plants } = await call("plant-log", "list_plants", {});
     const ago = [9, 3, 2, 1, 5, 4];
@@ -277,6 +282,24 @@ const BEFORE: Record<string, () => Promise<void>> = {
     }) as typeof fetch;
     await installShelf("garmin");
     t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-placeholder-for-screenshots");
+  },
+  // Notion Backlog reads through the Notion connection: a fake api.notion.com answers here, marking an item done and
+  // otherwise saying it's unavailable, so the sample's backlog is what's drawn.
+  "notion-backlog": async () => {
+    const real = globalThis.fetch;
+    const DB = "5a5a5a5a-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const status = { id: "st", name: "Status", type: "status", status: { options: [{ id: "o1", name: "Not started" }, { id: "o3", name: "Done" }], groups: [{ name: "To-do", option_ids: ["o1"] }, { name: "Complete", option_ids: ["o3"] }] } };
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const req = new Request(input, init);
+      const url = new URL(req.url);
+      if (url.host !== "api.notion.com") return real(input, init);
+      const page = (id: string) => ({ object: "page", id, url: "https://www.notion.so/x", parent: { type: "database_id", database_id: DB }, properties: { Status: { id: "st", type: "status", status: { id: "o1", name: "Not started" } } } });
+      if (url.pathname === `/v1/databases/${DB}`) return Response.json({ object: "database", id: DB, title: [], url: "https://www.notion.so/x", properties: { Name: { id: "title", name: "Name", type: "title", title: {} }, Status: status } });
+      if (url.pathname.startsWith("/v1/pages/")) return Response.json(page(url.pathname.split("/").at(-1)!));
+      return Response.json({ object: "error", status: 503, code: "service_unavailable", message: "Service unavailable" }, { status: 503 });
+    }) as typeof fetch;
+    await installShelf("notion");
+    t.platform.setSecret(USER, "notion", "NOTION_TOKEN", "ntn_placeholder0for0screenshots0only");
   },
 };
 const AFTER: Record<string, () => Promise<void>> = {

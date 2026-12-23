@@ -89,7 +89,7 @@ Install [Daily Brief](#daily-brief), ask for a tool that uses it ("Message me on
 ### Daily Brief
 
 With Daily Brief, in Official Tools, you get one short message a day through this connection, with a line or two from the Official Tools you have. Install the connection first: Daily Brief's **Install** waits until you have it.
-- **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#official-tools), how many issues need you, from [Issue Tracker](#issue-tracker), your overdue tasks and today's, from [Todoist Today](#todoist-today), and last night and the training and recovery trend, from [Garmin Trend](#garmin-trend). Each is optional: a tool you don't have, haven't allowed it to read yet, or have from before Hewn 0.5 (which has no lines to give) is left out with no error. Once you install one, allow Daily Brief to read it on Daily Brief's Info page, under **Allowed to**. If your Habits is from before 0.5, update it on Habits' page first, then allow it on Daily Brief's Info page as above.
+- **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#official-tools), how many issues need you, from [Issue Tracker](#issue-tracker), your overdue tasks and today's, from [Todoist Today](#todoist-today), last night and the training and recovery trend, from [Garmin Trend](#garmin-trend), and what's open in your backlog, from [Notion Backlog](#notion-backlog). Each is optional: a tool you don't have, haven't allowed it to read yet, or have from before Hewn 0.5 (which has no lines to give) is left out with no error. Once you install one, allow Daily Brief to read it on Daily Brief's Info page, under **Allowed to**. If your Habits is from before 0.5, update it on Habits' page first, then allow it on Daily Brief's Info page as above.
 - **Its screen:** the brief as it would go now, **Send now**, a switch for each line, and every brief it sent, with why when one didn't go.
 - **Each morning:** the brief goes only when you press **Send now** or a schedule runs it. On its page, under **Schedules**, press **+ Add schedule** and pick `send_brief`, daily at the time you want it.
 
@@ -167,7 +167,18 @@ It asks to reach `api.notion.com` and for a key, of either kind:
 
 Paste it in the connection's **Set up** on Connections. While nothing is shared with an internal connection token, the connection shows as **connected** with how to share, and so does its list of databases: an empty answer isn't a broken connection. A key Notion refuses (wrong, revoked or run out) shows as **expired**, with where to make a new one.
 
-On its own it shows nothing on Home. Ask for a tool that uses it ("Show my open Notion tasks on Home"), or let an agent call it.
+On its own it shows nothing on Home. Install [Notion Backlog](#notion-backlog), ask for a tool that uses it ("Show my open Notion tasks on Home"), or let an agent call it.
+
+### Notion Backlog
+
+Notion Backlog, in Official Tools, keeps one Notion database as a backlog, through this connection. Install the connection first: Notion Backlog's page in Official Tools says so, with a link to it, and its **Install** waits until you have it.
+- **Pick a database:** its screen lists the databases the connection can see. For the one you pick, choose the checkbox or status that marks an item done, and, if you like, one property to show beside each item (a select, a status, a date, a person, text or a number). A database with no checkbox or status says so. **Change database** picks another; its list starts afresh.
+- **The backlog:** its open items, in Notion's order, each with a link to it in Notion. Tick one off, and its checkbox is ticked or its status set to the first option in **Complete**, in Notion; nothing else on it changes. Add one with its title, and it's added to the database in Notion. Items ticked off today stay folded under **Done today**.
+- **On Home:** its widget shows how many items are open and the first ones, each with a box that ticks it off.
+- **Refresh:** the screen reads Notion again when you open it. Its install sheet suggests a schedule for `refresh` every hour, so the widget keeps up with what changed in Notion. The last list read stays in the tool (titles, links and the property shown); when Notion can't be read, the list stays and the screen says why.
+- **Your agents and Daily Brief:** `backlog`, `tick` and `add` give agents you allow the same list and the same two actions. `tick` takes only an open item of the backlog's database; any other page is refused and left as it is. [Daily Brief](#daily-brief) gets a line: how many items are open, and the next three.
+
+It deletes and archives nothing in Notion.
 
 ## Health
 
