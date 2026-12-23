@@ -16,7 +16,7 @@ import type { Files } from "../ports.ts";
 import type { BuildRow, ShareLink } from "../registry.ts";
 import { randomToken, sha256 } from "../sha256.ts";
 import { archivedConflict, type BuildView, RESERVED_IDS, slugify } from "./builds.ts";
-import { breather, Domain } from "./context.ts";
+import { breather, Domain, madeByOfficial } from "./context.ts";
 import { type CodeFile, codeFiles, type CodeText, codeText } from "../code.ts";
 import { MODEL_KEYS } from "./models.ts";
 import { candidateFiles } from "./submissions.ts";
@@ -718,13 +718,7 @@ export class Sharing extends Domain {
    * update from them, not a builder's, an agent's or a quick change. Its id there, or null.
    */
   madeByOfficialTools(capabilityId: string): string | null {
-    const cap = this.registry.getCapability(capabilityId);
-    if (!cap?.activeVersion || cap.archivedAt) return null;
-    const row = this.registry.getVersion(capabilityId, cap.activeVersion);
-    const source = row?.manifest.source;
-    if (!row || source?.from !== "hub") return null;
-    const made = this.registry.getBuild(row.buildId);
-    return made?.builder === "bundle" && (made.request as { source?: ToolSource }).source?.from === "hub" ? source.id : null;
+    return madeByOfficial(this.registry, capabilityId);
   }
 
   /** Not now to the update a tool has: the Inbox leaves it out until Official Tools have a newer version of it. */

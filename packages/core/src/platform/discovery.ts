@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Discovery: the capabilities an agent (or the owner) can see, and what each offers.
-import { type Agent, canSee, requireScope } from "../auth.ts";
+import { type Agent, requireScope } from "../auth.ts";
 import { abiAtLeast, type CapabilityManifest, isConnection, opKey } from "../manifest.ts";
 import type { Readiness } from "./grants.ts";
 import { Domain } from "./context.ts";
@@ -24,7 +24,7 @@ export class Discovery extends Domain {
     requireScope(agent, "discover");
     return this.registry
       .listActiveCapabilities()
-      .filter((c) => canSee(agent, c.id))
+      .filter((c) => this.canSee(agent, c.id))
       .map((c) => this.summary(this.activeManifest(c.id)))
       .filter(
         (s) =>

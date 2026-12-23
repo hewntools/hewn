@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Schedules: an operation on a timetable, proposed by agents or set by the owner (also with a build),
 // and running the ones due. Cadences and the store are ../schedules.ts.
-import { type Agent, canSee, requireOwner, requireScope, USER, WEB_USER } from "../auth.ts";
+import { type Agent, requireOwner, requireScope, USER, WEB_USER } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
 import { compileSchema, connectOperation, opKey, schemaErrors } from "../manifest.ts";
 import type { BuildRow } from "../registry.ts";
@@ -29,7 +29,7 @@ export class Schedules extends Domain {
     requireScope(agent, "discover");
     return this.schedules.list(capabilityId).filter((s) => {
       const cap = this.registry.getCapability(s.capabilityId);
-      return canSee(agent, s.capabilityId) && cap?.activeVersion && !cap.archivedAt;
+      return this.canSee(agent, s.capabilityId) && cap?.activeVersion && !cap.archivedAt;
     });
   }
 

@@ -156,8 +156,8 @@ describe("UI session shim: the owner's light or dark", () => {
     assert.deepEqual(plain(f.posted.at(-1)), { hewn: 1, type: "setup", id });
     // Another window's answer is ignored; values and unknown steps are dropped.
     f.message({ hewn: 1, type: "setup", id, result: { builder: true } }, {});
-    f.message({ hewn: 1, type: "setup", id, result: { builder: true, modelKey: true, agents: false, publicAddress: "https://x.example", backupFolder: "/Users/me", secret: true } });
-    assert.deepEqual(plain(await asked), { builder: true, modelKey: true, agents: false });
+    f.message({ hewn: 1, type: "setup", id, result: { builder: true, modelKey: true, agents: false, publicAddress: "https://x.example", backupFolder: "/Users/me", secret: true, hosted: true } });
+    assert.deepEqual(plain(await asked), { builder: true, modelKey: true, agents: false, hosted: true }, "a hosted Hewn says so (#491), yes or no as the rest");
     const refused = f.win.hewn.setup();
     f.message({ hewn: 1, type: "setup", id: f.posted.at(-1).id, result: "refused" });
     assert.equal(await refused, "refused");

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { claudeSignInCommand } from "@hewntools/cli/builders/sign-in.ts";
-import { toolStatus } from "@hewntools/cli/setup/tools.ts";
+import { signInsFor, toolStatus } from "@hewntools/cli/setup/tools.ts";
 
 test("first run / doctor: a missing or signed-out builder CLI comes with its fix; Claude Code's says where to go, with the command for this Hewn", async () => {
   const s = await toolStatus("/nowhere", (bin) => bin !== "codex", (name) => (name === "claude" ? false : undefined));
@@ -43,4 +43,19 @@ test("in Hewn's Docker image: a builder that isn't there is downloaded when pick
   );
   const outside = await toolStatus("/nowhere", () => true, () => false, undefined, false);
   assert.ok(outside.every((t) => !t.signInWaits));
+});
+
+test("a builder's sign-in that starts a process to tell is looked at once a minute at most; Claude Code's each time", () => {
+  let t = 0;
+  const asked: string[] = [];
+  const signedIn = signInsFor("/nowhere", 60_000, () => t, (name) => (asked.push(name), name !== "opencode"));
+  for (const name of ["claude", "codex", "opencode", "claude", "codex", "opencode"] as const) signedIn(name);
+  assert.deepEqual(asked, ["claude", "codex", "opencode", "claude"]);
+  t = 59_999;
+  assert.equal(signedIn("codex"), true);
+  assert.equal(signedIn("opencode"), false);
+  assert.deepEqual(asked, ["claude", "codex", "opencode", "claude"]);
+  t = 60_000;
+  signedIn("codex");
+  assert.deepEqual(asked.slice(4), ["codex"]);
 });

@@ -128,7 +128,14 @@ function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false, creat
   };
   const showIntake = () => {
     intake = create
-      ? intakeView({ mode: "create", q: new URLSearchParams(), embedded: true, onBuilt: (b) => (invalidateCaps(), onSent?.(b), showBuild(b.buildId)) })
+      ? intakeView({
+          mode: "create",
+          q: new URLSearchParams(),
+          embedded: true,
+          onBuilt: (b) => (invalidateCaps(), onSent?.(b), showBuild(b.buildId)),
+          // Several at once: each is a tile on Home that fills in as it builds; the drawer goes, the tool stays open.
+          onSeveral: onSent && ((bs) => (invalidateCaps(), onSent(bs[0]), onClose?.())),
+        })
       : intakeView({
           mode: "modify",
           cap: c,
@@ -311,7 +318,8 @@ async function setupState() {
   const hosted = !!s.hosted;
   const chosen = hosted || (["builder", "intake"].every((k) => s.jobsChosen?.includes(k)) || s.firstRunDone === true);
   const builder = jobs?.tools.find((t) => t.name === s.builder);
-  const state = { builder: hosted || (chosen && !!jobs?.ready(builder)), agents: (status.agents ?? 0) > 0, passkey: (remote.passkeys?.length ?? 0) > 0 };
+  // `hosted`: a hosted Hewn, where Get started leaves out what's managed there (#491).
+  const state = { builder: hosted || (chosen && !!jobs?.ready(builder)), agents: (status.agents ?? 0) > 0, passkey: (remote.passkeys?.length ?? 0) > 0, hosted };
   // Hosted: models, the address and backups are the host's.
   if (!hosted) {
     const docker = status.docker === true;

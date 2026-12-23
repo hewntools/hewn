@@ -76,9 +76,10 @@ const newSession = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now(
 /**
  * The intake conversation. `mode` "create" (a new tool, or a connection) or "modify" (a change to
  * `cap`, in the drawer). Every reply that proposes something is one proposalCard; an earlier
- * proposal collapses to a line when a revised one arrives (G3). `onBuilt(build)` after a build starts.
+ * proposal collapses to a line when a revised one arrives (G3). `onBuilt(build)` after a build starts; `onSeveral(builds)`,
+ * when given, after several start at once (instead of going Home).
  */
-function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt, thread: threadParts = null }) {
+function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt, onSeveral = null, thread: threadParts = null }) {
   // The page's address is this view's to rewrite on the visit it's made on: a build that ends after the owner has gone
   // on leaves the next page's address alone.
   const rewrite = rewriter();
@@ -343,7 +344,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     // it arrives: not again on return, nor for a reply that came while no view was looking (nothing is saved then).
     if (live) for (const [what, list] of [["remember", reply.proposed?.remember ?? []], ["forget", reply.proposed?.forget ?? []]]) for (const x of list) thread.append(memoryNotice(what, x, cap, session));
     // Schedules set here (the drawer stays on the conversation) or from the page: done, not kept any more.
-    const ctx = { mode, cap, all, connection, keepTalking, onBuilt: built, embedded, nextVersion, messages, held, failedBuild: fixing, modelAsk: chip.choice, done: (text) => (threadMode ? noteInThread(text) : (stopKeeping(), thread.append(h("div", { class: "notice ok" }, h("span", {}, text))))), finished: stopKeeping, inThread: threadMode };
+    const ctx = { mode, cap, all, connection, keepTalking, onBuilt: built, onSeveral, embedded, nextVersion, messages, held, failedBuild: fixing, modelAsk: chip.choice, done: (text) => (threadMode ? noteInThread(text) : (stopKeeping(), thread.append(h("div", { class: "notice ok" }, h("span", {}, text))))), finished: stopKeeping, inThread: threadMode };
     if (reply.kind === "questions") {
       messages.push(turnOf(reply));
       say("them", chatText(reply.message, reply.questions));
@@ -1286,7 +1287,7 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
  */
 function proposalCard(kind, list, ctx) {
   // `readOnly`: a card from a kept conversation: as it was, nothing to tick or build.
-  const { mode, cap, all, connection, keepTalking, onBuilt, embedded, messages, held, failedBuild, done, finished, readOnly = false, inThread: fromThread = false } = ctx;
+  const { mode, cap, all, connection, keepTalking, onBuilt, onSeveral = null, embedded, messages, held, failedBuild, done, finished, readOnly = false, inThread: fromThread = false } = ctx;
   const ideas = kind === "ideas";
   const plan = ideas ? buildPlan(list) : null;
   const byId = new Map();
@@ -1498,9 +1499,10 @@ function proposalCard(kind, list, ctx) {
       if (failed.length) toast(`Couldn't start ${failed.join("; ")}`, { dot: "danger", ms: 15000 });
       if (!started.length) return reenable();
       if (started.length === 1 && !failed.length) return onBuilt(started[0]);
-      // Several at once: Home, where each new tool is a tile that fills in as it builds.
+      // Several at once: Home, where each new tool is a tile that fills in as it builds (or, asked for, where they went).
       finished?.();
       toast(`Building ${started.length} tools`);
+      if (onSeveral) return onSeveral(started);
       goOn("#/");
     } catch (e) {
       fail(e);
