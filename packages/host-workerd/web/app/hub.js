@@ -4,6 +4,7 @@
 // needs, Source code, Install (or Open and Install a copy). Installing opens the one install sheet.
 // (The file keeps the name of the Hub tab it was until 0.4.11.)
 import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
+import { btnGlyph } from "./glyphs.js";
 import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, settings, stillHere, topBar, view } from "./frame.js";
 import { bundleTile, firstNotice, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolRef } from "./install.js";
 import { pollInbox } from "./inbox.js";
@@ -56,23 +57,49 @@ function secretCard(k, name) {
 /** The Official mark: Hewn's 16px tile and the word, in the accent's ink. */
 const official = () => h("span", { class: "row tight hub-official" }, brandTile(16), h("span", { class: "small" }, "Official"));
 
-/** One card (Q2) in Official Tools. `names`: where it looks up the tools it names (toolRef). `guide`: opened from Get started. */
+/** Why Install waits for a tool that needs others first, in words, as its page says it: "Issue Tracker depends on the GitHub connection. Install it first." */
+function firstWords(c, shelf = []) {
+  const named = (id) => {
+    const x = shelf.find((t) => t.id === id);
+    return !x ? id : x.kind === "connection" ? `the ${x.name} connection` : x.name;
+  };
+  const ns = c.missing.map(named);
+  return `${c.name} depends on ${andList(ns)}. Install ${ns.length === 1 ? "it" : "them"} first.`;
+}
+
+/** The Install button of a card, or of a tool's page: Hewn's install glyph and the word. */
+const installButton = (attrs, words = "Install") => h("button", attrs, btnGlyph("install"), h("span", {}, words));
+
+/**
+ * One card (Q2) in Official Tools. `names`: where it looks up the tools it names (toolRef). `guide`: opened from Get
+ * started. The card opens the tool's page; its Install, at the bottom right, opens the install sheet at once. An
+ * installed tool's card has none. One that needs another tool first has it off, saying why.
+ */
 function hubCard(c, { modelReady = true, names, guide = false } = {}) {
   // The screen fills its 16:9 frame (the shots are taken at 16:9), cut at the bottom if anything.
   const shot = c.images.includes("screen") ? h("img", { src: imageUrl(c, "screen"), alt: "", loading: "lazy" }) : h("span", { class: "hub-shot-empty" }, bundleTile(c, 48));
+  let install = null;
+  if (!c.installed) {
+    const waits = c.missing.length > 0;
+    const why = waits ? h("span", { class: "hub-card-why", id: `hub-first-${c.id}` }, firstWords(c, names?.shelf)) : null;
+    const button = installButton({ class: "sm hub-card-install", "aria-label": `Install ${c.name}`, ...(waits ? { "aria-disabled": "true", title: why.textContent, "aria-describedby": why.id } : {}) });
+    button.addEventListener("click", () => !waits && installFromHub(c.id, { open: guide }).catch(fail));
+    install = [why, button];
+  }
+  // The card is a box, its name the link (stretched over the whole card), so Install can sit in it as a button of its own.
   return h(
-    "a",
-    { class: "card hub-card", href: `${HEWNS_TOOLS}/${enc(c.id)}${guide ? `?${GUIDE}` : ""}` },
+    "div",
+    { class: "card hub-card" },
     h("div", { class: "hub-shot" }, shot),
     h(
       "div",
       { class: "hub-card-body" },
-      h("div", { class: "row tight" }, bundleTile(c, 28), h("span", { class: "strong grow clip-1" }, c.name), c.installed && h("span", { class: "pill ok" }, "Installed")),
+      h("div", { class: "row tight" }, bundleTile(c, 28), h("a", { class: "strong grow clip-1 hub-card-link", href: `${HEWNS_TOOLS}/${enc(c.id)}${guide ? `?${GUIDE}` : ""}` }, c.name), c.installed && h("span", { class: "pill ok" }, "Installed")),
       h("div", { class: "small muted" }, c.line),
       needsLine(c, modelReady, names),
       c.secret && secretChip(c.secret),
       h("div", { class: "grow" }),
-      h("div", { class: "hub-card-foot" }, official()),
+      h("div", { class: "hub-card-foot" }, official(), install),
     ),
   );
 }
@@ -164,7 +191,7 @@ async function hubPage(q) {
     TO_NEW,
     960,
     guide && guideCard(guide),
-    h("div", { class: "row hub-head" }, h("h1", { class: "flush" }, "Official Tools"), search, h("button", { onclick: () => installFromFileOrLink().catch(fail) }, "Install from a file or link…")),
+    h("div", { class: "row hub-head" }, h("h1", { class: "flush" }, "Official Tools"), search, installButton({ onclick: () => installFromFileOrLink().catch(fail) }, "Install from a file or link…")),
     h("div", { class: "row" }, chips),
     grid,
     paging,
@@ -222,7 +249,7 @@ async function hubToolPage(id, q) {
         { class: "info-head" },
         bundleTile(t, 64),
         h("div", { class: "grow col" }, h("h1", { class: "title-xl" }, t.name), h("div", { class: "row tight wrap" }, h("span", { class: "pill accent" }, "Official"), h("span", { class: "pill" }, `v${t.version}`), mine && h("span", { class: "pill ok" }, "Installed"))),
-        mine ? h("span", { class: "row tight" }, h("button", { onclick: install }, "Install a copy"), h("button", { class: "primary lg", onclick: () => openCapability(mine).catch(fail) }, "Open")) : h("button", { class: "primary lg", onclick: install, disabled: t.missing.length > 0 }, "Install"),
+        mine ? h("span", { class: "row tight" }, installButton({ onclick: install }, "Install a copy"), h("button", { class: "primary lg", onclick: () => openCapability(mine).catch(fail) }, "Open")) : installButton({ class: "primary lg", onclick: install, disabled: t.missing.length > 0 }),
       ),
       // A tool it calls that you don't have: installed first, so Install waits.
       !mine && t.missing.length > 0 && firstNotice(t.missing),

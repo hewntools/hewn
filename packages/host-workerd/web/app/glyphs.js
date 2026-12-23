@@ -3,7 +3,7 @@
 // them too). Only the kit is imported, so the modules that share these never depend on load order.
 import { h, pixelGlyph, rowCells } from "../kit.js";
 
-export { BELL, glyphTile, PALETTE_GLYPHS };
+export { BELL, btnGlyph, glyphTile, PALETTE_GLYPHS };
 
 const BELL = ["..#..", ".###.", ".###.", "#####", "..#.."];
 
@@ -28,6 +28,14 @@ const PALETTE_GLYPHS = {
   chip: ["#####", "#...#", "#.#.#", "#...#", "#####"],
   play: [".#...", ".##..", ".###.", ".##..", ".#..."],
   read: ["#####", ".....", "####.", ".....", "###.."],
+  // An arrow going down into a tray: on every Install button, and the palette's install action.
+  install: ["..#..", "..#..", ".###.", "#.#.#", "#####"],
+};
+/** One of these glyphs inside a button, before its words ("Install"). */
+const btnGlyph = (name) => {
+  const g = pixelGlyph(rowCells(PALETTE_GLYPHS[name]));
+  g.classList.add("btn-glyph");
+  return g;
 };
 /** A small tile with a pixel glyph, for Hewn's own actions and places: ink on grey (saturation 0), like Home's New; colour is for tools. */
 const glyphTile = (rows, size) => h("span", { class: "app-icon", style: { "--size": `${size}px`, "--s": 0 }, "aria-hidden": "true" }, pixelGlyph(rowCells(rows)));
