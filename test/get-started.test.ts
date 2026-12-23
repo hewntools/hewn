@@ -96,10 +96,17 @@ describe("Get started (#478)", () => {
       assert.deepEqual(answering, ["tool.js"], type);
     }
     const toolJs = readFileSync(resolve(app, "tool.js"), "utf8");
-    assert.match(toolJs, /async function answerSetup\(m, frame, c\) \{[\s\S]{0,300}?if \(!c\.getStarted\) return answer\("refused"\);/);
-    assert.match(toolJs, /async function answerAllow\(m, frame, c, load\) \{[\s\S]{0,400}?if \(!c\.getStarted \|\| typeof m\.ask !== "string" \|\| !load \|\| document\.activeElement !== frame[^)]*\) return answer\("refused"\);/);
-    // What Allow shows and sets is Hewn's record of the ask (allow-asks.ts), read back for the frame's load, never the message.
-    assert.match(toolJs, /const recorded = await api\(`\/allow\/\$\{enc\(m\.ask\)\}\?load=\$\{enc\(load\)\}`\)/);
+    // Each ask checks again: the frame's load was Get started as shipped, and the tool still is, at that version.
+    assert.match(toolJs, /async function answerSetup\(m, frame, shipped\) \{[\s\S]{0,300}?if \(!\(await shipped\(\)\)\) return answer\("refused"\);/);
+    assert.match(toolJs, /async function answerAsk\(m, frame, shipped, drawerApi\) \{[\s\S]{0,300}?\|\| !\(await shipped\(\)\)\) return answer\("refused"\);/);
+    assert.match(toolJs, /async function answerAllow\(m, frame, c, shipped, loadNow\) \{[\s\S]{0,400}?if \(typeof m\.ask !== "string" \|\| document\.activeElement !== frame[^\n]*\|\| !\(await shipped\(\)\)\) return answer\("refused"\);/);
+    assert.match(toolJs, /const shipped = async \(\) => \{\n\s*const was = opened \?\? [^\n]*\n\s*if \(!was\?\.getStarted\) return false;[\s\S]{0,200}?return now\?\.getStarted === true && now\.version === was\.version;/);
+    // What the screen is changes only on its own load (the way in's second), never when the way in answers.
+    assert.match(toolJs, /if \(pending && \+\+wayLoads === 2\) \(opened = pending\)/);
+    assert.equal(toolJs.match(/(?<!let )\bopened = /g)?.length, 1, "opened is set in one place");
+    // What Allow shows and sets is the server's record of the ask (allow-asks.ts), read back for the screen's load, never the message.
+    assert.match(toolJs, /answerAllow\(m, frame, c, shipped, \(\) => opened\?\.load \?\? null\)/);
+    assert.match(toolJs, /const recorded = load \? await api\(`\/allow\/\$\{enc\(m\.ask\)\}\?load=\$\{enc\(load\)\}`\)/);
     const allowJs = readFileSync(resolve(app, "allow.js"), "utf8");
     assert.doesNotMatch(allowJs, /method: "PUT"/, "allow.js sets nothing itself");
     for (const f of ["widget-frame.js", "widget-own.js"]) {
