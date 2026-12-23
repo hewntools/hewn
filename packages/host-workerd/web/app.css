@@ -454,10 +454,8 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .hub-paging:empty { display: none; }
 /* Get started's card over Official Tools (#488, design pass gs3-install): in Get started's own amber and teal, its four
    parts in a row (two on a phone). */
-.card.guide-card { --gs-a: oklch(0.80 0.15 75); --gs-a-ink: oklch(0.55 0.14 65); --gs-a-soft: oklch(0.80 0.15 75 / 0.16); --gs-b: oklch(0.62 0.09 195); border-color: var(--gs-a); box-shadow: 0 0 0 3px var(--gs-a-soft); display: flex; flex-direction: column; gap: var(--s2); }
-@media (prefers-color-scheme: dark) { .card.guide-card { --gs-a-ink: oklch(0.84 0.14 78); } }
-[data-theme="dark"] .card.guide-card { --gs-a-ink: oklch(0.84 0.14 78); }
-[data-theme="light"] .card.guide-card { --gs-a-ink: oklch(0.55 0.14 65); }
+/* Get started's amber and teal, from the system's tokens (each follows the theme). */
+.card.guide-card { --gs-a: var(--c5); --gs-a-ink: var(--warn); --gs-a-soft: var(--warn-soft); --gs-b: var(--c6); border-color: var(--gs-a); box-shadow: 0 0 0 3px var(--gs-a-soft); display: flex; flex-direction: column; gap: var(--s2); }
 .guide-head { align-items: center; flex-wrap: wrap; }
 .guide-card .eyebrow { color: var(--gs-a-ink); }
 .guide-steps { display: inline-flex; gap: 3px; flex: 1 0 auto; }

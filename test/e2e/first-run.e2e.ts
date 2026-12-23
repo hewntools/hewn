@@ -654,7 +654,7 @@ try {
       }
     });
 
-  await step("Get started: Start with something ready opens Official Tools under its card; the tool installed there opens, Home has it beside Get started, and Get started offers the rest without forcing any (#488)", async () => {
+  await step("Get started: Start with something ready opens Official Tools under its card, tools with a screen only; the tool installed there opens, Home has it beside Get started, and Get started offers the rest without forcing any (#488)", async () => {
     try {
       // Back to Get started's first screen.
       await page.goto(`${web}/#/app/get-started`);
@@ -672,6 +672,9 @@ try {
       await page.getByRole("heading", { name: "Official Tools" }).waitFor();
       await page.locator(".hub-card", { hasText: "Idea Tracker" }).waitFor();
       if (await page.locator(".hub-card", { hasText: "What Hewn is" }).count()) throw new Error("Get started is in the grid under its own card");
+      // Nor a connection: each tool under the card has a screen.
+      const names = await page.locator(".hub-card .strong").allTextContents();
+      if (names.some((n: string) => ["GitHub", "Todoist", "Garmin", "Notion", "Telegram"].includes(n.trim()))) throw new Error(`a connection under Get started's card: ${names.join(", ")}`);
       await page.screenshot({ path: shot("get-started-install") });
       // A tool's page keeps the way: its Back goes to Official Tools with the card.
       await page.locator(".hub-card", { hasText: "Idea Tracker" }).click();

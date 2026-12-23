@@ -115,7 +115,7 @@ function guideCard(gs) {
       h("a", { class: "btn link sm", href: `#/app/${GET_STARTED}` }, "Back to Get started"),
     ),
     h("h2", { class: "flush" }, "Start with something ready"),
-    h("p", { class: "muted flush" }, "Each Official Tool below has four parts, the same as any tool you build later. Pick one and install it. It opens right after, so you can record one real thing."),
+    h("p", { class: "muted flush" }, "A tool can have four parts, and so can any tool you build later. Pick one below and install it. It opens right after, so you can record one real thing."),
     h("div", { class: "guide-parts" }, part("A screen", "Opens from Home"), part("A widget", "On Home, at a glance"), part("Things your agents can do", "Ask it, record in it"), part("Its own data", "Kept in your Hewn")),
   );
 }
@@ -131,8 +131,9 @@ async function hubPage(q) {
   const names = { all, shelf: tools };
   if (!here()) return;
   const guide = guided(q, all);
-  // Under Get started's card, the grid starts at the first tool to try: Get started itself is the card above it.
-  const listed = guide ? tools.filter((t) => t.id !== GET_STARTED) : tools;
+  // Under Get started's card, the grid holds tools to try, each with a screen: not Get started itself (it's the card
+  // above it), and not a connection (it holds a service's sign-in, and opens from Connections).
+  const listed = guide ? tools.filter((t) => t.id !== GET_STARTED && t.kind !== "connection") : tools;
   let filter = q?.get("tag") ?? "all";
   let text = "";
   let at = 0;
