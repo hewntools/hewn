@@ -1060,14 +1060,18 @@ export class Registry {
          JOIN capabilities t ON t.id = b.capability_id WHERE c.conversation IS NOT NULL ORDER BY b.created_at, b.rowid`,
       )
       .all() as Row[];
+    // Each build's conversation, as kept, by build: a build chained after another (a new tool's widgets, after the tool)
+    // carries the same one, already in the thread through the build it waited on.
+    const conversations = new Map(rows.map((r) => [r.id as string, r.conversation as string]));
     this.transaction(() => {
       for (const r of rows) {
         const capabilityId = r.capability_id as string;
         const at = r.created_at as string;
         // A retry carries the conversation of the build it retries: the thread shows it through that build.
-        const req = JSON.parse(r.request as string) as { retryOf?: string; autoRetryOf?: string };
+        const req = JSON.parse(r.request as string) as { retryOf?: string; autoRetryOf?: string; after?: string };
         if (req.retryOf || req.autoRetryOf) continue;
-        for (const turn of JSON.parse(r.conversation as string) as BuildTurn[]) this.appendThread(capabilityId, { kind: turn.role, turn }, at);
+        const said = !!req.after && conversations.get(req.after) === r.conversation;
+        if (!said) for (const turn of JSON.parse(r.conversation as string) as BuildTurn[]) this.appendThread(capabilityId, { kind: turn.role, turn }, at);
         this.appendThread(capabilityId, { kind: "build", buildId: r.id as string }, at);
       }
     });

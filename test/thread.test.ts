@@ -279,4 +279,19 @@ describe("a tool's thread", () => {
       ["user", "intake", m.buildId],
     );
   });
+
+  test("before threads, a new tool made with widgets: its conversation is in the thread once, before the tool's build; the widgets build follows", async () => {
+    t.queue(() => {}, () => {});
+    const conversation = [{ role: "user" as const, content: "a mood tracker with a widget" }, { role: "intake" as const, content: "DRAFT\na mood tracker" }];
+    const b = await t.platform.create(USER, { name: "Mood", purpose: "Track my mood.", requirements: "A mood tracker.", widgets: true, conversation });
+    assert.ok(b.widgetsBuildId);
+    await t.platform.settle(b.buildId);
+    await t.platform.settle(b.widgetsBuildId!);
+    t.platform.registry.db.exec("DROP TABLE thread_entries");
+    const r = new Registry(t.platform.registry.db);
+    assert.deepEqual(
+      r.threadEntries(b.capabilityId).map((e) => (e.kind === "build" ? e.buildId : e.kind)),
+      ["user", "intake", b.buildId, b.widgetsBuildId],
+    );
+  });
 });
