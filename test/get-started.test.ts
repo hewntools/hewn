@@ -7,7 +7,7 @@ import { after, describe, test } from "node:test";
 import { type Agent, GET_STARTED, USER } from "@hewntools/core/auth.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
 import { cpSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
-import { installGetStarted } from "@hewntools/host-workerd/surface/get-started.ts";
+import { getStartedInstall, installGetStarted } from "@hewntools/host-workerd/surface/get-started.ts";
 import { toolsFor } from "@hewntools/host-workerd/mcp.ts";
 import { editJson, installSeed, setup } from "./helpers.ts";
 
@@ -31,7 +31,7 @@ describe("Get started (#478)", () => {
     assert.equal(cap?.activeVersion, 1);
     assert.equal(t.platform.madeByOfficialTools(GET_STARTED), GET_STARTED);
     // Its own data, empty: nothing chosen yet.
-    assert.deepEqual((await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} })).result, { path: null, screen: "start", done: [], style: null, updated_at: null });
+    assert.deepEqual((await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} })).result, { path: null, screen: "start", done: [], skipped: [], style: null, updated_at: null });
 
     t.platform.archive(USER, GET_STARTED);
     await t.platform.purge(USER, GET_STARTED, GET_STARTED);
@@ -42,6 +42,25 @@ describe("Get started (#478)", () => {
     const preview = await t.platform.hubStage(USER, shelf.tools, GET_STARTED);
     assert.equal((await t.platform.settle((await t.platform.installBundle(USER, preview.token, { name: preview.name })).buildId)).status, "promoted");
     assert.equal(t.platform.madeByOfficialTools(GET_STARTED), GET_STARTED);
+  });
+
+  test("while it's installed, Home is told; a failed install says why, and Try again installs it", async () => {
+    const t = fresh();
+    let fail = true;
+    const flaky = { shelf: { tools: async () => (fail ? Promise.reject(new Error("Official Tools couldn't be read")) : shelf), image: async () => undefined } };
+    // Before a try: nothing to say.
+    assert.equal(getStartedInstall(t.platform), null);
+    const first = installGetStarted(t.platform, flaky);
+    assert.equal(getStartedInstall(t.platform)?.state, "installing");
+    // Twice at once: the one under way.
+    assert.equal(installGetStarted(t.platform, flaky), first);
+    await first;
+    assert.deepEqual(getStartedInstall(t.platform), { state: "failed", reason: "Official Tools couldn't be read", card: { id: GET_STARTED, name: "Get started" } });
+    fail = false;
+    await installGetStarted(t.platform, flaky);
+    assert.equal(t.platform.registry.getCapability(GET_STARTED)?.activeVersion, 1);
+    // Installed: nothing more to say.
+    assert.equal(getStartedInstall(t.platform), null);
   });
 
   test("it never counts in the usage counts: not as a tool, its install not as a build, its use not as a call; an ordinary tool's use counts (#492)", async () => {
@@ -132,7 +151,7 @@ describe("Get started (#478)", () => {
     // A schedule: an agent can't propose one on Get started, and its own operations hold only where the owner is in it.
     assert.throws(() => t.platform.proposeSchedule(agent, { capabilityId: GET_STARTED, operation: "get_progress", cadence: "daily 07:00" }), /no capability 'get-started'/);
     const progress = (await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} })).result as Record<string, unknown>;
-    assert.deepEqual(Object.keys(progress).sort(), ["done", "path", "screen", "style", "updated_at"]);
+    assert.deepEqual(Object.keys(progress).sort(), ["done", "path", "screen", "skipped", "style", "updated_at"]);
     // A widget: Get started has none, and widgets' frames carry no answer for it: only the tool screen's page (tool.js)
     // answers a "setup" message, and it answers Get started as shipped alone.
     assert.equal(t.platform.get(USER, GET_STARTED).widgets, undefined);

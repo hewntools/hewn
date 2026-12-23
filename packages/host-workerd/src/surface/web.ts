@@ -19,6 +19,7 @@ import { SKILL_URL } from "@hewntools/core/skill.ts";
 import type { IntakeProgress, IntakeReply, IntakeRequest } from "./intake-types.ts";
 import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type Hosted, type SurfaceHost, type TunnelStatus } from "./host.ts";
 import { loadOfTicket, passesOf, readAsk, rememberRenewal } from "./allow-asks.ts";
+import { getStartedInstall, installGetStarted } from "./get-started.ts";
 import { recordProposals, takeProposal } from "./rule-proposals.ts";
 import { body, cookieValue, errorBody, esc, hexDigest, json, readJson, sse, STATUS, typeOf, validated } from "./http.ts";
 import { fetchLink } from "./fetch-link.ts";
@@ -821,7 +822,12 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
 
   // Home: a layout of icons and widgets. Widgets draw their cached view first, then refresh one by one. `changes`: where
   // Home's question for what changed since starts.
-  if (resource === "home" && !id && method === "GET") return { layout: platform.homeLayout(owner), sort: platform.homeSort(owner), density: platform.homeDensity(owner), gallery: platform.widgetGallery(owner), changes: platform.homeChanges(owner, null).at };
+  // A new Hewn's Get started, still to be installed: Home says how it goes; Try again installs it again.
+  if (resource === "home" && id === "get-started" && method === "POST") {
+    if (host.shelf) void installGetStarted(platform, host, (m) => host.log(m));
+    return { getStarted: getStartedInstall(platform) };
+  }
+  if (resource === "home" && !id && method === "GET") return { getStarted: getStartedInstall(platform), layout: platform.homeLayout(owner), sort: platform.homeSort(owner), density: platform.homeDensity(owner), gallery: platform.widgetGallery(owner), changes: platform.homeChanges(owner, null).at };
   // Home's folders alone: search finds a tool by its folder's name, and asks for no more than that.
   if (resource === "home" && id === "folders" && method === "GET") return { folders: platform.homeFolders(owner), hidden: platform.homeHidden(owner) };
   // An open Home's question, every few seconds: what changed since it last asked.

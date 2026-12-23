@@ -253,6 +253,17 @@ function stopsOf(set) {
   return stops.flatMap(([t, c], i) => [i ? el("span", { class: "ar" }, "→") : null, el("span", { class: `stop ${c}`.trim() }, t)]);
 }
 
+/** Where Hewn runs, in the screens' words: "this Mac" on a Mac (the sketches' words), "this computer" elsewhere. */
+const here = () => (setup.mac ? "this Mac" : "this computer");
+
+/** Where the secrets key is kept, as the rest of a sentence that starts "Tokens and keys are locked with the secrets key". */
+const KEY_KEPT = {
+  keychain: ", kept in this Mac's Keychain.",
+  libsecret: ", kept in this computer's keyring.",
+  file: ", kept in a file in the Hewn home folder (master.key).",
+  given: ", which you hand to Hewn each time it starts.",
+};
+
 /** After Allow: what happens now, and where it changes later. */
 function setSentence() {
   return ["These are set. Change them later in ", el("a", { href: "/#/settings/ai" }, "Settings › AI"), ", and each agent in ", el("a", { href: "/#/agents" }, "Agents"), "."];
@@ -492,8 +503,8 @@ const SCREENS = {
         "div",
         { class: "card agent-rows" },
         el("p", { class: connected ? "small ok-ink" : "small muted" }, connected ? "An agent is connected. Connect another, or go on." : "No agent is connected yet. Each one asks you to approve what it may do."),
-        !hosted && el("div", { class: "agent-row" }, logo("claude", 36), el("div", { class: "col grow" }, el("span", {}, "Claude Code"), el("span", { class: "small muted" }, "On this Mac")), el("button", { class: "btn sm", onclick: askHewn("agent") }, "Connect…")),
-        !hosted && el("div", { class: "agent-row" }, logo("openai", 36), el("div", { class: "col grow" }, el("span", {}, "Codex"), el("span", { class: "small muted" }, "On this Mac")), el("button", { class: "btn sm", onclick: askHewn("agent") }, "Connect…")),
+        !hosted && el("div", { class: "agent-row" }, logo("claude", 36), el("div", { class: "col grow" }, el("span", {}, "Claude Code"), el("span", { class: "small muted" }, `On ${here()}`)), el("button", { class: "btn sm", onclick: askHewn("agent") }, "Connect…")),
+        !hosted && el("div", { class: "agent-row" }, logo("openai", 36), el("div", { class: "col grow" }, el("span", {}, "Codex"), el("span", { class: "small muted" }, `On ${here()}`)), el("button", { class: "btn sm", onclick: askHewn("agent") }, "Connect…")),
         el(
           "div",
           { class: "agent-row" },
@@ -590,7 +601,7 @@ const SCREENS = {
     const foot = el("div", { class: "foot" });
     const drawCards = () => {
       cards.replaceChildren(
-        el("button", { class: "pipe", "aria-pressed": String(!own()), onclick: () => pick(false) }, el("div", { class: "col" }, el("h4", {}, "Only this Mac"), el("p", {}, "For now. Claude Code and Codex here work as they are.")), el("span", { class: "small muted" }, "Nothing to set up. You can add an address later in Settings.")),
+        el("button", { class: "pipe", "aria-pressed": String(!own()), onclick: () => pick(false) }, el("div", { class: "col" }, el("h4", {}, `Only ${here()}`), el("p", {}, "For now. Claude Code and Codex here work as they are.")), el("span", { class: "small muted" }, "Nothing to set up. You can add an address later in Settings.")),
         el(
           "button",
           { class: "pipe", "aria-pressed": String(own()), onclick: () => pick(true) },
@@ -606,13 +617,13 @@ const SCREENS = {
     return [
       stepsBar({ screen: "approve" }),
       el("h1", {}, "Reach Hewn from outside"),
-      el("p", { class: "lede" }, "Hewn is on this Mac. With an address of your own, your phone and agents in the cloud reach it too."),
+      el("p", { class: "lede" }, `Hewn is on ${here()}. With an address of your own, your phone and agents in the cloud reach it too.`),
       lesson(
         node(you(), "Your phone", "Signs in with a passkey"),
         arrow(),
         node(grey("#####/#...#/#####/..#../.###.", 32), "Your address", "hewn.example.com, a domain you own", true),
         arrow(),
-        node(tile(HEWN, 130, 32, 1, "brand"), "Hewn on this Mac", "It must be awake and online"),
+        node(tile(HEWN, 130, 32, 1, "brand"), `Hewn on ${here()}`, "It must be awake and online"),
         arrow("←"),
         node(el("div", { class: "pics" }, logo("claude", 32), logo("openai", 32)), "claude.ai, ChatGPT", "Use your tools, as you allow"),
       ),
@@ -621,8 +632,8 @@ const SCREENS = {
         "details",
         { class: "fine" },
         el("summary", {}, "What an address takes"),
-        el("ol", { class: "steps-ol small muted" }, el("li", {}, "A domain you own"), el("li", {}, "One command in a terminal on this Mac"), el("li", {}, "A DNS record and a proxy, written out for you to copy"), el("li", {}, "A passkey on your phone")),
-        el("p", { class: "small muted" }, "A Mac that sleeps can't answer. A machine that stays on can: a Mac mini, a home server."),
+        el("ol", { class: "steps-ol small muted" }, el("li", {}, "A domain you own"), el("li", {}, `One command in a terminal on ${here()}`), el("li", {}, "A DNS record and a proxy, written out for you to copy"), el("li", {}, "A passkey on your phone")),
+        el("p", { class: "small muted" }, setup.mac ? "A Mac that sleeps can't answer. A machine that stays on can: a Mac mini, a home server." : "A computer that sleeps can't answer. One that stays on can, like a home server."),
       ),
       foot,
     ];
@@ -634,7 +645,7 @@ const SCREENS = {
     el("h1", {}, "Keep a copy of your data"),
     el("p", { class: "lede" }, "Your tools and their data are copied to a folder every night."),
     lesson(
-      node(tile(HEWN, 130, 32, 1, "brand"), "Your tools' data", "On this Mac"),
+      node(tile(HEWN, 130, 32, 1, "brand"), "Your tools' data", `On ${here()}`),
       arrow(),
       node(grey(".###./#...#/#.#.#/#..##/.###.", 32), "Every night", "A copy: 7 daily and 4 weekly kept", true),
       arrow(),
@@ -647,7 +658,7 @@ const SCREENS = {
         ? el("div", { class: "col" }, el("span", {}, "Your own folder"), el("span", { class: "small ok-ink" }, "A folder of your own is chosen."))
         : el("div", { class: "col" }, el("span", {}, "The default folder, next to your data"), el("span", { class: "small warn-ink" }, "It's on the same disk as your data: if the disk dies, both are lost.")),
     ),
-    el("details", { class: "fine" }, el("summary", {}, "Your keys aren't in the copy"), el("p", { class: "small muted" }, "Tokens and keys are locked with Hewn's secrets key, kept in this Mac's Keychain. A copy restored on another machine needs that key, or you paste your tokens again.")),
+    el("details", { class: "fine" }, el("summary", {}, "Your keys aren't in the copy"), el("p", { class: "small muted" }, `Tokens and keys are locked with the secrets key${KEY_KEPT[setup.secretsKey] ?? `, kept on ${here()}.`} A copy restored on another machine needs that key, or you paste your tokens again.`)),
     el("div", { class: "foot" }, el("button", { class: "btn", onclick: askHewn("backupFolder") }, setup.backupFolder ? "Change the folder…" : "Pick a folder…"), el("button", { class: "btn primary", onclick: () => go({ screen: nextAfter("backups") }) }, "Next")),
   ],
 
@@ -752,15 +763,25 @@ function setupList() {
     await readSetup();
     const steps = SETUP.filter(([key]) => key in setup);
     if (!steps.length) return list.replaceChildren(el("li", { class: "note" }, "Hewn's setup can't be read here."));
-    const open = steps.filter(([key]) => !setup[key]).map(([key, label, why, sheet, href]) => ({ key, label, why, sheet, href, command: terminalCommand(key, setup) }));
+    const skipped = progress.skipped ?? [];
+    const notDone = steps.filter(([key]) => !setup[key]);
+    const open = notDone.filter(([key]) => !skipped.includes(key)).map(([key, label, why, sheet, href]) => ({ key, label, why, sheet, href, command: terminalCommand(key, setup) }));
+    const left = notDone.filter(([key]) => skipped.includes(key));
     // Drawn again only when something changed: a command being selected or copied stays as it is.
-    const now = JSON.stringify([open, setup.docker]);
+    const now = JSON.stringify([open, left.map(([key]) => key), setup.docker]);
     if (now !== shown) {
       shown = now;
       list.replaceChildren(
         ...open.map(({ key, label, why, sheet, href, command }) =>
           command
-            ? el("li", { class: "terminal-step", "data-step": key }, el("span", { class: "dot", "aria-hidden": "true" }), el("div", { class: "col" }, el("span", {}, label), commandBlock(command, setup.docker)))
+            ? el(
+                "li",
+                { class: "terminal-step", "data-step": key },
+                el("span", { class: "dot", "aria-hidden": "true" }),
+                el("div", { class: "col" }, el("span", {}, label), commandBlock(command, setup.docker)),
+                // Hewn kept in the foreground on purpose: the owner leaves the step out of what's left.
+                key === "background" && el("button", { class: "btn sm ghost", "aria-label": `Skip: ${label}`, onclick: () => skip(key, true) }, "Skip"),
+              )
             : el(
                 "li",
                 { "data-step": key },
@@ -769,12 +790,14 @@ function setupList() {
                 sheet ? el("button", { class: "btn sm", "aria-label": `Set up: ${label}`, onclick: askHewn(sheet) }, "Set it up") : el("a", { class: "btn sm", href }, "Set it up"),
               ),
         ),
-        ...(open.length ? [] : [el("li", { class: "note" }, "Nothing left: everything Hewn asks about is set up.")]),
+        ...(open.length ? [] : [el("li", { class: "note" }, left.length ? "Nothing left but what you skipped." : "Nothing left: everything Hewn asks about is set up.")]),
+        ...left.map(([key, label]) => el("li", { class: "note skipped", "data-step": key }, el("span", { class: "grow" }, `You skipped “${label}”.`), el("button", { class: "btn sm ghost", "aria-label": `Undo: skip ${label}`, onclick: () => skip(key, false) }, "Undo"))),
       );
     }
     // A terminal's step is done outside this screen: look again every 3 s while one shows, for up to 10 minutes.
     if (open.some((x) => x.command) && document.visibilityState === "visible" && Date.now() < watchUntil) timer = setTimeout(fill, 3000);
   };
+  const skip = (step, skipped) => call("skip_step", { step, skipped }).then((r) => (r.result && (progress = r.result), fill()));
   list.refresh = () => ((watchUntil = Date.now() + WATCH_MS), fill());
   list.refresh();
   return list;

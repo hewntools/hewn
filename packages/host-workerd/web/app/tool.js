@@ -326,7 +326,13 @@ async function setupState() {
     // What's left of the builder is Claude Code's sign-in, which only a terminal does: Get started prints the command.
     // Not when Hewn's home isn't the usual one (its command then names it): Settings shows that one in full.
     const signIn = chosen && !state.builder && builder?.name === "claude" && builder.found && builder.loggedIn === false && (docker || builder.command === "hewn builder sign-in claude");
-    Object.assign(state, { background: status.background === true, builderSignIn: !!signIn, docker, modelKey: !!models?.providers?.some((p) => p.keySet), publicAddress: !!remote.url, backupFolder: !!s.backupDir, usageCounts: typeof s.usageCounts === "boolean", usageAsked: s.usageAsked === true });
+    // Hewn in the background: left out when `hewn service install` in a new terminal would set up another Hewn (this
+    // one has a home or port of its own), as the sign-in above is.
+    if (status.background === true || status.usualService !== false) state.background = status.background === true;
+    // Where Hewn runs and where the secrets key is kept, for the screen's words: a kind of place, never a path.
+    const KEYS = ["keychain", "libsecret", "file", "given"];
+    Object.assign(state, { mac: status.mac === true, ...(KEYS.includes(status.secretsKey) ? { secretsKey: status.secretsKey } : {}) });
+    Object.assign(state, { builderSignIn: !!signIn, docker, modelKey: !!models?.providers?.some((p) => p.keySet), publicAddress: !!remote.url, backupFolder: !!s.backupDir, usageCounts: typeof s.usageCounts === "boolean", usageAsked: s.usageAsked === true });
   }
   return state;
 }

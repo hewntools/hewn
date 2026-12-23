@@ -51,6 +51,7 @@ import { watchHealth } from "./watch.ts";
 import type { ActivityView } from "@hewntools/core/platform/activity.ts";
 import type { HostAllowance } from "@hewntools/core/models.ts";
 import { workerdBinary } from "../app-dir.ts";
+import { usualService } from "../service.ts";
 import { signalChild, signalGroup, stopLeftover } from "./group.ts";
 import { makeSecretsFolder, secretsFolder, secretsFolderName } from "../secrets-dir.ts";
 import { setScratch } from "../scratch.ts";
@@ -940,7 +941,10 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       // HEWN_LOG_FILE) or Docker did; in Docker, a terminal's command goes through `docker compose exec`.
       const docker = process.env.HEWN_CONTAINER === "docker";
       const background = docker || !!process.env.HEWN_LOG_FILE;
-      return { machine: hostname().replace(/\.local$/, ""), background, docker, version: VERSION, dataFormat: DATA_FORMAT, lastBackup: listBackups(backupDir())[0]?.at ?? null, backupDir: backupDir(), latest: check ? (o.latest?.() ?? null) : null, newerLine: check ? (o.newerLine?.() ?? null) : null, notes: check ? (o.latestNotes?.() ?? []) : [] };
+      // Where Hewn runs and where its secrets key is kept, for Get started's words ("this Mac", "this Mac's Keychain");
+      // and whether `hewn service install` in a new terminal sets up this Hewn (the usual home and port).
+      const mac = !docker && process.platform === "darwin";
+      return { machine: hostname().replace(/\.local$/, ""), background, docker, mac, secretsKey: secretsKey.source, usualService: !docker && usualService(o.home.root, o.port), version: VERSION, dataFormat: DATA_FORMAT, lastBackup: listBackups(backupDir())[0]?.at ?? null, backupDir: backupDir(), latest: check ? (o.latest?.() ?? null) : null, newerLine: check ? (o.newerLine?.() ?? null) : null, notes: check ? (o.latestNotes?.() ?? []) : [] };
     },
     "/setup/connect": async (b, req, res) => {
       const send = ndjson(res);

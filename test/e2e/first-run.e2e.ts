@@ -763,7 +763,8 @@ try {
     // What the screen hears: yes or no per step, never a value.
     const frame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
     const heard = await frame.evaluate(() => (window as any).hewn.setup());
-    if (!Object.values(heard).every((v) => typeof v === "boolean") || heard.builder !== true || heard.agents !== true) throw new Error(`heard ${JSON.stringify(heard)}`);
+    // secretsKey names a kind of place ("keychain"…), never a value.
+    if (!Object.entries(heard).every(([k, v]) => (k === "secretsKey" ? typeof v === "string" : typeof v === "boolean")) || heard.builder !== true || heard.agents !== true) throw new Error(`heard ${JSON.stringify(heard)}`);
     await page.screenshot({ path: shot("get-started-setup") });
     // Answered in Settings (here by its request), then back: done.
     await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ usageCounts: false }) }));
@@ -773,7 +774,16 @@ try {
   });
 
   await step("Get started's last screen: a step only a terminal does shows its exact command, and leaves the list on its own once it's done (#500)", async () => {
-    // This Hewn runs in a terminal (no service): the step is left, with the command and where it runs.
+    // This Hewn runs in a terminal (no service): the step is left, with the command and where it runs. As on the usual
+    // home and port (this one has its own, where the step is left out: the command would set up another Hewn).
+    await page.route("**/api/status", async (route: any) => {
+      try {
+        const r = await sendOn(route);
+        await route.fulfill({ response: r, json: { ...(await r.json()), usualService: true } });
+      } catch {}
+    });
+    await page.reload();
+    await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
     const steps = getStarted().getByRole("list", { name: "Set up" });
     const row = steps.locator("li[data-step='background']");
     await row.getByText("Hewn runs in the background").waitFor();
@@ -1365,6 +1375,118 @@ try {
       if (a?.approvalMode !== "wait") throw new Error(`approved as ${a?.approvalMode}, not as changed on the sheet`);
     } finally {
       await page.evaluate(() => fetch("/api/agents/test-helper", { method: "DELETE", headers: { "x-hewn-ui": "1" } }));
+    }
+  });
+
+  await step("Get started off a Mac says this computer and where the secrets key is, on a Mac this Mac; the background row has Skip and Undo, and is left out for another Hewn's home; Home says Get started is being installed, or why it couldn't be, with Try again", async () => {
+    // Before part(1), so on Get started's last screen, yet nothing after it builds on it: once, in part 1 (the parts
+    // have a time limit each).
+    if (onlyPart && onlyPart !== 1) return;
+    const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    let where: Record<string, unknown> = { mac: false, secretsKey: "libsecret", background: false, usualService: true };
+    const statusUrl = (u: URL) => u.pathname === "/api/status";
+    await page.context().route(
+      statusUrl,
+      async (r: any) => {
+        const res = await r.fetch();
+        return r.fulfill({ response: res, json: { ...(await res.json()), ...where } });
+      },
+    );
+    // Each look, with `on` (in the tool's own frame, which scrolls by itself) brought into view.
+    const shoot = async (name: string, on?: any) => {
+      for (const colorScheme of ["light", "dark"] as const)
+        for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
+          await page.emulateMedia({ colorScheme });
+          await page.setViewportSize(viewport);
+          await page.waitForTimeout(250);
+          if (on) await on.scrollIntoViewIfNeeded();
+          await page.screenshot({ path: shot(`${name}-${colorScheme}-${form}`), fullPage: true });
+        }
+      await page.emulateMedia({ colorScheme: null });
+      await page.setViewportSize({ width: 1280, height: 860 });
+    };
+    const open = async (screen: string) => {
+      await page.goto(`${web}/#/app/get-started`);
+      await getStarted().locator("h1").first().waitFor({ timeout: 15_000 });
+      await gs().evaluate((s: string) => (window as any).hewn.call("save_progress", { screen: s }), screen);
+      await page.reload();
+      await getStarted().locator("h1").first().waitFor({ timeout: 15_000 });
+    };
+    try {
+      // Off a Mac: this computer, and the keyring the secrets key is in.
+      await open("reach");
+      await getStarted().getByRole("heading", { name: "Only this computer" }).waitFor({ timeout: 15_000 });
+      await getStarted().getByText("Hewn on this computer", { exact: true }).waitFor();
+      if (await getStarted().getByText(/\bMac\b/).count()) throw new Error("the reach screen says Mac off a Mac");
+      await shoot("gs-reach-computer");
+      await open("backups");
+      await getStarted().getByText("Your keys aren't in the copy").click({ timeout: 15_000 });
+      await getStarted().getByText(/locked with the secrets key, kept in this computer's keyring\./).waitFor({ timeout: 15_000 });
+      if (await getStarted().getByText(/\bMac\b/).count()) throw new Error("the backups screen says Mac off a Mac");
+      await shoot("gs-backups-computer", getStarted().getByText(/locked with the secrets key/));
+      // On a Mac: the words as they were.
+      where = { ...where, mac: true, secretsKey: "keychain" };
+      await open("reach");
+      await getStarted().getByRole("heading", { name: "Only this Mac" }).waitFor({ timeout: 15_000 });
+      await open("backups");
+      await getStarted().getByText("Your keys aren't in the copy").click({ timeout: 15_000 });
+      await getStarted().getByText(/locked with the secrets key, kept in this Mac's Keychain\./).waitFor({ timeout: 15_000 });
+      // The background row: its command and Skip; skipped, a line with Undo, kept after a reload; Undo brings it back.
+      await open("done");
+      const row = getStarted().locator('li[data-step="background"]');
+      await row.getByText("hewn service install", { exact: true }).waitFor({ timeout: 15_000 });
+      await shoot("gs-background-skip", row);
+      await row.getByRole("button", { name: "Skip: Hewn runs in the background" }).click();
+      const skipped = getStarted().locator("li.skipped", { hasText: "You skipped “Hewn runs in the background”." });
+      await skipped.waitFor({ timeout: 15_000 });
+      if (await getStarted().locator("li.terminal-step[data-step='background']").count()) throw new Error("the row stayed after Skip");
+      await shoot("gs-background-skipped", skipped);
+      await page.reload();
+      await skipped.waitFor({ timeout: 15_000 });
+      await skipped.getByRole("button", { name: "Undo: skip Hewn runs in the background" }).click();
+      await row.getByText("hewn service install", { exact: true }).waitFor({ timeout: 15_000 });
+      // Another Hewn's home or port: the command would set up the usual one, so the row isn't there.
+      where = { ...where, usualService: false };
+      await page.reload();
+      await getStarted().getByRole("heading", { name: "Done for now" }).waitFor({ timeout: 15_000 });
+      await getStarted().getByRole("list", { name: "Set up" }).locator("li").first().waitFor({ timeout: 15_000 });
+      if (await row.count()) throw new Error("the background row shows for another Hewn's home");
+    } finally {
+      await page.context().unroute(statusUrl);
+    }
+    // Home on a new Hewn, empty while Get started is installed: it says so; failed, why, with Try again.
+    const card = (await page.evaluate(() => fetch("/api/capabilities", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()))).find((c: any) => c.id === "get-started");
+    let install: Record<string, unknown> = { state: "installing", card };
+    let tried = 0;
+    const capsUrl = (u: URL) => u.pathname === "/api/capabilities";
+    const homeUrl = (u: URL) => u.pathname === "/api/home" || u.pathname === "/api/home/get-started";
+    await page.context().route(capsUrl, (r: any) => r.fulfill({ json: [] }));
+    await page.context().route(
+      homeUrl,
+      async (r: any) => {
+        if (r.request().method() === "POST") return (tried++, r.fulfill({ json: { getStarted: { ...install, state: "installing" } } }));
+        const res = await r.fetch();
+        return r.fulfill({ response: res, json: { ...(await res.json()), getStarted: install } });
+      },
+    );
+    try {
+      await page.evaluate(() => sessionStorage.setItem("hewn.getStarted.opened", "1"));
+      await page.goto(`${web}/#/`);
+      await page.locator(".get-started-notice", { hasText: "Get started is being installed. It opens here when it's ready." }).waitFor({ timeout: 15_000 });
+      await shoot("home-get-started-installing");
+      install = { state: "failed", reason: "Official Tools couldn't be read.", card };
+      await page.reload();
+      const failed = page.locator(".get-started-notice", { hasText: "Get started couldn't be installed: Official Tools couldn't be read." });
+      await failed.waitFor({ timeout: 15_000 });
+      await shoot("home-get-started-failed");
+      install = { state: "installing", card };
+      await failed.getByRole("button", { name: "Try again" }).click();
+      await page.locator(".get-started-notice", { hasText: "is being installed" }).waitFor({ timeout: 15_000 });
+      if (tried !== 1) throw new Error(`Try again asked ${tried} times`);
+    } finally {
+      await page.context().unroute(capsUrl);
+      await page.context().unroute(homeUrl);
+      await page.goto(`${web}/#/settings/about`);
     }
   });
 

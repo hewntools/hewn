@@ -206,7 +206,9 @@
    * `docker` (that terminal's command goes through Docker) and `usageAsked` (the usage counts' question was asked, here
    * or in the Inbox). "refused" for any other tool, and outside the web client.
    */
-  const SETUP_STEPS = ["background", "builder", "builderSignIn", "modelKey", "agents", "publicAddress", "passkey", "backupFolder", "usageCounts", "docker", "usageAsked", "hosted"];
+  const SETUP_STEPS = ["background", "builder", "builderSignIn", "modelKey", "agents", "publicAddress", "passkey", "backupFolder", "usageCounts", "docker", "mac", "usageAsked", "hosted"];
+  // Where the secrets key is kept: a kind of place, one of these, never a value.
+  const KEY_PLACES = ["keychain", "libsecret", "file", "given"];
   const setups = new Map();
   let setupAsked = 0;
   const setup = () =>
@@ -223,7 +225,11 @@
       if (!resolve) return;
       setups.delete(e.data.id);
       const r = e.data.result;
-      resolve(r && typeof r === "object" ? Object.fromEntries(SETUP_STEPS.filter((k) => typeof r[k] === "boolean").map((k) => [k, r[k]])) : "refused");
+      resolve(
+        r && typeof r === "object"
+          ? { ...Object.fromEntries(SETUP_STEPS.filter((k) => typeof r[k] === "boolean").map((k) => [k, r[k]])), ...(KEY_PLACES.includes(r.secretsKey) ? { secretsKey: r.secretsKey } : {}) }
+          : "refused",
+      );
     });
 
   /**
