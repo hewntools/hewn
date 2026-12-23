@@ -723,7 +723,7 @@ try {
     const none = await okJson("updates", ownerApi("/hub-updates"));
     if (none.length) throw new Error(`offered at their version: ${JSON.stringify(none)}`);
     // A later version (Official Tools ship one version of each here): the page is told there is one.
-    const offer = { capabilityId: "kid-quotes", name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: 2, to: 3 }, line: "Says who said it", notNow: false, offered: true };
+    const offer = { capabilityId: "kid-quotes", name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: 2, to: 3 }, line: "Says who said it", changes: [{ line: "Says who said it", date: "2026-12-22" }], missing: [] as string[], notNow: false, offered: true };
     const install = (await sv.admin("status", {})).builds.find((b: any) => b.capabilityId === "kid-quotes");
     const posts: string[] = [];
     const LIST = /\/api\/hub-updates$/;
@@ -760,7 +760,22 @@ try {
       const band = page.locator(".upd-band");
       await band.getByText("v2 is available").waitFor();
       await band.getByText("Says who said it").waitFor();
-      if ((await band.getByRole("link", { name: "What changed ›" }).getAttribute("href")) !== "#/new/tools/kid-quotes") throw new Error("What changed doesn't lead to its page in Official Tools");
+      // What changed: this update in the Updates sheet, in the tool's own numbers (the band's), with what it brings.
+      await band.getByRole("button", { name: "What changed ›" }).click();
+      const one = page.locator("dialog.upd-sheet");
+      await one.getByText("Kid Quotes · v1 → v2").waitFor();
+      await one.getByText("Says who said it").waitFor();
+      if (await one.getByRole("button", { name: "Turn off updates for this tool" }).count()) throw new Error("the sheet from the tool's page offers turning updates off");
+      await one.getByRole("button", { name: "Close" }).click();
+      await one.waitFor({ state: "detached" });
+      // One that needs a tool the owner doesn't have: the band names it, with Install it first, and has no Update.
+      offered = { ...offer, missing: ["running-log"] };
+      await page.goto(`${web}/#/`);
+      await page.goto(`${web}/#/c/kid-quotes`);
+      await band.getByText("v2 depends on", { exact: false }).waitFor();
+      await band.getByRole("link", { name: "Install it first" }).waitFor();
+      if (await band.getByRole("button", { name: "Update", exact: true }).count()) throw new Error("Update offered while v2 needs a tool the owner doesn't have");
+      offered = offer;
       await page.goto(`${web}/#/`);
       await page.locator(".inbox-btn").click();
       const updRow = page.locator(".inbox-row", { hasText: "Updates · 1" });
