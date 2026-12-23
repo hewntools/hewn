@@ -44,6 +44,21 @@ const go = async (next) => {
   scrollTo(0, 0);
 };
 
+/**
+ * Go to one of Hewn's own pages once where the owner is has been kept: Hewn opens a link from this screen (session.js),
+ * and this screen is gone the moment it does.
+ */
+const leave = (href, next) => async () => {
+  await save(next);
+  const a = el("a", { href, hidden: true });
+  document.body.append(a);
+  a.click();
+  a.remove();
+};
+
+/** Official Tools, with Get started's card on top and its way back (Hewn draws both). */
+const SHELF = "/#/new/tools?guide=get-started";
+
 // ---------- pictures: 5×5 glyphs on tiles (ui.css .app-icon), agents' marks, pixel art ----------
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -122,8 +137,8 @@ const SCREENS = {
       "div",
       { class: "doors" },
       el(
-        "a",
-        { class: "door", href: "/#/new/tools", onclick: () => save({ path: "ready", screen: "agents" }) },
+        "button",
+        { class: "door", onclick: leave(SHELF, { path: "ready", screen: "start" }) },
         el("div", { class: "art" }, px("bb.aa/bb.aa/...../aa.bb/aa.bb")),
         el("div", {}, el("h3", {}, "Start with something ready"), el("p", {}, "One of the Official Tools: habits, a reading list, plants. You have it in a moment.")),
         el("div", { class: "meta" }, "You'll have: a tool in use, right away"),
@@ -136,8 +151,8 @@ const SCREENS = {
         el("div", { class: "meta" }, "You'll have: the tool you described"),
       ),
       el(
-        "a",
-        { class: "door", href: "/#/connections", onclick: () => save({ path: "connect", screen: "agents" }) },
+        "button",
+        { class: "door", onclick: leave("/#/connections", { path: "connect", screen: "agents" }) },
         el("div", { class: "art" }, el("div", { class: "logos" }, SERVICES.map(([g, h, s]) => tile(g, h, 30, s)))),
         el("div", {}, el("h3", {}, "Connect something you already use"), el("p", {}, "Your GitHub, Todoist, Garmin, Notion or Telegram, with your own data in a tool of yours.")),
         el("div", { class: "meta" }, "You'll have: your own data on a screen"),
