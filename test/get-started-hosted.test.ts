@@ -137,7 +137,7 @@ describe("Get started on a hosted Hewn (#491)", () => {
     try {
       await click(own, "button", "Next");
       await settle();
-      assert.match(await text(own), /Send a few counts\?/);
+      assert.match(await text(own), /Send anonymous usage counts\?/);
     } finally {
       await own.close();
     }
