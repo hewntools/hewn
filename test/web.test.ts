@@ -11,7 +11,7 @@ import type { CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import type { IntakeRequest } from "@hewntools/cli/intake.ts";
 import type { Platform } from "@hewntools/core/platform.ts";
-import { WEB_CODE } from "@hewntools/host-workerd/surface/web.ts";
+import { inboxLink, WEB_CODE } from "@hewntools/host-workerd/surface/web.ts";
 import { packBundle } from "@hewntools/core/bundle.ts";
 import { readTree } from "@hewntools/cli/workbench.ts";
 import { editJson, installFrom, installSeed, platformWith, SEED, serve, setup, TOKENS } from "./helpers.ts";
@@ -374,6 +374,8 @@ describe("web client (owner surface)", () => {
     test("open a capability UI: returns a single-use link under /tools/<id>/", async () => {
       const { json } = await api("/capabilities/ui-counter/open", { method: "POST" });
       assert.match(json.url, new RegExp(`^http://hewn\\.localhost:${port}/tools/ui-counter/auth\\?ticket=`));
+      // The version it opens at, and that it isn't Get started as shipped (the page's gates hold to this load).
+      assert.deepEqual([json.version, json.getStarted], [(await api("/capabilities")).json.find((c: any) => c.id === "ui-counter").version, false]);
     });
 
     test("rename and logo are owner presentation; the id never changes", async () => {
@@ -1298,6 +1300,30 @@ describe("web client (owner surface)", () => {
         assert.match((await row("maybe-setting")).detail, /^wants to read .+ · optional$/);
         // It runs without it: told, not warned.
         assert.equal((await row("maybe-setting")).severity, "info");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    test("a connection set up whose health check fails: its row opens Connections at it, not its Grant sheet", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-unwell-"));
+      try {
+        cpSync(resolve(FIX, "secret-echo"), dir, { recursive: true });
+        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "unwell-link", name: "Unwell Link" }));
+        const src = join(dir, "src", "index.ts");
+        writeFileSync(src, readFileSync(src, "utf8").replace(`{ status: "connected" }`, `{ status: "broken", detail: "The service didn't answer (HTTP 504)." }`));
+        const cases = join(dir, "tests", "cases.json");
+        writeFileSync(cases, readFileSync(cases, "utf8").replace(`"status": "connected"`, `"status": "broken"`));
+        await installFrom(platform, dir);
+        await api("/capabilities/unwell-link/grants/approve", { method: "POST", body: { grant: "secret:API_TOKEN" } });
+        assert.equal((await api("/capabilities/unwell-link/secrets/API_TOKEN", { method: "PUT", body: { value: "s3cret" } })).status, 200);
+        assert.equal(platform.readiness("unwell-link").ready, true, "set up: nothing left to grant or give");
+        const rows = (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "unwell-link");
+        assert.deepEqual(rows.map((n: any) => [n.kind, n.detail, n.action, n.health]), [["connection", "The service didn't answer (HTTP 504).", "Open Connections", true]]);
+        assert.equal(inboxLink(rows[0]), "/#/connections?c=unwell-link");
+        // One that still needs its key: its row is a setup, as before (the Grant sheet).
+        const { connection } = { connection: { kind: "connection", id: "x", capabilityId: "x", title: "X", detail: "needs API_TOKEN", severity: "warn", action: "Set up" } as const };
+        assert.equal(inboxLink(connection), "/#/c/x");
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }

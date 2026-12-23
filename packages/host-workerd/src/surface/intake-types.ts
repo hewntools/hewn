@@ -4,6 +4,7 @@
 import type { BundleSummary } from "@hewntools/core/bundle.ts";
 import type { CapabilityManifest } from "@hewntools/core/manifest.ts";
 import type { SummaryInput } from "@hewntools/core/platform.ts";
+import type { RecentEntry } from "@hewntools/core/registry.ts";
 
 /**
  * An image or text file the owner attached with a message: a ref into the owner's attachments
@@ -41,6 +42,12 @@ export interface IntakeRequest {
   /** Modifying as a Polish (opened from the tool's Polish…): the reply is a Polish to build, its note in the owner's terms. */
   polish?: boolean;
   messages: IntakeMessage[];
+  /**
+   * From the web client: a turn of the tool's thread (#482). `turn` is the owner's new message; the platform puts it
+   * in the thread and fills `messages` in from the conversation going on there.
+   */
+  thread?: boolean;
+  turn?: { content: string; attachments?: unknown };
   /** Filled in by the platform: the owner's capabilities, and the current manifest when modifying. */
   catalog?: { id: string; name: string; purpose: string; operations: string[]; kind?: "connection" }[];
   /** Filled in by the platform: Official Tools the owner hasn't installed, offered instead of drafting them again. */
@@ -55,6 +62,11 @@ export interface IntakeRequest {
    * names the build; the platform fills in the version it made and its turns.
    */
   earlier?: { buildId: string; version?: number; messages?: IntakeMessage[]; asked?: { by: string; text: string } };
+  /**
+   * A turn of a tool's thread: what came before the conversation going on, filled in by the platform. The same entries
+   * a build gets in THREAD.md, with the same cut (its last 20), oldest first.
+   */
+  threadBefore?: RecentEntry[];
   /** The owner's standing rules for building (the platform fills these in): for every tool, and for this one when modifying. */
   instructions?: { global: string[]; tool?: string[] };
   /** Summarizing: the tool's manifest and its text files (each line numbered), cut to a size; `cut` names what was left out or shortened. */

@@ -176,17 +176,20 @@
 
   /**
    * Ask Hewn to open one of its own sheets over this screen (since Hewn 0.5.0; Get started as shipped with Hewn only):
-   * "builder" (who builds tools) or "new" (the box where the owner describes a new tool and sends it). Called from a
-   * click. Resolves "done" or "not-now"; never a value. Hewn refuses it for any other tool: "refused".
+   * "builder" (who builds tools), "new" (the box where the owner describes a new tool and sends it), "agent" (connect
+   * an agent), "modelKey" (a model provider's key), "publicAddress", "passkey", "backupFolder" or "connect" with
+   * `{ service }` (one of the Official connections, its key, then the tool made for it). Called from a click. Resolves
+   * "done" or "not-now"; never a value (no address, key or folder). Hewn refuses it for any other tool, and while one
+   * of its sheets is open: "refused".
    */
   const asks = new Map();
   let asked = 0;
-  const ask = (sheet) =>
+  const ask = (sheet, { service } = {}) =>
     new Promise((resolve) => {
       if (window.top === window.self) return resolve("refused");
       const id = ++asked;
       asks.set(id, resolve);
-      window.parent.postMessage({ hewn: 1, type: "ask", sheet: String(sheet), id }, "*");
+      window.parent.postMessage({ hewn: 1, type: "ask", sheet: String(sheet), id, ...(service === undefined ? {} : { service: String(service) }) }, "*");
     });
   if (window.top !== window.self)
     addEventListener("message", (e) => {
@@ -202,7 +205,7 @@
    * never a value. Besides the steps: `builderSignIn` (what's left of the builder is its sign-in in a terminal) and
    * `docker` (that terminal's command goes through Docker). "refused" for any other tool, and outside the web client.
    */
-  const SETUP_STEPS = ["background", "builder", "builderSignIn", "agents", "publicAddress", "passkey", "backupFolder", "usageCounts", "docker"];
+  const SETUP_STEPS = ["background", "builder", "builderSignIn", "modelKey", "agents", "publicAddress", "passkey", "backupFolder", "usageCounts", "docker"];
   const setups = new Map();
   let setupAsked = 0;
   const setup = () =>
@@ -222,10 +225,48 @@
       resolve(r && typeof r === "object" ? Object.fromEntries(SETUP_STEPS.filter((k) => typeof r[k] === "boolean").map((k) => [k, r[k]])) : "refused");
     });
 
+  /**
+   * Ask Hewn to change some of its own settings (since Hewn 0.5.0; Get started as shipped with Hewn only). Called from a
+   * click: `hewn.allow({ area: "agents", set: { approvalMode, codeReading, secondLook } })`. Hewn shows its own confirm
+   * listing each change, and the owner allows it there or not. Resolves "done" or "not-now"; never a value. Anything
+   * Hewn doesn't know, or any other tool: "refused". Hewn records the ask first (only Get started as shipped may make
+   * one), and the web client is handed only the record's id: what Allow sets is what Hewn recorded.
+   */
+  const allows = new Map();
+  let allowAsked = 0;
+  const allow = (change) =>
+    new Promise((resolve) => {
+      if (window.top === window.self) return resolve("refused");
+      const id = ++allowAsked;
+      allows.set(id, resolve);
+      let plain;
+      try {
+        plain = JSON.parse(JSON.stringify(change ?? null));
+      } catch {
+        plain = null;
+      }
+      fetch("/api/allow", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ change: plain }) })
+        .then(async (r) => (r.ok ? (await r.json()).ask : null))
+        .catch(() => null)
+        .then((ask) => {
+          if (typeof ask !== "string") return allows.delete(id), resolve("refused");
+          window.parent.postMessage({ hewn: 1, type: "allow", ask, id }, "*");
+        });
+    });
+  if (window.top !== window.self)
+    addEventListener("message", (e) => {
+      if (e.source !== window.parent || e.data?.hewn !== 1 || e.data.type !== "allowed") return;
+      const resolve = allows.get(e.data.id);
+      if (!resolve) return;
+      allows.delete(e.data.id);
+      resolve(["done", "not-now"].includes(e.data.result) ? e.data.result : "refused");
+    });
+
   /** Convenience for capability UIs: hewn.call("op", input) → { result } | { error, message }. */
   window.hewn = {
     ask,
     setup,
+    allow,
     call: (operation, input = {}) =>
       fetch("/api/invoke", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ operation, input }) }).then((r) => r.json()),
     manifest: () => fetch("/api/manifest").then((r) => r.json()),

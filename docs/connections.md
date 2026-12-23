@@ -40,6 +40,8 @@ Hewn's own GitHub connection reads issues and writes nothing to GitHub:
 
 It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in the connection's **Set up** on Connections. A token GitHub refuses (wrong, expired or revoked) shows as **expired** there, with where to make a new one.
 
+On a new Hewn, Get started's **Connect something you already use** walks through it in Hewn's own sheets: the connection, its token (checked with GitHub before the sheet closes) and Issue Tracker ([Quickstart](quickstart.md)).
+
 On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), ask for a tool that uses it ("Show the open issues of hewntools/hewn on Home"), or let an agent call it.
 
 ### Issue Tracker
@@ -52,6 +54,16 @@ Issue Tracker, in Official Tools, follows issues on GitHub through this connecti
 - **Needs you:** every issue with something new since you looked, and every open one you marked urgent or high. The screen, the widget and your agents (`needs_attention`) get the same list.
 
 It writes nothing to GitHub.
+
+### Hewn Feedback
+
+Hewn Feedback, in Official Tools, is for feedback on Hewn itself: you write it, post it as an issue on hewntools/hewn on GitHub, and follow it. It works with this connection but doesn't need it: without it, writing and posting work, and its screen says that following needs the GitHub connection, with a link to add it. A fresh install starts empty.
+- **Write:** one box. Its first line becomes the title. What you type is kept as a draft until you post it, and a draft opens again into the box. An agent can write one for you (`add_draft`).
+- **Post:** **Post on GitHub** opens GitHub's own page for a new issue in a new tab, with the title and text filled in, and you press **Submit** there. Issues on GitHub are public: anyone can read what you post. A text too long to fill in on that page goes on your clipboard when you press the button, and the page asks you to paste it.
+- **Follow:** the tool reads which GitHub account the connection's token belongs to, then the issues that account opened on hewntools/hewn: open or closed, labels, milestone, and who wrote the last new comment. A draft you posted is matched to its issue by its title; if you changed the title on GitHub, match it by hand. It looks when its screen opens (at most every 15 minutes) and when you press **Refresh**. Its page in Official Tools suggests an hourly schedule for `refresh`, so its widget shows what changed.
+- **Since you last looked:** each issue says what changed, and the widget shows how many of your issues are open and what changed last. The tick on a row, or opening the issue, clears it; **All looked at** clears all.
+
+It posts nothing to GitHub: no agent can post through it.
 
 ## Hewn's Telegram connection
 
@@ -107,10 +119,10 @@ Garmin Trend, in Official Tools, shows how training and recovery are trending, f
 - **The trend:** training time, sleep, overnight HRV, Body Battery charged overnight and steps. Each one compares the last 7 days with the 3 weeks before: up, down, or about the same (within 5%). Its 28 days are drawn as a small line beside it. Above them, one sentence sums it up ("More training than the 3 weeks before; recovery is down.").
 - **Last night:** HRV with Garmin's status, time asleep with the sleep score, and how much the Body Battery charged.
 - **Week by week:** training time stacked by kind of activity, and sleep split into deep, REM and light.
-- **On Home:** its widget shows last night's HRV and each measure's direction; the large size adds the four weeks' training time.
-- **Refresh:** the screen reads Garmin again when you open it. Its install sheet suggests a schedule for `refresh` each morning at 07:00: Garmin's data comes a day at a time, so once a day has the widget ready with last night's numbers. The days read stay in the tool, a row a day, without Garmin's ids. When part of Garmin can't be read, the rest is read and the screen says what wasn't.
+- **On Home:** its widget's small size shows last night's HRV, with Garmin's status and time asleep. The medium size adds each measure's direction over the last 7 days. The large size shows the sentence that sums it up, each measure's direction and the four weeks' training time.
+- **Refresh:** the screen reads Garmin again when you open it, if the last read was over half an hour ago, and **Refresh** reads it at any time. Its install sheet suggests a schedule for `refresh` each morning at 07:00: Garmin's data comes a day at a time, so once a day has the widget ready with last night's numbers. The last 28 days read stay in the tool, a row a day, without Garmin's ids: a day older than that is deleted at the next read. When part of Garmin can't be read, the rest is read and the screen says what wasn't.
 - **Your agents and Daily Brief:** `trend` gives agents you allow the same numbers the screen draws. [Daily Brief](#daily-brief) gets two lines: last night, and the trend.
-- **Your day and sample data:** the four weeks end on today in your time zone, the one your browser sends when the screen opens. The sample days are kept apart from Garmin's: Daily Brief leaves them out, and the first read from Garmin replaces them.
+- **Your day:** the four weeks end on today in your time zone, the one your browser sends when the screen opens.
 
 It writes nothing to Garmin.
 
@@ -133,10 +145,9 @@ Todoist Today, in Official Tools, shows today's and overdue tasks from Todoist t
 - **The list:** overdue tasks first, oldest first, then today's; within a day, p1 first, then by time. Each shows its project, its time or the day it was due, and a link to the task in Todoist.
 - **Tick off and add:** a tick closes the task in Todoist (a recurring one moves on to its next date there). **Add** adds a task in Todoist, due today unless you write another day (`tomorrow`, `every friday`).
 - **On Home:** its widget shows how many tasks are left for today, overdue ones counted apart, with a tick on each row.
-- **Refresh:** the screen reads Todoist again when you open it. Its install sheet suggests an hourly schedule for `refresh`, so the widget keeps up without the screen being opened. The last list read stays in the tool, with when it was read; when Todoist can't be read, the screen and the widget say so and show that list.
+- **Refresh:** the screen reads Todoist again when you open it. Its install sheet suggests an hourly schedule for `refresh`, so the widget keeps up without the screen being opened. The last list read stays in the tool, with when it was read; when Todoist can't be read, the screen and the widget say so and show that list. Daily Brief uses that list only if it was read the same day; otherwise its line says Todoist couldn't be read, and when the last list is from.
 - **Your agents and Daily Brief:** `list_today`, `complete` and `add` for agents you allow, and two lines for [Daily Brief](#daily-brief): overdue tasks, and what's due today.
-- **Your day:** today and overdue are counted in your time zone, the one your browser sends when the screen opens. Before that, Todoist Today uses the time zone Todoist gives with a task that has a time.
-- **Sample data:** sample tasks are kept apart from Todoist's. Ticking one off stays in Todoist Today, and Daily Brief leaves them out. The first time Todoist is read, its tasks replace them.
+- **Your day:** today and overdue are counted in your time zone, the one your browser sends when the screen opens. Until the screen has been opened once, they're counted in UTC.
 
 Todoist stays where your tasks live: nothing is edited or deleted there, and a task is only ticked off or added when you or an agent you allowed does it.
 
@@ -166,13 +177,12 @@ Notion Backlog, in Official Tools, keeps one Notion database as a backlog, throu
 - **On Home:** its widget shows how many items are open and the first ones, each with a box that ticks it off.
 - **Refresh:** the screen reads Notion again when you open it. Its install sheet suggests a schedule for `refresh` every hour, so the widget keeps up with what changed in Notion. The last list read stays in the tool (titles, links and the property shown); when Notion can't be read, the list stays and the screen says why.
 - **Your agents and Daily Brief:** `backlog`, `tick` and `add` give agents you allow the same list and the same two actions. [Daily Brief](#daily-brief) gets a line: how many items are open, and the next three.
-- **Sample data:** the sample backlog is kept apart from Notion. Ticking an item off stays in Notion Backlog, Daily Brief leaves it out, and adding to it is refused. Pick a database to use your own.
 
 It deletes and archives nothing in Notion.
 
 ## Health
 
-Each connection reports its health: **connected**, **expired** (sign in again) or **broken**. The **Connections** page shows it for each, with the tools that use the connection. When one needs you, it's in the [Inbox](using-hewn.md#the-inbox) too.
+Each connection reports its health: **connected**, **expired** (sign in again) or **broken**. The **Connections** page shows it for each, with the tools that use the connection. When one needs you, it's in the [Inbox](using-hewn.md#the-inbox) too: its row opens **Connections** with that connection marked, or signs you in again for one that uses a sign-in.
 
 ![The Connections page with two connections: Photo Library, expired and used by nothing yet, and Todo Service, connected and used by Tasks Today](images/connections.png)
 

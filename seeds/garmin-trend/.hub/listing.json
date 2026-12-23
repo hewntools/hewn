@@ -13,7 +13,7 @@
     }
   ],
   "summary": {
-    "message": "See how training and recovery are trending, from Garmin through the Garmin connection: training time, sleep, overnight HRV, Body Battery and steps, the last 7 days against the 3 weeks before, each with its 28 days drawn small. Training shows week by week by kind of activity, and sleep by stage. Last night's HRV and the trend are in a widget on Home, and your agents get the same numbers. With Daily Brief installed, the brief can carry a line for last night and one for the trend.",
+    "message": "See how your training, sleep and recovery are trending over four weeks, from your Garmin data.",
     "keeps": "The last 28 days read from Garmin, a row a day: sleep and its stages, steps, overnight HRV, Body Battery charged and drained, and each day's activities added up by kind. Garmin's identifiers are not kept. Your data stays in Garmin.",
     "reaches": "",
     "findings": [

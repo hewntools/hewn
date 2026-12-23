@@ -109,7 +109,7 @@ A big request can become a few small tools; untick the ones you don't want. Repl
 
 ![A spec proposal for one tool, Bike Care, under the request and the intake's reply: what it's for, that it needs api.open-meteo.com, what it keeps and what's decided, a weekly schedule to approve and a widget, with Keep talking and Build 1 tool; the box below has Attach](images/spec-proposal.png)
 
-The conversation stays where you left it in that browser tab, unsent text and last proposal included, until you build or start another with **+ New**. Opening the box with text already in it (**Change it**, **Ask builder to fix this**) starts a new one. While the intake answers, **Send** is a stop button.
+On New, the conversation stays where you left it in that browser tab, unsent text and last proposal included, until you build or start another with **+ New**. Opening the box with text already in it starts a new one. A tool's own conversation is its [thread](#the-tools-thread), kept in Hewn. While the intake answers, **Send** is a stop button.
 
 You can ask the box about Hewn too ("can a tool read my calendar?"): it answers from these docs, and says when they don't cover it. Anything Hewn doesn't build (a browser extension, say) gets a line saying so.
 
@@ -125,7 +125,7 @@ The screen gets the most care. The builder works out when you'll open the tool a
 
 A new screen gets a look of its own: a palette from its subject (green for plants, purple for sleep) on a neutral page, its own type and layout, and your data drawn as a picture (a timeline, a ring) rather than a form. It records the look in `ui/look.json`; a change keeps it unless you ask.
 
-It also gets your other tools' colours and looks, so the new one looks clearly different, and a tool whose subject has no colour gets a hue well away from the others on Home. It draws the tool's icon first, so Home shows it while it builds, and while a tool an agent made waits for your approval. And it gets each tool's operations, so it can build on them (a Weekly Review reading Running Log's runs) instead of keeping copies.
+It also gets your other tools' colours and looks, so the new one looks clearly different, and a tool whose subject has no colour gets a hue well away from the others on Home. It draws the tool's icon first, so Home shows it while it builds, and while a tool an agent made waits for your approval. And it gets each tool's operations, so it can build on them (a Weekly Review reading Running Log's runs) instead of keeping copies. What another tool's maker wrote (its name, purpose, descriptions and look) comes quoted, as that maker's words, never as instructions; the same goes for the intake, which reads your tools' names and purposes and the manifest of the one you're changing.
 
 As it works, its `check` tool runs Hewn's checks without making anything live, and shows it its screen on a desktop and a phone, light and dark, with problems measured on it (overflow, cut-off text, overlaps). It fixes them and checks again, up to 10 times an attempt; the build's log shows each check.
 
@@ -180,9 +180,31 @@ Within a week of a build, the tool asks once: **Got what you asked for?** **Not 
 
 **Change…** (the tool's bar, its menu, or Info's **Change it** box) opens a panel next to the tool. The tool keeps running while the change builds; then **Reload** shows the new version and **Undo** goes back. The page never reloads by itself. Come back to its tab while the change builds and only the panel catches up, so what's on the tool's screen stays. A change made elsewhere shows **v3 is ready** at its foot.
 
+### The tool's thread
+
+The panel is the tool's thread: one per tool, kept in this Hewn. In it are what you said, what the intake answered, and each build with the version it made, in order. It's the same in every tab and on every device you sign in on, and after Hewn restarts.
+
+- Each day starts with its date. A version shows as one line, **v3 · live** on the one in use, with **Details**.
+- A build runs in the thread, then says **v4 is ready** there, with **Reload** and **Undo**. The box stays under it: a message you send while it builds asks for a change after it.
+- The intake knows the changes still on their way to the tool, so it builds on them: yours by what you asked, an agent's only by the agent's name, never its words.
+- A message goes on from the conversation since the last build. The chat also reads the thread's last 20 entries before that conversation, the same ones a build of yours gets, so you don't explain the tool again.
+- A build you ask for gets the conversation that asked for it, and the thread's last 20 entries before that conversation: your messages, the intake's replies, and each change asked for, with who asked and how it went. Your own changes come with what you asked; an agent's change shows only that the agent asked and how it went, never its words. So does your **Ask builder to fix** on an agent's change: what you typed for the fix is there as your message. From a conversation in a panel (a Polish, a fix, held work, or one picked up from a version), only your messages go, not the intake's replies. So "like the last one" is there for the builder. An entry older than that isn't sent; it stays in the thread for you. A change an agent asks for gets none of it.
+- **Start over** sets the conversation aside, once you confirm: it stays in the thread, and your next message starts a new one.
+- Text you type and don't send stays in that tab.
+- One reply at a time: while a reply is on its way, in this tab or another, **Send** is **Stop**, and **Build** waits until it comes.
+- A reply on its way goes on if you reload or close the tab, and shows in the thread when it comes. **Stop** stops it, and your message goes back in the box.
+- The thread keeps its newest 1,000 entries: past that, the oldest go.
+- The thread stays in this Hewn: a tool you [share](sharing.md), as a file or a link, carries none of it. **Delete** keeps it, so a tool you restore has its thread back. **Delete forever** deletes it with the tool.
+- Opened on a Polish, new widgets, held work or a failed build (**Ask builder to fix**), only that conversation is in the panel. Once you build from it, that conversation and its build go into the thread, where they happened.
+- A change an [agent](agents.md) asked for goes into the thread too, also one it made with its own files: **Claude Code asked**, with what it asked, then its build. A **Polish** and an **Ask builder to fix** show the same way, with what you sent.
+- Such a change doesn't end a conversation you're in: it shows where it happened, and your next message goes on from what you'd said before it.
+- Retrying a build adds nothing: the build's line says how the retry went. Official Tools updates, quick changes (a rename, a new icon) and going back to an earlier version stay out of the thread; the tool's [versions](#versions) list them.
+
+A tool made before Hewn 0.5 starts its thread with the conversations its versions kept.
+
 The proposal is a short brief: what changes, what must keep working, what you decided. The builder must keep existing operations working; Hewn's checks refuse a version that breaks one.
 
-A change can build a [connection](connections.md) first, then wait for it. It can't build a separate new tool (say, a Weather tool this one would read): the chat says so and offers **Start it in New tool**, which opens New with that tool's draft in the box, to send when you're ready. Back in the tool's change panel (in the same browser tab, which keeps the conversation), the note says once the new tool is built: send a message and the change goes on, with the new tool to use. A conversation the tab doesn't keep (one on held work or a failed build, or picked up from an earlier build) says instead to ask for the change again once the new tool is built.
+A change can build a [connection](connections.md) first, then wait for it. It can't build a separate new tool (say, a Weather tool this one would read): the chat says so and offers **Start it in New tool**, which opens New with that tool's draft in the box, to send when you're ready. Back in the tool's thread, the note says once the new tool is built: send a message and the change goes on, with the new tool to use. A conversation outside the thread (one on held work or a failed build, or picked up from an earlier build) says instead to ask for the change again once the new tool is built.
 
 Changes to one tool take turns: a second one waits, then starts from whatever version the first leaves. An agent's change waiting for approval doesn't hold the next one up.
 

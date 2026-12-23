@@ -2,13 +2,14 @@
 
 Hewn runs on your own machine: macOS, Linux, or Windows through WSL.
 
-Install it where the agent that [builds your tools](concepts.md#hewns-two-jobs) (Claude Code, Codex or OpenCode) is signed in, usually the computer you work on. Want Hewn on your phone too? Put it on a machine that's always on and follow [Using Hewn from anywhere](remote-access.md) after this.
+Install it where the agent that [builds your tools](concepts.md#hewns-two-jobs) (Claude Code, Codex or OpenCode) is signed in. To try it, that's the computer you work on. For agents in the cloud and your phone, put it on a machine that stays on ([which box](which-box.md)) and follow [Using Hewn from anywhere](remote-access.md) after this, or run it [in Docker](docker.md).
 
 ## Before you start
 
 - **Node.js 24 or newer.** `node --version`. If it's older: Use [nvm](https://github.com/nvm-sh/nvm), then `nvm install 24`.
 - **A builder:** Claude Code (`claude`), Codex (`codex`) or OpenCode (`opencode`), installed and signed in: with a subscription, an API key, or a cloud provider such as Amazon Bedrock or Google Vertex AI (OpenCode: any provider it supports, a local model server too). It writes and tests your tools.
 - **Linux:** Ubuntu 22.04 or newer, or another distribution with glibc 2.28 or newer.
+- **A machine that stays on,** for agents in the cloud: they call when you're not there. Your laptop is fine to try Hewn. See [Which box](which-box.md).
 
 Rather not install these, or keep a machine running? [Hewn Cloud](https://hewn.tools/?source=docs-quickstart#cloud), the hosted version, runs Hewn for you. It's an invite-only alpha: invites go out in small waves, to people on the waitlist, and the price isn't set yet.
 
@@ -68,11 +69,18 @@ No problems.
 ```
 
 A new Hewn opens **Get started**, a tool from [Official Tools](using-hewn.md#official-tools) that shows what Hewn is and asks what you want first:
-- **Start with something ready**: one of the Official Tools.
+- **Start with something ready**:
+  - Official Tools, with Get started's card on top: the four parts a tool can have, the ones you build too;
+  - the tool you install opens right after, so you can record something real;
+  - back in Get started, the screens that come after any way in, below.
 - **Build something**:
   - choose who [builds your tools](concepts.md#hewns-two-jobs): the agent on this machine that talks each request through with you and builds it;
   - then describe your first tool in Hewn's box beside it.
-- **Connect something you already use**: the [Connections](connections.md) page.
+- **Connect something you already use**:
+  - pick a service: [GitHub](connections.md#hewns-github-connection), with its Issue Tracker, connects from here; Todoist, Garmin, Notion and Telegram open Connections;
+  - Hewn's own sheets install the connection (showing what it asks for first), take its token and check it with the service, then install the tool made for it;
+  - a token the service refuses says why, and you paste another in the same place;
+  - stop at any sheet, and what's done stays done; once it's all done, Get started goes on with the screens below.
 
 ![Get started: Make your own tools. What Hewn is, drawn as you, your tools and your agents, then three ways in: Start with something ready, Build something, and Connect something you already use](images/get-started.png)
 
@@ -82,9 +90,11 @@ After the way you picked, the same screens come for everyone, one at a time:
 - **Keep a copy of your data**: the nightly backup, and where it goes.
 - **Done for now**: where things are in Hewn, and what's left for later.
 
-**Left for later** lists only the steps still open: Hewn running in the background, who builds your tools, an agent connected, reaching Hewn from anywhere, a passkey, a backup folder and your answer on usage counts. Each one links to where it's done. A step only a terminal does (the background, Claude Code's sign-in) shows its command instead, with **Copy**, and leaves the list once you've run it. A step done elsewhere, in Settings, leaves the list when you come back.
+**Left for later** lists only the steps still open: Hewn running in the background, who builds your tools, a model key for tools that think, an agent connected, reaching Hewn from anywhere, a passkey, a backup folder and your answer on usage counts. **Set it up** on a step opens the same sheet Settings uses, over Get started; what you enter there stays in Hewn, and Get started learns only that the step is done. Close the sheet, and nothing changes. A step only a terminal does (the background, Claude Code's sign-in) shows its command instead, with **Copy**, and leaves the list once you've run it. Your answer on usage counts links to Settings. A step done elsewhere, in Settings, leaves the list when you come back.
 
 Get started opens by itself while it's your only tool. **Later** goes to Home, where its tile stays; delete it when you're done, and Official Tools have it again. Agents don't see it.
+
+A Hewn updated from a version before 0.5.0 already has its tools and settings, so Get started isn't added by itself. Under the notice after the update, the Inbox has a row for it: **Get started is in Official Tools**. The row stays when the notice goes, until you open it or Get started is installed. Opening it shows Get started's page with its install sheet, and it's added once you press **Install**. What you'd set up already isn't in its **Left for later** list.
 
 To connect the agents on this machine that will use your tools (Claude Code, Codex, OpenCode), see [Connecting agents](agents.md).
 

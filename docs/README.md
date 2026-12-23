@@ -6,6 +6,7 @@ New to Hewn? Read the [quickstart](quickstart.md), then [concepts](concepts.md).
 
 - [Quickstart](quickstart.md): install, start, upgrade, uninstall
 - [Concepts](concepts.md): tools, agents, Hewn's two jobs, grants, connections, schedules, sharing and Official Tools
+- [Which box](which-box.md): where Hewn runs, and what sleeps
 
 ## Using Hewn
 

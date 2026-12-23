@@ -8,7 +8,7 @@ import type { Deadline } from "./deadline.ts";
 import type { CapabilityManifest, ModelRequirement, WidgetManifest } from "./manifest.ts";
 import type { HostModels, ModelSettings } from "./models.ts";
 import type { Blobs, CapabilityRuntime, Files, SecretStore, Sql, Workbench } from "./ports.ts";
-import { type AttachmentRef, type BuildContext, type BuildFeedback, type BuildKind, type BuildReading, type BuildRow, type BuildTurn, type Confirmation, Registry, type ShareLink } from "./registry.ts";
+import { type AttachmentRef, type BuildContext, type BuildFeedback, type BuildKind, type BuildReading, type BuildRow, type BuildTurn, type Confirmation, type RecentEntry, Registry, type ShareLink } from "./registry.ts";
 import type { AssertionResponse, RegistrationResponse } from "./webauthn.ts";
 import { type Schedule, ScheduleStore } from "./schedules.ts";
 import { Discovery, type CapabilitySummary } from "./platform/discovery.ts";
@@ -34,6 +34,7 @@ import { Activity, type ActivityView } from "./platform/activity.ts";
 import { Changes, type ChangesView } from "./platform/changes.ts";
 import { type StallRole, Stalls, type Suspension } from "./platform/stalls.ts";
 import { type TryOpened, Trying } from "./platform/trying.ts";
+import { type ThreadView, Threads } from "./platform/threads.ts";
 import { type Pass, passesIn } from "./passes.ts";
 import { Events, type Shared, type Domains, type LoadedVersion } from "./platform/context.ts";
 
@@ -246,6 +247,7 @@ export class Platform {
     d.sessions = new Sessions(s);
     d.submissions = new Submissions(s);
     d.stalls = new Stalls(s);
+    d.threads = new Threads(s);
     d.trying = new Trying(s, opts.onSchedulesChanged);
     d.validation = new Validation(s);
     d.widgets = new Widgets(s);
@@ -530,12 +532,21 @@ export class Platform {
   modify(agent: Agent, req: { capabilityId: string; request: string; after?: string; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[]; held?: string; failed?: string } & ModelAsk): Promise<BuildView> { return this.d.builds.modify(agent, req); }
   addWidgets(agent: Agent, req: { capabilityId: string; request?: string; after?: string; conversation?: BuildTurn[] } & ModelAsk): Promise<BuildView> { return this.d.builds.addWidgets(agent, req); }
   polish(owner: Agent, req: { capabilityId: string; note?: string; realData?: boolean; conversation?: BuildTurn[] } & ModelAsk): Promise<BuildView> { return this.d.builds.polish(owner, req); }
-  changesComing(agent: Agent, capabilityId: string): { buildId: string; kind: BuildKind; status: BuildRow["status"]; request: string }[] { return this.d.builds.changesComing(agent, capabilityId); }
+  changesComing(agent: Agent, capabilityId: string): { buildId: string; kind: BuildKind; status: BuildRow["status"]; request: string; requestedBy: string; ownersAsk: boolean; agent?: string }[] { return this.d.builds.changesComing(agent, capabilityId); }
   retryBuild(agent: Agent, buildId: string, opts?: { fix?: boolean; auto?: boolean }): Promise<BuildView> { return this.d.builds.retryBuild(agent, buildId, opts); }
   cancelBuild(agent: Agent, buildId: string): BuildView { return this.d.builds.cancelBuild(agent, buildId); }
   discardBuild(owner: Agent, buildId: string): Promise<BuildView> { return this.d.builds.discardBuild(owner, buildId); }
   getBuild(agent: Agent, buildId: string): BuildView { return this.d.builds.getBuild(agent, buildId); }
   buildContext(owner: Agent, buildId: string): BuildContext & { feedback?: BuildFeedback } { return this.d.builds.buildContext(owner, buildId); }
+  thread(owner: Agent, capabilityId: string): ThreadView { return this.d.threads.thread(owner, capabilityId); }
+  threadTurns(capabilityId: string): BuildTurn[] { return this.d.threads.openTurns(capabilityId); }
+  threadLastBuild(capabilityId: string): string | undefined { return this.d.threads.lastBuild(capabilityId); }
+  threadRecent(capabilityId: string): RecentEntry[] { return this.d.threads.recentBefore(capabilityId); }
+  addThreadTurn(owner: Agent, capabilityId: string, turn: BuildTurn): number { return this.d.threads.addTurn(owner, capabilityId, turn); }
+  dropThreadTurn(owner: Agent, capabilityId: string, seq: number) { return this.d.threads.dropTurn(owner, capabilityId, seq); }
+  buildFromThread(owner: Agent, capabilityId: string, start: (conversation: BuildTurn[] | undefined) => Promise<BuildView>): Promise<BuildView> { return this.d.threads.buildFrom(owner, capabilityId, start); }
+  startThread(owner: Agent, b: BuildView & { widgetsBuildId?: string }) { return this.d.threads.startWith(owner, b); }
+  threadNote(owner: Agent, capabilityId: string, text: unknown) { return this.d.threads.note(owner, capabilityId, text); }
   setBuildFeedback(owner: Agent, buildId: string, f: { score?: unknown; note?: unknown }): BuildFeedback { return this.d.builds.setBuildFeedback(owner, buildId, f); }
   buildReport(owner: Agent, opts?: { days?: number }): BuildReport { return this.d.builds.buildReport(owner, opts); }
   buildTranscript(owner: Agent, buildId: string): Promise<string | undefined> { return this.d.builds.buildTranscript(owner, buildId); }

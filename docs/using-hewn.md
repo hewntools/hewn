@@ -74,7 +74,7 @@ Home keeps itself up to date while it's open: a tool being built fills in as it 
 
 **New** offers, under its box, **Or install**: **Official Tools**, or **A file or a link someone shared** ([Sharing tools](sharing.md#installing-a-tool-someone-shared)).
 
-**Official Tools** ship with Hewn, so they work offline. Each card shows what the tool is for, what it needs ("reaches api.met.no"), the tools it works with but doesn't need ("works with Reading List") and whether you have it; its page has its screenshots (a connection has no screen: its card shows its icon), Hewn's reading of its code, its operations and **Source code**. **Install** opens the install sheet ([Sharing tools](sharing.md#official-tools)); one you have already offers **Open** and **Install a copy**.
+**Official Tools** ship with Hewn, so they work offline. Each card shows what the tool is for, what it needs ("reaches api.met.no"), the tools it works with but doesn't need ("works with Reading List") and whether you have it. A card for one you don't have has **Install** at its bottom right, which opens the install sheet at once; it's off, and says why when you point at it, while a tool it needs isn't installed yet. The rest of the card opens the tool's page, with its screenshots (a connection has no screen: its card shows its icon), Hewn's reading of its code, its operations and **Source code**. **Install** opens the install sheet ([Sharing tools](sharing.md#official-tools)); one you have already offers **Open** and **Install a copy**.
 
 ![Official Tools: search, Install from a file or link, the Official and tag filters, and eight Official Tools, each with a screenshot, what it needs and the Official mark (Running Log is Installed)](images/hewns-tools.png)
 
@@ -109,7 +109,7 @@ The **Inbox** button on the right of the top bar holds everything that needs you
 - model spend at 80% of your [budget](models.md#spending), or calls refused over it
 - tools Hewn suspended because they kept it from responding ([Troubleshooting](troubleshooting.md#tools))
 
-After Hewn is updated, the Inbox also has a notice that names the new version: **Hewn is updated to 0.4.14 · What's new ›**. It asks for nothing, so it sits below the rest. Opening it shows the [changelog](https://hewn.tools/changelog) in a new tab. It counts on the Inbox's badge until you've seen it: once the Inbox has shown it, it's gone when you close the Inbox, until the next update. If Hewn is updated again while the Inbox is open, the newer notice still shows. A new Hewn doesn't get one, but if it's updated before you ever open the Inbox, you get the notice for that update.
+After Hewn is updated, the Inbox also has a notice that names the new version: **Hewn is updated to 0.4.14 · What's new ›**. It asks for nothing, so it sits below the rest. Opening it shows the [changelog](https://hewn.tools/changelog) in a new tab. It counts on the Inbox's badge until you've seen it: once the Inbox has shown it, it's gone when you close the Inbox, until the next update. If Hewn is updated again while the Inbox is open, the newer notice still shows. A new Hewn doesn't get one, but if it's updated before you ever open the Inbox, you get the notice for that update. On an update from a version before 0.5.0, a row under the notice names [Get started](quickstart.md), the first screen on a new Hewn: open the row to install it from Official Tools.
 
 Each row has one action. **Activity** in the Inbox shows what just happened, and builds in progress pulse.
 

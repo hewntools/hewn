@@ -10,7 +10,7 @@ import type { UsageCounts } from "@hewntools/core/platform.ts";
 import { makeReport, type Report, REPORT_FIELDS, REPORT_URL, RUNS, runsFromEnv, startUsageReport } from "@hewntools/cli/supervisor/usage-report.ts";
 
 const ROOT = join(import.meta.dirname, "..");
-const COUNTS: UsageCounts = { id: "0b5a3f2e-8c1d-4e7a-9f30-2d6b1c4e5a77", ageWeeks: 3, tools: 4, builds: 9, agents: 2, agentsActive7d: 1, personCalls24h: 5, personCalls7d: 21, agentCalls24h: 7, agentCalls7d: 30 };
+const COUNTS: UsageCounts = { id: "0b5a3f2e-8c1d-4e7a-9f30-2d6b1c4e5a77", ageWeeks: 3, tools: 4, builderBuilds: 6, agentBuilds: 1, installs: 2, quickChanges: 3, agents: 2, agentsActive7d: 1, personCalls24h: 5, personCalls7d: 21, agentCalls24h: 7, agentCalls7d: 30 };
 
 /** The fields the docs page's table lists: each `name` in its first column. */
 function pageFields(): string[] {
@@ -43,7 +43,7 @@ describe("the report", () => {
     // Numbers, and three fixed strings: the ID, the version and how it runs.
     for (const [k, v] of Object.entries(r)) if (!["id", "version", "runs"].includes(k)) assert.equal(typeof v, "number", k);
     assert.throws(() => makeReport({ ...COUNTS, tools: 1.5 }, "0.5.0", "linux"), /tools/);
-    assert.throws(() => makeReport({ ...COUNTS, builds: -1 }, "0.5.0", "linux"), /builds/);
+    assert.throws(() => makeReport({ ...COUNTS, agentBuilds: -1 }, "0.5.0", "linux"), /agentBuilds/);
     assert.throws(() => makeReport({ ...COUNTS, id: "my-mac" }, "0.5.0", "linux"), /UUID/);
     assert.throws(() => makeReport(COUNTS, "0.5.0", "windows" as never), /runs/);
   });
@@ -116,7 +116,7 @@ describe("sending it", () => {
     let r = start();
     assert.equal(await r.tick(), "sent");
     assert.deepEqual(posted.map((p) => p.url), ["http://127.0.0.1:9/stub"]);
-    assert.deepEqual(posted[0].body, { id: COUNTS.id, version: "0.5.0", runs: "linux", ageWeeks: 3, tools: 4, builds: 9, agents: 2, agentsActive7d: 1, personCalls24h: 5, personCalls7d: 21, agentCalls24h: 7, agentCalls7d: 30 });
+    assert.deepEqual(posted[0].body, { id: COUNTS.id, version: "0.5.0", runs: "linux", ageWeeks: 3, tools: 4, builderBuilds: 6, agentBuilds: 1, installs: 2, quickChanges: 3, agents: 2, agentsActive7d: 1, personCalls24h: 5, personCalls7d: 21, agentCalls24h: 7, agentCalls7d: 30 });
     clock += 3_600_000;
     assert.equal(await r.tick(), "sent today");
     r.stop();

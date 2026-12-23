@@ -3,7 +3,7 @@
 // sample data on a test host, then its screen (its own UI, or its widget, or the Run view) and a
 // widget shot into seeds/<id>/.hub/. Run per release, before it's cut:
 // PLAYWRIGHT_NODE_MODULES=<playwright-core dir> node test/e2e/shelf-shots.ts [id…]
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
@@ -16,7 +16,7 @@ const pw = createRequire(process.env.PLAYWRIGHT_NODE_MODULES ?? import.meta.url)
 // A test host whose model provider answers key checks offline: tools that use a model are ready to draw (nothing here calls the model).
 const t = setup({ modelFetch: async () => new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "content-type": "application/json" } }) });
 const server = await serve(t.platform, t.home);
-// GitHub, read without anyone's token: Issue Tracker's sample follows three real public repositories, and its picture
+// GitHub, read without anyone's token: Issue Tracker's pictures follow three real public repositories, and its picture
 // shows their real open issues. The connection's placeholder token never leaves this process (the request goes without
 // it, as an anonymous one: public repositories only, 60 an hour); only "who is this token" is answered here.
 const realFetch = globalThis.fetch;
@@ -79,16 +79,32 @@ const LIVED: Record<string, () => Promise<void>> = {
     const done = [[-9, -8, -7, -6, -5, -4, -3, -2, -1, 0], [-6, -5, -3, -2, -1], [-4, -3, -2, -1, 0], [-8, -2]];
     for (const [i, days] of done.entries()) for (const n of days) if (habits[i]) await call("habits", "check_in", { habitId: habits[i].habitId, date: day(n) });
   },
-  // Its sample follows are fetched on its first Refresh, once it may call the GitHub connection; then one issue gets a
+  // Its follows (.hub/shots.json) are fetched on its first Refresh, once it may call the GitHub connection; then one issue gets a
   // priority, as an owner would, so something needs you.
   "issue-tracker": async () => {
     await call("issue-tracker", "refresh", {});
     const [first] = (await call("issue-tracker", "list_issues", { repo: "hewntools/hewn" })).issues;
     if (first) await call("issue-tracker", "set_note", { repo: "hewntools/hewn", number: first.number, priority: "high" });
   },
-  // One task ticked off today, so the day ring has some green. The close goes to the fake api.todoist.com (BEFORE).
+  // Read from the stand-in Todoist (BEFORE), as a first look at Todoist would, then one task ticked off today, so the
+  // day ring has some green. The close goes to the stand-in too.
   "todoist-today": async () => {
+    await call("todoist-today", "refresh", {});
     await call("todoist-today", "complete", { id: "s5" });
+  },
+  // Read from the stand-in Garmin (BEFORE), as a first look at Garmin would.
+  "garmin-trend": async () => {
+    await call("garmin-trend", "refresh", {});
+  },
+  // Hewn Feedback has no sample data (its issues are the owner's own on GitHub): the picture is a few weeks of use,
+  // read from the stand-in GitHub (BEFORE). Two drafts; a first look, then a second after GitHub changed (comments, a
+  // label and a milestone, one closed), so What changed has something in it.
+  "hewn-feedback": async () => {
+    await call("hewn-feedback", "add_draft", { title: "Let a widget show two tools side by side", body: "On the phone, two small widgets would fit where one medium does." });
+    await call("hewn-feedback", "add_draft", { title: "Search could find a tool by what it keeps", body: "" });
+    await call("hewn-feedback", "refresh", {});
+    FEEDBACK.change();
+    await call("hewn-feedback", "refresh", {});
   },
   // One item ticked off today, so Done today has one. The tick goes to the fake api.notion.com (BEFORE).
   "notion-backlog": async () => {
@@ -101,6 +117,53 @@ const LIVED: Record<string, () => Promise<void>> = {
     for (const [i, p] of plants.entries()) await call("plant-log", "water", { plant_ids: [p.id], date: day(-(ago[i % ago.length])) });
   },
 };
+/**
+ * A tool without sample data (its data is the owner's own: an account's, or their place's) is drawn from the calls in
+ * its .hub/shots.json, made here after it's installed. .hub/ never goes into a version, so an install starts empty.
+ */
+async function shots(id: string) {
+  const file = join(SEEDS, id, ".hub", "shots.json");
+  if (!existsSync(file)) return;
+  for (const c of JSON.parse(readFileSync(file, "utf8")) as { operation: string; input?: Record<string, unknown> }[]) await call(id, c.operation, c.input ?? {});
+}
+/**
+ * The stand-in GitHub for Hewn Feedback's pictures: issues "you" opened on hewntools/hewn, made up here and never sent
+ * anywhere. `change` is what happened on GitHub between the tool's first look and its second.
+ */
+const FEEDBACK = (() => {
+  const at = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+  const issue = (number: number, title: string, days: number, extra: Record<string, unknown> = {}) => ({
+    number, title, state: "open", state_reason: null, user: { login: "you" }, body: "", labels: [], milestone: null, comments: 0,
+    created_at: at(days), updated_at: at(days), closed_at: null, html_url: `https://github.com/hewntools/hewn/issues/${number}`, ...extra,
+  });
+  const issues: Record<string, any>[] = [
+    issue(9060, "Schedules could skip a run on holidays", 2),
+    issue(9041, "A widget's Refresh could say when it last fetched", 9, { labels: [{ name: "idea" }], comments: 1 }),
+    issue(9017, "The install sheet scrolls under the keyboard on a phone", 16, { labels: [{ name: "bug" }] }),
+    issue(8990, "Export a tool's data as CSV from its Info page", 25, { comments: 2 }),
+    issue(8950, "Dark mode: the code browser's line numbers are hard to read", 37, { labels: [{ name: "bug" }], comments: 3 }),
+  ];
+  const comments = (n: number) => Array.from({ length: n }, (_, i) => ({ user: { login: i === n - 1 ? "maintainer" : "you" }, body: "", created_at: at(1), html_url: "https://github.com/hewntools/hewn" }));
+  const find = (n: number) => issues.find((i) => i.number === n)!;
+  return {
+    issues,
+    change() {
+      Object.assign(find(8990), { comments: 4, updated_at: at(0.2) });
+      Object.assign(find(9017), { labels: [{ name: "bug" }, { name: "confirmed" }], milestone: { number: 5, title: "0.5.0", state: "open", due_on: null }, updated_at: at(0.3) });
+      Object.assign(find(8950), { state: "closed", state_reason: "completed", closed_at: at(0.5), comments: 4, updated_at: at(0.5) });
+    },
+    answer(url: URL): Response | null {
+      const path = url.pathname;
+      if (path === "/user") return Response.json({ login: "you", name: "You", html_url: "https://github.com/you" });
+      if (path === "/repos/hewntools/hewn/issues") return Response.json(url.searchParams.get("creator") === "you" ? issues : []);
+      const one = /^\/repos\/hewntools\/hewn\/issues\/(\d+)(\/comments)?$/.exec(path);
+      if (!one) return null;
+      const i = find(Number(one[1]));
+      if (!i) return Response.json({ message: "Not Found" }, { status: 404 });
+      return Response.json(one[2] ? comments(i.comments) : i);
+    },
+  };
+})();
 /** Install a shelf tool with its sample data, its grants allowed, as the loop below does; one already installed is left. */
 async function installShelf(id: string) {
   if (t.platform.list(USER).some((c) => c.id === id)) return;
@@ -109,6 +172,7 @@ async function installShelf(id: string) {
   if (b.status !== "promoted") throw new Error(`${id}: ${b.log.join("\n")}`);
   await api(`/capabilities/${id}/grants/approve`, "POST");
   if (id === "github") t.platform.setSecret(USER, "github", "GITHUB_TOKEN", "github_pat_placeholder_for_screenshots");
+  await shots(id);
   await LIVED[id]?.();
 }
 /**
@@ -135,32 +199,82 @@ const BEFORE: Record<string, () => Promise<void>> = {
     code = (await call("telegram", "pairing_code")).code;
     await t.platform.connectionHealth(USER, "telegram");
   },
-  // Todoist Today reads through the Todoist connection: a fake api.todoist.com answers here, closing a task and
-  // otherwise saying it's unavailable, so the sample's list (days counted from today) is what's drawn.
+  // Todoist Today reads through the Todoist connection: a stand-in api.todoist.com answers here, as Todoist does, with
+  // the tasks of .hub/shots.json; nothing goes to the real one.
   "todoist-today": async () => {
+    // The tasks of .hub/shots.json as Todoist's API gives them (days counted from today), with their projects. A task
+    // closed here leaves the filter, as on Todoist.
+    const saved = (JSON.parse(readFileSync(join(SEEDS, "todoist-today", ".hub", "shots.json"), "utf8")) as { input: { tasks: any[] } }[])[0]!.input.tasks;
+    const names = [...new Set(saved.map((x) => x.project as string))];
+    const projects = names.map((name, i) => ({ id: `p${i + 1}`, name, inbox_project: name === "Inbox" }));
+    const closed = new Set<string>();
+    const tasks = () =>
+      saved
+        .filter((x) => !closed.has(x.id))
+        .map((x) => ({
+          id: x.id,
+          content: x.content,
+          description: "",
+          project_id: projects.find((p) => p.name === x.project)!.id,
+          labels: x.labels ?? [],
+          priority: x.priority,
+          due: { date: `${day(x.due.in_days)}${x.due.time ? `T${x.due.time}:00` : ""}`, string: x.due.string, is_recurring: !!x.due.is_recurring, timezone: null },
+          checked: false,
+        }));
     const real = globalThis.fetch;
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const req = new Request(input, init);
       const url = new URL(req.url);
       if (url.host !== "api.todoist.com") return real(input, init);
       if (url.pathname === "/api/v1/user") return Response.json({ id: "u1", full_name: "You" });
-      if (req.method === "POST" && url.pathname.endsWith("/close")) return new Response(null, { status: 204 });
-      return Response.json({ error: "Service unavailable" }, { status: 503 });
+      if (url.pathname === "/api/v1/tasks/filter") return Response.json({ results: tasks(), next_cursor: null });
+      if (url.pathname === "/api/v1/projects") return Response.json({ results: projects, next_cursor: null });
+      const close = /^\/api\/v1\/tasks\/([^/]+)\/close$/.exec(url.pathname);
+      if (req.method === "POST" && close) return (closed.add(decodeURIComponent(close[1]!)), new Response(null, { status: 204 }));
+      return Response.json({ error: "Not found" }, { status: 404 });
     }) as typeof fetch;
     await installShelf("todoist");
     t.platform.setSecret(USER, "todoist", "TODOIST_TOKEN", "todoist0placeholder0for0screenshots");
 
   },
-  // Garmin Trend reads through the Garmin connection: a fake Personal API answers here, giving a token and otherwise
-  // saying it's unavailable, so the sample's four weeks (days counted from today) are what's drawn.
+  // Hewn Feedback follows the owner's issues through the GitHub connection: the stand-in GitHub (FEEDBACK) answers
+  // for hewntools/hewn here; nothing goes to the real one.
+  "hewn-feedback": async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(new Request(input, init).url);
+      return (url.host === "api.github.com" && FEEDBACK.answer(url)) || real(input, init);
+    }) as typeof fetch;
+    await installShelf("github");
+  },
+  // Garmin Trend reads through the Garmin connection: a stand-in Personal API answers here, as Garmin does, with the four
+  // weeks of .hub/shots.json (days counted from today); nothing goes to the real one.
   "garmin-trend": async () => {
+    const days = (JSON.parse(readFileSync(join(SEEDS, "garmin-trend", ".hub", "shots.json"), "utf8")) as { input: { days: any[] } }[])[0]!.input.days.map((x) => ({ ...x, date: day(x.in_days) }));
+    const within = (u: URL, from = u.searchParams.get("startDate"), to = u.searchParams.get("endDate")) => days.filter((d) => (!from || d.date >= from) && (!to || d.date <= to));
+    const has = (d: any, k: string) => d[k] !== undefined && d[k] !== null;
+    // One activity per kind, the day's distance on the first; Garmin's own ids and names are made up.
+    const activities = days.flatMap((d) => Object.entries((d.kinds ?? {}) as Record<string, number>).map(([kind, s], i) => ({ activityId: Number(d.date.replaceAll("-", "")) * 10 + i, activityName: kind, activityType: { typeKey: kind }, startTimeLocal: `${d.date} 07:00:00`, duration: s, distance: i === 0 ? (d.distance_m ?? 0) : 0 })));
     const real = globalThis.fetch;
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const req = new Request(input, init);
       const url = new URL(req.url);
       if (url.host !== "personal.connectapi.garmin.com") return real(input, init);
-      if (url.pathname.endsWith("/personal-api-key/token")) return new Response("h.eyJleHAiOjk5OTk5OTk5OTl9.sig", { headers: { "content-type": "text/plain" } });
-      return Response.json({ message: "Service unavailable" }, { status: 503 });
+      const p = url.pathname;
+      if (p.endsWith("/personal-api-key/token")) return new Response("h.eyJleHAiOjk5OTk5OTk5OTl9.sig", { headers: { "content-type": "text/plain" } });
+      if (p === "/sleep-service/sleep/dailySleepSummariesByDate")
+        return Response.json(within(url).filter((d) => has(d, "sleep_s")).map((d) => ({ calendarDate: d.date, sleepTimeSeconds: d.sleep_s, deepSleepSeconds: d.deep_s, lightSleepSeconds: d.light_s, remSleepSeconds: d.rem_s, awakeSleepSeconds: d.awake_s, sleepScores: { overall: { value: d.sleep_score } }, avgSleepStress: d.sleep_stress })));
+      const range = /\/(\d{4}-\d\d-\d\d)\/(\d{4}-\d\d-\d\d)$/.exec(p);
+      const between = range ? days.filter((d) => d.date >= range[1]! && d.date <= range[2]!) : [];
+      if (p.startsWith("/usersummary-service/stats/steps/daily/")) return Response.json(between.filter((d) => has(d, "steps")).map((d) => ({ calendarDate: d.date, totalSteps: d.steps, stepGoal: d.step_goal, totalDistance: d.distance_m })));
+      if (p.startsWith("/hrv-service/hrv/daily/")) return Response.json({ hrvSummaries: between.filter((d) => has(d, "hrv_ms")).map((d) => ({ calendarDate: d.date, lastNightAvg: d.hrv_ms, weeklyAvg: d.hrv_week_ms, status: d.hrv_status ?? "NONE" })) });
+      if (p === "/wellness-service/wellness/bodyBattery/reports/daily") return Response.json(within(url).filter((d) => has(d, "bb_charged")).map((d) => ({ date: d.date, charged: d.bb_charged, drained: d.bb_drained })));
+      if (p === "/activitylist-service/activities/search/activities") {
+        const [from, to] = [url.searchParams.get("startDate") ?? "", url.searchParams.get("endDate") ?? "9999"];
+        const start = Number(url.searchParams.get("start") ?? 0);
+        return Response.json(activities.filter((a) => a.startTimeLocal.slice(0, 10) >= from && a.startTimeLocal.slice(0, 10) <= to).slice(start, start + Number(url.searchParams.get("limit") ?? 20)));
+      }
+      return Response.json({ message: "Not found" }, { status: 404 });
     }) as typeof fetch;
     await installShelf("garmin");
     t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-placeholder-for-screenshots");

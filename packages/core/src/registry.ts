@@ -160,8 +160,31 @@ export interface OwnerInstructions {
   thisTool: string[];
 }
 
+/**
+ * One entry of a tool's thread (`thread_entries`): a turn of the owner's conversation with the intake, a build, or a
+ * line that ends a conversation without a build (schedules set). `aside`: a build asked for another way (an agent, a
+ * Polish's or a fix's panel) while a conversation was going on, and the turns that asked for it: they don't end that
+ * conversation or join it. `apart`: an intake turn whose words don't go to a build or the chat (`Threads.recent`), as
+ * its conversation may have carried an agent's words: one joined from outside the thread, a fix of an agent's work, or
+ * one from before threads.
+ */
+export type ThreadEntry = { seq: number; at: string } & ThreadEntryBody;
+export type ThreadEntryBody = ({ kind: "user" | "intake"; turn: BuildTurn; apart?: true } | { kind: "build"; buildId: string } | { kind: "note"; text: string }) & { aside?: true };
+
+/**
+ * One entry of the tool's thread as a build was given it (hewn #495): a turn, a change asked for (who asked, what, and
+ * how it went by then), or a note.
+ */
+/**
+ * `request`: the words of a change the owner asked for; an agent's change has none here (it names the agent only).
+ * `content`: a turn's words; an intake turn from a conversation joined from outside the thread has none.
+ */
+export type RecentEntry = { at: string } & ({ kind: "user" | "intake"; content?: string } | { kind: "build"; by: string; request?: string; outcome: string } | { kind: "note"; text: string });
+
 /** What led to a build, kept with it for the capability's life (`build_context`). */
 export interface BuildContext {
+  /** The tool's thread just before the build, its own conversation left out: the last `RECENT_THREAD_ENTRIES` (hewn #495). */
+  thread?: RecentEntry[];
   /** The web client's conversation; an agent's build has none (its request is on the build). */
   conversation?: BuildTurn[];
   /** The owner's instructions the build ran with: its rules for every tool, and this tool's (a build of an existing tool only). */
@@ -402,7 +425,8 @@ CREATE TABLE IF NOT EXISTS build_context (
   conversation   TEXT,
   instructions   TEXT,
   brief          TEXT,
-  reading        TEXT
+  reading        TEXT,
+  thread         TEXT
 );
 -- Images and files the owner attached in the intake's box: the bytes are blobs (attachments/<ref>);
 -- these rows say what they are, which conversation (session) they came with, and which build they
@@ -420,6 +444,18 @@ CREATE TABLE IF NOT EXISTS attachments (
   created_at     TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS attachments_by_session ON attachments (session);
+-- A tool's thread, kept in this Hewn for the tool's life, its newest 1,000 entries (never in a shared file; Delete
+-- keeps it for Restore, Delete forever removes it): the owner's turns
+-- with the intake ("user", "intake"), each build started from it ("build", its id) and a line that
+-- ends a conversation without a build ("note"), in order (seq). body is JSON.
+CREATE TABLE IF NOT EXISTS thread_entries (
+  capability_id  TEXT NOT NULL,
+  seq            INTEGER NOT NULL,
+  at             TEXT NOT NULL,
+  kind           TEXT NOT NULL,
+  body           TEXT NOT NULL,
+  PRIMARY KEY (capability_id, seq)
+);
 -- Everything the host charged, one row per charge (a build attempt, an intake turn, a model call),
 -- in its own unit: "Credits used this month" when it runs them.
 CREATE TABLE IF NOT EXISTS host_charges (
@@ -571,6 +607,7 @@ const ADDED_COLUMNS: [string, string, string][] = [
   ["build_context", "reading", "TEXT"],
   ["running_code", "code_hash", "TEXT"],
   ["build_models", "ran_on", "TEXT"],
+  ["build_context", "thread", "TEXT"],
 ];
 
 /** Platform metadata store. Capability state lives elsewhere (one DB per capability). */
@@ -593,6 +630,7 @@ export class Registry {
     // after an upgrade) can tell a new Hewn from one updated from a version before the mark.
     const fresh = !this.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'capabilities'").get();
     this.fresh = fresh;
+    const hadThreads = !!this.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'thread_entries'").get();
     this.db.exec(SCHEMA);
     if (fresh) this.setKv(STORE_CREATED, new Date().toISOString());
     if (fresh && version) this.setKv(STORE_MADE_BY, version);
@@ -600,9 +638,42 @@ export class Registry {
     for (const [table, column, type] of ADDED_COLUMNS) {
       if (!(this.db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).some((c) => c.name === column)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
     }
+    // Updated from a Hewn before threads: each tool's thread starts with the conversations its builds kept.
+    if (!fresh && !hadThreads) this.threadsFromBuilds();
   }
 
   // ---------- metrics (aggregates only; never inputs, outputs or names of data) ----------
+
+  /**
+   * Builds by who built them, for the usage counts, each in exactly one:
+   * - `agent`: the files an agent handed in (builder "submitted"), or a row with no builder, which the rest of Hewn
+   *   reads as an agent's own too (`builder ?? "agent"`);
+   * - `installs`: an install or update from a file, a link or Official Tools ("bundle"), from a folder ("copy:<dir>"),
+   *   or from files given as they are ("keep" on a new tool, kind create);
+   * - `quick`: a quick change to a tool, made without a builder ("keep" on a modify: an Allow, a model, a widget,
+   *   sample data by hand);
+   * - `builder`: every other build, one a builder ran ("claude", "codex", "opencode", "remote", a test builder).
+   * Those still waiting for another build to start aren't counted; failed ones are. `leaveOut`: a tool whose builds
+   * none of them include.
+   */
+  buildsByWho(leaveOut = ""): { builder: number; agent: number; installs: number; quick: number } {
+    const r = this.db
+      .prepare(
+        `SELECT sum(CASE WHEN who = 'agent' THEN 1 ELSE 0 END) AS agent,
+                sum(CASE WHEN who = 'installs' THEN 1 ELSE 0 END) AS installs,
+                sum(CASE WHEN who = 'quick' THEN 1 ELSE 0 END) AS quick,
+                sum(CASE WHEN who = 'builder' THEN 1 ELSE 0 END) AS builder
+         FROM (SELECT CASE
+                        WHEN builder IS NULL OR builder = 'submitted' THEN 'agent'
+                        WHEN builder = 'bundle' OR substr(builder, 1, 5) = 'copy:' OR (builder = 'keep' AND kind = 'create') THEN 'installs'
+                        WHEN builder = 'keep' THEN 'quick'
+                        ELSE 'builder'
+                      END AS who
+               FROM builds WHERE status <> 'waiting' AND capability_id <> ?)`,
+      )
+      .get(leaveOut) as { builder: number | null; agent: number | null; installs: number | null; quick: number | null };
+    return { builder: r.builder ?? 0, agent: r.agent ?? 0, installs: r.installs ?? 0, quick: r.quick ?? 0 };
+  }
 
   /** Counts for the metrics endpoint: tools, builds, calls (from the call logs), model use this month. */
   metricsSnapshot(since24h: string, since7d: string, month: string) {
@@ -924,14 +995,14 @@ export class Registry {
   setBuildContext(buildId: string, c: BuildContext) {
     const next = { ...this.buildContext(buildId), ...c };
     this.db
-      .prepare("INSERT OR REPLACE INTO build_context (build_id, conversation, owner_instructions, brief, reading) VALUES (?, ?, ?, ?, ?)")
-      .run(buildId, next.conversation ? JSON.stringify(next.conversation) : null, next.ownerInstructions ? JSON.stringify(next.ownerInstructions) : null, next.brief ?? null, next.reading ? JSON.stringify(next.reading) : null);
+      .prepare("INSERT OR REPLACE INTO build_context (build_id, conversation, owner_instructions, brief, reading, thread) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(buildId, next.conversation ? JSON.stringify(next.conversation) : null, next.ownerInstructions ? JSON.stringify(next.ownerInstructions) : null, next.brief ?? null, next.reading ? JSON.stringify(next.reading) : null, next.thread?.length ? JSON.stringify(next.thread) : null);
   }
 
   buildContext(buildId: string): BuildContext | undefined {
-    const r = this.db.prepare("SELECT conversation, owner_instructions, brief, reading FROM build_context WHERE build_id = ?").get(buildId) as Row | undefined;
+    const r = this.db.prepare("SELECT conversation, owner_instructions, brief, reading, thread FROM build_context WHERE build_id = ?").get(buildId) as Row | undefined;
     if (!r) return undefined;
-    return { ...(r.conversation ? { conversation: JSON.parse(r.conversation) } : {}), ...(r.owner_instructions ? { ownerInstructions: JSON.parse(r.owner_instructions) } : {}), ...(r.brief ? { brief: r.brief } : {}), ...(r.reading ? { reading: JSON.parse(r.reading) } : {}) };
+    return { ...(r.conversation ? { conversation: JSON.parse(r.conversation) } : {}), ...(r.owner_instructions ? { ownerInstructions: JSON.parse(r.owner_instructions) } : {}), ...(r.brief ? { brief: r.brief } : {}), ...(r.reading ? { reading: JSON.parse(r.reading) } : {}), ...(r.thread ? { thread: JSON.parse(r.thread) } : {}) };
   }
 
   insertAttachment(a: AttachmentRef & { session: string }) {
@@ -982,13 +1053,83 @@ export class Registry {
     return dropped;
   }
 
-  /** Attachments no build took, older than `before`: a conversation that never led to one. */
+  /** Attachments no build took, older than `before`: a conversation that never led to one (one a tool's thread still shows stays). */
   staleAttachments(before: string): string[] {
-    return this.db.prepare("SELECT ref FROM attachments WHERE build_id IS NULL AND created_at < ?").all(before).map((r) => (r as Row).ref as string);
+    const shown = this.db.prepare("SELECT 1 FROM thread_entries WHERE kind = 'user' AND body LIKE ? LIMIT 1");
+    return this.db
+      .prepare("SELECT ref FROM attachments WHERE build_id IS NULL AND created_at < ?")
+      .all(before)
+      .map((r) => (r as Row).ref as string)
+      .filter((ref) => !shown.get(`%"ref":${JSON.stringify(ref)}%`));
   }
 
   deleteAttachment(ref: string) {
     this.db.prepare("DELETE FROM attachments WHERE ref = ?").run(ref);
+  }
+
+  // ---------- a tool's thread ----------
+
+  /** A tool's thread, in order. */
+  threadEntries(capabilityId: string): ThreadEntry[] {
+    return this.db
+      .prepare("SELECT seq, at, kind, body FROM thread_entries WHERE capability_id = ? ORDER BY seq")
+      .all(capabilityId)
+      .map((r) => {
+        const x = r as Row;
+        return { seq: x.seq as number, at: x.at as string, kind: x.kind, ...JSON.parse(x.body as string) } as ThreadEntry;
+      });
+  }
+
+  /** Add to the end of a tool's thread; returns the entry's seq. */
+  appendThread(capabilityId: string, entry: ThreadEntryBody, at = now()): number {
+    const { kind, ...body } = entry;
+    const last = this.db.prepare("SELECT max(seq) AS seq FROM thread_entries WHERE capability_id = ?").get(capabilityId) as { seq: number | null } | undefined;
+    const seq = (last?.seq ?? 0) + 1;
+    this.db.prepare("INSERT INTO thread_entries (capability_id, seq, at, kind, body) VALUES (?, ?, ?, ?, ?)").run(capabilityId, seq, at, kind, JSON.stringify(body));
+    return seq;
+  }
+
+  /** Keep a tool's thread to its newest `keep` entries. */
+  trimThread(capabilityId: string, keep: number) {
+    this.db.prepare("DELETE FROM thread_entries WHERE capability_id = ? AND seq <= (SELECT max(seq) FROM thread_entries WHERE capability_id = ?) - ?").run(capabilityId, capabilityId, keep);
+  }
+
+  /** Take an entry back out (a turn the intake never answered). */
+  dropThreadEntry(capabilityId: string, seq: number) {
+    this.db.prepare("DELETE FROM thread_entries WHERE capability_id = ? AND seq = ?").run(capabilityId, seq);
+  }
+
+  /**
+   * Once, on a Hewn updated from a version before threads: each tool's thread starts with what its builds kept, in
+   * the order they were made: the conversation that led to each (if one was kept), then the build. Once per
+   * conversation in a tool: a build chained after the same tool's, with its conversation (a new tool's widgets), adds
+   * only its build.
+   */
+  private threadsFromBuilds() {
+    const rows = this.db
+      .prepare(
+        `SELECT b.id, b.capability_id, b.created_at, b.request, c.conversation FROM builds b JOIN build_context c ON c.build_id = b.id
+         JOIN capabilities t ON t.id = b.capability_id WHERE c.conversation IS NOT NULL ORDER BY b.created_at, b.rowid`,
+      )
+      .all() as Row[];
+    // Each build's tool and conversation, as kept, by build: a build chained after another of the same tool (a new tool's
+    // widgets, after the tool) carries the same conversation, already in that thread through the build it waited on. One
+    // chained after another tool's (a new tool after its new connection, or new tools from one draft) has it only here.
+    const kept = new Map(rows.map((r) => [r.id as string, { capabilityId: r.capability_id as string, conversation: r.conversation as string }]));
+    this.transaction(() => {
+      for (const r of rows) {
+        const capabilityId = r.capability_id as string;
+        const at = r.created_at as string;
+        // A retry carries the conversation of the build it retries: the thread shows it through that build.
+        const req = JSON.parse(r.request as string) as { retryOf?: string; autoRetryOf?: string; after?: string };
+        if (req.retryOf || req.autoRetryOf) continue;
+        const before = req.after ? kept.get(req.after) : undefined;
+        const said = before?.capabilityId === capabilityId && before.conversation === r.conversation;
+        // `apart`: whether the intake there read an agent's words (picked up from an agent's build) isn't known now.
+        if (!said) for (const turn of JSON.parse(r.conversation as string) as BuildTurn[]) this.appendThread(capabilityId, { kind: turn.role, turn, ...(turn.role === "intake" ? { apart: true as const } : {}) }, at);
+        this.appendThread(capabilityId, { kind: "build", buildId: r.id as string }, at);
+      }
+    });
   }
 
   // ---------- share links ----------
@@ -1465,7 +1606,7 @@ export class Registry {
     this.transaction(() => {
       // Attachments go first (`releaseAttachments`): shared ones move to a sibling build, the rest with their blobs.
       for (const table of ["build_context", "build_feedback"]) this.db.prepare(`DELETE FROM ${table} WHERE build_id IN (SELECT id FROM builds WHERE capability_id = ?)`).run(id);
-      for (const table of ["grants", "grant_declines", "blocked_sites", "config_values", "grant_events", "access_requests", "ui_sessions", "builds", "capability_versions", "capability_logs", "confirmations", "share_links"]) {
+      for (const table of ["grants", "grant_declines", "blocked_sites", "config_values", "grant_events", "access_requests", "ui_sessions", "builds", "capability_versions", "capability_logs", "confirmations", "share_links", "thread_entries"]) {
         this.db.prepare(`DELETE FROM ${table} WHERE capability_id = ?`).run(id);
       }
       this.db.prepare("DELETE FROM capabilities WHERE id = ?").run(id);

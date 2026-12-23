@@ -71,21 +71,27 @@ async function route() {
     if (p === "c" && sub === "sample") return await samplePage(id);
     if (p === "c" && sub === "v") return await versionPage(id, Number(arg), q);
     if (p === "c") return await infoPage(id);
-    if (p === "new" && id === "tools" && sub) return await hubToolPage(sub);
+    if (p === "new" && id === "tools" && sub) return await hubToolPage(sub, q);
     if (p === "new" && id === "tools") return await hubPage(q);
     if (p === "new") return await intakePage(q);
     if (p === "b" && sub === "try") return await tryPage(id, q);
     if (p === "b") return await buildPage(id);
     if (p === "activity") return await activityPage(q);
     if (p === "agents") return await agentsPage();
-    if (p === "connections") return await accountsPage();
+    if (p === "connections") return await accountsPage({ focus: q.get("c") ?? "" });
     // The page was called Accounts until 0.5.0: an old link opens it under its new address.
     if (p === "accounts") return location.replace(location.hash.replace(/^#\/accounts/, "#/connections"));
     if (p === "settings") return await settingsPage(id, sub);
     if (p === "passkey") return await passkeyPage(q);
     page("", 680, empty("Not found", "That page doesn't exist."), h("a", { class: "btn self-center", href: "#/" }, "Home"));
   } catch (e) {
-    if (n === routing) page("", 680, errorBox(e), h("a", { class: "btn self-start", href: "#/" }, "‹ Home"));
+    // A request that got no answer in time (kit.js) is asked again by loading the page again. ‹ Home goes nowhere on
+    // Home itself, so it's left off there.
+    const again = e?.timedOut ? h("button", { class: "btn primary", onclick: () => location.reload() }, "Try again") : null;
+    const back = p === "" ? null : h("a", { class: "btn", href: "#/" }, "‹ Home");
+    // Beside Try again, the message doesn't say it too.
+    const shown = again ? { message: String(e.message).replace(/: try again\.$/, ".") } : e;
+    if (n === routing) page("", 680, errorBox(shown), (again || back) && h("div", { class: "row tight self-start" }, again, back));
   } finally {
     clearTimeout(bar);
     if (n === routing) (releaseHeld(n), document.body.classList.remove("routing"), (shownAt = hops), forgetHanded(true));

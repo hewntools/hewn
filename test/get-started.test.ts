@@ -76,13 +76,13 @@ describe("Get started (#478)", () => {
     assert.equal(t.platform.madeByOfficialTools(GET_STARTED), null);
   });
 
-  test("Hewn's setup (#490): no agent's call, schedule or widget can read it; only the web client answers, and only Get started as shipped", async () => {
+  test("Hewn's setup (#490) and its Allow (#497): no agent's call, schedule or widget can read or ask; only the web client answers, and only Get started as shipped", async () => {
     const t = fresh();
     await installGetStarted(t.platform, host);
     // An agent: no MCP tool tells of setup, and Get started itself is out of its reach.
     const agent: Agent = { id: "claude-code", kind: "agent", scopes: new Set(["discover", "invoke", "create", "modify"]), capabilities: "*" };
     const names = toolsFor(t.platform, agent).map((x) => `${x.name} ${x.description}`).join("\n");
-    assert.doesNotMatch(names, /setup state|hewn\.setup|passkey|backup folder|usage counts/i);
+    assert.doesNotMatch(names, /setup state|hewn\.setup|hewn\.allow|passkey|backup folder|usage counts/i);
     // A schedule: an agent can't propose one on Get started, and its own operations hold only where the owner is in it.
     assert.throws(() => t.platform.proposeSchedule(agent, { capabilityId: GET_STARTED, operation: "get_progress", cadence: "daily 07:00" }), /no capability 'get-started'/);
     const progress = (await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} })).result as Record<string, unknown>;
@@ -91,17 +91,61 @@ describe("Get started (#478)", () => {
     // answers a "setup" message, and it answers Get started as shipped alone.
     assert.equal(t.platform.get(USER, GET_STARTED).widgets, undefined);
     const app = resolve(import.meta.dirname, "../packages/host-workerd/web/app");
-    const answering = readdirSync(app).filter((f) => f.endsWith(".js") && /type === "setup"/.test(readFileSync(resolve(app, f), "utf8")));
-    assert.deepEqual(answering, ["tool.js"]);
+    for (const type of ["setup", "ask", "allow"]) {
+      const answering = readdirSync(app).filter((f) => f.endsWith(".js") && new RegExp(`m\\.type === "${type}"`).test(readFileSync(resolve(app, f), "utf8")));
+      assert.deepEqual(answering, ["tool.js"], type);
+    }
     const toolJs = readFileSync(resolve(app, "tool.js"), "utf8");
-    assert.match(toolJs, /async function answerSetup\(m, frame, c\) \{[\s\S]{0,300}?if \(!c\.getStarted\) return answer\("refused"\);/);
+    // Each ask checks again: the frame's load was Get started as shipped, and the tool still is, at that version.
+    assert.match(toolJs, /async function answerSetup\(m, frame, shipped\) \{[\s\S]{0,300}?if \(!\(await shipped\(\)\)\) return answer\("refused"\);/);
+    assert.match(toolJs, /async function answerAsk\(m, frame, shipped, drawerApi\) \{[\s\S]{0,300}?\|\| !\(await shipped\(\)\)\) return answer\("refused"\);/);
+    assert.match(toolJs, /async function answerAllow\(m, frame, c, shipped, loadNow\) \{[\s\S]{0,400}?if \(typeof m\.ask !== "string" \|\| document\.activeElement !== frame[^\n]*\|\| !\(await shipped\(\)\)\) return answer\("refused"\);/);
+    assert.match(toolJs, /const shipped = async \(\) => \{\n\s*const was = opened \?\? [^\n]*\n\s*if \(!was\?\.getStarted\) return false;[\s\S]{0,200}?return now\?\.getStarted === true && now\.version === was\.version;/);
+    // What the screen is changes only on its own load (the way in's second), never when the way in answers.
+    assert.match(toolJs, /if \(pending && \+\+wayLoads === 2\) \(opened = pending\)/);
+    assert.equal(toolJs.match(/(?<!let )\bopened = /g)?.length, 1, "opened is set in one place");
+    // What Allow shows and sets is the server's record of the ask (allow-asks.ts), read back for the screen's load, never the message.
+    assert.match(toolJs, /answerAllow\(m, frame, c, shipped, \(\) => opened\?\.load \?\? null\)/);
+    assert.match(toolJs, /const recorded = load \? await api\(`\/allow\/\$\{enc\(m\.ask\)\}\?load=\$\{enc\(load\)\}`\)/);
+    const allowJs = readFileSync(resolve(app, "allow.js"), "utf8");
+    assert.doesNotMatch(allowJs, /method: "PUT"/, "allow.js sets nothing itself");
     for (const f of ["widget-frame.js", "widget-own.js"]) {
       const p = resolve(import.meta.dirname, "../packages/ui/src", f);
       try {
-        assert.doesNotMatch(readFileSync(p, "utf8"), /"setup"/, f);
+        assert.doesNotMatch(readFileSync(p, "utf8"), /"setup"|"allow"/, f);
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
       }
+    }
+  });
+
+  test("the services its Connect path lists are Official connections, and one it connects has the tool made for it among the Official Tools (#489)", () => {
+    const app = readFileSync(resolve(import.meta.dirname, "../seeds/get-started/ui/app.js"), "utf8");
+    const list = /^const SERVICES = (\[[\s\S]*?\n\]);$/m.exec(app)?.[1];
+    assert.ok(list, "app.js has its SERVICES list");
+    const services = new Function(`return ${list}`)() as { id: string; toolId?: string; reaches: string }[];
+    assert.ok(services.some((s) => s.toolId), "at least one service is connected from Get started");
+    const manifest = (id: string) => {
+      const t = shelf.tools.find((x) => x.id === id);
+      assert.ok(t, `${id} is one of the Official Tools`);
+      return JSON.parse(new TextDecoder().decode(t.files["capability.json"]));
+    };
+    for (const s of services) {
+      const conn = manifest(s.id);
+      assert.equal(conn.kind, "connection", `${s.id} is a connection`);
+      assert.deepEqual(conn.requires.hosts, [s.reaches], `${s.id} reaches what Get started says`);
+      // A service with a tool made for it among the Official Tools (needing it and no other tool) is connected from here,
+      // but for Telegram: after its token a chat is paired with the bot, which Connections walks through.
+      if (s.id === "telegram") continue;
+      const made = shelf.tools.find((x) => {
+        const m = JSON.parse(new TextDecoder().decode(x.files["capability.json"]));
+        const needs = (m.requires?.capabilities ?? []).filter((c: { optional?: boolean }) => !c.optional).map((c: { id: string }) => c.id);
+        return m.kind !== "connection" && x.id !== "get-started" && needs.length === 1 && needs[0] === s.id;
+      });
+      assert.equal(s.toolId, made?.id, made ? `${s.id} has ${made.id} among the Official Tools: Get started names it` : `${s.id} has no tool made for it`);
+      if (!s.toolId) continue;
+      const tool = manifest(s.toolId);
+      assert.ok(tool.requires.capabilities.some((c: { id: string; optional?: boolean }) => c.id === s.id && !c.optional), `${s.toolId} is made for ${s.id}`);
     }
   });
 });

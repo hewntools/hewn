@@ -3,7 +3,7 @@
 // URL is set (see site.ts; passkey sign-in exists only there). Principal = the owner (kind "user"), so
 // owner actions (secrets, grants, agents, settings, connecting local agent harnesses) are
 // available here, unlike for agents. Install and service management stay CLI-only.
-import { type Agent, canSee, GET_STARTED, type Scope, WEB_USER } from "@hewntools/core/auth.ts";
+import { type Agent, canSee, GET_STARTED, type Scope, USER, WEB_USER } from "@hewntools/core/auth.ts";
 import { AGENT_POINTER } from "../pointer.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { readSummary } from "@hewntools/core/bundle.ts";
@@ -11,12 +11,14 @@ import { ABI, sourceWords, type ToolSource } from "@hewntools/core/manifest.ts";
 import { fromBase64 } from "@hewntools/core/files.ts";
 import { cellsFromRows, cellsFromSvg } from "@hewntools/core/glyph.ts";
 import type { CallLogEntry, Platform } from "@hewntools/core/platform.ts";
+import type { HubCard } from "@hewntools/core/platform/sharing.ts";
 import type { Schedule } from "@hewntools/core/schedules.ts";
-import { failureOf } from "@hewntools/core/platform/builds.ts";
-import { type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
+import { failureOf, MAX_TURN_CHARS } from "@hewntools/core/platform/builds.ts";
+import { type BuildTurn, type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
 import { SKILL_URL } from "@hewntools/core/skill.ts";
 import type { IntakeProgress, IntakeReply, IntakeRequest } from "./intake-types.ts";
 import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type Hosted, type SurfaceHost, type TunnelStatus } from "./host.ts";
+import { loadOfTicket, passesOf, readAsk, rememberRenewal } from "./allow-asks.ts";
 import { body, cookieValue, errorBody, esc, hexDigest, json, readJson, sse, STATUS, typeOf, validated } from "./http.ts";
 import { fetchLink } from "./fetch-link.ts";
 import { SHARE_PREFIX } from "./public.ts";
@@ -124,7 +126,7 @@ const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your ac
  */
 export const WEB_CODE = [
   ...["index.html", "boot.js", "app.js", "kit.js", "passkey.js", "app.css"],
-  ...["accounts", "activity", "add-passkey", "agents", "appearance", "brief", "build", "builder-watch", "connect", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "versions", "widgets"].map((m) => `app/${m}.js`),
+  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "settings", "setup-sheets", "share", "tool", "tool-actions", "tool-model", "turns", "versions", "widgets"].map((m) => `app/${m}.js`),
 ];
 let webBuild: Promise<string> | undefined;
 
@@ -281,7 +283,13 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   if (resource === "session" && !id && method === "GET") return send(200, { signedIn: true }, { "set-cookie": nextCookie(site, 0) });
 
   if (resource === "capabilities" && !id) {
-    if (method === "POST") return platform.create(owner, pick(await readJson(req), ["name", "purpose", "requirements", "kind", "after", "widgets", "schedules", "model", "effort", "conversation", "held", "failed"]) as any);
+    if (method === "POST") {
+      const body = pick(await readJson(req), ["name", "purpose", "requirements", "kind", "after", "widgets", "schedules", "model", "effort", "conversation", "held", "failed"]) as any;
+      const b = await platform.create(owner, body);
+      // A new tool's thread starts with the conversation that made it (one made on held or failed work has one already).
+      if (body.conversation !== undefined && body.held === undefined && body.failed === undefined) platform.startThread(owner, b);
+      return b;
+    }
     if (url.searchParams.get("archived") === "1") return platform.archived(owner);
     return withEtag(req, await capabilityList(platform, owner));
   }
@@ -322,28 +330,56 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       case "POST modify": {
         const body = await readJson(req);
         // `held`: a change to the held change with that build id (its card's "Ask builder to fix"), not to the live version.
-        return platform.modify(owner, { capabilityId: id, request: body.request, ...(body.after ? { after: String(body.after) } : {}), ...(body.schedules !== undefined ? { schedules: body.schedules } : {}), ...(body.held !== undefined ? { held: body.held } : {}), ...(body.failed !== undefined ? { failed: body.failed } : {}), ...pick(body, ["model", "effort", "conversation"]) });
+        const start = (conversation: BuildTurn[] | undefined) =>
+          platform.modify(owner, { capabilityId: id, request: body.request, ...(body.after ? { after: String(body.after) } : {}), ...(body.schedules !== undefined ? { schedules: body.schedules } : {}), ...(body.held !== undefined ? { held: body.held } : {}), ...(body.failed !== undefined ? { failed: body.failed } : {}), ...pick(body, ["model", "effort"]), ...(conversation !== undefined ? { conversation } : {}) });
+        // `thread`: built from the tool's thread, with the conversation going on there (not the client's copy of it).
+        return body.thread === true && body.held === undefined && body.failed === undefined ? buildFromThread(platform, owner, id, start) : start(body.conversation);
       }
       // Polish: the passes on a tool already live (owner only). `realData`: the builder sees a copy of the tool's own data.
       case "POST polish": {
         const body = await readJson(req);
-        return platform.polish(owner, { capabilityId: id, ...(body.note !== undefined ? { note: body.note } : {}), ...(body.realData !== undefined ? { realData: body.realData } : {}), ...pick(body, ["model", "effort", "conversation"]) });
+        const start = (conversation: BuildTurn[] | undefined) =>
+          platform.polish(owner, { capabilityId: id, ...(body.note !== undefined ? { note: body.note } : {}), ...(body.realData !== undefined ? { realData: body.realData } : {}), ...pick(body, ["model", "effort"]), ...(conversation !== undefined ? { conversation } : {}) });
+        return body.thread === true ? buildFromThread(platform, owner, id, start) : start(body.conversation);
       }
+      // The tool's thread (#482): its turns, its builds and the versions they made, and a reply on its way.
+      case "GET thread":
+        return { ...platform.thread(owner, id), pending: threadReplies.get(id)?.view() ?? null };
+      // Stop: the reply on its way in the thread stops, and the owner's turn it answers goes (back to their box).
+      case "DELETE thread":
+        if (arg !== undefined && arg !== "reply") break;
+        threadReplies.get(id)?.stop.abort();
+        return { ok: true };
+      // A line that ends the conversation going on without a build (schedules set from it).
+      case "POST thread":
+        platform.threadNote(owner, id, (await readJson(req)).note);
+        return { ok: true };
       case "DELETE widgets":
         return platform.removeWidget(owner, id, arg);
       case "POST widgets": {
         const body = await readJson(req);
-        return platform.addWidgets(owner, { capabilityId: id, ...(body.request ? { request: String(body.request) } : {}), ...(body.after ? { after: String(body.after) } : {}), ...pick(body, ["model", "effort", "conversation"]) });
+        const start = (conversation: BuildTurn[] | undefined) =>
+          platform.addWidgets(owner, { capabilityId: id, ...(body.request ? { request: String(body.request) } : {}), ...(body.after ? { after: String(body.after) } : {}), ...pick(body, ["model", "effort"]), ...(conversation !== undefined ? { conversation } : {}) });
+        return body.thread === true ? buildFromThread(platform, owner, id, start) : start(body.conversation);
       }
       // A renewal for the open page's frame whose session ran out (only its api/session, under the UI key, takes it).
-      case "POST renew":
+      case "POST renew": {
         platform.get(owner, id); // visibility
-        return { ticket: platform.createUiRenewal(id) };
+        const ticket = platform.createUiRenewal(id);
+        // The frame's load the page has open: the session this renewal becomes keeps it (allow-asks.ts).
+        const load = (await readJson(req).catch(() => ({})))?.load;
+        if (typeof load === "string" && /^[0-9a-f]{32}$/.test(load)) rememberRenewal(platform, ticket, load);
+        return { ticket };
+      }
       case "POST open": {
         platform.get(owner, id); // visibility
         // `section`: where a widget's tap lands ("ui#today" → the UI opens at #today).
         const section = /^[A-Za-z0-9_-]{1,40}$/.exec(String((await readJson(req)).section ?? ""))?.[0];
-        return { url: `${site.ui(id)}/auth?ticket=${platform.createUiTicket(id)}${section ? `&section=${section}` : ""}` };
+        const ticket = platform.createUiTicket(id);
+        // The version the frame opens at, and whether it's Get started as shipped: the page's gates hold to this load.
+        // `load`: the frame's load this way in starts; an ask from its screen is read back with it (allow-asks.ts).
+        const version = platform.registry.getCapability(id)?.activeVersion ?? null;
+        return { url: `${site.ui(id)}/auth?ticket=${ticket}${section ? `&section=${section}` : ""}`, version, getStarted: shippedGetStarted(platform, id), load: loadOfTicket(ticket) };
       }
       case "GET logs":
         return { lines: platform.logLines(id, n) };
@@ -570,6 +606,13 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     return { ok: true };
   }
 
+  // The Get started row, opened: it goes (its page in Official Tools has Install), whether or not it's installed there.
+  if (resource === "inbox" && id === "get-started" && method === "POST") {
+    platform.agents(owner); // owner only
+    if (platform.registry.getKv(GET_STARTED_ROW) === true) platform.registry.setKv(GET_STARTED_ROW, false);
+    return { ok: true };
+  }
+
   // Images and files for the intake's box: uploaded as they're added, fetched back for thumbnails. Owner only.
   if (resource === "attachments") {
     if (!id && method === "POST") return platform.addAttachment(owner, pick(await readJson(req), ["session", "kind", "name", "mediaType", "data"]));
@@ -675,6 +718,14 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       kinds: url.searchParams.get("kinds")?.split(",").filter(Boolean),
       limit: Math.min(Number(url.searchParams.get("limit") ?? 100), 300),
     });
+  }
+
+  // Hewn's Allow (#497): the ask Get started's screen had Hewn record, for the confirm the page draws over it, and on
+  // the owner's Allow, exactly that change, once. Only this, the owner's own session, reads or confirms one.
+  if (resource === "allow" && id) {
+    platform.agents(owner); // owner only
+    if (method === "GET" && !sub) return readAsk(platform, id, url.searchParams.get("load") ?? "");
+    if (method === "POST" && sub === "confirm") return confirmAsk(platform, host, owner, id, await readJson(req));
   }
 
   if (resource === "settings") {
@@ -852,44 +903,76 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     if (!host.intake) throw new PlatformError("not_found", "intake is not configured");
     const intake = host.intake;
     const body = (await readJson(req)) as IntakeRequest;
-    const catalog = platform.list(owner).map((c) => ({ id: c.id, name: c.name, purpose: c.purpose, operations: c.operations, ...(c.kind ? { kind: c.kind } : {}) }));
-    // Official Tools the owner hasn't installed: one that covers the request is named (and linked), not drafted again.
-    // They help the answer, nothing more: if they can't be read (or one's manifest doesn't parse), the intake goes on
-    // without them, as it did before there were any.
-    let shelf: Awaited<ReturnType<NonNullable<typeof host.shelf>["tools"]>>["tools"] = [];
-    let official: ReturnType<typeof platform.officialForIntake> = [];
-    if (body.mode !== "summarize" && host.shelf)
-      try {
-        shelf = (await host.shelf.tools()).tools;
-        official = platform.officialForIntake(owner, shelf);
-      } catch (e) {
-        host.log(`web intake: Official Tools not read (${e instanceof Error ? e.message : e})`);
-        shelf = [];
-        official = [];
-      }
-    if (body.mode === "modify" && !body.capabilityId) throw new PlatformError("invalid_request", "a change needs a capabilityId");
-    if (body.session !== undefined && (typeof body.session !== "string" || !/^[\w-]{1,80}$/.test(body.session))) throw new PlatformError("invalid_request", "session must be a short id");
-    // "Continue from here" on a version: that build's conversation, from the platform (the client only names the build).
-    const earlier = body.earlier !== undefined ? earlierConversation(platform, owner, body.earlier?.buildId) : undefined;
-    const currentManifest = body.mode !== "create" && body.capabilityId ? platform.get(owner, body.capabilityId) : undefined;
-    const started = Date.now();
-    const finish = (reply?: IntakeReply, error?: string) => {
-      const turn = body.messages.filter((m) => m.role === "user").length;
-      const outcome = !reply ? `ERROR ${error}` : reply.kind === "questions" ? `${reply.questions.length} question(s)` : reply.kind === "widgets" ? `${reply.proposals.length} widget proposal(s)` : reply.kind === "polish" ? "polish" : reply.kind === "ideas" ? `${reply.ideas.length} idea(s)` : reply.kind === "schedules" ? `${reply.schedules.length} schedule(s)` : reply.kind === "answer" ? "answer" : reply.kind === "new_tool" ? "new tool (for New tool)" : "draft";
-      host.log(
-        `web intake ${body.mode}${body.capabilityId ? ` ${body.capabilityId}` : ""} turn ${turn} → ${outcome} (${Math.round((Date.now() - started) / 1000)}s)`,
-      );
-      // The owner's intake conversations, for their own reference/debugging (never shown to agents).
-      host.intakeLog?.({ at: new Date().toISOString(), mode: body.mode, capabilityId: body.capabilityId, messages: body.messages, reply, error }).catch(() => {});
+    // A turn of the tool's thread: the owner's message joins the thread now (another tab sees it on its way), the
+    // conversation the intake reads is the thread's, and the reply joins it once it comes. One at a time per tool.
+    let thread: ThreadReply | undefined;
+    // Hewn's to fill in, never the client's.
+    delete body.threadBefore;
+    if (body.thread === true) {
+      if (body.mode !== "modify" || !body.capabilityId || body.polish) throw new PlatformError("invalid_request", "a thread is a tool's: mode modify, with its capabilityId");
+      if (typeof body.turn?.content !== "string" || !body.turn.content.trim()) throw new PlatformError("invalid_request", "turn: the owner's message, as text");
+      const capabilityId = body.capabilityId;
+      if (threadReplies.has(capabilityId)) throw new PlatformError("conflict", "A reply in this thread is on its way. Wait for it, or stop it where it was sent.");
+      const seq = platform.addThreadTurn(owner, capabilityId, { role: "user", content: body.turn.content, ...(body.turn.attachments !== undefined ? { attachments: body.turn.attachments as any } : {}) });
+      thread = new ThreadReply(capabilityId, seq);
+      threadReplies.set(capabilityId, thread);
+      body.messages = platform.threadTurns(capabilityId);
+      // What came before it in the thread: its last entries, as a build gets them (THREAD.md), not one earlier conversation.
+      const before = platform.threadRecent(capabilityId);
+      if (before.length) body.threadBefore = before;
+    }
+    // Nothing may leave the thread waiting: a request refused before the intake runs ends its turn there too.
+    const prepare = async () => {
+      const catalog = platform.list(owner).map((c) => ({ id: c.id, name: c.name, purpose: c.purpose, operations: c.operations, ...(c.kind ? { kind: c.kind } : {}) }));
+      // Official Tools the owner hasn't installed: one that covers the request is named (and linked), not drafted again.
+      // They help the answer, nothing more: if they can't be read (or one's manifest doesn't parse), the intake goes on
+      // without them, as it did before there were any.
+      let shelf: Awaited<ReturnType<NonNullable<typeof host.shelf>["tools"]>>["tools"] = [];
+      let official: ReturnType<typeof platform.officialForIntake> = [];
+      if (body.mode !== "summarize" && host.shelf)
+        try {
+          shelf = (await host.shelf.tools()).tools;
+          official = platform.officialForIntake(owner, shelf);
+        } catch (e) {
+          host.log(`web intake: Official Tools not read (${e instanceof Error ? e.message : e})`);
+          shelf = [];
+          official = [];
+        }
+      if (body.mode === "modify" && !body.capabilityId) throw new PlatformError("invalid_request", "a change needs a capabilityId");
+      if (body.session !== undefined && (typeof body.session !== "string" || !/^[\w-]{1,80}$/.test(body.session))) throw new PlatformError("invalid_request", "session must be a short id");
+      // "Continue from here" on a version: that build's conversation, from the platform (the client only names the build).
+      const earlier = body.earlier !== undefined ? earlierConversation(platform, owner, body.earlier?.buildId) : undefined;
+      const currentManifest = body.mode !== "create" && body.capabilityId ? platform.get(owner, body.capabilityId) : undefined;
+      const started = Date.now();
+      const finish = (reply?: IntakeReply, error?: string) => {
+        thread?.end(platform, owner, reply);
+        const turn = body.messages.filter((m) => m.role === "user").length;
+        const outcome = !reply ? `ERROR ${error}` : reply.kind === "questions" ? `${reply.questions.length} question(s)` : reply.kind === "widgets" ? `${reply.proposals.length} widget proposal(s)` : reply.kind === "polish" ? "polish" : reply.kind === "ideas" ? `${reply.ideas.length} idea(s)` : reply.kind === "schedules" ? `${reply.schedules.length} schedule(s)` : reply.kind === "answer" ? "answer" : reply.kind === "new_tool" ? "new tool (for New tool)" : "draft";
+        host.log(
+          `web intake ${body.mode}${body.capabilityId ? ` ${body.capabilityId}` : ""} turn ${turn} → ${outcome} (${Math.round((Date.now() - started) / 1000)}s)`,
+        );
+        // The owner's intake conversations, for their own reference/debugging (never shown to agents).
+        host.intakeLog?.({ at: new Date().toISOString(), mode: body.mode, capabilityId: body.capabilityId, messages: body.messages, reply, error }).catch(() => {});
+      };
+      // The owner's standing rules, for the intake to follow (and add to: what it remembers is saved below, and shown as saved).
+      const instructions = { global: platform.instructions(owner), ...(currentManifest ? { tool: platform.instructions(owner, body.capabilityId!) } : {}) };
+      // What the owner attached (the client sends refs): the bytes come from the store, for the intake to read.
+      if (!Array.isArray(body.messages)) throw new PlatformError("invalid_request", "messages must be a list");
+      const messages = await Promise.all(body.messages.map(async (m) => (m?.attachments?.length ? { ...m, attachments: await platform.attachmentsWithData(owner, m.attachments) } : { ...m })));
+      // Changes on their way: this one lands after them, so the intake builds on them rather than repeating them.
+      // A change an agent asked for (or the owner's fix of one) is named, never quoted: its words are the agent's.
+      const coming = currentManifest ? platform.changesComing(owner, body.capabilityId!).map((b) => (b.ownersAsk ? b.request || `(${b.kind})` : comingFromAgent(b))) : [];
+      const request = { ...body, messages, catalog, ...(official.length ? { official } : {}), current: currentManifest, coming: coming.length ? coming : undefined, instructions, ...(earlier ? { earlier } : {}) } as IntakeRequest;
+      return { request, finish, shelf };
     };
-    // The owner's standing rules, for the intake to follow (and add to: what it remembers is saved below, and shown as saved).
-    const instructions = { global: platform.instructions(owner), ...(currentManifest ? { tool: platform.instructions(owner, body.capabilityId!) } : {}) };
-    // What the owner attached (the client sends refs): the bytes come from the store, for the intake to read.
-    if (!Array.isArray(body.messages)) throw new PlatformError("invalid_request", "messages must be a list");
-    const messages = await Promise.all(body.messages.map(async (m) => (m?.attachments?.length ? { ...m, attachments: await platform.attachmentsWithData(owner, m.attachments) } : { ...m })));
-    // Changes on their way: this one lands after them, so the intake builds on them rather than repeating them.
-    const coming = currentManifest ? platform.changesComing(owner, body.capabilityId!).map((b) => b.request || `(${b.kind})`) : [];
-    const request = { ...body, messages, catalog, ...(official.length ? { official } : {}), current: currentManifest, coming: coming.length ? coming : undefined, instructions, ...(earlier ? { earlier } : {}) } as IntakeRequest;
+    let prepared: Awaited<ReturnType<typeof prepare>>;
+    try {
+      prepared = await prepare();
+    } catch (e) {
+      thread?.end(platform, owner);
+      throw e;
+    }
+    const { request, finish, shelf } = prepared;
     const kept = (whole: IntakeReply): IntakeReply => {
       // Only Official Tools are drawn as links to their page: an id the intake made up is dropped.
       const { official: named, ...reply } = whole;
@@ -903,22 +986,26 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     // With Accept: text/event-stream the answer streams as it is written: progress events, then reply (or error).
     if (!/text\/event-stream/.test(req.headers.get("accept") ?? "")) {
       try {
-        const reply = await intake(request);
+        const reply = kept(await intake(request, thread && ((p) => (p as IntakeProgress).charge === undefined && thread!.progress(p as IntakeProgress))));
         finish(reply);
-        return kept(reply);
+        return reply;
       } catch (e) {
         finish(undefined, (e as Error).message);
         throw e;
       }
     }
-    // The owner can stop it (Stop in the chat closes the request): the intake's CLI is stopped too.
+    // The owner can stop it (Stop in the chat closes the request): the intake's CLI is stopped too. A thread's reply
+    // goes on when the request closes (a reload, a closed tab) and joins the thread: only Stop (DELETE …/thread/reply)
+    // stops it there.
     return sse(
       { "content-security-policy": WEB_CSP },
-      async (event, signal) => {
+      async (event, closed) => {
+        const signal = thread ? thread.stop.signal : closed;
         try {
-          const reply = await intake(request, (p) => ((p as IntakeProgress).charge !== undefined ? platform.recordHostCharge(owner, "intake", (p as IntakeProgress).charge) : event("progress", p)), signal);
-          event("reply", kept(reply));
+          const reply = kept(await intake(request, (p) => ((p as IntakeProgress).charge !== undefined ? platform.recordHostCharge(owner, "intake", (p as IntakeProgress).charge) : (thread?.progress(p as IntakeProgress), event("progress", p))), signal));
+          // Into the thread first: a tab told of it now finds it there.
           finish(reply);
+          event("reply", reply);
         } catch (e) {
           const message = signal.aborted ? "stopped" : (e as Error).message;
           event("error", { message });
@@ -930,6 +1017,89 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   }
 
   throw new PlatformError("not_found", `no route ${method} ${url.pathname}`);
+}
+
+/** A reply on its way in a tool's thread (one at a time per tool), for another tab to show and to take its place. */
+class ThreadReply {
+  private last: IntakeProgress | null = null;
+  private readonly since = new Date().toISOString();
+  private done = false;
+  /** Stop: aborted by the owner's Stop only, not by the request closing. */
+  readonly stop = new AbortController();
+  readonly capabilityId: string;
+  readonly seq: number;
+  constructor(capabilityId: string, seq: number) {
+    this.capabilityId = capabilityId;
+    this.seq = seq;
+  }
+  progress(p: IntakeProgress) {
+    this.last = { ...this.last, ...p };
+  }
+  /** What GET …/thread says of it: the owner's turn it answers, since when, and the latest of what it's doing. */
+  view() {
+    return { seq: this.seq, since: this.since, ...(this.last ? { progress: this.last } : {}) };
+  }
+  /** It came (the reply joins the thread), or it didn't (stopped or failed: the owner's turn goes, back to their box). */
+  end(platform: Platform, owner: Agent, reply?: IntakeReply) {
+    if (this.done) return;
+    this.done = true;
+    if (threadReplies.get(this.capabilityId) === this) threadReplies.delete(this.capabilityId);
+    try {
+      // A reply longer than a turn keeps (a very long answer) is cut to fit: the thread still has it, as the tab does.
+      if (reply) platform.addThreadTurn(owner, this.capabilityId, { role: "intake", content: intakeTurnText(reply).slice(0, MAX_TURN_CHARS), reply });
+      else platform.dropThreadTurn(owner, this.capabilityId, this.seq);
+    } catch (e) {
+      // The tool was deleted meanwhile: its thread went with it. Anything else is a fault, said as one.
+      if (!(e instanceof PlatformError && e.code === "not_found")) throw e;
+    }
+  }
+}
+const threadReplies = new Map<string, ThreadReply>();
+/**
+ * A build from the tool's thread: refused while a reply in it is on its way (asked for in this tab or another), so a
+ * build never starts without what that reply says, or ends the conversation under it.
+ */
+function buildFromThread(platform: Platform, owner: Agent, capabilityId: string, start: Parameters<Platform["buildFromThread"]>[2]) {
+  if (threadReplies.has(capabilityId)) throw new PlatformError("conflict", "A reply in this thread is on its way. Build once it comes, or stop it.");
+  return platform.buildFromThread(owner, capabilityId, start);
+}
+
+/**
+ * A reply as the intake reads it back next turn: its message, and what it proposed in full. The web client's turnOf
+ * (web/app/turns.js) writes the same for a conversation it keeps itself (New tool's): test/thread.test.ts keeps the
+ * two saying the same.
+ */
+export function intakeTurnText(reply: IntakeReply): string {
+  const r = reply as any;
+  const schedules = (list: any[] = []) => list.map((x) => `- ${x.operation} ${x.cadence}${x.why ? ` (${x.why})` : ""}`).join("\n");
+  const draft = (d: any) =>
+    [
+      d.name && `${d.name}: ${d.purpose}`,
+      d.requirements ?? d.request,
+      d.connection && (d.connection.mode === "create" ? `First builds the connection ${d.connection.name}: ${d.connection.purpose}\n${d.connection.requirements}` : `First changes the connection ${d.connection.capabilityId}: ${d.connection.request}`),
+      d.schedules?.length && `Schedules:\n${schedules(d.schedules)}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  const join = (parts: unknown[], sep = "\n\n") => parts.filter(Boolean).join(sep);
+  switch (r.kind) {
+    case "questions":
+      return join([r.message, ...(r.questions ?? [])], "\n");
+    case "answer":
+      return String(r.message ?? "");
+    case "widgets":
+      return join([r.message, ...(r.proposals ?? []).map((p: any, i: number) => `${i + 1}. ${p.title} (${p.template ?? "own"}; ${(p.sizes ?? []).join(", ")}${p.replaces ? `; replaces ${p.replaces}` : ""}): ${p.shows}`)], "\n");
+    case "ideas":
+      return join([r.message, `IDEAS\n${(r.ideas ?? []).map((d: any, i: number) => `${i + 1}. ${draft(d)}`).join("\n\n")}`]);
+    case "schedules":
+      return join([r.message, `SCHEDULES\n${schedules(r.schedules)}`]);
+    case "polish":
+      return join([r.message, `POLISH${r.polish?.note ? `\nNote: ${r.polish.note}` : ""}`]);
+    case "new_tool":
+      return join([r.message, `NEW TOOL (not built from here: the owner starts it from New tool)\n${draft(r.draft ?? {})}`]);
+    default:
+      return join([r.message, `DRAFT\n${draft(r.draft ?? {})}`]);
+  }
 }
 
 /**
@@ -995,7 +1165,20 @@ async function readBundle(platform: Platform, host: SurfaceHost, owner: Agent, t
   );
 }
 
+/**
+ * A change on its way that an agent asked for, as the intake is told of it: who, never its words. The agent is the one
+ * whose request it carries, also through the owner's retry or fix of its build.
+ */
+function comingFromAgent(b: { kind: string; requestedBy: string; agent?: string }): string {
+  const what = b.kind === "widgets" ? "widgets build" : "change";
+  const agent = JSON.stringify(b.agent ?? b.requestedBy);
+  return b.requestedBy === USER.id || b.requestedBy === WEB_USER.id
+    ? `(the owner's ${what} that carries on from one the agent ${agent} asked for; its words aren't given here)`
+    : `(a ${what} the agent ${agent} asked for; its words aren't given here)`;
+}
+
 /** The conversation that led to a build (and the version it made), for the intake to continue from. */
+
 function earlierConversation(platform: Platform, owner: Agent, buildId: unknown): NonNullable<IntakeRequest["earlier"]> {
   if (typeof buildId !== "string") throw new PlatformError("invalid_request", "earlier.buildId must be a build id");
   const b = platform.getBuild(owner, buildId);
@@ -1097,7 +1280,7 @@ async function capabilityList(platform: Platform, owner: Agent) {
       saturation: platform.saturationOf(c.id),
       ui: !!m.ui?.available,
       // Get started as shipped with Hewn (unchanged since Official Tools made it): its screen may ask Hewn to open a sheet.
-      getStarted: c.id === GET_STARTED && platform.madeByOfficialTools(c.id) === GET_STARTED,
+      getStarted: shippedGetStarted(platform, c.id),
       version: row?.activeVersion ?? null,
       requests: platform.registry.accessRequests(c.id).length,
       // Not ready only because the owner said no (Deny) to what it asks: nothing to nag about.
@@ -1182,7 +1365,7 @@ export interface InboxItem {
    * "release": Hewn was updated (asks for nothing: gone once the owner opens it or puts it away). "updates": Official
    * Tools have a later version of tools the owner installed from them and hasn't changed (one row for all of them).
    */
-  kind: "grant" | "build" | "review" | "agent" | "confirmation" | "schedule" | "model" | "model-key" | "spend" | "connection" | "builder-model" | "builder-sign-in" | "suspended" | "key-lock" | "release" | "updates";
+  kind: "grant" | "build" | "review" | "agent" | "confirmation" | "schedule" | "model" | "model-key" | "spend" | "connection" | "builder-model" | "builder-sign-in" | "suspended" | "key-lock" | "release" | "get-started" | "updates";
   id: string;
   capabilityId?: string;
   agentId?: string;
@@ -1194,11 +1377,18 @@ export interface InboxItem {
   /** "info": tells, asks for nothing (sorts after what needs the owner). */
   severity: "warn" | "danger" | "info";
   action: string;
+  /** "connection": what its health check says, not a setup it needs; the row opens Connections at it. */
+  health?: true;
   at?: string;
   /** "builder-sign-in": the command that signs it in, in a terminal on the machine that runs Hewn (shown to copy). */
   command?: string;
   /** "updates": the tools that have one, for the row's icons. */
   capabilityIds?: string[];
+  /**
+   * "get-started": the update brought Get started, which this Hewn doesn't have (it came from before 0.5.0): a row that
+   * opens its page in Official Tools to install it. Nothing is installed by itself.
+   */
+  getStarted?: { id: string; name: string; icon: HubCard["icon"] };
   /**
    * "grant", "connection": the other tool the detail names (what it wants to read or write to), and the detail without
    * that name, for an agent that may not see it (`inbox_list`).
@@ -1249,10 +1439,75 @@ function tell(platform: Platform, version: string) {
  * one told, so an upgrade before then still shows. Hewn fetches nothing for it: the version is the running one's, the
  * host's own.
  */
-export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, "version">): Promise<InboxItem[]> {
+/** The release that brought Get started: an update across it names it in the notice. */
+const GET_STARTED_FROM = [0, 5, 0];
+/** Whether `v` (a version, its pre-release ignored) is before the one that brought Get started. */
+const beforeGetStarted = (v: unknown) => {
+  const core = parseVersion(v)?.core;
+  if (!core) return false;
+  const i = core.findIndex((n, k) => n !== GET_STARTED_FROM[k]);
+  return i >= 0 && core[i] < GET_STARTED_FROM[i];
+};
+/**
+ * Whether the Inbox has the Get started row (kv): true from the update across 0.5.0 on, false once the row was opened.
+ * Kept apart from the notice after the update, which goes once seen: an owner who reads What's new first keeps the row.
+ */
+export const GET_STARTED_ROW = "inbox:get-started";
+/**
+ * After an update across the release that brought Get started, on a Hewn without it (an updated Hewn doesn't get it by
+ * itself): a row that opens its page in Official Tools, while they have it. It stays until Get started is installed (and
+ * comes back if it's deleted) or the row is opened.
+ */
+/** Get started as shipped with Hewn: its active version is the one Official Tools made, unchanged since. */
+const shippedGetStarted = (platform: Platform, id: string) => id === GET_STARTED && platform.madeByOfficialTools(id) === GET_STARTED;
+
+/**
+ * The owner's Allow on an ask (allow-asks.ts): used up whatever happens next, then exactly its change. Hewn's own
+ * settings in one write; each agent the confirm listed (`agents`), one at a time. What was set and what wasn't, with why.
+ */
+async function confirmAsk(platform: Platform, host: SurfaceHost, owner: Agent, id: string, body: { load?: unknown; agents?: unknown } | undefined) {
+  const { change } = readAsk(platform, id, String(body?.load ?? ""), { take: true });
+  const { approvalMode, codeReading, secondLook } = change.set;
+  const out: { settings: Record<string, unknown> | null; settingsError?: { status: number; message: string }; agents: { id: string; ok: boolean; status?: number; message?: string }[] } = { settings: null, agents: [] };
+  const settings = { ...(codeReading ? { codeReading } : {}), ...(secondLook ? { buildPasses: passesOf(secondLook) } : {}) };
+  if (Object.keys(settings).length) {
+    try {
+      out.settings = { ...(await host.settings.write(settings)), ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
+      host.log(`web settings changed by Allow: ${JSON.stringify(settings)}`);
+    } catch (e) {
+      out.settingsError = { status: STATUS[(e as PlatformError).code] ?? 400, message: (e as Error).message };
+    }
+  }
+  const agents = approvalMode && Array.isArray(body?.agents) ? [...new Set(body.agents.filter((a): a is string => typeof a === "string"))].slice(0, 200) : [];
+  for (const a of agents) {
+    try {
+      platform.updateAgent(owner, a, { approvalMode });
+      out.agents.push({ id: a, ok: true });
+    } catch (e) {
+      out.agents.push({ id: a, ok: false, status: STATUS[(e as PlatformError).code] ?? 400, message: (e as Error).message });
+    }
+  }
+  return out;
+}
+
+async function getStartedRow(platform: Platform, host: Partial<Pick<SurfaceHost, "shelf">>): Promise<InboxItem[]> {
+  if (platform.registry.getKv(GET_STARTED_ROW) !== true || !host.shelf) return [];
+  const has = platform.registry.getCapability(GET_STARTED);
+  if (has?.activeVersion && !has.archivedAt) return [];
+  const shelf = (await host.shelf.tools().catch(() => ({ tools: [] }))).tools;
+  const card = shelf.some((x) => x.id === GET_STARTED) ? platform.hubCards(WEB_USER, shelf).find((c) => c.id === GET_STARTED) : undefined;
+  if (!card) return [];
+  // Its tile, as Official Tools show it: the row is drawn before it's installed.
+  return [{ kind: "get-started", id: GET_STARTED, title: `${card.name} is in Official Tools`, detail: "Set up Hewn step by step.", severity: "info", action: `Add ${card.name} ›`, getStarted: { id: card.id, name: card.name, icon: card.icon } }];
+}
+export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, "version"> & Partial<Pick<SurfaceHost, "shelf">>): Promise<InboxItem[]> {
   const version = host.version ? await host.version().catch(() => undefined) : undefined;
   // Not a release's version ("unknown"): nothing to say, nothing kept.
   if (!version || !parseVersion(version)) return [];
+  return [...noticeFor(platform, version), ...(await getStartedRow(platform, host))];
+}
+/** The notice for `version`, the one Hewn runs, if the owner wasn't told of it yet. */
+function noticeFor(platform: Platform, version: string): InboxItem[] {
   const madeBy = platform.registry.getKv<unknown>(STORE_MADE_BY);
   // Never told yet: a store that says which version made it counts that one as told; one made before that mark but
   // marked with its date is a new Hewn (told now, quietly); one made before either mark was updated from before 0.4.14.
@@ -1260,7 +1515,12 @@ export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, 
   const told = stored !== undefined ? stored : parseVersion(madeBy) ? madeBy : undefined;
   if (told === undefined && (platform.registry.getKv(STORE_CREATED) !== undefined || (cmpVersion(version, RELEASE_TOLD_FROM) ?? 0) < 0)) return (tell(platform, version), []);
   if (told !== undefined && !newerThanTold(version, told)) return (stored === undefined && tell(platform, version), []);
-  return [{ kind: "release", id: version, title: `Hewn is updated to ${version}`, detail: "What's new ›", severity: "info", action: "What's new ›" }];
+  const item: InboxItem = { kind: "release", id: version, title: `Hewn is updated to ${version}`, detail: "What's new ›", severity: "info", action: "What's new ›" };
+  // Updated across the release that brought Get started (from one before it, or from before 0.4.14, which says no
+  // version): its row starts, once (opened, it doesn't come back).
+  const crossed = (told === undefined || beforeGetStarted(told)) && !beforeGetStarted(version);
+  if (crossed && platform.registry.getKv(GET_STARTED_ROW) === undefined) platform.registry.setKv(GET_STARTED_ROW, true);
+  return [item];
 }
 
 /** ["A", "B", "C"] → "A, B and C". */
@@ -1313,6 +1573,8 @@ export function inboxLink(n: InboxItem): string {
   const enc = encodeURIComponent;
   if ((n.kind === "build" || n.kind === "review") && n.buildId) return `/#/b/${enc(n.buildId)}`;
   if (n.kind === "agent") return "/#/agents";
+  if (n.kind === "connection" && n.health && n.capabilityId) return `/#/connections?c=${enc(n.capabilityId)}`;
+  if (n.kind === "get-started" && n.getStarted) return `/#/new/tools/${enc(n.getStarted.id)}?install=1`;
   if (n.kind === "builder-model" || n.kind === "builder-sign-in") return "/#/settings/ai";
   if (n.kind === "model-key" || (n.kind === "spend" && !n.capabilityId)) return "/#/settings/ai/models";
   if (n.kind !== "confirmation" && n.kind !== "key-lock" && n.capabilityId) return `/#/c/${enc(n.capabilityId)}`;
@@ -1473,7 +1735,10 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   }
   for (const x of (await platform.accounts(owner)).connections) {
     if (live.has(x.id) || needs.some((n) => n.capabilityId === x.id) || x.health.status === "connected") continue;
-    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? x.health.status, severity: x.health.status === "broken" ? "danger" : "warn", action: x.signIn ? "Sign in" : "Set up" });
+    // Still to set up (its key not given): its Grant sheet. Else what its health check says (broken, expired): the row
+    // opens Connections, at its row; a sign-in, the sign-in.
+    const setup = x.health.status === "needs_setup";
+    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? x.health.status, severity: x.health.status === "broken" ? "danger" : "warn", action: x.signIn ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
   }
 
   // A model key the owner said stops working: a week before, and once it has.
