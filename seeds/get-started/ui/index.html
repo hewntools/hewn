@@ -119,6 +119,15 @@
     .fine summary { cursor: pointer; font-size: 14px; color: var(--text-2); }
     .fine p { margin: 8px 0 0; }
     .fine + .fine { margin-top: 6px; padding-top: 0; border-top: 0; }
+    .questions { display: grid; gap: 12px; margin-top: 12px; }
+    .question { margin: 0; padding: 14px 18px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface-solid, var(--surface)); }
+    .question legend, .question h3 { float: left; width: 100%; margin: 0 0 8px; padding: 0; font-size: 15px; font-weight: 650; }
+    .question .note { clear: both; margin: 0; color: var(--text-2); font-size: 14px; }
+    .answer { clear: both; display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
+    .answer input { margin: 4px 0 0; accent-color: var(--gs-a); }
+    .answer > span { display: flex; flex-direction: column; }
+    .answer b { font-size: 15px; font-weight: 550; }
+    .answer > span > span { font-size: 13px; color: var(--text-2); }
     .fine ul, .fine ol { margin: 8px 0 0; padding-left: 18px; }
     .fine li + li { margin-top: 3px; }
     .said a, .fine a { color: var(--gs-a-ink); font-weight: 600; }
