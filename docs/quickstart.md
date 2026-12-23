@@ -2,13 +2,14 @@
 
 Hewn runs on your own machine: macOS, Linux, or Windows through WSL.
 
-Install it where the agent that [builds your tools](concepts.md#hewns-two-jobs) (Claude Code, Codex or OpenCode) is signed in, usually the computer you work on. Want Hewn on your phone too? Put it on a machine that's always on and follow [Using Hewn from anywhere](remote-access.md) after this.
+Install it where the agent that [builds your tools](concepts.md#hewns-two-jobs) (Claude Code, Codex or OpenCode) is signed in. To try it, that's the computer you work on. For agents in the cloud and your phone, put it on a machine that stays on ([which box](which-box.md)) and follow [Using Hewn from anywhere](remote-access.md) after this, or run it [in Docker](docker.md).
 
 ## Before you start
 
 - **Node.js 24 or newer.** `node --version`. If it's older: Use [nvm](https://github.com/nvm-sh/nvm), then `nvm install 24`.
 - **A builder:** Claude Code (`claude`), Codex (`codex`) or OpenCode (`opencode`), installed and signed in: with a subscription, an API key, or a cloud provider such as Amazon Bedrock or Google Vertex AI (OpenCode: any provider it supports, a local model server too). It writes and tests your tools.
 - **Linux:** Ubuntu 22.04 or newer, or another distribution with glibc 2.28 or newer.
+- **A machine that stays on,** for agents in the cloud: they call when you're not there. Your laptop is fine to try Hewn. See [Which box](which-box.md).
 
 Rather not install these, or keep a machine running? [Hewn Cloud](https://hewn.tools/?source=docs-quickstart#cloud), the hosted version, runs Hewn for you. It's an invite-only alpha: invites go out in small waves, to people on the waitlist, and the price isn't set yet.
 
