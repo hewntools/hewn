@@ -64,11 +64,14 @@ describe("Get started on a hosted Hewn (#491)", () => {
   const settle = () => new Promise((r) => setTimeout(r, 400));
   const skip = !binary && "no Chromium-based browser on this machine";
 
-  test("after the agents, Done for now: no address, backups or usage counts step; what's left lists only what applies; no word names a host", { skip }, async () => {
+  test("after the agents and how changes go live, Done for now: no address, backups or usage counts step; what's left lists only what applies; no word names a host", { skip }, async () => {
     const p = await open(HOSTED, { path: "connect", screen: "agents", done: [] });
     try {
-      assert.equal(await blocks(p), 5, "the start, the path, the agents, two more: the address, backups and usage counts aren't steps here");
+      assert.equal(await blocks(p), 5, "the start, the path, the agents, how changes go live, Done: the address, backups and usage counts aren't steps here");
       assert.doesNotMatch(await text(p), /\bhost/i);
+      await click(p, "button", "Next");
+      await settle();
+      assert.match(await text(p), /When an agent changes a tool/);
       await click(p, "button", "Next");
       await settle();
       assert.match(await text(p), /Done for now/);
@@ -76,10 +79,10 @@ describe("Get started on a hosted Hewn (#491)", () => {
       assert.deepEqual(await leftRows(p), ["An agent connected", "A passkey"]);
       assert.match(await text(p), /Your passkeys and your data\./);
       assert.doesNotMatch(await text(p), /\bhost|backups|usage/i);
-      // Its Back goes to the agents, past the steps it doesn't have.
+      // Its Back goes to how changes go live, past the steps it doesn't have.
       await click(p, "button", "‹ Back");
       await settle();
-      assert.match(await text(p), /Let your agents use it/);
+      assert.match(await text(p), /When an agent changes a tool/);
     } finally {
       await p.close();
     }
@@ -87,6 +90,8 @@ describe("Get started on a hosted Hewn (#491)", () => {
     const own = await open(SELF, { path: "connect", screen: "agents", done: [] });
     try {
       assert.equal(await blocks(own), 8);
+      await click(own, "button", "Next");
+      await settle();
       await click(own, "button", "Next");
       await settle();
       assert.match(await text(own), /Reach Hewn from outside/);
