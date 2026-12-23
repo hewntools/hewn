@@ -74,6 +74,8 @@ interface Env {
   HOST_SIGNIN_URL?: string;
   /** "off" when no schedule may run (HEWN_SCHEDULES=off: a copy of someone's Hewn, a restore drill). */
   SCHEDULES?: string;
+  /** "off": a new Hewn doesn't install Get started (a test's Hewn that starts empty; SupervisorOptions.getStarted). */
+  GET_STARTED?: string;
 }
 
 const CALL_TIMEOUT_MS = 30_000;
@@ -723,7 +725,7 @@ export class HewnDO extends DurableObject<Env> {
       // Not awaited: retried builds run in the background.
       void this.platform.recoverInterruptedBuilds().then(() => this.platform.cleanup());
       // A new Hewn: Get started from Official Tools, in the background (Home opens it once it's there).
-      void installGetStarted(this.platform, this.surfaceHost(), (m) => console.log(`[${new Date().toISOString()}] ${m}`));
+      if (env.GET_STARTED !== "off") void installGetStarted(this.platform, this.surfaceHost(), (m) => console.log(`[${new Date().toISOString()}] ${m}`));
     });
   }
 
