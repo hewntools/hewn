@@ -669,6 +669,11 @@ describe("web client (owner surface)", () => {
       const img = await http(`/api/hub/plant-log/image/screen?v=${plant.release}`, { headers: { "x-hewn-ui": "1" } });
       assert.equal(img.status, 200);
       assert.equal(img.headers["content-type"], "image/png");
+      // And its dark one, for a page drawn dark.
+      assert.ok(plant.images.includes("screen-dark"));
+      const darkImg = await http(`/api/hub/plant-log/image/screen-dark?v=${plant.release}`, { headers: { "x-hewn-ui": "1" } });
+      assert.equal(darkImg.status, 200);
+      assert.notEqual(darkImg.body, img.body, "the dark picture isn't the light one");
       assert.equal((await http("/api/hub/plant-log/image/nope", { headers: { "x-hewn-ui": "1" } })).status, 404);
       // Only the images the tool has: a path in the name reaches nothing.
       for (const name of ["..%2F..", "..%2Fcapability.json", "..%2F..%2Fshelf.json"]) assert.equal((await http(`/api/hub/plant-log/image/${name}`, { headers: { "x-hewn-ui": "1" } })).status, 404, name);
