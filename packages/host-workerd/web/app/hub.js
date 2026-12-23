@@ -84,13 +84,10 @@ async function modelIsReady() {
   return !!m && (!!m.host || !!m.providers?.find((p) => p.id === m.provider)?.keySet);
 }
 
-/**
- * Stage an Official tool and open the install sheet (Hewn's reading ships with it; a name you have already is offered
- * as "<name> 2"). `sample: false` leaves Start with sample data unticked.
- */
-async function installFromHub(id, { sample = true } = {}) {
+/** Stage an Official tool and open the install sheet (Hewn's reading ships with it; a name you have already is offered as "<name> 2"). */
+async function installFromHub(id) {
   const preview = await api(`/hub/${enc(id)}/stage`, { method: "POST" });
-  return installSheet(preview, { from: "From Official Tools", sample });
+  return installSheet(preview, { from: "From Official Tools" });
 }
 
 /** Official Tools are a step into + New: their back button goes to New. */
@@ -217,8 +214,7 @@ async function hubToolPage(id, q) {
   if (q?.get("install") === "1") {
     // Once: back on this page, or a reload, shows the page alone.
     rewrite(`#/new/tools/${enc(id)}`);
-    // Without its sample data: that's a place in Get started's steps, and the owner's setup is the real one.
-    if (!mine && !t.missing.length) installFromHub(t.id, { sample: false }).catch(fail);
+    if (!mine && !t.missing.length) install();
   }
 }
 
