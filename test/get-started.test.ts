@@ -96,8 +96,11 @@ describe("Get started (#478)", () => {
       assert.deepEqual(answering, ["tool.js"], type);
     }
     const toolJs = readFileSync(resolve(app, "tool.js"), "utf8");
-    assert.match(toolJs, /async function answerSetup\(m, frame, c\) \{[\s\S]{0,300}?if \(!c\.getStarted\) return answer\("refused"\);/);
-    assert.match(toolJs, /async function answerAllow\(m, frame, c\) \{[\s\S]{0,400}?if \(!c\.getStarted \|\| !ask \|\| document\.activeElement !== frame[^)]*\) return answer\("refused"\);/);
+    // Each ask checks again: the frame's load was Get started as shipped, and the tool still is, at that version.
+    assert.match(toolJs, /async function answerSetup\(m, frame, shipped\) \{[\s\S]{0,300}?if \(!\(await shipped\(\)\)\) return answer\("refused"\);/);
+    assert.match(toolJs, /async function answerAsk\(m, frame, shipped, drawerApi\) \{[\s\S]{0,300}?\|\| !\(await shipped\(\)\)\) return answer\("refused"\);/);
+    assert.match(toolJs, /async function answerAllow\(m, frame, c, shipped\) \{[\s\S]{0,400}?if \(!ask \|\| document\.activeElement !== frame[^\n]*\|\| !\(await shipped\(\)\)\) return answer\("refused"\);/);
+    assert.match(toolJs, /const shipped = async \(\) => \{\n\s*if \(!opened\.getStarted\) return false;[\s\S]{0,200}?return now\?\.getStarted === true && now\.version === opened\.version;/);
     for (const f of ["widget-frame.js", "widget-own.js"]) {
       const p = resolve(import.meta.dirname, "../packages/ui/src", f);
       try {
