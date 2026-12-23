@@ -278,16 +278,15 @@ const SCREENS = {
         el("div", { class: "power" }, el("span", { class: "tag" }, "use"), el("b", {}, "Use your tools"), el("span", { class: "small muted" }, "Read, record, answer. It goes through at once, as if you did it.")),
         el("div", { class: "power" }, el("span", { class: "tag warn" }, "make"), el("b", {}, "Make and change tools"), el("span", { class: "small muted" }, "Build new ones and change yours. Each waits for your approval until you choose otherwise.")),
       ),
+      // One row per agent. Get started hears only whether any agent is connected, never which: each row's Connect opens
+      // Hewn's own sheet, which shows the agents on this Mac and which are connected.
       el(
         "div",
-        { class: "card" },
-        el(
-          "div",
-          { class: "agent-row" },
-          el("div", { class: "pics" }, logo("claude", 36), logo("openai", 36)),
-          el("div", { class: "col grow" }, el("span", {}, connected ? "An agent is connected" : "No agent is connected yet"), el("span", { class: "small muted" }, connected ? "Connect another in Agents: Claude Code, Codex, ChatGPT and others." : "Connect Claude Code, Codex, ChatGPT or another in Agents. It asks you to approve what it may do.")),
-          connected ? el("span", { class: "chip-ok" }, "connected") : el("button", { class: "btn", onclick: askHewn("agent") }, "Connect one…"),
-        ),
+        { class: "card agent-rows" },
+        el("p", { class: connected ? "small ok-ink" : "small muted" }, connected ? "An agent is connected. Connect another, or go on." : "No agent is connected yet. Each one asks you to approve what it may do."),
+        el("div", { class: "agent-row" }, logo("claude", 36), el("div", { class: "col grow" }, el("span", {}, "Claude Code"), el("span", { class: "small muted" }, "On this Mac")), el("button", { class: "btn sm", onclick: askHewn("agent") }, "Connect…")),
+        el("div", { class: "agent-row" }, logo("openai", 36), el("div", { class: "col grow" }, el("span", {}, "Codex"), el("span", { class: "small muted" }, "On this Mac")), el("button", { class: "btn sm", onclick: askHewn("agent") }, "Connect…")),
+        el("div", { class: "agent-row" }, el("div", { class: "pics" }, logo("claude", 36), logo("openai", 36)), el("div", { class: "col grow" }, el("span", {}, "claude.ai, ChatGPT"), el("span", { class: "small muted" }, "In the cloud. They need Hewn reachable from outside, two screens on."))),
       ),
       el("div", { class: "foot" }, el("button", { class: "btn primary", onclick: () => go({ screen: "approve" }) }, "Next")),
     ];
