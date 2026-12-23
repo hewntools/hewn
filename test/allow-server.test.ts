@@ -52,8 +52,8 @@ describe("Hewn's Allow, recorded and set by Hewn", () => {
   const ask = (session: string, change: unknown, id = GET_STARTED) =>
     http(`/tools/${id}/~${t.platform.uiKey(id)}/api/allow`, { method: "POST", cookie: false, body: { change }, headers: { authorization: `Hewn ${session}`, "x-hewn-ui": "1", origin: "null" } });
   const read = (askId: string, load: string) => http(`/api/allow/${askId}?load=${load}`, { headers: web });
-  const confirm = (askId: string, load: string, agents: string[] = [], o: { cookie?: boolean; headers?: Record<string, string> } = {}) =>
-    http(`/api/allow/${askId}/confirm`, { method: "POST", body: { load, agents }, headers: { ...web, ...o.headers }, cookie: o.cookie });
+  const confirm = (askId: string, load: string, agents: string[] = [], o: { cookie?: boolean; headers?: Record<string, string>; settings?: string[] } = {}) =>
+    http(`/api/allow/${askId}/confirm`, { method: "POST", body: { load, agents, settings: o.settings ?? ["codeReading", "secondLook"] }, headers: { ...web, ...o.headers }, cookie: o.cookie });
   const settings = async () => (await http("/api/settings", { headers: web })).json;
   const agent = async (id: string) => (await http("/api/agents", { headers: web })).json.find((a: any) => a.id === id);
   const reset = async () => {
@@ -90,7 +90,7 @@ describe("Hewn's Allow, recorded and set by Hewn", () => {
     const r = await read(id, load);
     assert.equal(r.status, 200, r.body);
     assert.deepEqual(r.json, { capabilityId: GET_STARTED, change });
-    const done = await confirm(id, load, ["codex"]);
+    const done = await confirm(id, load, ["codex"], { settings: ["codeReading", "secondLook", "agentApprovalMode"] });
     assert.equal(done.status, 200, done.body);
     assert.deepEqual(done.json.agents, [{ id: "codex", ok: true }]);
     assert.equal((await settings()).codeReading, "asked");
@@ -110,17 +110,44 @@ describe("Hewn's Allow, recorded and set by Hewn", () => {
     const { session, load } = await open();
     const id = (await ask(session, { area: "agents", set: { codeReading: "asked" } })).json.ask;
     // The page can't add a change: no approvalMode was asked, so no agent is touched.
-    const done = await http(`/api/allow/${id}/confirm`, { method: "POST", body: { load, agents: ["codex"], set: { approvalMode: "live" } }, headers: web });
+    const done = await http(`/api/allow/${id}/confirm`, { method: "POST", body: { load, agents: ["codex"], settings: ["codeReading", "approvalMode"], set: { approvalMode: "live" } }, headers: web });
     assert.equal(done.status, 200, done.body);
     assert.deepEqual(done.json.agents, []);
     assert.equal((await agent("codex")).approvalMode ?? "wait", "wait");
     assert.equal((await settings()).codeReading, "asked");
   });
 
+  test("Allow sets only the settings its confirm listed: a recorded one it didn't show is left as it is now", async () => {
+    await reset();
+    const { session, load } = await open();
+    const id = (await ask(session, { area: "agents", set: { codeReading: "asked", secondLook: "off" } })).json.ask;
+    // The confirm showed the second look only (reading code was already so when it opened, then changed since).
+    const done = await confirm(id, load, [], { settings: ["secondLook", "approvalMode", 7 as unknown as string] });
+    assert.equal(done.status, 200, done.body);
+    assert.equal((await settings()).codeReading ?? "always", "always");
+    assert.deepEqual((await settings()).buildPasses, []);
+    // A style's approval sets where later agents start only when the confirm listed that row.
+    await reset();
+    await http("/api/settings", { method: "PUT", body: { agentApprovalMode: "wait" }, headers: web });
+    const l = await open();
+    const style = (await ask(l.session, { area: "agents", set: { approvalMode: "live" } })).json.ask;
+    assert.equal((await confirm(style, l.load, [], { settings: [] })).status, 200);
+    assert.equal((await settings()).agentApprovalMode, "wait");
+    // Nothing listed: nothing set (the ask is used up all the same).
+    await reset();
+    const b = await open();
+    const none = (await ask(b.session, { area: "agents", set: { codeReading: "asked" } })).json.ask;
+    assert.deepEqual((await confirm(none, b.load, [], { settings: [] })).json, { settings: null, agents: [] });
+    assert.equal((await settings()).codeReading ?? "always", "always");
+    assert.equal((await confirm(none, b.load)).status, 404);
+  });
+
   test("another tool's screen can't ask", async () => {
     const { session } = await open("ui-counter");
     const r = await ask(session, { area: "agents", set: { approvalMode: "live" } }, "ui-counter");
-    assert.equal(r.status, 403, r.body);
+    // 400, as for any call a screen may not make (spec/tools.md).
+    assert.equal(r.status, 400, r.body);
+    assert.equal(r.json.error, "forbidden");
   });
 
   test("an ask Hewn doesn't know is refused, and nothing is recorded", async () => {
@@ -152,7 +179,7 @@ describe("Hewn's Allow, recorded and set by Hewn", () => {
     assert.equal(asked.status, 200, asked.body);
     assert.equal((await read(asked.json.ask, load)).status, 200);
     const unbound = await exchange(await renew({}));
-    assert.equal((await ask(unbound, { area: "agents", set: { codeReading: "asked" } })).status, 403);
+    assert.equal((await ask(unbound, { area: "agents", set: { codeReading: "asked" } })).status, 400);
   });
 
   test("only the owner's web session confirms: a screen's session token gets nothing", async () => {
@@ -187,6 +214,6 @@ describe("Hewn's Allow, recorded and set by Hewn", () => {
     assert.equal((await confirm(id, load, ["codex"])).status, 404);
     assert.equal((await agent("codex")).approvalMode ?? "wait", "wait");
     const changed = await open();
-    assert.equal((await ask(changed.session, { area: "agents", set: { approvalMode: "live" } })).status, 403, "a changed copy's ask");
+    assert.equal((await ask(changed.session, { area: "agents", set: { approvalMode: "live" } })).status, 400, "a changed copy's ask");
   });
 });

@@ -4,7 +4,8 @@
 // Restore brings it back; Delete forever removes it. Never part of a version, so never in a shared file.
 import { type Agent, requireOwner } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
-import type { BuildTurn, ThreadEntry } from "../registry.ts";
+import type { BuildTurn, RecentEntry, ThreadEntry } from "../registry.ts";
+import { ownersAsk } from "./hands.ts";
 import type { BuildView } from "./builds.ts";
 import { Domain } from "./context.ts";
 
@@ -21,6 +22,16 @@ export interface ThreadView {
 
 /** The newest turns a thread keeps: older ones go once it has more. */
 export const MAX_THREAD_ENTRIES = 1000;
+
+/**
+ * How much of the thread a build gets (hewn #495): its last 20 entries before the build, the build's own conversation
+ * left out (that's OWNERS_WORDS.md). A change takes about 2 to 6 turns and a line for its build, so 20 is the last
+ * three to five changes: enough for "like the one before" and for what an agent asked meanwhile, while the whole
+ * thread (up to MAX_THREAD_ENTRIES) would bury the request in old talk.
+ */
+export const RECENT_THREAD_ENTRIES = 20;
+/** The most of one entry's text a build gets: an intake's draft runs long, and its first part says what it was. */
+const RECENT_ENTRY_CHARS = 2000;
 
 export class Threads extends Domain {
   /** The capability, for the owner only. */
@@ -65,6 +76,23 @@ export class Threads extends Domain {
     const entries = this.registry.threadEntries(capabilityId);
     const from = entries.findLastIndex((e) => (e.kind === "build" || e.kind === "note") && !e.aside);
     return entries.slice(from + 1).flatMap((e) => ((e.kind === "user" || e.kind === "intake") && !e.aside ? [e.turn] : []));
+  }
+
+  /**
+   * What came before the conversation going on, as the intake reads it (hewn #495, the owner's ruling): the same
+   * entries a build gets in THREAD.md, with the same cut (the last `RECENT_THREAD_ENTRIES`).
+   */
+  recentBefore(capabilityId: string): RecentEntry[] {
+    return this.recent(this.besideOpen(this.registry.threadEntries(capabilityId)));
+  }
+
+  /**
+   * The thread without the conversation going on: everything up to its last build or note, and what was set aside
+   * since (a change an agent asked for meanwhile), in order.
+   */
+  private besideOpen(entries: ThreadEntry[]): ThreadEntry[] {
+    const from = entries.findLastIndex((e) => (e.kind === "build" || e.kind === "note") && !e.aside) + 1;
+    return entries.filter((e, i) => i < from || e.aside);
   }
 
   /** The thread's last build, if it has one. */
@@ -115,11 +143,43 @@ export class Threads extends Domain {
     const open = this.openTurns(capabilityId);
     const theThreads = !!conversation && conversation.length === open.length && conversation.every((t, i) => t.role === open[i].role && t.content === open[i].content);
     const aside = !theThreads && open.length > 0 ? { aside: true as const } : {};
+    // What was said and asked before it, without its own conversation: the thread's, when it's that one.
+    const recent = this.recent(theThreads ? this.besideOpen(entries) : entries);
     this.registry.transaction(() => {
-      if (conversation?.length && !theThreads) for (const turn of conversation) this.registry.appendThread(capabilityId, { kind: turn.role, turn, ...aside });
+      // A conversation from outside the thread (a Polish's, a fix's or held work's panel, one picked up from a version):
+      // `apart`, as the intake there may have read an agent's words (its request, as the agent's).
+      if (conversation?.length && !theThreads) for (const turn of conversation) this.registry.appendThread(capabilityId, { kind: turn.role, turn, ...(turn.role === "intake" ? { apart: true as const } : {}), ...aside });
       this.registry.appendThread(capabilityId, { kind: "build", buildId, ...aside });
+      // Only an owner's build gets them: an agent's has none of the owner's words (no OWNERS_WORDS.md either).
+      const build = this.registry.getBuild(buildId);
+      if (recent.length && build && ownersAsk(build, (id) => this.registry.getBuild(id))) this.registry.setBuildContext(buildId, { ...this.registry.buildContext(buildId), thread: recent });
     });
     this.trim(capabilityId);
+  }
+
+  /**
+   * The last `RECENT_THREAD_ENTRIES` of these, as a build and the chat get them: each build as who asked, what, and how
+   * it went. An agent's words never go: its change is a line naming it (they'd reach the owner's build as the owner's,
+   * past its approval mode: security-and-authority.md).
+   */
+  private recent(entries: ThreadEntry[]): RecentEntry[] {
+    const cut = (s: string) => (s.length > RECENT_ENTRY_CHARS ? `${s.slice(0, RECENT_ENTRY_CHARS)}…` : s);
+    return entries.slice(-RECENT_THREAD_ENTRIES).flatMap((e): RecentEntry[] => {
+      if (e.kind === "note") return [{ at: e.at, kind: "note", text: e.text }];
+      // A turn as OWNERS_WORDS.md has it (a draft down to its name); the intake's words from a conversation apart from the
+      // thread not at all (they may carry an agent's).
+      if (e.kind === "intake" && e.apart) return [{ at: e.at, kind: "intake" }];
+      if (e.kind !== "build") return [{ at: e.at, kind: e.kind, content: cut(this.d.builds.turnSaid(e.turn)) }];
+      const b = this.registry.getBuild(e.buildId);
+      if (!b) return [];
+      const r = b.request as { request?: string; note?: string; polish?: boolean; purpose?: string };
+      const request = r.polish ? `Polish${r.note ? `: ${r.note}` : ""}` : String(r.request ?? r.purpose ?? "");
+      const outcome = b.resultVersion ? `v${b.resultVersion}` : b.status;
+      // Its words only when the owner alone asked: an owner's fix of an agent's change carries the agent's request (the
+      // owner's own fix text is in the thread as their turn).
+      const owners = ownersAsk(b, (id) => this.registry.getBuild(id));
+      return [{ at: e.at, kind: "build", by: b.requestedBy, ...(owners ? { request: cut(request) } : {}), outcome }];
+    });
   }
 
   /**
@@ -134,7 +194,10 @@ export class Threads extends Domain {
     if (entries.length && this.registry.getCapability(b.capabilityId)?.activeVersion) return;
     const conversation = this.registry.buildContext(b.buildId)?.conversation ?? [];
     this.registry.transaction(() => {
-      for (const turn of conversation) this.registry.appendThread(b.capabilityId, { kind: turn.role, turn });
+      // A fix of an agent's new tool (held or failed): its intake read the agent's request.
+      const row = this.registry.getBuild(b.buildId);
+      const apart = row && ownersAsk(row, (id) => this.registry.getBuild(id)) ? {} : { apart: true as const };
+      for (const turn of conversation) this.registry.appendThread(b.capabilityId, { kind: turn.role, turn, ...(turn.role === "intake" ? apart : {}) });
       this.registry.appendThread(b.capabilityId, { kind: "build", buildId: b.buildId });
       // Its widgets are a build of their own, after it.
       if (b.widgetsBuildId) this.registry.appendThread(b.capabilityId, { kind: "build", buildId: b.widgetsBuildId });
