@@ -1629,7 +1629,7 @@ export const operations = {
     // the grants sheet's. With one and a model problem left, the notice is the model's own.
     const MODELS = /\/api\/models(\?.*)?$/;
     await page.route(MODELS, async (route: any) => {
-      const m = await (await route.fetch()).json();
+      const m = await (await sendOn(route)).json();
       const provider = m.provider ?? "anthropic";
       await route.fulfill({ json: { ...m, provider, providers: m.providers.map((p: any) => (p.id === provider ? { ...p, keySet: true } : p)) } });
     });
