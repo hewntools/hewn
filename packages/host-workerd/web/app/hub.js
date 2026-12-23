@@ -57,16 +57,19 @@ function secretCard(k, name) {
 /** The Official mark: Hewn's 16px tile and the word, in the accent's ink. */
 const official = () => h("span", { class: "row tight hub-official" }, brandTile(16), h("span", { class: "small" }, "Official"));
 
-/** Why a card's Install waits for a tool that needs others first, in words: "Issue Tracker depends on the GitHub connection. Install the GitHub connection first." (Not "it": on a card, that could be the card's tool.) */
+/** Why a card's Install waits for a tool that needs others first, in words (its title, and a screen reader's): "Issue Tracker depends on GitHub connection, install it first." */
 function firstWords(c, shelf = []) {
   const ns = c.missing.map((id) => firstName(id, shelf));
-  return `${c.name} depends on ${andList(ns)}. Install ${ns.length === 1 ? ns[0] : "them"} first.`;
+  return `${c.name} depends on ${andList(ns)}, ${installFirst(ns)}`;
 }
 
-/** A tool a card's tool needs, as the card names it: "the GitHub connection", "Plant Log", or its id when Official Tools don't have it. */
+/** The words after the tools: "install it first." for one, "install them first." for more. */
+const installFirst = (ns) => `install ${ns.length === 1 ? "it" : "them"} first.`;
+
+/** A tool a card's tool needs, as the card names it: "GitHub connection", "Plant Log", or its id when Official Tools don't have it. */
 function firstName(id, shelf = []) {
   const x = shelf.find((t) => t.id === id);
-  return !x ? id : x.kind === "connection" ? `the ${x.name} connection` : x.name;
+  return !x ? id : x.kind === "connection" ? `${x.name} connection` : x.name;
 }
 
 /**
@@ -79,9 +82,10 @@ function firstLine(c, names = {}) {
     const x = shelf.find((t) => t.id === id);
     return x ? h("a", { class: "hub-card-first", href: `${HEWNS_TOOLS}/${enc(id)}` }, toolRef(id, names), x.kind === "connection" ? " connection" : "") : toolRef(id, names);
   };
+  // As andList joins them: "A, B and C".
   const ns = c.missing.map(link);
-  const list = ns.flatMap((n, i) => [i === 0 ? "" : i === ns.length - 1 ? (ns.length > 2 ? ", and " : " and ") : ", ", n]).filter((x) => x !== "");
-  return [`${c.name} depends on `, ...list, `. Install ${ns.length === 1 ? firstName(c.missing[0], shelf) : "them"} first.`];
+  const list = ns.flatMap((n, i) => [i === 0 ? "" : i === ns.length - 1 ? " and " : ", ", n]).filter((x) => x !== "");
+  return [`${c.name} depends on `, ...list, `, ${installFirst(ns)}`];
 }
 
 /** A click handler that runs once at a time: a second tap while the first is still opening does nothing. */
