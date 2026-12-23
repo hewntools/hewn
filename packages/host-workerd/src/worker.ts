@@ -713,7 +713,7 @@ export class HewnDO extends DurableObject<Env> {
             }
           : {}),
       });
-      this.sessions = new McpSessions(this.platform, (m) => console.log(`[${new Date().toISOString()}] ${m}`), (p) => this.surfaceHost().asset(p), (origin) => inboxList(this.platform, this.surfaceHost(), origin));
+      this.sessions = new McpSessions(this.platform, (m) => console.log(`[${new Date().toISOString()}] ${m}`), (p) => this.surfaceHost().asset(p), (origin, agent, etag) => inboxList(this.platform, this.surfaceHost(), origin, agent, etag));
       await this.armAlarm();
       // What was written down as running when this process ended goes: tool code runs in the tools process, so
       // none of it made this one stop (a stall there is told as it happens, /_admin/tools-stalled).
@@ -860,6 +860,24 @@ export class HewnDO extends DurableObject<Env> {
     return out as unknown as Settings;
   }
 
+  /**
+   * The backup folder the owner chose (`{ backupDir }`, or nothing for the default), from Hewn's config; with `dir`, it's
+   * saved first (null: the default again). A folder Hewn can't use is refused with the reason.
+   */
+  private async backupFolder(dir?: unknown): Promise<{ backupDir?: string }> {
+    if (this.env.HOSTED === "1") return {};
+    let got: { backupDir?: string | null; refused?: string };
+    try {
+      got = await supervisor(this.env).json<{ backupDir?: string | null; refused?: string }>("/backups/dir", dir === undefined ? {} : { dir });
+    } catch (e) {
+      // The supervisor didn't answer: nothing was decided about the folder, so this isn't a refusal.
+      if (dir === undefined) return {};
+      throw new PlatformError("operation_failed", `The backup folder wasn't saved: ${(e as Error).message}`);
+    }
+    if (got.refused) throw new PlatformError("invalid_request", got.refused);
+    return got.backupDir ? { backupDir: got.backupDir } : {};
+  }
+
   /** Validate the whole result, store only what changed: settings left alone keep following their defaults. */
   private writeSettings(change: Record<string, unknown>): Settings {
     if (this.env.HOSTED === "1" && [change.builder, change.intake].some((a) => a !== undefined && a !== "remote")) throw new PlatformError("invalid_request", "the host builds tools here");
@@ -906,7 +924,18 @@ export class HewnDO extends DurableObject<Env> {
         const res = await svc.fetch(`http://assets/${rest.join("/")}`);
         return res.ok && res.headers.get("content-type") !== "application/json" ? new Uint8Array(await res.arrayBuffer()) : undefined;
       },
-      settings: { read: async () => this.settings(), write: async (change) => this.writeSettings(change) },
+      // The backup folder isn't one of the platform's settings: it's Hewn's config, kept by the supervisor (`hewn backup
+      // --dir` writes the same). Read and written through it; on a hosted Hewn the host keeps backups.
+      settings: {
+        read: async () => ({ ...this.settings(), ...(await this.backupFolder()) }),
+        write: async (change) => {
+          const { backupDir, ...rest } = change;
+          if (backupDir !== undefined && this.env.HOSTED === "1") throw new PlatformError("invalid_request", "the host keeps backups here");
+          const next = Object.keys(rest).length ? this.writeSettings(rest) : this.settings();
+          if (backupDir !== undefined) await this.backupFolder(backupDir === null || backupDir === "" ? null : backupDir);
+          return { ...next, ...(await this.backupFolder()) };
+        },
+      },
       intake: async (req, onProgress, signal) => {
         let reply: any;
         let error: string | undefined;

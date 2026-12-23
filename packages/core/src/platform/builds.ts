@@ -1079,7 +1079,7 @@ export class Builds extends Domain {
   private async submitChange(actor: Agent, capabilityId: string, files: Files, o: { request: string; builder: SubmitEntry["builder"]; submittedBy?: string; baseVersion?: number; source?: ToolSource }): Promise<BuildView> {
     const cap = this.visibleActive(actor, capabilityId);
     if (o.baseVersion !== undefined && o.baseVersion !== cap.activeVersion) throw new PlatformError("conflict", `${cap.id} is at v${cap.activeVersion} now and your files are from v${o.baseVersion}: fetch capabilities_pack again and make the change on that`);
-    this.noChangeOnItsWay(cap.id, "fetch capabilities_pack again and submit once it's done");
+    this.noChangeOnItsWay(cap.id, "fetch capabilities_pack again and submit");
     const request = { capabilityId: cap.id, request: o.request, ...(o.source ? { source: o.source } : {}), ...(o.submittedBy ? { submittedBy: o.submittedBy } : {}) };
     const buildId = newBuildId();
     this.registry.transaction(() => {

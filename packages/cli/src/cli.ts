@@ -842,7 +842,13 @@ async function main() {
       const dir = backupLocation(home, readConfig(home).backupDir).dir;
       if (sub === "dir") {
         if (!args[1]) return console.log(dir);
-        writeConfig(home, { backupDir: resolve(args[1]) });
+        try {
+          writeConfig(home, { backupDir: resolve(args[1]) });
+        } catch (e) {
+          // The words first, then Node's own error on a line of its own (kept out of the words for the web).
+          const raw = (e as { details?: { raw?: string } }).details?.raw;
+          return void ((process.exitCode = 1), console.error((e as Error).message + (raw ? `\n${raw}` : "")));
+        }
         return console.log(`✔ backups go to ${resolve(args[1])}`);
       }
       if (sub === "now") {

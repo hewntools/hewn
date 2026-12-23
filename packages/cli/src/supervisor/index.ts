@@ -10,7 +10,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { hostname, networkInterfaces, platform as osPlatform } from "node:os";
+import { homedir, hostname, networkInterfaces, platform as osPlatform } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CapabilityBuilder } from "../builders/types.ts";
@@ -30,7 +30,7 @@ import { harnessStatuses } from "../setup/harnesses.ts";
 import { assetDirs, buildHost, TOOLS_FILES } from "./bundle.ts";
 import { chromiumCheck, findBrowser } from "../visual.ts";
 import { backedUpToday, backupLocation, backupNow, listBackups, restoreBackup, sameDisk } from "../backup.ts";
-import { readConfig } from "../config.ts";
+import { readConfig, writeConfig as saveConfig } from "../config.ts";
 import { type KeySource, masterKey } from "./master-key.ts";
 import { Tunnel, validTunnelConfig } from "./tunnel.ts";
 import { type ToolStatus, toolStatus } from "../setup/tools.ts";
@@ -829,6 +829,25 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       return { data: png ? toBase64(png) : null };
     },
     "/backups/list": async () => ({ dir: backupDir(), backups: listBackups(backupDir()), sameDisk: sameDisk(o.home.root, backupDir()) }),
+    // The folder the owner chose (Settings › Backups, Get started), or null for the default; with `dir`, saved first.
+    // A folder typed as ~/… is under the home of the account Hewn runs as, as a shell would read it. A folder that can't
+    // be used is an answer (`refused`, in words for Settings), not a failure: the worker tells the two apart.
+    "/backups/dir": async (b) => {
+      if (b && "dir" in b) {
+        const dir = b.dir === null ? null : String(b.dir);
+        try {
+          saveConfig(o.home, { backupDir: dir === "~" ? homedir() : dir?.startsWith("~/") ? join(homedir(), dir.slice(2)) : dir });
+        } catch (e) {
+          if ((e as { code?: string }).code === "invalid_request") {
+            const raw = (e as { details?: { raw?: string } }).details?.raw;
+            if (raw) log(`backup folder ${dir} refused: ${raw}`);
+            return { refused: (e as Error).message };
+          }
+          throw e;
+        }
+      }
+      return { backupDir: readConfig(o.home).backupDir ?? null };
+    },
     "/backups/now": async () => backupNow(o.home, backupDir()),
     "/workbench/visual": async (b) => {
       // Render the candidate UI from its workspace; its API calls go back to the owner's DO.
