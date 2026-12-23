@@ -710,7 +710,7 @@ export class HewnDO extends DurableObject<Env> {
             }
           : {}),
       });
-      this.sessions = new McpSessions(this.platform, (m) => console.log(`[${new Date().toISOString()}] ${m}`), (p) => this.surfaceHost().asset(p), (origin) => inboxList(this.platform, this.surfaceHost(), origin));
+      this.sessions = new McpSessions(this.platform, (m) => console.log(`[${new Date().toISOString()}] ${m}`), (p) => this.surfaceHost().asset(p), (origin, agent, etag) => inboxList(this.platform, this.surfaceHost(), origin, agent, etag));
       await this.armAlarm();
       // What was written down as running when this process ended goes: tool code runs in the tools process, so
       // none of it made this one stop (a stall there is told as it happens, /_admin/tools-stalled).
