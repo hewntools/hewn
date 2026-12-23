@@ -359,24 +359,30 @@ async function appPage(id, q) {
   document.body.classList.add("app-mode");
   // ?at=<section>: a widget's tap opens the UI there ("open": "ui#today").
   const at = q?.get("at");
-  // Each way in says the version the frame opens at and whether it's Get started as shipped: held per load, so a Reload
-  // after a change goes live asks again. Until a way in has answered, the screen is no Get started.
-  let opened = { version: null, getStarted: false };
+  // Each way in says the version the frame opens at and whether it's Get started as shipped. What the screen in the
+  // frame is (`opened`) changes only when that load's own page is there (the frame's second load, below): until then
+  // the screen that was there stays what it was, and its asks are answered as that one's. A way in that failed changes
+  // nothing. The first screen's asks wait for it.
+  let opened = null;
+  let pending = null;
+  let firstOpened;
+  const first = new Promise((r) => (firstOpened = r));
   const openUrl = async () => {
-    opened = { version: null, getStarted: false };
     const o = await api(`/capabilities/${enc(id)}/open`, { method: "POST", ...(at ? { body: { section: at } } : {}) });
-    opened = { version: o.version ?? null, getStarted: o.getStarted === true };
-    return o.url;
+    return { url: o.url, next: { version: o.version ?? null, getStarted: o.getStarted === true } };
   };
-  // Get started as shipped, for its asks: the load said so, and the tool, read again now, still is at that version (a
-  // change gone live since, or a screen that reloaded itself on to one, is refused).
+  // Get started as shipped, for its asks: the screen's load said so, and the tool, read again now, still is at that
+  // version (a change gone live since, or a screen that reloaded itself on to one, is refused).
   const shipped = async () => {
-    if (!opened.getStarted) return false;
+    const was = opened ?? (await Promise.race([first, new Promise((r) => setTimeout(() => r(null), TOOL_PAGE_MS))]));
+    if (!was?.getStarted) return false;
     invalidateCaps();
     const now = (await caps(true).catch(() => new Map())).get(id);
-    return now?.getStarted === true && now.version === opened.version;
+    return now?.getStarted === true && now.version === was.version;
   };
-  const [all, url] = await Promise.all([caps(true), openUrl()]);
+  const [all, way] = await Promise.all([caps(true), openUrl()]);
+  const url = way.url;
+  pending = way.next;
   if (!here()) return;
   const c = all.get(id) ?? { id, name: id };
   // Sandboxed without allow-same-origin (the server's CSP says the same): the app runs on an
@@ -400,6 +406,11 @@ async function appPage(id, q) {
     waited = on ? loaderAfter((el) => frame.parentNode?.appendChild(h("div", { class: "wait-center" }, el)) ?? false, { size: 44 }) : null;
     if (on) loads = 0;
   };
+  // The way in's page, then the tool's: on the second load of a way in, the screen is that load's.
+  let wayLoads = 0;
+  frame.addEventListener("load", () => {
+    if (pending && ++wayLoads === 2) (opened = pending), (pending = null), firstOpened(opened);
+  });
   frame.addEventListener("load", () => {
     if (!waited) return;
     if (++loads === 2) return loading(false);
@@ -411,7 +422,9 @@ async function appPage(id, q) {
     invalidateCaps();
     loading(true);
     try {
-      frame.src = withTheme(await openUrl());
+      const next = await openUrl();
+      (pending = next.next), (wayLoads = 0);
+      frame.src = withTheme(next.url);
     } catch (e) {
       // No new way in (Hewn can't be reached, the tool is gone): the screen that is there stays, without the loader.
       loading(false);
