@@ -713,9 +713,10 @@ try {
     // Sent: answered with a build of the tool's, whose page follows.
     await page.route(ONE, (route: any) => (posts.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`), route.fulfill({ json: { buildId: install.buildId, capabilityId: "kid-quotes", status: "validating" } })));
     await page.route(INBOX, async (route: any) => {
-      // A poll still on its way when the step unroutes is the page's own: let it go.
+      // A poll still on its way when the step unroutes is the page's own: let it go. Sent on to the loopback address
+      // (sendOn): a runner whose resolver doesn't know hewn.localhost (macOS) would fail a bare fetch, and the poll hang.
       try {
-        const r = await (await route.fetch()).json();
+        const r = await (await sendOn(route)).json();
         await route.fulfill({ json: { ...r, needs: [...r.needs.filter((n: any) => n.kind !== "updates"), { kind: "updates", id: "updates", title: "Updates · 1", detail: "Kid Quotes", severity: "info", action: "Review", capabilityIds: ["kid-quotes"] }] } });
       } catch {}
     });
