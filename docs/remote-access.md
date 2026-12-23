@@ -52,7 +52,7 @@ hewn url https://hewn.example.com
 
 It must be `https://` and a domain name (passkeys can't be made for an IP address). Everything is on that one name: the web client, sign-in, MCP, and tool apps under `https://hewn.example.com/tools/<id>/`.
 
-`hewn url` prints the reverse proxy's block and the sign-in command for your address. Run it again at any time to see them.
+`hewn url` prints the DNS record, the reverse proxy's block and the sign-in command for your address. Run it again at any time to see them. With a tunnel (below), skip its DNS and reverse proxy lines: the tunnel makes its own DNS record, and `cloudflared tunnel route dns` fails if the name already has one.
 
 ## 2. A named cloudflared tunnel
 
