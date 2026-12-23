@@ -6,8 +6,10 @@ import { activityRow, groupItems } from "./activity.js";
 import { agentRequestSheet, agentTile, confirmationSheet, providerTile } from "./agents.js";
 import { waitingPill } from "./build.js";
 import { brandTile, go, goAfter, put, routeAgain } from "./frame.js";
+import { bundleTile } from "./install.js";
 import { BELL } from "./glyphs.js";
 import { grantsSheet, signInDialog } from "./grants.js";
+import { updatesNotNow, updatesSheet } from "./hub.js";
 import { buildingLabel } from "./home.js";
 import { keySheet } from "./models.js";
 import { proposalSheet, schedulesSheet } from "./schedules.js";
@@ -69,6 +71,8 @@ window.addEventListener("hashchange", () => closeInbox());
 /** The icon for an Inbox row: the tool's, an agent's tile, or Hewn's own for Models. */
 function needIcon(n, all, size = 36) {
   if (n.capabilityId) return appIcon(all.get(n.capabilityId) ?? { id: n.capabilityId, name: n.title }, { size });
+  // Updates: the first two tools' icons, one over the other.
+  if (n.kind === "updates") return h("span", { class: "stack-icons" }, (n.capabilityIds ?? []).slice(0, 2).map((id) => appIcon(all.get(id) ?? { id, name: id }, { size })));
   if (n.kind === "agent") return agentTile(n.title, n.title, size);
   if (n.kind === "model-key") return providerTile(n.id, size);
   if (n.kind === "release") return brandTile(size);
@@ -121,6 +125,7 @@ async function openNeed(n) {
     }
     // Suspended: the tool's page says why, with Resume.
     else if (n.kind === "suspended") go(`#/c/${enc(n.capabilityId)}`);
+    else if (n.kind === "updates") await updatesSheet();
     else if (n.kind === "model-key") {
       await keySheet(await api("/models"), n.id);
     }
@@ -165,10 +170,24 @@ async function renderInbox() {
       h("span", { class: "faint", "aria-hidden": "true" }, "↗"),
     );
   };
+  // With the notice after an update across 0.5.0, on a Hewn that doesn't have Get started: a row of its own under it
+  // (the notice opens the changelog) that opens Get started's page in Official Tools, with Install. Nothing is
+  // installed until the owner installs it there.
+  const getStartedRow = (n) => {
+    const add = () => (closeInbox(), go(`#/new/tools/${enc(n.getStarted.id)}?install=1`));
+    return h(
+      "div",
+      { class: "inbox-row link get-started-row", role: "button", tabindex: 0, "aria-label": `${n.getStarted.name} is in Official Tools. Add ${n.getStarted.name}`, onclick: add, onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), add()) },
+      h("span", { class: "dot" }),
+      bundleTile(n.getStarted, 36),
+      h("div", { class: "grow" }, h("span", { class: "title" }, `${n.getStarted.name} is in Official Tools`), h("span", { class: "small muted" }, "Set up Hewn step by step.")),
+      h("span", { class: "small get-started-add", "aria-hidden": "true" }, `Add ${n.getStarted.name} ›`),
+    );
+  };
   // The whole row opens it; what it opens to stays in the row's label.
   const needRow = (n) =>
     n.kind === "release"
-      ? releaseRow(n)
+      ? [releaseRow(n), n.getStarted && getStartedRow(n)]
       : h(
       "div",
       { class: "inbox-row link", role: "button", tabindex: 0, "aria-label": `${n.title}: ${n.detail}. ${n.action}`, onclick: () => openNeed(n), onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openNeed(n)) },
@@ -182,6 +201,8 @@ async function renderInbox() {
         // Only a terminal can do it (Claude Code's sign-in): the command, whole, to copy without opening the row.
         n.command && h("div", { class: "inbox-command", onclick: (e) => e.stopPropagation(), onkeydown: (e) => e.stopPropagation() }, commandBlock(n.command)),
       ),
+      // Updates: Not now sets the row aside until Official Tools have a newer version (each tool's page still has Update).
+      n.kind === "updates" && h("button", { class: "ghost sm upd-not-now", onclick: (e) => (e.stopPropagation(), updatesNotNow(n.capabilityIds ?? [])), onkeydown: (e) => e.stopPropagation() }, "Not now"),
       h("span", { class: "faint", "aria-hidden": "true" }, "›"),
     );
   const buildRow = (b) => {

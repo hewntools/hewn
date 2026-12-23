@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: Apache-2.0
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
+  const fmtShort = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
+  /** Read Garmin again when the screen opens on days older than this. */
+  const STALE_MS = 30 * 60 * 1000;
+  /** The owner's time zone, from this browser: the four weeks end on today there. */
+  const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  /** Each measure's numbers in `days`, for its line. */
+  const FIELD = { training: "training_min", sleep: "sleep_h", hrv: "hrv_ms", body_battery: "bb_charged", steps: "steps" };
+  const KINDS = 4;
+
+  let data = null;
+
+  async function call(operation, input) {
+    try {
+      const out = await hewn.call(operation, input ?? {});
+      if (!out || out.error) return { error: (out && out.message) || "Something went wrong. Try again." };
+      return { result: out.result };
+    } catch {
+      return { error: "Garmin Trend couldn't be reached just now. Try again in a moment." };
+    }
+  }
+
+  function toast(text) {
+    const t = document.createElement("div");
+    t.className = "toast";
+    t.setAttribute("role", "status");
+    t.textContent = text;
+    $("toasts").append(t);
+    setTimeout(() => t.remove(), 4500);
+  }
+
+  const day = (s) => new Date(`${s}T12:00:00`);
+  const span = (a, b) => `${fmtShort.format(day(a))} – ${fmtShort.format(day(b))}`;
+  /** A week's name: the last one is the last 7 days; the others go by their first day. */
+  const weekName = (w, i) => (i === 3 ? "Last 7 days" : `From ${fmtShort.format(day(w.start))}`);
+  const hm = (min) => (min >= 60 ? `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, "0")}` : `${Math.round(min)} min`);
+  function ago(at) {
+    const min = Math.round((Date.now() - new Date(at).getTime()) / 60000);
+    if (min < 1) return "just now";
+    if (min < 60) return `${min} min ago`;
+    const h = Math.round(min / 60);
+    return h < 24 ? `${h} h ago` : `on ${fmtShort.format(new Date(at))}`;
+  }
+
+  /**
+   * A measure's 28 days as its trend: each day the 7 days up to it (training added up, the others averaged, from the
+   * days there are), the 21 before in grey, the last 7 in its colour, the 3 weeks' average dashed.
+   */
+  function spark(m) {
+    const raw = data.days.map((d) => d[FIELD[m.id]]);
+    const ys = raw.map((_, i) => {
+      const w = raw.slice(Math.max(0, i - 6), i + 1).filter((v) => v !== null);
+      if (!w.length) return null;
+      const total = w.reduce((a, b) => a + b, 0);
+      return m.id === "training" ? total : total / w.length;
+    });
+    const vals = ys.filter((y) => y !== null);
+    if (vals.length < 2) return "";
+    const lo = Math.min(...vals, m.before ?? Infinity);
+    const hi = Math.max(...vals, m.before ?? -Infinity);
+    const W = 132;
+    const H = 40;
+    const x = (i) => (i / (ys.length - 1)) * W;
+    const y = (v) => (hi === lo ? H / 2 : H - 3 - ((v - lo) / (hi - lo)) * (H - 6));
+    const path = (from, to) => {
+      let d = "";
+      let pen = false;
+      for (let i = from; i <= to; i++) {
+        if (ys[i] === null) {
+          pen = false;
+          continue;
+        }
+        d += `${pen ? "L" : "M"}${x(i).toFixed(1)} ${y(ys[i]).toFixed(1)}`;
+        pen = true;
+      }
+      return d;
+    };
+    const base = m.before;
+    const n = ys.length;
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+      ${base === null ? "" : `<line class="base" x1="0" x2="${W}" y1="${y(base).toFixed(1)}" y2="${y(base).toFixed(1)}"/>`}
+      <path class="before" d="${path(0, n - 7)}"/><path class="recent" d="${path(n - 7, n - 1)}"/></svg>`;
+  }
+
+  function vs(m) {
+    if (m.direction === null) return m.now === null ? "No data in the last 7 days" : "Nothing to compare with yet";
+    const tone = m.better === true ? "good" : m.better === false ? "low" : "flat";
+    const word = m.direction === "steady" ? "→ About the same" : m.direction === "up" ? "↑ Up" : "↓ Down";
+    const before = m.id === "training" ? `${hm(m.before)} a week` : m.shownBefore;
+    return `<span class="${tone}">${word}</span>${m.direction === "steady" ? " as" : " from"} ${esc(before)} in the 3 weeks before`;
+  }
+
+  function drawMeasures() {
+    $("measures").innerHTML = data.measures
+      .map((m) => {
+        m.shownBefore = m.before === null ? "–" : m.id === "sleep" ? `${hm(m.before * 60)} a night` : m.id === "hrv" ? `${m.before} ms` : m.id === "body_battery" ? `+${m.before} a night` : m.id === "steps" ? `${m.before.toLocaleString()} a day` : String(m.before);
+        return `<li class="measure" data-id="${esc(m.id)}">
+          <div><p class="m-label">${esc(m.label)}</p><p class="m-now">${esc(m.shown)}</p><p class="m-vs">${vs(m)}</p></div>${spark(m)}</li>`;
+      })
+      .join("");
+  }
+
+  function drawWeeks() {
+    // The kinds with the most time over the four weeks get their own colour; the rest are "Other".
+    const total = new Map();
+    for (const w of data.weeks) for (const k of w.kinds) total.set(k.kind, (total.get(k.kind) ?? 0) + k.minutes);
+    const top = [...total].sort((a, b) => b[1] - a[1]).slice(0, KINDS).map(([k]) => k);
+    const label = new Map(data.weeks.flatMap((w) => w.kinds.map((k) => [k.kind, k.label])));
+    const most = Math.max(1, ...data.weeks.map((w) => w.training_min));
+    $("tbars").innerHTML = data.weeks
+      .map((w, i) => {
+        const parts = top.map((k, j) => [j + 1, w.kinds.find((x) => x.kind === k)?.minutes ?? 0]);
+        const other = w.training_min - parts.reduce((a, [, m]) => a + m, 0);
+        if (other > 0) parts.push([5, other]);
+        const all = parts.reduce((a, [, m]) => a + m, 0) || 1;
+        const segs = parts.filter(([, m]) => m > 0).map(([c, m]) => `<i style="height:${((m / all) * 100).toFixed(2)}%;background:var(--kind-${c})"></i>`).join("");
+        return `<div class="tbar${i === 3 ? " now" : ""}"><p class="t-min">${w.training_min ? hm(w.training_min) : "–"}</p><div class="plot"><div class="kinds" style="height:${((w.training_min / most) * 100).toFixed(1)}%">${segs}</div></div><p class="t-wk">${esc(weekName(w, i))}</p></div>`;
+      })
+      .join("");
+    const others = [...total.keys()].some((k) => !top.includes(k));
+    $("legend").innerHTML = [...top.map((k, j) => `<li><i class="sw" style="background:var(--kind-${j + 1})"></i>${esc(label.get(k))}</li>`), others ? '<li><i class="sw" style="background:var(--kind-5)"></i>Other</li>' : ""].join("");
+    const longest = Math.max(8, ...data.weeks.map((w) => w.sleep_h ?? 0));
+    $("sbars").innerHTML = data.weeks
+      .map((w, i) => {
+        const h = w.sleep_h ?? 0;
+        const deep = w.deep_h ?? 0;
+        const rem = w.rem_h ?? 0;
+        const light = Math.max(0, h - deep - rem);
+        const pc = (x) => ((x / longest) * 100).toFixed(1);
+        return `<div class="sbar${i === 3 ? " now" : ""}"><span class="s-wk">${esc(weekName(w, i))}</span>
+          <span class="s-track"><i class="deep" style="width:${pc(deep)}%"></i><i class="rem" style="width:${pc(rem)}%"></i><i class="light" style="width:${pc(light)}%"></i></span>
+          <span class="s-h">${w.sleep_h === null ? "–" : hm(w.sleep_h * 60)}</span></div>`;
+      })
+      .join("");
+  }
+
+  function draw() {
+    if (!data) return;
+    const unread = data.refreshed_at === null && !data.saved;
+    $("headline").textContent = unread ? "Training and recovery" : data.headline;
+    $("range").textContent = `Last 7 days against the 3 weeks before · ${span(data.weeks[0].start, data.today)}`;
+    $("unread").hidden = !unread;
+    const n = data.last_night;
+    $("night").hidden = !n;
+    if (n) {
+      $("n-hrv").textContent = n.hrv_ms === null ? "–" : String(Math.round(n.hrv_ms));
+      const tone = n.hrv_status === null ? "" : /^balanced$/i.test(n.hrv_status) ? "good" : "low";
+      $("n-hrv-s").className = `stat-s ${tone}`;
+      $("n-hrv").parentElement.className = `stat hrv ${tone}`;
+      $("n-hrv-s").textContent = [n.hrv_status, n.hrv_week_ms === null ? null : `week ${Math.round(n.hrv_week_ms)} ms`].filter(Boolean).join(" · ");
+      $("n-sleep").textContent = n.sleep_s === null ? "–" : hm(n.sleep_s / 60);
+      $("n-sleep-s").textContent = n.sleep_score === null ? "" : `score ${Math.round(n.sleep_score)}`;
+      $("n-bb").textContent = n.bb_charged === null ? "–" : `+${Math.round(n.bb_charged)}`;
+      $("night-title").textContent = n.date === data.today ? "Last night" : `The night to ${fmtShort.format(day(n.date))}`;
+    }
+    drawMeasures();
+    drawWeeks();
+    $("fetched").textContent = data.saved ? "These days were saved here, not read from Garmin." : unread ? "Garmin hasn't been read yet." : `Garmin read ${ago(data.refreshed_at)}.`;
+    $("fetch-error").hidden = !data.error;
+    $("fetch-error-text").textContent = data.error ? `Garmin couldn't be read: ${data.error}` : "";
+  }
+
+  async function refresh(quiet) {
+    $("refresh").disabled = true;
+    const r = await call("refresh", { timezone: ZONE });
+    $("refresh").disabled = false;
+    if (r.error) return quiet || toast(r.error);
+    data = r.result;
+    draw();
+  }
+
+  $("refresh").addEventListener("click", () => refresh(false));
+  $("retry").addEventListener("click", () => refresh(false));
+
+  (async () => {
+    const r = await call("trend", { timezone: ZONE });
+    if (r.error) return toast(r.error);
+    data = r.result;
+    draw();
+    // Old days (or none): read Garmin again, quietly; what's kept stays if it can't be.
+    if (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS) await refresh(true);
+  })();
+})();

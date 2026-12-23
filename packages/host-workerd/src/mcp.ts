@@ -92,8 +92,11 @@ async function widgetIcon(platform: Platform, id: string) {
 
 /** Hewn's docs, from the host (its assets); undefined where it has none. */
 type Docs = () => Promise<DocPage[]>;
-/** What waits for the owner (`inbox_list`), with links on `origin`; undefined where the host has no Inbox. */
-export type InboxReader = (origin?: string) => Promise<unknown>;
+/**
+ * What waits for the owner (`inbox_list`), with links on `origin`, as `agent` may read it (only its tools' rows when it
+ * is limited to some), or `unchanged` when `etag` is the answer's; undefined where the host has no Inbox.
+ */
+export type InboxReader = (origin?: string, agent?: Agent, etag?: string) => Promise<unknown>;
 
 /** The server's name and Hewn's version in `initialize` (a Hewn run without one, as in tests, says so). */
 const serverInfo = (version: string | undefined) => ({ name: "hewn", version: version ?? "unknown" });
@@ -210,10 +213,11 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
     capabilities_submit: { handler: (a) => platform.submitFiles(agent, a) },
     inbox_list: {
       // The owner's Inbox, read as the web client reads it: the scope is the gate (the tool is offered only with it).
-      handler: (_a) => {
+      handler: (a) => {
         requireScope(agent, "inbox");
         if (!inbox) throw new PlatformError("not_found", "this Hewn has no Inbox to read");
-        return inbox(origin?.());
+        if (a.etag !== undefined && (typeof a.etag !== "string" || a.etag.length > 100)) throw new PlatformError("invalid_request", "etag: the etag of an earlier answer");
+        return inbox(origin?.(), agent, a.etag as string | undefined);
       },
     },
     hewn_docs: {

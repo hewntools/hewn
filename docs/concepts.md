@@ -91,9 +91,9 @@ You can run an operation on a timetable, e.g. "daily 07:00", in your time zone. 
 
 ![Running Log's schedules: get_summary weekly on Sunday at 18:00, switched on, and list_runs daily at 07:00, proposed by Claude Code, with Enable](images/schedules.png)
 
-## Sharing and Hewn's own tools
+## Sharing and Official Tools
 
-A tool can travel as a file (`<tool>.hewn.zip`) or a link: its code, tests, migrations, screens and **[sample data](sharing.md#sample-data)** (made-up entries), with the [license](sharing.md#license) you pick, never your data, keys or settings. **Share…** checks the code for those first: one of your keys, or anything shaped like a key, stops the share. **Install from a file or link** makes someone else's a tool of yours, after your builder reads its code and says what it does with your data. **[Hewn's own tools](sharing.md#hewns-own-tools)** (**Official**, under **+ New**) ship with Hewn, already read.
+A tool can travel as a file (`<tool>.hewn.zip`) or a link: its code, tests, migrations, screens and **[sample data](sharing.md#sample-data)** (made-up entries), with the [license](sharing.md#license) you pick, never your data, keys or settings. **Share…** checks the code for those first: one of your keys, or anything shaped like a key, stops the share. **Install from a file or link** makes someone else's a tool of yours, after your builder reads its code and says what it does with your data. **[Official Tools](sharing.md#official-tools)** (under **+ New**) ship with Hewn, already read.
 
 However it arrives, a tool goes through the same checks as a build, runs in the same sandbox, asks for its [grants](#grants), and is yours from then on: nothing updates it from where it came. See [Sharing tools](sharing.md).
 
@@ -103,6 +103,8 @@ The **[Inbox](using-hewn.md#the-inbox)** holds what needs you: grants, agents wa
 
 ## Where it runs
 
-On your machine. The tools run in **workerd**, Cloudflare's open-source Workers runtime: each one in its own isolate, behind an egress filter. Hewn's supervisor runs workerd inside the OS sandbox (Seatbelt on macOS, bubblewrap on Linux), and runs the builder, the intake and [backups](data.md#backups). See the [threat model](threat-model.md) for what that protects.
+On a machine of yours that stays on. Agents in the cloud call Hewn when you're not there, and schedules run on its clock, so a laptop that sleeps is the place to try it ([which box](which-box.md)). [Hewn in Docker](docker.md) runs it on a server or a NAS, and [Using Hewn from anywhere](remote-access.md) gives it a public address.
+
+The tools run in **workerd**, Cloudflare's open-source Workers runtime: each one in its own isolate, behind an egress filter. Hewn's supervisor runs workerd inside the OS sandbox (Seatbelt on macOS, bubblewrap on Linux), and runs the builder, the intake and [backups](data.md#backups). See the [threat model](threat-model.md) for what that protects.
 
 ![How Hewn runs: agents (MCP over Streamable HTTP, OAuth 2.1) and the browser reach Hewn on port 7717, or 7718 behind a proxy or tunnel. On your machine, three processes each run in an OS sandbox of their own (Seatbelt on macOS, Bubblewrap on Linux), writing only their own folder. The platform's workerd holds HewnDO, one Durable Object with the platform database, and makes model calls to Anthropic, OpenAI or OpenRouter. The tools' workerd runs each tool in its own V8 isolate with its own database, and lets them reach the internet only through Egress: granted hosts, and a 403 for everything else. The builders (Claude Code, Codex, OpenCode) run headless. The platform and the tools talk over Unix sockets, with a token each way. The supervisor (hewn serve, Node) isn't sandboxed: it starts and watches both workerds, bundles tool code with esbuild, checks screens in headless Chromium, runs the intake and builders, backups and tunnels, connects your local agents, and gives the root secret from the Keychain to the platform. Data lives in ~/.hewn; nightly backups in ~/.hewn-backups, 7 daily and 4 weekly.](images/diagrams/architecture.png)

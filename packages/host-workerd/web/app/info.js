@@ -7,7 +7,8 @@ import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
 import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { grantsSheet, grantText, kindPill, signInDialog, TIERS } from "./grants.js";
-import { toolNames, toolRef } from "./install.js";
+import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
+import { firstNotice, toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
 import { plural } from "./intake.js";
 import { modelPicker, titleCase } from "./models.js";
@@ -144,22 +145,24 @@ async function infoPage(id) {
   if (!here()) return;
   if (cap.kind === "connection") return connectionPage(c, cap, all, agents, calls.items);
   const req = cap.requires?.model;
-  const [scheds, home, m, instr, data] = await Promise.all([
+  const [scheds, home, m, instr, data, update] = await Promise.all([
     api("/schedules").catch(() => []),
     api("/home").catch(() => ({ layout: [], gallery: [] })),
     req ? api("/models").catch(() => null) : null,
     api(`/capabilities/${enc(id)}/instructions`).catch(() => ({ lines: [] })),
     api(`/capabilities/${enc(id)}/data`).catch(() => null),
+    cap.origin ? updateOf(id) : null,
   ]);
   if (!here()) return;
   const ops = runnableOps(cap);
   const items = cap.authorization?.items ?? [];
   const config = cap.authorization?.config ?? [];
-  // The tools it needs, and those it works with but doesn't need (optional): "works with", as Hewn's tools say.
+  // The tools it needs, and those it works with but doesn't need (optional): "works with", as Official Tools say.
   const uses = (cap.requires?.capabilities ?? []).filter((u) => !u.optional).map((u) => u.id);
   const worksWith = [...new Set((cap.requires?.capabilities ?? []).filter((u) => u.optional).map((u) => u.id))].filter((x) => !uses.includes(x));
-  // One it works with that you don't have: by the name and glyph Hewn's tools give it (toolRef), not its id.
+  // One it works with that you don't have: by the name and glyph Official Tools give it (toolRef), not its id.
   const shelfNames = { all, ...(await toolNames(worksWith.filter((x) => !all.has(x)))) };
+  if (!here()) return;
   const usedBy = (cap.usedBy ?? []).map((u) => u.id);
   const version = c.version ?? cap.versions[0]?.version;
   const mine = scheds.filter((x) => x.capabilityId === id);
@@ -204,18 +207,19 @@ async function infoPage(id) {
     const fix = () => fixSuspended(c);
     notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, suspendedText(cap.status.suspended.reason)), h("button", { class: "sm", onclick: fix }, "Ask builder to fix"), h("button", { class: "sm primary", onclick: resume }, "Resume")));
   }
+  if (update) notices.push(updateBand(update));
   const shownPending = pending.filter((i) => !denied(i));
   // An optional tool's operation (it runs without it) is asked for, but isn't among what it needs before it can run.
   const shownNeeded = shownPending.filter((i) => !i.optional);
   if (shownPending.length === 1 && oneTap(shownPending[0]) && !missingConfig.length) {
     const i = shownPending[0];
     // One sentence that wraps as a whole, the operation in brackets kept on one line; on a phone, Deny and Authorize go below.
-    notices.push(h("div", { class: "notice warn info-notice info-ask-notice" }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all), i.kind === "capability" && [" ", h("span", { class: "mono faint" }, `(${i.grant.split("/").at(-1).split("@")[0]}${i.optional ? " · optional" : ""})`)]), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Authorize"))));
+    notices.push(h("div", { class: `notice ${i.optional ? "info" : "warn"} info-notice info-ask-notice` }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all, { inSentence: true }), i.kind === "capability" && [" ", h("span", { class: "mono faint" }, `(${i.grant.split("/").at(-1).split("@")[0]})`)], i.optional && h("span", { class: "faint" }, " · optional")), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Authorize"))));
   } else if (shownNeeded.length || missingConfig.length) {
     const n = shownNeeded.length + missingConfig.length;
     notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `Needs ${plural(n, "thing")} from you before it can run`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Give it what it needs")));
   } else if (shownPending.length) {
-    notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `Asks for ${plural(shownPending.length, "optional thing")}`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Review")));
+    notices.push(h("div", { class: "notice info info-notice" }, h("span", { class: "grow" }, `Asks for ${plural(shownPending.length, "optional thing")}`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Review")));
   }
   // What the owner said no to: the tool can't run without it, so the way on is allowing it or a change that works without it.
   // A no to an optional tool's operation isn't: it runs without it.
@@ -269,7 +273,8 @@ async function infoPage(id) {
     else if (i.kind === "secret") actions = h("button", { class: "sm ghost", onclick: (e) => replaceSecret(i, e.currentTarget) }, "Replace");
     else actions = h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke");
     const sub = isPending && i.optional ? (denied(i) ? "You said no · optional" : "Optional") : isPending ? (denied(i) ? "You said no" : "Asked for, not allowed yet") : i.kind === "capability" ? i.grant.split("/").at(-1).split("@")[0] : i.kind === "secret" ? i.description : null;
-    return h("li", {}, isPending && !denied(i) && h("span", { class: "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all), sub && h("span", { class: "sub" }, sub)), actions);
+    // An optional ask holds nothing back: its dot tells (as the notice above does), it doesn't warn.
+    return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all), sub && h("span", { class: "sub" }, sub)), actions);
   };
   const revoke = async (i) => {
     try {
@@ -450,7 +455,7 @@ async function infoPage(id) {
   const addSchedule = () => addScheduleSheet(c, ops).then((added) => added && again());
   const schedules = section(
     "Schedules",
-    h("ul", { class: "list" }, mine.length ? mine.map((x) => scheduleRow(c, x, again)) : h("li", {}, h("span", { class: "grow muted" }, runnable.length ? "Nothing runs on a timetable yet." : "Nothing it does can run on a timetable."))),
+    h("ul", { class: "list" }, mine.length ? mine.map((x) => scheduleRow(c, x, again, undefined, { allow: giveWhatItNeeds })) : h("li", {}, h("span", { class: "grow muted" }, runnable.length ? "Nothing runs on a timetable yet." : "Nothing it does can run on a timetable."))),
     { order: 3, action: runnable.length > 0 && h("button", { class: "link sm", onclick: addSchedule }, "+ Add schedule") },
   );
 
@@ -534,8 +539,47 @@ async function infoPage(id) {
  * operation opens the Run view, health shows its last result); Used by and Settings (sign-in, its
  * config as one form, one Save) on the right.
  */
+/** Official Tools' later version of this tool, if it has one (installed from them, unchanged since). */
+const updateOf = (id) => api("/hub-updates").then((us) => us.find((u) => u.capabilityId === id) ?? null, () => null);
+
+/** #472, the owner's pick A: a band on the tool's page that says a later version is available, with Update. */
+function updateBand(u) {
+  // Updates for this tool were turned off (the Updates sheet): the way back, after which the band shows.
+  if (!u.offered) {
+    const again = h("button", { class: "sm" }, "Turn updates on again");
+    const line = h("div", { class: "notice info info-notice upd-band upd-off-band" }, h("span", { class: "grow" }, "Updates from Official Tools are off for this tool."), again);
+    again.addEventListener("click", async () => {
+      const waited = buttonWaits(again);
+      try {
+        await offerUpdatesAgain(u);
+      } catch (e) {
+        return waited(), fail(e);
+      }
+      line.replaceWith(updateBand({ ...u, offered: true }));
+    });
+    return line;
+  }
+  // It needs a tool the owner doesn't have: which, linked, in place of Update (its checks would fail until it's there).
+  const needs = u.missing?.length > 0;
+  const update = !needs && h("button", { class: "sm primary" }, "Update");
+  if (update) update.addEventListener("click", () => updateTool(u, update));
+  return h(
+    "div",
+    { class: "notice info info-notice upd-band" },
+    h(
+      "span",
+      { class: "grow" },
+      h("span", { class: "upd-line" }, h("b", {}, `v${u.to} is available`), u.line && ` · ${u.line}`),
+      needs ? firstNotice(u.missing, undefined, { subject: `v${u.to}`, cls: "upd-sub upd-needs" }) : h("span", { class: "upd-sub" }, "Data, secrets, settings and schedules stay as they are."),
+    ),
+    // What changed: this update in the Updates sheet, in this tool's numbers, with what each Official version since brings.
+    h("span", { class: "row tight" }, h("button", { class: "link sm", onclick: () => updatesSheet(u.capabilityId) }, "What changed ›"), update),
+  );
+}
+
 async function connectionPage(c, cap, all, agents, calls) {
   const again = routeAgain();
+  const update = cap.origin ? await updateOf(c.id) : null;
   const id = c.id;
   const name = h("span", {}, cap.name);
   const ops = runnableOps(cap);
@@ -571,6 +615,7 @@ async function connectionPage(c, cap, all, agents, calls) {
         h("div", { class: "grow col" }, h("h1", { class: "title-xl" }, name), healthLine),
         needsSetup && h("button", { class: "primary", onclick: () => grantsSheet(id).then(again) }, "Set up"),
       ),
+      update && updateBand(update),
       h(
         "div",
         { class: "info-sections" },

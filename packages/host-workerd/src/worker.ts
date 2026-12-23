@@ -28,6 +28,7 @@ import { defaultPasses } from "@hewntools/core/passes.ts";
 import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type ModelCatalog, type Settings, settingsProblems, type SurfaceHost, TOOL_DATA_LIMIT_MB, toolDataLimitMB } from "./surface/host.ts";
 import { CLIENT_IP_HEADER, gatePublic, PROXY_CLIENT_IP_HEADER, PROXY_SECRET_HEADER, PUBLIC_HEADER, RateLimiter } from "./surface/public.ts";
 import { fetchLink } from "./surface/fetch-link.ts";
+import { installGetStarted } from "./surface/get-started.ts";
 import { inboxList, NO_READER } from "./surface/web.ts";
 // Text modules, embedded by the supervisor's config.
 // @ts-expect-error text module
@@ -73,6 +74,8 @@ interface Env {
   HOST_SIGNIN_URL?: string;
   /** "off" when no schedule may run (HEWN_SCHEDULES=off: a copy of someone's Hewn, a restore drill). */
   SCHEDULES?: string;
+  /** "off": a new Hewn doesn't install Get started (a test's Hewn that starts empty; SupervisorOptions.getStarted). */
+  GET_STARTED?: string;
 }
 
 const CALL_TIMEOUT_MS = 30_000;
@@ -201,7 +204,7 @@ class EncryptedSecretStore implements SecretStore {
 const aad = (capabilityId: string, name: string) => new TextEncoder().encode(`${capabilityId}/${name}`);
 
 /** The shelf, read once (it changes only with the release). */
-let shelfCache: Promise<{ tools: ShelfTool[]; firstRun: string[] }> | undefined;
+let shelfCache: Promise<{ tools: ShelfTool[] }> | undefined;
 
 /** Calls to the supervisor (token-authenticated, loopback only). */
 function supervisor(env: Env) {
@@ -710,7 +713,7 @@ export class HewnDO extends DurableObject<Env> {
             }
           : {}),
       });
-      this.sessions = new McpSessions(this.platform, (m) => console.log(`[${new Date().toISOString()}] ${m}`), (p) => this.surfaceHost().asset(p), (origin) => inboxList(this.platform, this.surfaceHost(), origin));
+      this.sessions = new McpSessions(this.platform, (m) => console.log(`[${new Date().toISOString()}] ${m}`), (p) => this.surfaceHost().asset(p), (origin, agent, etag) => inboxList(this.platform, this.surfaceHost(), origin, agent, etag));
       await this.armAlarm();
       // What was written down as running when this process ended goes: tool code runs in the tools process, so
       // none of it made this one stop (a stall there is told as it happens, /_admin/tools-stalled).
@@ -721,6 +724,8 @@ export class HewnDO extends DurableObject<Env> {
       }
       // Not awaited: retried builds run in the background.
       void this.platform.recoverInterruptedBuilds().then(() => this.platform.cleanup());
+      // A new Hewn: Get started from Official Tools, in the background (Home opens it once it's there).
+      if (env.GET_STARTED !== "off") void installGetStarted(this.platform, this.surfaceHost(), (m) => console.log(`[${new Date().toISOString()}] ${m}`));
     });
   }
 
@@ -855,6 +860,24 @@ export class HewnDO extends DurableObject<Env> {
     return out as unknown as Settings;
   }
 
+  /**
+   * The backup folder the owner chose (`{ backupDir }`, or nothing for the default), from Hewn's config; with `dir`, it's
+   * saved first (null: the default again). A folder Hewn can't use is refused with the reason.
+   */
+  private async backupFolder(dir?: unknown): Promise<{ backupDir?: string }> {
+    if (this.env.HOSTED === "1") return {};
+    let got: { backupDir?: string | null; refused?: string };
+    try {
+      got = await supervisor(this.env).json<{ backupDir?: string | null; refused?: string }>("/backups/dir", dir === undefined ? {} : { dir });
+    } catch (e) {
+      // The supervisor didn't answer: nothing was decided about the folder, so this isn't a refusal.
+      if (dir === undefined) return {};
+      throw new PlatformError("operation_failed", `The backup folder wasn't saved: ${(e as Error).message}`);
+    }
+    if (got.refused) throw new PlatformError("invalid_request", got.refused);
+    return got.backupDir ? { backupDir: got.backupDir } : {};
+  }
+
   /** Validate the whole result, store only what changed: settings left alone keep following their defaults. */
   private writeSettings(change: Record<string, unknown>): Settings {
     if (this.env.HOSTED === "1" && [change.builder, change.intake].some((a) => a !== undefined && a !== "remote")) throw new PlatformError("invalid_request", "the host builds tools here");
@@ -901,7 +924,18 @@ export class HewnDO extends DurableObject<Env> {
         const res = await svc.fetch(`http://assets/${rest.join("/")}`);
         return res.ok && res.headers.get("content-type") !== "application/json" ? new Uint8Array(await res.arrayBuffer()) : undefined;
       },
-      settings: { read: async () => this.settings(), write: async (change) => this.writeSettings(change) },
+      // The backup folder isn't one of the platform's settings: it's Hewn's config, kept by the supervisor (`hewn backup
+      // --dir` writes the same). Read and written through it; on a hosted Hewn the host keeps backups.
+      settings: {
+        read: async () => ({ ...this.settings(), ...(await this.backupFolder()) }),
+        write: async (change) => {
+          const { backupDir, ...rest } = change;
+          if (backupDir !== undefined && this.env.HOSTED === "1") throw new PlatformError("invalid_request", "the host keeps backups here");
+          const next = Object.keys(rest).length ? this.writeSettings(rest) : this.settings();
+          if (backupDir !== undefined) await this.backupFolder(backupDir === null || backupDir === "" ? null : backupDir);
+          return { ...next, ...(await this.backupFolder()) };
+        },
+      },
       intake: async (req, onProgress, signal) => {
         let reply: any;
         let error: string | undefined;
@@ -935,7 +969,7 @@ export class HewnDO extends DurableObject<Env> {
       // The release's Official shelf: the supervisor reads seeds/ (kept a while: it changes only with the release).
       shelf: {
         tools: async () => {
-          shelfCache ??= sv.json<{ tools: (Omit<ShelfTool, "files"> & { files: Record<string, string> })[]; firstRun: string[] }>("/shelf/tools", {}).then((r) => ({ firstRun: r.firstRun, tools: r.tools.map((t) => ({ ...t, files: Object.fromEntries(Object.entries(t.files).map(([p, b]) => [p, fromBase64(b)])) })) }));
+          shelfCache ??= sv.json<{ tools: (Omit<ShelfTool, "files"> & { files: Record<string, string> })[] }>("/shelf/tools", {}).then((r) => ({ tools: r.tools.map((t) => ({ ...t, files: Object.fromEntries(Object.entries(t.files).map(([p, b]) => [p, fromBase64(b)])) })) }));
           return shelfCache.catch((e) => ((shelfCache = undefined), Promise.reject(e)));
         },
         image: async (id, name) => {
@@ -950,6 +984,7 @@ export class HewnDO extends DurableObject<Env> {
         sameDisk: async () => (await sv.json<{ sameDisk?: boolean | null }>("/backups/list", {})).sameDisk ?? null,
       },
       tools: () => sv.json("/setup/tools", {}),
+      fetchBuilder: (name: string) => sv.json("/setup/fetch-builder", { name }),
       signInCommand: () => sv.json<{ command?: string }>("/setup/sign-in-command", {}).then((r) => r.command),
       // The supervisor's, handed to workerd at start (an upgrade restarts it).
       version: async () => this.env.VERSION ?? "",

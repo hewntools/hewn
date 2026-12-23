@@ -159,7 +159,7 @@ Each handler gets `(input, ctx)`. The types are [`src/ctx.ts`](src/ctx.ts); `CTX
 - **`db`:** synchronous (no `await`): `exec(sql)`, `prepare(sql)` with `run(...params)` (returns `{ changes, lastInsertRowid }`), `all(...params)` and `get(...params)`, and `transaction(fn)`, which runs `fn` atomically and nests. Use `transaction` to group writes: `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `RELEASE` and `ATTACH` statements are not allowed in tool code. One statement binds at most 100 values (`?` parameters; a `?N` at most `?100`), a long `IN (?, …)` built from a list in the input included: save many rows with one prepared statement run once per row, or in chunks under the limit, inside one `transaction`, so the save is all or nothing (outside one, a call that fails keeps what it wrote before). The database is the tool's only state. The schema comes from [migrations](#migrations).
 - **`secrets`:** only names the manifest declares, only once the owner has granted them and given values. A missing value is simply absent.
 - **`updateSecret(name, value)`:** for a refreshed token or similar. Updates are kept only if the call succeeds, only for declared names, and are dropped in a widget's run.
-- **`call(toolId, "op@N", input)`:** returns the callee's output. The operation must be listed in `requires.capabilities` and granted by the owner; otherwise the call fails with `forbidden`. The callee validates the input as for any caller. Calls nest at most 3 tools deep, and a cycle (a tool reached twice on one path) is refused.
+- **`call(toolId, "op@N", input)`:** returns the callee's output. The operation must be listed in `requires.capabilities` and granted by the owner; otherwise the call fails with `forbidden` (with `not_allowed` for one marked `optional`, see [A tool it can do without](#a-tool-it-can-do-without-since-29), and in [sample data](#sample-data-since-25)). The callee validates the input as for any caller. Calls nest at most 3 tools deep, and a cycle (a tool reached twice on one path) is refused.
 - **`caller`:** `{ kind, id }`, for example `{ kind: "agent", id: "claude-code" }`, `{ kind: "capability", id: "weekly-review" }`, `{ kind: "ui", id: "ui:running-log" }`. Use it for provenance (a `source` column), not for authorization: the host has already authorized the call.
 - **`config`:** always present; empty when the manifest declares no config.
 - **`model`:** present only when the manifest declares ABI 2.2 or later and `requires.model`, the owner has granted it, and the call isn't a widget's. See [Using a model](#using-a-model-since-22).
@@ -198,7 +198,7 @@ The database schema is `migrations/NNN_name.sql` (`001_init.sql`, `002_add_notes
 ]
 ```
 
-Each entry has `operation`, an optional `version` (default the highest) and `input` (default `{}`). Between 1 and 200 calls. They run through the contract before anything is granted: no secrets, config values, network, other tools or model. Prefer local writes with made-up names and places, never the owner's own. A tool with no data of its own (it reads other tools or the network) can use a local read returning an honest empty or unavailable result, without duplicating their data for a preview. A version whose sample data doesn't replay without errors isn't promoted.
+Each entry has `operation`, an optional `version` (default the highest) and `input` (default `{}`). Between 1 and 200 calls. They run through the contract before anything is granted: no secrets, config values, network, other tools or model. A call to another tool fails with `code` `"not_allowed"`, whether the manifest marks that tool `optional` or not, so the tool can keep what it would fetch as not there yet rather than as an error. Prefer local writes with made-up names and places, never the owner's own. A tool with no data of its own (it reads other tools or the network) can use a local read returning an honest empty or unavailable result, without duplicating their data for a preview. A version whose sample data doesn't replay without errors isn't promoted.
 
 ## Tests and promotion
 
@@ -498,6 +498,7 @@ The tap attributes (`data-run`, `data-input`, `data-open`, `data-show`) never re
   - a shape of an `<svg>`;
   - an element with a border or a background of its own that is smaller than the widget. One that fills the widget is its background, and the icon sits on it;
   - a tap target, whatever it paints: the host lays a button over it, which would cover the icon.
+- **It fits on any date.** The operation runs on the day of the check, so a date it shows is that day's. A widget whose data holds a date is drawn again with each date at its widest: the longest weekday in the longest month, Wednesday 30 September ("Wed 30 Sep" when written short). A size that fits that day and not the widest date fails, and the line names the date. Give a date room for its longest weekday and month, or show a short weekday at a small size. Only dates in English words are found: a weekday's name, and a month's name beside a day number, a year or a weekday, both with a capital. A date in digits or in another language is checked only as it is on the day. A widget that shows no date is drawn once.
 - **What it can't see.** Keep these right yourself:
   - what is painted without an element of its own in the corner: a `::before` or `::after`, a shadow, the bright part of a gradient;
   - whether text can be read against its background. Nothing checks contrast.
@@ -602,6 +603,10 @@ else render(out.result);                 // { capabilityId, operation, result }
 | `GET api/manifest` | The manifest, with readiness as `status`. |
 
 `hewn.manifest()` fetches the manifest, and `hewn.embedded` is `true` when the page is framed by the web client.
+
+`hewn.ask(sheet)` asks the web client to open one of its own sheets over the screen (since Hewn 0.5.0). It's for Hewn's own Get started: for any other tool it resolves to `"refused"`, as it does outside the web client. Get started may ask for `"builder"` (who builds tools) or `"new"` (the box for a new tool), from the owner's click. It resolves to `"done"` once the owner chose or sent, and `"not-now"` when they closed the sheet; the screen hears nothing of what they chose or wrote.
+
+`hewn.setup()` tells Get started how far Hewn is set up (since Hewn 0.5.0): an object with `true` (done) or `false` for each of `background` (Hewn runs as a service, or in Docker), `builder` (who builds tools, chosen and signed in), `agents` (one connected), `publicAddress`, `passkey`, `backupFolder` and `usageCounts` (answered). A step with nothing to do on this Hewn is left out. Two more say how a step is done: `builderSignIn` is `true` when all the builder lacks is its sign-in, which only a terminal does, and `docker` is `true` when Hewn runs in Docker, where a terminal's command goes through `docker compose exec`. It never carries a value: no key, address or name. Like `hewn.ask`, it's for Hewn's own Get started, and resolves to `"refused"` for any other tool and outside the web client.
 
 The UI acts for the owner, with authority limited to its own tool (`caller` is `{ kind: "ui", id: "ui:<id>" }`). The host doesn't hold a UI's destructive calls for confirmation, since the owner is the one acting: ask before you call one.
 

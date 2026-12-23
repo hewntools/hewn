@@ -36,7 +36,7 @@ describe("the npm packages", () => {
     for (const f of list) assert.match(f, /^(dist\/(cli\.js|host\/(worker\.js|tools-worker\.js|capability-runtime\.js|capability-guard\.js|builder-brief\.md)|web\/.+|platform-ui\/.+|seeds\/.+|skills\/([\w-]+\/SKILL\.md|LICENSE)|docs\/(spec\/)?([\w-]+\.md|LICENSE))|README\.md|LICENSE|LICENSING\.md|CHANGELOG\.md|package\.json)$/, f);
     for (const f of ["dist/cli.js", "dist/host/worker.js", "dist/host/tools-worker.js", "dist/host/capability-guard.js", "dist/web/index.html", "dist/platform-ui/session.js", "dist/platform-ui/LICENSE", "dist/docs/spec/LICENSE", "dist/seeds/shelf.json", "dist/seeds/habits/capability.json", "dist/seeds/LICENSE", "dist/skills/build-a-hewn-tool/SKILL.md", "LICENSE"]) assert.ok(list.includes(f), f);
     for (const f of files(join(ROOT, "packages", "host-workerd", "web"))) assert.ok(list.includes(`dist/web/${f}`), `the web client's ${f}`);
-    // Every tool on the shelf with its listing (Hewn's tools leave out one without, silently).
+    // Every tool on the shelf with its listing (Official Tools leave out one without, silently).
     for (const id of JSON.parse(readFileSync(join(ROOT, "seeds", "shelf.json"), "utf8")).tools) assert.ok(list.includes(`dist/seeds/${id}/.hub/listing.json`), `${id}'s listing`);
     // The docs hewn_docs and the intake read, where assetDirs() looks for them: docs/x.md in dist/docs/, spec/x.md in dist/docs/spec/.
     for (const page of DOC_PAGES) {
@@ -92,7 +92,10 @@ describe("the one-line install (hewn.tools/install.sh)", () => {
       assert.equal(r.status, 0, r.stderr + r.stdout);
       assert.match(r.stdout, /needs sudo; installing into .*\/home\/\.local instead/);
       assert.match(r.stdout, /✔ Hewn \d+\.\d+\.\d+/);
+      // Not a terminal (a script): nothing is asked, and the setup's commands are printed.
       assert.match(r.stdout, /hewn service install/);
+      assert.match(r.stdout, /hewn setup  /);
+      assert.doesNotMatch(r.stdout, /\[Y\/n\]/);
       // A done install ends with one line on the hosted version, with its own link tag.
       assert.match(r.stdout, /https:\/\/hewn\.tools\/\?source=installer-done#cloud\n$/);
       assert.ok(existsSync(join(home, ".local", "bin", "hewn")));

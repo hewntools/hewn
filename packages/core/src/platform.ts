@@ -23,7 +23,7 @@ import { MODEL_KEYS, Models } from "./platform/models.ts";
 import { CHECK_BUDGET, Invocation, type InvokeRequest } from "./platform/invocation.ts";
 import { Schedules, type ApprovedSchedule } from "./platform/schedules.ts";
 import type { BundleSummary, ShelfTool } from "./bundle.ts";
-import { type BundleOrigin, type BundlePreview, type HubCard, type HubDetail, Sharing, type ShareCheck, type ShareLicense } from "./platform/sharing.ts";
+import { type BundleOrigin, type BundlePreview, type HubCard, type HubDetail, type HubUpdate, Sharing, type ShareCheck, type ShareLicense } from "./platform/sharing.ts";
 import { Builds, BUILDS_PER_HOUR, type BuildView, type BuildStepState, MAX_RUNNING_BUILDS, type ModelAsk, READ_MS, type BuildReport, type SubmitEntry } from "./platform/builds.ts";
 import { CHECKS_PER_HOUR, type ClientCheck, type Pack, PACK_LINK_MS, PACK_PAGE_BYTES, Submissions } from "./platform/submissions.ts";
 import type { CodeFile, CodeText } from "./code.ts";
@@ -322,6 +322,12 @@ export class Platform {
   hubFile(owner: Agent, shelf: ShelfTool[], id: string, path: string) { return this.d.sharing.hubFile(owner, shelf, id, path); }
   hubImage(owner: Agent, shelf: ShelfTool[], id: string, name: string): { id: string; name: string } { return this.d.sharing.hubImage(owner, shelf, id, name); }
   hubStage(owner: Agent, shelf: ShelfTool[], id: string): Promise<BundlePreview> { return this.d.sharing.hubStage(owner, shelf, id); }
+  hubUpdates(owner: Agent, shelf: ShelfTool[]): HubUpdate[] { return this.d.sharing.hubUpdates(owner, shelf); }
+  hubUpdate(owner: Agent, shelf: ShelfTool[], capabilityId: string): Promise<BuildView> { return this.d.sharing.hubUpdate(owner, shelf, capabilityId); }
+  hubUpdateNotNow(owner: Agent, shelf: ShelfTool[], capabilityId: string): void { this.d.sharing.hubUpdateNotNow(owner, shelf, capabilityId); }
+  setHubUpdatesOffered(owner: Agent, capabilityId: string, offered: boolean): void { this.d.sharing.setHubUpdatesOffered(owner, capabilityId, offered); }
+  /** The Official tool `capabilityId` is, as Official Tools made it (installed or updated from them, unchanged since); null otherwise. */
+  madeByOfficialTools(capabilityId: string): string | null { return this.d.sharing.madeByOfficialTools(capabilityId); }
 
   // ---------- one version going live at a time, per tool ----------
 
@@ -500,6 +506,8 @@ export class Platform {
   // ---------- schedules (platform/schedules.ts) ----------
 
   listSchedules(agent: Agent, capabilityId?: string): Schedule[] { return this.d.schedules.listSchedules(agent, capabilityId); }
+  /** Whether a tool's scheduled runs are skipped while it waits for the owner's approval (see `runDueSchedules`). */
+  scheduleWaitsForApproval(capabilityId: string): boolean { return this.d.schedules.waitsForApproval(capabilityId); }
   createSchedule(owner: Agent, req: { capabilityId: string; operation: string; operationVersion?: number; input?: unknown; cadence: string }): Schedule { return this.d.schedules.createSchedule(owner, req); }
   proposeSchedule(agent: Agent, req: { capabilityId: string; operation: string; operationVersion?: number; input?: unknown; cadence: string; note?: string }): Schedule { return this.d.schedules.proposeSchedule(agent, req); }
   updateSchedule(owner: Agent, id: string, change: { status?: "active" | "paused"; cadence?: string; input?: unknown }): Schedule { return this.d.schedules.updateSchedule(owner, id, change); }

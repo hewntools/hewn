@@ -1,8 +1,8 @@
 # Using Hewn from anywhere
 
-This guide is for a Hewn on an always-on machine (a Mac mini, a home server, a VPS) that you want to reach from your phone and other computers. You give Hewn an address you own (the **public URL**), put HTTPS in front of it, sign each device in once with a link from the server, and from then on with a **passkey**.
+This guide is for a Hewn on a machine that stays on ([which box](which-box.md): a Mac mini, a Pi, a NAS, a VM), for agents in the cloud and for you on your phone and other computers. You give Hewn an address you own (the **public URL**), carry it there with a named tunnel or your own reverse proxy, sign each device in once with a link from the server, and from then on with a **passkey**. Hewn in Docker does the same: see [Hewn in Docker](docker.md).
 
-It's a self-hosting setup: a domain, DNS and a reverse proxy. For access from anywhere without running a server, [Hewn Cloud](https://hewn.tools/?source=docs-remote-access#cloud), the hosted version, is the easy path. It's an invite-only alpha: invites go out in small waves, to people on the waitlist, and the price isn't set yet.
+It's a self-hosting setup, on a domain of yours. **The self-hosted way is a named Cloudflare tunnel:** no port to open and no certificate to keep, and it works behind a home router. A reverse proxy is the other way, for a machine with its own public address or a proxy you already run. For access from anywhere without running a server, [Hewn Cloud](https://hewn.tools/?source=docs-remote-access#cloud), the hosted version, is the easy path. It's an invite-only alpha: invites go out in small waves, to people on the waitlist, and the price isn't set yet.
 
 Without a public URL, the web client is only on the machine Hewn runs on (`hewn open`).
 
@@ -12,8 +12,8 @@ Ways to reach Hewn from elsewhere:
 
 | | Stable address | What answers | Needs |
 | --- | --- | --- | --- |
-| **Public URL** behind a reverse proxy (this guide) | yes | the web client, tool UIs, MCP | a domain, DNS and HTTPS |
-| **Public URL** on a [named cloudflared tunnel](#a-named-cloudflared-tunnel) | yes | the web client, tool UIs, MCP | a Cloudflare account and a domain |
+| **Public URL** on a [named cloudflared tunnel](#2-a-named-cloudflared-tunnel) | yes | the web client, tool UIs, MCP | a Cloudflare account and a domain |
+| **Public URL** behind a [reverse proxy](#3-or-a-reverse-proxy) | yes | the web client, tool UIs, MCP | a domain, DNS and HTTPS |
 | [Named cloudflared tunnel](agents.md#without-a-public-url-a-tunnel), no public URL | yes | MCP only | a Cloudflare account and a domain |
 | [Tailscale Funnel](agents.md#without-a-public-url-a-tunnel) | yes | MCP only | Funnel enabled for your tailnet (not yet tested) |
 | [Quick tunnel](agents.md#without-a-public-url-a-tunnel) (`--quick`) | no: a new one on every start | MCP only | `cloudflared` |
@@ -52,9 +52,30 @@ hewn url https://hewn.example.com
 
 It must be `https://` and a domain name (passkeys can't be made for an IP address). Everything is on that one name: the web client, sign-in, MCP, and tool apps under `https://hewn.example.com/tools/<id>/`.
 
-`hewn url` prints everything below for your address. Run it again at any time to see it.
+`hewn url` prints the reverse proxy's block and the sign-in command for your address. Run it again at any time to see them.
 
-## 2. DNS
+## 2. A named cloudflared tunnel
+
+For a server behind a home router, or any you can't open ports on, with no reverse proxy. You need a Cloudflare account with your domain on it, and `cloudflared` on the server. Once:
+
+```sh
+cloudflared tunnel login
+cloudflared tunnel create hewn
+cloudflared tunnel route dns hewn hewn.example.com
+hewn tunnel start --cloudflared hewn --hostname hewn.example.com
+```
+
+The tunnel's DNS record is the only one you need. The tunnel runs with Hewn and comes back when Hewn restarts; `hewn tunnel status` shows it. Then go on with [step 4](#4-sign-in-then-add-a-passkey).
+
+In Docker, the compose file has a tunnel of its own, turned on with `COMPOSE_PROFILES=tunnel` in `.env` and its token in `tunnel.token`: see [A Cloudflare tunnel](docker.md#a-cloudflare-tunnel).
+
+Quick tunnels (`--quick`) and Tailscale Funnel stay MCP-only: a quick tunnel changes address on every start ([Connecting agents](agents.md#without-a-public-url-a-tunnel)).
+
+## 3. Or a reverse proxy
+
+For a machine with its own public address, or a proxy you already run.
+
+### DNS
 
 One record at your DNS provider, pointing at the address the internet reaches your reverse proxy on:
 
@@ -62,7 +83,7 @@ One record at your DNS provider, pointing at the address the internet reaches yo
 hewn.example.com    A    <your public IP>
 ```
 
-## 3. HTTPS in front of Hewn
+### HTTPS in front of Hewn
 
 Your reverse proxy serves `hewn.example.com` over HTTPS and forwards to Hewn's **public listener**, `127.0.0.1:7718` (the local port + 1, or `HEWN_PUBLIC_PORT`), keeping the `Host` header. On the public URL it serves the web client, tool apps, passkey sign-in, MCP and OAuth. Admin never answers there, and requests are rate limited per address.
 
@@ -89,6 +110,47 @@ In a container, or to answer on every interface, use `hewn url --listen 0.0.0.0`
 
 Then point the proxy at `192.168.1.50:7718`. Only the public listener goes on the network; the web client's local port and admin stay on `127.0.0.1`. To allow only the proxy: `sudo ufw allow from <proxy's address> to any port 7718 proto tcp` (with the firewall on). `hewn url --listen off` goes back to this machine only.
 
+### Only through your proxy (`HEWN_PROXY_SECRET`)
+
+If the public listener can be reached without your proxy (a host with its own public address), put a secret in a file only you can read and name it in `HEWN_PROXY_SECRET_FILE` in `hewn serve`'s environment (or set `HEWN_PROXY_SECRET` itself, which any program running as you can read from `hewn serve`'s environment), and have the proxy send it as the `x-hewn-proxy-secret` header. Requests without it get 403, and `X-Forwarded-*` headers count only on requests that had it. A tunnel doesn't send the header, so don't combine the two. The local port isn't affected.
+
+To rate limit per visitor rather than per proxy:
+
+1. Have the proxy set the visitor's address as `x-hewn-proxy-client-ip`, overwriting any a client sent.
+   - Caddy: `header_up x-hewn-proxy-client-ip {remote_host}`
+   - nginx: `proxy_set_header x-hewn-proxy-client-ip $remote_addr;`
+2. Set `HEWN_PROXY_CLIENT_IP=1`.
+
+Only with a proxy that overwrites it: otherwise a visitor could choose their own address. Hewn reads it only on requests with the right secret; without it, it uses the last `X-Forwarded-For` hop. IPv6 visitors count by /64.
+
+### Other reverse proxies
+
+Anything that serves `hewn.example.com` over HTTPS and forwards to the public listener with the original `Host` works (nginx: `proxy_set_header Host $host;`, and turn off buffering for `text/event-stream`).
+
+## 4. Sign in, then add a passkey
+
+On the server, over SSH:
+
+```sh
+hewn open --print
+```
+
+It prints a one-time link on the public URL and a QR code. Scan it with your phone (or open the link on your laptop). The link works once, for two minutes.
+
+You're signed in, and Hewn offers to **add a passkey** on the device: Face ID, a fingerprint or the screen lock. From then on, open `https://hewn.example.com` and tap **Sign in with a passkey**.
+
+A link to one of Hewn's pages (a bookmark, a tool's Info) asks for it too when the browser isn't signed in, and then opens that page. A link on another website (a webmail too, or a site under the same domain as Hewn) opens Hewn at Home when this browser is already signed in, whichever page it points to. An agent's link to approve it opens Agents, and its request waits in your Inbox. A link in an app (a mail or chat app on your computer or phone) opens in the browser like an address you typed, so it opens the page it points to, even when it goes through a redirect first.
+
+![The sign-in page on the public URL, on a phone: Sign in with a passkey, and for a new device, hewn open --print on the server](images/passkey-sign-in.png)
+
+Passkeys sync through iCloud Keychain or Google Password Manager, so a passkey added on your phone often works on your other devices too. Settings › **Remote access** lists your passkeys (remove one there) and the browsers that are signed in.
+
+New device, or lost the passkey? `hewn open --print` again.
+
+## Settings on the server
+
+For a Hewn reached through a tunnel or a proxy alike.
+
 ### Settings for `hewn serve`
 
 For a public listener that others can reach, or a Hewn you run for someone else. Set these in `hewn serve`'s environment:
@@ -106,19 +168,6 @@ For a public listener that others can reach, or a Hewn you run for someone else.
 | [`HEWN_HOST_SIGNIN_URL`](#running-hewn-for-someone-else-hewn_hosted) | where you sign the owner in, for a hosted Hewn (optional) |
 | [`HEWN_METRICS_PORT`](#metrics-hewn_metrics_port) | serves Prometheus metrics and the idle report on that port |
 
-### Only through your proxy (`HEWN_PROXY_SECRET`)
-
-If the public listener can be reached without your proxy (a host with its own public address), put a secret in a file only you can read and name it in `HEWN_PROXY_SECRET_FILE` in `hewn serve`'s environment (or set `HEWN_PROXY_SECRET` itself, which any program running as you can read from `hewn serve`'s environment), and have the proxy send it as the `x-hewn-proxy-secret` header. Requests without it get 403, and `X-Forwarded-*` headers count only on requests that had it. A tunnel doesn't send the header, so don't combine the two. The local port isn't affected.
-
-To rate limit per visitor rather than per proxy:
-
-1. Have the proxy set the visitor's address as `x-hewn-proxy-client-ip`, overwriting any a client sent.
-   - Caddy: `header_up x-hewn-proxy-client-ip {remote_host}`
-   - nginx: `proxy_set_header x-hewn-proxy-client-ip $remote_addr;`
-2. Set `HEWN_PROXY_CLIENT_IP=1`.
-
-Only with a proxy that overwrites it: otherwise a visitor could choose their own address. Hewn reads it only on requests with the right secret; without it, it uses the last `X-Forwarded-For` hop. IPv6 visitors count by /64.
-
 ### Running Hewn for someone else (`HEWN_HOSTED`)
 
 If you run Hewn for its owner and they have no terminal on the machine (a hosting service), set these in `hewn serve`'s environment:
@@ -132,7 +181,7 @@ Hewn sends your builder's service each build as `POST /v1/builds` ([the request]
 Then Hewn never sends the owner to a command:
 
 - Signed out, they get **Sign in** (to `HEWN_HOST_SIGNIN_URL`) or a passkey.
-- The first run skips "who builds".
+- Get started has no builder to choose: its **Choose who builds…** goes straight on.
 - Settings hides what you manage (address, sandbox, backup folder, upgrades, builder), and how long an untouched Home keeps updating: on a hosted Hewn it's always 10 minutes, and a change to it is refused.
 - Agents connect through the public address only.
 - Agents get no standing stream (MCP's GET on a session is answered with 405), since Hewn may be suspended when idle and an agent asking for its stream again would wake it. An agent hears of a changed tool list the next time it lists the tools or connects, not by a push.
@@ -184,36 +233,6 @@ It has counts and sums, never what's in your tools, and its labels are fixed cat
 `/status` on the same port is the one place with times rather than counts: when Hewn was last used (`lastRequestAt`, `lastCallAt`) and when its next schedule runs. Still no names, but keep the port private.
 
 Calls come from the call logs, so they reach back only as far as those are kept ([Call logs](data.md#call-logs)). A build or schedule status Hewn doesn't know shows as `other`. For calls per tool or per agent, look in [Activity](using-hewn.md#activity), which filters by both.
-
-### Other reverse proxies
-
-Anything that serves `hewn.example.com` over HTTPS and forwards to the public listener with the original `Host` works (nginx: `proxy_set_header Host $host;`, and turn off buffering for `text/event-stream`).
-
-### A named cloudflared tunnel
-
-For a server you can't open ports on, and no reverse proxy: `hewn tunnel start --cloudflared <tunnel> --hostname hewn.example.com`, then `hewn url https://hewn.example.com`. The tunnel's DNS record replaces the one in step 2.
-
-Quick tunnels (`--quick`) and Tailscale Funnel stay MCP-only: a quick tunnel changes address on every start.
-
-## 4. Sign in, then add a passkey
-
-On the server, over SSH:
-
-```sh
-hewn open --print
-```
-
-It prints a one-time link on the public URL and a QR code. Scan it with your phone (or open the link on your laptop). The link works once, for two minutes.
-
-You're signed in, and Hewn offers to **add a passkey** on the device: Face ID, a fingerprint or the screen lock. From then on, open `https://hewn.example.com` and tap **Sign in with a passkey**.
-
-A link to one of Hewn's pages (a bookmark, a tool's Info) asks for it too when the browser isn't signed in, and then opens that page. A link on another website (a webmail too, or a site under the same domain as Hewn) opens Hewn at Home when this browser is already signed in, whichever page it points to. An agent's link to approve it opens Agents, and its request waits in your Inbox. A link in an app (a mail or chat app on your computer or phone) opens in the browser like an address you typed, so it opens the page it points to, even when it goes through a redirect first.
-
-![The sign-in page on the public URL, on a phone: Sign in with a passkey, and for a new device, hewn open --print on the server](images/passkey-sign-in.png)
-
-Passkeys sync through iCloud Keychain or Google Password Manager, so a passkey added on your phone often works on your other devices too. Settings › **Remote access** lists your passkeys (remove one there) and the browsers that are signed in.
-
-New device, or lost the passkey? `hewn open --print` again.
 
 ## What the public address exposes
 

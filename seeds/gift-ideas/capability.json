@@ -67,7 +67,7 @@
         }
       }
     },
-    {"name":"widget_upcoming","version":2,"description":"Widget: the gift year, drawn by Gift Ideas in its own look: a ring of the next twelve months with a gift box on each occasion (bought, ideas saved, nothing yet, close), the countdown to the next one, and what's coming up, flagging nothing-ready dates within 21 days and stored suggestion counts. Returns what its layout (ui/widgets/upcoming.html) is filled with, and its plain words as text. Read-only.","sideEffect":"read","inputSchema":{"type":"object","properties":{"today":{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"}},"additionalProperties":false},"outputSchema":{"type":"object"}},
+    {"name":"widget_upcoming","version":2,"description":"Widget: the gift year, in Gift Ideas' own look: a ring of the next twelve months with a gift box on each occasion (bought, ideas saved, nothing yet, close), the countdown to the next one, and what's coming up, flagging nothing-ready dates within 21 days and stored suggestion counts. Returns what its layout (ui/widgets/upcoming.html) is filled with, and its plain words as text. Read-only.","sideEffect":"read","inputSchema":{"type":"object","properties":{"today":{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"}},"additionalProperties":false},"outputSchema":{"type":"object"}},
     {
       "name": "add_person",
       "version": 1,

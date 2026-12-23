@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's thread: the owner's turns with the intake, the builds started from them and the versions they made, in
-// order, kept in this Hewn for the tool's life (hewn #482). Never part of a version, so never in a shared file.
+// order, kept in this Hewn for the tool's life (hewn #482): its newest MAX_THREAD_ENTRIES. Delete (archive) keeps it, so
+// Restore brings it back; Delete forever removes it. Never part of a version, so never in a shared file.
 import { type Agent, requireOwner } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
 import type { BuildTurn, RecentEntry, ThreadEntry } from "../registry.ts";
@@ -158,10 +159,16 @@ export class Threads extends Domain {
     });
   }
 
-  /** A new tool's thread starts with the conversation that made it, and its first build. */
+  /**
+   * A new tool's thread starts with the conversation that made it, and its first build. A create that never went live
+   * (it failed or was stopped) leaves its thread, and a new create of the same name takes its id over: that one's
+   * conversation and build go on in the same thread.
+   */
   startWith(owner: Agent, b: BuildView & { widgetsBuildId?: string }) {
     requireOwner(owner);
-    if (this.registry.threadEntries(b.capabilityId).length) return;
+    const entries = this.registry.threadEntries(b.capabilityId);
+    if (entries.some((e) => e.kind === "build" && e.buildId === b.buildId)) return;
+    if (entries.length && this.registry.getCapability(b.capabilityId)?.activeVersion) return;
     const conversation = this.registry.buildContext(b.buildId)?.conversation ?? [];
     this.registry.transaction(() => {
       for (const turn of conversation) this.registry.appendThread(b.capabilityId, { kind: turn.role, turn });

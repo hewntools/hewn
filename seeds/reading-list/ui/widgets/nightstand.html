@@ -53,6 +53,8 @@
 .rl.s .book { flex-direction: column; gap: 8px; }
 .rl.s .head { display: flex; align-items: flex-end; gap: 9px; padding-right: 28px; }
 .rl.s .cover { width: 32px; height: 46px; }
+/* A page number of four digits beside the cover would reach the corner Hewn keeps for the tool's icon. */
+.rl.s .pct.pg { font-size: 24px; }
 .rl.s .mark { margin-top: auto; }
 .rl.s .by { margin-top: auto; }
 
@@ -93,7 +95,7 @@
     <div class="head">
       <div class="cover"></div>
       {{#counted}}<div class="pct">{{percent}}<small>%</small></div>{{/counted}}
-      {{^counted}}<div class="pct"><small>page</small>{{page}}</div>{{/counted}}
+      {{^counted}}<div class="pct pg"><small>page</small>{{page}}</div>{{/counted}}
     </div>
     <div class="title two">{{title}}</div>
     {{#counted}}<div class="mark"><div class="edge"><i style="width:{{percent}}%"></i></div><i class="ribbon" style="left:{{percent}}%"></i></div>{{/counted}}

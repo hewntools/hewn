@@ -175,7 +175,7 @@ describe("the secrets key handed in at start (HEWN_SECRETS_KEY_FILE)", () => {
     const root = mkdtempSync(join(tmpdir(), "hewn-given-"));
     const outside = mkdtempSync(join(tmpdir(), "hewn-given-key-"));
     const handed = join(outside, "hewn.key");
-    const start = async (keySource: "file" | "given") => startSupervisor({ home: openHome(root), port: await freePort(), publicPort: await freePort(), builders: {}, log: () => {}, keySource });
+    const start = async (keySource: "file" | "given") => startSupervisor({ home: openHome(root), getStarted: false, port: await freePort(), publicPort: await freePort(), builders: {}, log: () => {}, keySource });
     let sv = await start("file");
     try {
       const b = await sv.admin("install", { name: "Secret Echo", purpose: "x", dir: join(FIX, "secret-echo"), wait: true });
@@ -223,7 +223,7 @@ describe("a backup tried in a new home (hewn backup restore with Hewn not runnin
   test("the new home gets its own key before the data comes in, so it starts; the restored secrets count as not set", async () => {
     const root = mkdtempSync(join(tmpdir(), "hewn-from-"));
     const fresh = mkdtempSync(join(tmpdir(), "hewn-try-"));
-    let sv = await startSupervisor({ home: openHome(root), port: await freePort(), publicPort: await freePort(), builders: {}, log: () => {}, keySource: "file" });
+    let sv = await startSupervisor({ home: openHome(root), getStarted: false, port: await freePort(), publicPort: await freePort(), builders: {}, log: () => {}, keySource: "file" });
     try {
       const b = await sv.admin("install", { name: "Secret Echo", purpose: "x", dir: join(FIX, "secret-echo"), wait: true });
       assert.equal(b.status, "promoted", b.log.join("\n"));
@@ -234,7 +234,7 @@ describe("a backup tried in a new home (hewn backup restore with Hewn not runnin
       assert.equal(restore.status, 0, restore.stderr);
       assert.match(restore.stdout, /This home got a new secrets key, so the backup's 1 secret \(stored with the key of the Hewn that made it\) count as not set/);
       assert.ok(existsSync(join(fresh, "master.key")), "a key of its own, made before the restore");
-      sv = await startSupervisor({ home: openHome(fresh), port: await freePort(), publicPort: await freePort(), builders: {}, log: () => {}, keySource: "file" });
+      sv = await startSupervisor({ home: openHome(fresh), getStarted: false, port: await freePort(), publicPort: await freePort(), builders: {}, log: () => {}, keySource: "file" });
       assert.deepEqual((await sv.admin("call", { method: "unreadableSecrets", args: [] })).result, [{ capabilityId: "secret-echo", name: "API_TOKEN" }]);
       await sv.stop();
 
@@ -250,7 +250,7 @@ describe("a backup tried in a new home (hewn backup restore with Hewn not runnin
         process.env.HEWN_SECRETS_KEY_FILE = env.HEWN_SECRETS_KEY_FILE;
         process.env.HEWN_SECRETS_DIR = env.HEWN_SECRETS_DIR;
         try {
-          return await startSupervisor({ home: openHome(given), port: await freePort(), publicPort: await freePort(), builders: {}, log: () => {}, keySource: "given" });
+          return await startSupervisor({ home: openHome(given), getStarted: false, port: await freePort(), publicPort: await freePort(), builders: {}, log: () => {}, keySource: "given" });
         } finally {
           delete process.env.HEWN_SECRETS_KEY_FILE;
           delete process.env.HEWN_SECRETS_DIR;
@@ -279,7 +279,7 @@ describe("a backup tried in a new home (hewn backup restore with Hewn not runnin
 describe("a backup restored on another machine (a different secrets key)", () => {
   test("Hewn starts; the secrets it can't read count as not set, and setting them again works", async () => {
     const root = mkdtempSync(join(tmpdir(), "hewn-newkey-"));
-    const start = async () => startSupervisor({ home: openHome(root), port: await freePort(), publicPort: await freePort(), builders: {}, log: () => {}, keySource: "file" });
+    const start = async () => startSupervisor({ home: openHome(root), getStarted: false, port: await freePort(), publicPort: await freePort(), builders: {}, log: () => {}, keySource: "file" });
     let sv = await start();
     try {
       const b = await sv.admin("install", { name: "Secret Echo", purpose: "x", dir: join(FIX, "secret-echo"), wait: true });

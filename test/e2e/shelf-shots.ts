@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The card images of Hewn's own tools: each tool on the shelf (seeds/shelf.json) installed with its
+// The card images of Official Tools: each tool on the shelf (seeds/shelf.json) installed with its
 // sample data on a test host, then its screen (its own UI, or its widget, or the Run view) and a
 // widget shot into seeds/<id>/.hub/. Run per release, before it's cut:
 // PLAYWRIGHT_NODE_MODULES=<playwright-core dir> node test/e2e/shelf-shots.ts [id…]
@@ -86,6 +86,10 @@ const LIVED: Record<string, () => Promise<void>> = {
     const [first] = (await call("issue-tracker", "list_issues", { repo: "hewntools/hewn" })).issues;
     if (first) await call("issue-tracker", "set_note", { repo: "hewntools/hewn", number: first.number, priority: "high" });
   },
+  // One task ticked off today, so the day ring has some green. The close goes to the fake api.todoist.com (BEFORE).
+  "todoist-today": async () => {
+    await call("todoist-today", "complete", { id: "s5" });
+  },
   "plant-log": async () => {
     const { plants } = await call("plant-log", "list_plants", {});
     const ago = [9, 3, 2, 1, 5, 4];
@@ -125,6 +129,36 @@ const BEFORE: Record<string, () => Promise<void>> = {
     t.platform.setSecret(USER, "telegram", "TELEGRAM_BOT_TOKEN", "123456789:AAshots0only");
     code = (await call("telegram", "pairing_code")).code;
     await t.platform.connectionHealth(USER, "telegram");
+  },
+  // Todoist Today reads through the Todoist connection: a fake api.todoist.com answers here, closing a task and
+  // otherwise saying it's unavailable, so the sample's list (days counted from today) is what's drawn.
+  "todoist-today": async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const req = new Request(input, init);
+      const url = new URL(req.url);
+      if (url.host !== "api.todoist.com") return real(input, init);
+      if (url.pathname === "/api/v1/user") return Response.json({ id: "u1", full_name: "You" });
+      if (req.method === "POST" && url.pathname.endsWith("/close")) return new Response(null, { status: 204 });
+      return Response.json({ error: "Service unavailable" }, { status: 503 });
+    }) as typeof fetch;
+    await installShelf("todoist");
+    t.platform.setSecret(USER, "todoist", "TODOIST_TOKEN", "todoist0placeholder0for0screenshots");
+
+  },
+  // Garmin Trend reads through the Garmin connection: a fake Personal API answers here, giving a token and otherwise
+  // saying it's unavailable, so the sample's four weeks (days counted from today) are what's drawn.
+  "garmin-trend": async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const req = new Request(input, init);
+      const url = new URL(req.url);
+      if (url.host !== "personal.connectapi.garmin.com") return real(input, init);
+      if (url.pathname.endsWith("/personal-api-key/token")) return new Response("h.eyJleHAiOjk5OTk5OTk5OTl9.sig", { headers: { "content-type": "text/plain" } });
+      return Response.json({ message: "Service unavailable" }, { status: 503 });
+    }) as typeof fetch;
+    await installShelf("garmin");
+    t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-placeholder-for-screenshots");
   },
 };
 const AFTER: Record<string, () => Promise<void>> = {

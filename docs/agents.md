@@ -23,6 +23,8 @@ How each kind of agent connects:
 hewn setup
 ```
 
+On a new install it first offers to run Hewn in the background, and it ends with Claude Code's sign-in for builds and Get started ([Start it](quickstart.md#start-it)). For the agents alone: `hewn setup --agents claude-code,codex,opencode`.
+
 Or, in the web client: **Agents → Add… → An agent that uses your tools**. For each one, Hewn:
 - **Claude Code:** registers Hewn (`claude mcp add … hewn http://127.0.0.1:7717/mcp`), then signs it in (`claude mcp login hewn`).
 - **Codex:** adds a pointer to `~/.codex/AGENTS.md` (Codex needs it to think of Hewn), then `codex mcp add hewn --url …`, which signs it in.
@@ -99,9 +101,17 @@ When you approve an agent, you choose its scopes. You can narrow what it asked f
 | Change | change existing ones, the same two ways |
 | Read your inbox | see what waits for you in your Inbox, with a link to each item in Hewn. It can't approve or change anything there |
 
-**Read your inbox** lets an agent tell you "3 things wait for you" and where; approving stays with you. It reads your whole Inbox, which names every tool and your other agents, whatever tools the agent may see. Every agent is offered it, switched off: you turn it on when you approve the agent, or later under **Agents**. `hewn agents approve` without `--scopes`, and `hewn setup --yes`, leave it off.
+**Read your inbox** lets an agent tell you "3 things wait for you" and where; approving stays with you. An agent that may use every tool reads your whole Inbox, which names every tool and your other agents. Every agent is offered it, switched off: you turn it on when you approve the agent, or later under **Agents**. `hewn agents approve` without `--scopes`, and `hewn setup --yes`, leave it off.
 
 You can also limit it to **some tools**. Later, click the agent on **Agents** to turn scopes off and back on, within what you approved, or to disconnect it. Each switch there takes effect at once; **Done** closes the sheet, and **Agents** shows what you changed. To give it a scope it didn't ask for, disconnect it and let it ask again.
+
+An agent you limited to **some tools** reads only what waits about those tools in your Inbox. For the rest, it gets only how many of each kind there are, and never another tool's name. On its own tools' rows it still sees who asked: another agent that wants to run a schedule there, or whose change waits for you. Where a row about its tool names a tool it may not use (one its tool wants to read), the row says "another tool" instead.
+
+With **Read your inbox**, an agent can build a notifier:
+
+- a badge in a browser toolbar or a tray icon that shows how many things wait for you, and opens each in Hewn. An agent limited to some tools opens what's about its tools, and Home for the rest
+- a morning brief that starts with what waits for you
+- a check every minute that costs next to nothing: the agent sends the `etag` of its last answer, and Hewn says only `unchanged` until something changes (see [`inbox_list`](../spec/agents.md#what-waits-for-the-owner))
 
 **Which agents can use a tool** is also on the tool's page, under **Agents**: a switch for each agent, which takes effect at once. **Agents** sums it up per agent ("every tool except Aurora Watch", or "only" its list). Turning **Only some tools** on or off, or disconnecting the agent, resets those switches.
 

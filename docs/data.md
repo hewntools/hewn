@@ -16,7 +16,11 @@ Backups go to `~/.hewn-backups` (next to the home, named after it). Put them som
 hewn backup dir ~/Library/Mobile\ Documents/com~apple~CloudDocs/hewn-backups
 ```
 
-Or Settings › Data › Folder. Settings › Data warns you when backups are on the same disk as the data: if that disk fails, both are lost.
+Or in Settings › Data: **Change** beside the folder, and **Save**. The folder must be an absolute path (one that starts with `~/` is in the home folder of the account Hewn runs as) that Hewn can write to. It can't be:
+- `/` or a folder Hewn's home is in
+- a system or tool folder, such as `/usr/local` or `/opt/homebrew`, or one that holds one
+
+A folder that can't be used isn't saved, and Settings says why, such as a disk that isn't connected or a folder macOS keeps private (System Settings › Privacy & Security). `hewn backup dir` says it too, with the system's own error on the next line. Settings › Data warns you when backups are on the same disk as the data: if that disk fails, both are lost.
 
 A backup can be read only by the account Hewn runs as. When that's a separate `hewn` account ([Running Hewn as a separate user](threat-model.md#running-hewn-as-a-separate-user)), pick a folder that account syncs, or a disk; a folder your own account syncs can't read them. Copy or restore one with `sudo -iu hewn`.
 

@@ -18,6 +18,8 @@ import { MemorySecretStore } from "@hewntools/test-host/secrets.ts";
 import { nodePlatform } from "@hewntools/test-host/index.ts";
 import { FIXTURES, installFrom, installSeed, serve, setup } from "./helpers.ts";
 
+const { turnOf } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/turns.js"))) as { turnOf: (reply: unknown) => { content: string } };
+
 const draft = (request: string): IntakeReply => ({ kind: "draft", message: "Here's the change.", draft: { request } }) as IntakeReply;
 
 describe("a tool's thread", () => {
@@ -26,7 +28,7 @@ describe("a tool's thread", () => {
   let port: number;
   let cookie = "";
   /** What the intake does next: answer, fail, or wait to be let go. */
-  let answer: (req: IntakeRequest) => Promise<IntakeReply> = async () => draft("add notes");
+  let answer: (req: IntakeRequest, signal?: AbortSignal) => Promise<IntakeReply> = async () => draft("add notes");
   const asked: IntakeRequest[] = [];
   const http = (path: string, o: { method?: string; body?: unknown } = {}) =>
     new Promise<{ status: number; body: any }>((res, rej) => {
@@ -51,7 +53,7 @@ describe("a tool's thread", () => {
     asked.length = 0;
     answer = async () => draft("add notes");
     await installSeed(t.platform);
-    server = await serve(t.platform, t.home, { intake: async (req) => (asked.push(req), answer(req)) });
+    server = await serve(t.platform, t.home, { intake: async (req, _progress, signal) => (asked.push(req), answer(req, signal)) });
     port = (server.address() as AddressInfo).port;
     const r = await new Promise<string>((res, rej) => {
       const q = request({ host: "127.0.0.1", port, path: `/auth?ticket=${t.platform.createWebTicket(USER)}`, headers: { host: `hewn.localhost:${port}` } }, (m) => (m.resume(), res(String([m.headers["set-cookie"]].flat()[0]).split(";")[0])));
@@ -186,6 +188,107 @@ describe("a tool's thread", () => {
     await t.platform.settle(b.body.buildId);
     const th = (await api("/capabilities/plant-log/thread")).body;
     assert.deepEqual(kinds(th), ["user:track my plants", "intake:DRAFT", "build"]);
+  });
+
+  test("a reply on its way goes on when the page that sent it goes (a reload), and joins the thread; Stop takes the owner's turn back out", async () => {
+    let release: (r: IntakeReply) => void = () => {};
+    let stopped = false;
+    answer = (_req, signal) =>
+      new Promise((res, rej) => {
+        release = res;
+        signal?.addEventListener("abort", () => ((stopped = true), rej(new Error("stopped"))));
+      });
+    // The page sends the turn as a stream, then goes before the reply comes.
+    const streamed = () => {
+      const r = request({ host: "127.0.0.1", port, path: "/api/intake", method: "POST", headers: { host: `hewn.localhost:${port}`, "x-hewn-ui": "1", cookie, accept: "text/event-stream", "content-type": "application/json" } }, (m) => m.resume());
+      r.on("error", () => {});
+      r.end(JSON.stringify({ mode: "modify", capabilityId: "running-log", thread: true, turn: { content: "Add a notes field" }, messages: [] }));
+      return r;
+    };
+    const page = streamed();
+    while (!(await thread()).pending) await new Promise((r) => setTimeout(r, 5));
+    page.destroy();
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(stopped, false, "the reply isn't stopped when the page goes");
+    release(draft("add notes"));
+    while ((await thread()).pending) await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual(kinds(await thread()), ["user:Add a notes field", "intake:Here's the change."], "the owner's turn and the reply are in the thread");
+
+    // Stop: the reply stops, and the owner's turn goes.
+    const second = streamed();
+    while (!(await thread()).pending) await new Promise((r) => setTimeout(r, 5));
+    assert.equal((await api("/capabilities/running-log/thread/reply", { method: "DELETE" })).status, 200);
+    while ((await thread()).pending) await new Promise((r) => setTimeout(r, 5));
+    second.destroy();
+    assert.equal(stopped, true);
+    assert.deepEqual(kinds(await thread()), ["user:Add a notes field", "intake:Here's the change."]);
+  });
+
+  test("Start over sets the conversation aside: it stays in the thread, and the next intake doesn't read it", async () => {
+    await say("Add a mood field");
+    await say("with five faces");
+    const STARTED = "Started over. What's above doesn't go with your next message.";
+    assert.equal((await api("/capabilities/running-log/thread", { method: "POST", body: { note: STARTED } })).status, 200);
+    await say("Show pace per km");
+    assert.deepEqual(asked.at(-1)!.messages.map((m) => m.content), ["Show pace per km"], "the set-aside turns don't go with the next message");
+    assert.deepEqual(kinds(await thread()), ["user:Add a mood field", "intake:Here's the change.", "user:with five faces", "intake:Here's the change.", `note:${STARTED}`, "user:Show pace per km", "intake:Here's the change."]);
+    // A build from here carries only the new conversation.
+    t.queue(() => {});
+    const b = await api("/capabilities/running-log/modify", { method: "POST", body: { request: "pace", thread: true } });
+    await t.platform.settle(b.body.buildId);
+    assert.deepEqual(t.platform.buildContext(USER, b.body.buildId).conversation?.map((x) => x.content.split("\n")[0]), ["Show pace per km", "Here's the change."]);
+  });
+
+  test("a reply longer than a turn keeps is cut to fit, and still joins the thread", async () => {
+    answer = async () => ({ kind: "answer", message: "x".repeat(60_000) }) as IntakeReply;
+    assert.equal((await say("Tell me everything")).status, 200);
+    const th = await thread();
+    assert.deepEqual(kinds(th).map((k: string) => k.slice(0, 8)), ["user:Tel", "intake:x"]);
+    assert.equal(th.entries[1].turn.content.length, 50_000);
+  });
+
+  test("a build from the thread with no conversation going on carries none: not the client's copy", async () => {
+    await say("Add a notes field");
+    t.queue(() => {});
+    const first = await api("/capabilities/running-log/modify", { method: "POST", body: { request: "add notes", thread: true } });
+    await t.platform.settle(first.body.buildId);
+    // Another tab builds a proposal the first already built from: nothing is going on in the thread now.
+    t.queue(() => {});
+    const again = await api("/capabilities/running-log/modify", { method: "POST", body: { request: "add notes", thread: true, conversation: [{ role: "user", content: "Add a notes field" }, { role: "intake", content: "Here's the change." }] } });
+    assert.equal(again.status, 200, JSON.stringify(again.body));
+    await t.platform.settle(again.body.buildId);
+    assert.equal(t.platform.buildContext(USER, again.body.buildId).conversation, undefined, "the client's copy is not kept with the build");
+    assert.deepEqual(kinds(await thread()), ["user:Add a notes field", "intake:Here's the change.", "build", "build"]);
+  });
+
+  test("a create that failed leaves its thread; a new create of the same name goes on in it", async () => {
+    t.queue(() => {
+      throw new Error("the builder fell over");
+    });
+    const failed = await api("/capabilities", { method: "POST", body: { name: "Plant Log", purpose: "plants", requirements: "r", conversation: [{ role: "user", content: "track my plants" }] } });
+    assert.equal((await t.platform.settle(failed.body.buildId)).status, "failed");
+    t.queue((ws) => void ws);
+    const second = await api("/capabilities", { method: "POST", body: { name: "Plant Log", purpose: "plants", requirements: "r", conversation: [{ role: "user", content: "track my plants, again" }] } });
+    assert.equal(second.status, 200, JSON.stringify(second.body));
+    await t.platform.settle(second.body.buildId);
+    const th = (await api("/capabilities/plant-log/thread")).body;
+    assert.deepEqual(kinds(th), ["user:track my plants", "build", "user:track my plants, again", "build"]);
+    assert.equal(th.entries.at(-1).buildId, second.body.buildId);
+  });
+
+  test("a reply reads back the same from the thread as from a conversation the web client keeps (turnOf)", () => {
+    const d = { name: "Plant Log", purpose: "plants", requirements: "water dates", schedules: [{ operation: "remind", cadence: "daily", why: "water" }], connection: { mode: "create", name: "Garden API", purpose: "p", requirements: "r" } };
+    const replies = [
+      { kind: "questions", message: "A few things.", questions: ["Free text?", "Mood too?"] },
+      { kind: "answer", message: "It keeps 30 days." },
+      { kind: "widgets", message: "Two widgets.", proposals: [{ title: "Today", template: "stat", sizes: ["s", "m"], shows: "the count", replaces: "old" }, { title: "Week", sizes: ["l"], shows: "a chart" }] },
+      { kind: "ideas", message: "Some ideas.", ideas: [d, { request: "add a chart" }] },
+      { kind: "schedules", message: "A schedule.", schedules: [{ operation: "sync", cadence: "hourly" }] },
+      { kind: "polish", message: "Polish it.", polish: { note: "the empty state" } },
+      { kind: "new_tool", message: "That's a tool of its own.", draft: d },
+      { kind: "draft", message: "Here's the change.", draft: { request: "add notes", connection: { mode: "modify", capabilityId: "garden", request: "add a field" } } },
+    ];
+    for (const r of replies) assert.equal(intakeTurnText(r as IntakeReply), turnOf(r).content, r.kind);
   });
 
   test("it survives a restart of Hewn; it goes when the tool is deleted for good; a shared file holds none of it", async () => {

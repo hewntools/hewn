@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Official shelf: Hewn's own tools, shipped in the release under seeds/ (no network). Each is a
+// Official Tools, shipped in the release under seeds/ (no network). Each is a
 // tool's source directory plus a .hub/ folder (its listing and card images) that never becomes
 // part of a version; seeds/shelf.json says which are on the shelf, in order, and which three the
 // hosted first run shows.
@@ -12,14 +12,13 @@ import { readTree } from "./workbench.ts";
 
 export interface Shelf {
   tools: ShelfTool[];
-  firstRun: string[];
 }
 
 /** The shelf in `dir` (default: the release's seeds/): tools listed in shelf.json that have a listing. */
 export function readShelf(dir = assetDirs().seeds): Shelf {
   const index = join(dir, "shelf.json");
-  if (!existsSync(index)) return { tools: [], firstRun: [] };
-  const { tools, firstRun } = JSON.parse(readFileSync(index, "utf8")) as { tools: string[]; firstRun?: string[] };
+  if (!existsSync(index)) return { tools: [] };
+  const { tools } = JSON.parse(readFileSync(index, "utf8")) as { tools: string[] };
   const out: ShelfTool[] = [];
   for (const id of tools) {
     const hub = join(dir, id, ".hub");
@@ -28,7 +27,7 @@ export function readShelf(dir = assetDirs().seeds): Shelf {
     // .hub/ isn't the tool's (and its images are large): not read with its files.
     out.push({ id, listing, files: versionFiles(readTree(join(dir, id), (p) => p === ".hub")), images: readdirSync(hub).filter((f) => /^[a-z]+\.png$/.test(f)).map((f) => f.slice(0, -4)) });
   }
-  return { tools: out, firstRun: (firstRun ?? []).filter((id) => out.some((t) => t.id === id)) };
+  return { tools: out };
 }
 
 /** A card image (`screen`, `widget`) of a tool on the shelf. */

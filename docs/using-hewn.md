@@ -12,7 +12,7 @@ An action that ends on another page, such as a build it starts, a version restor
 
 ## Home
 
-Home holds your tools as icons, and the widgets you've put there, in one grid of columns. How many depends on Edit Home's **Spacing** (below) and the window: at **Between**, the default, three on a phone and seven, ten or thirteen on a wider screen; a window too narrow for them gets as many as fit, so a wider window gets more of them, not bigger ones. A widget is small (2 columns by 2 rows), medium (4 × 2) or large (4 × 4), and lines up with the tools around it; a widget its tool draws can also be a strip (2 × 1). On a phone a medium or large widget covers the row's three tools. Click a tool to open it: its own screen if it has one, otherwise its [operations](concepts.md#tools) as forms. A tool with a dot opens what the dot is about instead: a failed build's page (with a link to the tool), or what it waits for you on. The **New** tile asks for a new tool ([Building tools](building-tools.md)), or installs one ([below](#hewns-own-tools)).
+Home holds your tools as icons, and the widgets you've put there, in one grid of columns. How many depends on Edit Home's **Spacing** (below) and the window: at **Between**, the default, three on a phone and seven, ten or thirteen on a wider screen; a window too narrow for them gets as many as fit, so a wider window gets more of them, not bigger ones. A widget is small (2 columns by 2 rows), medium (4 × 2) or large (4 × 4), and lines up with the tools around it; a widget its tool draws can also be a strip (2 × 1). On a phone a medium or large widget covers the row's three tools. Click a tool to open it: its own screen if it has one, otherwise its [operations](concepts.md#tools) as forms. A tool with a dot opens what the dot is about instead: a failed build's page (with a link to the tool), or what it waits for you on. The **New** tile asks for a new tool ([Building tools](building-tools.md)), or installs one ([below](#official-tools)).
 
 ![Home with seven tools as icons (Running Log, Reading List, Habits, Plant Log, Kid Quotes, Aurora Watch, Gift Ideas), Aurora Watch marked as waiting for you, and four widgets below them: today's habits, the book on the nightstand at 79%, a kid quote, and the plants that need water](images/home.png)
 
@@ -66,21 +66,33 @@ Right-click a widget for its menu (on a phone, press and hold it):
 
 ![Edit Home: an × on every tile and widget, each widget's size as a shape below it and a grip at its corner, and + Add widget, My order and A–Z, Hidden, Spacing and Done at the top](images/edit-home.png)
 
-A widget shows a tool's data at a glance: today's habits, tonight's aurora forecast, a quote. Some are cards Hewn draws from the tool's data; a card that lists things shows as many rows as fit its size and counts the rest (**+3 more**), so a larger size shows more of them. Others the tool draws itself, in its own look, like those of Hewn's own tools (Reading List's book on the nightstand, Plant Log's pots, Aurora Watch's sky tonight): Hewn fills the tool's drawing with its data, and no script a tool wrote runs in a widget. A click on one opens its tool. With the keyboard, Tab reaches a tile first, where Enter opens its tool, then each of the widget's buttons, and a screen reader names each of them. A widget's button (**Add one**, **Done**) runs in one step and the widget redraws with its answer (a label too long for its button ends in …); one that deletes or can't be undone asks first. A widget its tool draws can have parts of its own to click or tap: a tick that checks a habit off, a row that opens the tool at that book, a line that shows more. The part you tapped dims while it runs, and the widget takes no other tap until it has redrawn. In Edit Home a widget takes no taps. It redraws when its tool's data changes: at once after one of its own buttons, and within a few seconds of a change made anywhere else (an agent's call, the tool's own screen, a schedule). Only that tool's widgets redraw (a widget that also shows another tool's data catches up with that one on its timer), and reading data redraws nothing. It also refreshes on its own timer, for what changes without a write, like the date. When it couldn't refresh, it keeps the last view and says how old it is. Under a widget its tool draws, that's a mark with the time: point at it, or reach it with Tab, to see why it couldn't refresh, and click it for the widget's menu, with the reason at the top. A widget that can't be drawn at all says so, with **Ask builder to fix this**.
+A widget shows a tool's data at a glance: today's habits, tonight's aurora forecast, a quote. Some are cards Hewn draws from the tool's data; a card that lists things shows as many rows as fit its size and counts the rest (**+3 more**), so a larger size shows more of them. Others the tool draws itself, in its own look, like those of Official Tools (Reading List's book on the nightstand, Plant Log's pots, Aurora Watch's sky tonight): Hewn fills the tool's drawing with its data, and no script a tool wrote runs in a widget. A click on one opens its tool. With the keyboard, Tab reaches a tile first, where Enter opens its tool, then each of the widget's buttons, and a screen reader names each of them. A widget's button (**Add one**, **Done**) runs in one step and the widget redraws with its answer (a label too long for its button ends in …); one that deletes or can't be undone asks first. A widget its tool draws can have parts of its own to click or tap: a tick that checks a habit off, a row that opens the tool at that book, a line that shows more. The part you tapped dims while it runs, and the widget takes no other tap until it has redrawn. In Edit Home a widget takes no taps. It redraws when its tool's data changes: at once after one of its own buttons, and within a few seconds of a change made anywhere else (an agent's call, the tool's own screen, a schedule). Only that tool's widgets redraw (a widget that also shows another tool's data catches up with that one on its timer), and reading data redraws nothing. It also refreshes on its own timer, for what changes without a write, like the date. When it couldn't refresh, it keeps the last view and says how old it is. Under a widget its tool draws, that's a mark with the time: point at it, or reach it with Tab, to see why it couldn't refresh, and click it for the widget's menu, with the reason at the top. A widget that can't be drawn at all says so, with **Ask builder to fix this**.
 
 Home keeps itself up to date while it's open: a tool being built fills in as it goes, and a tool an agent made or changed elsewhere shows up within a few seconds. While its tab is hidden, Home asks for nothing, and with **Home keeps updating** set to a time in Settings › General, neither does a Home nobody has touched for that long (no pointer, key, touch or scroll): it shows **Tap to refresh** (**Click to refresh** with a mouse), which catches up.
 
-## Hewn's own tools
+## Official Tools
 
-**New** offers, under its box, **Or install**: **One of Hewn's tools**, or **A file or a link someone shared** ([Sharing tools](sharing.md#installing-a-tool-someone-shared)).
+**New** offers, under its box, **Or install**: **Official Tools**, or **A file or a link someone shared** ([Sharing tools](sharing.md#installing-a-tool-someone-shared)).
 
-**Hewn's tools** (**Official**) ship with Hewn, so they work offline. Each card shows what the tool is for, what it needs ("reaches api.met.no"), the tools it works with but doesn't need ("works with Reading List") and whether you have it; its page has its screenshots (a connection has no screen: its card shows its icon), Hewn's reading of its code, its operations and **Source code**. **Install** opens the install sheet ([Sharing tools](sharing.md#hewns-own-tools)); one you have already offers **Open** and **Install a copy**.
+**Official Tools** ship with Hewn, so they work offline. Each card shows what the tool is for, what it needs ("reaches api.met.no"), the tools it works with but doesn't need ("works with Reading List") and whether you have it; its page has its screenshots (a connection has no screen: its card shows its icon), Hewn's reading of its code, its operations and **Source code**. **Install** opens the install sheet ([Sharing tools](sharing.md#official-tools)); one you have already offers **Open** and **Install a copy**.
 
-![Hewn's tools: search, Install from a file or link, the Official and tag filters, and Hewn's eight own tools, each with a screenshot, what it needs and the Official mark (Running Log is Installed)](images/hewns-tools.png)
+![Official Tools: search, Install from a file or link, the Official and tag filters, and eight Official Tools, each with a screenshot, what it needs and the Official mark (Running Log is Installed)](images/hewns-tools.png)
+
+### Updates
+
+A newer Hewn can bring a later version of an Official tool you have. When you installed it from Official Tools and haven't changed it since, its page says so ("v2 is available", with what the new version brings) and offers **Update**. **What changed** there lists what each Official version since yours brings. The Inbox has one **Updates** row for every tool that has one. That row opens a list of them, each with **Update**, and one button that updates them all.
+
+- **Not now** on the Inbox's row sets it aside until Official Tools have a newer version. The tool's page still offers the update.
+- **Turn off updates for this tool**, in that list, keeps one tool's updates out of the Inbox and off its page. Its page then says so, with **Turn updates on again**.
+
+- **Update** makes the tool's next version, through the same checks as any new version. Its data, secrets, settings, grants, schedules and place on Home stay. A connection keeps its secret.
+- A new version that asks for more (another host, or a tool you have) waits for you to allow it, as any new version does. One that needs a tool you don't have names it, with a link, in place of **Update**: install that tool first, and **Update** comes back.
+- A tool you changed, through your builder, an agent or a quick change such as its model's tier, is yours: it gets no update. Rolled back to the version Official Tools made, it gets the update again.
+- Nothing updates until you press **Update**.
 
 ## Search and commands
 
-Press `⌘K` (or `Ctrl K`, or `/`), or click Search. Type to find a tool, a page (Activity, Models, Backups…) or an action (New tool, Edit Home, Back up now…); Enter opens it. Hewn's own tools you don't have yet come last.
+Press `⌘K` (or `Ctrl K`, or `/`), or click Search. Type to find a tool, a page (Activity, Models, Backups…) or an action (New tool, Edit Home, Back up now…); Enter opens it. Official Tools you don't have yet come last.
 
 ![The command palette with "run" typed: Running Log, Change Running Log… and Running Log · Info](images/command-palette.png)
 
@@ -88,6 +100,7 @@ Press `⌘K` (or `Ctrl K`, or `/`), or click Search. Type to find a tool, a page
 
 The **Inbox** button on the right of the top bar holds everything that needs you, with a count:
 - tools waiting for your approval of what they need (a host, a key, another tool, a model)
+- a tool that can also use another tool you have, once you allow it (it's optional: the tool runs without it)
 - an agent's change to a tool, waiting for [your approval](building-tools.md#your-approval) (opening the tool shows it too)
 - agents waiting to be approved
 - schedules an agent proposed
@@ -96,7 +109,7 @@ The **Inbox** button on the right of the top bar holds everything that needs you
 - model spend at 80% of your [budget](models.md#spending), or calls refused over it
 - tools Hewn suspended because they kept it from responding ([Troubleshooting](troubleshooting.md#tools))
 
-After Hewn is updated, the Inbox also has a notice that names the new version: **Hewn is updated to 0.4.14 · What's new ›**. It asks for nothing, so it sits below the rest. Opening it shows the [changelog](https://hewn.tools/changelog) in a new tab. It counts on the Inbox's badge until you've seen it: once the Inbox has shown it, it's gone when you close the Inbox, until the next update. If Hewn is updated again while the Inbox is open, the newer notice still shows. A new Hewn doesn't get one, but if it's updated before you ever open the Inbox, you get the notice for that update.
+After Hewn is updated, the Inbox also has a notice that names the new version: **Hewn is updated to 0.4.14 · What's new ›**. It asks for nothing, so it sits below the rest. Opening it shows the [changelog](https://hewn.tools/changelog) in a new tab. It counts on the Inbox's badge until you've seen it: once the Inbox has shown it, it's gone when you close the Inbox, until the next update. If Hewn is updated again while the Inbox is open, the newer notice still shows. A new Hewn doesn't get one, but if it's updated before you ever open the Inbox, you get the notice for that update. On an update from a version before 0.5.0, a row under the notice names [Get started](quickstart.md), the first screen on a new Hewn: open the row to install it from Official Tools.
 
 Each row has one action. **Activity** in the Inbox shows what just happened, and builds in progress pulse.
 
@@ -109,7 +122,7 @@ One thing doesn't wait in the Inbox: an agent's call to a *destructive* operatio
 **Info** (in the tool's menu) is one page about the tool: what it's for, its status, and each part of it as a section you act on right there:
 - **Operations:** each with **Run**, which opens it as a form and shows the result; the first five, then **Show all**
 - **Allowed to:** the hosts, keys, other tools and model it may use: its [grants](concepts.md#grants).
-  - **Authorize** or **Deny** a host, another tool or the model it asks for. A no is kept until its next version, and through a quick change such as another [tier](models.md#tiers); it can't run without it, so Info offers **Ask builder to work without it**. A tool it only works with (marked "Optional") is different: a no there holds nothing back. The Inbox names what the tool needs first (a setting, a model, an ask it can't run without), and its row shows an optional ask only once nothing else is left.
+  - **Authorize** or **Deny** a host, another tool or the model it asks for. A no is kept until its next version, and through a quick change such as another [tier](models.md#tiers); it can't run without it, so Info offers **Ask builder to work without it**. A tool it only works with (marked "Optional") is different: a no there holds nothing back. The Inbox names what the tool needs first (a setting, a model, an ask it can't run without), and its row shows an optional ask only once nothing else is left, as information, not a warning, since the tool runs without it.
   - **Set…** a key it asks for, **Revoke** what it has.
   - A site the tool tried to reach but wasn't built for shows here too, marked **blocked**: its name, then "Tried to reach it · 3 times today". **Allow…** saves a new version of the tool that declares the site, so its next call can reach it. The version is in its [versions](building-tools.md#versions), and going back to the one before undoes it. **Revoke** on the site's row stops the tool, as for any host it declares, so go back a version instead. Later versions keep the site like any host the tool declares. **Ignore** puts the row away (a tool keeps at most 20 of these rows, so an old ignored one can come back once all are ignored). Allow never takes a pattern, a bare `*`, an address or a name on your own network. If the tool should reach sites you pick, a setting for the site is the better fix: **Change it** and ask for one.
   - The model's row has its tier (or **A specific model…**) in a menu, what it spent this month, and its own monthly cap ([Models](models.md))
@@ -131,9 +144,9 @@ Type into the **Change it** box to ask for a change ([Building tools](building-t
 
 ### Schedules
 
-A schedule runs a read or write operation hourly, daily, weekly or on a custom cadence, in your time zone (Settings › General). Info › Schedules lists them, with a switch each and when they run next. **+ Add schedule** adds one. A schedule that one of Hewn's tools suggests, left on when you installed the tool, is listed here too ([Hewn's own tools](sharing.md#hewns-own-tools)).
+A schedule runs a read or write operation hourly, daily, weekly or on a custom cadence, in your time zone (Settings › General). Info › Schedules lists them, with a switch each and when they run next. **+ Add schedule** adds one. A schedule that one of the Official Tools suggests, left on when you installed the tool, is listed here too ([Official Tools](sharing.md#official-tools)).
 
-Agents can propose a schedule, but nothing runs until you enable it from the Inbox. A schedule that fails three times in a row pauses itself and says why. Resume it when it's fixed. While a tool waits for you to authorize what it reaches (just installed, say), its schedule's runs are skipped: they don't show as failed and don't count toward pausing it, and it runs at its next time once you've authorized it.
+Agents can propose a schedule, but nothing runs until you enable it from the Inbox. A schedule that fails three times in a row pauses itself and says why. Resume it when it's fixed. While a tool waits for you to authorize what it reaches (just installed, or after an update that asks for more), its schedule's runs are skipped: they don't show as failed and don't count toward pausing it, and it runs at its next time once you've authorized it. Meanwhile **Info › Schedules** says it waits for your approval: press **View** there to allow what it reaches. Until then, an earlier failed run isn't shown, and **Try again** isn't offered.
 
 While the machine Hewn runs on sleeps, nothing runs. When it wakes, what came due runs once, and later schedules run on time.
 
@@ -186,13 +199,13 @@ On a narrow screen, Home has three columns (four at **Compact**), the menu folds
 
 On a narrow screen, a tool's Info page and a connection's page stack their head: the icon and the name, then the rest at full width (the purpose and **Open**; a connection's status and **Set up**).
 
-A tool's page among [Hewn's tools](#hewns-own-tools) is one column.
+A tool's page in [Official Tools](#official-tools) is one column.
 
 In Settings › AI, the choices for **Reading code** and **Second look for new tools** go under their words.
 
 ## Hewn's mark
 
-Behind the first run, a new tool, a build and the sign-in page is Hewn's mark, drawn in dots: the thirteen pixels of the H run together into one pixel and part again, every 26 seconds. On a phone, before you start talking, a new tool's page has it below the small **New tool** and **Or install** lines. It pauses while the tab is hidden. With your system's reduce motion setting on, it rests on the H. A browser without WebGL 2 shows the H standing still.
+Behind a new tool, a build and the sign-in page is Hewn's mark, drawn in dots: the thirteen pixels of the H run together into one pixel and part again, every 26 seconds. On a phone, before you start talking, a new tool's page has it below the small **New tool** and **Or install** lines. It pauses while the tab is hidden. With your system's reduce motion setting on, it rests on the H. A browser without WebGL 2 shows the H standing still.
 
 Hewn's H moves where Hewn waits and has nothing else to show, once the wait has lasted about a third of a second:
 

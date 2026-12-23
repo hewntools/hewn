@@ -1,0 +1,26 @@
+{
+  "line": "What Hewn is, and your first tool",
+  "tags": [
+    "Setup"
+  ],
+  "version": 1,
+  "versions": [
+    {
+      "version": 1,
+      "line": "Three ways in: something ready, something you build, something you connect",
+      "date": "2026-12-22"
+    }
+  ],
+  "summary": {
+    "message": "Shows what Hewn is and gets you set up.",
+    "keeps": "",
+    "reaches": "",
+    "findings": [
+      {
+        "kind": "ok",
+        "title": "Sets nothing itself",
+        "detail": "Choosing a builder and sending a request happen in Hewn's own sheets, by you. Agents can't call it."
+      }
+    ]
+  }
+}

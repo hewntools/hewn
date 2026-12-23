@@ -116,9 +116,9 @@ export async function publicSignInSteps({ browser, step, sv, publicPort, visitor
   const expectLoads = (loads: string[], want: string[]) => {
     if (loads.join(", ") !== want.join(", ")) throw new Error(`loads: ${loads.join(", ")}; expected ${want.join(", ")}`);
   };
-  /** The web client open at Home (its tools, or the first run's moment screen), the mark the signed-out page added gone from the address. */
+  /** The web client open at Home (its tools), the mark the signed-out page added gone from the address. */
   const atHome = (page: any) =>
-    page.waitForFunction((home: string) => location.href === home && !document.getElementById("signed-out") && !!document.querySelector("#app > main.home, #app > main.first-run, #app > .moment"), `${PUBLIC}/`).catch(async (e: Error) => {
+    page.waitForFunction((home: string) => location.href === home && !document.getElementById("signed-out") && !!document.querySelector("#app > main.home, #app > .moment"), `${PUBLIC}/`).catch(async (e: Error) => {
       throw new Error(`not at Home: ${await page.evaluate(() => `${location.href} ${[...document.querySelectorAll("#app > *")].map((x) => `${x.tagName}.${x.className}`).join(" ")}`)} (${e.message.split("\n")[0]})`);
     });
 

@@ -24,6 +24,7 @@ import { isPart, isPolish } from "../passes.ts";
 import { breather, Domain } from "./context.ts";
 import { codeKey, FUZZ_OLD_VIA, NO_LOSS_BASE_VIA, NO_LOSS_VIA, STALL_MS } from "./stalls.ts";
 import { dropFromHome } from "./widgets.ts";
+import { WIDEST_DATE, widestDateText, widestDates } from "../widest-date.ts";
 
 /** Why a version didn't go live: the tool moved under it while it was made active. */
 export const MOVED_UNDER_IT = "the tool changed while this went live (a rollback, another change, or it was deleted): nothing went live; retry it to build on the version live now";
@@ -160,8 +161,11 @@ export class Validation extends Domain {
     } catch (e) {
       return fail(`capability.json is not valid JSON: ${(e as Error).message}`);
     }
-    // The platform's own fields come from its record (or, installing from a file, the install's), never the builder.
-    const source = this.registry.getCapability(id)?.source ?? installedFrom(build) ?? null;
+    // The platform's own fields come from the version it changes (or, installing from a file, the install's), never the
+    // builder. An update from Official Tools brings its own (the new version's); anything else keeps its base's, so a
+    // change made after a rollback names where that version came from, not the version rolled back from.
+    const baseRow = build.baseVersion ? this.registry.getVersion(id, build.baseVersion) : undefined;
+    const source = installedFrom(build) ?? (baseRow ? baseRow.manifest.source : this.registry.getCapability(id)?.source) ?? null;
     const stamped = stampSource(manifest, source);
     if (JSON.stringify(stamped) !== JSON.stringify(manifest)) {
       manifest = stamped;
@@ -577,6 +581,32 @@ export class Validation extends Domain {
             if (v.screenshot) step(`widgets rendered with errors (${attached}${filled})`);
             softFail("widgets didn't render cleanly", v.errors);
           } else step(`widgets render in every size${v.notes?.length ? ", fit not measured" : ""} (${attached}${filled})`);
+          // Each widget that shows a date is drawn again with every date in its data at its widest (#611): it is held
+          // to its fit on any day, not only on the day of the check. Only its operation's output is changed, never
+          // what's stored, and this sheet's picture isn't kept. A line today's drawing gave too isn't said again.
+          const widest = (manifest.widgets ?? []).flatMap((w): VisualWidget[] => {
+            const shown = widgets.find((x) => x.name === w.name);
+            if (!shown) return [];
+            const { data, changed } = widestDates(w.layout ? (sampled.has(w.operation) ? sampled.get(w.operation) : views.get(w.operation)) : shown.view);
+            if (!changed) return [];
+            if (!w.layout) return [{ ...shown, view: data }];
+            try {
+              return [{ ...shown, view: ownViews(layouts.get(w.name)!, data, w.sizes) }];
+            } catch {
+              return [];
+            }
+          });
+          if (widest.length) {
+            const wide = await sheetOf(copyId, { manifest, widgets: widest, invoke: async () => ({ result: null }) });
+            const today = new Set(v.errors.map(widestDateText));
+            const only = wide.skipped ? [] : wide.errors.filter((e) => !today.has(widestDateText(e)));
+            if (only.length)
+              softFail(
+                `a widget doesn't fit on ${WIDEST_DATE}, the widest date`,
+                only.map((e) => `${e.replace(/^((?:console\.error: )?widget [^:]*):/, `$1, on ${WIDEST_DATE}:`)} It fits on the day of the check, not on ${WIDEST_DATE}: give the date room for its longest weekday and month, or show a short weekday at this size.`),
+              );
+            else if (!wide.skipped && !wide.errors.length) step(`widgets that show a date fit with it at its widest, ${WIDEST_DATE}: ${widest.map((w) => w.name).join(", ")}`);
+          }
         }
       }
 
@@ -966,8 +996,9 @@ export class Validation extends Domain {
       this.registry.transaction(() => {
         this.registry.insertVersion({ capabilityId: id, version: next, manifest, contentHash: code.hash, buildId: build.id });
         this.registry.promote({ id, name: manifest.name, purpose: manifest.purpose, version: next });
-        // Installed from a file: where it came from becomes the record every later version is stamped from.
-        if (installed && !this.registry.getCapability(id)?.source) this.registry.setSource(id, installed);
+        // Installed from a file (or updated from Official Tools): where it came from becomes the record every later
+        // version is stamped from.
+        if (installed) this.registry.setSource(id, installed);
         withIt?.(next);
       });
     } catch (e) {
@@ -1046,7 +1077,7 @@ export class Validation extends Domain {
    * `only`: these reads. `twice` (the old version's, between the keys' snapshot and the migrations): read-only, as a
    * widget's call (a read that writes fails, and is left out), and called twice, keeping the ids both calls returned
    * (a read that picks at random keeps none). One that stalled in this code isn't called (`onSkip` says so): it would restart
-   * Hewn's tools, the live ones with them. One that stalls now (on workerd;
+   * Official Tools, the live ones with them. One that stalls now (on workerd;
    * `via` says whose code it is, stalls.ts) is left out with the reads after it, so the check restarts them once at
    * most; one past its deadline, or held up by another tool, is left out. Each call ends by `until` (its deadline), and past it the rest aren't called. Read-only is the
    * isolate's own wrapper (abi.ts readOnlyDb): it keeps honest code from writing, not an adversary.
@@ -1118,8 +1149,10 @@ export class Validation extends Domain {
       manifest,
       target,
       { capabilityId: manifest.id, operation: c.operation, operationVersion: c.version, input: c.input ?? {} },
+      // Nothing is granted, so a call to another tool fails as any call before the owner's Allow does: `not_allowed`,
+      // which a tool can read to show "not yet" rather than an error (spec/tools.md, Sample data).
       async (call) => {
-        throw new PlatformError("forbidden", `sample data can't call other tools (${call.capabilityId})`);
+        throw new PlatformError("not_allowed", `sample data can't call other tools (${call.capabilityId})`);
       },
       manifest.requires?.model && abiAtLeast(manifest, "2.2")
         ? async () => {

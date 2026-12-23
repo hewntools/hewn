@@ -187,11 +187,18 @@ async function fetchFollow(ctx: Ctx, repo: string, number: number): Promise<{ re
     db.prepare("UPDATE follows SET refreshed_at = ?, error = NULL WHERE repo = ? AND number = ?").run(now(), repo, number);
     return { repo, number: number || null, issues: count, error: null };
   } catch (e) {
+    // Not allowed: GitHub is a dependency, so only its sample data (replayed before anything is allowed) gets this.
+    // The follow stays as not fetched yet, with no error to show; the first refresh fetches it.
+    if ((e as { code?: string })?.code === "not_allowed") return { repo, number: number || null, issues: 0, error: null };
     const error = why(e);
     db.prepare("UPDATE follows SET error = ? WHERE repo = ? AND number = ?").run(error, repo, number);
     return { repo, number: number || null, issues: 0, error };
   }
 }
+
+/** Something is followed, and none of it was fetched or failed yet: its sample data, before the first refresh. */
+const unfetched = (db: DatabaseSync) =>
+  !!db.prepare("SELECT 1 FROM follows").get() && !db.prepare("SELECT 1 FROM follows WHERE refreshed_at IS NOT NULL OR error IS NOT NULL").get();
 
 const changedCount = (db: DatabaseSync) => (db.prepare(SELECT).all() as Row[]).filter((r) => changes(r).length > 0).length;
 
@@ -318,7 +325,9 @@ export const operations = {
     const top = all[0];
     const text = top
       ? `Issues: ${plural(all.length, "needs you", "need you")}. First: ${top.repo.split("/")[1]}#${top.number} ${top.title} (${top.reasons[0].toLowerCase()}).`
-      : "Issues: nothing needs you.";
+      : unfetched(db)
+        ? "Issues: not fetched from GitHub yet."
+        : "Issues: nothing needs you.";
     return { lines: [{ id: "attention", label: "Issues that need you", text: text.slice(0, 300) }] };
   },
 
@@ -326,6 +335,7 @@ export const operations = {
     const all = attention(db);
     const following = Number((db.prepare("SELECT COUNT(*) AS n FROM follows").get() as { n: number }).n);
     const failed = Number((db.prepare("SELECT COUNT(*) AS n FROM follows WHERE error IS NOT NULL").get() as { n: number }).n);
+    const pending = Number((db.prepare("SELECT COUNT(*) AS n FROM follows WHERE refreshed_at IS NULL AND error IS NULL").get() as { n: number }).n);
     const row = (i: Issue & { reasons: string[] }) => ({
       key: i.key,
       title: i.title,
@@ -336,20 +346,26 @@ export const operations = {
     });
     const rows = all.map(row);
     const count = all.length;
+    const waiting = count === 0 && unfetched(db);
     const text =
       following === 0
         ? "Issue Tracker follows nothing yet."
-        : count === 0
-          ? `Issue Tracker: nothing needs your attention${failed ? `; ${plural(failed, "follow")} couldn't be fetched` : ""}.`
+        : waiting
+          ? "Issue Tracker: nothing is fetched from GitHub yet. Press Refresh on its screen to fetch what it follows."
+          : count === 0
+          ? `Issue Tracker: nothing needs your attention${failed ? `; ${plural(failed, "follow")} couldn't be fetched` : ""}${pending ? `; ${plural(pending, "follow")} not fetched yet` : ""}.`
           : `Issue Tracker: ${plural(count, "issue needs", "issues need")} your attention. ${all
               .slice(0, 8)
               .map((i) => `${i.repo}#${i.number} ${i.title} (${i.reasons.join(", ")})`)
               .join("; ")}${count > 8 ? `; and ${count - 8} more` : ""}.`;
     return {
       count,
+      // The number shown: none while nothing is fetched yet.
+      shown: waiting ? "–" : String(count),
       word: count === 1 ? "needs you" : "need you",
-      none: following > 0 && count === 0,
+      none: following > 0 && count === 0 && !waiting,
       nothing: following === 0,
+      unfetched: following > 0 && waiting,
       failed: failed > 0,
       top: rows[0] ?? null,
       m: rows.slice(0, 2),

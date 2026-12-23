@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home: the first run, the grid of tools and widgets, and Edit Home; and who builds tools.
-import { api, appIcon, caps, closeMenu, commandBlock, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, quietFocus, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
-import { agentTile, agentTileOf, buildJobs, jobPicker } from "./agents.js";
-import { connectDialog } from "./connect.js";
+import { api, appIcon, caps, closeMenu, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, quietFocus, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
 import { PALETTE_GLYPHS } from "./glyphs.js";
 import { grantsSheet } from "./grants.js";
-import { arrange, bar, brand, go, goAfter, goWith, hewnMachine, leaving, loadSettings, moment, moveTo, onKey, onLeave, put, routeAgain, sandboxNotice, setSettings, settings, stillHere, topBar, view, viewKeeping } from "./frame.js";
-import { hubCard } from "./hub.js";
-import { inboxBtn } from "./inbox.js";
-import { modelChip } from "./intake.js";
+import { arrange, bar, go, leaving, moment, moveTo, onKey, onLeave, put, routeAgain, sandboxNotice, setSettings, settings, stillHere, topBar, view, viewKeeping } from "./frame.js";
 import { EASE, MOVE_MS, slide, sliding, still } from "./motion.js";
 import { capabilityMenu, inlineRename, menuTitle, openCapability } from "./tool-actions.js";
 import { addWidgetSheet, boxPx, placeMarkTips, sizeShape, sizeShapes, sizeWords, widgetOptionsSheet, widgetRenderer, widgetTile } from "./widgets.js";
@@ -21,6 +16,9 @@ export { buildingLabel, buildsChosen, handOf, home, jobModelOf, modelWords, save
  * "Builds tools": the intake talks a request through and proposes it, the builder builds it. One
  * agent does both; the settings keep both keys (`intake`, `builder`) and the web client sets them together.
  */
+/** Get started (an Official tool a new Hewn installs): Home opens it by itself once a visit while it's the only tool. */
+const GET_STARTED = "get-started";
+const GET_STARTED_OPENED = "hewn.getStarted.opened";
 const jobChosen = (s, key) => !!s && (s.hosted || s.jobsChosen?.includes(key) || s.firstRunDone === true);
 /** Both jobs have an agent (the first run asks until they do). */
 const buildsChosen = (s) => jobChosen(s, "builder") && jobChosen(s, "intake");
@@ -71,8 +69,12 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   if (!here()) return;
   const list = onHome(all0);
   setWallpaper(list.map(tintOf), { dim: !list.length });
-  // The first run's moment screen, until a tool exists (even after leaving it once).
-  if (!list.some((c) => c.version || c.building)) return drawn?.stop(), (drawn = null), firstRun();
+  // A new Hewn: Get started opens by itself, once a visit, while it's the only tool (Later comes back to this Home).
+  const onlyGetStarted = list.some((c) => c.id === GET_STARTED && c.version) && !list.some((c) => c.id !== GET_STARTED && (c.version || c.building));
+  if (onlyGetStarted && !sessionStorage.getItem(GET_STARTED_OPENED)) {
+    sessionStorage.setItem(GET_STARTED_OPENED, "1");
+    return drawn?.stop(), (drawn = null), location.replace(`#/app/${GET_STARTED}`);
+  }
   // Home arrives in one step: the icons' glyphs and the widget renderer first (a moment at most),
   // instead of empty tiles, then glyphs, then widgets.
   await Promise.race([Promise.all([...list.filter((c) => c.iconKind === "glyph").map(glyphCells), widgetRenderer()]), new Promise((r) => setTimeout(r, 400))]).catch(() => {});
@@ -1873,171 +1875,4 @@ function tile(c, { editHome, hide, renamed, moves, intoFolder, outOfFolder, badg
 /** "New": straight to the intake (it handles widget and schedule requests too). */
 function newTile() {
   return h("a", { class: "tile", href: "#/new", "aria-label": "New tool" }, h("span", { class: "tile-icon" }, h("span", { class: "app-icon add", style: { "--size": "60px" } }, "+")), h("span", { class: "tile-label muted" }, "New"));
-}
-
-/** Starters for the first build: real builds by the chosen builder, so the first one is also the test. */
-const STARTERS = [
-  {
-    name: "Reading List",
-    label: "Reading list",
-    purpose: "Books and articles I want to read, with where I am on each.",
-    requirements: "Operations: add_item (title, optional author/url, status to_read by default), set_status (to_read | reading | done, optional note), list_items (optional status filter; newest first). Keep a finished date when an item is marked done.",
-  },
-  {
-    name: "Habit Tracker",
-    label: "Habit tracker",
-    purpose: "Daily habits I check off, with streaks.",
-    requirements: "Operations: add_habit (name), check_in (habit, date defaulting to today), list_habits (each with today's status, current streak and longest streak). A habit can be checked in once per day.",
-  },
-  {
-    name: "Running Log",
-    label: "Running log",
-    purpose: "My runs: distance, time and how it felt, with weekly totals.",
-    requirements: "Operations: record_run (distanceKm, durationSeconds, optional date defaulting to today and notes), list_runs (newest first, optional limit), get_summary (totals and pace for this week, last week and all time).",
-  },
-];
-
-/**
- * F1 First run: one moment screen in place of Welcome and the empty Home. Agents on this machine,
- * who works for Hewn (chosen by the owner, never automatically), then the first thing to make.
- * No Skip: leaving without building shows it again until a tool exists.
- */
-async function firstRun() {
-  const here = stillHere();
-  setWallpaper([125, 250], { dim: true });
-  const machine = await hewnMachine();
-  if (!here()) return;
-  const agentsCard = h("div", { class: "card first-card" }, skeleton("60%"));
-  const jobsCard = h("div", { class: "card first-card" }, skeleton("50%"));
-  const make = h("div", { class: "stack-sm first-make" });
-  let builderOk = false;
-
-  // Hosted: no agents on the machine, and the host builds (no step 2).
-  const hosted = !!settings?.hosted;
-  const renderAgents = async () => {
-    if (hosted)
-      return put(
-        agentsCard,
-        h("div", { class: "eyebrow card-eyebrow" }, "1 · Connect your agents"),
-        h("ul", { class: "list" }, h("li", {}, h("div", { class: "grow" }, h("span", {}, "claude.ai, ChatGPT and other agents"), h("span", { class: "sub" }, "They use your tools, and can build new ones")), h("button", { class: "sm", onclick: () => connectDialog().then(renderAll) }, "Connect…"))),
-      );
-    const harnesses = await api("/setup/agents").catch(() => []);
-    const local = harnesses.filter((x) => x.found && !x.cloud);
-    put(
-      agentsCard,
-      h("div", { class: "eyebrow card-eyebrow" }, `1 · Agents on ${machine.word}`),
-      h(
-        "ul",
-        { class: "list" },
-        local.length
-          ? local.map((x) =>
-              h(
-                "li",
-                {},
-                agentTile(x.agentId, x.label),
-                h("div", { class: "grow" }, h("span", {}, x.label), h("span", { class: "sub" }, x.connected ? "Connected" : "Found")),
-                x.connected ? h("span", { class: "pill ok with-dot" }, "connected") : h("button", { class: "primary sm", onclick: () => connectDialog(x.agentId).then(renderAll) }, "Connect"),
-              ),
-            )
-          : h("li", {}, h("div", { class: "grow" }, h("span", {}, "None found"), h("span", { class: "sub" }, "Install Claude Code, Codex or OpenCode and sign in")), h("button", { class: "sm", onclick: renderAgents }, "Look again")),
-        h("li", {}, h("div", { class: "grow" }, h("span", { class: "muted" }, "claude.ai, ChatGPT and other agents")), h("button", { class: "ghost sm", onclick: () => connectDialog().then(renderAll) }, "Connect…")),
-      ),
-    );
-  };
-  const renderJobs = async () => {
-    if (hosted) {
-      builderOk = true;
-      jobsCard.hidden = true;
-      return renderMake();
-    }
-    const [{ tools, ready, fixCommand }, s] = await Promise.all([buildJobs(), loadSettings()]);
-    builderOk = buildsChosen(s) && ready(tools.find((t) => t.name === s.builder));
-    const t = tools.find((x) => x.name === s?.builder);
-    const chosen = buildsChosen(s);
-    put(
-      jobsCard,
-      h("div", { class: "eyebrow card-eyebrow" }, "2 · Who builds your tools"),
-      h(
-        "ul",
-        { class: "list" },
-        h(
-          "li",
-          { class: chosen && t && fixCommand(t) ? "with-command" : "" },
-          chosen && t ? agentTileOf(t, 28) : null,
-          h("div", { class: "grow" }, h("span", {}, "Builds tools"), h("span", { class: "sub" }, chosen && t ? `${t.label} · ${ready(t) ? "signed in" : t.fix ?? "not ready"}` : "Not chosen")),
-          h("button", { class: "sm", onclick: () => jobPicker().then(renderAll) }, "Choose…"),
-          // Only a terminal can sign Claude Code in: the command, to copy, the row's width (as in Settings › AI).
-          chosen && t && fixCommand(t) && commandBlock(fixCommand(t)),
-        ),
-      ),
-    );
-    renderMake();
-  };
-  const renderMake = () => {
-    // The intake's box: the message, then the model it builds with and Send (the same as New tool).
-    const ask = h("textarea", { class: "composer-input", rows: 1, placeholder: "Track my coffee beans and how I rated each brew", "aria-label": "Describe it", disabled: !builderOk });
-    const next = h("button", { type: "submit", class: "lg", disabled: !builderOk }, "Send");
-    // A starter's build goes with the model on the chip.
-    const chip = builderOk ? modelChip() : null;
-    const start = () => ask.value.trim() && goWith("#/new", { target: "new", text: ask.value.trim(), send: true });
-    ask.addEventListener("input", () => ((ask.style.height = "auto"), (ask.style.height = `${ask.scrollHeight + ask.offsetHeight - ask.clientHeight}px`)));
-    ask.addEventListener("keydown", (e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && (e.preventDefault(), start()));
-    const starters = STARTERS.map((st) =>
-      h(
-        "button",
-        {
-          class: "chip plain",
-          disabled: !builderOk,
-          title: st.purpose,
-          onclick: async (e) => {
-            e.currentTarget.disabled = true;
-            const goOn = goAfter();
-            try {
-              const b = await api("/capabilities", { method: "POST", body: { name: st.name, purpose: st.purpose, requirements: st.requirements, ...((await chip?.choice()) ?? {}) } });
-              invalidateCaps();
-              goOn(`#/b/${b.buildId}`);
-            } catch (err) {
-              e.currentTarget.disabled = false;
-              fail(err);
-            }
-          },
-        },
-        st.label,
-      ),
-    );
-    make.classList.toggle("disabled", !builderOk);
-    put(
-      make,
-      h("div", { class: "eyebrow" }, hosted ? "2 · Make something" : "3 · Make something"),
-      h("form", { class: "composer boxed", onsubmit: (e) => (e.preventDefault(), start()) }, ask, h("div", { class: "composer-tools" }, chip?.el, next)),
-      h("div", { class: "row tight wrap" }, starters),
-      hosted && shelf,
-    );
-  };
-  // Hosted, with nothing built yet: three of Hewn's own tools to start from, and the rest a tap away.
-  const shelf = h("div", { class: "stack-sm first-shelf" });
-  if (hosted)
-    api("/hub")
-      .then(({ tools, firstRun }) => {
-        const three = firstRun.map((id) => tools.find((t) => t.id === id)).filter(Boolean);
-        const draw = (list) => put(shelf, h("div", { class: "eyebrow" }, "Or start from one of Hewn's"), h("div", { class: "hub-grid" }, list.map((c) => hubCard(c, { names: { shelf: tools } }))), list.length < tools.length && h("button", { class: "link sm self-start", onclick: () => draw(tools) }, `Show all ${tools.length}`));
-        if (tools.length) draw(three.length ? three : tools.slice(0, 3));
-      })
-      .catch(() => {});
-  const renderAll = () => Promise.all([renderAgents(), renderJobs()]);
-  view(
-    moment(
-      { right: "20px", top: "140px", opacity: 0.9 },
-      bar({ left: brand(), right: inboxBtn }),
-      h(
-        "main",
-        { class: "first-run" },
-        h("div", { class: "stack-sm" }, h("div", { class: "display first-display" }, "Make your own tools."), h("div", { class: "muted lead" }, "Every agent you connect can use them.")),
-        agentsCard,
-        jobsCard,
-        make,
-      ),
-    ),
-  );
-  renderAll();
 }

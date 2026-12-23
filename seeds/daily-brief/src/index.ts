@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Daily Brief: one short message a day to the owner's own Telegram chat, with lines from Hewn's own tools.
+// Daily Brief: one short message a day to the owner's own Telegram chat, with lines from the Official Tools.
 // Each tool it reads is optional (ABI 2.9) and answers one small contract, brief_lines@1: no input, a few
 // short lines back, each with an id the owner can turn off. A tool that isn't there, isn't allowed yet or
 // fails is left out with no error (the brief can't tell which, by design). Sending goes through the
@@ -18,6 +18,8 @@ type SentRow = { id: number; at: string; text: string; lines: number; by: string
 const TOOLS = [
   { id: "habits", name: "Habits" },
   { id: "issue-tracker", name: "Issue Tracker" },
+  { id: "todoist-today", name: "Todoist Today" },
+  { id: "garmin-trend", name: "Garmin Trend" },
 ];
 /** At most this many lines from one tool, and this long each: a brief is short. */
 const MAX_LINES = 5;

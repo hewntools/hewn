@@ -16,7 +16,7 @@
 | Where | Which agents | Requirements | |
 | --- | --- | --- | --- |
 | **Your laptop** | Claude Code, Codex, OpenCode | Node 24 and one of them, signed in | `curl -fsSL https://hewn.tools/install.sh \| sh` |
-| **A machine that stays on** | The same, and claude.ai, ChatGPT, your phone | A public address or a tunnel | [Using Hewn from anywhere](docs/remote-access.md) |
+| **A machine that stays on** | The same, and claude.ai, ChatGPT, your phone | A public address or a tunnel | [Using Hewn from anywhere](docs/remote-access.md), [in Docker](docs/docker.md) |
 | **Hewn Cloud** | All of them, from anywhere | Invite-only alpha, invites in small waves. The price isn't set yet. | [Join the waitlist](https://hewn.tools/?source=readme#cloud) |
 
 <p align="center">
@@ -26,7 +26,7 @@
   <a href="https://glama.ai/mcp/servers/hewntools/hewn"><img alt="Hewn MCP server on Glama" src="https://glama.ai/mcp/servers/hewntools/hewn/badges/score.svg"></a>
 </p>
 
-Hewn keeps small [tools](docs/concepts.md#tools) of your own (a running log, a reading list, a word quiz) on your machine, each with its own data. Describe a tool, and your coding agent builds it in a sandbox; Hewn tests it on a copy of your data before it goes live. Claude, ChatGPT, Codex, OpenCode and any MCP client can then use it, once you've approved them: what you record in one, you can read in another.
+Hewn keeps small [tools](docs/concepts.md#tools) of your own (a running log, a reading list, a word quiz) on a machine of yours, each with its own data. Describe a tool, and your coding agent builds it in a sandbox; Hewn tests it on a copy of your data before it goes live. Claude, ChatGPT, Codex, OpenCode and any MCP client can then use it, once you've approved them: what you record in one, you can read in another.
 
 <p align="center">
   <picture>
@@ -47,11 +47,13 @@ hewn open              # connect an agent, build your first tool
 
 You need Node.js 24 and Claude Code, Codex or OpenCode, signed in. macOS, Linux and Windows (WSL). See the [quickstart](docs/quickstart.md).
 
+Your laptop is the place to try it. For agents in the cloud, Hewn needs a machine that stays on: they call when you're not there, and schedules run on Hewn's clock. See [Which box](docs/which-box.md), and [Hewn in Docker](docs/docker.md) for a server or a NAS.
+
 Rather not install it, or keep a machine running? [Hewn Cloud](https://hewn.tools/?source=readme#cloud), the hosted version, is an invite-only alpha. Invites go out in small waves, to people on the waitlist. The price isn't set yet.
 
 An agent can also write a tool itself and hand it to Hewn to check: `npx skills add hewntools/hewn` installs the Skill that shows it how, for any agent that reads Agent Skills. See [Tools an agent writes itself](docs/building-tools.md#tools-an-agent-writes-itself).
 
-**What Hewn sends:** nothing about you, your tools or how you use them. On its own, Hewn only checks for a newer release, at most twice a day: it asks npm (or a git checkout's remote) which versions are out, and reads the changelog on GitHub once a newer one is. You can turn that off in Settings › About. If you turn on **Send anonymous usage counts** there, it also sends a few usage counts once a day, numbers only; every field is listed in [What Hewn sends](docs/what-hewn-sends.md). Builds and model calls go to the providers you set up.
+**What Hewn sends:** nothing, unless you turn on anonymous usage counts. On its own, Hewn only checks for a newer release, at most twice a day: it asks npm (or a git checkout's remote) which versions are out, and reads the changelog on GitHub once a newer one is. You can turn that off in Settings › About. If you turn on **Send anonymous usage counts** there, it also sends a few usage counts once a day, numbers only; every field is listed in [What Hewn sends](docs/what-hewn-sends.md). Builds and model calls go to the providers you set up.
 
 ### Documentation
 
@@ -64,6 +66,8 @@ An agent can also write a tool itself and hand it to Hewn to check: `npx skills 
 - [Models](docs/models.md)
 - [Your data](docs/data.md)
 - [Using Hewn from anywhere](docs/remote-access.md)
+- [Which box](docs/which-box.md)
+- [Hewn in Docker](docs/docker.md)
 - [All the docs](docs/README.md), and what changed in the [changelog](https://hewn.tools/changelog)
 
 ### Support

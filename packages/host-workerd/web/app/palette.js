@@ -65,9 +65,9 @@ async function paletteItems() {
     place("Connections", "#/connections", "accounts", "key"),
     ...SECTIONS.map(([k, label]) => place(`Settings › ${label}`, `#/settings/${k}`)),
     place("Settings › AI › Models", "#/settings/ai/models", "provider key budget spend tier", "chip"),
-    // Hewn's tools come last: the ones you don't have yet, each with Install (to its page; nothing installs at once).
-    place("Hewn's tools", HEWNS_TOOLS, "official install tools shelf", "plus"),
-    ...hub.tools.filter((t) => !t.installed).map((t) => [t.name, "Hewn's tools", () => go(`${HEWNS_TOOLS}/${enc(t.id)}`), appIcon({ id: t.id, name: t.name, hue: t.icon?.hue ?? undefined, saturation: t.icon?.saturation ?? undefined }, { size: 24 }), `${t.line} ${t.tags.join(" ")} official install`, true, h("span", { class: "btn sm palette-tail" }, "Install")]),
+    // Official Tools come last: the ones you don't have yet, each with Install (to its page; nothing installs at once).
+    place("Official Tools", HEWNS_TOOLS, "official install tools shelf", "plus"),
+    ...hub.tools.filter((t) => !t.installed).map((t) => [t.name, "Official Tools", () => go(`${HEWNS_TOOLS}/${enc(t.id)}`), appIcon({ id: t.id, name: t.name, hue: t.icon?.hue ?? undefined, saturation: t.icon?.saturation ?? undefined }, { size: 24 }), `${t.line} ${t.tags.join(" ")} official install`, true, h("span", { class: "btn sm palette-tail" }, "Install")]),
   ]
     .filter(Boolean)
     .map(([label, group, run, icon, words = "", more = false, tail = null]) => ({ label, group, run: label === "Inbox" ? () => toggleInbox() : run, icon, words: `${label} ${words}`.toLowerCase(), more, tail }));
@@ -88,11 +88,11 @@ async function commandPalette() {
         const q = input.value.trim().toLowerCase();
         const words = q.split(/\s+/).filter(Boolean);
         // Names first ("run" finds Running Log before a tool whose purpose mentions a long run), then the rest;
-        // yours first, Hewn's tools last, however well they match.
+        // yours first, Official Tools last, however well they match.
         const named = (it) => words.every((w) => it.label.toLowerCase().includes(w));
         const hits = items.filter((it) => (q ? words.every((w) => it.words.includes(w)) : !it.more));
         const ranked = q ? [...hits.filter(named), ...hits.filter((it) => !named(it))] : hits;
-        shown = [...ranked.filter((it) => it.group !== "Hewn's tools"), ...ranked.filter((it) => it.group === "Hewn's tools")].slice(0, 40);
+        shown = [...ranked.filter((it) => it.group !== "Official Tools"), ...ranked.filter((it) => it.group === "Official Tools")].slice(0, 40);
         at = Math.min(at, Math.max(0, shown.length - 1));
         let group = null;
         put(
