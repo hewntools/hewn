@@ -1500,6 +1500,45 @@ try {
     await page.waitForURL(/#\/new\/tools\/plant-log$/);
   });
 
+  await step("Official Tools' pictures come in the page's theme: dark on a dark page, the switch followed while it's open; the owner's Light in Settings over a dark system", async () => {
+    const picture = () => page.locator(".hub-card", { hasText: "Plant Log" }).locator("img");
+    const shows = (name: string) => page.waitForFunction((n: string) => /\/image\/([a-z-]+)\?/.exec(document.querySelector<HTMLImageElement>(".hub-card img")?.getAttribute("src") ?? "")?.[1] === n, name);
+    try {
+      await page.emulateMedia({ colorScheme: "light" });
+      await page.goto(`${web}/#/new/tools`);
+      await picture().waitFor();
+      await shows("screen");
+      // The system turns dark with the page open: the picture follows, and it loads.
+      await page.emulateMedia({ colorScheme: "dark" });
+      await shows("screen-dark");
+      await page.waitForFunction(() => {
+        const img = document.querySelector<HTMLImageElement>(".hub-card img");
+        return !!img && img.complete && img.naturalWidth > 0;
+      });
+      // A tool's page, and its picture larger: dark too.
+      await page.locator(".hub-card", { hasText: "Plant Log" }).click();
+      await page.waitForURL(/#\/new\/tools\/plant-log$/);
+      const own = page.locator(".hub-shot-btn.screen img");
+      if (!/\/image\/screen-dark\?/.test((await own.getAttribute("src")) ?? "")) throw new Error(`the tool's page shows ${await own.getAttribute("src")}`);
+      await page.locator(".hub-shot-btn.screen").click();
+      const large = page.locator(".lightbox-img");
+      if (!/\/image\/screen-dark\?/.test((await large.getAttribute("src")) ?? "")) throw new Error(`larger, it shows ${await large.getAttribute("src")}`);
+      await large.click();
+      await large.waitFor({ state: "detached" });
+      // The owner's Light over the dark system: light pictures.
+      await page.goto(`${web}/#/settings/general`);
+      await page.locator(".setting", { hasText: "Appearance" }).getByRole("button", { name: "Light" }).click();
+      await page.goto(`${web}/#/new/tools`);
+      await picture().waitFor();
+      await shows("screen");
+    } finally {
+      // Back to the system's, as the steps after this one expect.
+      await page.evaluate(() => localStorage.removeItem("hewn.theme"));
+      await page.emulateMedia({ colorScheme: null });
+      await page.reload();
+    }
+  });
+
   await step("Official Tools under + New: the Official tools, a tool's page, its Source code, Install opens the install sheet (cancelled); no Hub tab; ⌘K has Official Tools last", async () => {
     const tabs = await page.locator("nav.main-nav a").allTextContents();
     if (tabs.includes("Hub")) throw new Error(`tabs: ${tabs.join(", ")}`);

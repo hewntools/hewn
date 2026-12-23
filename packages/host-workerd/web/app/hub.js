@@ -7,6 +7,7 @@ import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, modal, s
 import { btnGlyph } from "./glyphs.js";
 import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, settings, stillHere, topBar, view } from "./frame.js";
 import { bundleTile, firstNotice, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolRef } from "./install.js";
+import { isDark } from "./appearance.js";
 import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
 import { openCapability } from "./tool-actions.js";
@@ -17,6 +18,26 @@ const PER_PAGE = 9;
 
 /** A card image's URL: it carries the release, so an upgrade's new screens aren't hidden by a cached old one. */
 const imageUrl = (c, name) => `/api/hub/${enc(c.id)}/image/${name}?v=${enc(c.release)}`;
+
+/**
+ * One of a tool's card images (`screen`, `widget`) in the theme the page is drawn in: its dark one (`screen-dark`) on a
+ * dark page, when it has one. It follows a change live: the owner's choice in Settings, or the system's while
+ * Appearance follows it (themedImages).
+ */
+function shotImg(c, name, attrs = {}) {
+  const light = imageUrl(c, name);
+  const dark = c.images.includes(`${name}-dark`) ? imageUrl(c, `${name}-dark`) : light;
+  return h("img", { ...attrs, src: isDark() ? dark : light, "data-light": light, "data-dark": dark });
+}
+/** Every card image on the page, in the theme it's drawn in now. */
+const themedImages = () => {
+  for (const img of document.querySelectorAll("img[data-dark]")) {
+    const src = isDark() ? img.dataset.dark : img.dataset.light;
+    if (img.getAttribute("src") !== src) img.setAttribute("src", src);
+  }
+};
+addEventListener("hewn:theme", themedImages);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themedImages);
 
 /**
  * What a tool needs, in words, for its card: nothing shown when it needs nothing; the hosts it
@@ -111,7 +132,7 @@ const installButton = (attrs, words = "Install") => h("button", attrs, btnGlyph(
  */
 function hubCard(c, { modelReady = true, names, guide = false } = {}) {
   // The screen fills its 16:9 frame (the shots are taken at 16:9), cut at the bottom if anything.
-  const shot = c.images.includes("screen") ? h("img", { src: imageUrl(c, "screen"), alt: "", loading: "lazy" }) : h("span", { class: "hub-shot-empty" }, bundleTile(c, 48));
+  const shot = c.images.includes("screen") ? shotImg(c, "screen", { alt: "", loading: "lazy" }) : h("span", { class: "hub-shot-empty" }, bundleTile(c, 48));
   let install = null;
   if (!c.installed) {
     const waits = c.missing.length > 0;
@@ -237,8 +258,8 @@ async function hubPage(q) {
 }
 
 /** A screenshot, larger: the whole image, over the page; a click or Esc closes it. */
-const enlarge = (src, alt) =>
-  modal((close) => [h("img", { class: "lightbox-img", src, alt, onclick: () => close() }), sheetActions(h("button", { onclick: () => close() }, "Close"))], { width: 1200, cls: "lightbox" });
+const enlarge = (c, name, alt) =>
+  modal((close) => [shotImg(c, name, { class: "lightbox-img", alt, onclick: () => close() }), sheetActions(h("button", { onclick: () => close() }, "Close"))], { width: 1200, cls: "lightbox" });
 
 /**
  * Q3 one of the Official Tools: its page. From Get started (`?guide=get-started`), the tool opens once it's installed.
@@ -272,9 +293,8 @@ async function hubToolPage(id, q) {
     ...(t.worksWith ?? []).map((x) => h("li", {}, h("span", { class: "pill" }, "tool"), h("div", { class: "grow" }, h("span", {}, "Works with ", toolRef(x, names)), h("span", { class: "sub" }, "Optional")))),
   ].filter(Boolean);
   const shot = (n) => {
-    const src = imageUrl(t, n);
     const alt = `${t.name}: ${n === "screen" ? "its screen" : "its widget"}`;
-    return h("button", { class: `hub-shot-btn ${n}`, "aria-label": `${alt}, larger`, onclick: () => enlarge(src, alt) }, h("img", { src, alt }));
+    return h("button", { class: `hub-shot-btn ${n}`, "aria-label": `${alt}, larger`, onclick: () => enlarge(t, n, alt) }, shotImg(t, n, { alt }));
   };
   view(
     topBar("", { back: back() }),
