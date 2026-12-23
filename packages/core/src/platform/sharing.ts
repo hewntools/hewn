@@ -675,7 +675,8 @@ export class Sharing extends Domain {
   /**
    * Update one of your tools to the version Official Tools have now: the next version of the same tool, through the
    * usual checks, its data, keys, settings, grants and schedules kept. Its id and name stay yours. One that asks for
-   * more waits for the owner to allow it, as any new version does.
+   * more waits for the owner to allow it, as any new version does; one that needs a tool the owner doesn't have fails
+   * its checks (validation's step 3b), and the tool stays on its version.
    */
   async hubUpdate(owner: Agent, shelf: ShelfTool[], capabilityId: string): Promise<BuildView> {
     requireOwner(owner);

@@ -551,7 +551,7 @@ function updateBand(u) {
       try {
         await offerUpdatesAgain(u);
       } catch (e) {
-        return waited(false), fail(e);
+        return waited(), fail(e);
       }
       line.replaceWith(updateBand({ ...u, offered: true }));
     });

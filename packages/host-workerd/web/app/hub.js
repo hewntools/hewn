@@ -262,7 +262,7 @@ async function updatesSheet(only) {
         try {
           await api(`/hub-updates/${enc(u.capabilityId)}/offered`, { method: "PUT", body: { offered: false } });
         } catch (e) {
-          return waited(false), fail(e);
+          return waited(), fail(e);
         }
         updates = updates.filter((x) => x !== u);
         pollInbox();

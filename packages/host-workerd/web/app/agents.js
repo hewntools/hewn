@@ -28,6 +28,7 @@ import {
   toast,
 } from "../kit.js";
 import { mmss } from "./build.js";
+import { nextLook } from "./builder-watch.js";
 import { connectDialog } from "./connect.js";
 import { brandTile, go, hewnMachine, hues, page, put, routeAgain, setSettings, settings, stillHere } from "./frame.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -170,27 +171,18 @@ function builderFetchButton(t, then) {
 /** The look-again timers of the views that show a builder's row, by view: one each, with what it waits for and since when. */
 const builderWatches = new Map();
 
-/** How long a view looks again for a sign-in in the terminal. After it, the next redraw (Look again, the view opened again) starts over. */
-const SIGN_IN_WATCH_MS = 10 * 60_000;
-
 /**
  * Hewn's Docker image: while the builder `t` downloads, or waits for its sign-in in the terminal, call `redraw` again
- * later, so the row changes once it's done. A download every 3 s. A sign-in after 5 s, then less often (up to once a
- * minute), for 10 minutes: each look asks the builder itself. Not while the page is hidden: it looks once it shows
+ * later, so the row changes once it's done (how often: nextLook). Not while the page is hidden: it looks once it shows
  * again. One timer per view (`key`): a redraw for another reason replaces it.
  */
 function watchBuilder(key, t, redraw) {
   const was = builderWatches.get(key);
   clearTimeout(was?.timer);
-  const waits = t?.fetching ? "fetching" : t?.signInWaits ? "sign-in" : null;
-  if (!waits) return void builderWatches.delete(key);
-  const same = was?.waits === waits;
-  const since = same ? was.since : Date.now();
-  const n = same ? was.n + 1 : 0;
-  if (waits === "sign-in" && Date.now() - since > SIGN_IN_WATCH_MS) return void builderWatches.delete(key);
+  const next = nextLook(was, t?.fetching ? "fetching" : t?.signInWaits ? "sign-in" : null, Date.now());
+  if (!next) return void builderWatches.delete(key);
   const look = () => (document.hidden ? document.addEventListener("visibilitychange", look, { once: true }) : redraw());
-  const timer = setTimeout(look, waits === "fetching" ? 3000 : Math.min(60_000, 5000 * 2 ** n));
-  builderWatches.set(key, { timer, waits, since, n });
+  builderWatches.set(key, { ...next.state, timer: setTimeout(look, next.delay) });
 }
 
 /** Save who does these jobs (and that the owner chose them). */
@@ -620,8 +612,8 @@ function hewnAgentsSheet() {
               {},
               agentTile(t.harnessId ?? t.name, t.label),
               h("div", { class: "grow" }, h("span", {}, t.label), h("span", { class: "sub" }, t.fetchable ? t.fix : !t.found ? "Not installed" : ready(t) ? ["Installed · signed in", ...does(t)].join(" · ") : "Installed · not signed in")),
-              // Hewn's Docker image: Download (or Try again) only downloads it, and changes who does which job; nothing to do
-              // while it downloads.
+              // Hewn's Docker image: Download (or Try again) only downloads it, and doesn't change who does which job;
+              // nothing to do while it downloads.
               ready(t)
                 ? h("button", { class: "primary sm", onclick: () => pickJob(t) }, "Use")
                 : t.fetchable && !t.fetching
@@ -633,6 +625,8 @@ function hewnAgentsSheet() {
           ),
           AGENT_CATALOG.filter((c) => c.buildSoon).map((c) => h("li", { class: "soon" }, agentTile(c.id, c.label), h("div", { class: "grow" }, h("span", {}, c.label), h("span", { class: "sub" }, "Coming soon")))),
         );
+        // A download started here: its row changes once it's done.
+        watchBuilder("agents-sheet", tools.find((t) => t.fetching), () => list.isConnected && render());
       };
       const pickJob = async (t) => {
         await setJobs(ALL_JOBS, t.name);
