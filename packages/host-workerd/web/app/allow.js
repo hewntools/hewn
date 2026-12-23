@@ -75,6 +75,20 @@ async function setRows(rows) {
 }
 
 const rowLine = (r) => `${r.what}: ${r.to}`;
+
+/** Why a change wasn't set, in the owner's words: the agent gone since the confirm opened, no answer, or the API's own words. */
+function whyNot(r, e) {
+  if (r.agent && e?.status === 404) return `${r.what} isn't connected any more`;
+  if (e instanceof TypeError) return "No answer came back. Check that Hewn is running, then try again";
+  return e?.message ?? String(e);
+}
+
+/** Where the changes that weren't set can be made: links to Settings › AI and to Agents that close the report and go there. */
+function whereToChange(rows, close) {
+  const go = (label, href) => h("a", { href, onclick: () => close() }, label);
+  const places = [rows.some((r) => r.setting) && go("Settings", "#/settings/ai"), rows.some((r) => r.agent) && go("Agents", "#/agents")].filter(Boolean);
+  return [`Change ${rows.length > 1 ? "them" : "it"} in `, ...places.flatMap((p, i) => (i ? [" or ", p] : [p])), "."];
+}
 const changeList = (rows) =>
   h(
     "ul",
@@ -115,8 +129,8 @@ async function allowSheet(c, ask) {
       (close) => [
         h("h2", {}, set.length ? "Some changes weren't set" : "The changes weren't set"),
         set.length > 0 && h("div", { class: "stack-xs" }, h("span", { class: "eyebrow" }, "Set"), changeList(set)),
-        h("div", { class: "stack-xs" }, h("span", { class: "eyebrow" }, "Not set"), h("ul", { class: "allow-list" }, failed.map(([r, e]) => h("li", {}, r.icon, h("span", { class: "what" }, rowLine(r)), h("span", { class: "chg" }, e?.message ?? String(e)))))),
-        h("p", { class: "small muted" }, "Change them in Settings or Agents."),
+        h("div", { class: "stack-xs" }, h("span", { class: "eyebrow" }, "Not set"), h("ul", { class: "allow-list" }, failed.map(([r, e]) => h("li", {}, r.icon, h("span", { class: "what" }, rowLine(r)), h("span", { class: "chg" }, whyNot(r, e)))))),
+        h("p", { class: "small muted" }, ...whereToChange(failed.map(([r]) => r), close)),
         sheetActions(h("button", { class: "primary", onclick: () => close() }, "OK")),
       ],
       { width: 460, cls: "allow-sheet" },
