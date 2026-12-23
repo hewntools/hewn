@@ -943,6 +943,8 @@ try {
     await page.locator(".hub-card", { hasText: "Plant Log" }).click();
     await page.waitForURL(/#\/new\/tools\/plant-log$/);
     await page.getByRole("heading", { name: "Plant Log" }).waitFor();
+    // What it keeps sits behind the fold, closed until it's opened.
+    await page.locator(".hub-what").getByText("What's kept and sent", { exact: true }).click();
     await page.locator(".hub-what").getByText(/^Your plants/).waitFor();
     await page.locator(".hub-what").getByRole("button", { name: "Source code ›" }).click();
     const code = page.locator("dialog[open]", { hasText: "Source code · v" });
