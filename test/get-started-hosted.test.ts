@@ -119,8 +119,8 @@ describe("Get started on a hosted Hewn (#491)", () => {
     } finally {
       await p.close();
     }
-    // Self-hosted: Claude Code and Codex on this Mac, each with its Connect, and the ones in the cloud, which need an address.
-    const own = await open(SELF, { path: "connect", screen: "agents", done: [] });
+    // Self-hosted on a Mac: Claude Code and Codex on this Mac, each with its Connect, and the ones in the cloud, which need an address.
+    const own = await open({ ...SELF, mac: true }, { path: "connect", screen: "agents", done: [] });
     try {
       const rows = await own.eval<string[]>(`[...document.querySelectorAll(".agent-row")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`);
       assert.deepEqual(rows, ["Claude Code On this Mac Connect…", "Codex On this Mac Connect…", "claude.ai, ChatGPT In the cloud. They need Hewn reachable from outside, two screens on."]);
