@@ -629,6 +629,49 @@ try {
     }
   });
 
+  await step("Get started: Connect something you already use lists GitHub; its connection's access shows before it's installed, its token goes into Hewn's own sheet, and a stop at either keeps what's done (#489)", async () => {
+    try {
+      // Get started opens where the owner left it: What next?, after the Official Tools.
+      await page.goto(`${web}/#/app/get-started`);
+      await getStarted().getByRole("button", { name: /Connect something you already use/ }).click();
+      await getStarted().getByRole("heading", { name: "What do you already use?" }).waitFor();
+      await getStarted().getByRole("button", { name: /GitHub · Issue Tracker/ }).click();
+      await getStarted().getByRole("heading", { name: "Connect GitHub" }).waitFor();
+      // Hewn's install sheet, with what the connection asks for, before anything is installed. Cancel: nothing is.
+      await getStarted().getByRole("button", { name: "Connect GitHub…" }).click();
+      const install = page.locator("dialog[open]", { hasText: "Install GitHub" });
+      await install.getByText("api.github.com").first().waitFor();
+      await install.getByText("GITHUB_TOKEN").first().waitFor();
+      await install.getByRole("button", { name: "Cancel" }).click();
+      await getStarted().getByText("Stopped there. What's done stays done").waitFor();
+      const has = (id: string) => page.evaluate((x: string) => fetch(`/api/capabilities/${x}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.status), id);
+      if ((await has("github")) !== 404) throw new Error("GitHub was installed after Cancel");
+      // Installed: its token sheet, Hewn's own, with where to make one and no field in Get started's screen.
+      await getStarted().getByRole("button", { name: "Connect GitHub…" }).click();
+      await install.getByRole("button", { name: "Install", exact: true }).click();
+      const key = page.locator("dialog[open]", { hasText: "GitHub's token" });
+      await key.waitFor({ timeout: 60_000 });
+      if ((await key.getByRole("link", { name: /Open github\.com\/settings\/personal-access-tokens\/new/ }).getAttribute("href")) !== "https://github.com/settings/personal-access-tokens/new") throw new Error("the token sheet doesn't link where to make one");
+      if (await getStarted().locator("input").count()) throw new Error("Get started's screen has a field");
+      await page.screenshot({ path: shot("get-started-connect-key") });
+      await key.getByRole("button", { name: "Not now" }).click();
+      await getStarted().getByText("Stopped there. What's done stays done").waitFor();
+      // Again: the connection is there, so the token sheet comes next, with no install sheet.
+      await getStarted().getByRole("button", { name: "Connect GitHub…" }).click();
+      await key.waitFor();
+      if (await install.count()) throw new Error("the install sheet came again");
+      await key.getByRole("button", { name: "Not now" }).click();
+      await key.waitFor({ state: "detached" });
+    } finally {
+      // The connection this step installed goes, for the steps after.
+      await page.evaluate(async () => {
+        const headers = { "x-hewn-ui": "1", "content-type": "application/json" };
+        await fetch("/api/capabilities/github", { method: "DELETE", headers, body: JSON.stringify({ confirm: "github" }) });
+        await fetch("/api/capabilities/github/purge", { method: "POST", headers, body: JSON.stringify({ confirm: "github" }) });
+      });
+    }
+  });
+
   await step("Get started deleted: it isn't put back, Home doesn't open it, and Official Tools still have it (#478)", async () => {
     const del = await page.evaluate(() =>
       fetch("/api/capabilities/get-started", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "get-started" }) }).then((r) => r.status),

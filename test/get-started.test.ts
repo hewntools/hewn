@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Get started (#478): an Official tool a new Hewn installs by itself, for the owner and its own screen only.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { after, describe, test } from "node:test";
 import { type Agent, GET_STARTED, USER } from "@hewntools/core/auth.ts";
@@ -72,5 +73,25 @@ describe("Get started (#478)", () => {
     const b = await t.platform.settle((await t.platform.setSample(USER, GET_STARTED, JSON.stringify([{ operation: "save_progress", input: { screen: "start" } }]))).buildId);
     assert.equal(b.status, "promoted", b.log.join("\n"));
     assert.equal(t.platform.madeByOfficialTools(GET_STARTED), null);
+  });
+
+  test("the services its Connect path lists each have their connection and the tool made for it among the Official Tools (#489)", () => {
+    const app = readFileSync(resolve(import.meta.dirname, "../seeds/get-started/ui/app.js"), "utf8");
+    const list = /^const SERVICES = (\[[\s\S]*?\n\]);$/m.exec(app)?.[1];
+    assert.ok(list, "app.js has its SERVICES list");
+    const services = new Function(`return ${list}`)() as { id: string; toolId: string; reaches: string }[];
+    assert.ok(services.length > 0);
+    const manifest = (id: string) => {
+      const t = shelf.tools.find((x) => x.id === id);
+      assert.ok(t, `${id} is one of the Official Tools`);
+      return JSON.parse(new TextDecoder().decode(t.files["capability.json"]));
+    };
+    for (const s of services) {
+      const conn = manifest(s.id);
+      assert.equal(conn.kind, "connection", `${s.id} is a connection`);
+      assert.deepEqual(conn.requires.hosts, [s.reaches], `${s.id} reaches what Get started says`);
+      const tool = manifest(s.toolId);
+      assert.ok(tool.requires.capabilities.some((c: { id: string; optional?: boolean }) => c.id === s.id && !c.optional), `${s.toolId} is made for ${s.id}`);
+    }
   });
 });

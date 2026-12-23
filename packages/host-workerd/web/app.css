@@ -453,6 +453,9 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .guide-parts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); margin-top: var(--s1); }
 .guide-part { display: flex; flex-direction: column; gap: 2px; padding: var(--s2) var(--s3); border-radius: var(--radius); background: var(--surface-2); }
 @media (max-width: 640px) { .guide-parts { grid-template-columns: 1fr 1fr; } }
+/* A connection's key sheet (#489): where to make the key, then the field, as numbered steps. */
+.key-steps { margin: 0; padding-left: var(--s5); display: flex; flex-direction: column; gap: var(--s3); }
+.key-steps > li { display: flex; flex-direction: column; gap: var(--s2); }
 .hub-none { padding: var(--s5) 0; }
 .start-from { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
 .start-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

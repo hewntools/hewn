@@ -290,9 +290,11 @@ async function settled(buildId, ms) {
 /**
  * R3 the install sheet. `from`: the line under the title ("From a file · plant-log.hewn.zip"). `open`: the tool opens
  * once it's installed (Get started's way in), with Install waiting meanwhile; else, and if it doesn't install, its
- * build's page.
+ * build's page. `stay`: Install waits the same, and the sheet resolves with the live build in place of going anywhere
+ * (Get started's Connect path goes on to the next sheet); one that doesn't go live goes to its build's page, and
+ * resolves null.
  */
-async function installSheet(p, { from, open = false }) {
+async function installSheet(p, { from, open = false, stay = false }) {
   const names = await toolNames(p.asks.tools.map((x) => x.id));
   let installed = false;
   let checking = false;
@@ -313,10 +315,12 @@ async function installSheet(p, { from, open = false }) {
         try {
           const b = await api(`/bundles/${enc(p.token)}/install`, { method: "POST", body: { name: name.value.trim(), sample: sample.checked } });
           installed = true;
-          const done = open ? await settled(b.buildId, OPEN_WAIT_MS) : null;
+          const done = open || stay ? await settled(b.buildId, OPEN_WAIT_MS) : null;
+          const live = done?.status === "promoted" && done.capabilityId;
           waited(false);
-          close();
-          goOn(done?.status === "promoted" && done.capabilityId ? `#/app/${enc(done.capabilityId)}` : `#/b/${enc(b.buildId)}`);
+          if (stay && live) return close(done);
+          close(null);
+          goOn(open && live ? `#/app/${enc(done.capabilityId)}` : `#/b/${enc(b.buildId)}`);
         } catch (e) {
           // A deleted tool has this name: where to bring it back, or a new name here.
           const archived = e.data?.details?.archived;
@@ -346,14 +350,15 @@ async function installSheet(p, { from, open = false }) {
       ];
     },
     { width: 520 },
-  ).then(async () => {
+  ).then(async (live) => {
     if (checking) {
       const read = await readingSheet(p, { from });
-      if (read && read !== "anyway") return installSheet(read, { from });
-      if (read === "anyway") return installSheet(p, { from });
-    } else if (installed) return;
+      if (read && read !== "anyway") return installSheet(read, { from, open, stay });
+      if (read === "anyway") return installSheet(p, { from, open, stay });
+    } else if (installed) return live ?? null;
     // Cancelled: the staged file goes (it would anyway, after a day).
     api(`/bundles/${enc(p.token)}`, { method: "DELETE" }).catch(() => {});
+    return null;
   });
 }
 

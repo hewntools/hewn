@@ -602,7 +602,7 @@ else render(out.result);                 // { capabilityId, operation, result }
 
 `hewn.manifest()` fetches the manifest, and `hewn.embedded` is `true` when the page is framed by the web client.
 
-`hewn.ask(sheet)` asks the web client to open one of its own sheets over the screen (since Hewn 0.5.0). It's for Hewn's own Get started: for any other tool it resolves to `"refused"`, as it does outside the web client. Get started may ask for `"builder"` (who builds tools) or `"new"` (the box for a new tool), from the owner's click. It resolves to `"done"` once the owner chose or sent, and `"not-now"` when they closed the sheet; the screen hears nothing of what they chose or wrote.
+`hewn.ask(sheet, options?)` asks the web client to open one of its own sheets over the screen (since Hewn 0.5.0). It's for Hewn's own Get started: for any other tool it resolves to `"refused"`, as it does outside the web client. Get started may ask for `"builder"` (who builds tools), `"new"` (the box for a new tool) or `"connect"` with `{ service }` (one of the Official connections, its key, then the Official tool made for it), from the owner's click. It resolves to `"done"` once the owner chose, sent or connected, and `"not-now"` when they closed a sheet; the screen hears nothing of what they chose, wrote or pasted. A `service` whose connection isn't one of the Official Tools is `"refused"`.
 
 The UI acts for the owner, with authority limited to its own tool (`caller` is `{ kind: "ui", id: "ui:<id>" }`). The host doesn't hold a UI's destructive calls for confirmation, since the owner is the one acting: ask before you call one.
 

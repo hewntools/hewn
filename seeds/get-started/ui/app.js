@@ -6,7 +6,27 @@
 // coming back lands on the same screen.
 
 const root = document.getElementById("screen");
-const PATHS = { build: ["builder", "describe", "sent"], ready: ["tools", "next"] };
+const PATHS = { build: ["builder", "describe", "sent"], ready: ["tools", "next"], connect: ["services", "connect", "connected"] };
+
+/**
+ * The services Get started connects: each has its connection and the tool made for it among the Official Tools that
+ * ship with this Hewn (test/get-started.test.ts holds it to that). Hewn refuses any other.
+ */
+const SERVICES = [
+  {
+    id: "github",
+    name: "GitHub",
+    tool: "Issue Tracker",
+    toolId: "issue-tracker",
+    shows: "Issues across the repositories you follow, with your own notes and priorities.",
+    lede: "Your GitHub issues show up in a tool on Home. The connection only reads them.",
+    key: "a read-only token",
+    reaches: "api.github.com",
+    data: "Your repositories",
+    keeps: "Your notes and priorities",
+  },
+];
+const serviceAt = (screen) => SERVICES.find((s) => screen === `connect-${s.id}` || screen === `connected-${s.id}`);
 let progress = { path: null, screen: "start", done: [] };
 
 const el = (tag, attrs = {}, ...kids) => {
@@ -50,7 +70,8 @@ const lesson = (...parts) => el("div", { class: "lesson" }, parts);
 /** The steps of the path taken, with Back and Later (Home). */
 function stepsBar(back) {
   const steps = PATHS[progress.path] ?? [];
-  const at = steps.indexOf(progress.screen);
+  // A service's screens ("connect-github") count as their step.
+  const at = steps.indexOf(progress.screen.split("-")[0]);
   return el(
     "div",
     { class: "top" },
@@ -75,9 +96,75 @@ const SCREENS = {
       { class: "doors" },
       el("button", { class: "door", onclick: leave(SHELF, { path: "ready", screen: "next" }) }, el("span", { class: "art", "aria-hidden": "true" }, "▦"), el("h3", {}, "Start with something ready"), el("p", {}, "One of the Official Tools: habits, a reading list, plants. You have it in a moment.")),
       el("button", { class: "door", onclick: () => go({ path: "build", screen: "builder" }) }, el("span", { class: "art", "aria-hidden": "true" }, "✎"), el("h3", {}, "Build something"), el("p", {}, "Describe a tool in a sentence. A coding agent writes it for you.")),
-      el("button", { class: "door", onclick: leave("/#/connections", { path: "connect", screen: "start" }) }, el("span", { class: "art", "aria-hidden": "true" }, "⇄"), el("h3", {}, "Connect something you already use"), el("p", {}, "Your GitHub, Todoist, Garmin, Notion or Telegram, with your own data in a tool of yours.")),
+      el("button", { class: "door", onclick: () => go({ path: "connect", screen: "services" }) }, el("span", { class: "art", "aria-hidden": "true" }, "⇄"), el("h3", {}, "Connect something you already use"), el("p", {}, `${SERVICES.map((s) => s.name).join(", ")}: your own data, in a tool of yours.`)),
     ),
   ],
+
+  // The Connect path: the services with a connection and a tool among the Official Tools.
+  services: () => [
+    stepsBar({ path: null, screen: "start" }),
+    el("h1", {}, "What do you already use?"),
+    el("p", { class: "lede" }, "Connect it, and your own data shows up in a tool on Home."),
+    lesson(node("The service", "Where your data lives today"), arrow(), node("A connection", "Your key stays in Hewn. Tools never see it.", true), arrow(), node("A ready-made tool", "An Official Tool: a screen and a widget"), arrow(), node("Your agents", "Can ask the tool too")),
+    el(
+      "div",
+      { class: "doors" },
+      SERVICES.map((s) =>
+        el("button", { class: "door", onclick: () => go({ screen: `connect-${s.id}` }) }, el("span", { class: "art", "aria-hidden": "true" }, "⇄"), el("h3", {}, `${s.name} · ${s.tool}`), el("p", {}, s.shows), el("span", { class: "asks" }, el("span", {}, `Asks for ${s.key}`), el("span", {}, `Reaches ${s.reaches}`))),
+      ),
+    ),
+    el("p", { class: "examples", style: "margin-top:16px" }, "Something else? Build a tool for it: go back and pick Build something."),
+  ],
+
+  connect: () => {
+    const s = serviceAt(progress.screen);
+    const said = el("p", { class: "said", role: "status" });
+    const start = el("button", { class: "primary" }, `Connect ${s.name}…`);
+    start.addEventListener("click", async () => {
+      const answer = await window.hewn.ask("connect", { service: s.id });
+      if (answer === "done") return go({ screen: `connected-${s.id}`, done: [`connect-${s.id}`] });
+      said.textContent = answer === "not-now" ? "Stopped there. What's done stays done: pick up here when you're ready." : `Connect ${s.name} from Connections in Hewn.`;
+    });
+    return [
+      stepsBar({ screen: "services" }),
+      el("h1", {}, `Connect ${s.name}`),
+      el("p", { class: "lede" }, s.lede),
+      lesson(node(s.name, s.data), arrow(), node("The connection", "Your key stays in Hewn. Tools never see it.", true), arrow(), node(s.tool, s.keeps), arrow(), node("Home", "A widget of what changed")),
+      el(
+        "div",
+        { class: "card" },
+        el(
+          "ol",
+          { class: "steps" },
+          el("li", {}, el("b", {}, `Install the ${s.name} connection`), el("span", {}, `It reaches ${s.reaches} and nothing else. You see what it asks for before it's installed.`)),
+          el("li", {}, el("b", {}, `Give it ${s.key}`), el("span", {}, "You paste it in Hewn's own sheet, never here. Hewn checks it with the service.")),
+          el("li", {}, el("b", {}, `Install the ${s.tool}`), el("span", {}, "An Official Tool, with a screen and a widget for Home.")),
+        ),
+        said,
+      ),
+      el("div", { class: "foot" }, start),
+    ];
+  },
+
+  // Connected: its tool to open, and the other steps, none forced.
+  connected: () => {
+    const s = serviceAt(progress.screen);
+    return [
+      stepsBar({ screen: `connect-${s.id}` }),
+      el("h1", {}, `${s.name} is connected`),
+      el("p", { class: "lede" }, `The ${s.tool} is on Home, with its widget. Open it and pick what to follow.`),
+      el("div", { class: "foot", style: "justify-content:flex-start;margin-top:0" }, el("button", { class: "primary", onclick: leave(`/#/app/${s.toolId}`, { screen: progress.screen }) }, `Open the ${s.tool}`)),
+      el("h2", {}, "What next?"),
+      el(
+        "div",
+        { class: "doors" },
+        el("button", { class: "door", onclick: leave("/#/agents", { screen: progress.screen }) }, el("span", { class: "art", "aria-hidden": "true" }, "⌘"), el("h3", {}, "Let your agents use it"), el("p", {}, "Connect Claude Code, ChatGPT or another agent, and it reads and records in your tools for you.")),
+        el("button", { class: "door", onclick: () => go({ path: "build", screen: "builder" }) }, el("span", { class: "art", "aria-hidden": "true" }, "✎"), el("h3", {}, "Build one of your own"), el("p", {}, "Choose who builds, then describe a tool in a sentence.")),
+        el("button", { class: "door", onclick: leave(SHELF, { screen: progress.screen }) }, el("span", { class: "art", "aria-hidden": "true" }, "▦"), el("h3", {}, "Start with something ready"), el("p", {}, "One of the Official Tools: habits, a reading list, plants.")),
+      ),
+      el("div", { class: "foot" }, el("a", { class: "primary", href: "/#/", style: "text-decoration:none" }, "Go to Home")),
+    ];
+  },
 
   builder: () => {
     const chosen = progress.done.includes("builder");
@@ -134,7 +221,7 @@ const SCREENS = {
       { class: "doors" },
       el("button", { class: "door", onclick: leave("/#/agents", { screen: "next" }) }, el("span", { class: "art", "aria-hidden": "true" }, "⌘"), el("h3", {}, "Let your agents use it"), el("p", {}, "Connect Claude Code, ChatGPT or another agent, and it reads and records in your tools for you.")),
       el("button", { class: "door", onclick: () => go({ path: "build", screen: "builder" }) }, el("span", { class: "art", "aria-hidden": "true" }, "✎"), el("h3", {}, "Build one of your own"), el("p", {}, "Choose who builds, then describe a tool in a sentence.")),
-      el("button", { class: "door", onclick: leave("/#/connections", { path: "connect", screen: "start" }) }, el("span", { class: "art", "aria-hidden": "true" }, "⇄"), el("h3", {}, "Connect something you already use"), el("p", {}, "Your GitHub, Todoist, Garmin, Notion or Telegram, with your own data in a tool of yours.")),
+      el("button", { class: "door", onclick: () => go({ path: "connect", screen: "services" }) }, el("span", { class: "art", "aria-hidden": "true" }, "⇄"), el("h3", {}, "Connect something you already use"), el("p", {}, `${SERVICES.map((s) => s.name).join(", ")}: your own data, in a tool of yours.`)),
     ),
     el("div", { class: "foot" }, el("button", { class: "ghost", onclick: leave(SHELF, { screen: "next" }) }, "Pick another Official Tool"), el("a", { class: "primary", href: "/#/", style: "text-decoration:none" }, "Go to Home")),
   ],
@@ -148,7 +235,9 @@ const SCREENS = {
 };
 
 function draw() {
-  const make = SCREENS[progress.screen] ?? SCREENS.start;
+  // A service's screens carry its id ("connect-github"); one that isn't listed any more starts the path again.
+  const at = progress.screen.startsWith("connect-") || progress.screen.startsWith("connected-") ? (serviceAt(progress.screen) ? progress.screen.split("-")[0] : "services") : progress.screen;
+  const make = SCREENS[at] ?? SCREENS.start;
   root.replaceChildren(...make());
 }
 
