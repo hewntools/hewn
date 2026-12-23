@@ -161,10 +161,13 @@ export interface OwnerInstructions {
 }
 
 /**
- * One entry of a tool's thread (`thread_entries`): a turn of the owner's conversation with the intake, a build
- * started from the thread, or a line that ends a conversation without a build (schedules set).
+ * One entry of a tool's thread (`thread_entries`): a turn of the owner's conversation with the intake, a build, or a
+ * line that ends a conversation without a build (schedules set). `aside`: a build asked for another way (an agent, a
+ * Polish's or a fix's panel) while a conversation was going on, and the turns that asked for it: they don't end that
+ * conversation or join it.
  */
-export type ThreadEntry = { seq: number; at: string } & ({ kind: "user" | "intake"; turn: BuildTurn } | { kind: "build"; buildId: string } | { kind: "note"; text: string });
+export type ThreadEntry = { seq: number; at: string } & ThreadEntryBody;
+export type ThreadEntryBody = ({ kind: "user" | "intake"; turn: BuildTurn } | { kind: "build"; buildId: string } | { kind: "note"; text: string }) & { aside?: true };
 
 /**
  * One entry of the tool's thread as a build was given it (hewn #495): a turn, a change asked for (who asked, what, and
@@ -1041,7 +1044,7 @@ export class Registry {
   }
 
   /** Add to the end of a tool's thread; returns the entry's seq. */
-  appendThread(capabilityId: string, entry: { kind: "user" | "intake"; turn: BuildTurn } | { kind: "build"; buildId: string } | { kind: "note"; text: string }, at = now()): number {
+  appendThread(capabilityId: string, entry: ThreadEntryBody, at = now()): number {
     const { kind, ...body } = entry;
     const last = this.db.prepare("SELECT max(seq) AS seq FROM thread_entries WHERE capability_id = ?").get(capabilityId) as { seq: number | null } | undefined;
     const seq = (last?.seq ?? 0) + 1;

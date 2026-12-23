@@ -70,11 +70,11 @@ export class Threads extends Domain {
     return { entries, builds, live: cap.activeVersion };
   }
 
-  /** The conversation going on now: the turns since the thread's last build (or note). */
+  /** The conversation going on now: the turns since the thread's last build (or note), past any set aside in it. */
   openTurns(capabilityId: string): BuildTurn[] {
     const entries = this.registry.threadEntries(capabilityId);
-    const from = entries.findLastIndex((e) => e.kind === "build" || e.kind === "note");
-    return entries.slice(from + 1).flatMap((e) => (e.kind === "user" || e.kind === "intake" ? [e.turn] : []));
+    const from = entries.findLastIndex((e) => (e.kind === "build" || e.kind === "note") && !e.aside);
+    return entries.slice(from + 1).flatMap((e) => ((e.kind === "user" || e.kind === "intake") && !e.aside ? [e.turn] : []));
   }
 
   /**
@@ -82,9 +82,16 @@ export class Threads extends Domain {
    * entries a build gets in THREAD.md, with the same cut (the last `RECENT_THREAD_ENTRIES`).
    */
   recentBefore(capabilityId: string): RecentEntry[] {
-    const entries = this.registry.threadEntries(capabilityId);
-    const from = entries.findLastIndex((e) => e.kind === "build" || e.kind === "note");
-    return this.recent(entries.slice(0, from + 1));
+    return this.recent(this.besideOpen(this.registry.threadEntries(capabilityId)));
+  }
+
+  /**
+   * The thread without the conversation going on: everything up to its last build or note, and what was set aside
+   * since (a change an agent asked for meanwhile), in order.
+   */
+  private besideOpen(entries: ThreadEntry[]): ThreadEntry[] {
+    const from = entries.findLastIndex((e) => (e.kind === "build" || e.kind === "note") && !e.aside) + 1;
+    return entries.filter((e, i) => i < from || e.aside);
   }
 
   /** The thread's last build, if it has one. */
@@ -126,19 +133,20 @@ export class Threads extends Domain {
    * A build that changes a tool joins its thread as it starts, whichever way it was asked for (hewn #494): the Change
    * drawer, an agent over MCP, a Polish, a fix from a build's page. The conversation that asked for it comes first when
    * it isn't the thread's own (a Polish's or a fix's, in their panel); an agent's request is its card, which names the
-   * agent. Once per build.
+   * agent. Once per build. Such a build while the owner is in a conversation in the thread is set aside: it doesn't end
+   * that conversation, which goes on past it, nor do its turns join it.
    */
   joined(capabilityId: string, buildId: string, conversation: BuildTurn[] | undefined) {
     const entries = this.registry.threadEntries(capabilityId);
     if (entries.some((e) => e.kind === "build" && e.buildId === buildId)) return;
     const open = this.openTurns(capabilityId);
     const theThreads = !!conversation && conversation.length === open.length && conversation.every((t, i) => t.role === open[i].role && t.content === open[i].content);
-    // What was said and asked before it, without its own conversation (the turns just before it, either way).
-    const before = entries.slice(0, entries.length - (theThreads ? open.length : 0));
-    const recent = this.recent(before);
+    const aside = !theThreads && open.length > 0 ? { aside: true as const } : {};
+    // What was said and asked before it, without its own conversation: the thread's, when it's that one.
+    const recent = this.recent(theThreads ? this.besideOpen(entries) : entries);
     this.registry.transaction(() => {
-      if (conversation?.length && !theThreads) for (const turn of conversation) this.registry.appendThread(capabilityId, { kind: turn.role, turn });
-      this.registry.appendThread(capabilityId, { kind: "build", buildId });
+      if (conversation?.length && !theThreads) for (const turn of conversation) this.registry.appendThread(capabilityId, { kind: turn.role, turn, ...aside });
+      this.registry.appendThread(capabilityId, { kind: "build", buildId, ...aside });
       if (recent.length) this.registry.setBuildContext(buildId, { ...this.registry.buildContext(buildId), thread: recent });
     });
     this.trim(capabilityId);

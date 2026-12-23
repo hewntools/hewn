@@ -331,12 +331,55 @@ describe("a tool's thread", () => {
     assert.equal(card.buildId, agent.buildId);
     assert.equal(card.requestedBy, t.claude.id, "the card says which agent asked");
     assert.equal(card.request.request, "Add a weekly total");
-    // The owner's conversation goes on after it, and builds from the thread after that.
+    assert.equal(th.entries[2].aside, true, "asked for while the owner was talking: set aside");
+    // The owner's conversation goes on past it: the next message reads all of it, and the build from it carries it.
     await say("And a mood");
+    assert.deepEqual(asked.at(-1)!.messages.map((m) => m.content.split("\n")[0]), ["Add a notes field", "Here's the change.", "And a mood"], "the agent's build didn't end the conversation");
     t.queue(() => {});
     const own = await api("/capabilities/running-log/modify", { method: "POST", body: { request: "add a mood", thread: true } });
     await t.platform.settle(own.body.buildId);
-    assert.deepEqual(kinds(await thread()), ["user:Add a notes field", "intake:Here's the change.", "build", "user:And a mood", "intake:Here's the change.", "build"]);
+    const after = await thread();
+    assert.deepEqual(kinds(after), ["user:Add a notes field", "intake:Here's the change.", "build", "user:And a mood", "intake:Here's the change.", "build"]);
+    assert.equal(after.entries[5].aside, undefined, "the owner's own build ends it");
+    assert.deepEqual(
+      t.platform.buildContext(USER, own.body.buildId).conversation?.map((m) => m.content.split("\n")[0]),
+      ["Add a notes field", "Here's the change.", "And a mood", "Here's the change."],
+    );
+    // With no conversation going on, an agent's build isn't set aside: it just follows.
+    t.queue(() => {});
+    const next = await t.build(() => t.platform.modify(t.claude, { capabilityId: "running-log", request: "Add a monthly total" }));
+    assert.equal((await thread()).entries.find((e: any) => e.buildId === next.buildId)?.aside, undefined);
+  });
+
+  test("a change an agent asked for during the conversation going on is in the entries the chat and the build get, its turns not repeated (#495)", async () => {
+    await say("Add a notes field");
+    t.queue(() => {});
+    await t.build(() => t.platform.modify(t.claude, { capabilityId: "running-log", request: "Add a weekly total" }));
+    await say("And a mood");
+    const req = asked.at(-1)!;
+    assert.deepEqual(req.messages.map((m) => m.content.split("\n")[0]), ["Add a notes field", "Here's the change.", "And a mood"]);
+    assert.ok(req.threadBefore?.some((e) => e.kind === "build" && e.request === "Add a weekly total"), JSON.stringify(req.threadBefore));
+    assert.ok(!req.threadBefore?.some((e) => e.kind === "user"), "the conversation's own turns go once, as the conversation");
+    t.queue(() => {});
+    const own = await api("/capabilities/running-log/modify", { method: "POST", body: { request: "add notes and a mood", thread: true } });
+    await t.platform.settle(own.body.buildId);
+    const kept = t.platform.registry.buildContext(own.body.buildId)?.thread ?? [];
+    assert.ok(kept.some((e) => e.kind === "build" && e.request === "Add a weekly total"), JSON.stringify(kept));
+    assert.ok(!kept.some((e) => e.kind === "user"), "its own conversation isn't in its last entries");
+  });
+
+  test("an agent's own files (capabilities_submit) join the thread as its change, its request the card (#494)", async () => {
+    const pack = await t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log" });
+    const files = pack.files
+      .filter((f) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/|owner-instructions\/)/.test(f.path))
+      .map((f) => (f.path === "capability.json" ? { ...f, content: JSON.stringify({ ...JSON.parse(f.content), purpose: "Runs, reworded by the agent." }, null, 2) } : f));
+    const sent = await t.platform.submitFiles(t.claude, { files, capabilityId: "running-log", request: "reword the purpose", baseVersion: pack.baseVersion });
+    await t.platform.settle(sent.buildId).catch(() => {});
+    const th = await thread();
+    assert.deepEqual(kinds(th), ["build"]);
+    assert.equal(th.entries[0].buildId, sent.buildId);
+    assert.equal(th.builds[sent.buildId].requestedBy, t.claude.id);
+    assert.equal(th.builds[sent.buildId].request.request, "reword the purpose");
   });
 
   test("a Polish and a fix from a build's page join the thread with the conversation in their panel; a retry adds nothing; each build once (#494)", async () => {

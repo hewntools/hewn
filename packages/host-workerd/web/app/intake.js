@@ -654,7 +654,8 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     lastDay = null;
     failedBox = null;
     put(thread, earlierEl);
-    const open = t.entries.findLastIndex((e) => e.kind === "build" || e.kind === "note") + 1;
+    // The conversation going on starts after the last build or note, past builds asked for another way meanwhile (set aside).
+    const open = t.entries.findLastIndex((e) => (e.kind === "build" || e.kind === "note") && !e.aside) + 1;
     // The build a turn led to: the next one (the tool's first, made on New, or a change).
     const ledTo = (i) => {
       const next = t.entries.slice(i).find((e) => e.kind === "build");
@@ -675,7 +676,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
         return thread.append(...[turn, buildEntry(e.buildId, b, e.at, own)].filter(Boolean));
       }
       if (e.kind === "note") return thread.append(h("div", { class: "thr-note" }, e.text));
-      if (i < open) {
+      if (i < open || e.aside) {
         const b = ledTo(i);
         return thread.append(...[conversationNodes([e.turn], { mode: b?.kind === "create" ? "create" : "modify", cap, all, version: b?.retriedAs?.version ?? b?.resultVersion })].flat(Infinity).filter(Boolean));
       }
