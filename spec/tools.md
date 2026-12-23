@@ -616,6 +616,8 @@ These are the sheets Settings, Agents and Models open. It resolves to `"done"` o
 
 `hewn.setup()` tells Get started how far Hewn is set up (since Hewn 0.5.0): an object with `true` (done) or `false` for each of `builder` (who builds tools, chosen and signed in), `modelKey` (a provider's key kept), `agents` (one connected), `publicAddress`, `passkey`, `backupFolder` and `usageCounts` (answered). A step with nothing to do on this Hewn is left out. It never carries a value: no key, address or name. Like `hewn.ask`, it's for Hewn's own Get started, and resolves to `"refused"` for any other tool and outside the web client.
 
+`hewn.setup()` tells Get started how far Hewn is set up (since Hewn 0.5.0): an object with `true` (done) or `false` for each of `builder` (who builds tools, chosen and signed in), `agents` (one connected), `publicAddress`, `passkey`, `backupFolder` and `usageCounts` (answered). A step with nothing to do on this Hewn is left out. It never carries a value: no key, address or name. Like `hewn.ask`, it's for Hewn's own Get started, and resolves to `"refused"` for any other tool and outside the web client.
+
 The UI acts for the owner, with authority limited to its own tool (`caller` is `{ kind: "ui", id: "ui:<id>" }`). The host doesn't hold a UI's destructive calls for confirmation, since the owner is the one acting: ask before you call one.
 
 ## Example: a running log
