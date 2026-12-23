@@ -43,7 +43,28 @@ const PAGES = 3;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const today = () => iso(new Date());
+/** A time zone this runtime knows (an IANA name, or an offset such as +01:00), else undefined. */
+function knownZone(zone: unknown): string | undefined {
+  if (typeof zone !== "string" || !zone || zone.length > 64) return undefined;
+  try {
+    new Intl.DateTimeFormat("en-CA", { timeZone: zone });
+    return zone;
+  } catch {
+    return undefined;
+  }
+}
+/** Today (YYYY-MM-DD) in the owner's time zone, the one their browser sent (kept); else the runtime's, UTC on the host. */
+function today(db: DatabaseSync): string {
+  const zone = knownZone((db.prepare("SELECT zone FROM fetches WHERE one = 1").get() as { zone: string | null }).zone);
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "01";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+/** Keep the time zone the owner's browser sent, when this runtime knows it. */
+function keepZone(db: DatabaseSync, input: unknown) {
+  const zone = knownZone((input as { timezone?: unknown } | null)?.timezone);
+  if (zone) db.prepare("UPDATE fetches SET zone = ? WHERE one = 1").run(zone);
+}
 /** `date` (YYYY-MM-DD) moved by `n` calendar days, counted at noon so DST changes don't matter. */
 const addDays = (date: string, n: number) => {
   const d = new Date(`${date}T12:00:00`);
@@ -92,8 +113,13 @@ function windowDays(end: string) {
   return Array.from({ length: DAYS }, (_, i) => addDays(end, i - DAYS + 1));
 }
 
+/**
+ * When Garmin was last read, and why it couldn't be. `saved`: the days were saved here (save_days, the sample data),
+ * not read from Garmin: refreshed_at stays null, so nothing takes them for Garmin's (the brief, the "read" line).
+ */
 function fetchState(db: DatabaseSync) {
-  return db.prepare("SELECT refreshed_at, error FROM fetches WHERE one = 1").get() as { refreshed_at: string | null; error: string | null };
+  const r = db.prepare("SELECT refreshed_at, error, saved FROM fetches WHERE one = 1").get() as { refreshed_at: string | null; error: string | null; saved: number };
+  return { refreshed_at: r.refreshed_at, error: r.error, saved: !!r.saved };
 }
 
 type Direction = "up" | "down" | "steady" | null;
@@ -114,7 +140,7 @@ function measure(id: string, label: string, unit: string, now: number | null, be
 
 /** The trend from the kept days: the last 7 days against the 21 before, four weeks of totals, and every day. */
 function view(db: DatabaseSync) {
-  const date = today();
+  const date = today(db);
   const dates = windowDays(date);
   const rows = new Map((db.prepare(`SELECT * FROM days WHERE date >= ? AND date <= ?`).all(dates[0], date) as Day[]).map((r) => [r.date, r]));
   const days = dates.map((d) => rows.get(d) ?? null);
@@ -124,7 +150,7 @@ function view(db: DatabaseSync) {
   const stepDays = (ds: (Day | null)[]) => ds.filter((d) => d && d.date !== date).map((d) => d!.steps);
   const training = (ds: (Day | null)[]) => (ds.some((d) => d) ? sum(ds.map((d) => d?.active_s ?? 0)) : null);
   const trainingBefore = before.some((d) => d) ? training(before)! / 3 : null;
-  const { refreshed_at, error } = fetchState(db);
+  const { refreshed_at, error, saved } = fetchState(db);
   const measures = [
     measure("training", "Training", "min/week", round(training(recent) === null ? null : training(recent)! / 60), round(trainingBefore === null ? null : trainingBefore / 60), null, (n) => (n === null ? "–" : `${hm(n * 60)} a week`)),
     measure("sleep", "Sleep", "h/night", round(avg(recent.map((d) => d?.sleep_s ?? null)) === null ? null : avg(recent.map((d) => d?.sleep_s ?? null))! / 3600, 2), round(avg(before.map((d) => d?.sleep_s ?? null)) === null ? null : avg(before.map((d) => d?.sleep_s ?? null))! / 3600, 2), true, (n) => (n === null ? "–" : `${hm(n * 3600)} a night`)),
@@ -157,8 +183,9 @@ function view(db: DatabaseSync) {
   return {
     today: date,
     refreshed_at,
+    saved,
     error,
-    headline: headline(by("training").direction, by("hrv").direction ?? by("body_battery").direction ?? by("sleep").direction, refreshed_at !== null),
+    headline: headline(by("training").direction, by("hrv").direction ?? by("body_battery").direction ?? by("sleep").direction, refreshed_at !== null || saved),
     measures,
     weeks,
     last_night: latest && {
@@ -197,7 +224,7 @@ async function fetchActivities(ctx: Ctx, start: string, end: string): Promise<Ac
 
 /** Each source read on its own: what one couldn't give stays as it was, and the first reason is kept. */
 async function refresh(ctx: Ctx) {
-  const end = today();
+  const end = today(ctx.db);
   const dates = windowDays(end);
   const start = dates[0]!;
   const range = { start, end };
@@ -209,6 +236,9 @@ async function refresh(ctx: Ctx) {
   ]);
   const inWindow = (d: unknown): d is string => isDay(d) && d >= start && d <= end;
   const { db } = ctx;
+  const anyRead = [sleep, steps, recovery, activities].some((r) => r.status === "fulfilled");
+  // The first read from Garmin: the sample's days go, so none of them is mixed in with Garmin's.
+  if (anyRead && fetchState(db).saved) db.prepare("DELETE FROM days").run();
   if (sleep.status === "fulfilled") {
     for (const n of sleep.value.nights)
       if (inWindow(n.date)) put(db, n.date, { sleep_s: num(n.sleep_s), deep_s: num(n.deep_s), light_s: num(n.light_s), rem_s: num(n.rem_s), awake_s: num(n.awake_s), sleep_score: num(n.score), sleep_stress: num(n.avg_stress) });
@@ -236,8 +266,7 @@ async function refresh(ctx: Ctx) {
     for (const [date, d] of byDay) put(db, date, { ...d, kinds: JSON.stringify(d.kinds) });
   }
   const failed = [sleep, steps, recovery, activities].find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
-  const anyRead = [sleep, steps, recovery, activities].some((r) => r.status === "fulfilled");
-  if (anyRead) db.prepare("UPDATE fetches SET refreshed_at = ?, error = ? WHERE one = 1").run(now(), failed ? message(failed.reason) : null);
+  if (anyRead) db.prepare("UPDATE fetches SET refreshed_at = ?, saved = 0, error = ? WHERE one = 1").run(now(), failed ? message(failed.reason) : null);
   else db.prepare("UPDATE fetches SET error = ? WHERE one = 1").run(message(failed!.reason));
 }
 
@@ -245,24 +274,26 @@ async function refresh(ctx: Ctx) {
 type SavedDay = Partial<Omit<Day, "date" | "kinds">> & { date?: string; in_days?: number; kinds?: Record<string, number> };
 
 export const operations = {
-  async "refresh@1"(_input: Record<string, never>, ctx: Ctx) {
+  async "refresh@1"(input: { timezone?: string }, ctx: Ctx) {
+    keepZone(ctx.db, input);
     await refresh(ctx);
     return view(ctx.db);
   },
 
-  "trend@1"(_input: Record<string, never>, { db }: Ctx) {
+  "trend@1"(input: { timezone?: string }, { db }: Ctx) {
+    keepZone(db, input);
     return view(db);
   },
 
   "save_days@1"(input: { days: SavedDay[] }, { db }: Ctx) {
-    const date = today();
+    const date = today(db);
     for (const d of input.days) {
       const day = d.in_days !== undefined ? addDays(date, d.in_days) : d.date;
       if (!isDay(day)) throw new Error("each day needs date (YYYY-MM-DD) or in_days");
       const { in_days: _i, date: _d, kinds, ...rest } = d;
       put(db, day, { ...rest, ...(kinds ? { kinds: JSON.stringify(kinds) } : {}) });
     }
-    db.prepare("UPDATE fetches SET refreshed_at = ?, error = NULL WHERE one = 1").run(now());
+    db.prepare("UPDATE fetches SET refreshed_at = NULL, saved = 1, error = NULL WHERE one = 1").run();
     return view(db);
   },
 
@@ -289,7 +320,7 @@ export const operations = {
 
   "widget_trend@1"(_input: Record<string, never>, { db }: Ctx) {
     const v = view(db);
-    const unread = v.refreshed_at === null;
+    const unread = v.refreshed_at === null && !v.saved;
     const arrow = (d: Direction) => (d === "up" ? "↑" : d === "down" ? "↓" : d === "steady" ? "→" : "");
     const tone = (m: Measure) => (m.better === true ? "good" : m.better === false ? "low" : "flat");
     const rows = v.measures
@@ -311,7 +342,7 @@ export const operations = {
       sleep: n?.sleep_s != null ? hm(n.sleep_s) : null,
       rows,
       bars: v.weeks.map((w, i) => ({ ht: Math.max(4, Math.round((w.training_min / most) * 100)), label: i === 3 ? "Last 7 days" : `${3 - i} wk`, min: hm(w.training_min * 60), now: i === 3 })),
-      text: unread ? "Garmin Trend hasn't read Garmin yet." : v.headline,
+      text: unread ? "Garmin Trend hasn't read Garmin yet." : v.saved ? `${v.headline} (From days saved here, not read from Garmin.)` : v.headline,
     };
   },
 };

@@ -423,7 +423,11 @@ describe("seeds", () => {
         const { follows } = await call("issue-tracker", "list_follows");
         assert.equal(follows.length, 3, JSON.stringify(follows));
         assert.deepEqual(follows.map((f: { error: string | null; refreshed_at: string | null }) => [f.error, f.refreshed_at]), [[null, null], [null, null], [null, null]]);
-        assert.equal((await call("issue-tracker", "widget_attention")).text, "Issue Tracker: nothing needs your attention.", "the widget has nothing that couldn't be fetched");
+        const w = await call("issue-tracker", "widget_attention");
+        assert.deepEqual([w.unfetched, w.none, w.failed], [true, false, false], "the widget says nothing is fetched yet, not all caught up, and nothing failed");
+        assert.equal(w.shown, "–", "no number before anything is fetched");
+        assert.equal(w.text, "Issue Tracker: nothing is fetched from GitHub yet. Press Refresh on its screen to fetch what it follows.");
+        assert.equal((await call("issue-tracker", "brief_lines")).lines[0].text, "Issues: not fetched from GitHub yet.", "Daily Brief's line too");
       });
 
       test("follows a repository: its issues aren't new at first; a refresh tells new, closed, comments and labels apart, keeps your note, and only reads", async () => {
@@ -516,6 +520,8 @@ describe("seeds", () => {
           open.set("/repos/hewntools/hewn/issues", [issue(1, { title: "First" }), issue(3, { title: "Since" })]);
           const r = await call("issue-tracker", "refresh");
           assert.deepEqual([r.follows.length, r.changed], [3, 1]);
+          const w = await call("issue-tracker", "widget_attention");
+          assert.deepEqual([w.unfetched, w.shown, w.count], [false, "1", 1], "fetched: the widget is as before");
           assert.deepEqual((await call("issue-tracker", "needs_attention")).issues.map((i: { repo: string; number: number }) => `${i.repo}#${i.number}`), ["hewntools/hewn#3"]);
         } finally {
           fake.restore();
@@ -847,7 +853,7 @@ describe("seeds", () => {
     const TOKEN = "todoist0test0token0only";
     type Seen = { method: string; url: URL; auth: string | null; body: unknown };
     /** A fake api.todoist.com: `answer` gives each request's response; every request is recorded. */
-    const fakeTodoist = (answer: (method: string, url: URL) => Response) => {
+    const fakeTodoist = (answer: (method: string, url: URL) => Response | Promise<Response>) => {
       const seen: Seen[] = [];
       const real = globalThis.fetch;
       globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -1089,6 +1095,121 @@ describe("seeds", () => {
               ["todoist-today", "today", "Due today in Todoist: 1 task. Gym."],
             ],
           );
+        } finally {
+          fake.restore();
+        }
+      });
+
+      /** An answer held back until `release()`; `came` settles once the request has come in. */
+      const hold = () => {
+        let release!: () => void;
+        let reached!: () => void;
+        const gate = new Promise<void>((r) => (release = r));
+        const came = new Promise<void>((r) => (reached = r));
+        return { gate, came, release, reached };
+      };
+      /** Todoist with `open()` due today or overdue: a close takes the task off unless `closed` keeps it (a recurring one). */
+      const live = (open: { list: ReturnType<typeof task>[] }, o: { onClose?: (id: string) => Promise<void> | void; onRead?: () => Promise<void> | void } = {}) =>
+        fakeTodoist(async (method, url) => {
+          const close = /^\/api\/v1\/tasks\/([^/]+)\/close$/.exec(url.pathname);
+          if (method === "POST" && close) {
+            await o.onClose?.(close[1]);
+            open.list = open.list.filter((x) => x.id !== close[1] || x.due.is_recurring);
+            return new Response(null, { status: 204 });
+          }
+          if (url.pathname === "/api/v1/tasks/filter") {
+            const list = open.list;
+            await o.onRead?.();
+            return Response.json({ results: list, next_cursor: null });
+          }
+          return Response.json({ results: [], next_cursor: null });
+        });
+      const ids = (r: { due_today: { id: string }[]; done_today: { id: string }[] }) => [r.due_today.map((x) => x.id), r.done_today.map((x) => x.id).sort()];
+
+      test("two ticks at once: neither task comes back, and both are done today", async () => {
+        await connect();
+        await todayTool();
+        const open = { list: [task("a1", { content: "Gym", ...due(0) }), task("b2", { content: "Call the bank", ...due(0) }), task("c3", { content: "Read", ...due(0) })] };
+        const a = hold();
+        const fake = live(open, { onClose: (id) => (id === "a1" ? (a.reached(), a.gate) : undefined) });
+        try {
+          await call("todoist-today", "refresh");
+          const first = call("todoist-today", "complete", { id: "a1" });
+          await a.came;
+          await call("todoist-today", "complete", { id: "b2" });
+          a.release();
+          await first;
+          assert.deepEqual(ids(await call("todoist-today", "list_today")), [["c3"], ["a1", "b2"]]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a tick while a refresh reads Todoist isn't undone by the list that refresh read", async () => {
+        await connect();
+        await todayTool();
+        const open = { list: [task("a1", { content: "Gym", ...due(0) }), task("b2", { content: "Call the bank", ...due(0) })] };
+        let reading: ReturnType<typeof hold> | null = null;
+        const fake = live(open, { onRead: () => (reading ? (reading.reached(), reading.gate) : undefined) });
+        try {
+          await call("todoist-today", "refresh");
+          reading = hold();
+          const refreshing = call("todoist-today", "refresh");
+          await reading.came;
+          await call("todoist-today", "complete", { id: "a1" });
+          reading.release();
+          assert.deepEqual(ids(await refreshing), [["b2"], ["a1"]]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a refresh while a tick waits for Todoist: what the refresh read stays", async () => {
+        await connect();
+        await todayTool();
+        const open = { list: [task("a1", { content: "Gym", ...due(0) })] };
+        const a = hold();
+        const fake = live(open, { onClose: () => (a.reached(), a.gate) });
+        try {
+          await call("todoist-today", "refresh");
+          const ticking = call("todoist-today", "complete", { id: "a1" });
+          await a.came;
+          open.list = [...open.list, task("n9", { content: "Book a table", ...due(0) })];
+          await call("todoist-today", "refresh");
+          a.release();
+          assert.deepEqual(ids(await ticking), [["n9"], ["a1"]]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a recurring task ticked off comes back once Todoist has it due again later today", async () => {
+        await connect();
+        await todayTool();
+        const open = { list: [task("r1", { content: "Water the plants", ...due(0, { date: `${day(0)}T08:00:00`, is_recurring: true, string: "every 4 hours" }) })] };
+        const fake = live(open, { onClose: () => void (open.list = [task("r1", { content: "Water the plants", ...due(0, { date: `${day(0)}T12:00:00`, is_recurring: true, string: "every 4 hours" }) })]) });
+        try {
+          await call("todoist-today", "refresh");
+          const ticked = await call("todoist-today", "complete", { id: "r1" });
+          assert.deepEqual(ids(ticked), [[], ["r1"]]);
+          const r = await call("todoist-today", "refresh");
+          assert.deepEqual(r.due_today.map((x: { id: string; time: string | null }) => [x.id, x.time]), [["r1", "12:00"]]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("an add while Todoist can't be read again still says it's for today", async () => {
+        await connect();
+        await todayTool();
+        const fake = fakeTodoist((method, url) => {
+          if (method === "POST" && url.pathname === "/api/v1/tasks") return Response.json(task("n9", { content: "Book a table", ...due(0) }));
+          return Response.json({ error: "Service unavailable" }, { status: 503 });
+        });
+        try {
+          const r = await call("todoist-today", "add", { content: "Book a table" });
+          assert.ok(r.error);
+          assert.deepEqual(r.added, { id: "n9", content: "Book a table", due_date: day(0), today: true });
         } finally {
           fake.restore();
         }
@@ -1443,7 +1564,7 @@ describe("seeds", () => {
     const ITEM = "22222222-2222-2222-2222-222222222222";
     type Seen = { method: string; url: URL; auth: string | null; version: string | null; body: any };
     /** A fake api.notion.com: `answer` gives each request's response; every request is recorded. */
-    const fakeNotion = (answer: (method: string, url: URL, body: any) => Response) => {
+    const fakeNotion = (answer: (method: string, url: URL, body: any) => Response | Promise<Response>) => {
       const seen: Seen[] = [];
       const real = globalThis.fetch;
       globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -1747,6 +1868,95 @@ describe("seeds", () => {
           // Writes: one status set, one page added. No DELETE, no archive.
           assert.deepEqual(fake.seen.filter((x) => x.method === "PATCH" || (x.method === "POST" && x.url.pathname === "/v1/pages")).map((x) => `${x.method} ${x.url.pathname}`), [`PATCH /v1/pages/${ITEM}`, "POST /v1/pages"]);
           assert.ok(fake.seen.every((x) => x.method !== "DELETE" && !JSON.stringify(x.body ?? {}).includes("archived")));
+        } finally {
+          fake.restore();
+        }
+      });
+
+      /** An answer held back until `release()`; `came` settles once the request has come in. */
+      const hold = () => {
+        let release!: () => void;
+        let reached!: () => void;
+        const gate = new Promise<void>((r) => (release = r));
+        const came = new Promise<void>((r) => (reached = r));
+        return { gate, came, release, reached };
+      };
+      /** Notion with Groceries, `open.list` its open items: marking one done takes it off; `onPatch`/`onQuery` can hold an answer back. */
+      const live = (open: { list: ReturnType<typeof item>[] }, o: { onPatch?: (id: string) => Promise<void> | void; onQuery?: () => Promise<void> | void } = {}) =>
+        fakeNotion(async (method, url) => {
+          if (method === "PATCH" && url.pathname.startsWith("/v1/pages/")) {
+            const id = url.pathname.split("/").at(-1)!;
+            await o.onPatch?.(id);
+            open.list = open.list.filter((x) => x.id.replace(/-/g, "") !== id.replace(/-/g, ""));
+            return Response.json(item(id, "Milk", "Bought"));
+          }
+          if (method === "POST" && url.pathname === `/v1/databases/${DB}/query`) {
+            const list = open.list;
+            await o.onQuery?.();
+            return Response.json({ object: "list", results: list, has_more: false, next_cursor: null });
+          }
+          if (method === "POST" && url.pathname === "/v1/search") return Response.json({ object: "list", results: [database({ Name: NAME, Status: STATUS, Shelf: SHELF })], has_more: false, next_cursor: null });
+          if (method === "GET" && url.pathname === `/v1/databases/${DB}`) return Response.json(database({ Name: NAME, Status: STATUS, Shelf: SHELF }));
+          if (method === "GET" && url.pathname.startsWith("/v1/pages/")) return Response.json(item(url.pathname.split("/").at(-1)!, "Milk"));
+          return Response.json({ object: "error", status: 404, code: "object_not_found", message: "Could not find it" }, { status: 404 });
+        });
+      const ids = (r: { items: { id: string }[]; done_today: { id: string }[] }) => [r.items.map((x) => x.id), r.done_today.map((x) => x.id).sort()];
+      const ITEM3 = "55555555-5555-5555-5555-555555555555";
+
+      test("two ticks at once: neither item comes back, and both are done today", async () => {
+        await connect();
+        await backlogTool();
+        const open = { list: [item(ITEM, "Milk"), item(ITEM2, "Eggs"), item(ITEM3, "Butter")] };
+        const a = hold();
+        const fake = live(open, { onPatch: (id) => (id.replace(/-/g, "") === ITEM.replace(/-/g, "") ? (a.reached(), a.gate) : undefined) });
+        try {
+          await call("notion-backlog", "choose", { database_id: DB, done_property: "Status" });
+          const first = call("notion-backlog", "tick", { id: ITEM });
+          await a.came;
+          await call("notion-backlog", "tick", { id: ITEM2 });
+          a.release();
+          await first;
+          assert.deepEqual(ids(await call("notion-backlog", "backlog")), [[ITEM3], [ITEM2, ITEM].sort()]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a tick while a refresh reads Notion isn't undone by the items that refresh read", async () => {
+        await connect();
+        await backlogTool();
+        const open = { list: [item(ITEM, "Milk"), item(ITEM2, "Eggs")] };
+        let reading: ReturnType<typeof hold> | null = null;
+        const fake = live(open, { onQuery: () => (reading ? (reading.reached(), reading.gate) : undefined) });
+        try {
+          await call("notion-backlog", "choose", { database_id: DB, done_property: "Status" });
+          reading = hold();
+          const refreshing = call("notion-backlog", "refresh");
+          await reading.came;
+          await call("notion-backlog", "tick", { id: ITEM });
+          reading.release();
+          assert.deepEqual(ids(await refreshing), [[ITEM2], [ITEM]]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a refresh while a tick waits for Notion: what the refresh read stays", async () => {
+        await connect();
+        await backlogTool();
+        const open = { list: [item(ITEM, "Milk")] };
+        const a = hold();
+        let holding = false;
+        const fake = live(open, { onPatch: () => (holding ? (a.reached(), a.gate) : undefined) });
+        try {
+          await call("notion-backlog", "choose", { database_id: DB, done_property: "Status" });
+          holding = true;
+          const ticking = call("notion-backlog", "tick", { id: ITEM });
+          await a.came;
+          open.list = [...open.list, item(ITEM2, "Eggs")];
+          await call("notion-backlog", "refresh");
+          a.release();
+          assert.deepEqual(ids(await ticking), [[ITEM2], [ITEM]]);
         } finally {
           fake.restore();
         }

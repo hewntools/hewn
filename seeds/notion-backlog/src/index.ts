@@ -122,7 +122,11 @@ async function listDatabases(ctx: Ctx) {
   return { databases: all, hint };
 }
 
-/** Read the open items again; Notion's order is kept. What's kept stays when Notion can't be read, with why. */
+/**
+ * Read the open items again; Notion's order is kept. What's kept stays when Notion can't be read, with why. An item
+ * ticked off today stays off (a read that reached Notion before the tick did doesn't bring it back), and a read of a
+ * database that's no longer the picked one is dropped.
+ */
 async function refresh(ctx: Ctx) {
   const r = row(ctx.db);
   // None picked, or the sample's (in no Notion): nothing to read.
@@ -136,8 +140,15 @@ async function refresh(ctx: Ctx) {
       cursor = out.next_cursor;
       if (!cursor) break;
     }
-    ctx.db.prepare("UPDATE backlog SET items = ?, refreshed_at = ?, error = NULL WHERE one = 1").run(JSON.stringify(items), now());
+    // Read again: a tick, or another database picked, may have come in while Notion answered.
+    const k = row(ctx.db);
+    if (k.database_id !== r.database_id) return;
+    const date = today(ctx.db);
+    const off = (JSON.parse(k.done) as Done[]).filter((d) => d.done_on === date);
+    const open = items.filter((i) => !off.some((d) => sameId(d.id, i.id)));
+    ctx.db.prepare("UPDATE backlog SET items = ?, refreshed_at = ?, error = NULL WHERE one = 1").run(JSON.stringify(open), now());
   } catch (e) {
+    if (row(ctx.db).database_id !== r.database_id) return;
     ctx.db.prepare("UPDATE backlog SET error = ? WHERE one = 1").run(message(e));
   }
 }
@@ -195,10 +206,13 @@ export const operations = {
     const r = needsDatabase(ctx.db);
     // An item of the sample's backlog isn't Notion's: ticked off here only.
     if (r.database_id !== SAMPLE) await ctx.call(NOTION, "mark_done@1", { item_id: input.id, property: r.done_property });
-    const items = JSON.parse(r.items) as Item[];
-    const it = items.find((i) => sameId(i.id, input.id));
+    // Read again: another tick or a refresh may have kept a list while Notion answered.
+    const k = row(ctx.db);
+    if (k.database_id !== r.database_id) return view(ctx.db);
+    const items = JSON.parse(k.items) as Item[];
+    const it = items.find((i) => sameId(i.id, input.id)) ?? (JSON.parse(r.items) as Item[]).find((i) => sameId(i.id, input.id));
     const date = today(ctx.db);
-    const done = [...(JSON.parse(r.done) as Done[]).filter((d) => d.done_on === date && !sameId(d.id, input.id)), { id: input.id, title: it?.title ?? "An item", done_on: date, done_at: now() }];
+    const done = [...(JSON.parse(k.done) as Done[]).filter((d) => d.done_on === date && !sameId(d.id, input.id)), { id: input.id, title: it?.title ?? "An item", done_on: date, done_at: now() }];
     ctx.db.prepare("UPDATE backlog SET items = ?, done = ? WHERE one = 1").run(JSON.stringify(items.filter((i) => !sameId(i.id, input.id))), JSON.stringify(done));
     return view(ctx.db);
   },

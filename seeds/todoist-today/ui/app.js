@@ -13,6 +13,8 @@
   const STALE_MS = 2 * 60 * 1000;
   const RING = 2 * Math.PI * 50;
 
+  /** The owner's time zone, from this browser: today and overdue are counted in it. */
+  const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
   let data = null;
   const ticking = new Set();
 
@@ -56,7 +58,7 @@
     return `<li class="task${p}${ticking.has(t.id) ? " ticking" : ""}" data-id="${esc(t.id)}">
       <button type="button" class="tick" data-tick="${esc(t.id)}" aria-label="Tick off ${esc(t.content)}">${CHECK}</button>
       <div class="t-body"><p class="t-content">${esc(t.content)}</p>${meta ? `<p class="t-meta">${meta}</p>` : ""}</div>
-      ${t.url ? `<a class="t-open" href="${esc(t.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(t.content)} in Todoist">Todoist ↗</a>` : ""}
+      ${t.url && t.url.startsWith("https://app.todoist.com/") ? `<a class="t-open" href="${esc(t.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(t.content)} in Todoist">Todoist ↗</a>` : ""}
     </li>`;
   }
 
@@ -84,21 +86,21 @@
     $("overdue-n").textContent = String(overdue.length);
     $("today").innerHTML = today.map(row).join("");
     $("today-n").textContent = today.length ? String(today.length) : "";
-    const unread = data.refreshed_at === null;
+    const unread = data.refreshed_at === null && !data.saved;
     $("unread").hidden = !unread;
     $("calm").hidden = unread || today.length + overdue.length > 0;
     drawRing(overdue.length + today.length, data.done_today.length);
     $("done").hidden = data.done_today.length === 0;
     $("done-word").textContent = `Done today · ${data.done_today.length}`;
     $("done-list").innerHTML = data.done_today.map((t) => `<li>${esc(t.content)}</li>`).join("");
-    $("fetched").textContent = unread ? "Todoist hasn't been read yet." : `Todoist read ${ago(data.refreshed_at)}.`;
+    $("fetched").textContent = data.saved ? "These tasks were saved here, not read from Todoist." : unread ? "Todoist hasn't been read yet." : `Todoist read ${ago(data.refreshed_at)}.`;
     $("fetch-error").hidden = !data.error;
     $("fetch-error-text").textContent = data.error ? `Todoist couldn't be read: ${data.error}` : "";
   }
 
   async function refresh(quiet) {
     $("refresh").disabled = true;
-    const r = await call("refresh");
+    const r = await call("refresh", { timezone: ZONE });
     $("refresh").disabled = false;
     if (r.error) return quiet || toast(r.error);
     data = r.result;
@@ -116,9 +118,10 @@
       draw();
       return toast(r.error);
     }
+    const saved = data.saved;
     data = r.result;
     draw();
-    toast(`“${t.content}” is ticked off in Todoist.`);
+    toast(saved ? `“${t.content}” is ticked off here. These tasks aren't from Todoist.` : `“${t.content}” is ticked off in Todoist.`);
   }
 
   async function add(ev) {
@@ -147,7 +150,7 @@
   $("retry").addEventListener("click", () => refresh(false));
 
   (async () => {
-    const r = await call("list_today");
+    const r = await call("list_today", { timezone: ZONE });
     if (r.error) return toast(r.error);
     data = r.result;
     draw();

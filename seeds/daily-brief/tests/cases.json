@@ -556,5 +556,153 @@
     }
    ]
   }
+ },
+ {
+  "name": "turn a Todoist Today line off",
+  "operation": "set_line",
+  "input": {
+   "tool": "todoist-today",
+   "line": "overdue",
+   "on": false
+  },
+  "expect": {
+   "tool": "todoist-today",
+   "line": "overdue",
+   "on": false
+  }
+ },
+ {
+  "name": "a Todoist Today line turned off is listed, marked off",
+  "operation": "preview",
+  "calls": {
+   "habits/brief_lines@1": {
+    "lines": [
+     {
+      "id": "yesterday",
+      "label": "How yesterday went",
+      "text": "Habits yesterday: all 3 done."
+     }
+    ]
+   },
+   "todoist-today/brief_lines@1": {
+    "lines": [
+     {
+      "id": "overdue",
+      "label": "Overdue tasks",
+      "text": "Overdue in Todoist: 1 task. Pay the rent."
+     },
+     {
+      "id": "today",
+      "label": "Due today",
+      "text": "Due today in Todoist: 2 tasks. Gym, Call the bank."
+     }
+    ]
+   }
+  },
+  "expect": {
+   "lines": [
+    {
+     "tool": "habits",
+     "id": "yesterday",
+     "on": true
+    },
+    {
+     "tool": "todoist-today",
+     "id": "overdue",
+     "on": false
+    },
+    {
+     "tool": "todoist-today",
+     "id": "today",
+     "on": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "turn a Garmin Trend line off",
+  "operation": "set_line",
+  "input": {
+   "tool": "garmin-trend",
+   "line": "last_night",
+   "on": false
+  },
+  "expect": {
+   "tool": "garmin-trend",
+   "line": "last_night",
+   "on": false
+  }
+ },
+ {
+  "name": "a Garmin Trend line turned off is listed, marked off",
+  "operation": "preview",
+  "calls": {
+   "garmin-trend/brief_lines@1": {
+    "lines": [
+     {
+      "id": "last_night",
+      "label": "Last night",
+      "text": "Last night: 7h 20m asleep."
+     },
+     {
+      "id": "trend",
+      "label": "Training and recovery",
+      "text": "Last 7 days: 3 runs, 2h 40m. Training up, recovery holding."
+     }
+    ]
+   }
+  },
+  "expect": {
+   "lines": [
+    {
+     "tool": "garmin-trend",
+     "id": "last_night",
+     "on": false
+    },
+    {
+     "tool": "garmin-trend",
+     "id": "trend",
+     "on": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "turn a Notion Backlog line off",
+  "operation": "set_line",
+  "input": {
+   "tool": "notion-backlog",
+   "line": "backlog",
+   "on": false
+  },
+  "expect": {
+   "tool": "notion-backlog",
+   "line": "backlog",
+   "on": false
+  }
+ },
+ {
+  "name": "a Notion Backlog line turned off is listed, marked off",
+  "operation": "preview",
+  "calls": {
+   "notion-backlog/brief_lines@1": {
+    "lines": [
+     {
+      "id": "backlog",
+      "label": "Backlog",
+      "text": "Backlog in Notion: 3 open. Fix the gate, Plan the trip, Read the lease."
+     }
+    ]
+   }
+  },
+  "expect": {
+   "lines": [
+    {
+     "tool": "notion-backlog",
+     "id": "backlog",
+     "on": false
+    }
+   ]
+  }
  }
 ]
