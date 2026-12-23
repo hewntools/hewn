@@ -57,57 +57,75 @@ describe("Get started on a hosted Hewn (#491)", () => {
     return p;
   };
   const text = (p: Page) => p.eval<string>("document.body.innerText");
-  const setupRows = (p: Page) => p.eval<string[]>(`[...document.querySelectorAll(".setup-row .label")].map((e) => e.textContent)`);
+  const leftRows = (p: Page) => p.eval<string[]>(`[...document.querySelectorAll(".left li .col > span:first-child")].map((e) => e.textContent)`);
+  const blocks = (p: Page) => p.eval<number>(`document.querySelectorAll(".prog i").length`);
   const click = (p: Page, sel: string, hasText: string) =>
     p.eval(`[...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.textContent.includes(${JSON.stringify(hasText)})).click()`);
   const settle = () => new Promise((r) => setTimeout(r, 400));
+  const skip = !binary && "no Chromium-based browser on this machine";
 
-  test("Set up lists only what applies: no builder's sign-in, address, backup folder or usage counts; no word names a host", { skip: !binary && "no Chromium-based browser on this machine" }, async () => {
-    const p = await open(HOSTED);
+  test("after the agents, Done for now: no address, backups or usage counts step; what's left lists only what applies; no word names a host", { skip }, async () => {
+    const p = await open(HOSTED, { path: "connect", screen: "agents", done: [] });
     try {
-      assert.deepEqual(await setupRows(p), ["An agent connected", "A passkey"]);
+      assert.equal(await blocks(p), 5, "the start, the path, the agents, two more: the address, backups and usage counts aren't steps here");
       assert.doesNotMatch(await text(p), /\bhost/i);
+      await click(p, "button", "Next");
+      await settle();
+      assert.match(await text(p), /Done for now/);
+      await settle();
+      assert.deepEqual(await leftRows(p), ["An agent connected", "A passkey"]);
+      assert.match(await text(p), /Your passkeys and your data\./);
+      assert.doesNotMatch(await text(p), /\bhost|backups|usage/i);
+      // Its Back goes to the agents, past the steps it doesn't have.
+      await click(p, "button", "‹ Back");
+      await settle();
+      assert.match(await text(p), /Let your agents use it/);
     } finally {
       await p.close();
     }
-    // Self-hosted, for comparison: every step.
-    const own = await open(SELF);
+    // Self-hosted, for comparison: every step, the address next, and every step open on the last screen.
+    const own = await open(SELF, { path: "connect", screen: "agents", done: [] });
     try {
-      assert.equal((await setupRows(own)).length, 6);
+      assert.equal(await blocks(own), 8);
+      await click(own, "button", "Next");
+      await settle();
+      assert.match(await text(own), /Reach Hewn from outside/);
     } finally {
       await own.close();
     }
+    const last = await open(SELF, { path: "connect", screen: "done", done: [] });
+    try {
+      await settle();
+      assert.equal((await leftRows(last)).length, 6);
+    } finally {
+      await last.close();
+    }
   });
 
-  test("Build something goes straight to describing a tool, and Back to the start; Describe asks Hewn's box; no screen names a host", { skip: !binary && "no Chromium-based browser on this machine" }, async () => {
+  test("Build something goes straight to describing a tool, and Back to the start; Describe asks Hewn's box; no screen names a host", { skip }, async () => {
     const p = await open(HOSTED);
     try {
       await click(p, "button.door", "Build something");
       await settle();
       assert.match(await text(p), /Describe a tool/);
       assert.doesNotMatch(await text(p), /Who builds your tools/);
-      assert.equal(await p.eval<number>(`document.querySelectorAll(".prog i").length`), 2, "two steps: describe, then it's building");
       assert.doesNotMatch(await text(p), /\bhost/i);
+      await click(p, "button", "‹ Back");
+      await settle();
+      assert.match(await text(p), /What first\?/);
+      await click(p, "button.door", "Build something");
+      await settle();
       await click(p, "button", "Describe a tool…");
       await settle();
       assert.deepEqual(await p.eval<string[]>("window.__asked"), ["new"]);
       assert.match(await text(p), /It's building/);
       assert.doesNotMatch(await text(p), /\bhost/i);
-      assert.equal(await p.eval<number>(`document.querySelectorAll(".usage-card:not([hidden])").length`), 0, "no usage question while it builds");
-      // Back from describing: the start, not the builder.
-      await click(p, "button", "Back to the start");
-      await settle();
-      await click(p, "button.door", "Build something");
-      await settle();
-      await click(p, "button", "‹ Back");
-      await settle();
-      assert.match(await text(p), /What first\?/);
     } finally {
       await p.close();
     }
   });
 
-  test("left on the builder step (before it was hosted, or a link), it opens on describing a tool; back from Connections, no usage question", { skip: !binary && "no Chromium-based browser on this machine" }, async () => {
+  test("left on the builder step (before it was hosted, or a link), it opens on describing a tool; self-hosted, Backups' Next asks the usage counts", { skip }, async () => {
     const p = await open(HOSTED, { path: "build", screen: "builder", done: [] });
     try {
       assert.match(await text(p), /Describe a tool/);
@@ -115,17 +133,11 @@ describe("Get started on a hosted Hewn (#491)", () => {
     } finally {
       await p.close();
     }
-    const back = await open(HOSTED, { path: "connect", screen: "start", done: [] });
+    const own = await open(SELF, { path: "connect", screen: "backups", done: [] });
     try {
-      assert.equal(await back.eval<number>(`document.querySelectorAll(".usage-card:not([hidden])").length`), 0);
-      assert.doesNotMatch(await text(back), /usage/i);
-    } finally {
-      await back.close();
-    }
-    // Self-hosted, back from Connections: the question shows.
-    const own = await open(SELF, { path: "connect", screen: "start", done: [] });
-    try {
-      assert.equal(await own.eval<number>(`document.querySelectorAll(".usage-card:not([hidden])").length`), 1);
+      await click(own, "button", "Next");
+      await settle();
+      assert.match(await text(own), /Send a few counts\?/);
     } finally {
       await own.close();
     }

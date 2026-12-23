@@ -45,6 +45,10 @@ RUN useradd --uid 10001 --user-group --no-create-home --home-dir /hewn/builders/
 COPY --chmod=755 docker/hewn docker/hewn-health /usr/local/sbin/
 # The AppArmor profile an Ubuntu or Debian host loads for it (docs/docker.md), at this image's version.
 COPY --chmod=644 docker/apparmor/hewn /usr/local/share/hewn/apparmor
+# The seccomp profile its compose file names (docs/docker.md): Docker's default, with what the sandbox needs.
+COPY --chmod=644 docker/seccomp.json /usr/local/share/hewn/seccomp.json
+# Its licence (Apache-2.0, as the profile's comment says), beside it.
+COPY --chmod=644 spec/LICENSE /usr/local/share/hewn/seccomp.json.LICENSE
 # The backups' default folder is beside the home (<home>-backups): its own volume. The builder Hewn downloads
 # (builders/fetch.ts) is on the hewn user's PATH only, which docker/hewn sets: the image's PATH, root's, holds no folder
 # the hewn user can write.

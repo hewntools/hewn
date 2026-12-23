@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Hewn's Docker image (docker/): what the page says is what ships, and the image's paths agree with each other.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { hewnProfile, madeFrom, profileText, SANDBOX_CALLS } from "../scripts/seccomp-profile.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
@@ -46,7 +48,7 @@ test("the compose file, the image and its hewn script agree: volumes, the key's 
   assert.match(compose, /- \/run\/hewn:mode=0700,uid=10001,gid=10001\n/);
   assert.match(script, /^SOURCE=\/run\/secrets\/hewn_key /m);
   assert.match(compose, /secrets:\n {6}- hewn_key\n/);
-  assert.match(compose, /- seccomp=unconfined\n {6}- systempaths=unconfined\n {6}- apparmor=hewn\n/);
+  assert.match(compose, /- seccomp=\.\/seccomp\.json\n {6}- systempaths=unconfined\n {6}- apparmor=hewn\n/);
   // Nothing stays root: the script starts tini as the hewn user, and the health check asks as that user.
   assert.match(image, /^ENTRYPOINT \["\/usr\/local\/sbin\/hewn"\]$/m);
   assert.match(image, /^HEALTHCHECK .*CMD \["\/usr\/local\/sbin\/hewn-health"\]$/m);
@@ -75,7 +77,10 @@ test("the image's hewn and hewn-health scripts are sh that parses", () => {
 test("Hewn's AppArmor profile: the image carries it where the docs and the script load it from; /proc/sys out of reach", () => {
   const profile = read("docker/apparmor/hewn");
   assert.match(profile, /^profile hewn flags=/m);
-  for (const rule of ["userns,", "mount,", "pivot_root,", "deny @{PROC}/sys/** wklx,", "deny @{PROC}/sysrq-trigger rwklx,", "deny @{PROC}/* w,"]) assert.ok(profile.includes(`  ${rule}\n`), rule);
+  // ABI 3.0, as Docker's own template: AppArmor 3 (Ubuntu 22.04, Debian 12) can't load 4.0. runc and crun send docker stop's signal; its processes read each other's /proc entries under the stacked label too.
+  assert.match(profile, /\nabi <abi\/3\.0>,\n/);
+  assert.doesNotMatch(profile, /userns/);
+  for (const rule of ["signal (receive) peer=runc,", "signal (receive) peer=crun,", 'signal (send,receive) peer="unconfined//&hewn",', 'ptrace (trace,read,tracedby,readby) peer="unconfined//&hewn",', "mount,", "pivot_root,", "deny @{PROC}/sys/** wklx,", "deny @{PROC}/sysrq-trigger rwklx,", "deny @{PROC}/* w,"]) assert.ok(profile.includes(`  ${rule}\n`), rule);
   const where = "/usr/local/share/hewn/apparmor";
   assert.ok(read("docker/Dockerfile").includes(`COPY --chmod=644 docker/apparmor/hewn ${where}\n`));
   const load = `docker run --rm --entrypoint cat ghcr.io/hewntools/hewn ${where} | sudo tee /etc/apparmor.d/hewn >/dev/null`;
@@ -101,6 +106,63 @@ test("hewn url's proxy steps: a Caddy block to copy as it is; in Docker the publ
   const lan = proxySteps("https://hewn.example.com", 7717, { docker: false, network: "192.168.1.50" });
   assert.match(lan, /reverse_proxy 192\.168\.1\.50:7718\n/);
   assert.match(proxySteps("https://hewn.example.com", 7717, { docker: false }), /Caddy on another machine\? hewn url --listen/);
+});
+
+test("the seccomp profile is Docker's default with the sandbox's calls allowed: its licence and source in its comment, the image carries it, the docs fetch it", () => {
+  const profile = JSON.parse(read("docker/seccomp.json"));
+  assert.equal(profile.comment[0], "SPDX-License-Identifier: Apache-2.0");
+  assert.match(profile.comment[1], /moby\/profiles\) at [0-9a-f]{40}, licensed under the Apache License 2\.0/);
+  assert.equal(profile.defaultAction, "SCMP_ACT_ERRNO");
+  assert.deepEqual(profile.syscalls.at(-1), { names: SANDBOX_CALLS, action: "SCMP_ACT_ALLOW", comment: "Hewn's sandbox (bubblewrap): its namespaces and mounts, without CAP_SYS_ADMIN" });
+  // Docker's clone rules for a container without CAP_SYS_ADMIN are gone; clone3 still answers ENOSYS.
+  assert.ok(!profile.syscalls.some((r: { names: string[]; args?: unknown[] }) => r.names.includes("clone") && r.args?.length));
+  assert.ok(profile.syscalls.some((r: { names: string[]; errnoRet?: number }) => r.names.length === 1 && r.names[0] === "clone3" && r.errnoRet === 38));
+  // Made again from what it was made from (the two rules put back), it comes out the same.
+  const clone = (index: number, s390: boolean) => ({ names: ["clone"], action: "SCMP_ACT_ALLOW", args: [{ index, value: 2114060288, op: "SCMP_CMP_MASKED_EQ" }], excludes: { caps: ["CAP_SYS_ADMIN"], ...(s390 ? {} : { arches: ["s390", "s390x"] }) } });
+  const { comment, ...made } = profile;
+  const base = { ...made, syscalls: [clone(0, false), clone(1, true), ...made.syscalls.slice(0, -1)] };
+  assert.deepEqual(hewnProfile(base, madeFrom(profile)), profile);
+  // The commit it names is the one --check makes it again from, and the file is the script's own text of it.
+  assert.equal(madeFrom(profile), /at ([0-9a-f]{40})/.exec(comment[1])![1]);
+  assert.equal(profileText(hewnProfile(base, madeFrom(profile))), read("docker/seccomp.json"));
+  assert.throws(() => madeFrom({ defaultAction: "SCMP_ACT_ERRNO", syscalls: [] }), /names no moby\/profiles commit/);
+  assert.throws(() => hewnProfile({ defaultAction: "SCMP_ACT_ERRNO", syscalls: [] }, "x"), /two clone rules/);
+  assert.match(read("docker/Dockerfile"), /COPY --chmod=644 docker\/seccomp\.json \/usr\/local\/share\/hewn\/seccomp\.json/);
+  const fetch = "docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json.new && mv seccomp.json.new seccomp.json";
+  for (const f of ["docs/docker.md", "docker/compose.yaml", "docker/hewn"]) assert.ok(read(f).includes(f === "docker/hewn" ? fetch.replace("ghcr.io/hewntools/hewn", "$IMAGE") : fetch), f);
+});
+
+test("the sandbox's refusal: each step on lines of its own, its command alone; a kernel without user namespaces gets the host's commands, each setting in its own file, whenever it applies", (t) => {
+  const script = read("docker/hewn");
+  // The script's own step functions, run with the kernel's two settings in files of the test's.
+  const defs = [/^NL='\n'$/m, /^cmdstep\(\) \{.*\}$/m, /^userns_step\(\) \{\n[\s\S]*?\n\}$/m].map((re) => re.exec(script)?.[0] ?? assert.fail(String(re))).join("\n");
+  const dir = mkdtempSync(join(tmpdir(), "hewn-userns-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "0"), "0\n");
+  writeFileSync(join(dir, "1"), "1\n");
+  const run = (body: string) => execFileSync("sh", ["-c", `${defs}\n${body}`], { encoding: "utf8" });
+  const step = (max: string, clone: string) => run(`userns_step ${join(dir, max)} ${join(dir, clone)}`);
+  const allowMax = "  sudo sysctl -w user.max_user_namespaces=15000 && echo user.max_user_namespaces=15000 | sudo tee /etc/sysctl.d/60-hewn-userns-max.conf >/dev/null";
+  const allowClone = "sudo sysctl -w kernel.unprivileged_userns_clone=1 && echo kernel.unprivileged_userns_clone=1 | sudo tee /etc/sysctl.d/60-hewn-userns-clone.conf >/dev/null";
+  const lead = "and the sandbox needs them; docs/docker.md says what this changes for the whole machine. Allow them on the host, now and after each restart:";
+  assert.equal(step("0", "1"), `\nThis machine's kernel allows no user namespaces (user.max_user_namespaces is 0), ${lead}\n${allowMax}`);
+  assert.equal(step("1", "0"), `\nThis machine's kernel keeps user namespaces to root (kernel.unprivileged_userns_clone is 0), ${lead}\n  ${allowClone}`);
+  // Both: one sentence names both, and each setting keeps a file of its own, so neither step undoes the other.
+  assert.equal(step("0", "0"), `\nThis machine's kernel allows no user namespaces (user.max_user_namespaces is 0) and keeps user namespaces to root (kernel.unprivileged_userns_clone is 0), ${lead}\n${allowMax} && ${allowClone}`);
+  assert.equal(step("1", "1"), "");
+  assert.equal(step("missing", "missing"), "");
+  // Every command ends its line: nothing (a full stop, the next sentence) after it.
+  const steps = run(`printf 'first.%s%s' "$(cmdstep "One" "do one")" "$(userns_step ${join(dir, "0")} ${join(dir, "1")})"`);
+  assert.deepEqual(steps.split("\n").filter((l) => l.startsWith("  ")).map((l) => l.trim()), ["do one", allowMax.trim()]);
+  assert.match(steps, /^first\.\nOne:\n {2}do one\nThis machine's kernel/);
+  // Each step of the refusal is one: its sentence, then its command.
+  for (const s of ["Hewn's seccomp profile goes beside the compose file", "If the image was upgraded, fetch seccomp.json again beside the compose file", "Hewn's AppArmor profile is loaded on the host once"]) assert.ok(script.includes(`cmdstep "${s}" "`), s);
+  assert.doesNotMatch(script, /step="\$step\. |step="\. |stale="\. /);
+  // With an option missing too, it's named after the option's steps; otherwise it comes before a stale profile's.
+  assert.ok(script.includes('if [ -n "$missing" ]; then step="$step$userns"; else step="${userns:-$stale}"; fi'));
+  const page = read("docs/docker.md");
+  assert.match(page, /The setting is the whole machine's: every program on it can then make user namespaces, not just Hewn's container\./);
+  assert.ok(page.includes("grep -rsE 'user_namespaces|userns_clone' /etc/sysctl.conf /etc/sysctl.d /run/sysctl.d /usr/local/lib/sysctl.d /usr/lib/sysctl.d /lib/sysctl.d"));
 });
 
 test("the builder Hewn downloads lives in the builders' volume: on the hewn user's PATH only, never root's, and the hewn user's home (its logins) is there too", () => {

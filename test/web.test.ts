@@ -892,6 +892,31 @@ describe("web client (owner surface)", () => {
       assert.equal((await api("/schedules", { method: "POST", body: { capabilityId: "ui-counter", operation: "increment", cadence: "every second" } })).status, 400);
     });
 
+    test("GET /api/schedules: an active schedule of a tool that waits for the owner's approval says so; a paused or proposed one doesn't, nor one of a ready tool (follow-up to #541)", async () => {
+      await installFrom(platform, resolve(import.meta.dirname, "../seeds/aurora-watch"));
+      assert.ok(platform.readiness("aurora-watch").pendingGrants.length, "just installed, its hosts wait for approval");
+      const make = async (status?: string) => {
+        const made = (await api("/schedules", { method: "POST", body: { capabilityId: "aurora-watch", operation: "fetch_tonight", cadence: "daily 18:00" } })).json;
+        if (status) assert.equal((await api(`/schedules/${made.id}`, { method: "PUT", body: { status } })).json.status, status);
+        return made.id as string;
+      };
+      const active = await make();
+      const paused = await make("paused");
+      const proposed = platform.proposeSchedule(platform.agentStore.authenticate(TOKENS.claude)!, { capabilityId: "aurora-watch", operation: "fetch_tonight", cadence: "daily 19:00" }).id;
+      const ready = (await api("/schedules", { method: "POST", body: { capabilityId: "ui-counter", operation: "increment", cadence: "daily 07:00" } })).json.id;
+      for (const path of ["/schedules", "/capabilities/aurora-watch/schedules"]) {
+        const waits = new Map(((await api(path)).json as any[]).map((x) => [x.id, x.waitsForApproval]));
+        assert.equal(waits.get(active), true, path);
+        assert.equal(waits.get(paused), undefined, path);
+        assert.equal(waits.get(proposed), undefined, path);
+        if (path === "/schedules") assert.equal(waits.get(ready), undefined, path);
+      }
+      await api(`/schedules/${ready}`, { method: "DELETE" });
+      // Gone for good: later tests count the tools and the deleted ones.
+      platform.archive(USER, "aurora-watch");
+      await platform.purge(USER, "aurora-watch", "aurora-watch");
+    });
+
     test("authority changes show on Activity", async () => {
       platform.setSecret(USER, "secret-echo", "API_TOKEN", "x");
       const items = (await api("/activity?limit=300")).json.items;
@@ -1271,6 +1296,48 @@ describe("web client (owner surface)", () => {
         await api("/capabilities/maybe-setting/config/GREETING", { method: "PUT", body: { value: "Hi" } });
         assert.equal(platform.readiness("maybe-setting").ready, true);
         assert.match((await row("maybe-setting")).detail, /^wants to read .+ · optional$/);
+        // It runs without it: told, not warned.
+        assert.equal((await row("maybe-setting")).severity, "info");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    test("an optional tool (ABI 2.9): a connection still without its key gets its own row, not the optional ask's", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-optional-key-"));
+      try {
+        cpSync(resolve(FIX, "secret-echo"), dir, { recursive: true });
+        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-key", name: "Maybe Key", abi: "2.9", requires: { ...m.requires, capabilities: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
+        await installFrom(platform, dir);
+        const rows = async () => (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "maybe-key");
+        // Its key allowed, but not given yet: what's left is the key and the optional ask.
+        await api("/capabilities/maybe-key/grants/approve", { method: "POST", body: { grant: "secret:API_TOKEN" } });
+        const st = platform.readiness("maybe-key");
+        assert.deepEqual([st.missingSecrets, st.pendingGrants], [["API_TOKEN"], ["capability:running-log/list_runs@1"]]);
+        // The key it needs: one row, the connection's own, with nothing about the optional ask.
+        assert.deepEqual((await rows()).map((n: any) => [n.kind, n.detail, n.action]), [["connection", "needs API_TOKEN", "Set up"]]);
+        // Its key given: only the optional ask is left, told and not warned.
+        assert.equal((await api("/capabilities/maybe-key/secrets/API_TOKEN", { method: "PUT", body: { value: "s3cret" } })).status, 200);
+        assert.deepEqual((await rows()).map((n: any) => [n.detail.endsWith("· optional"), n.severity]), [[true, "info"]]);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    test("an optional tool (ABI 2.9): an optional ask left on a tool that doesn't run for another reason warns", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-optional-unready-"));
+      try {
+        // A connection that needs a model: its model row gives way to its set-up, so the optional ask takes the row.
+        cpSync(resolve(FIX, "secret-echo"), dir, { recursive: true });
+        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-unready", name: "Maybe Unready", abi: "2.9", requires: { ...m.requires, model: { tier: "light" }, capabilities: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
+        await installFrom(platform, dir);
+        const rows = async () => (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "maybe-unready");
+        for (const grant of platform.readiness("maybe-unready").pendingGrants.filter((g) => !g.startsWith("capability:"))) await api("/capabilities/maybe-unready/grants/approve", { method: "POST", body: { grant } });
+        assert.equal((await api("/capabilities/maybe-unready/secrets/API_TOKEN", { method: "PUT", body: { value: "s3cret" } })).status, 200);
+        const st = platform.readiness("maybe-unready");
+        assert.deepEqual([st.pendingGrants, !!st.missingModel, st.ready], [["capability:running-log/list_runs@1"], true, false]);
+        // Left: the optional ask, on a tool that doesn't run without a model. Warned, not told.
+        assert.deepEqual((await rows()).map((n: any) => [n.detail.endsWith("· optional"), n.severity]), [[true, "warn"]]);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
@@ -1281,8 +1348,11 @@ describe("web client (owner surface)", () => {
       assert.ok(Array.isArray(r.needs) && Array.isArray(r.building));
       assert.equal(r.recent, undefined, "recent only when asked for");
       for (const n of r.needs) {
-        // What needs the owner is a warning or worse; only the notice after an upgrade just tells (info).
-        assert.ok(n.kind === "release" ? n.severity === "info" : ["warn", "danger"].includes(n.severity), JSON.stringify(n));
+        // What needs the owner is a warning or worse; only the notice after an upgrade and an optional ask just tell
+        // (info). An optional ask warns only when its tool doesn't run for another reason (below).
+        const tells = n.kind === "release" || / · optional$/.test(n.detail);
+        const may = n.kind === "release" ? ["info"] : tells ? ["info", "warn"] : ["warn", "danger"];
+        assert.ok(may.includes(n.severity), JSON.stringify(n));
         assert.ok(n.title && n.detail && n.action && n.kind && n.id, JSON.stringify(n));
       }
       // Secret Echo is a connection waiting for its secret: one row, to set it up.
