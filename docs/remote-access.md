@@ -1,8 +1,8 @@
 # Using Hewn from anywhere
 
-This guide is for a Hewn on an always-on machine (a Mac mini, a home server, a VPS) that you want to reach from your phone and other computers. You give Hewn an address you own (the **public URL**), put HTTPS in front of it, sign each device in once with a link from the server, and from then on with a **passkey**.
+This guide is for a Hewn on a machine that stays on ([which box](which-box.md): a Mac mini, a Pi, a NAS, a VM), for agents in the cloud and for you on your phone and other computers. You give Hewn an address you own (the **public URL**), carry it there with a named tunnel or your own reverse proxy, sign each device in once with a link from the server, and from then on with a **passkey**. Hewn in Docker does the same: see [Hewn in Docker](docker.md).
 
-It's a self-hosting setup: a domain, DNS and a reverse proxy. For access from anywhere without running a server, [Hewn Cloud](https://hewn.tools/?source=docs-remote-access#cloud), the hosted version, is the easy path. It's an invite-only alpha: invites go out in small waves, to people on the waitlist, and the price isn't set yet.
+It's a self-hosting setup, on a domain of yours. **The self-hosted way is a named Cloudflare tunnel:** no port to open and no certificate to keep, and it works behind a home router. A reverse proxy is the other way, for a machine with its own public address or a proxy you already run. For access from anywhere without running a server, [Hewn Cloud](https://hewn.tools/?source=docs-remote-access#cloud), the hosted version, is the easy path. It's an invite-only alpha: invites go out in small waves, to people on the waitlist, and the price isn't set yet.
 
 Without a public URL, the web client is only on the machine Hewn runs on (`hewn open`).
 
@@ -12,8 +12,8 @@ Ways to reach Hewn from elsewhere:
 
 | | Stable address | What answers | Needs |
 | --- | --- | --- | --- |
-| **Public URL** behind a reverse proxy (this guide) | yes | the web client, tool UIs, MCP | a domain, DNS and HTTPS |
-| **Public URL** on a [named cloudflared tunnel](#a-named-cloudflared-tunnel) | yes | the web client, tool UIs, MCP | a Cloudflare account and a domain |
+| **Public URL** on a [named cloudflared tunnel](#2-a-named-cloudflared-tunnel) | yes | the web client, tool UIs, MCP | a Cloudflare account and a domain |
+| **Public URL** behind a [reverse proxy](#3-or-a-reverse-proxy) | yes | the web client, tool UIs, MCP | a domain, DNS and HTTPS |
 | [Named cloudflared tunnel](agents.md#without-a-public-url-a-tunnel), no public URL | yes | MCP only | a Cloudflare account and a domain |
 | [Tailscale Funnel](agents.md#without-a-public-url-a-tunnel) | yes | MCP only | Funnel enabled for your tailnet (not yet tested) |
 | [Quick tunnel](agents.md#without-a-public-url-a-tunnel) (`--quick`) | no: a new one on every start | MCP only | `cloudflared` |
@@ -54,7 +54,26 @@ It must be `https://` and a domain name (passkeys can't be made for an IP addres
 
 `hewn url` prints everything below for your address. Run it again at any time to see it.
 
-## 2. DNS
+## 2. A named cloudflared tunnel
+
+For a server behind a home router, or any you can't open ports on, with no reverse proxy. You need a Cloudflare account with your domain on it, and `cloudflared` on the server. Once:
+
+```sh
+cloudflared tunnel login
+cloudflared tunnel create hewn
+cloudflared tunnel route dns hewn hewn.example.com
+hewn tunnel start --cloudflared hewn --hostname hewn.example.com
+```
+
+The tunnel's DNS record is the only one you need. The tunnel runs with Hewn and comes back when Hewn restarts; `hewn tunnel status` shows it. Then go on with [step 4](#4-sign-in-then-add-a-passkey).
+
+Quick tunnels (`--quick`) and Tailscale Funnel stay MCP-only: a quick tunnel changes address on every start ([Connecting agents](agents.md#without-a-public-url-a-tunnel)).
+
+## 3. Or a reverse proxy
+
+For a machine with its own public address, or a proxy you already run.
+
+### DNS
 
 One record at your DNS provider, pointing at the address the internet reaches your reverse proxy on:
 
@@ -62,7 +81,7 @@ One record at your DNS provider, pointing at the address the internet reaches yo
 hewn.example.com    A    <your public IP>
 ```
 
-## 3. HTTPS in front of Hewn
+### HTTPS in front of Hewn
 
 Your reverse proxy serves `hewn.example.com` over HTTPS and forwards to Hewn's **public listener**, `127.0.0.1:7718` (the local port + 1, or `HEWN_PUBLIC_PORT`), keeping the `Host` header. On the public URL it serves the web client, tool apps, passkey sign-in, MCP and OAuth. Admin never answers there, and requests are rate limited per address.
 
@@ -188,12 +207,6 @@ Calls come from the call logs, so they reach back only as far as those are kept 
 ### Other reverse proxies
 
 Anything that serves `hewn.example.com` over HTTPS and forwards to the public listener with the original `Host` works (nginx: `proxy_set_header Host $host;`, and turn off buffering for `text/event-stream`).
-
-### A named cloudflared tunnel
-
-For a server you can't open ports on, and no reverse proxy: `hewn tunnel start --cloudflared <tunnel> --hostname hewn.example.com`, then `hewn url https://hewn.example.com`. The tunnel's DNS record replaces the one in step 2.
-
-Quick tunnels (`--quick`) and Tailscale Funnel stay MCP-only: a quick tunnel changes address on every start.
 
 ## 4. Sign in, then add a passkey
 
