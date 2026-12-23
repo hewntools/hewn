@@ -3,7 +3,7 @@
 import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, postStream, setWallpaper, toast } from "../kit.js";
 import { briefParts } from "./brief.js";
 import { brandTile, goAfter, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, rewriter, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
-import { installFromFileOrLink } from "./install.js";
+import { installFromFileOrLink, toolRef } from "./install.js";
 import { jobModelOf, saveBuildModel } from "./home.js";
 import { cadenceText } from "./schedules.js";
 import { memoryNotice } from "./tool-actions.js";
@@ -341,6 +341,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   const showReply = (reply, live, nextVersion) => {
     // Questions come as one message, with the questions as a list; a proposal's message sits above its card.
     if (reply.message && reply.kind !== "questions") say("them", reply.message);
+    if (reply.official?.length && reply.kind !== "questions") thread.append(officialNote(reply.official));
     draftNow.hidden = reply.kind !== "questions";
     // What it remembered (or dropped) for later builds: shown as saved, with Undo. Only as it arrives: not
     // again on return, nor for a reply that came while no view was looking (the rules are saved all the same).
@@ -567,6 +568,27 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     focus: () => (input.focus(), grow()),
     setText: (t) => ((input.value = t), syncSend(), input.focus(), grow()),
   };
+}
+
+/**
+ * Official Tools the intake named as covering the request: each by its name with its glyph, linked to its page among
+ * Official Tools, where the owner installs it. Only tools on the shelf are drawn: Hewn kept only those, and an id it
+ * doesn't find there (a shelf changed since) isn't shown.
+ */
+function officialNote(ids) {
+  const box = h("div", { class: "notice official-note", hidden: true });
+  api("/hub").then(
+    (r) => {
+      const cards = ids.map((id) => (r.tools ?? []).find((t) => t.id === id)).filter(Boolean);
+      if (!cards.length) return;
+      const named = (c) => h("a", { href: `#/new/tools/${enc(c.id)}` }, toolRef(c.id, { shelf: r.tools }), c.kind === "connection" ? " connection" : "");
+      const list = cards.map(named).flatMap((w, i) => (i === 0 ? [w] : [i === cards.length - 1 ? " and " : ", ", w]));
+      put(box, h("span", { class: "grow" }, "In Official Tools: ", list, "."));
+      box.hidden = false;
+    },
+    () => {},
+  );
+  return box;
 }
 
 /** The intake's message and its questions as one chat message: paragraphs, the questions numbered. */
@@ -891,7 +913,8 @@ const conversationNodes = (turns, ctx = {}) =>
   turns.map((t) => {
     // A turn kept as text only (from before replies were kept) is read back into the reply it was.
     const r = t.role === "intake" ? (t.reply ?? legacyReply(t.content, ctx.mode)) : null;
-    if (r?.kind === "questions") return themBubble(chatText(r.message, r.questions));
+    if (r?.kind === "questions") return [themBubble(chatText(r.message, r.questions)), r.official?.length && officialNote(r.official)];
+    if (r?.kind === "answer" && r.official?.length) return [themBubble(r.message), officialNote(r.official)];
     if (r?.kind === "new_tool") return [r.message && themBubble(r.message), newToolNote(r.draft, true)];
     const list = r?.kind === "draft" ? [r.draft] : r?.kind === "ideas" ? r.ideas : r?.kind === "widgets" ? r.proposals : r?.kind === "schedules" ? r.schedules : r?.kind === "polish" ? [r.polish] : null;
     if (list?.length && "cap" in ctx) {

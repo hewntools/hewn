@@ -123,8 +123,8 @@ export const platformWith = (home: Home, b: () => CapabilityBuilder, opts: Omit<
   });
 
 /** Start the HTTP surface (web client, UIs, MCP) for a test platform on a free port. */
-export const serve = (platform: Platform, home: Home, opts: { intake?: Intake; setup?: SetupHooks; log?: (l: string) => void } = {}) =>
-  startServer(platform, 0, (port) => nodeSurfaceHost(home, { port, log: opts.log ?? (() => {}), intake: opts.intake, setup: opts.setup }));
+export const serve = (platform: Platform, home: Home, opts: { intake?: Intake; setup?: SetupHooks; log?: (l: string) => void; shelfDir?: string } = {}) =>
+  startServer(platform, 0, (port) => nodeSurfaceHost(home, { port, log: opts.log ?? (() => {}), intake: opts.intake, setup: opts.setup, shelfDir: opts.shelfDir }));
 
 /**
  * A stand-in Hewn's answer when the CLI asks it to show it holds `token` before sending it (token-fetch.ts): true when

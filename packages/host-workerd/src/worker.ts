@@ -953,6 +953,7 @@ export class HewnDO extends DurableObject<Env> {
         sameDisk: async () => (await sv.json<{ sameDisk?: boolean | null }>("/backups/list", {})).sameDisk ?? null,
       },
       tools: () => sv.json("/setup/tools", {}),
+      fetchBuilder: (name: string) => sv.json("/setup/fetch-builder", { name }),
       signInCommand: () => sv.json<{ command?: string }>("/setup/sign-in-command", {}).then((r) => r.command),
       // The supervisor's, handed to workerd at start (an upgrade restarts it).
       version: async () => this.env.VERSION ?? "",

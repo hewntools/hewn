@@ -162,7 +162,7 @@
     },
     {
       "name": "widget_today",
-      "description": "Widget: today's habits, drawn by Habits in its own look: how many are done as a chain of links, a tick to check off each one still open, and on the large size each habit's week as streak chains. Returns what its layout (ui/widgets/today.html) is filled with, and its plain words as text.",
+      "description": "Widget: today's habits, in Habits' own look: how many are done as a chain of links, a tick to check off each one still open, and on the large size each habit's week as streak chains. Returns what its layout (ui/widgets/today.html) is filled with, and its plain words as text.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },

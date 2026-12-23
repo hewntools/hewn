@@ -8,31 +8,54 @@
   "versions": [
     {
       "version": 1,
-      "line": "On the shelf: lists and reads issues",
+      "line": "Lists and reads issues",
       "date": "2026-12-22"
     }
   ],
   "summary": {
-    "message": "A connection to GitHub, under Connections once installed. It lists a repository's issues, all of them or those one person opened, reads one issue with its labels, milestone and comments, and says whose token it holds. Your tools and agents read GitHub through it. It asks for a fine-grained token that can only read: with Public repositories chosen and every permission off, GitHub lets it read every public repository and nothing else.",
-    "keeps": "Nothing of its own: its token is in Hewn's secret store, never in the tool.",
-    "reaches": "GitHub's API (api.github.com) with your token, to read issues and the token's own account.",
+    "message": "A connection to GitHub, under Connections once it's installed. Your tools and agents read GitHub through it: a repository's issues (all of them, or those one person opened), one issue with its labels, milestone and comments, and which account the token belongs to. Make a fine-grained token that can only read: with Public repositories chosen and every permission off, the token reads every public repository and nothing else.",
+    "keeps": "The token is kept in Hewn's secret store, not in the tool.",
+    "reaches": "Requests go to GitHub's API (api.github.com) with your token, to read issues and the token's account.",
     "findings": [
       {
         "kind": "warn",
-        "title": "Passes on what anyone wrote on GitHub",
+        "title": "What anyone wrote on GitHub is passed on as it is",
         "detail": "Issue and comment text is written by whoever opened or commented on it, and goes as it is to the tools and agents that call this connection."
       },
       {
         "kind": "ok",
-        "title": "Writes nothing to GitHub",
-        "detail": "Every request it makes is a GET, and it has no operation that creates, changes or deletes.",
+        "title": "Nothing is written to GitHub",
+        "detail": "Every request is a GET, and no operation creates, changes or deletes anything.",
         "file": "src/index.ts",
         "line": 23
       },
       {
         "kind": "ok",
-        "title": "Reaches only api.github.com, the one host it asks for"
+        "title": "Requests go only to api.github.com, the one host allowed"
       }
     ]
+  },
+  "secret": {
+    "chip": "Your GitHub token · read-only",
+    "title": "A GitHub token",
+    "kind": "Fine-grained · you make it on GitHub",
+    "can": [
+      {
+        "what": "Public repositories",
+        "word": "read",
+        "tone": "yes"
+      },
+      {
+        "what": "Private repositories",
+        "word": "none",
+        "tone": "no"
+      },
+      {
+        "what": "Write anything",
+        "word": "none",
+        "tone": "no"
+      }
+    ],
+    "where": "https://github.com/settings/personal-access-tokens/new"
   }
 }

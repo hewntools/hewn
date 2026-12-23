@@ -44,6 +44,7 @@ What a change to anything built on `ui.css` is judged by. The design system stew
 - **Say less.** One line beats a paragraph. No onboarding prose, no "Welcome to…". The owner hates bloated AI interfaces.
 - Sentence case everywhere. Buttons are verbs: *Authorize*, *Build it*, *Try again*, *Not now*.
 - Address the owner as "you". The platform doesn't speak as "I" or "we". Intake is the only conversational surface.
+- **The owner acts; things happen.** Say what happens to the owner's things and what the owner can do; Hewn, a page or a setting is never the actor. The thing that runs is the subject ("Schedules that are on run at their time once the tool is installed"), a control is an instruction ("Change them later in Info › Schedules"). Write a whole sentence when a fragment would hide what happens, when, or how to undo it.
 - Machine names stay literal and in mono: `record_run@1`, `running-log`. Human names in sans: Running Log.
 - Status is a word, not a sentence: *needs you*, *failed*, *live*, *v3*.
 - No emoji. No exclamation marks.
