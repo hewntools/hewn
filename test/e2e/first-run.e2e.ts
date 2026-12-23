@@ -909,9 +909,18 @@ try {
       await askFromScreen({ area: "agents", set: { approvalMode: "live" } });
       await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
       const none = page.locator("dialog.allow-sheet[open]", { hasText: "The changes weren't set" });
-      await none.getByText("Get started's ask ran out, was already answered, or Get started changed after it asked. Ask again from Get started.").waitFor({ timeout: 15_000 });
+      await none.getByText("This request has expired, was already answered, or Get started was changed since. Open Get started and try again.").waitFor({ timeout: 15_000 });
       if (await none.getByText("isn't connected any more").count()) throw new Error("a refused confirm blamed the agents");
-      await none.screenshot({ path: shot("allow-none-set") });
+      // Its pictures, light and dark, on a desktop and a phone.
+      for (const colorScheme of ["light", "dark"] as const)
+        for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
+          await page.emulateMedia({ colorScheme });
+          await page.setViewportSize(viewport);
+          await page.waitForTimeout(300);
+          await page.screenshot({ path: shot(`allow-none-set-${colorScheme}-${form}`) });
+        }
+      await page.emulateMedia({ colorScheme: null });
+      await page.setViewportSize({ width: 1000, height: 900 });
       await none.getByRole("button", { name: "OK" }).click({ timeout: 15_000 });
       await page.unroute(CONFIRM);
       // An ask Hewn doesn't know (who builds, here) is refused, and no confirm shows.

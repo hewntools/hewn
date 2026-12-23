@@ -79,12 +79,12 @@ async function setRows(rows, rec) {
 const rowLine = (r) => `${r.what}: ${r.to}`;
 
 /**
- * Why the confirm as a whole set nothing, in one sentence: the ask was used, ran out or Get started changed since it
- * asked (all of them "not found"), no answer, or the API's own words.
+ * Why the confirm as a whole set nothing, in one sentence: the request was used, ran out or Get started was changed
+ * since (all of them "not found"), no answer, or the API's own words.
  */
 function whyNone(e) {
-  if (e?.status === 404) return "Get started's ask ran out, was already answered, or Get started changed after it asked. Ask again from Get started.";
-  if (e instanceof TypeError || e?.status === 0) return "No answer came back. Check that Hewn is running, then ask again from Get started.";
+  if (e?.status === 404) return "This request has expired, was already answered, or Get started was changed since. Open Get started and try again.";
+  if (e instanceof TypeError || e?.status === 0) return "No answer came back. Check that Hewn is running, then open Get started and try again.";
   return e?.message ?? String(e);
 }
 
