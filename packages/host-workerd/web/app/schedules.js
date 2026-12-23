@@ -45,9 +45,9 @@ const runFailure = (outcome, operation) => String(outcome).replace(/^\w+: /, "")
 /**
  * One schedule as a row: a switch with its next run (a proposed one offers Enable; one paused after
  * failures says why and offers Resume), why the last run failed with Ask builder to fix this, and ×.
- * `after` redraws once something changed; `leave` runs before the fix opens the drawer.
+ * `after` redraws once something changed; `leave` runs before the fix opens the drawer. `allow`: where the owner gives what
+ * the tool waits for (Info's sheet); without it, a waiting row links to the tool's Info.
  */
-/** `allow`: where the owner gives what the tool waits for (Info's sheet); else the row links to the tool's Info. */
 function scheduleRow(c, x, after, leave = () => {}, { allow } = {}) {
   const act = (body, message) => async () => {
     try {
@@ -72,7 +72,7 @@ function scheduleRow(c, x, after, leave = () => {}, { allow } = {}) {
   // Its runs are skipped until the owner allows what the tool asks for: say where, and it runs at its next time after.
   // The line on its own, the way in under it, as a failed run's are: side by side, a phone squeezes the line.
   const waiting = x.status === "active" && x.waitsForApproval;
-  const waits = waiting && h("span", { class: "sub" }, "It runs at its time once you allow what the tool asks for.");
+  const waits = waiting && h("span", { class: "sub" }, "Allow what it needs, and it runs at its time.");
   const waitsFix =
     waiting &&
     h(

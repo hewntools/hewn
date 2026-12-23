@@ -796,9 +796,10 @@ try {
     // Its hosts wait for the owner's approval after the install: its runs are skipped until then, and the row says so,
     // with where to give it (follow-up to #541).
     const ready = async () => (await sv.admin("readiness", { capabilityId: "aurora-watch" })).ready;
-    if (!(await ready())) {
+    if (await ready()) throw new Error("Aurora Watch is ready right after its install: its hosts were to wait for approval");
+    {
       await info.getByText("Daily 18:00 · waits for your approval", { exact: true }).waitFor();
-      await info.getByText("It runs at its time once you allow what the tool asks for.", { exact: true }).waitFor();
+      await info.getByText("Allow what it needs, and it runs at its time.", { exact: true }).waitFor();
       for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const)
         for (const scheme of ["light", "dark"] as const) {
           const ctx = await browser.newContext({ viewport, isMobile: form === "phone", hasTouch: form === "phone", deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: "reduce" });

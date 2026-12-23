@@ -1293,7 +1293,6 @@ const recentBuilds = (platform: Platform, owner: Agent) => platform.registry.rec
 /** A key-lock row as an agent reads it (`inbox_list`): it can't build until the owner looks, and nothing of why. */
 export const KEY_LOCK_WORDS = "can't build until you look at the Inbox";
 
-/** Where the owner deals with an Inbox item in the web client: the page its row leads to, else Home, where the Inbox is. */
 /** A tool's schedules for Info › Schedules: an active one whose runs are skipped while the tool waits for the owner's approval says so. */
 function withWaits(platform: Platform, list: Schedule[]): (Schedule & { waitsForApproval?: true })[] {
   const waits = new Map<string, boolean>();
@@ -1301,6 +1300,7 @@ function withWaits(platform: Platform, list: Schedule[]): (Schedule & { waitsFor
   return list.map((s) => (s.status === "active" && of(s.capabilityId) ? { ...s, waitsForApproval: true as const } : s));
 }
 
+/** Where the owner deals with an Inbox item in the web client: the page its row leads to, else Home, where the Inbox is. */
 export function inboxLink(n: InboxItem): string {
   const enc = encodeURIComponent;
   if ((n.kind === "build" || n.kind === "review") && n.buildId) return `/#/b/${enc(n.buildId)}`;

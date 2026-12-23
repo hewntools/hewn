@@ -217,10 +217,6 @@ export class Schedules extends Domain {
   }
 
   /**
-   * Whether all that keeps a tool from being ready is access the owner hasn't decided on yet: a required grant waiting for
-   * approval, none the owner said no to, and nothing else missing (a key, a setting, a tool it needs).
-   */
-  /**
    * Whether a tool's runs are skipped because it waits for the owner's approval: of its hosts or other tools, with none
    * of them declined and nothing else missing (a tool just installed, or an update that asks for more). Info › Schedules
    * says so on each of its schedules.
