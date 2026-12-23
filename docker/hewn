@@ -62,7 +62,15 @@ sandbox() {
     missing="${missing:+$missing, }apparmor=hewn"
     step="$step. Hewn's AppArmor profile is loaded on the host once: docker run --rm --entrypoint cat $IMAGE /usr/local/share/hewn/apparmor | sudo tee /etc/apparmor.d/hewn >/dev/null && sudo apparmor_parser -r -W /etc/apparmor.d/hewn"
   fi
-  [ -n "$missing" ] || step="$stale"
+  # A kernel that allows no user namespaces, or keeps them to root, stops bubblewrap whatever the container is given.
+  # These two are the host's own settings (a container sees the host's values), so the step is the host's.
+  userns=""
+  if [ "$(cat /proc/sys/user/max_user_namespaces 2>/dev/null)" = 0 ]; then
+    userns=". This machine's kernel allows no user namespaces (user.max_user_namespaces is 0), and the sandbox needs them. Allow them on the host: echo user.max_user_namespaces=15000 | sudo tee /etc/sysctl.d/60-hewn-userns.conf && sudo sysctl --system"
+  elif [ "$(cat /proc/sys/kernel/unprivileged_userns_clone 2>/dev/null)" = 0 ]; then
+    userns=". This machine's kernel keeps user namespaces to root (kernel.unprivileged_userns_clone is 0), and the sandbox needs them. Allow them on the host: echo kernel.unprivileged_userns_clone=1 | sudo tee /etc/sysctl.d/60-hewn-userns.conf && sudo sysctl --system"
+  fi
+  [ -n "$missing" ] || step="${userns:-$stale}"
   refuse "Hewn's sandbox can't run in this container (${missing:+missing security_opt: $missing; }$(echo "$out" | head -1)): the compose file sets seccomp=./seccomp.json, systempaths=unconfined and apparmor=hewn, for this container only; docs/docker.md says what they change$step"
 }
 

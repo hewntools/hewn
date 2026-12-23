@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { hewnProfile, SANDBOX_CALLS } from "../scripts/seccomp-profile.ts";
+import { hewnProfile, madeFrom, profileText, SANDBOX_CALLS } from "../scripts/seccomp-profile.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
@@ -120,11 +120,25 @@ test("the seccomp profile is Docker's default with the sandbox's calls allowed: 
   const clone = (index: number, s390: boolean) => ({ names: ["clone"], action: "SCMP_ACT_ALLOW", args: [{ index, value: 2114060288, op: "SCMP_CMP_MASKED_EQ" }], excludes: { caps: ["CAP_SYS_ADMIN"], ...(s390 ? {} : { arches: ["s390", "s390x"] }) } });
   const { comment, ...made } = profile;
   const base = { ...made, syscalls: [clone(0, false), clone(1, true), ...made.syscalls.slice(0, -1)] };
-  assert.deepEqual(hewnProfile(base, /at ([0-9a-f]{40})/.exec(comment[1])![1]), profile);
+  assert.deepEqual(hewnProfile(base, madeFrom(profile)), profile);
+  // The commit it names is the one --check makes it again from, and the file is the script's own text of it.
+  assert.equal(madeFrom(profile), /at ([0-9a-f]{40})/.exec(comment[1])![1]);
+  assert.equal(profileText(hewnProfile(base, madeFrom(profile))), read("docker/seccomp.json"));
+  assert.throws(() => madeFrom({ defaultAction: "SCMP_ACT_ERRNO", syscalls: [] }), /names no moby\/profiles commit/);
   assert.throws(() => hewnProfile({ defaultAction: "SCMP_ACT_ERRNO", syscalls: [] }, "x"), /two clone rules/);
   assert.match(read("docker/Dockerfile"), /COPY --chmod=644 docker\/seccomp\.json \/usr\/local\/share\/hewn\/seccomp\.json/);
   const fetch = "docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json.new && mv seccomp.json.new seccomp.json";
   for (const f of ["docs/docker.md", "docker/compose.yaml", "docker/hewn"]) assert.ok(read(f).includes(f === "docker/hewn" ? fetch.replace("ghcr.io/hewntools/hewn", "$IMAGE") : fetch), f);
+});
+
+test("the sandbox's refusal: a kernel that allows no user namespaces, or keeps them to root, gets the host's setting, in whole sentences, before a stale profile's step", () => {
+  const script = read("docker/hewn");
+  for (const [file, setting] of [["/proc/sys/user/max_user_namespaces", "user.max_user_namespaces=15000"], ["/proc/sys/kernel/unprivileged_userns_clone", "kernel.unprivileged_userns_clone=1"]]) {
+    assert.ok(script.includes(`"$(cat ${file} 2>/dev/null)" = 0`), file);
+    assert.ok(script.includes(`, and the sandbox needs them. Allow them on the host: echo ${setting} | sudo tee /etc/sysctl.d/60-hewn-userns.conf && sudo sysctl --system"`), setting);
+  }
+  assert.ok(script.includes('[ -n "$missing" ] || step="${userns:-$stale}"'));
+  assert.match(read("docs/docker.md"), /the message also says when this machine's kernel allows no user namespaces, or keeps them to root, and gives the setting that allows them\. The sandbox needs them, and only the host can change the setting\./);
 });
 
 test("the builder Hewn downloads lives in the builders' volume: on the hewn user's PATH only, never root's, and the hewn user's home (its logins) is there too", () => {

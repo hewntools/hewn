@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Start Hewn's Docker image as the docs' compose file does, and check what docs/docker.md promises:
 #   - without the three security options, or without the key, or with a key file others can read, it doesn't start,
-#     and says what's missing;
+#     and says what's missing; under a seccomp.json older than the image, it names the command that fetches it again;
 #   - with them, Hewn runs as uid 10001 with no capabilities and its sandbox on (hewn doctor says so), and nothing in
 #     the container runs as root, its health check included;
 #   - the optional tunnel stays off until its profile is on: Hewn starts alone, with no error; turned on without its
@@ -76,6 +76,13 @@ out=$(docker run --rm --security-opt seccomp="$WORK/seccomp.json" ${apparmor:+--
 grep -q "missing security_opt: systempaths=unconfined;" <<<"$out" || fail "under Hewn's seccomp profile, without systempaths=unconfined, it said: $out"
 ! grep -q "fetch seccomp.json again" <<<"$out" || fail "with only systempaths missing, it sent the reader to fetch seccomp.json again: $out"
 ok "under Hewn's seccomp profile: its filter passes, only what's missing is named"
+# A seccomp.json older than the image (an upgrade that didn't fetch it again): one without pivot_root, which the
+# sandbox makes, is refused, sending the reader to fetch it again, and nothing is named as missing.
+python3 -c 'import json, sys; p = json.load(open(sys.argv[1])); r = p["syscalls"][-1]; r["names"].remove("pivot_root"); json.dump(p, open(sys.argv[2], "w"))' "$WORK/seccomp.json" "$WORK/seccomp-stale.json" || fail "couldn't make a profile without pivot_root"
+out=$(docker run --rm --security-opt seccomp="$WORK/seccomp-stale.json" --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} "$IMAGE" 2>&1) && fail "it started under a profile without pivot_root: $out"
+grep -qF "If the image was upgraded, fetch seccomp.json again beside the compose file: docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json.new && mv seccomp.json.new seccomp.json" <<<"$out" || fail "under a profile without pivot_root it said: $out"
+! grep -q "missing security_opt" <<<"$out" || fail "under a profile without pivot_root it named something missing: $out"
+ok "a seccomp.json older than the image (no pivot_root): refused, naming the command that fetches it again"
 out=$(docker run --rm --security-opt seccomp="$WORK/seccomp.json" --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} "$IMAGE" 2>&1) && fail "it started without the key: $out"
 grep -qF "no secrets key is handed in: make one next to the compose file with (umask 077; head -c 32 /dev/urandom | base64 > hewn.key)" <<<"$out" || fail "without the key it said: $out"
 ok "without the key: refused, naming the command that makes one"
