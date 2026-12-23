@@ -54,7 +54,7 @@ let keepUi = false;
 // Hewn's own intake, in steps that set it (none runs otherwise). A tool's Change drawer is its thread, kept in Hewn
 // (#482): a reply routed in the browser never reaches it, so steps whose drawer is read back, after a reload or from
 // another page, answer here instead.
-let intakeReply: ((req: IntakeRequest) => IntakeReply) | null = null;
+let intakeReply: ((req: IntakeRequest, signal?: AbortSignal) => IntakeReply | Promise<IntakeReply>) | null = null;
 const builder: CapabilityBuilder = {
   name: "claude",
   build: async (job) => {
@@ -84,9 +84,9 @@ const sv = await startSupervisor({
   ...(real
     ? {}
     : {
-        intake: () => async (req: IntakeRequest) => {
+        intake: () => async (req: IntakeRequest, _progress?: unknown, signal?: AbortSignal) => {
           if (!intakeReply) throw new Error("No intake in this step.");
-          return intakeReply(req);
+          return intakeReply(req, signal);
         },
       }),
   log: real ? (l) => /build|attempt|promot|FAIL/i.test(l) && console.log(`  [hewn] ${l.slice(0, 160)}`) : () => {},
@@ -9080,6 +9080,28 @@ export const operations = {
       } finally {
         await ctx.close();
       }
+      // A reply on its way when the tab that sent it reloads: Send is Stop, the proposal's Build is off, and Stop puts the
+      // message back in the box.
+      const drawer = page.locator(".drawer");
+      intakeReply = () => ({ kind: "draft", message: "A watchlist, apart from the diary.", draft: { request: "Add a watchlist" } }) as IntakeReply;
+      await drawer.getByRole("button", { name: "Send" }).click();
+      const buildBtn = drawer.getByRole("button", { name: "Build change" });
+      await buildBtn.waitFor({ timeout: 10_000 });
+      intakeReply = (_req, signal) => new Promise((_res, rej) => signal?.addEventListener("abort", () => rej(new Error("stopped"))));
+      await box.fill("And a rating out of ten");
+      await drawer.getByRole("button", { name: "Send" }).click();
+      await drawer.locator(".bubble.them.typing").waitFor();
+      await page.reload();
+      await drawer.locator(".bubble.them.typing").waitFor({ timeout: 10_000 });
+      const stop = drawer.getByRole("button", { name: "Stop" });
+      await stop.waitFor();
+      if (await drawer.getByRole("button", { name: "Send" }).count()) throw new Error("Send is there beside a reply on its way");
+      if (await buildBtn.isEnabled()) throw new Error("Build is on while a reply is on its way");
+      await stop.click();
+      await drawer.locator(".small.faint", { hasText: "Stopped." }).waitFor({ timeout: 10_000 });
+      if ((await box.inputValue()) !== "And a rating out of ten") throw new Error(`after Stop the box has "${await box.inputValue()}"`);
+      await drawer.getByRole("button", { name: "Send" }).waitFor();
+      if (!(await buildBtn.isEnabled())) throw new Error("Build stays off after Stop");
       // Start over: shown once a conversation goes on; it asks first, and Cancel keeps the conversation.
       intakeReply = () => ({ kind: "answer", message: "Noted." });
       await box.fill("Is the rating out of five or ten?");

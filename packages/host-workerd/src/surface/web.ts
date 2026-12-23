@@ -332,14 +332,14 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         const start = (conversation: BuildTurn[] | undefined) =>
           platform.modify(owner, { capabilityId: id, request: body.request, ...(body.after ? { after: String(body.after) } : {}), ...(body.schedules !== undefined ? { schedules: body.schedules } : {}), ...(body.held !== undefined ? { held: body.held } : {}), ...(body.failed !== undefined ? { failed: body.failed } : {}), ...pick(body, ["model", "effort"]), ...(conversation !== undefined ? { conversation } : {}) });
         // `thread`: built from the tool's thread, with the conversation going on there (not the client's copy of it).
-        return body.thread === true && body.held === undefined && body.failed === undefined ? platform.buildFromThread(owner, id, start) : start(body.conversation);
+        return body.thread === true && body.held === undefined && body.failed === undefined ? buildFromThread(platform, owner, id, start) : start(body.conversation);
       }
       // Polish: the passes on a tool already live (owner only). `realData`: the builder sees a copy of the tool's own data.
       case "POST polish": {
         const body = await readJson(req);
         const start = (conversation: BuildTurn[] | undefined) =>
           platform.polish(owner, { capabilityId: id, ...(body.note !== undefined ? { note: body.note } : {}), ...(body.realData !== undefined ? { realData: body.realData } : {}), ...pick(body, ["model", "effort"]), ...(conversation !== undefined ? { conversation } : {}) });
-        return body.thread === true ? platform.buildFromThread(owner, id, start) : start(body.conversation);
+        return body.thread === true ? buildFromThread(platform, owner, id, start) : start(body.conversation);
       }
       // The tool's thread (#482): its turns, its builds and the versions they made, and a reply on its way.
       case "GET thread":
@@ -359,7 +359,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         const body = await readJson(req);
         const start = (conversation: BuildTurn[] | undefined) =>
           platform.addWidgets(owner, { capabilityId: id, ...(body.request ? { request: String(body.request) } : {}), ...(body.after ? { after: String(body.after) } : {}), ...pick(body, ["model", "effort"]), ...(conversation !== undefined ? { conversation } : {}) });
-        return body.thread === true ? platform.buildFromThread(owner, id, start) : start(body.conversation);
+        return body.thread === true ? buildFromThread(platform, owner, id, start) : start(body.conversation);
       }
       // A renewal for the open page's frame whose session ran out (only its api/session, under the UI key, takes it).
       case "POST renew":
@@ -1027,6 +1027,14 @@ class ThreadReply {
   }
 }
 const threadReplies = new Map<string, ThreadReply>();
+/**
+ * A build from the tool's thread: refused while a reply in it is on its way (asked for in this tab or another), so a
+ * build never starts without what that reply says, or ends the conversation under it.
+ */
+function buildFromThread(platform: Platform, owner: Agent, capabilityId: string, start: Parameters<Platform["buildFromThread"]>[2]) {
+  if (threadReplies.has(capabilityId)) throw new PlatformError("conflict", "A reply in this thread is on its way. Build once it comes, or stop it.");
+  return platform.buildFromThread(owner, capabilityId, start);
+}
 
 /**
  * A reply as the intake reads it back next turn: its message, and what it proposed in full. The web client's turnOf

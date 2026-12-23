@@ -111,6 +111,35 @@ describe("a tool's thread", () => {
     assert.deepEqual(kinds(await thread()), ["user:Add a notes field", "intake:Here's the change."]);
   });
 
+  test("a build from the thread is refused while a reply in it is on its way: a change, a Polish, widgets", async () => {
+    await say("Add a notes field");
+    let release: (r: IntakeReply) => void = () => {};
+    answer = () => new Promise((res) => (release = res));
+    const next = say("and a mood");
+    while (!(await thread()).pending) await new Promise((r) => setTimeout(r, 5));
+    try {
+      for (const [path, body] of [
+        ["modify", { request: "add notes", thread: true }],
+        ["polish", { thread: true }],
+        ["widgets", { thread: true }],
+      ] as const) {
+        const r = await api(`/capabilities/running-log/${path}`, { method: "POST", body });
+        assert.equal(r.status, 409, `${path}: ${JSON.stringify(r.body)}`);
+        assert.match(r.body.message, /A reply in this thread is on its way/);
+      }
+      assert.ok(!(await thread()).entries.some((e: any) => e.kind === "build"), "nothing built, nothing joined");
+    } finally {
+      release(draft("add notes and a mood"));
+    }
+    await next;
+    // Once it came: the build goes, with all of it.
+    t.queue(() => {});
+    const b = await api("/capabilities/running-log/modify", { method: "POST", body: { request: "add notes and a mood", thread: true } });
+    assert.equal(b.status, 200, JSON.stringify(b.body));
+    await t.platform.settle(b.body.buildId);
+    assert.equal(t.platform.buildContext(USER, b.body.buildId).conversation?.length, 4);
+  });
+
   test("a build from the thread carries the conversation going on there, joins it, and ends it", async () => {
     await say("Add a notes field");
     t.queue(() => {});
