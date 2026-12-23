@@ -57,12 +57,18 @@ On a healthy install, `hewn doctor` says:
 No problems.
 ```
 
-The first run has three steps:
-1. Connect the agents on this machine that will use your tools (Claude Code, Codex, OpenCode).
-2. Choose who [builds your tools](concepts.md#hewns-two-jobs): the agent on this machine that talks each request through with you and builds it.
-3. Describe your first tool.
+A new Hewn opens **Get started**, a tool from [Official Tools](using-hewn.md#official-tools) that shows what Hewn is and asks what you want first:
+- **Start with something ready**: one of the Official Tools.
+- **Build something**:
+  - choose who [builds your tools](concepts.md#hewns-two-jobs): the agent on this machine that talks each request through with you and builds it;
+  - then describe your first tool in Hewn's box beside it.
+- **Connect something you already use**: the [Connections](connections.md) page.
 
-![The first run: Make your own tools. Step 1 lists the agents found on this Mac (Claude Code, Codex) with Connect, step 2 who builds tools, and step 3 a box to describe the first tool](images/first-run.png)
+![Get started: Make your own tools. What Hewn is, drawn as you, your tools and your agents, then three ways in: Start with something ready, Build something, and Connect something you already use](images/get-started.png)
+
+Get started opens by itself while it's your only tool. **Later** goes to Home, where its tile stays; delete it when you're done, and Official Tools have it again. Agents don't see it.
+
+To connect the agents on this machine that will use your tools (Claude Code, Codex, OpenCode), see [Connecting agents](agents.md).
 
 Each agent you connect asks to be approved. Check that the code matches the one in its browser window, choose what it may do, and **Approve** ([Connecting agents](agents.md)):
 

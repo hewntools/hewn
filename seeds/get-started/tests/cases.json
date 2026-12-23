@@ -1,0 +1,15 @@
+[
+  { "name": "nothing chosen yet: the first screen", "operation": "get_progress", "version": 1, "input": {},
+    "expect": { "path": null, "screen": "start", "done": [], "updated_at": null } },
+  { "name": "the Build path chosen, on who builds", "operation": "save_progress", "version": 1, "input": { "path": "build", "screen": "builder" },
+    "expect": { "path": "build", "screen": "builder", "done": [] } },
+  { "name": "a step done, the path kept when not given", "operation": "save_progress", "version": 1, "input": { "screen": "describe", "done": ["builder"] },
+    "expect": { "path": "build", "screen": "describe", "done": ["builder"] } },
+  { "name": "a step done twice is listed once", "operation": "save_progress", "version": 1, "input": { "screen": "describe", "done": ["builder", "sent"] },
+    "expect": { "path": "build", "screen": "describe", "done": ["builder", "sent"] } },
+  { "name": "back to the start keeps what's done", "operation": "save_progress", "version": 1, "input": { "path": null, "screen": "start" },
+    "expect": { "path": null, "screen": "start", "done": ["builder", "sent"] } },
+  { "name": "where the owner is, kept", "operation": "get_progress", "version": 1, "input": {},
+    "expect": { "path": null, "screen": "start", "done": ["builder", "sent"] } },
+  { "name": "a screen name that isn't one", "operation": "save_progress", "version": 1, "input": { "screen": "Not A Screen" }, "expectError": true }
+]
