@@ -425,11 +425,18 @@ function agentSheet(a, all) {
           // Its approval mode: what happens to its new tools and its changes to yours once they pass the checks.
           (max.has("create") || max.has("modify")) && [
             h("div", { class: "eyebrow", style: { "margin-top": "var(--s4)" } }, "New tools and changes"),
-            APPROVAL.map(([mode, text, lines]) => {
-              const r = h("input", { type: "radio", name: `approval-${a.id}`, value: mode, checked: (a.approvalMode ?? "wait") === mode, "aria-label": text });
-              r.addEventListener("change", () => r.checked && save({ approvalMode: mode }, `${a.name}: ${text}`).catch(fail));
-              return h("label", { class: "setting compact" }, h("div", { class: "grow stack-xs" }, h("span", {}, text), h("span", { class: "small muted" }, lines.map((l, i) => [i ? h("br") : null, l]))), r);
-            }),
+            // Two modes, so a switch, as on the sheet where the agent was approved: the line under it says what the chosen one does.
+            (() => {
+              let mode = a.approvalMode ?? "wait";
+              const toggle = h("div", { class: "segmented self-start", role: "group", "aria-label": "New tools and changes" });
+              const line = h("div", { class: "small muted" });
+              const draw = () => {
+                put(toggle, APPROVAL.map(([m, text]) => h("button", { type: "button", "aria-pressed": String(mode === m), onclick: () => m !== mode && ((mode = m), draw(), save({ approvalMode: m }, `${a.name}: ${text}`).catch(fail)) }, text)));
+                put(line, APPROVAL.find(([m]) => m === mode)[2].join(" "));
+              };
+              draw();
+              return h("div", { class: "stack-xs" }, toggle, line);
+            })(),
           ],
         );
       };

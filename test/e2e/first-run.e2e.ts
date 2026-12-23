@@ -335,23 +335,27 @@ try {
     await page.locator(".agent-row", { hasText: "Claude Code" }).locator(".role-chips", { hasText: "uses your tools" }).waitFor();
   });
 
-  await step("an agent's sheet: its new tools and changes, Checking required or Full auto, each with its line", async () => {
+  await step("an agent's sheet: its new tools and changes, a switch of Checking required and Full auto, the line under it saying what the chosen one does", async () => {
     await page.locator(".agent-row", { hasText: "Claude Code" }).click();
     const sheet = page.locator("dialog[open]", { hasText: "New tools and changes" });
     await sheet.waitFor();
-    await sheet.locator("label.setting", { hasText: "Checking required" }).getByText("Everything waits for your approval.").waitFor();
-    await sheet.locator("label.setting", { hasText: "Full auto" }).getByText("New access and new settings still wait for you.").waitFor();
+    // A switch of two: the line under it says what the chosen one does.
+    const modeButton = (name: string) => sheet.getByRole("group", { name: "New tools and changes" }).getByRole("button", { name, exact: true });
+    await sheet.getByText("Everything waits for your approval.").waitFor();
     const mode = async () => (await sv.admin("call", { method: "agents", args: [] })).result.find((x: any) => x.id === "claude-code").approvalMode;
     const until = async (want: string) => {
       for (let i = 0; i < 50 && (await mode()) !== want; i++) await new Promise((r) => setTimeout(r, 100));
       if ((await mode()) !== want) throw new Error(`approval mode ${await mode()}, not ${want}`);
     };
-    if (!(await sheet.getByRole("radio", { name: "Checking required" }).isChecked())) throw new Error("not on Checking required at first");
-    await sheet.getByRole("radio", { name: "Full auto" }).check();
+    if ((await modeButton("Checking required").getAttribute("aria-pressed")) !== "true") throw new Error("not on Checking required at first");
+    await modeButton("Full auto").click();
     await until("live");
+    await sheet.getByText("Goes live once the automated checks pass. New access and new settings still wait for you.").waitFor();
+    if ((await modeButton("Full auto").getAttribute("aria-pressed")) !== "true") throw new Error("Full auto isn't shown as chosen");
     await page.screenshot({ path: shot("agent-mode") });
-    await sheet.getByRole("radio", { name: "Checking required" }).check();
+    await modeButton("Checking required").click();
     await until("wait");
+    await sheet.getByText("Everything waits for your approval.").waitFor();
     await sheet.getByRole("button", { name: "Done" }).click();
     await sheet.waitFor({ state: "detached" });
   });
