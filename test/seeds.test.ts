@@ -2042,6 +2042,30 @@ describe("seeds", () => {
       const ids = (r: { items: { id: string }[]; done_today: { id: string }[] }) => [r.items.map((x) => x.id), r.done_today.map((x) => x.id).sort()];
       const ITEM3 = "55555555-5555-5555-5555-555555555555";
 
+      test("tick takes only an open item of the backlog: any other page the connection sees is refused and left as it is", async () => {
+        await connect();
+        await backlogTool();
+        const open = { list: [item(ITEM, "Milk"), item(ITEM2, "Eggs")] };
+        const fake = live(open);
+        const patched = () => fake.seen.filter((s) => s.method === "PATCH").map((s) => s.url.pathname.split("/").at(-1));
+        try {
+          await call("notion-backlog", "choose", { database_id: DB, done_property: "Status" });
+          // A page in another database (or none): not in the backlog, even after the backlog is read again.
+          const OTHER = "99999999-9999-4999-8999-999999999999";
+          await assert.rejects(call("notion-backlog", "tick", { id: OTHER }), /That isn't an open item of “Groceries”: only its open items can be ticked off here\./);
+          assert.deepEqual(patched(), [], "nothing was marked done in Notion");
+          // An item added in Notion since the last read is one: the backlog is read again, and it's ticked off.
+          open.list.push(item(ITEM3, "Butter"));
+          await call("notion-backlog", "tick", { id: ITEM3 });
+          assert.deepEqual(patched().map((x) => x?.replace(/-/g, "")), [ITEM3.replace(/-/g, "")]);
+          // Ticked off again today: as it is, and Notion isn't asked again.
+          await call("notion-backlog", "tick", { id: ITEM3 });
+          assert.equal(patched().length, 1);
+        } finally {
+          fake.restore();
+        }
+      });
+
       test("two ticks at once: neither item comes back, and both are done today", async () => {
         await connect();
         await backlogTool();

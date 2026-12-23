@@ -203,7 +203,20 @@ export const operations = {
   },
 
   "tick@1": async (input: { id: string }, ctx: Ctx) => {
-    const r = needsDatabase(ctx.db);
+    let r = needsDatabase(ctx.db);
+    // Only an item of the backlog is ticked off: one of its open items as last read from its database, read once more
+    // if it isn't among them (added in Notion since). Any other page the connection sees is refused, untouched.
+    const kept = (k: Row) => (JSON.parse(k.items) as Item[]).some((i) => sameId(i.id, input.id));
+    const doneToday = (k: Row) => (JSON.parse(k.done) as Done[]).some((d) => d.done_on === today(ctx.db) && sameId(d.id, input.id));
+    if (!kept(r)) {
+      if (doneToday(r)) return view(ctx.db);
+      if (r.database_id !== SAMPLE) await refresh(ctx);
+      r = needsDatabase(ctx.db);
+      if (!kept(r)) {
+        if (doneToday(r)) return view(ctx.db);
+        throw new Error(`That isn't an open item of ${r.database_title ? `“${r.database_title}”` : "the backlog"}: only its open items can be ticked off here.`);
+      }
+    }
     // An item of the sample's backlog isn't Notion's: ticked off here only.
     if (r.database_id !== SAMPLE) await ctx.call(NOTION, "mark_done@1", { item_id: input.id, property: r.done_property });
     // Read again: another tick or a refresh may have kept a list while Notion answered.
