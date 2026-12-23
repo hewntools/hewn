@@ -4,8 +4,8 @@
 // update stays on screen and says so; a fresh one is left alone.
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
-import { afterEach, beforeEach, describe, test } from "node:test";
-import { findBrowser, launchBrowser, serveCandidate } from "@hewntools/cli/visual.ts";
+import { after, afterEach, before, beforeEach, describe, test } from "node:test";
+import { type Browser, findBrowser, launchBrowser, serveCandidate } from "@hewntools/cli/visual.ts";
 import { USER } from "@hewntools/core/auth.ts";
 import { installFrom, setup } from "./helpers.ts";
 
@@ -18,6 +18,11 @@ describe("aurora watch's screen: opening it updates a stale forecast", () => {
   let t: ReturnType<typeof setup>;
   beforeEach(() => void (t = setup()));
   afterEach(() => t.cleanup());
+  // One browser for all three, started once. Its start may take a while on a busy machine (the suite starts other
+  // browsers at the same time): it's given that time, where each test once had 30 s for a start of its own.
+  let b: Browser | undefined;
+  before(async () => void (b = browser ? await launchBrowser(browser, { startTimeoutMs: 120_000 }) : undefined), { timeout: 150_000 });
+  after(() => b?.close());
   const call = async (operation: string, input: Record<string, unknown> = {}) => (await t.platform.invoke(USER, { capabilityId: "aurora-watch", operation, input })).result as any;
 
   /**
@@ -54,20 +59,21 @@ describe("aurora watch's screen: opening it updates a stale forecast", () => {
         }
       },
     });
-    const b = await launchBrowser(browser!);
+    const page = await b!.page({ name: "desk", width: 1000, height: 900, mobile: false, scale: 1 });
     try {
-      const page = await b.page({ name: "desk", width: 1000, height: 900, mobile: false, scale: 1 });
       await page.goto(site.url, 800);
       const shown = () => page.eval<{ word: string; fetched: string; reason: string }>(`(() => ({ word: document.querySelector(".verdict .word")?.textContent ?? "", fetched: document.querySelector(".verdict .fetched")?.textContent ?? "", reason: document.querySelector(".verdict .reason")?.textContent ?? "" }))()`);
+      // Settled: tonight is drawn, and not updating. The screen decides to fetch as it first draws tonight (a stale one
+      // is drawn updating), so a drawn tonight that isn't updating is the end: one fetched, failed, or left alone.
+      // Waited for as long as the test may take, not a count of tries.
       let seen = await shown();
-      for (let i = 0; i < 50 && (!seen.fetched || seen.fetched.includes("updating")); i++) {
+      while (!seen.fetched || seen.fetched.includes("updating")) {
         await new Promise((r) => setTimeout(r, 100));
         seen = await shown();
       }
-      await new Promise((r) => setTimeout(r, 300));
-      return { fetched, seen: await shown(), errors: page.errors };
+      return { fetched, seen, errors: page.errors };
     } finally {
-      await b.close();
+      await page.close();
       await site.close();
     }
   };
