@@ -629,6 +629,7 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 .account-row[aria-current="true"] { background: var(--surface-3); border-radius: var(--radius); margin-inline: -8px; padding-inline: 8px; }
 .account-row[aria-current="true"], .account-row[aria-current="true"] + li { border-top-color: transparent; }
 .account-row .health-detail { min-width: 0; max-width: 100%; }
+.account-row .sep-part { min-width: 0; max-width: 100%; flex-wrap: nowrap; }
 .agent-row { min-height: 72px; }
 .add-choice { min-height: 72px; }
 .settings-save { padding: 10px 0 12px; }

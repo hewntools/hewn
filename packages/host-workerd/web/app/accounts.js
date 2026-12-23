@@ -59,9 +59,11 @@ async function accountsPage({ auto = false, focus = "" } = {}) {
           { class: "sub row tight wrap" },
           h("span", { class: `dot ${dot}` }),
           word.toLowerCase(),
-          // What health@1 says about it ("The session ended on 12 October"), when it says more than the word.
-          !b && !held && x.health?.detail && [h("span", { class: "faint" }, "·"), h("span", { class: "clip-1 health-detail" }, x.health.detail)],
-          !b && !held && [h("span", { class: "faint" }, "·"), "used by", x.usedBy?.length ? x.usedBy.map((u) => capRef(all.get(u.id), u.id, { size: 18 })) : h("span", {}, "nothing yet")],
+          // What health@1 says about it ("The session ended on 12 October"), when it says more than the word. Each "·"
+          // stays with the part after it: a line that wraps never ends in one.
+          !b && !held && x.health?.detail && h("span", { class: "row tight sep-part" }, h("span", { class: "faint" }, "·"), h("span", { class: "clip-1 health-detail" }, x.health.detail)),
+          // The tools that use it may wrap among themselves; "· used by" stays together.
+          !b && !held && h("span", { class: "row tight" }, h("span", { class: "row tight sep-part" }, h("span", { class: "faint" }, "·"), "used by"), x.usedBy?.length ? x.usedBy.map((u) => capRef(all.get(u.id), u.id, { size: 18 })) : h("span", {}, "nothing yet")),
         ),
       ),
       action,
