@@ -5,6 +5,7 @@
 import { type Agent, requireOwner } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
 import type { BuildTurn, RecentEntry, ThreadEntry } from "../registry.ts";
+import { byOwner } from "./hands.ts";
 import type { BuildView } from "./builds.ts";
 import { Domain } from "./context.ts";
 
@@ -147,12 +148,18 @@ export class Threads extends Domain {
     this.registry.transaction(() => {
       if (conversation?.length && !theThreads) for (const turn of conversation) this.registry.appendThread(capabilityId, { kind: turn.role, turn, ...aside });
       this.registry.appendThread(capabilityId, { kind: "build", buildId, ...aside });
-      if (recent.length) this.registry.setBuildContext(buildId, { ...this.registry.buildContext(buildId), thread: recent });
+      // Only an owner's build gets them: an agent's has none of the owner's words (no OWNERS_WORDS.md either).
+      const build = this.registry.getBuild(buildId);
+      if (recent.length && build && byOwner(build)) this.registry.setBuildContext(buildId, { ...this.registry.buildContext(buildId), thread: recent });
     });
     this.trim(capabilityId);
   }
 
-  /** The last `RECENT_THREAD_ENTRIES` of these, as a build gets them: each build as who asked, what, and how it went. */
+  /**
+   * The last `RECENT_THREAD_ENTRIES` of these, as a build and the chat get them: each build as who asked, what, and how
+   * it went. An agent's words never go: its change is a line naming it (they'd reach the owner's build as the owner's,
+   * past its approval mode: security-and-authority.md).
+   */
   private recent(entries: ThreadEntry[]): RecentEntry[] {
     const cut = (s: string) => (s.length > RECENT_ENTRY_CHARS ? `${s.slice(0, RECENT_ENTRY_CHARS)}…` : s);
     return entries.slice(-RECENT_THREAD_ENTRIES).flatMap((e): RecentEntry[] => {
@@ -163,7 +170,7 @@ export class Threads extends Domain {
       const r = b.request as { request?: string; note?: string; polish?: boolean; purpose?: string };
       const request = r.polish ? `Polish${r.note ? `: ${r.note}` : ""}` : String(r.request ?? r.purpose ?? "");
       const outcome = b.resultVersion ? `v${b.resultVersion}` : b.status;
-      return [{ at: e.at, kind: "build", by: b.requestedBy, request: cut(request), outcome }];
+      return [{ at: e.at, kind: "build", by: b.requestedBy, ...(byOwner(b) ? { request: cut(request) } : {}), outcome }];
     });
   }
 

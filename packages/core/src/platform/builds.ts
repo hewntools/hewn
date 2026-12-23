@@ -1266,7 +1266,8 @@ export class Builds extends Domain {
     const ask = `${requestText}${scheduledNote((b.request as { schedules?: ApprovedSchedule[] }).schedules, b.kind)}${attached.note}`;
     // versionFiles: versions stored before builder configuration was dropped may still carry it. A Polish's
     // request says where its owner's words are (BUILDER.md's own note on them is for a single conversation).
-    const recent = this.recentThread(b);
+    // THREAD.md only for the owner's own ask (an owner's retry of an agent's build counts as the agent's).
+    const recent = this.ownersAsk(b) ? this.recentThread(b) : "";
     const readFiles: Files = { "BUILDER.md": bytes(this.builderText(b.kind, cap.id, `${ask}${recent ? THREAD_NOTE : ""}`, polish && context ? { ...context, conversation: undefined } : context)), ...this.briefFile(), ...(recent ? { "THREAD.md": bytes(recent) } : {}), ...(polish ? (words ? { "OWNERS_WORDS.md": bytes(words) } : {}) : this.ownersWordsFile(buildId)), ...ownerInstructionFiles(context?.ownerInstructions), ...this.contractFiles(cap.id), ...(isConnection(this.activeManifest(cap.id)) ? {} : await this.looksFile(cap.id, b.kind)), ...attached.files, ...this.agentsFile(buildId), ...(await this.designSystemFile()) };
     const carried = await this.openWorkspace(b, readFiles, versionFiles(base.files), cap.activeVersion);
     if (this.cancelledWhileOpening(buildId)) return;
@@ -2184,6 +2185,26 @@ export class Builds extends Domain {
     return { agents, foreign: foreign || truncated, truncated };
   }
 
+  /**
+   * Whether a build is the owner's own ask: it and every build it retries or fixes asked for by the owner (an owner's
+   * retry of an agent's build is the agent's). Who made the version it's built on doesn't count here (`behind` does).
+   */
+  private ownersAsk(build: BuildRow): boolean {
+    const seen = new Set<string>();
+    for (const todo = [build]; todo.length; ) {
+      const b = todo.shift()!;
+      if (seen.has(b.id)) continue;
+      seen.add(b.id);
+      if (!byOwner(b)) return false;
+      const r = b.request as RetryMarks & { autoRetryOf?: string };
+      for (const from of [r.retryOf, r.fixOf, r.autoRetryOf]) {
+        const x = from ? this.registry.getBuild(from) : undefined;
+        if (x) todo.push(x);
+      }
+    }
+    return true;
+  }
+
   /** The agents locked out, by id (`lockForKey`). */
   keyLocks(): Record<string, KeyLock> {
     return this.registry.getKv<Record<string, KeyLock>>("keylocks") ?? {};
@@ -2951,7 +2972,7 @@ const ownersRule = (request: string) =>
  * agent's build).
  */
 /** BUILDER.md's line on THREAD.md. */
-const THREAD_NOTE = `\n\nWHAT CAME BEFORE: \`THREAD.md\` has the tool's thread just before this build: the last ${RECENT_THREAD_ENTRIES} entries, oldest first (the owner's turns with the intake, the changes asked for and by whom, and how each went). Older ones aren't in it. Read it for what the request refers to ("like the last one", what an agent asked meanwhile); the request above is what to build.`;
+const THREAD_NOTE = `\n\nWHAT CAME BEFORE: \`THREAD.md\` has the tool's thread just before this build: the last ${RECENT_THREAD_ENTRIES} entries, oldest first (the owner's turns with the intake, the changes asked for and by whom, and how each went; an agent's change names the agent, never its words). Older ones aren't in it. Read it for what the request refers to ("like the last one", what an agent asked meanwhile); the request above is what to build.`;
 
 /** The thread's entries (`RecentEntry`), oldest first, each with who said or asked it: THREAD.md's, and the intake's. */
 export function threadEntriesText(entries: RecentEntry[]): string {
@@ -2959,7 +2980,7 @@ export function threadEntriesText(entries: RecentEntry[]): string {
   const lines = entries.map((e) => {
     const day = e.at.slice(0, 16).replace("T", " ");
     if (e.kind === "note") return `### ${day} · Note\n\n${e.text}`;
-    if (e.kind === "build") return `### ${day} · ${who(e.by)} asked for a change (${e.outcome})\n\n${e.request}`;
+    if (e.kind === "build") return `### ${day} · ${who(e.by)} asked for a change (${e.outcome})${e.request !== undefined ? `\n\n${e.request}` : ""}`;
     return `### ${day} · ${e.kind === "user" ? "The owner" : "The intake"}\n\n${e.content}`;
   });
   return lines.join("\n\n");

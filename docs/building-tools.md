@@ -186,8 +186,8 @@ The panel is the tool's thread: one per tool, kept in this Hewn. In it are what 
 
 - Each day starts with its date. A version shows as one line, **v3 · live** on the one in use, with **Details**.
 - A build runs in the thread, then says **v4 is ready** there, with **Reload** and **Undo**. The box stays under it: a message you send while it builds asks for a change after it.
-- A message goes on from the conversation since the last build. The chat also reads the thread's last 20 entries before that conversation, the same ones a build gets, so you don't explain the tool again.
-- A build gets the conversation that asked for it, and the thread's last 20 entries before that conversation. Those entries are your messages, the intake's replies, and each change asked for, with who asked and how it went. So "like the last one" or a change an agent asked for meanwhile is there for the builder. An entry older than that isn't sent; it stays in the thread for you.
+- A message goes on from the conversation since the last build. The chat also reads the thread's last 20 entries before that conversation, the same ones a build of yours gets, so you don't explain the tool again.
+- A build you ask for gets the conversation that asked for it, and the thread's last 20 entries before that conversation: your messages, the intake's replies, and each change asked for, with who asked and how it went. Your own changes come with what you asked; an agent's change shows only that the agent asked and how it went, never its words. So "like the last one" is there for the builder. An entry older than that isn't sent; it stays in the thread for you. A change an agent asks for gets none of it.
 - **Start over** sets the conversation aside, once you confirm: it stays in the thread, and your next message starts a new one.
 - Text you type and don't send stays in that tab.
 - One reply at a time: while a reply you asked for in another tab is on its way, a second message is refused until it comes.

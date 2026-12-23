@@ -358,13 +358,14 @@ describe("a tool's thread", () => {
     await say("And a mood");
     const req = asked.at(-1)!;
     assert.deepEqual(req.messages.map((m) => m.content.split("\n")[0]), ["Add a notes field", "Here's the change.", "And a mood"]);
-    assert.ok(req.threadBefore?.some((e) => e.kind === "build" && e.request === "Add a weekly total"), JSON.stringify(req.threadBefore));
+    assert.ok(req.threadBefore?.some((e) => e.kind === "build" && e.by === t.claude.id && e.request === undefined), JSON.stringify(req.threadBefore));
+    assert.doesNotMatch(JSON.stringify(req.threadBefore), /Add a weekly total/, "never an agent's words");
     assert.ok(!req.threadBefore?.some((e) => e.kind === "user"), "the conversation's own turns go once, as the conversation");
     t.queue(() => {});
     const own = await api("/capabilities/running-log/modify", { method: "POST", body: { request: "add notes and a mood", thread: true } });
     await t.platform.settle(own.body.buildId);
     const kept = t.platform.registry.buildContext(own.body.buildId)?.thread ?? [];
-    assert.ok(kept.some((e) => e.kind === "build" && e.request === "Add a weekly total"), JSON.stringify(kept));
+    assert.ok(kept.some((e) => e.kind === "build" && e.by === t.claude.id && e.request === undefined), JSON.stringify(kept));
     assert.ok(!kept.some((e) => e.kind === "user"), "its own conversation isn't in its last entries");
   });
 
@@ -435,19 +436,20 @@ describe("a tool's thread", () => {
     await t.platform.settle(b.body.buildId);
     let ctx = t.platform.registry.buildContext(b.body.buildId)!;
     assert.equal(ctx.thread?.length, 1, "only what came before its own conversation");
-    assert.deepEqual(ctx.thread![0], { ...ctx.thread![0], kind: "build", by: t.claude.id, request: "Add a weekly total", outcome: "v2" });
-    assert.match(seen.thread, /asked for a change \(v2\)\n\nAdd a weekly total/);
+    assert.deepEqual(ctx.thread![0], { at: ctx.thread![0].at, kind: "build", by: t.claude.id, outcome: "v2" }, "an agent's change: who and how it went, never its words");
+    assert.ok(seen.thread.includes(`${t.claude.id} asked for a change (v2)`), seen.thread);
+    assert.doesNotMatch(seen.thread, /Add a weekly total/, "the owner's build has no agent's words");
     assert.match(seen.builder, /THREAD\.md/, "BUILDER.md says where it is");
-    // Another change, asked over MCP: the window is the thread's last 20 before it, no more.
+    // Another change of the owner's: the window is the thread's last 20 before it, no more.
     t.queue((ws) => void (seen = { thread: readFileSync(join(ws, "THREAD.md"), "utf8"), builder: readFileSync(join(ws, "BUILDER.md"), "utf8") }));
-    const next = await t.build(() => t.platform.modify(t.claude, { capabilityId: "running-log", request: "Add a mood" }));
+    const next = await t.build(() => t.platform.modify(USER, { capabilityId: "running-log", request: "Add a mood" }));
     ctx = t.platform.registry.buildContext(next.buildId)!;
     assert.equal(ctx.thread?.length, 20);
     // The thread: the agent's build, 24 turns, the owner's build (26). The last 20: the reply to turn 3 … the reply to
     // turn 12 (19 turns), then the owner's build.
     const texts = ctx.thread!.map((e) => (e.kind === "build" ? `build:${e.request}` : e.kind === "note" ? "" : e.content));
     assert.equal(texts.at(-1), "build:add notes");
-    assert.ok(!texts.includes("build:Add a weekly total"), "the agent's first change is older than the window");
+    assert.ok(!ctx.thread!.some((e) => e.kind === "build" && e.by === t.claude.id), "the agent's first change is older than the window");
     assert.ok(!texts.includes("turn 1") && !texts.includes("turn 3"), "older turns aren't in it");
     assert.equal(texts[0], "Reply to turn 3");
     assert.doesNotMatch(seen.thread, /\n\nturn 3\n/);
@@ -466,10 +468,31 @@ describe("a tool's thread", () => {
     t.queue(() => {
       throw new Error("the builder gave up");
     });
-    const failed = await t.build(() => t.platform.modify(t.claude, { capabilityId: "running-log", request: "Add a mood" }));
+    const failed = await t.build(() => t.platform.modify(USER, { capabilityId: "running-log", request: "Add a mood" }));
     t.queue((ws) => void (thread = readFileSync(join(ws, "THREAD.md"), "utf8")));
-    await t.build(() => t.platform.retryBuild(t.claude, failed.buildId));
+    await t.build(() => t.platform.retryBuild(USER, failed.buildId));
     assert.match(thread, /Add a notes field/);
     assert.match(thread, /The owner asked for a change \(v2\)\n\nadd notes/);
+  });
+
+  test("an agent's build gets no THREAD.md, nor does the owner's retry of it: it has none of the owner's words (#495)", async () => {
+    await say("Add a notes field");
+    let files: string[] = ["unset"];
+    t.queue((ws) => void (files = existsSync(join(ws, "THREAD.md")) ? ["THREAD.md"] : []));
+    t.queue(() => {
+      throw new Error("the builder gave up");
+    });
+    const own = await api("/capabilities/running-log/modify", { method: "POST", body: { request: "add notes", thread: true } });
+    await t.platform.settle(own.body.buildId);
+    const failed = await t.build(() => t.platform.modify(t.claude, { capabilityId: "running-log", request: "Add a mood" }));
+    assert.equal(failed.status, "failed");
+    assert.equal(t.platform.registry.buildContext(failed.buildId)?.thread, undefined, "nothing kept for it");
+    t.queue((ws) => void (files = existsSync(join(ws, "THREAD.md")) ? ["THREAD.md"] : []));
+    await t.build(() => t.platform.retryBuild(USER, failed.buildId));
+    assert.deepEqual(files, [], "the owner's retry of an agent's build counts as the agent's");
+    files = ["unset"];
+    t.queue((ws) => void (files = existsSync(join(ws, "THREAD.md")) ? ["THREAD.md"] : []));
+    await t.build(() => t.platform.modify(t.claude, { capabilityId: "running-log", request: "Add a chart" }));
+    assert.deepEqual(files, [], "an agent's change: no THREAD.md");
   });
 });

@@ -173,7 +173,8 @@ export type ThreadEntryBody = ({ kind: "user" | "intake"; turn: BuildTurn } | { 
  * One entry of the tool's thread as a build was given it (hewn #495): a turn, a change asked for (who asked, what, and
  * how it went by then), or a note.
  */
-export type RecentEntry = { at: string } & ({ kind: "user" | "intake"; content: string } | { kind: "build"; by: string; request: string; outcome: string } | { kind: "note"; text: string });
+/** `request`: the words of a change the owner asked for; an agent's change has none here (it names the agent only). */
+export type RecentEntry = { at: string } & ({ kind: "user" | "intake"; content: string } | { kind: "build"; by: string; request?: string; outcome: string } | { kind: "note"; text: string });
 
 /** What led to a build, kept with it for the capability's life (`build_context`). */
 export interface BuildContext {
