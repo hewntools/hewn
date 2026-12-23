@@ -9,6 +9,7 @@ import { brandTile, go, goAfter, put, routeAgain } from "./frame.js";
 import { bundleTile } from "./install.js";
 import { BELL } from "./glyphs.js";
 import { grantsSheet, signInDialog } from "./grants.js";
+import { usageAsk } from "./settings.js";
 import { updatesNotNow, updatesSheet } from "./hub.js";
 import { buildingLabel } from "./home.js";
 import { keySheet } from "./models.js";
@@ -37,18 +38,23 @@ document.body.append(banner);
  * upgrade while the Inbox was open still gets its own notice.
  */
 let releaseShown = null;
+// The usage counts' question went with it (#492): asked once, answered or not. `usageAnswered`: gone from this Inbox.
+let usageShown = false;
+let usageAnswered = false;
 const releaseTold = () => {
   if (!releaseShown) return;
   const version = releaseShown;
+  const askedUsage = usageShown;
   releaseShown = null;
-  api("/inbox/release", { method: "POST", body: { version } })
+  usageShown = false;
+  api("/inbox/release", { method: "POST", body: { version, askedUsage } })
     .then(() => pollInbox())
     .catch(() => {});
 };
 // Leaving the page with the Inbox open: told all the same (a request that outlives the page).
 addEventListener("pagehide", () => {
   if (inboxPanel.isConnected && releaseShown)
-    fetch("/api/inbox/release", { method: "POST", keepalive: true, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ version: releaseShown }) }).catch(() => {});
+    fetch("/api/inbox/release", { method: "POST", keepalive: true, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ version: releaseShown, askedUsage: usageShown }) }).catch(() => {});
 });
 const closeInbox = (focus = false) => {
   const wasOpen = inboxPanel.isConnected;
@@ -173,6 +179,32 @@ async function renderInbox() {
       h("span", { class: "faint", "aria-hidden": "true" }, "↗"),
     );
   };
+  // Under the notice after an update, once: the usage counts' question, answered here (#492). Not now leaves it
+  // unanswered, and unanswered sends nothing.
+  const usageRow = () => {
+    usageShown = true;
+    const done = () => ((usageAnswered = true), row.remove());
+    const yes = h("button", { class: "sm primary" }, "Send them");
+    yes.addEventListener("click", async () => {
+      yes.disabled = true;
+      try {
+        await api("/settings", { method: "PUT", body: { usageCounts: true } });
+        toast("Hewn sends anonymous usage counts once a day");
+        done();
+      } catch (e) {
+        yes.disabled = false;
+        fail(e);
+      }
+    });
+    const row = h(
+      "div",
+      { class: "inbox-row usage-ask", role: "group", "aria-label": "Send anonymous usage counts?" },
+      h("span", { class: "dot" }),
+      h("div", { class: "grow" }, h("span", { class: "title" }, "Send anonymous usage counts?"), h("span", { class: "small muted" }, usageAsk())),
+      h("div", { class: "row tight" }, h("button", { class: "sm", onclick: done }, "Not now"), yes),
+    );
+    return row;
+  };
   // After an update across 0.5.0, on a Hewn that doesn't have Get started: a row that opens Get started's page in
   // Official Tools, with Install. Nothing is installed until the owner installs it there. It stays when the notice
   // goes; opened, it goes too.
@@ -190,7 +222,7 @@ async function renderInbox() {
   // The whole row opens it; what it opens to stays in the row's label.
   const needRow = (n) =>
     n.kind === "release"
-      ? releaseRow(n)
+      ? [releaseRow(n), n.askUsage && !usageAnswered && usageRow()]
       : n.kind === "get-started"
         ? getStartedRow(n)
         : h(

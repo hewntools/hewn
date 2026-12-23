@@ -13,6 +13,7 @@ import { grantsSheet } from "./grants.js";
 import { askFeedbackOnOpen, inThread, intakeView } from "./intake.js";
 import { runFailure } from "./schedules.js";
 import { screenGate } from "./screen-gate.js";
+import { usageQuestion } from "./settings.js";
 import { shareButton } from "./share.js";
 import { askFix, fixButton, inlineRename, moreMenu, rollbackTo, wideOnly } from "./tool-actions.js";
 
@@ -317,7 +318,7 @@ async function setupState() {
     // What's left of the builder is Claude Code's sign-in, which only a terminal does: Get started prints the command.
     // Not when Hewn's home isn't the usual one (its command then names it): Settings shows that one in full.
     const signIn = chosen && !state.builder && builder?.name === "claude" && builder.found && builder.loggedIn === false && (docker || builder.command === "hewn builder sign-in claude");
-    Object.assign(state, { background: status.background === true, builderSignIn: !!signIn, docker, modelKey: !!models?.providers?.some((p) => p.keySet), publicAddress: !!remote.url, backupFolder: !!s.backupDir, usageCounts: typeof s.usageCounts === "boolean" });
+    Object.assign(state, { background: status.background === true, builderSignIn: !!signIn, docker, modelKey: !!models?.providers?.some((p) => p.keySet), publicAddress: !!remote.url, backupFolder: !!s.backupDir, usageCounts: typeof s.usageCounts === "boolean", usageAsked: s.usageAsked === true });
   }
   return state;
 }
@@ -345,7 +346,7 @@ let sheetOpen = false;
 
 /**
  * One of Hewn's own sheets over a tool's screen, at its ask (session.js `hewn.ask`, since Hewn 0.5.0): "builder" (who builds
- * tools) or "new" (the box for a new tool, in a drawer). Only Get started as shipped with Hewn may ask, only from the
+ * tools), "new" (the box for a new tool, in a drawer) or "usage-counts" (the usage counts' question). Only Get started as shipped with Hewn may ask, only from the
  * owner's click in its frame; anything else is refused. The tool hears "done" or "not-now", never a value: what's set
  * is set in Hewn's sheet, by the owner.
  */
@@ -355,6 +356,10 @@ async function answerAsk(m, frame, shipped, drawerApi) {
   // A hosted Hewn's builder is its own: nothing to choose.
   if (m.sheet === "builder") return answer((await loadSettings().catch(() => null))?.hosted ? "done" : (await jobPicker().catch(() => null)) ? "done" : "not-now");
   if (m.sheet === "new") return answer(await drawerApi.openNew());
+  // The usage counts' question (#492). A hosted Hewn sends none: nothing to ask, nothing shown.
+  // "done" once it's asked, whatever the answer (the screen learns nothing of it); "refused" when a yes couldn't be saved,
+  // so the question is still to ask.
+  if (m.sheet === "usage-counts") return answer((await loadSettings().catch(() => null))?.hosted ? "done" : await usageQuestion().then(() => "done", (e) => (fail(e), "refused")));
   // A service's connection, its key and the tool made for it (#489): `service` names one of the Official connections.
   if (m.sheet === "connect" && typeof m.service === "string") {
     if (sheetOpen) return answer("refused");

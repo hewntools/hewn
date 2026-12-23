@@ -10,7 +10,7 @@ You can turn the release check off in Settings › About. A Hewn started with `H
 
 ## Usage counts, only after a yes
 
-Hewn asks you once whether it may send a few usage counts to hewn.tools: during your first run, or once after the upgrade that brings the question. You can also turn them on yourself in Settings › About. If you say no, or don't answer, it sends nothing.
+The question whether Hewn may send a few usage counts to hewn.tools comes once, wherever it comes first: in Get started, or under the Inbox's notice of an update while it's still unanswered. Once it's been asked in one, the other doesn't ask. You can also turn them on yourself in Settings › About. If you say no, or don't answer, it sends nothing.
 
 If you say yes, once a day it sends this, and only this:
 
@@ -29,6 +29,8 @@ If you say yes, once a day it sends this, and only this:
 | `agentsActive7d` | Of those, how many signed in within the last 7 days. |
 | `personCalls24h`, `personCalls7d` | Tool calls you made, in the last 24 hours and the last 7 days. |
 | `agentCalls24h`, `agentCalls7d` | Tool calls your agents made, in the last 24 hours and the last 7 days. |
+
+Get started isn't counted: not as a tool, its install not as a build, and using it not as a call.
 
 Every field is a number or one fixed word. The following are _never_ sent:
 

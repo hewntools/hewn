@@ -14,12 +14,12 @@ import { VERSION } from "@hewntools/cli/supervisor/format.ts";
 import { findBrowser, launchBrowser, PHONE } from "@hewntools/cli/visual.ts";
 import { Registry, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
 import { nodeSql } from "@hewntools/test-host/sql.ts";
-import { cmpVersion, releaseNotice } from "@hewntools/host-workerd/surface/web.ts";
+import { cmpVersion, releaseNotice, USAGE_ASKED } from "@hewntools/host-workerd/surface/web.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
 import { FIXTURES, installFrom, installSeed, serve, setup } from "./helpers.ts";
 
 const TOLD = "inbox:release-told";
-type Need = { kind: string; id: string; title: string; detail: string; severity: string; action: string };
+type Need = { kind: string; id: string; title: string; detail: string; severity: string; action: string; askUsage?: boolean };
 
 describe("the Inbox's notice after an upgrade", () => {
   let t: ReturnType<typeof setup>;
@@ -110,6 +110,50 @@ describe("the Inbox's notice after an upgrade", () => {
     // Seen from a page of the older version: the newer told version stays.
     assert.equal((await seen(VERSION)).status, 200);
     assert.equal(told(), "99.0.0", "never lowered");
+  });
+
+  test("the usage counts' question goes with the notice once, while it's unanswered: seen with it, a later upgrade doesn't ask; answered, or hosted, it isn't asked (#492)", async () => {
+    await installSeed(t.platform);
+    t.platform.registry.setKv(TOLD, "0.4.12");
+    assert.equal((await notice())[0].askUsage, true, "unanswered: asked");
+    // Seen without the question shown (an older page): still to be asked.
+    await seen(VERSION);
+    assert.equal(t.platform.registry.getKv(USAGE_ASKED), undefined);
+    // The next upgrade's notice asks, and is seen with it: asked, answered or not.
+    t.platform.registry.setKv(TOLD, "0.4.12");
+    assert.equal((await notice())[0].askUsage, true);
+    assert.equal((await http("/api/inbox/release", "POST", { version: VERSION, askedUsage: true })).status, 200);
+    assert.equal(t.platform.registry.getKv(USAGE_ASKED), VERSION);
+    assert.equal(told(), VERSION);
+    // A later upgrade: its notice, without the question.
+    t.platform.registry.setKv(TOLD, "0.4.12");
+    assert.deepEqual((await notice()).map((n) => [n.id, n.askUsage]), [[VERSION, undefined]]);
+
+    // One record for both places that ask (#492): the Inbox's ask is what Get started reads...
+    (t.platform.registry as any).db.prepare("DELETE FROM platform_kv WHERE key = ?").run(USAGE_ASKED);
+    assert.equal(JSON.parse((await http("/api/settings")).body).usageAsked, false);
+    t.platform.registry.setKv(TOLD, "0.4.12");
+    assert.equal((await http("/api/inbox/release", "POST", { version: VERSION, askedUsage: true })).status, 200);
+    assert.equal(JSON.parse((await http("/api/settings")).body).usageAsked, true, "asked in the Inbox: Get started's step doesn't ask");
+    // ...and Get started's ask (Hewn's own dialog, answered Not now) is what an update's notice reads.
+    (t.platform.registry as any).db.prepare("DELETE FROM platform_kv WHERE key = ?").run(USAGE_ASKED);
+    t.platform.registry.setKv(TOLD, "0.4.12");
+    assert.equal((await notice())[0].askUsage, true);
+    assert.equal((await http("/api/settings/usage-asked", "POST")).status, 200);
+    assert.equal(t.platform.registry.getKv(USAGE_ASKED), "get-started");
+    assert.equal((await notice())[0].askUsage, undefined, "asked in Get started: the next update's notice doesn't ask");
+    assert.equal((await http("/api/inbox/release", "POST", { version: VERSION, askedUsage: true })).status, 200);
+    assert.equal(t.platform.registry.getKv(USAGE_ASKED), "get-started", "the first ask is kept");
+
+    // Answered (in Settings, say) before it was asked: not asked.
+    (t.platform.registry as any).db.prepare("DELETE FROM platform_kv WHERE key = ?").run(USAGE_ASKED);
+    t.platform.registry.setKv(TOLD, "0.4.12");
+    assert.equal((await http("/api/settings", "PUT", { usageCounts: false })).status, 200);
+    assert.equal((await notice())[0].askUsage, undefined, "a no is an answer");
+
+    // A hosted Hewn sends none, so it isn't asked.
+    const hosted = { version: async () => VERSION, settings: { read: async () => ({}) }, hosted: { signInUrl: "" } } as unknown as Parameters<typeof releaseNotice>[1];
+    assert.deepEqual((await releaseNotice(t.platform, hosted)).map((n) => n.askUsage), [undefined]);
   });
 
   test("only the owner marks it seen", async () => {
