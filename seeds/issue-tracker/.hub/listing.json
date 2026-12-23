@@ -41,8 +41,8 @@
       },
       {
         "kind": "ok",
-        "title": "A follow is the only thing an agent can delete",
-        "detail": "Unfollowing lets a repository's issues go; your notes and priorities on them stay."
+        "title": "Unfollowing is marked destructive",
+        "detail": "An agent asks you first. Unfollowing lets a repository's issues go; your notes and priorities on them stay."
       }
     ]
   }
