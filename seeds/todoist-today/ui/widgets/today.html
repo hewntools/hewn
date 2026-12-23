@@ -18,11 +18,13 @@
 .tt .rest { font-size: 11.5px; color: var(--text-2); }
 /* A row: a tick in its priority's colour, the task, and when. */
 .tt .row { display: flex; align-items: center; gap: 9px; min-height: 34px; }
-.tt .tick { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--text-3, #9aa0a6); cursor: pointer; }
-.tt .tick:hover { background: var(--leaf); border-color: var(--leaf); }
-.tt .p1 .tick { border-color: var(--p1); }
-.tt .p2 .tick { border-color: var(--p2); }
-.tt .p3 .tick { border-color: var(--p3); }
+/* The tick: a 36 px tap target, its circle drawn inside (the margin keeps the row as tight as the circle). */
+.tt .tick { flex: none; position: relative; width: 36px; height: 36px; margin: -8px; border-radius: 50%; cursor: pointer; }
+.tt .tick::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; border: 2px solid var(--text-3, #9aa0a6); }
+.tt .tick:hover::before { background: var(--leaf); border-color: var(--leaf); }
+.tt .p1 .tick::before { border-color: var(--p1); }
+.tt .p2 .tick::before { border-color: var(--p2); }
+.tt .p3 .tick::before { border-color: var(--p3); }
 .tt .content { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 560; }
 .tt .when { flex: none; font-size: 11.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .tt .is-late .when { color: var(--tomato); font-weight: 650; }

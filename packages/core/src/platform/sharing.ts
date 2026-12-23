@@ -133,6 +133,13 @@ export interface HubUpdate {
   official: { from: number; to: number };
   /** What the newer version brings, in a line (the listing's line for it); null without one. */
   line: string | null;
+  /** What each Official version since yours brings, newest first (the listing's lines; the first is `line`). */
+  changes: { line: string; date: string }[];
+  /**
+   * The tools the new version needs (not those it works with) that you don't have, or not with the operations it
+   * calls (the card's `missing`): until they're installed, its checks fail, so Update waits for them.
+   */
+  missing: string[];
   /** The owner said Not now to this version: the Inbox leaves it out until Official Tools have a newer one. */
   notNow: boolean;
   /** False once the owner chose not to be offered updates for this tool: only its page says one is there. */
@@ -673,7 +680,8 @@ export class Sharing extends Domain {
   /**
    * Update one of your tools to the version Official Tools have now: the next version of the same tool, through the
    * usual checks, its data, keys, settings, grants and schedules kept. Its id and name stay yours. One that asks for
-   * more waits for the owner to allow it, as any new version does.
+   * more waits for the owner to allow it, as any new version does; one that needs a tool the owner doesn't have fails
+   * its checks (validation's step 3b), and the tool stays on its version.
    */
   async hubUpdate(owner: Agent, shelf: ShelfTool[], capabilityId: string): Promise<BuildView> {
     requireOwner(owner);
@@ -682,10 +690,21 @@ export class Sharing extends Domain {
     const t = shelfTool(shelf, u.id);
     const cap = this.registry.getCapability(capabilityId)!;
     const mine = this.registry.getVersion(capabilityId, cap.activeVersion!)!.manifest;
+    // Pressed while another change to it is on its way: the owner's words, not an agent's (submit's).
+    try {
+      this.d.builds.noChangeOnItsWay(capabilityId, "update it");
+    } catch (e) {
+      if (!(e instanceof PlatformError) || e.code !== "conflict") throw e;
+      const paused = /is paused/.test(e.message);
+      throw new PlatformError("conflict", paused ? `A change to ${mine.name} is paused. Continue or stop it on its build's page, then press Update again.` : `Another change to ${mine.name} is on its way. Press Update again once it's done.`, e.details);
+    }
+    // Needs a tool the owner doesn't have: its checks would fail; say which, and that it goes first.
+    if (u.missing.length) throw new PlatformError("conflict", `v${u.to} of ${mine.name} needs ${andWords(u.missing.map((id) => shelfName(shelf, id)))}: install ${u.missing.length === 1 ? "it" : "them"} first, then press Update.`, { missing: u.missing });
     const source: ToolSource = { id: t.id, name: manifestOf(t.files).name, version: t.listing.version, hash: contentHash(t.files, ""), from: "hub" };
-    // Its id and name stay yours, and the record of where it came from moves to the new version.
+    // Its id and name stay yours, and the record of where it came from moves to the new version. What it changed (its
+    // request: the version list's line) is what Official Tools say it brings, never their numbers.
     const files = { ...t.files, "capability.json": bytes(JSON.stringify(stampSource({ ...manifestOf(t.files), id: capabilityId, name: mine.name }, source), null, 2) + "\n") };
-    return this.d.builds.submit(owner, { files, capabilityId, baseVersion: cap.activeVersion!, builder: "bundle", request: `Updated from Official Tools: ${source.name} v${u.official.from} to v${u.official.to}`, source });
+    return this.d.builds.submit(owner, { files, capabilityId, baseVersion: cap.activeVersion!, builder: "bundle", request: u.changes.length ? u.changes.map((c) => c.line).join("; ") : `Updated from Official Tools to v${u.to}`, source });
   }
 
   /** Not now to the update a tool has: the Inbox leaves it out until Official Tools have a newer version of it. */
@@ -718,13 +737,18 @@ export class Sharing extends Domain {
     // Unchanged: its active version is one Official Tools made (an install or an update), not a builder's, an agent's or a quick change.
     const made = this.registry.getBuild(row.buildId);
     if (made?.builder !== "bundle" || (made.request as { source?: ToolSource }).source?.from !== "hub") return null;
-    return { capabilityId, name: cap.displayName ?? cap.name, id: t.id, from: cap.activeVersion, to: this.registry.latestVersionNumber(capabilityId) + 1, official: { from: source.version, to: t.listing.version }, line: t.listing.versions.find((v) => v.version === t.listing.version)?.line ?? null, notNow: (this.registry.getKv<Record<string, number>>(UPDATES_NOT_NOW)?.[capabilityId] ?? 0) >= t.listing.version, offered: !(this.registry.getKv<string[]>(UPDATES_NOT_OFFERED) ?? []).includes(capabilityId) };
+    return { capabilityId, name: cap.displayName ?? cap.name, id: t.id, from: cap.activeVersion, to: this.registry.latestVersionNumber(capabilityId) + 1, official: { from: source.version, to: t.listing.version }, line: t.listing.versions.find((v) => v.version === t.listing.version)?.line ?? null, changes: t.listing.versions.filter((v) => v.version > source.version).sort((a, b) => b.version - a.version).map((v) => ({ line: v.line, date: v.date })), missing: this.missingFor(manifestOf(t.files)), notNow: (this.registry.getKv<Record<string, number>>(UPDATES_NOT_NOW)?.[capabilityId] ?? 0) >= t.listing.version, offered: !(this.registry.getKv<string[]>(UPDATES_NOT_OFFERED) ?? []).includes(capabilityId) };
   }
 
   /** Your tool that is this one: installed from Official Tools (under any name) first, else one of the same id. */
   private installedAs(t: ShelfTool): string | null {
     const active = this.registry.listActiveCapabilities();
     return (active.find((c) => c.source?.from === "hub" && c.source.id === t.id) ?? active.find((c) => c.id === t.id))?.id ?? null;
+  }
+
+  /** The tools a manifest needs (not optional) that you don't have with every operation it calls. */
+  private missingFor(m: CapabilityManifest): string[] {
+    return (m.requires?.capabilities ?? []).filter((c) => !c.optional && !this.offersAll(c)).map((c) => c.id);
   }
 
   /** Whether you have this tool with every operation another one calls (what validation holds a build to). */
@@ -745,7 +769,7 @@ export class Sharing extends Domain {
       needs: { hosts: (m.requires?.hosts ?? []).filter((x) => !x.startsWith("config:")), model: m.requires?.model ? (m.requires.model.tier ?? "model") : null, tools: (m.requires?.capabilities ?? []).filter((c) => !c.optional).map((c) => c.id) },
       worksWith: (m.requires?.capabilities ?? []).filter((c) => c.optional).map((c) => c.id),
       secret: t.listing.secret ? { chip: t.listing.secret.chip } : null,
-      missing: (m.requires?.capabilities ?? []).filter((c) => !c.optional && !this.offersAll(c)).map((c) => c.id),
+      missing: this.missingFor(m),
       installed: this.installedAs(t) !== null,
       icon: { hue: m.hue ?? null, saturation: m.saturation ?? null, glyph: t.files["ui/icon.svg"] ? (cellsFromSvg(text(t.files["ui/icon.svg"])) ?? null) : null },
       images: t.images,
@@ -918,6 +942,17 @@ function refuseUnreadable(zip: Uint8Array): { files: Files; sidecar: Sidecar; ma
 const manifestOf = (files: Files) => JSON.parse(text(files["capability.json"])) as CapabilityManifest;
 
 /** A tool on the shelf, or not_found. */
+/** One of the Official Tools' name, by its id (the id itself when it isn't one of them). */
+function shelfName(shelf: ShelfTool[], id: string): string {
+  const t = shelf.find((x) => x.id === id);
+  return t ? manifestOf(t.files).name : id;
+}
+
+/** "A", "A and B", "A, B and C". */
+function andWords(xs: string[]): string {
+  return xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
+}
+
 function shelfTool(shelf: ShelfTool[], id: string): ShelfTool {
   const t = shelf.find((x) => x.id === id);
   if (!t) throw new PlatformError("not_found", `${id} isn't one of the Official Tools`);
