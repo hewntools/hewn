@@ -23,7 +23,7 @@
     "findings": [
       {
         "kind": "warn",
-        "title": "A person's notes and gift history go to the model for suggestions",
+        "title": "A person's notes, wishes and gift history go to the model for suggestions",
         "detail": "When you ask for suggestions, and when they are prepared for an occasion coming up.",
         "file": "src/index.ts",
         "line": 598
@@ -31,7 +31,7 @@
       {
         "kind": "ok",
         "title": "No requests go out from the tool itself",
-        "detail": "Your agents read the people and ideas through its operations. A person's notes and gift history go to the model only for suggestions."
+        "detail": "Your agents read the people and ideas through its operations. A person's notes, wishes and gift history go to the model when you ask for suggestions, and when they are prepared for an occasion coming up."
       }
     ]
   }
