@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hewn Feedback</title>
+  <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main class="page fb">
+    <header class="hero">
+      <div class="hero-count">
+        <h1><span class="count" id="count">–</span> <span class="count-word">open on Hewn's GitHub</span></h1>
+        <p class="hero-sub" id="hero-sub"></p>
+        <ol class="marks" id="marks" aria-label="Your issues and drafts"></ol>
+      </div>
+      <div class="hero-side">
+        <button type="button" id="refresh">Refresh</button>
+        <p class="looked" id="looked"></p>
+      </div>
+    </header>
+
+    <div class="notice" id="github" hidden></div>
+    <div class="notice danger" id="load-error" role="alert" hidden>
+      <p id="load-error-text"></p>
+      <button type="button" class="sm" id="retry">Try again</button>
+    </div>
+
+    <section id="changed-sec" hidden aria-labelledby="changed-h">
+      <div class="sec-head">
+        <h2 id="changed-h">What changed</h2>
+        <button type="button" class="sm" id="all-seen">All looked at</button>
+      </div>
+      <ol class="cards" id="changed"></ol>
+    </section>
+
+    <section aria-labelledby="write-h">
+      <div class="sec-head"><h2 id="write-h">Write</h2></div>
+      <form class="composer" id="composer" autocomplete="off">
+        <label for="title">Title</label>
+        <input type="text" id="title" name="title" maxlength="256" placeholder="What it's about, in a few words" required>
+        <label for="body">What happened, or what you wish for</label>
+        <textarea id="body" name="body" rows="6" maxlength="60000" placeholder="What you did, what you expected, what happened instead. Or the idea, and why it would help."></textarea>
+        <div class="composer-foot">
+          <p class="hint">A draft stays here until you post it on GitHub.</p>
+          <button type="submit" class="primary" id="save">Save draft</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="drafts-sec" hidden aria-labelledby="drafts-h">
+      <div class="sec-head"><h2 id="drafts-h">Drafts</h2></div>
+      <ol class="cards" id="drafts"></ol>
+    </section>
+
+    <section id="issues-sec" aria-labelledby="issues-h">
+      <div class="sec-head"><h2 id="issues-h">Your issues</h2></div>
+      <ol class="issues" id="issues">
+        <li><span class="skeleton row-skeleton"></span></li>
+        <li><span class="skeleton row-skeleton"></span></li>
+      </ol>
+      <p class="empty" id="issues-empty" hidden></p>
+    </section>
+    <p class="hint about">Posting opens GitHub's own page for a new issue, and you press Submit there: this tool posts nothing. Your issues are read through the GitHub connection.</p>
+  </main>
+  <div class="toast-region" id="toasts" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>

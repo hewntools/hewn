@@ -53,6 +53,16 @@ Issue Tracker, in Official Tools, follows issues on GitHub through this connecti
 
 It writes nothing to GitHub.
 
+### Hewn Feedback
+
+Hewn Feedback, in Official Tools, is for feedback on Hewn itself: you write it in Hewn, post it as an issue on Hewn's own repository (hewntools/hewn), and follow it in Hewn. It works with this connection but doesn't need it: without it, writing and posting work, and its screen says that following needs the GitHub connection, with a link to add it.
+- **Write:** a title, and what happened or what you wish for. A draft stays in the tool until you post it. An agent can write one for you (`add_draft`).
+- **Post:** **Open on GitHub to post** opens GitHub's own page for a new issue in a new tab, with the title and text filled in, and you press **Submit** there. Issues on GitHub are public: anyone can read what you post. A text too long to fill in on that page goes on your clipboard when you press the button, and the page asks you to paste it.
+- **Follow:** the tool reads which GitHub account the connection's token belongs to, then the issues that account opened on hewntools/hewn: open or closed, labels, milestone, and who wrote the last new comment. A draft you posted is matched to its issue by its title; if you changed the title on GitHub, match it by hand. It looks when its screen opens (at most every 15 minutes) and when you press **Refresh**. Its page in Official Tools suggests an hourly schedule for `refresh`, so its widget shows what changed.
+- **Since you last looked:** each issue says what changed, and the widget shows how many of your issues are open and what changed last. **Looked at** clears it, for one issue or all.
+
+It posts nothing to GitHub: no agent can post through it.
+
 ## Hewn's Telegram connection
 
 Hewn's own Telegram connection sends messages to you, and does nothing else:

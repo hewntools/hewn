@@ -1037,6 +1037,63 @@ try {
     await page.locator(".start-options").waitFor();
   });
 
+  await step("Hewn Feedback from Official Tools installs without GitHub, and says following needs it; a draft's Open on GitHub to post opens GitHub's New issue page in a new tab, filled in; a text too long for it goes on the clipboard, and the screen says so (#394)", async () => {
+    await page.goto(`${web}/#/new/tools/hewn-feedback`);
+    await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
+    const sheet = page.locator("dialog[open]", { hasText: "Install Hewn Feedback" });
+    // GitHub is a tool it works with, not one it needs: Install doesn't wait for it.
+    await sheet.getByText("Works with").first().waitFor();
+    await sheet.getByRole("checkbox", { name: /sample data/i }).uncheck();
+    await sheet.getByRole("button", { name: "Install", exact: true }).click();
+    await page.waitForURL(/#\/b\//);
+    const until = Date.now() + 120_000;
+    while (Date.now() < until && !(await sv.admin("status", {})).capabilities.find((c: any) => c.id === "hewn-feedback")?.version) await new Promise((r) => setTimeout(r, 500));
+    // GitHub's own site isn't reached from a test: its New issue page is answered here, and every request to it is kept.
+    const toGitHub: { method: string; url: string }[] = [];
+    await page.context().route("https://github.com/**", (route: any) => (toGitHub.push({ method: route.request().method(), url: route.request().url() }), route.fulfill({ status: 200, contentType: "text/html", body: "<title>New issue</title>" })));
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: web });
+    try {
+      await page.goto(`${web}/#/app/hewn-feedback`);
+      const fb = page.frameLocator(".app-frame");
+      await fb.getByText("Following your issues needs the GitHub connection. Writing and posting work without it.", { exact: true }).waitFor();
+      await fb.getByRole("link", { name: "Add the GitHub connection" }).waitFor();
+      await fb.getByLabel("Title").fill("Pin a tool to the top of Home");
+      await fb.getByLabel("What happened, or what you wish for").fill("I open Habits every morning.");
+      await fb.getByRole("button", { name: "Save draft" }).click();
+      const card = fb.locator(".draft-card", { hasText: "Pin a tool to the top of Home" });
+      await card.getByText("Issues on GitHub are public: anyone can read what you post.", { exact: true }).waitFor();
+      const [tab] = await Promise.all([page.context().waitForEvent("page"), card.getByRole("link", { name: "Open on GitHub to post ↗" }).click()]);
+      await tab.waitForLoadState();
+      if (tab.url() !== "https://github.com/hewntools/hewn/issues/new?title=Pin%20a%20tool%20to%20the%20top%20of%20Home&body=I%20open%20Habits%20every%20morning.") throw new Error(`the new tab: ${tab.url()}`);
+      await tab.close();
+      await card.getByText("GitHub's page is open in a new tab, with the title and text filled in. Press Submit there.", { exact: true }).waitFor();
+      await card.getByText(/^Opened on GitHub /).waitFor();
+
+      // Too long for an address: the link asks to paste, and the press itself puts the text on the clipboard.
+      const long = `Steps:\n${"A step that happened. ".repeat(400)}`;
+      await sv.admin("invoke", { capabilityId: "hewn-feedback", operation: "add_draft", input: { title: "A long one", body: long } });
+      await page.reload();
+      const longCard = fb.locator(".draft-card", { hasText: "A long one" });
+      await longCard.getByText("The text is too long to fill in on GitHub's page. Pressing the button puts it on your clipboard, to paste there.", { exact: true }).waitFor();
+      const [tab2] = await Promise.all([page.context().waitForEvent("page"), longCard.getByRole("link", { name: "Open on GitHub to post ↗" }).click()]);
+      await tab2.waitForLoadState();
+      const asked = new URL(tab2.url()).searchParams;
+      await tab2.close();
+      if (asked.get("title") !== "A long one" || !/^\(The text is on your clipboard/.test(asked.get("body") ?? "")) throw new Error(`the long one's tab: ${JSON.stringify([...asked])}`);
+      await longCard.getByText("The text is on your clipboard: paste it into GitHub's box, in place of the line that asks for it. Then press Submit there.", { exact: true }).waitFor();
+      const clip = await page.evaluate(() => navigator.clipboard.readText());
+      if (clip !== long.trim()) throw new Error(`the clipboard holds ${clip.length} characters, not the draft's ${long.trim().length}`);
+      if (toGitHub.some((r) => r.method !== "GET")) throw new Error(`something was sent to GitHub: ${JSON.stringify(toGitHub)}`);
+    } finally {
+      await page.context().unroute("https://github.com/**");
+      await page.context().clearPermissions();
+    }
+    await sv.admin("call", { method: "archive", args: ["hewn-feedback"] });
+    await sv.admin("call", { method: "purge", args: ["hewn-feedback", "hewn-feedback"] });
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").waitFor();
+  });
+
   await step("schedules: Info › Schedules › + Add schedule, add one daily, see the next run, pause it", async () => {
     await page.goto(`${web}/#/c/reading-list`);
     await page.locator(".info-section", { hasText: "Schedules" }).getByRole("button", { name: "+ Add schedule" }).click();

@@ -550,6 +550,67 @@ describe("seeds", () => {
         }
       });
     });
+
+    describe("Hewn Feedback, with or without the GitHub connection (#394)", () => {
+      const feedback = async () => {
+        await installFrom(t.platform, join(SEEDS, "hewn-feedback"));
+        t.platform.approveGrants(USER, "hewn-feedback");
+      };
+
+      test("it can't post: every GitHub operation it may call reads, and none of its own reaches GitHub but refresh; the connection is optional, and the shelf's card names it", async () => {
+        const shelf = readShelf(SEEDS).tools;
+        const m = JSON.parse(text(shelf.find((x) => x.id === "hewn-feedback")!.files["capability.json"]));
+        const gh = JSON.parse(text(shelf.find((x) => x.id === "github")!.files["capability.json"]));
+        assert.deepEqual(m.requires, { capabilities: [{ id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@1"], optional: true }] });
+        for (const op of m.requires.capabilities[0].operations) assert.equal(gh.operations.find((o: { name: string; version: number }) => `${o.name}@${o.version}` === op).sideEffect, "read", op);
+        assert.equal(m.requires.hosts, undefined, "no requests of its own");
+        const card = t.platform.hubCards(USER, shelf).find((c) => c.id === "hewn-feedback")!;
+        assert.deepEqual([card.missing, card.worksWith], [[], ["github"]], "it installs without GitHub, and its card says it works with it");
+      });
+
+      test("without the connection: drafts are written and their post link made; a refresh says GitHub is missing and changes nothing else", async () => {
+        await feedback();
+        const d = await call("hewn-feedback", "add_draft", { title: "Pin a tool", body: "First on Home." });
+        assert.equal((await call("hewn-feedback", "post_link", { id: d.id })).url, "https://github.com/hewntools/hewn/issues/new?title=Pin%20a%20tool&body=First%20on%20Home.");
+        const r = await call("hewn-feedback", "refresh");
+        assert.deepEqual([r.github.status, r.github.error, r.issues], ["missing", null, 0]);
+        const w = await call("hewn-feedback", "widget_feedback");
+        assert.deepEqual([w.shown, w.missing, w.none, w.drafts], ["–", true, true, 1]);
+        assert.equal(w.text, "Hewn Feedback: no issues on hewntools/hewn yet; 1 draft to post. Following issues needs the GitHub connection.");
+      });
+
+      test("with the connection before its token: not ready, and nothing is sent; with it, the account's issues on hewntools/hewn come, read only, and a posted draft is matched", async () => {
+        await installFrom(t.platform, join(SEEDS, "github"));
+        t.platform.approveGrants(USER, "github");
+        await feedback();
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/user") return Response.json({ login: "octo", name: "Octo Cat", html_url: "https://github.com/octo" });
+          if (url.pathname === "/repos/hewntools/hewn/issues") return Response.json([issue(41, { title: "Pin a tool", user: { login: "octo" }, created_at: new Date().toISOString(), html_url: "https://evil.example/41" }), issue(40, { user: { login: "octo" } })]);
+          return new Response("[]", { status: 404 });
+        });
+        try {
+          const d = await call("hewn-feedback", "add_draft", { title: "Pin a tool", body: "First on Home." });
+          await call("hewn-feedback", "mark_opened", { id: d.id });
+          assert.equal((await call("hewn-feedback", "refresh")).github.status, "not_ready");
+          assert.equal(fake.seen.length, 0, "no token: nothing is sent");
+
+          t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
+          const r = await call("hewn-feedback", "refresh");
+          assert.deepEqual([r.github.status, r.github.login, r.issues, r.matched], ["ok", "octo", 2, 1]);
+          const list = fake.seen.find((x) => x.url.pathname === "/repos/hewntools/hewn/issues")!.url.searchParams;
+          assert.deepEqual([list.get("creator"), list.get("state")], ["octo", "all"], "only the account's own issues, open and closed");
+          assert.deepEqual(fake.seen.map((x) => x.method), fake.seen.map(() => "GET"), "it only reads");
+          const all = await call("hewn-feedback", "list_feedback");
+          assert.deepEqual(all.drafts, [], "the posted draft is its issue now");
+          assert.deepEqual(all.issues.map((i: { number: number; draft: number | null; url: string }) => [i.number, i.draft, i.url]), [
+            [41, d.id, "https://github.com/hewntools/hewn/issues/41"],
+            [40, null, "https://github.com/hewntools/hewn/issues/40"],
+          ], "links are built from the number, never GitHub's");
+        } finally {
+          fake.restore();
+        }
+      });
+    });
   });
   describe("telegram", () => {
     const TOKEN = "123456789:AAtest0token0only";

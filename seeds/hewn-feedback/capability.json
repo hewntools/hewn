@@ -1,0 +1,944 @@
+{
+  "id": "hewn-feedback",
+  "name": "Hewn Feedback",
+  "purpose": "Write feedback on Hewn, post it as an issue on Hewn's own GitHub repository, and follow how each issue you opened there is going. Drafts stay here until you post them. Posting opens GitHub's New issue page in a new tab with the title and text filled in, and you press Submit there: the tool itself posts nothing, so no agent can. Following reads your issues through the GitHub connection: open or closed, labels, milestone and new comments.",
+  "description": "Drafts are kept in the tool; an agent can write one for you with add_draft. post_link gives GitHub's New issue address for hewntools/hewn with a draft's title and text filled in; a text too long for an address goes on the clipboard instead, from the screen. Following needs the GitHub connection: refresh reads which account its token belongs to, then the issues that account opened on hewntools/hewn, and get_issue where new comments came in. A posted draft is matched to its issue by title, or linked by hand. Without the connection, writing and posting still work.",
+  "abi": "2.9",
+  "license": "Apache-2.0",
+  "hue": 232,
+  "tags": [
+    "feedback",
+    "github",
+    "hewn"
+  ],
+  "ui": {
+    "available": true
+  },
+  "requires": {
+    "capabilities": [
+      {
+        "id": "github",
+        "operations": [
+          "get_account@1",
+          "list_issues@1",
+          "get_issue@1"
+        ],
+        "optional": true
+      }
+    ]
+  },
+  "operations": [
+    {
+      "name": "add_draft",
+      "version": 1,
+      "description": "Write a draft: a title, and what happened or what you wish for. It stays here until the owner posts it from the screen; nothing is sent anywhere.",
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "body"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "The issue's title, as it will show on GitHub."
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 60000,
+            "description": "What happened, or what you wish for: the issue's text, in Markdown, as it will show on GitHub."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "body",
+          "created_at",
+          "updated_at",
+          "opened_at",
+          "issue"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "opened_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When GitHub's New issue page was last opened for it; null until then."
+          },
+          "issue": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The number of the issue on hewntools/hewn it was posted as, once matched; null until then."
+          }
+        }
+      }
+    },
+    {
+      "name": "update_draft",
+      "version": 1,
+      "description": "Change a draft's title or text. Only what you pass changes. A draft already matched to its issue on GitHub can't change: edit the issue there.",
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "The issue's title, as it will show on GitHub."
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 60000,
+            "description": "What happened, or what you wish for: the issue's text, in Markdown, as it will show on GitHub."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "body",
+          "created_at",
+          "updated_at",
+          "opened_at",
+          "issue"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "opened_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When GitHub's New issue page was last opened for it; null until then."
+          },
+          "issue": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The number of the issue on hewntools/hewn it was posted as, once matched; null until then."
+          }
+        }
+      }
+    },
+    {
+      "name": "delete_draft",
+      "version": 1,
+      "description": "Delete a draft for good. An issue it was posted as stays on GitHub, and stays followed here.",
+      "sideEffect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "deleted"
+        ],
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_draft",
+      "version": 1,
+      "description": "One draft.",
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "body",
+          "created_at",
+          "updated_at",
+          "opened_at",
+          "issue"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "opened_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When GitHub's New issue page was last opened for it; null until then."
+          },
+          "issue": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The number of the issue on hewntools/hewn it was posted as, once matched; null until then."
+          }
+        }
+      }
+    },
+    {
+      "name": "post_link",
+      "version": 1,
+      "description": "GitHub's New issue address for hewntools/hewn with a draft's title and text filled in, for the owner to open and submit there. It posts nothing. When the address would be too long (fits is false), it carries the title and a line asking to paste the text, and the screen puts the text on the clipboard.",
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "url",
+          "fits",
+          "text"
+        ],
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "fits": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string",
+            "description": "The draft's text, for the clipboard when it doesn't fit."
+          }
+        }
+      }
+    },
+    {
+      "name": "mark_opened",
+      "version": 1,
+      "description": "Note that GitHub's New issue page was opened for a draft, so the issue the owner submits there can be matched to it. The screen calls it when Open on GitHub is pressed.",
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "body",
+          "created_at",
+          "updated_at",
+          "opened_at",
+          "issue"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "opened_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When GitHub's New issue page was last opened for it; null until then."
+          },
+          "issue": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The number of the issue on hewntools/hewn it was posted as, once matched; null until then."
+          }
+        }
+      }
+    },
+    {
+      "name": "link_issue",
+      "version": 1,
+      "description": "Match a draft to an issue the owner opened on hewntools/hewn, by its number, when the title was changed on GitHub so it wasn't matched by itself. number null undoes the match.",
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "number"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "body",
+          "created_at",
+          "updated_at",
+          "opened_at",
+          "issue"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "opened_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When GitHub's New issue page was last opened for it; null until then."
+          },
+          "issue": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The number of the issue on hewntools/hewn it was posted as, once matched; null until then."
+          }
+        }
+      }
+    },
+    {
+      "name": "refresh",
+      "version": 1,
+      "description": "Look at GitHub through the GitHub connection: which account its token belongs to, the issues that account opened on hewntools/hewn (open and closed, newest first, up to 300), and who commented where new comments came in. Reads only; nothing is posted. Posted drafts are matched to their issues by title. Without the connection it says what is missing and changes nothing else.",
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "github",
+          "issues",
+          "changed",
+          "matched"
+        ],
+        "properties": {
+          "github": {
+            "type": "object",
+            "required": [
+              "status",
+              "login",
+              "checked_at",
+              "error"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "unknown",
+                  "missing",
+                  "not_ready",
+                  "ok",
+                  "failed"
+                ],
+                "description": "unknown: not looked yet; missing: the GitHub connection isn't installed or allowed; not_ready: installed without its token; failed: the last look failed (error says why)."
+              },
+              "login": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "checked_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "issues": {
+            "type": "integer"
+          },
+          "changed": {
+            "type": "integer"
+          },
+          "matched": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "save_issues",
+      "version": 1,
+      "description": "Keep issues on hewntools/hewn read some other way, each as the GitHub connection's list_issues gives it (an agent that read them itself, sample data). They get no link to GitHub until a refresh reads them there. Posted drafts are matched as on a refresh.",
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "issues"
+        ],
+        "properties": {
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "number",
+                "title",
+                "state"
+              ],
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "closed"
+                  ]
+                },
+                "state_reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "maxItems": 50
+                },
+                "milestone": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 200
+                },
+                "comments": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "created_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "closed_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "maxItems": 300
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "saved",
+          "matched"
+        ],
+        "properties": {
+          "saved": {
+            "type": "integer"
+          },
+          "matched": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "mark_seen",
+      "version": 1,
+      "description": "Mark issues as looked at, so what changed in them no longer counts: one issue (number), or all of them.",
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "marked"
+        ],
+        "properties": {
+          "marked": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "list_feedback",
+      "version": 1,
+      "description": "Everything, as the screen shows it: drafts not yet matched to an issue (newest first), your issues on hewntools/hewn (what changed first, then newest), counts, and what the last look at GitHub found.",
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "drafts",
+          "issues",
+          "counts",
+          "github"
+        ],
+        "properties": {
+          "drafts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "body",
+                "created_at",
+                "updated_at",
+                "opened_at",
+                "issue"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "type": "string"
+                },
+                "updated_at": {
+                  "type": "string"
+                },
+                "opened_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "When GitHub's New issue page was last opened for it; null until then."
+                },
+                "issue": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "The number of the issue on hewntools/hewn it was posted as, once matched; null until then."
+                }
+              }
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "number",
+                "title",
+                "state",
+                "state_reason",
+                "labels",
+                "milestone",
+                "comments",
+                "last_comment",
+                "created_at",
+                "updated_at",
+                "closed_at",
+                "url",
+                "draft",
+                "changes"
+              ],
+              "properties": {
+                "number": {
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "closed"
+                  ]
+                },
+                "state_reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "milestone": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "comments": {
+                  "type": "integer"
+                },
+                "last_comment": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "author",
+                        "at"
+                      ],
+                      "properties": {
+                        "author": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "at": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "created_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "closed_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Built from the number on hewntools/hewn; null for an issue saved here (sample data) and not yet read from GitHub."
+                },
+                "draft": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "The draft it was posted from, when one was matched to it."
+                },
+                "changes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "text"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "opened",
+                          "closed",
+                          "reopened",
+                          "labels",
+                          "milestone",
+                          "comments",
+                          "title"
+                        ]
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "counts": {
+            "type": "object",
+            "required": [
+              "open",
+              "closed",
+              "drafts",
+              "changed"
+            ],
+            "properties": {
+              "open": {
+                "type": "integer"
+              },
+              "closed": {
+                "type": "integer"
+              },
+              "drafts": {
+                "type": "integer"
+              },
+              "changed": {
+                "type": "integer"
+              }
+            }
+          },
+          "github": {
+            "type": "object",
+            "required": [
+              "status",
+              "login",
+              "checked_at",
+              "error"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "unknown",
+                  "missing",
+                  "not_ready",
+                  "ok",
+                  "failed"
+                ],
+                "description": "unknown: not looked yet; missing: the GitHub connection isn't installed or allowed; not_ready: installed without its token; failed: the last look failed (error says why)."
+              },
+              "login": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "checked_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "widget_feedback",
+      "version": 1,
+      "description": "Widget: how many of your issues on hewntools/hewn are open, and what changed last, in the tool's own look. Returns what its layout (ui/widgets/feedback.html) is filled with, and its plain words (text).",
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object"
+      }
+    }
+  ],
+  "widgets": [
+    {
+      "name": "feedback",
+      "version": 1,
+      "title": "Your Hewn issues",
+      "operation": "widget_feedback@1",
+      "layout": "ui/widgets/feedback.html",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "refresh": {
+        "every": "30m"
+      },
+      "open": "ui"
+    }
+  ]
+}
