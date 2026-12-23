@@ -13,6 +13,7 @@ import { USER } from "@hewntools/core/auth.ts";
 import { bytes, text } from "@hewntools/core/files.ts";
 import type { ShelfTool } from "@hewntools/core/bundle.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
+import { inboxLink } from "@hewntools/host-workerd/surface/web.ts";
 import { startServer } from "@hewntools/test-host/server.ts";
 import { nodeSurfaceHost } from "@hewntools/test-host/surface.ts";
 import { setup } from "./helpers.ts";
@@ -96,6 +97,21 @@ describe("updates from Official Tools (#472)", () => {
     assert.deepEqual(t.platform.hubUpdates(USER, shelf).map((u) => [u.capabilityId, u.from, u.to]), [[id, 1, 3]]);
   });
 
+  test("a change after a rollback is stamped from the version it changes: an update, rolled back, then changed, names the Official version the base came from", async () => {
+    const id = await install(SEEDS, "plant-log", "Plant Log");
+    const n = SEEDS.find((x) => x.id === "plant-log")!.listing.version;
+    const shelf = later(SEEDS, "plant-log", "Photos");
+    assert.equal((await t.platform.settle((await t.platform.hubUpdate(USER, shelf, id)).buildId)).status, "promoted");
+    assert.equal(t.platform.activeManifest(id).source?.version, n + 1);
+    // Back to v1 (Official Tools' version n), then a change of the owner's: made from v1, so stamped with n, not n + 1.
+    await t.platform.rollback(USER, id, 1);
+    const sample = text(SEEDS.find((x) => x.id === "plant-log")!.files["sample/calls.json"]);
+    const changed = await t.platform.settle((await t.platform.setSample(USER, id, JSON.stringify(JSON.parse(sample).slice(0, 1)))).buildId);
+    assert.equal(changed.status, "promoted", changed.log.join("\n"));
+    assert.equal(t.platform.registry.getCapability(id)!.activeVersion, 3);
+    assert.equal(t.platform.activeManifest(id).source?.version, n);
+  });
+
   test("an update that would lose rows fails the check as any version would, and the tool stays on its version", async () => {
     const id = await install(SEEDS, "habits", "Habits");
     const shelf = later(SEEDS, "habits", "Starts afresh", (f) => ({ ...f, "migrations/099_drop.sql": bytes("DROP TABLE habits;\n") }));
@@ -124,6 +140,7 @@ describe("updates from Official Tools in the web client's API and the Inbox (#47
   let server: Server;
   let port: number;
   let cookie = "";
+  const logged: string[] = [];
   const shelfDir = mkdtempSync(join(tmpdir(), "hewn-shelf-"));
   const http = (path: string, method = "GET", body?: unknown) =>
     new Promise<{ status: number; json: any; headers: Record<string, unknown> }>((res, rej) => {
@@ -156,13 +173,35 @@ describe("updates from Official Tools in the web client's API and the Inbox (#47
     l.version += 1;
     l.versions.push({ version: l.version, line: "Says who said it", date: "2026-12-22" });
     writeFileSync(listing, JSON.stringify(l, null, 2));
-    server = await startServer(t.platform, 0, (p) => nodeSurfaceHost(t.home, { port: p, log: () => {}, shelfDir }));
+    server = await startServer(t.platform, 0, (p) => nodeSurfaceHost(t.home, { port: p, log: (l) => logged.push(l), shelfDir }));
     port = (server.address() as AddressInfo).port;
     const r = await http(`/auth?ticket=${t.platform.createWebTicket(USER)}`);
     assert.equal(r.status, 200);
     cookie = String(r.headers["set-cookie"]).split(";")[0];
   });
   after(() => (server.close(), t.cleanup(), rmSync(shelfDir, { recursive: true, force: true })));
+
+  test("an agent's link for the Updates row: one tool's page when there is one, Home (its Inbox lists them) when there are several", () => {
+    const row = (capabilityIds: string[]) => ({ kind: "updates", id: "updates", title: "Updates", detail: "", severity: "info", action: "Review", capabilityIds }) as const;
+    assert.equal(inboxLink(row(["kid-quotes"])), "/#/c/kid-quotes");
+    assert.equal(inboxLink(row(["kid-quotes", "habits"])), "/#/");
+  });
+
+  test("Official Tools that can't be read leave the Inbox without its Updates row, not without the Inbox; the log says why", async () => {
+    const index = join(shelfDir, "shelf.json");
+    const kept = readFileSync(index, "utf8");
+    writeFileSync(index, "{ not json");
+    try {
+      const r = await http("/api/inbox");
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      assert.ok(Array.isArray(r.json.needs));
+      assert.equal(r.json.needs.find((n: any) => n.kind === "updates"), undefined);
+      assert.ok(logged.some((l) => l.startsWith("web inbox: Official Tools not read (")), logged.join("\n"));
+    } finally {
+      writeFileSync(index, kept);
+    }
+    assert.ok(await updatesRow(), "read again: the row is back");
+  });
 
   test("one Inbox row for the tools that have an update; Update makes the next version; the row goes", async () => {
     const list = (await http("/api/hub-updates")).json;
