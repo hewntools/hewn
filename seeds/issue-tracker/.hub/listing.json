@@ -41,7 +41,7 @@
       },
       {
         "kind": "ok",
-        "title": "An agent can only take back a follow",
+        "title": "A follow is the only thing an agent can delete",
         "detail": "Unfollowing lets a repository's issues go; your notes and priorities on them stay."
       }
     ]

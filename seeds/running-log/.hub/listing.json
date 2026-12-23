@@ -25,7 +25,7 @@
       {
         "kind": "ok",
         "title": "Your data stays inside the tool",
-        "detail": "Nothing is sent outside the tool."
+        "detail": "No requests go out from the tool itself."
       }
     ]
   }
