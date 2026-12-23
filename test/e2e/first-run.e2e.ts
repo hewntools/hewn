@@ -632,7 +632,7 @@ try {
       await p.frameLocator(".app-frame").getByRole("region", { name: "Usage counts" }).getByRole("button", { name: "Answer…" }).waitFor();
     });
     await page.reload();
-    await getStarted().getByRole("heading", { name: "Send a few counts?" }).waitFor();
+    await getStarted().getByRole("heading", { name: "Send anonymous usage counts?" }).waitFor();
     // The bar counts the screens that apply: here all 8, the usage counts' the 7th.
     const bar = async () => getStarted().locator(".prog").getAttribute("aria-label");
     if ((await bar()) !== "Step 7 of 8") throw new Error(`the bar on the usage counts' step: ${await bar()}`);
