@@ -924,6 +924,8 @@ try {
       await said.waitFor({ timeout: 15_000 });
       if ((await getStarted().getByRole("link", { name: "Settings › AI" }).getAttribute("href", { timeout: 5_000 })) !== "/#/settings/ai") throw new Error("the Settings link");
       if ((await getStarted().getByRole("link", { name: "Agents", exact: true }).getAttribute("href", { timeout: 5_000 })) !== "/#/agents") throw new Error("the Agents link");
+      // Set: the note that nothing changes until Allow is gone, so the screen doesn't say both.
+      if (await getStarted().getByText("Nothing changes until you allow it.").isVisible()) throw new Error("the note stayed beside the sentence");
       const after = await settingsNow();
       if (after.s.codeReading !== "always" || JSON.stringify(after.s.buildPasses ?? []) !== "[]" || after.agents.some((m: string) => m !== "live")) throw new Error(`after Allow: ${JSON.stringify(after)}`);
       for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {

@@ -64,14 +64,14 @@ const AREAS = [
  */
 const STYLES = [
   { id: "look-first", name: "Look first", line: "You see every change before it's live.", set: { approvalMode: "wait", codeReading: "always", secondLook: "both" } },
-  { id: "balanced", name: "Balanced", line: "Live after the checks. New access still waits for you.", set: { approvalMode: "live", codeReading: "always", secondLook: "both" } },
-  { id: "hands-off", name: "Hands-off", line: "Fewest stops. Code is read when you ask.", set: { approvalMode: "live", codeReading: "asked", secondLook: "off" } },
+  { id: "balanced", name: "Balanced", line: "Changes go live after the checks. New access still waits for you.", set: { approvalMode: "live", codeReading: "always", secondLook: "both" } },
+  { id: "hands-off", name: "Hands-off", line: "Changes make the fewest stops. Code is read only when you ask.", set: { approvalMode: "live", codeReading: "asked", secondLook: "off" } },
 ];
 /** Each question, its answers in Hewn's words (the same as Settings and Agents). */
 const QUESTIONS = [
-  { key: "approvalMode", title: "Before a change goes live", answers: [["wait", "Checking required", "You approve it after the checks"], ["live", "Full auto", "Live after the checks"]] },
-  { key: "codeReading", title: "Reading code", answers: [["always", "Every time", "Your builder reads each change and says what it does with your data"], ["asked", "When I ask", "Read only when you ask for it"]] },
-  { key: "secondLook", title: "Second look for new tools", answers: [["both", "Critique and craft", "The screen gets a critique, then the details"], ["critique", "Critique only", "A critique, without the details"], ["off", "Off", "No second look"]] },
+  { key: "approvalMode", title: "Before a change goes live", answers: [["wait", "Checking required", "You approve each change after the checks."], ["live", "Full auto", "Each change goes live after the checks."]] },
+  { key: "codeReading", title: "Reading code", answers: [["always", "Every time", "Your builder reads each change and says what it does with your data."], ["asked", "When I ask", "The code is read only when you ask."]] },
+  { key: "secondLook", title: "Second look for new tools", answers: [["both", "Critique and craft", "The screen gets a critique, then the details."], ["critique", "Critique only", "The screen gets a critique, without the details."], ["off", "Off", "New tools get no second look."]] },
 ];
 const AGENTS_AREA = { id: "agents", title: "How agents work", label: "When an agent changes a tool" };
 
@@ -253,6 +253,7 @@ const SCREENS = {
       drawQuestions();
     });
     const setUp = el("button", { class: "primary" }, "Set it up");
+    const note = el("span", { class: "note" }, "Nothing changes until you allow it.");
     setUp.addEventListener("click", async () => {
       const set = { ...answers };
       if (!agents) delete set.approvalMode;
@@ -261,6 +262,8 @@ const SCREENS = {
       setUp.disabled = false;
       if (answer === "done") {
         await keep(true);
+        // Set: "Nothing changes until you allow it" would contradict the sentence that says they are.
+        note.hidden = true;
         return said.replaceChildren(...done());
       }
       said.replaceChildren(answer === "not-now" ? "Nothing changed. Set it up when you're ready." : "These settings can't be changed from here. Change them in Settings › AI, and each agent in Agents.");
@@ -275,7 +278,7 @@ const SCREENS = {
       el("h2", {}, "Your answers"),
       questions,
       said,
-      el("div", { class: "foot" }, el("span", { class: "note" }, "Nothing changes until you allow it."), setUp),
+      el("div", { class: "foot" }, note, setUp),
     ];
   },
 
