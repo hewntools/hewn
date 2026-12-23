@@ -206,7 +206,7 @@
    * `docker` (that terminal's command goes through Docker) and `usageAsked` (the usage counts' question was asked, here
    * or in the Inbox). "refused" for any other tool, and outside the web client.
    */
-  const SETUP_STEPS = ["background", "builder", "builderSignIn", "modelKey", "agents", "publicAddress", "passkey", "backupFolder", "usageCounts", "docker", "usageAsked"];
+  const SETUP_STEPS = ["background", "builder", "builderSignIn", "modelKey", "agents", "publicAddress", "passkey", "backupFolder", "usageCounts", "docker", "usageAsked", "hosted"];
   const setups = new Map();
   let setupAsked = 0;
   const setup = () =>

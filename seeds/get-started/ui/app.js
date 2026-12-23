@@ -15,6 +15,9 @@ const NEEDS = { reach: "publicAddress", backups: "backupFolder", usage: "usageCo
 let progress = { path: null, screen: "start", done: [], style: null };
 /** What Hewn says is set up: each step true or false ("refused" when it can't be read). Read again on coming back. */
 let setup = {};
+// A hosted Hewn (hewn.setup's `hosted`): its builder is given, so Build goes straight to describing a tool, and the
+// steps for what's managed there (an address, backups, usage counts) aren't shown (#491).
+let hosted = false;
 const readSetup = async () => {
   const state = await window.hewn.setup();
   setup = state && typeof state === "object" ? state : {};
@@ -99,6 +102,8 @@ function glyph(rows) {
 }
 const tile = (rows, hue, size, s = 1, cls = "") => el("span", { class: `app-icon ${cls}`.trim(), "aria-hidden": "true", style: `--size:${size}px;--hue:${hue};--s:${s}` }, glyph(rows));
 const grey = (rows, size) => tile(rows, 0, size, 0);
+/** Get started named as a tool is everywhere in Hewn: its glyph (icon.svg's rows, on its hue) and its name. */
+const ownRef = () => el("span", { class: "cap-ref" }, tile("....#/...##/..###/.####/#####", 75, 20), el("span", {}, "Get started"));
 /** An agent's mark (its own file here, logos/), black and white on a grey tile. */
 const logo = (name, size) =>
   el("span", { class: "app-icon", "aria-hidden": "true", style: `--size:${size}px;--hue:0;--s:0` }, el("span", { class: "icon-mask logo", style: `-webkit-mask-image:url(logos/${name}.svg);mask-image:url(logos/${name}.svg)` }));
@@ -278,7 +283,7 @@ const SCREENS = {
       ),
       el(
         "button",
-        { class: "door", onclick: () => go({ path: "build", screen: "builder" }) },
+        { class: "door", onclick: () => go({ path: "build", screen: hosted ? "describe" : "builder" }) },
         el("div", { class: "art" }, px("....a/...aa/..aab/.aabb/aabbb")),
         el("div", {}, el("h3", {}, "Build something"), el("p", {}, "Describe a tool in a sentence. A coding agent writes it for you.")),
         el("div", { class: "meta" }, "You'll have: the tool you described"),
@@ -439,7 +444,7 @@ const SCREENS = {
       said.textContent = answer === "not-now" ? "No build started. Describe one when you're ready." : "Describe a tool from + New on Home.";
     });
     return [
-      stepsBar({ screen: "builder" }),
+      stepsBar(hosted ? { path: null, screen: "start" } : { screen: "builder" }),
       el("h1", {}, "Describe a tool"),
       el("p", { class: "lede" }, "Say what you want to keep track of. The builder asks if something is unclear, then writes it."),
       hints,
@@ -466,10 +471,12 @@ const SCREENS = {
       el("p", { class: "lede" }, "An agent is an AI assistant you already use. Connected to Hewn, it uses your tools for you, in plain words."),
       el(
         "div",
-        { class: "chat", "aria-label": "An example" },
-        el("span", { class: "t" }, "Claude Code"),
-        el("span", {}, el("span", { class: "p" }, "> "), "what did I read this month?"),
-        el("span", { class: "t" }, "⏺ hewn · Reading List · list_books"),
+        // The terminal as the docs' diagrams draw it (docs/images/diagrams: .sb-log).
+        { class: "term", "aria-label": "An example" },
+        el("div", { class: "term-bar" }, el("span", { class: "term-logo", "aria-hidden": "true" }), "Claude Code · ~/projects"),
+        el("span", {}, el("span", { class: "pr" }, "> "), "what did I read this month?"),
+        el("span", { class: "tool" }, "hewn · Reading List · list_books"),
+        el("span", { class: "out" }, "2 finished, 1 in progress"),
         el("span", { class: "ans" }, "You finished two books this month, and you're halfway through a third."),
       ),
       el(
@@ -479,14 +486,21 @@ const SCREENS = {
         el("div", { class: "power" }, el("span", { class: "tag warn" }, "make"), el("b", {}, "Make and change tools"), el("span", { class: "small muted" }, "Build new ones and change yours. Each waits for your approval until you choose otherwise.")),
       ),
       // One row per agent. Get started hears only whether any agent is connected, never which: each row's Connect opens
-      // Hewn's own sheet, which shows the agents on this Mac and which are connected.
+      // Hewn's own sheet, which shows the agents on this Mac and which are connected. A hosted Hewn isn't on this Mac:
+      // its one row is the agents in the cloud, which reach it as it is, with no line under their names (#491).
       el(
         "div",
         { class: "card agent-rows" },
         el("p", { class: connected ? "small ok-ink" : "small muted" }, connected ? "An agent is connected. Connect another, or go on." : "No agent is connected yet. Each one asks you to approve what it may do."),
-        el("div", { class: "agent-row" }, logo("claude", 36), el("div", { class: "col grow" }, el("span", {}, "Claude Code"), el("span", { class: "small muted" }, "On this Mac")), el("button", { class: "btn sm", onclick: askHewn("agent") }, "Connect…")),
-        el("div", { class: "agent-row" }, logo("openai", 36), el("div", { class: "col grow" }, el("span", {}, "Codex"), el("span", { class: "small muted" }, "On this Mac")), el("button", { class: "btn sm", onclick: askHewn("agent") }, "Connect…")),
-        el("div", { class: "agent-row" }, el("div", { class: "pics" }, logo("claude", 36), logo("openai", 36)), el("div", { class: "col grow" }, el("span", {}, "claude.ai, ChatGPT"), el("span", { class: "small muted" }, "In the cloud. They need Hewn reachable from outside, two screens on."))),
+        !hosted && el("div", { class: "agent-row" }, logo("claude", 36), el("div", { class: "col grow" }, el("span", {}, "Claude Code"), el("span", { class: "small muted" }, "On this Mac")), el("button", { class: "btn sm", onclick: askHewn("agent") }, "Connect…")),
+        !hosted && el("div", { class: "agent-row" }, logo("openai", 36), el("div", { class: "col grow" }, el("span", {}, "Codex"), el("span", { class: "small muted" }, "On this Mac")), el("button", { class: "btn sm", onclick: askHewn("agent") }, "Connect…")),
+        el(
+          "div",
+          { class: "agent-row" },
+          el("div", { class: "pics" }, logo("claude", 36), logo("openai", 36)),
+          el("div", { class: "col grow" }, el("span", {}, "claude.ai, ChatGPT"), !hosted && el("span", { class: "small muted" }, "In the cloud. They need Hewn reachable from outside, two screens on.")),
+          hosted && el("button", { class: "btn sm", onclick: askHewn("agent") }, "Connect…"),
+        ),
       ),
       el("div", { class: "foot" }, el("button", { class: "btn primary", onclick: () => go({ screen: "approve" }) }, "Next")),
     ];
@@ -667,14 +681,14 @@ const SCREENS = {
   done: () => [
     stepsBar({ screen: before("done") }),
     el("h1", {}, "Done for now"),
-    el("p", { class: "lede" }, "Here's where things are. Get started stays on Home until you delete it."),
+    el("p", { class: "lede" }, "Here's where things are. ", ownRef(), " stays on Home until you delete it."),
     el(
       "div",
       { class: "map" },
       el("div", { class: "place" }, grey("##.##/##.##/...../##.##/##.##", 28), el("b", {}, "Home"), el("span", {}, "Your tools and their widgets.")),
       el("div", { class: "place" }, grey(".#.#./#####/.#.#./#####/.#.#.", 28), el("b", {}, "Agents"), el("span", {}, "Who uses and changes your tools.")),
       el("div", { class: "place" }, grey("..#../.#.#./.#.#./#####/#####", 28), el("b", {}, "Connections"), el("span", {}, "Services your tools reach, and their secrets.")),
-      el("div", { class: "place" }, grey("#.#.#/.###./##.##/.###./#.#.#", 28), el("b", {}, "Settings"), el("span", {}, "Your builder, reach from outside, backups.")),
+      el("div", { class: "place" }, grey("#.#.#/.###./##.##/.###./#.#.#", 28), el("b", {}, "Settings"), el("span", {}, hosted ? "Your passkeys and your data." : "Your builder, reach from outside, backups.")),
     ),
     el("div", { class: "eyebrow", style: "margin-bottom:6px" }, "Left for later"),
     setupList(),
@@ -783,5 +797,8 @@ addEventListener("focus", again);
 (async () => {
   const [r] = await Promise.all([call("get_progress"), readSetup()]);
   if (r.result) progress = r.result;
+  hosted = setup.hosted === true;
+  // Left on the builder step before (or a link): a hosted Hewn has none.
+  if (hosted && progress.screen === "builder") progress = { ...progress, screen: "describe" };
   draw();
 })();
