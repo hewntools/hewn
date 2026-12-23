@@ -245,7 +245,7 @@ const OUT = {
       items: list(
         result(
           {
-            kind: text("What it is about: confirmation, key-lock, agent, review, build, schedule, suspended, grant, connection, model, model-key, spend, builder-model, builder-sign-in or release (more may come)"),
+            kind: text("What it is about: confirmation, key-lock, agent, review, build, schedule, suspended, grant, connection, model, model-key, spend, builder-model, builder-sign-in, release or updates (more may come)"),
             title: text("What it is about, as the Inbox names it: a tool's, an agent's or a connection's name, written by whoever made it"),
             detail: text("What waits, in the Inbox's words"),
             severity: { type: "string", enum: ["danger", "warn", "info"], description: "danger: something is stopped or refused until the owner acts; warn: it waits for the owner; info: it only tells" },
