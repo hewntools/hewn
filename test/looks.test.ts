@@ -64,11 +64,13 @@ describe("the owner's other tools' looks", () => {
     assert.doesNotMatch(request, /other tools' looks/, "in a file of its own, not at the end of BUILDER.md, which a builder may not read that far");
     assert.match(others, /^# The owner's other tools' looks\n/);
     assert.match(others, /This one must look clearly different from each of them/);
-    const recorded = others.match(/^- \*\*Running Log\*\* \(`running-log`\), hue 25: (.*)$/m)?.[1];
-    assert.ok(recorded, others);
+    const quoted = others.match(/^- "Running Log" \(`running-log`\), hue 25: (.*)$/m)?.[1];
+    assert.ok(quoted, others);
+    // Cut short, it isn't whole JSON: the look comes as a JSON string, as what its maker wrote.
+    const recorded = JSON.parse(quoted) as string;
     assert.equal(recorded.length, LOOK_CHARS, "cut short");
     assert.ok(recorded.startsWith('{"hue":25,"palette":{"clay0":"#c24100"') && recorded.endsWith("…"), recorded);
-    assert.match(others, /^- \*\*Reading List\*\* \(`reading-list`\): no look recorded$/m, "listed without a look, and without a hue it doesn't have");
+    assert.match(others, /^- "Reading List" \(`reading-list`\): no look recorded$/m, "listed without a look, and without a hue it doesn't have");
     assert.doesNotMatch(others, /site-connection|Sleep Log/, "neither the connection nor the tool being built");
     const files = Object.keys((await t.platform.loadVersion("sleep-log", sleep.resultVersion!)).files);
     assert.ok(!files.includes("OTHER_TOOLS.md"), `never part of a version: ${files.join(", ")}`);
@@ -85,8 +87,8 @@ describe("the owner's other tools' looks", () => {
     others = otherTools();
     assert.ok(others);
     assert.match(others, /This tool keeps its own look; whatever is new in it, and a new look when the request asks for one, must still look clearly different/);
-    assert.match(others, /^- \*\*Reading List\*\* \(`reading-list`\), hue 300, saturation 70%: no look recorded$/m);
-    assert.match(others, /^- \*\*Runs\*\* \(`running-log`\), hue 25: \{"hue":25/m);
+    assert.match(others, /^- "Reading List" \(`reading-list`\), hue 300, saturation 70%: no look recorded$/m);
+    assert.match(others, /^- "Runs" \(`running-log`\), hue 25: "\{\\"hue\\":25/m);
     assert.doesNotMatch(others, /sleep-log/);
   });
 
