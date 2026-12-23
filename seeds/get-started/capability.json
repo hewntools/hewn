@@ -16,7 +16,7 @@
     {
       "name": "get_progress",
       "version": 1,
-      "description": "Where the owner is in Get started: the path they chose (null before they choose), the screen they were on, and the steps done.",
+      "description": "Where the owner is in Get started: the path they chose (null before they choose), the screen they were on, and the steps done, the areas skipped, and the style picked for how agents work.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
@@ -58,7 +58,56 @@
             "items": {
               "type": "string"
             },
-            "description": "The areas of Set up skipped: builds, reach, data."
+            "description": "The areas of Set up skipped: builds, agents, reach, data."
+          },
+          "style": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "How agents work, as answered in Get started: the style picked, its answers as the owner left them, and whether Hewn's Allow set them. Null before a style is picked.",
+            "properties": {
+              "style": {
+                "type": "string",
+                "enum": [
+                  "look-first",
+                  "balanced",
+                  "hands-off"
+                ]
+              },
+              "approvalMode": {
+                "type": "string",
+                "enum": [
+                  "wait",
+                  "live"
+                ]
+              },
+              "codeReading": {
+                "type": "string",
+                "enum": [
+                  "always",
+                  "asked"
+                ]
+              },
+              "secondLook": {
+                "type": "string",
+                "enum": [
+                  "both",
+                  "critique",
+                  "off"
+                ]
+              },
+              "set": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "style",
+              "approvalMode",
+              "codeReading",
+              "secondLook",
+              "set"
+            ]
           }
         },
         "required": [
@@ -66,7 +115,8 @@
           "screen",
           "done",
           "updated_at",
-          "skipped"
+          "skipped",
+          "style"
         ]
       }
     },
@@ -141,7 +191,56 @@
             "items": {
               "type": "string"
             },
-            "description": "The areas of Set up skipped: builds, reach, data."
+            "description": "The areas of Set up skipped: builds, agents, reach, data."
+          },
+          "style": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "How agents work, as answered in Get started: the style picked, its answers as the owner left them, and whether Hewn's Allow set them. Null before a style is picked.",
+            "properties": {
+              "style": {
+                "type": "string",
+                "enum": [
+                  "look-first",
+                  "balanced",
+                  "hands-off"
+                ]
+              },
+              "approvalMode": {
+                "type": "string",
+                "enum": [
+                  "wait",
+                  "live"
+                ]
+              },
+              "codeReading": {
+                "type": "string",
+                "enum": [
+                  "always",
+                  "asked"
+                ]
+              },
+              "secondLook": {
+                "type": "string",
+                "enum": [
+                  "both",
+                  "critique",
+                  "off"
+                ]
+              },
+              "set": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "style",
+              "approvalMode",
+              "codeReading",
+              "secondLook",
+              "set"
+            ]
           }
         },
         "required": [
@@ -149,7 +248,8 @@
           "screen",
           "done",
           "updated_at",
-          "skipped"
+          "skipped",
+          "style"
         ]
       }
     },
@@ -157,7 +257,7 @@
       "name": "skip_area",
       "version": 1,
       "sideEffect": "write",
-      "description": "Skip an area of Set up (builds: who builds and thinks; reach: reachable from outside; data: how data is kept), or bring it back with skipped false. Nothing in Hewn changes. Returns the progress as get_progress does.",
+      "description": "Skip an area of Set up (builds: who builds and thinks; agents: how agents work; reach: reachable from outside; data: how data is kept), or bring it back with skipped false. Nothing in Hewn changes. Returns the progress as get_progress does.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -165,6 +265,7 @@
             "type": "string",
             "enum": [
               "builds",
+              "agents",
               "reach",
               "data"
             ]
@@ -214,7 +315,56 @@
             "items": {
               "type": "string"
             },
-            "description": "The areas of Set up skipped: builds, reach, data."
+            "description": "The areas of Set up skipped: builds, agents, reach, data."
+          },
+          "style": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "How agents work, as answered in Get started: the style picked, its answers as the owner left them, and whether Hewn's Allow set them. Null before a style is picked.",
+            "properties": {
+              "style": {
+                "type": "string",
+                "enum": [
+                  "look-first",
+                  "balanced",
+                  "hands-off"
+                ]
+              },
+              "approvalMode": {
+                "type": "string",
+                "enum": [
+                  "wait",
+                  "live"
+                ]
+              },
+              "codeReading": {
+                "type": "string",
+                "enum": [
+                  "always",
+                  "asked"
+                ]
+              },
+              "secondLook": {
+                "type": "string",
+                "enum": [
+                  "both",
+                  "critique",
+                  "off"
+                ]
+              },
+              "set": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "style",
+              "approvalMode",
+              "codeReading",
+              "secondLook",
+              "set"
+            ]
           }
         },
         "required": [
@@ -222,7 +372,156 @@
           "screen",
           "done",
           "updated_at",
-          "skipped"
+          "skipped",
+          "style"
+        ]
+      }
+    },
+    {
+      "name": "save_style",
+      "version": 1,
+      "sideEffect": "write",
+      "description": "Keep how agents work as answered in Get started: the style picked (its name is a placeholder), each answer as the owner left it, and set: true once Hewn's Allow set them. Nothing in Hewn changes here: Hewn's own settings change only through its Allow. Returns the progress as get_progress does.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "style": {
+            "type": "string",
+            "enum": [
+              "look-first",
+              "balanced",
+              "hands-off"
+            ]
+          },
+          "approvalMode": {
+            "type": "string",
+            "enum": [
+              "wait",
+              "live"
+            ]
+          },
+          "codeReading": {
+            "type": "string",
+            "enum": [
+              "always",
+              "asked"
+            ]
+          },
+          "secondLook": {
+            "type": "string",
+            "enum": [
+              "both",
+              "critique",
+              "off"
+            ]
+          },
+          "set": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "style",
+          "approvalMode",
+          "codeReading",
+          "secondLook",
+          "set"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "ready",
+              "build",
+              "connect",
+              null
+            ]
+          },
+          "screen": {
+            "type": "string"
+          },
+          "done": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The areas of Set up skipped: builds, agents, reach, data."
+          },
+          "style": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "How agents work, as answered in Get started: the style picked, its answers as the owner left them, and whether Hewn's Allow set them. Null before a style is picked.",
+            "properties": {
+              "style": {
+                "type": "string",
+                "enum": [
+                  "look-first",
+                  "balanced",
+                  "hands-off"
+                ]
+              },
+              "approvalMode": {
+                "type": "string",
+                "enum": [
+                  "wait",
+                  "live"
+                ]
+              },
+              "codeReading": {
+                "type": "string",
+                "enum": [
+                  "always",
+                  "asked"
+                ]
+              },
+              "secondLook": {
+                "type": "string",
+                "enum": [
+                  "both",
+                  "critique",
+                  "off"
+                ]
+              },
+              "set": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "style",
+              "approvalMode",
+              "codeReading",
+              "secondLook",
+              "set"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "screen",
+          "done",
+          "updated_at",
+          "skipped",
+          "style"
         ]
       }
     }

@@ -869,6 +869,77 @@ try {
     await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ backupDir: null }) }));
   });
 
+  await step("How agents work in Get started: a style picks its answers, an answer changed stays changed, Later skips and sets nothing, Set it up goes through Hewn's Allow, and after it a sentence says where to change them (#504)", async () => {
+    const get = (path: string) => page.evaluate((p: string) => fetch(`/api${p}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()), path);
+    const putJson = (path: string, body: unknown) => page.evaluate(([p, b]: [string, unknown]) => fetch(`/api${p}`, { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify(b) }).then((r) => r.status), [path, body] as [string, unknown]);
+    const before = await get("/settings");
+    const agentsBefore: any[] = await get("/agents");
+    if (!agentsBefore.length) throw new Error("no agent connected to set");
+    const settingsNow = async () => ({ s: await get("/settings"), agents: (await get("/agents")).map((a: any) => a.approvalMode ?? "wait") });
+    const area = () => getStarted().getByRole("listitem", { name: "How agents work" });
+    const checked = (name: string) => getStarted().getByRole("radio", { name, exact: false }).isChecked({ timeout: 5_000 });
+    const pressed = (name: string) => getStarted().getByRole("button", { name: new RegExp(`^${name}`) }).getAttribute("aria-pressed", { timeout: 5_000 });
+    try {
+      for (const a of agentsBefore) await putJson(`/agents/${encodeURIComponent(a.id)}`, { approvalMode: "wait" });
+      await putJson("/settings", { codeReading: "always", buildPasses: ["critique", "craft"] });
+      const start = await settingsNow();
+      await page.goto(`${web}/#/app/get-started`);
+      await page.reload();
+      // Later: the area is skipped, and nothing is set.
+      await area().getByRole("button", { name: "Set up: When an agent changes a tool" }).click({ timeout: 15_000 });
+      await getStarted().getByRole("heading", { name: "When an agent changes a tool" }).waitFor({ timeout: 15_000 });
+      await getStarted().getByRole("button", { name: "Later" }).click({ timeout: 15_000 });
+      await area().getByText("Skipped").waitFor({ timeout: 15_000 });
+      if (JSON.stringify(await settingsNow()) !== JSON.stringify(start)) throw new Error("Later set something");
+      await area().getByRole("button", { name: "Undo" }).click({ timeout: 15_000 });
+      await area().getByRole("button", { name: "Set up: When an agent changes a tool" }).click({ timeout: 15_000 });
+      // The first style is preselected, with its answers.
+      if ((await pressed("Look first")) !== "true" || !(await checked("Checking required")) || !(await checked("Every time")) || !(await checked("Critique and craft"))) throw new Error("the first style's answers aren't selected");
+      for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
+        await page.setViewportSize(viewport);
+        await page.screenshot({ path: shot(`agents-style-${form}`), fullPage: true });
+      }
+      await page.setViewportSize({ width: 1280, height: 860 });
+      // Another style picks its answers; an answer changed after it stays changed, there and when the owner comes back.
+      await getStarted().getByRole("button", { name: /^Hands-off/ }).click({ timeout: 15_000 });
+      if (!(await checked("Full auto")) || !(await checked("When I ask")) || !(await checked("Off"))) throw new Error("Hands-off's answers aren't selected");
+      await getStarted().getByRole("radio", { name: /^Every time/ }).check({ timeout: 15_000 });
+      await page.waitForTimeout(500);
+      await page.reload();
+      await getStarted().getByRole("heading", { name: "When an agent changes a tool" }).waitFor({ timeout: 15_000 });
+      if ((await pressed("Hands-off")) !== "true" || !(await checked("Every time")) || !(await checked("Off"))) throw new Error("the style and the changed answer aren't kept");
+      if (JSON.stringify(await settingsNow()) !== JSON.stringify(start)) throw new Error("an answer set something before Allow");
+      // Set it up: Hewn's Allow lists the changes; Not now sets nothing.
+      const sheet = page.locator("dialog.allow-sheet[open]");
+      await getStarted().getByRole("button", { name: "Set it up" }).click({ timeout: 15_000 });
+      await sheet.getByText("Second look for new tools").waitFor({ timeout: 15_000 });
+      if (await sheet.getByText("Reading code").count()) throw new Error("a change listed that isn't one (reading code is already every time)");
+      await sheet.getByRole("button", { name: "Not now" }).click({ timeout: 15_000 });
+      await getStarted().getByText("Nothing changed. Set it up when you're ready.").waitFor({ timeout: 15_000 });
+      if (JSON.stringify(await settingsNow()) !== JSON.stringify(start)) throw new Error("Not now set something");
+      // Allow sets the answers, and a sentence says where to change them, with links.
+      await getStarted().getByRole("button", { name: "Set it up" }).click({ timeout: 15_000 });
+      await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
+      const said = getStarted().getByText(/^These are set\. Change them later in Settings › AI, and each agent in Agents\.$/);
+      await said.waitFor({ timeout: 15_000 });
+      if ((await getStarted().getByRole("link", { name: "Settings › AI" }).getAttribute("href", { timeout: 5_000 })) !== "/#/settings/ai") throw new Error("the Settings link");
+      if ((await getStarted().getByRole("link", { name: "Agents", exact: true }).getAttribute("href", { timeout: 5_000 })) !== "/#/agents") throw new Error("the Agents link");
+      const after = await settingsNow();
+      if (after.s.codeReading !== "always" || JSON.stringify(after.s.buildPasses ?? []) !== "[]" || after.agents.some((m: string) => m !== "live")) throw new Error(`after Allow: ${JSON.stringify(after)}`);
+      for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
+        await page.setViewportSize(viewport);
+        await page.screenshot({ path: shot(`agents-set-${form}`), fullPage: true });
+      }
+      await page.setViewportSize({ width: 1280, height: 860 });
+      // Back on the start: the area is done.
+      await getStarted().getByRole("button", { name: "‹ Back" }).click({ timeout: 15_000 });
+      await area().locator(".setup-row.done").waitFor({ timeout: 15_000 });
+    } finally {
+      for (const a of agentsBefore) await putJson(`/agents/${encodeURIComponent(a.id)}`, { approvalMode: a.approvalMode ?? "wait" });
+      await putJson("/settings", { codeReading: before.codeReading ?? "always", buildPasses: before.buildPasses ?? ["critique", "craft"] });
+    }
+  });
+
   await step("Get started changed by the owner is an ordinary tool: Hewn's setup can't be read there, and its asks are refused, its Allow too (#490, #497)", async () => {
     // A quick change (its sample data): no longer as shipped.
     const r = await page.evaluate(() =>

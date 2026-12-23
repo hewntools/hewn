@@ -66,11 +66,39 @@
     .setup-row .set-up { font: inherit; font-size: 14px; font-weight: 600; color: var(--accent-ink); background: none; border: 0; padding: 4px 2px; cursor: pointer; }
     .setup-row .set-up[disabled] { opacity: .6; cursor: default; }
     .sm { font-size: 13px; padding: 4px 10px; }
+    /* How agents work: a style as the stops a change passes on its way live, then its answers, open to change. */
+    .scenario { color: var(--text-2); font-size: 15px; margin: 0 0 16px; max-width: 40em; }
+    .scenario q { color: var(--text); font-weight: 550; }
+    .pipes { display: flex; flex-direction: column; gap: 10px; }
+    .pipe { display: grid; grid-template-columns: minmax(0, 168px) minmax(0, 1fr); gap: 12px; align-items: center; text-align: left; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface-solid); color: inherit; font: inherit; cursor: pointer; white-space: normal; }
+    .pipe:hover { border-color: var(--accent); }
+    .pipe[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .pipe-name { display: flex; flex-direction: column; gap: 2px; }
+    .pipe-name b { font-size: 16px; }
+    .pipe-name span { font-size: 13px; color: var(--text-2); }
+    .stops { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+    .stop { font-size: 12px; padding: 4px 7px; border-radius: 7px; background: var(--accent-soft); color: var(--text-2); white-space: nowrap; }
+    .stop.you { background: var(--accent); color: var(--accent-text); font-weight: 650; }
+    .stop.off { background: transparent; border: 1px dashed var(--line); color: var(--text-3); text-decoration: line-through; }
+    .stop.live { background: var(--accent-ink); color: var(--bg); font-weight: 600; }
+    .stops .ar { color: var(--text-3); font-size: 11px; }
+    .legend { display: flex; gap: 6px 16px; flex-wrap: wrap; margin: 12px 0 0; font-size: 13px; color: var(--text-2); }
+    .questions { display: grid; gap: 12px; }
+    .question { margin: 0; padding: 14px 18px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface-solid); }
+    .question legend, .question h3 { float: left; width: 100%; margin: 0 0 8px; padding: 0; font-size: 15px; font-weight: 650; }
+    .question .note { clear: both; margin: 0; color: var(--text-2); font-size: 14px; }
+    .answer { clear: both; display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
+    .answer input { margin: 4px 0 0; accent-color: var(--accent); }
+    .answer > span { display: flex; flex-direction: column; }
+    .answer b { font-size: 15px; font-weight: 550; }
+    .answer > span > span { font-size: 13px; color: var(--text-2); }
+    .said a { color: var(--accent-ink); font-weight: 600; }
     @media (max-width: 560px) {
       main { padding: 18px 16px 40px; }
       .lesson { flex-direction: column; }
       .arrow { transform: rotate(90deg); }
       .node { min-width: 0; }
+      .pipe { grid-template-columns: 1fr; gap: 8px; }
     }
   </style>
 </head>
