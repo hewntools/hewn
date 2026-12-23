@@ -520,5 +520,67 @@
     }
    ]
   }
+ },
+ {
+  "name": "turn a Todoist Today line off",
+  "operation": "set_line",
+  "input": {
+   "tool": "todoist-today",
+   "line": "overdue",
+   "on": false
+  },
+  "expect": {
+   "tool": "todoist-today",
+   "line": "overdue",
+   "on": false
+  }
+ },
+ {
+  "name": "a Todoist Today line turned off is listed, marked off",
+  "operation": "preview",
+  "calls": {
+   "habits/brief_lines@1": {
+    "lines": [
+     {
+      "id": "yesterday",
+      "label": "How yesterday went",
+      "text": "Habits yesterday: all 3 done."
+     }
+    ]
+   },
+   "todoist-today/brief_lines@1": {
+    "lines": [
+     {
+      "id": "overdue",
+      "label": "Overdue tasks",
+      "text": "Overdue in Todoist: 1 task. Pay the rent."
+     },
+     {
+      "id": "today",
+      "label": "Due today",
+      "text": "Due today in Todoist: 2 tasks. Gym, Call the bank."
+     }
+    ]
+   }
+  },
+  "expect": {
+   "lines": [
+    {
+     "tool": "habits",
+     "id": "yesterday",
+     "on": true
+    },
+    {
+     "tool": "todoist-today",
+     "id": "overdue",
+     "on": false
+    },
+    {
+     "tool": "todoist-today",
+     "id": "today",
+     "on": true
+    }
+   ]
+  }
  }
 ]

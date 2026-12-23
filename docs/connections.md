@@ -117,7 +117,7 @@ On its own it shows nothing on Home. Install [Todoist Today](#todoist-today), as
 ### Todoist Today
 
 Todoist Today, in Official Tools, shows today's and overdue tasks from Todoist through this connection. Install the connection first: Todoist Today's page in Official Tools says so, with a link to it, and its **Install** waits until you have it.
-- **The list:** overdue tasks first, oldest first, then today's; within a day, p1 first, then by time. Each shows its project, its time or how late it is, and a link to the task in Todoist.
+- **The list:** overdue tasks first, oldest first, then today's; within a day, p1 first, then by time. Each shows its project, its time or the day it was due, and a link to the task in Todoist.
 - **Tick off and add:** a tick closes the task in Todoist (a recurring one moves on to its next date there). **Add** adds a task in Todoist, due today unless you write another day (`tomorrow`, `every friday`).
 - **On Home:** its widget shows how many tasks are left for today, overdue ones counted apart, with a tick on each row.
 - **Refresh:** the screen reads Todoist again when you open it. Its install sheet suggests an hourly schedule for `refresh`, so the widget keeps up without the screen being opened. The last list read stays in the tool, with when it was read; when Todoist can't be read, the screen and the widget say so and show that list.

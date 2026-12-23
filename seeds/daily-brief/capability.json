@@ -199,7 +199,8 @@
             "type": "string",
             "enum": [
               "habits",
-              "issue-tracker"
+              "issue-tracker",
+              "todoist-today"
             ]
           },
           "line": {

@@ -87,7 +87,8 @@ function toTask(r: Row, date: string, zone: string | undefined, saved: boolean):
   return { id: r.id, content: r.content, description: r.description, project: r.project, labels: JSON.parse(r.labels), priority: r.priority, due_date: day, due_string: r.due_string, time, recurring: !!r.recurring, overdue: day < date, url: saved ? null : taskUrl(r.id) };
 }
 
-type Done = { id: string; content: string; done_on: string; done_at: string };
+/** A task ticked off: `due`, the due date it had then (a recurring task back with a later one is a new one to do). */
+type Done = { id: string; content: string; due?: string | null; done_on: string; done_at: string };
 /**
  * The one row the tool keeps: a cache of Todoist's list, written whole (Todoist keeps the tasks). `saved`: the list was
  * saved here (save_tasks, the sample data), not read from Todoist: refreshed_at stays null, so nothing takes it for
@@ -125,15 +126,15 @@ function view(db: DatabaseSync) {
 /**
  * Keep `list` as the day's tasks, with project names from `projects`, in place of what was kept. `saved`: a list
  * saved here, not read from Todoist (see kept). A task ticked off today stays off: a refresh that read Todoist before
- * the tick reached it doesn't bring it back.
+ * the tick reached it doesn't bring it back. A recurring task back with a later due date is shown again.
  */
 function keep(db: DatabaseSync, list: TodoistTask[], projects: Map<string, string>, saved = false) {
   // Ticked off on another day: not today's any more. Ticks on a saved list don't carry over to Todoist's, or back.
   const k = kept(db);
   const done = k.saved === saved ? k.done : [];
-  const off = new Set(done.map((d) => d.id));
+  const off = (t: TodoistTask) => done.some((d) => d.id === t.id && (d.due == null || d.due === t.due?.date));
   const rows: Row[] = list
-    .filter((t) => t.due?.date && !off.has(t.id))
+    .filter((t) => t.due?.date && !off(t))
     .map((t) => ({ id: t.id, content: t.content, description: t.description ?? "", project: (t.project_id && projects.get(t.project_id)) ?? null, labels: JSON.stringify(t.labels ?? []), priority: t.priority ?? 1, due_date: t.due!.date, due_string: t.due!.string ?? "", recurring: t.due!.is_recurring ? 1 : 0, due_tz: t.due!.timezone ?? null }));
   db.prepare("UPDATE list SET tasks = ?, done = ?, refreshed_at = ?, saved = ?, error = NULL WHERE one = 1").run(JSON.stringify(rows), JSON.stringify(done), saved ? null : now(), saved ? 1 : 0);
 }
@@ -198,11 +199,13 @@ export const operations = {
   },
 
   async "complete@1"(input: { id: string }, ctx: Ctx) {
-    const k = kept(ctx.db);
+    const before = kept(ctx.db);
     // A task of a list saved here (the sample data) isn't Todoist's: ticked off here only.
-    if (!k.saved) await ctx.call(TODOIST, "complete_task@1", { id: input.id });
-    const row = k.rows.find((r) => r.id === input.id);
-    const done = [...k.done.filter((d) => d.id !== input.id), { id: input.id, content: row?.content ?? input.id, done_on: today(ctx.db), done_at: now() }];
+    if (!before.saved) await ctx.call(TODOIST, "complete_task@1", { id: input.id });
+    // Read again: another tick or a refresh may have kept a list while Todoist answered.
+    const k = kept(ctx.db);
+    const row = k.rows.find((r) => r.id === input.id) ?? before.rows.find((r) => r.id === input.id);
+    const done = [...k.done.filter((d) => d.id !== input.id), { id: input.id, content: row?.content ?? input.id, due: row?.due_date ?? null, done_on: today(ctx.db), done_at: now() }];
     ctx.db.prepare("UPDATE list SET tasks = ?, done = ? WHERE one = 1").run(JSON.stringify(k.rows.filter((r) => r.id !== input.id)), JSON.stringify(done));
     return view(ctx.db);
   },
@@ -211,8 +214,11 @@ export const operations = {
     const added = (await ctx.call(TODOIST, "add_task@1", { content: input.content.trim(), due_string: input.due_string?.trim() || "today", ...(input.priority ? { priority: input.priority } : {}) })) as TodoistTask;
     // The list as Todoist has it now, the new one in its place (or not, when it's due after today).
     await refresh(ctx);
-    const listed = kept(ctx.db).rows.some((r) => r.id === added.id);
-    return { added: { id: added.id, content: added.content, due_date: added.due?.date?.slice(0, 10) ?? null, today: listed }, ...view(ctx.db) };
+    const k = kept(ctx.db);
+    const date = added.due?.date?.slice(0, 10) ?? null;
+    // When Todoist couldn't be read again, its due date says whether it's for today.
+    const listed = k.error ? !!date && date <= today(ctx.db) : k.rows.some((r) => r.id === added.id);
+    return { added: { id: added.id, content: added.content, due_date: date, today: listed }, ...view(ctx.db) };
   },
 
   "save_tasks@1"(input: { tasks: (Omit<TodoistTask, "due"> & { project?: string; due: { date?: string; in_days?: number; time?: string; string?: string; is_recurring?: boolean } })[] }, { db }: Ctx) {

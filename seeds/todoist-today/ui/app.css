@@ -53,16 +53,19 @@ body { font-family: var(--body); }
 .task { display: flex; align-items: flex-start; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--border); }
 .overdue .task { border-bottom-color: var(--tomato-line); }
 .task:last-child { border-bottom: 0; }
+/* The tick: a 36 px tap target, its 24 px circle drawn inside (the margins keep the row as it was). */
 .tick {
-  flex: none; width: 24px; height: 24px; margin-top: 1px; border-radius: 50%; padding: 0; min-height: 0;
-  border: 2px solid var(--text-3); background: transparent; display: grid; place-items: center; cursor: pointer;
+  flex: none; position: relative; width: 36px; height: 36px; margin: -5px -6px -6px; border-radius: 50%; padding: 0; min-height: 0;
+  border: 0; background: transparent; display: grid; place-items: center; cursor: pointer;
 }
-.tick svg { width: 14px; height: 14px; stroke: transparent; stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.tick::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; border: 2px solid var(--text-3); }
+.tick:hover, .tick:active { background: transparent; }
+.tick svg { position: relative; width: 14px; height: 14px; stroke: transparent; stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .tick:hover svg, .tick:focus-visible svg { stroke: var(--text-3); }
-.task.p1 .tick { border-color: var(--p1); }
-.task.p2 .tick { border-color: var(--p2); }
-.task.p3 .tick { border-color: var(--p3); }
-.task.ticking .tick { background: var(--leaf); border-color: var(--leaf); }
+.task.p1 .tick::before { border-color: var(--p1); }
+.task.p2 .tick::before { border-color: var(--p2); }
+.task.p3 .tick::before { border-color: var(--p3); }
+.task.ticking .tick::before { background: var(--leaf); border-color: var(--leaf); }
 .task.ticking .tick svg { stroke: #fff; }
 .task.ticking .t-content { text-decoration: line-through; color: var(--text-2); }
 .t-body { flex: 1; min-width: 0; }

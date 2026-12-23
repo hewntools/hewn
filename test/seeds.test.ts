@@ -851,7 +851,7 @@ describe("seeds", () => {
     const TOKEN = "todoist0test0token0only";
     type Seen = { method: string; url: URL; auth: string | null; body: unknown };
     /** A fake api.todoist.com: `answer` gives each request's response; every request is recorded. */
-    const fakeTodoist = (answer: (method: string, url: URL) => Response) => {
+    const fakeTodoist = (answer: (method: string, url: URL) => Response | Promise<Response>) => {
       const seen: Seen[] = [];
       const real = globalThis.fetch;
       globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -1093,6 +1093,121 @@ describe("seeds", () => {
               ["todoist-today", "today", "Due today in Todoist: 1 task. Gym."],
             ],
           );
+        } finally {
+          fake.restore();
+        }
+      });
+
+      /** An answer held back until `release()`; `came` settles once the request has come in. */
+      const hold = () => {
+        let release!: () => void;
+        let reached!: () => void;
+        const gate = new Promise<void>((r) => (release = r));
+        const came = new Promise<void>((r) => (reached = r));
+        return { gate, came, release, reached };
+      };
+      /** Todoist with `open()` due today or overdue: a close takes the task off unless `closed` keeps it (a recurring one). */
+      const live = (open: { list: ReturnType<typeof task>[] }, o: { onClose?: (id: string) => Promise<void> | void; onRead?: () => Promise<void> | void } = {}) =>
+        fakeTodoist(async (method, url) => {
+          const close = /^\/api\/v1\/tasks\/([^/]+)\/close$/.exec(url.pathname);
+          if (method === "POST" && close) {
+            await o.onClose?.(close[1]);
+            open.list = open.list.filter((x) => x.id !== close[1] || x.due.is_recurring);
+            return new Response(null, { status: 204 });
+          }
+          if (url.pathname === "/api/v1/tasks/filter") {
+            const list = open.list;
+            await o.onRead?.();
+            return Response.json({ results: list, next_cursor: null });
+          }
+          return Response.json({ results: [], next_cursor: null });
+        });
+      const ids = (r: { due_today: { id: string }[]; done_today: { id: string }[] }) => [r.due_today.map((x) => x.id), r.done_today.map((x) => x.id).sort()];
+
+      test("two ticks at once: neither task comes back, and both are done today", async () => {
+        await connect();
+        await todayTool();
+        const open = { list: [task("a1", { content: "Gym", ...due(0) }), task("b2", { content: "Call the bank", ...due(0) }), task("c3", { content: "Read", ...due(0) })] };
+        const a = hold();
+        const fake = live(open, { onClose: (id) => (id === "a1" ? (a.reached(), a.gate) : undefined) });
+        try {
+          await call("todoist-today", "refresh");
+          const first = call("todoist-today", "complete", { id: "a1" });
+          await a.came;
+          await call("todoist-today", "complete", { id: "b2" });
+          a.release();
+          await first;
+          assert.deepEqual(ids(await call("todoist-today", "list_today")), [["c3"], ["a1", "b2"]]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a tick while a refresh reads Todoist isn't undone by the list that refresh read", async () => {
+        await connect();
+        await todayTool();
+        const open = { list: [task("a1", { content: "Gym", ...due(0) }), task("b2", { content: "Call the bank", ...due(0) })] };
+        let reading: ReturnType<typeof hold> | null = null;
+        const fake = live(open, { onRead: () => (reading ? (reading.reached(), reading.gate) : undefined) });
+        try {
+          await call("todoist-today", "refresh");
+          reading = hold();
+          const refreshing = call("todoist-today", "refresh");
+          await reading.came;
+          await call("todoist-today", "complete", { id: "a1" });
+          reading.release();
+          assert.deepEqual(ids(await refreshing), [["b2"], ["a1"]]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a refresh while a tick waits for Todoist: what the refresh read stays", async () => {
+        await connect();
+        await todayTool();
+        const open = { list: [task("a1", { content: "Gym", ...due(0) })] };
+        const a = hold();
+        const fake = live(open, { onClose: () => (a.reached(), a.gate) });
+        try {
+          await call("todoist-today", "refresh");
+          const ticking = call("todoist-today", "complete", { id: "a1" });
+          await a.came;
+          open.list = [...open.list, task("n9", { content: "Book a table", ...due(0) })];
+          await call("todoist-today", "refresh");
+          a.release();
+          assert.deepEqual(ids(await ticking), [["n9"], ["a1"]]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a recurring task ticked off comes back once Todoist has it due again later today", async () => {
+        await connect();
+        await todayTool();
+        const open = { list: [task("r1", { content: "Water the plants", ...due(0, { date: `${day(0)}T08:00:00`, is_recurring: true, string: "every 4 hours" }) })] };
+        const fake = live(open, { onClose: () => void (open.list = [task("r1", { content: "Water the plants", ...due(0, { date: `${day(0)}T12:00:00`, is_recurring: true, string: "every 4 hours" }) })]) });
+        try {
+          await call("todoist-today", "refresh");
+          const ticked = await call("todoist-today", "complete", { id: "r1" });
+          assert.deepEqual(ids(ticked), [[], ["r1"]]);
+          const r = await call("todoist-today", "refresh");
+          assert.deepEqual(r.due_today.map((x: { id: string; time: string | null }) => [x.id, x.time]), [["r1", "12:00"]]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("an add while Todoist can't be read again still says it's for today", async () => {
+        await connect();
+        await todayTool();
+        const fake = fakeTodoist((method, url) => {
+          if (method === "POST" && url.pathname === "/api/v1/tasks") return Response.json(task("n9", { content: "Book a table", ...due(0) }));
+          return Response.json({ error: "Service unavailable" }, { status: 503 });
+        });
+        try {
+          const r = await call("todoist-today", "add", { content: "Book a table" });
+          assert.ok(r.error);
+          assert.deepEqual(r.added, { id: "n9", content: "Book a table", due_date: day(0), today: true });
         } finally {
           fake.restore();
         }
