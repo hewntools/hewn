@@ -295,13 +295,15 @@ async function instructionsSheet(c) {
 function memoryNotice(what, { scope, text, id }, cap, session) {
   const tool = scope === "tool" ? cap : null;
   const path = tool ? `/capabilities/${enc(tool.id)}/instructions` : "/instructions";
-  const where = tool ? ` for ${tool.name}` : " for every tool";
+  // A tool is named with its glyph (capRef).
+  const ref = tool ? capRef(tool, tool.id, { size: 18 }) : null;
+  const where = tool ? [" for ", ref] : [" for every tool"];
   const keep = h("button", { type: "button", class: "sm" }, what === "remember" ? "Keep" : "Remove");
   const notNow = h("button", { type: "button", class: "sm ghost" }, "Not now");
   const el = h(
     "div",
     { class: "notice memory-notice" },
-    h("span", { class: "grow memory-text" }, what === "remember" ? `Press Keep to save this as a rule${where}: ` : `Press Remove to remove this rule${where}: `, text),
+    h("span", { class: "grow memory-text" }, what === "remember" ? ["Press Keep to save this as a rule", ...where, ": "] : ["Press Remove to remove this rule", ...where, ": "], text),
     notNow,
     keep,
   );
@@ -315,7 +317,7 @@ function memoryNotice(what, { scope, text, id }, cap, session) {
     }
     if (arg === "not-now") return put(el, h("span", { class: "grow muted" }, what === "remember" ? `Not saved: ${text}` : `Kept: ${text}`));
     el.classList.add("ok");
-    put(el, h("span", { class: "grow memory-text" }, what === "remember" ? `Saved as a rule${tool ? ` for ${tool.name}` : ""}: ` : `Removed the rule${tool ? ` for ${tool.name}` : ""}: `, text), undo);
+    put(el, h("span", { class: "grow memory-text" }, what === "remember" ? ["Saved as a rule", ...(tool ? [" for ", capRef(tool, tool.id, { size: 18 })] : []), ": "] : ["Removed the rule", ...(tool ? [" for ", capRef(tool, tool.id, { size: 18 })] : []), ": "], text), undo);
   };
   keep.addEventListener("click", () => answer("keep"));
   notNow.addEventListener("click", () => answer("not-now"));
