@@ -31,6 +31,11 @@ describe("instructions: the owner's standing rules for building", () => {
 
   test("what the intake remembers is added once, what it drops must match; creating keeps global rules only", async () => {
     await t.build(() => t.platform.create(USER, { name: "Running Log", purpose: "runs", requirements: "r" }), seed);
+    // Proposed: what it would change, saved by nothing (the owner keeps it, or not).
+    assert.deepEqual(t.platform.proposeIntakeMemory(USER, "running-log", [{ scope: "global", text: "Swedish copy" }, { scope: "tool", text: "One screen" }], [{ scope: "global", text: "never there" }]), { remember: [{ scope: "global", text: "Swedish copy" }, { scope: "tool", text: "One screen" }], forget: [] });
+    assert.deepEqual(t.platform.instructions(USER), []);
+    assert.deepEqual(t.platform.instructions(USER, "running-log"), []);
+    assert.throws(() => t.platform.proposeIntakeMemory(t.claude, undefined, [], []), /owner actions/);
     const first = t.platform.applyIntakeMemory(USER, "running-log", [{ scope: "global", text: " - Swedish copy" }, { scope: "tool", text: "One screen" }, { scope: "tool", text: "" }, { scope: "x", text: "no" }], []);
     assert.deepEqual(first, { remember: [{ scope: "global", text: "Swedish copy" }, { scope: "tool", text: "One screen" }], forget: [] });
     // Again: nothing new, nothing saved twice.

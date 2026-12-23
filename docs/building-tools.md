@@ -226,7 +226,7 @@ If a pass fails, nothing goes live and the tool stays as it was: **Retry** polis
 
 ## Instructions
 
-Standing rules the builder reads on every build: for every tool ("Swedish copy in every screen") or one ("keep it to a single screen"). Tell the intake a rule while you talk and it saves it (**Saved as a rule**, with **Undo**).
+Standing rules the builder reads on every build: for every tool ("Swedish copy in every screen") or one ("keep it to a single screen"). Tell the intake a rule while you talk and it proposes it under its reply. Press **Keep** to save it, or **Not now**; nothing is saved until you press Keep. A rule you ask it to drop works the same way, with **Remove**. A saved rule shows **Undo**.
 
 Edit them, one rule per line, in Settings › AI › **Instructions for building** and a tool's Info › **Instructions**. Each build records the instructions it ran with. An agent that writes a tool itself gets them in its pack.
 

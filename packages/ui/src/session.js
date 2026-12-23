@@ -239,6 +239,8 @@
       if (window.top === window.self) return resolve("refused");
       const id = ++allowAsked;
       allows.set(id, resolve);
+      // Told at once, on the click: the ask itself follows once it's recorded, which takes a round trip.
+      window.parent.postMessage({ hewn: 1, type: "allow-start", id }, "*");
       let plain;
       try {
         plain = JSON.parse(JSON.stringify(change ?? null));

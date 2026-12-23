@@ -339,9 +339,9 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     if (reply.message && reply.kind !== "questions") say("them", reply.message);
     if (reply.official?.length && reply.kind !== "questions") thread.append(officialNote(reply.official));
     draftNow.hidden = reply.kind !== "questions";
-    // What it remembered (or dropped) for later builds: shown as saved, with Undo. Only as it arrives: not
-    // again on return, nor for a reply that came while no view was looking (the rules are saved all the same).
-    if (live) for (const [what, list] of [["remember", reply.saved?.remember ?? []], ["forget", reply.saved?.forget ?? []]]) for (const x of list) thread.append(memoryNotice(what, x, cap));
+    // A rule it proposes to remember (or drop) for later builds: saved once the owner presses Keep (or Remove). Only as
+    // it arrives: not again on return, nor for a reply that came while no view was looking (nothing is saved then).
+    if (live) for (const [what, list] of [["remember", reply.proposed?.remember ?? []], ["forget", reply.proposed?.forget ?? []]]) for (const x of list) thread.append(memoryNotice(what, x, cap, session));
     // Schedules set here (the drawer stays on the conversation) or from the page: done, not kept any more.
     const ctx = { mode, cap, all, connection, keepTalking, onBuilt: built, embedded, nextVersion, messages, held, failedBuild: fixing, modelAsk: chip.choice, done: (text) => (threadMode ? noteInThread(text) : (stopKeeping(), thread.append(h("div", { class: "notice ok" }, h("span", {}, text))))), finished: stopKeeping, inThread: threadMode };
     if (reply.kind === "questions") {

@@ -647,7 +647,7 @@ export class Sharing extends Domain {
     return codeText(path, shelfTool(shelf, id).files, null);
   }
 
-  /** Which card image to hand out: one the tool has (`screen`, `widget`). The host reads the file. */
+  /** Which card image to hand out: one the tool has (`screen`, `widget`, or a dark one: `screen-dark`). The host reads the file. */
   hubImage(owner: Agent, shelf: ShelfTool[], id: string, name: string): { id: string; name: string } {
     requireOwner(owner);
     const t = shelfTool(shelf, id);

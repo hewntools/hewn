@@ -79,7 +79,10 @@ export interface IntakeInstruction {
   text: string;
 }
 
-/** What a reply asks to remember or drop, and, filled in by the platform once applied, what was saved (for the owner to see and undo). */
+/**
+ * What a reply asks to remember or drop, and, filled in by the platform, what it proposes of that: each with an id
+ * the owner keeps it by (nothing is saved until they do).
+ */
 export interface IntakeMemory {
   /**
    * Official Tools that cover the request, by id (from `official` in the request): the owner installs one from its
@@ -89,7 +92,7 @@ export interface IntakeMemory {
   official?: string[];
   remember?: IntakeInstruction[];
   forget?: IntakeInstruction[];
-  saved?: { remember: IntakeInstruction[]; forget: IntakeInstruction[] };
+  proposed?: { remember: (IntakeInstruction & { id: string })[]; forget: (IntakeInstruction & { id: string })[] };
 }
 
 /**

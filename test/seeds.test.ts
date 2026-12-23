@@ -53,6 +53,8 @@ describe("seeds", () => {
       // Show opens the code at a finding's line: the file is the tool's, and the line is in it.
       for (const f of (t.listing.summary.findings ?? []).filter((f) => f.file)) assert.ok(t.files[f.file!] && text(t.files[f.file!]).split("\n").length >= (f.line ?? 1), `${t.id}: ${f.file}:${f.line}`);
       assert.equal(t.images.includes("screen"), !connection, `${t.id}: a screen`);
+      // Each picture comes light and dark: the web client shows the one in its page's theme.
+      for (const n of ["screen", "widget"]) assert.equal(t.images.includes(`${n}-dark`), t.images.includes(n), `${t.id}: ${n} and ${n}-dark`);
       assert.ok(!Object.keys(t.files).some((p) => p.startsWith(".hub/")), `${t.id}: .hub/ isn't the tool's`);
       assert.equal(scanFiles(t.files).filter((f) => f.kind !== "key").length, 0, `${t.id}: nothing personal-looking in it`);
     }

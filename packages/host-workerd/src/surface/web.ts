@@ -19,6 +19,7 @@ import { SKILL_URL } from "@hewntools/core/skill.ts";
 import type { IntakeProgress, IntakeReply, IntakeRequest } from "./intake-types.ts";
 import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type Hosted, type SurfaceHost, type TunnelStatus } from "./host.ts";
 import { loadOfTicket, passesOf, readAsk, rememberRenewal } from "./allow-asks.ts";
+import { recordProposals, takeProposal } from "./rule-proposals.ts";
 import { body, cookieValue, errorBody, esc, hexDigest, json, readJson, sse, STATUS, typeOf, validated } from "./http.ts";
 import { fetchLink } from "./fetch-link.ts";
 import { SHARE_PREFIX } from "./public.ts";
@@ -126,7 +127,7 @@ const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your ac
  */
 export const WEB_CODE = [
   ...["index.html", "boot.js", "app.js", "kit.js", "passkey.js", "app.css"],
-  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "settings", "setup-sheets", "share", "tool", "tool-actions", "tool-model", "turns", "versions", "widgets"].map((m) => `app/${m}.js`),
+  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "screen-gate", "settings", "setup-sheets", "share", "tool", "tool-actions", "tool-model", "turns", "versions", "widgets"].map((m) => `app/${m}.js`),
 ];
 let webBuild: Promise<string> | undefined;
 
@@ -631,7 +632,18 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     }
   }
 
-  // The owner's standing rules for building, for every tool (one per line; the intake adds to them, the builder reads them).
+  // A rule the intake proposed (rule-proposals.ts): the owner keeps it, or not, once, from this session only. Keep
+  // saves exactly what was proposed; Not now drops it.
+  if (resource === "instructions" && id === "proposals" && sub && method === "POST" && (arg === "keep" || arg === "not-now")) {
+    const p = takeProposal(platform, sub, (await readJson(req))?.session);
+    if (arg === "not-now") return { kept: false };
+    const entry = [{ scope: p.scope, text: p.text }];
+    const done = platform.applyIntakeMemory(owner, p.capabilityId, p.what === "remember" ? entry : [], p.what === "forget" ? entry : []);
+    return { kept: true, changed: done[p.what].length > 0 };
+  }
+
+  // The owner's standing rules for building, for every tool (one per line; the builder reads them; a rule the intake
+  // proposes is added once the owner keeps it).
   if (resource === "instructions" && !id) {
     if (method === "PUT") return { lines: platform.setInstructions(owner, undefined, (await readJson(req)).text) };
     return { lines: platform.instructions(owner) };
@@ -734,7 +746,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       const change = await readJson(req);
       // Hosted: the host manages how long an untouched Home keeps asking (HOSTED_HOME_IDLE_MINUTES).
       if (host.hosted && change?.homeIdleMinutes !== undefined) throw new PlatformError("invalid_request", `the host sets how long an untouched Home keeps asking for changes (${HOSTED_HOME_IDLE_MINUTES} minutes)`);
-      const next = await host.settings.write(pick(change, ["builder", "intake", "maxBuildAttempts", "sandbox", "backupDir", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "releaseCheck", "usageCounts", "claudeRunsOn", "homeIdleMinutes"]));
+      const next = await host.settings.write(pick(change, ["builder", "intake", "maxBuildAttempts", "sandbox", "backupDir", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "agentApprovalMode", "releaseCheck", "usageCounts", "claudeRunsOn", "homeIdleMinutes"]));
       host.log(`web settings changed: ${JSON.stringify(next)}`);
       return { ...next, ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
     }
@@ -877,7 +889,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       // OAuth connection requests waiting for the owner.
       if (sub && method === "POST") {
         const b = await readJson(req);
-        return platform.decideAgent(owner, sub, b.approve ? { approve: true, name: b.name, scopes: b.scopes as Scope[], capabilities: b.capabilities } : { approve: false });
+        return platform.decideAgent(owner, sub, b.approve ? { approve: true, name: b.name, scopes: b.scopes as Scope[], capabilities: b.capabilities, ...(b.approvalMode !== undefined ? { approvalMode: b.approvalMode } : {}) } : { approve: false });
       }
       return platform.pendingAgents(owner);
     }
@@ -954,7 +966,8 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         // The owner's intake conversations, for their own reference/debugging (never shown to agents).
         host.intakeLog?.({ at: new Date().toISOString(), mode: body.mode, capabilityId: body.capabilityId, messages: body.messages, reply, error }).catch(() => {});
       };
-      // The owner's standing rules, for the intake to follow (and add to: what it remembers is saved below, and shown as saved).
+      // The owner's standing rules, for the intake to follow (and to propose more: what it asks to remember is recorded
+      // below, for the owner to keep or not).
       const instructions = { global: platform.instructions(owner), ...(currentManifest ? { tool: platform.instructions(owner, body.capabilityId!) } : {}) };
       // What the owner attached (the client sends refs): the bytes come from the store, for the intake to read.
       if (!Array.isArray(body.messages)) throw new PlatformError("invalid_request", "messages must be a list");
@@ -979,9 +992,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       const ships = new Set(shelf.map((t) => t.id));
       const linked = (named ?? []).filter((id) => ships.has(id));
       if (linked.length) (reply as IntakeReply).official = linked;
+      // What it asks to remember or drop: proposed, saved only when the owner keeps it (rule-proposals.ts).
       const { remember, forget, ...rest } = reply as IntakeReply;
-      const saved = platform.applyIntakeMemory(owner, body.capabilityId, remember, forget);
-      return saved.remember.length || saved.forget.length ? { ...rest, saved } : rest;
+      const turn = Array.isArray(body.messages) ? body.messages.filter((m) => m?.role === "user").length : 0;
+      const proposed = recordProposals(platform, owner, { capabilityId: body.capabilityId, session: body.session, turn }, remember, forget);
+      return proposed.remember.length || proposed.forget.length ? { ...rest, proposed } : rest;
     };
     // With Accept: text/event-stream the answer streams as it is written: progress events, then reply (or error).
     if (!/text\/event-stream/.test(req.headers.get("accept") ?? "")) {
@@ -1465,11 +1480,18 @@ const shippedGetStarted = (platform: Platform, id: string) => id === GET_STARTED
  * The owner's Allow on an ask (allow-asks.ts): used up whatever happens next, then exactly its change. Hewn's own
  * settings in one write; each agent the confirm listed (`agents`), one at a time. What was set and what wasn't, with why.
  */
-async function confirmAsk(platform: Platform, host: SurfaceHost, owner: Agent, id: string, body: { load?: unknown; agents?: unknown } | undefined) {
+async function confirmAsk(platform: Platform, host: SurfaceHost, owner: Agent, id: string, body: { load?: unknown; agents?: unknown; settings?: unknown } | undefined) {
   const { change } = readAsk(platform, id, String(body?.load ?? ""), { take: true });
-  const { approvalMode, codeReading, secondLook } = change.set;
+  // Only what the confirm listed: its own settings by name (`settings`), and the agents (`agents`). A recorded setting
+  // the confirm didn't show (it was already so when the confirm opened) is left as it is now.
+  const listed = new Set(Array.isArray(body?.settings) ? body.settings.filter((k): k is string => typeof k === "string") : []);
+  const { approvalMode } = change.set;
+  const codeReading = listed.has("codeReading") ? change.set.codeReading : undefined;
+  const secondLook = listed.has("secondLook") ? change.set.secondLook : undefined;
+  // An approval style also sets where the agents that connect later start (#506), when the confirm listed that too.
+  const later = listed.has("agentApprovalMode") ? approvalMode : undefined;
   const out: { settings: Record<string, unknown> | null; settingsError?: { status: number; message: string }; agents: { id: string; ok: boolean; status?: number; message?: string }[] } = { settings: null, agents: [] };
-  const settings = { ...(codeReading ? { codeReading } : {}), ...(secondLook ? { buildPasses: passesOf(secondLook) } : {}) };
+  const settings = { ...(codeReading ? { codeReading } : {}), ...(secondLook ? { buildPasses: passesOf(secondLook) } : {}), ...(later ? { agentApprovalMode: later } : {}) };
   if (Object.keys(settings).length) {
     try {
       out.settings = { ...(await host.settings.write(settings)), ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };

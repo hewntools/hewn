@@ -100,11 +100,23 @@ export class Instructions extends Domain {
   }
 
   /**
-   * What the intake remembered or dropped in one turn, applied: a remembered rule goes at the end of
-   * its scope (never twice, never past the limit); a dropped one must match a line. Creating, there is
-   * no tool yet, so only rules for every tool are kept. Returns what changed, for the owner to see and undo.
+   * What the intake asks to remember or drop in one turn, as it would change the rules now, saved by nothing: the owner
+   * keeps each one, or doesn't (`applyIntakeMemory` once they do).
+   */
+  proposeIntakeMemory(owner: Agent, capabilityId: string | undefined, remember: unknown, forget: unknown): { remember: Instruction[]; forget: Instruction[] } {
+    return this.intakeMemory(owner, capabilityId, remember, forget, false);
+  }
+
+  /**
+   * What the owner kept of the intake's ask, applied: a remembered rule goes at the end of its scope (never twice,
+   * never past the limit); a dropped one must match a line. Creating, there is no tool yet, so only rules for every
+   * tool are kept. Returns what changed, for the owner to see and undo.
    */
   applyIntakeMemory(owner: Agent, capabilityId: string | undefined, remember: unknown, forget: unknown): { remember: Instruction[]; forget: Instruction[] } {
+    return this.intakeMemory(owner, capabilityId, remember, forget, true);
+  }
+
+  private intakeMemory(owner: Agent, capabilityId: string | undefined, remember: unknown, forget: unknown, save: boolean): { remember: Instruction[]; forget: Instruction[] } {
     requireOwner(owner);
     if (capabilityId) this.mustCapabilityForInstructions(capabilityId);
     const out: { remember: Instruction[]; forget: Instruction[] } = { remember: [], forget: [] };
@@ -130,8 +142,9 @@ export class Instructions extends Domain {
       if (!added.length && !dropped.length) continue;
       out.forget.push(...dropped.map((text) => ({ scope, text })));
       out.remember.push(...added.map((text) => ({ scope, text })));
+      if (!save) continue;
       this.registry.setKv(this.instructionsKey(id), list);
-      this.logger(`instructions for ${id ?? "every tool"}: the intake remembered ${added.length}, dropped ${dropped.length}`);
+      this.logger(`instructions for ${id ?? "every tool"}: ${added.length} kept, ${dropped.length} dropped, from the intake by ${owner.id}`);
     }
     return out;
   }
