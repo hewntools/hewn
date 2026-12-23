@@ -437,7 +437,7 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .hub-head > input { flex: 1; min-width: 0; }
 .hub-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 16px; }
 @media (max-width: 760px) { .hub-grid { grid-template-columns: 1fr; } }
-.card.hub-card { margin: 0; padding: 0; overflow: hidden; display: flex; flex-direction: column; color: inherit; text-decoration: none; }
+.card.hub-card { position: relative; margin: 0; padding: 0; overflow: hidden; display: flex; flex-direction: column; color: inherit; text-decoration: none; }
 .card.hub-card:hover { border-color: var(--border-strong); }
 .hub-shot { position: relative; aspect-ratio: 16 / 9; background: var(--surface-2); border-bottom: 1px solid var(--border); overflow: hidden; display: grid; place-items: center; }
 .hub-shot > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
@@ -453,9 +453,43 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .secret-word.yes { background: var(--ok-soft); color: var(--text); }
 .secret-word.warn { background: var(--warn-soft); color: var(--text); }
 .secret-word.no { background: var(--surface-3); color: var(--text-2); }
-.hub-card-foot { display: flex; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
+/* As tall with Install as without (an installed tool's card has none): its line stays level with the others'. */
+.hub-card-foot { display: flex; align-items: center; gap: 6px; min-height: calc(28px + 9px); padding-top: 8px; border-top: 1px solid var(--border); }
+/* The card's name is its link, stretched over the whole card; Install sits above it at the bottom right, a button of
+   its own (a button can't be inside a link). */
+.hub-card-link { color: inherit; text-decoration: none; }
+.hub-card-link::after { content: ""; position: absolute; inset: 0; }
+.hub-card-link:focus-visible { outline: none; }
+.hub-card-link:focus-visible::after { border-radius: inherit; outline: 2px solid var(--accent); outline-offset: -2px; }
+.hub-card-install { position: relative; z-index: 1; margin-left: auto; }
+.hub-card-install[aria-disabled="true"] { opacity: .45; cursor: default; transform: none; }
+/* Why a card's Install is off: shown above the foot once Install is tapped or clicked (its title says it on hover). */
+.hub-card-why { margin: 0; }
 .hub-official > .small { font-weight: 600; color: var(--accent-ink); }
 .hub-paging:empty { display: none; }
+/* Get started's card over Official Tools (#488, design pass gs3-install): in Get started's own amber and teal, its four
+   parts in a row (two on a phone). */
+/* Get started's amber and teal, from the system's tokens (each follows the theme). */
+.card.guide-card { --gs-a: var(--c5); --gs-a-ink: var(--warn); --gs-a-soft: var(--warn-soft); --gs-b: var(--c6); border-color: var(--gs-a); box-shadow: 0 0 0 3px var(--gs-a-soft); display: flex; flex-direction: column; gap: var(--s2); }
+.guide-head { align-items: center; flex-wrap: wrap; }
+.guide-card .eyebrow { color: var(--gs-a-ink); }
+.guide-steps { display: inline-flex; gap: 3px; flex: 1 0 auto; }
+.guide-steps > i { flex: none; width: 14px; height: 5px; border-radius: var(--radius-xs); background: var(--surface-3); }
+.guide-steps > i.done { background: var(--gs-b); }
+.guide-steps > i.here { background: var(--gs-a); }
+.guide-card h2 { font-size: var(--fs-lg); }
+.guide-parts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); margin-top: var(--s1); }
+.guide-part { display: flex; flex-direction: column; gap: 2px; padding: var(--s2) var(--s3); border-radius: var(--radius); background: var(--surface-2); }
+@media (max-width: 640px) { .guide-parts { grid-template-columns: 1fr 1fr; } }
+/* A connection's key sheet (#489): where to make the key, then the field, as numbered steps. */
+.key-steps { margin: 0; padding-left: var(--s5); display: flex; flex-direction: column; gap: var(--s3); }
+.key-steps > li { display: flex; flex-direction: column; gap: var(--s2); }
+/* The install sheet's buttons stay at its bottom while what's above them scrolls (a short window). */
+/* Edge to edge: out over the sheet's own padding (.dialog's 28px), on its own glass; the top border is the one divider. */
+.install-sheet > .actions { position: sticky; bottom: -28px; margin: 0 -28px -28px; padding: var(--s3) 28px 28px; border-top: 1px solid var(--border); background: inherit; -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
+/* On a phone: the steps over the key sheet wrap, and so does the long address of where to make one. */
+.key-steps .btn.link { white-space: normal; overflow-wrap: anywhere; text-align: left; height: auto; }
+dialog .sheet-steps { flex-wrap: wrap; }
 .hub-none { padding: var(--s5) 0; }
 .start-from { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
 .start-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -590,7 +624,12 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 
 /* I1 Accounts rows, L1 Agents rows, O5 choices */
 .account-row { min-height: 64px; }
+/* The one the Inbox opened Connections at (?c=): a rounded inset, as a side list's current item, its text where it was.
+   No separator lines on its edges, so the ground's corners show. */
+.account-row[aria-current="true"] { background: var(--surface-3); border-radius: var(--radius); margin-inline: -8px; padding-inline: 8px; }
+.account-row[aria-current="true"], .account-row[aria-current="true"] + li { border-top-color: transparent; }
 .account-row .health-detail { min-width: 0; max-width: 100%; }
+.account-row .sep-part { min-width: 0; max-width: 100%; flex-wrap: nowrap; }
 .agent-row { min-height: 72px; }
 .add-choice { min-height: 72px; }
 .settings-save { padding: 10px 0 12px; }

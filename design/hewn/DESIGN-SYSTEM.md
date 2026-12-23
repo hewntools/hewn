@@ -30,7 +30,7 @@ What a change to anything built on `ui.css` is judged by. The design system stew
 
 **Actions**
 - A problem shown to the owner comes with a way to act on it, in the same place: a `file:line` opens the code browser at that line, and "Ask builder to fix" is there.
-- Whatever starts a build on an existing tool opens the Change drawer (a drawer mode and a proposal card), never a sheet of its own. The exception is the whole class of quick changes to the manifest alone, with no builder and nothing to describe. A tool's model or tier is one, wherever it's picked: Info's tier menu, its Replace… sheet, Authorize, Settings › Models, the Inbox. Allow on a site the tool tried and Hewn blocked is another. Such a change is started where it's chosen (picking it, or its one confirm), and its new version is waited for there or on its build page (maintainer, 2026-12-14).
+- Whatever starts a build on an existing tool opens the Change drawer (a drawer mode and a proposal card), never a sheet of its own. The exception is the whole class of quick changes to the manifest alone, with no builder and nothing to describe. A tool's model or tier is one, wherever it's picked: Info's tier menu, its Replace… sheet, Allow, Settings › Models, the Inbox. Allow on a site the tool tried and Hewn blocked is another. Such a change is started where it's chosen (picking it, or its one confirm), and its new version is waited for there or on its build page (maintainer, 2026-12-14).
 - Text Hewn writes only fills the Change drawer's box. The owner sends it. Nothing Hewn wrote is sent, and no build starts, without the owner's press.
 
 **Taste** (raised as findings; a check doesn't fail on these alone)
@@ -42,9 +42,18 @@ What a change to anything built on `ui.css` is judged by. The design system stew
 
 ## Content fundamentals
 - **Say less.** One line beats a paragraph. No onboarding prose, no "Welcome to…". The owner hates bloated AI interfaces.
-- Sentence case everywhere. Buttons are verbs: *Authorize*, *Build it*, *Try again*, *Not now*.
+  - A description is one sentence; details go behind a fold or a tooltip, on every screen ("fold them", 2026-12-23).
+  - No line says what the title, the line above or a link already says ("Just say Read your inbox with no subtitle", 2026-12-22; "remove 'open its page to install it', its a […] link, and the line right above says to install it").
+- **The fact first, then what to do:** "This tool depends on the GitHub connection. Install it first." (2026-12-22: "this reads backwards").
+- Sentence case everywhere. Buttons are plain verbs: *Allow*, *Build it*, *Try again*, *Not now*, *View* (not "Give it what it needs", 2026-12-23). The word is Allow, never Authorize (2026-12-10).
 - Address the owner as "you". The platform doesn't speak as "I" or "we". Intake is the only conversational surface.
 - **The owner acts; things happen.** Say what happens to the owner's things and what the owner can do; Hewn, a page or a setting is never the actor. The thing that runs is the subject ("Schedules that are on run at their time once the tool is installed"), a control is an instruction ("Change them later in Info › Schedules"). Write a whole sentence when a fragment would hide what happens, when, or how to undo it.
+  - Possessive included, on every screen: not "Hewn's GitHub" or "Its data", but "the Official Todoist connection" ("Hewn's Todoist Connection, one of the official tools" -> The Official Todoist connection, 2026-12-22).
+- **One name for one thing:**
+  - **Official Tools**, everywhere ("Official Tools everywhere", 2026-12-22).
+  - **Connections**, not Accounts (#511).
+  - **Anonymous usage counts**, by that name everywhere, said to help guide development, with a link to [What Hewn sends](../../docs/what-hewn-sends.md) for the rest. No list of what is never sent: "It says anonymous, they can click the link if they want to know more" (2026-12-22).
+- A hosted Hewn never shows "this Mac" or the Keychain, on any screen.
 - Machine names stay literal and in mono: `record_run@1`, `running-log`. Human names in sans: Running Log.
 - Status is a word, not a sentence: *needs you*, *failed*, *live*, *v3*.
 - No emoji. No exclamation marks.

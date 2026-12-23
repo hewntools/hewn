@@ -89,7 +89,10 @@ async function openNeed(n) {
   closeInbox();
   try {
     if (n.kind === "grant") await grantsSheet(n.capabilityId);
-    else if (n.kind === "connection") await (n.action === "Sign in" ? signInDialog(n.capabilityId) : grantsSheet(n.capabilityId));
+    else if (n.kind === "connection" && n.action === "Sign in") await signInDialog(n.capabilityId);
+    // What a connection's health check says (its key refused, its service not answering): Connections, at its row.
+    else if (n.kind === "connection" && n.health) go(`#/connections?c=${enc(n.capabilityId)}`);
+    else if (n.kind === "connection") await grantsSheet(n.capabilityId);
     else if (n.kind === "build" || n.kind === "review") go(`#/b/${enc(n.buildId)}`);
     else if (n.kind === "agent") {
       const p = (await api("/agents/pending")).find((x) => x.id === n.id);
@@ -170,11 +173,11 @@ async function renderInbox() {
       h("span", { class: "faint", "aria-hidden": "true" }, "↗"),
     );
   };
-  // With the notice after an update across 0.5.0, on a Hewn that doesn't have Get started: a row of its own under it
-  // (the notice opens the changelog) that opens Get started's page in Official Tools, with Install. Nothing is
-  // installed until the owner installs it there.
+  // After an update across 0.5.0, on a Hewn that doesn't have Get started: a row that opens Get started's page in
+  // Official Tools, with Install. Nothing is installed until the owner installs it there. It stays when the notice
+  // goes; opened, it goes too.
   const getStartedRow = (n) => {
-    const add = () => (closeInbox(), go(`#/new/tools/${enc(n.getStarted.id)}?install=1`));
+    const add = () => (api("/inbox/get-started", { method: "POST" }).then(() => pollInbox()).catch(() => {}), closeInbox(), go(`#/new/tools/${enc(n.getStarted.id)}?install=1`));
     return h(
       "div",
       { class: "inbox-row link get-started-row", role: "button", tabindex: 0, "aria-label": `${n.getStarted.name} is in Official Tools. Add ${n.getStarted.name}`, onclick: add, onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), add()) },
@@ -187,8 +190,10 @@ async function renderInbox() {
   // The whole row opens it; what it opens to stays in the row's label.
   const needRow = (n) =>
     n.kind === "release"
-      ? [releaseRow(n), n.getStarted && getStartedRow(n)]
-      : h(
+      ? releaseRow(n)
+      : n.kind === "get-started"
+        ? getStartedRow(n)
+        : h(
       "div",
       { class: "inbox-row link", role: "button", tabindex: 0, "aria-label": `${n.title}: ${n.detail}. ${n.action}`, onclick: () => openNeed(n), onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openNeed(n)) },
       h("span", { class: `dot ${n.severity}` }),
