@@ -506,10 +506,10 @@ test("Hewn's edit glyph is one shape: in the web client's table, in its file, an
   for (const [, svg] of icons) assert.deepEqual(rowsOf(svg), rows, "the edit glyph on the icons card");
 });
 
-/** Each `h("button", …)` call in a source, whole: from its name to its closing parenthesis (strings skipped). */
+/** Each `h("button", …)` call in a source, and each span drawn as a button (`h("span", { class: "btn …" }, …)`, ⌘K's tails), whole: from its name to its closing parenthesis (strings skipped). */
 function buttonCalls(src: string): string[] {
   const calls: string[] = [];
-  for (const m of src.matchAll(/\bh\("button",/g)) {
+  for (const m of src.matchAll(/\bh\("(?:button",|span", \{ class: "btn[ "])/g)) {
     let depth = 0;
     let quote = "";
     for (let i = m.index + 1; i < src.length; i++) {
@@ -548,7 +548,7 @@ test("Hewn's install glyph is one shape, in the web client's table, in its file 
     }
   }
   assert.deepEqual(bare, [], "Install buttons without the install glyph");
-  assert.ok(withGlyph >= 3, `the sheet's Install, Install anyway and Settings' Install… carry it (${withGlyph} found)`);
+  assert.ok(withGlyph >= 4, `the sheet's Install, Install anyway, Settings' Install… and ⌘K's Install carry it (${withGlyph} found)`);
   const hub = read(join(APP, "hub.js"));
   assert.match(hub, /const installButton = \(attrs, words = "Install"\) => h\("button", attrs, btnGlyph\("install"\)/, "Official Tools' Install buttons come with the glyph");
 });

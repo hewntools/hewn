@@ -1058,6 +1058,27 @@ try {
       await page.goto(`${web}/#/app/get-started`);
       await page.reload();
       await getStarted().getByRole("list", { name: "Set up" }).waitFor({ timeout: 15_000 });
+      // The confirm itself refused (its ask ran out, was used, or Get started changed): one sentence says so, not a
+      // reason per row.
+      await start();
+      await page.route(CONFIRM, (r: any) => r.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "not_found", message: "no such ask" }) }));
+      await askFromScreen({ area: "agents", set: { approvalMode: "live" } });
+      await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
+      const none = page.locator("dialog.allow-sheet[open]", { hasText: "The changes weren't set" });
+      await none.getByText("This request has expired, was already answered, or Get started was changed since. Press Set it up again.").waitFor({ timeout: 15_000 });
+      if (await none.getByText("isn't connected any more").count()) throw new Error("a refused confirm blamed the agents");
+      // Its pictures, light and dark, on a desktop and a phone.
+      for (const colorScheme of ["light", "dark"] as const)
+        for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
+          await page.emulateMedia({ colorScheme });
+          await page.setViewportSize(viewport);
+          await page.waitForTimeout(300);
+          await page.screenshot({ path: shot(`allow-none-set-${colorScheme}-${form}`) });
+        }
+      await page.emulateMedia({ colorScheme: null });
+      await page.setViewportSize({ width: 1000, height: 900 });
+      await none.getByRole("button", { name: "OK" }).click({ timeout: 15_000 });
+      await page.unroute(CONFIRM);
       // An ask Hewn doesn't know (who builds, here) is refused, and no confirm shows.
       const odd = await askFromScreen({ area: "agents", set: { builder: "codex" } });
       await answered(odd, "refused");
@@ -1187,6 +1208,116 @@ try {
     await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "done" }));
     // Put back: later steps expect the default folder.
     await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ backupDir: null }) }));
+  });
+
+  await step("When an agent changes a tool, in Get started: the first style is picked, another picked stays picked, its answers folded under Change the answers and an answer changed there stays changed, Next goes on and sets nothing, Set it up goes through Hewn's Allow, and after it a sentence says where to change them (#504)", async () => {
+    const get = (path: string) => page.evaluate((p: string) => fetch(`/api${p}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()), path);
+    const putJson = (path: string, body: unknown) => page.evaluate(([p, b]: [string, unknown]) => fetch(`/api${p}`, { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify(b) }).then((r) => r.status), [path, body] as [string, unknown]);
+    const before = await get("/settings");
+    const agentsBefore: any[] = await get("/agents");
+    if (!agentsBefore.length) throw new Error("no agent connected to set");
+    const settingsNow = async () => ({ s: await get("/settings"), agents: (await get("/agents")).map((a: any) => a.approvalMode ?? "wait") });
+    const heading = () => getStarted().getByRole("heading", { name: "When an agent changes a tool" });
+    const pressed = (name: string) => getStarted().getByRole("button", { name: new RegExp(`^${name}`) }).getAttribute("aria-pressed", { timeout: 5_000 });
+    try {
+      for (const a of agentsBefore) await putJson(`/agents/${encodeURIComponent(a.id)}`, { approvalMode: "wait" });
+      // Reading code already "when I ask": Hands-off's answer for it is no change.
+      await putJson("/settings", { codeReading: "asked", buildPasses: ["critique", "craft"] });
+      const start = await settingsNow();
+      await page.goto(`${web}/#/app/get-started`);
+      const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+      await getStarted().locator("h1").first().waitFor({ timeout: 15_000 });
+      await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "approve" }));
+      await page.reload();
+      await heading().waitFor({ timeout: 15_000 });
+      // Next: on to the next step, and nothing is set. Back returns.
+      await getStarted().getByRole("button", { name: "Next", exact: true }).click({ timeout: 15_000 });
+      await getStarted().getByRole("heading", { name: "Reach Hewn from outside" }).waitFor({ timeout: 15_000 });
+      if (JSON.stringify(await settingsNow()) !== JSON.stringify(start)) throw new Error("Next set something");
+      await getStarted().getByRole("button", { name: "‹ Back" }).click({ timeout: 15_000 });
+      await heading().waitFor({ timeout: 15_000 });
+      // The first style is picked.
+      if ((await pressed("Look first")) !== "true") throw new Error("the first style isn't picked");
+      // The details sit folded under the styles; open, they say what the builder's stops are.
+      await getStarted().getByText("What the stops mean").click({ timeout: 15_000 });
+      await getStarted().getByText(/your builder reads the change and says what it does with your data/).waitFor({ timeout: 15_000 });
+      for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
+        await page.setViewportSize(viewport);
+        await page.screenshot({ path: shot(`agents-style-${form}`), fullPage: true });
+      }
+      await page.setViewportSize({ width: 1280, height: 860 });
+      // Another style picked stays picked, when the owner comes back too, and sets nothing.
+      await getStarted().getByRole("button", { name: /^Hands-off/ }).click({ timeout: 15_000 });
+      await page.waitForTimeout(500);
+      await page.reload();
+      await heading().waitFor({ timeout: 15_000 });
+      if ((await pressed("Hands-off")) !== "true" || (await pressed("Look first")) !== "false") throw new Error("the style picked isn't kept");
+      if (JSON.stringify(await settingsNow()) !== JSON.stringify(start)) throw new Error("a style picked set something before Allow");
+      // Change the answers: folded at first; open, the picked style's answers are selected.
+      const fold = getStarted().locator("details.answers");
+      const answer = (q: string, a: string) => getStarted().getByRole("group", { name: q }).getByRole("radio", { name: new RegExp(`^${a}`) });
+      if (await fold.evaluate((d: HTMLDetailsElement) => d.open)) throw new Error("Change the answers is open at first");
+      const shoot = async (name: string) => {
+        for (const colorScheme of ["light", "dark"] as const)
+          for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
+            await page.emulateMedia({ colorScheme });
+            await page.setViewportSize(viewport);
+            await page.waitForTimeout(200);
+            await page.screenshot({ path: shot(`${name}-${colorScheme}-${form}`), fullPage: true });
+          }
+        await page.emulateMedia({ colorScheme: null });
+        await page.setViewportSize({ width: 1280, height: 860 });
+      };
+      await shoot("agents-answers-closed");
+      await getStarted().getByText("Change the answers").click({ timeout: 15_000 });
+      for (const [q, a] of [["Before a change goes live", "Full auto"], ["Reading code", "When I ask"], ["Second look for new tools", "Off"]])
+        if (!(await answer(q, a).isChecked({ timeout: 5_000 }))) throw new Error(`Hands-off's answer for ${q} isn't ${a}`);
+      // An answer changed stays changed, when the owner comes back too, and sets nothing.
+      await answer("Second look for new tools", "Critique only").check({ timeout: 15_000 });
+      await page.waitForTimeout(500);
+      await page.reload();
+      await heading().waitFor({ timeout: 15_000 });
+      await getStarted().getByText("Change the answers").click({ timeout: 15_000 });
+      if (!(await answer("Second look for new tools", "Critique only").isChecked({ timeout: 5_000 })) || (await pressed("Hands-off")) !== "true") throw new Error("the answer changed isn't kept");
+      if (JSON.stringify(await settingsNow()) !== JSON.stringify(start)) throw new Error("an answer changed set something before Allow");
+      await shoot("agents-answers-open");
+      // Another style picked: its answers, the change gone. Picked back, the style's own answers.
+      await getStarted().getByRole("button", { name: /^Balanced/ }).click({ timeout: 15_000 });
+      if (!(await answer("Second look for new tools", "Critique and craft").isChecked({ timeout: 5_000 })) || !(await answer("Reading code", "Every time").isChecked())) throw new Error("Balanced's answers aren't selected");
+      await getStarted().getByRole("button", { name: /^Hands-off/ }).click({ timeout: 15_000 });
+      if (!(await answer("Second look for new tools", "Off").isChecked({ timeout: 5_000 }))) throw new Error("Hands-off picked again doesn't bring its answers");
+      // Changed again: what Set it up asks for is what's shown.
+      await answer("Second look for new tools", "Critique only").check({ timeout: 15_000 });
+      await page.waitForTimeout(500);
+      // Set it up: Hewn's Allow lists the changes; Not now sets nothing.
+      const sheet = page.locator("dialog.allow-sheet[open]");
+      await getStarted().getByRole("button", { name: "Set it up" }).click({ timeout: 15_000 });
+      await sheet.getByText("Second look for new tools").waitFor({ timeout: 15_000 });
+      if (await sheet.getByText("Reading code").count()) throw new Error("a change listed that isn't one (reading code is already when I ask)");
+      await sheet.getByRole("button", { name: "Not now" }).click({ timeout: 15_000 });
+      await getStarted().getByText("Nothing changed. Set it up when you're ready.").waitFor({ timeout: 15_000 });
+      if (JSON.stringify(await settingsNow()) !== JSON.stringify(start)) throw new Error("Not now set something");
+      // Allow sets the answers, and a sentence says where to change them, with links.
+      await getStarted().getByRole("button", { name: "Set it up" }).click({ timeout: 15_000 });
+      await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
+      const said = getStarted().getByText(/^These are set\. Change them later in Settings › AI, and each agent in Agents\.$/);
+      await said.waitFor({ timeout: 15_000 });
+      if ((await getStarted().getByRole("link", { name: "Settings › AI" }).getAttribute("href", { timeout: 5_000 })) !== "/#/settings/ai") throw new Error("the Settings link");
+      if ((await getStarted().getByRole("link", { name: "Agents", exact: true }).getAttribute("href", { timeout: 5_000 })) !== "/#/agents") throw new Error("the Agents link");
+      const after = await settingsNow();
+      if (after.s.codeReading !== "asked" || JSON.stringify(after.s.buildPasses ?? []) !== '["critique"]' || after.agents.some((m: string) => m !== "live")) throw new Error(`after Allow: ${JSON.stringify(after)}`);
+      for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
+        await page.setViewportSize(viewport);
+        await page.screenshot({ path: shot(`agents-set-${form}`), fullPage: true });
+      }
+      await page.setViewportSize({ width: 1280, height: 860 });
+      // Back on this screen later: the sentence again.
+      await page.reload();
+      await said.waitFor({ timeout: 15_000 });
+    } finally {
+      for (const a of agentsBefore) await putJson(`/agents/${encodeURIComponent(a.id)}`, { approvalMode: a.approvalMode ?? "wait" });
+      await putJson("/settings", { codeReading: before.codeReading ?? "always", buildPasses: before.buildPasses ?? ["critique", "craft"] });
+    }
   });
 
   await step("Get started changed while its screen is open: after Reload in place, its setup can't be read, and its asks and its Allow are refused", async () => {
@@ -1388,9 +1519,12 @@ try {
     const [box, foot] = [await install.boundingBox(), await card("Plant Log").locator(".hub-card-foot").boundingBox()];
     if (!box || !foot || box.x + box.width < foot.x + foot.width - 2 || box.y < foot.y) throw new Error(`the card's Install isn't at its foot's right: ${JSON.stringify({ box, foot })}`);
     await page.screenshot({ path: shot("hub-card-install") });
-    await install.click();
+    // A double tap opens one sheet.
+    await install.dblclick();
     const sheet = page.locator("dialog[open]", { hasText: "Install Plant Log" });
     await sheet.getByText(/From Official Tools/).waitFor();
+    await page.waitForTimeout(500);
+    if ((await page.locator("dialog[open]").count()) !== 1) throw new Error(`a double tap on Install opened ${await page.locator("dialog[open]").count()} sheets`);
     if (!(await sheet.getByRole("button", { name: "Install", exact: true }).locator("svg.btn-glyph").count())) throw new Error("the sheet's Install has no glyph");
     if (!/#\/new\/tools$/.test(page.url())) throw new Error(`the card's Install went to ${page.url()}`);
     await sheet.getByRole("button", { name: "Cancel" }).click();
@@ -1403,16 +1537,27 @@ try {
     await page.getByRole("searchbox", { name: "Search Official Tools" }).fill("Issue Tracker");
     const first = card("Issue Tracker").getByRole("button", { name: "Install Issue Tracker" });
     if ((await first.getAttribute("aria-disabled")) !== "true") throw new Error("Issue Tracker's Install isn't off");
-    if ((await first.getAttribute("title")) !== "Issue Tracker depends on the GitHub connection. Install the GitHub connection first.") throw new Error(`why it's off: ${await first.getAttribute("title")}`);
+    if ((await first.getAttribute("title")) !== "Issue Tracker depends on GitHub connection, install it first.") throw new Error(`why it's off: ${await first.getAttribute("title")}`);
     // Playwright waits for a button that says it's off: the click goes anyway, as a pointer's would. It opens no sheet,
     // and shows why in the card (a phone has no hover).
     const why = card("Issue Tracker").locator(".hub-card-why");
     if (await why.isVisible()) throw new Error("why Issue Tracker's Install is off shows before a tap");
     await first.click({ force: true });
-    await why.getByText("Issue Tracker depends on the GitHub connection. Install the GitHub connection first.").waitFor();
+    await why.waitFor();
+    const said = (await why.textContent())?.replace(/\s+/g, " ").trim();
+    if (said !== "Issue Tracker depends on GitHub connection, install it first.") throw new Error(`why it's off, on a tap: ${said}`);
     await page.waitForTimeout(300);
     if (await page.locator("dialog[open]").count()) throw new Error("Issue Tracker's Install opened a sheet");
     if (!/#\/new\/tools$/.test(page.url())) throw new Error(`Issue Tracker's Install went to ${page.url()}`);
+    // The tool it needs is a link, with its glyph, to that tool's page (not the card's).
+    await page.screenshot({ path: shot("hub-card-first") });
+    const needed = why.getByRole("link", { name: "GitHub connection" });
+    if (!(await needed.locator(".cap-ref").count())) throw new Error("the tool Issue Tracker needs is named without its glyph");
+    if ((await why.locator(".cap-ref").count()) !== 2) throw new Error("the card's own tool, or the one it needs, is named without its glyph");
+    await needed.click();
+    await page.waitForURL(/#\/new\/tools\/github$/);
+    await page.goto(`${web}/#/new/tools`);
+    await page.getByRole("heading", { name: "Official Tools" }).waitFor();
     // The card itself still opens the tool's page.
     await page.getByRole("searchbox", { name: "Search Official Tools" }).fill("");
     await card("Plant Log").click();
@@ -1461,6 +1606,8 @@ try {
     await page.getByRole("button", { name: "Search and commands" }).click();
     await page.getByPlaceholder("Search tools, pages and actions").fill("log");
     await page.locator(".palette-item", { hasText: "Plant Log" }).waitFor();
+    // Its Install, as everywhere, with Hewn's install glyph before the word.
+    if (!(await page.locator(".palette-item", { hasText: "Plant Log" }).locator(".palette-tail svg.btn-glyph").count())) throw new Error("⌘K's Install has no glyph");
     const groups = await page.locator(".palette-group").allTextContents();
     if (groups.at(-1) !== "Official Tools" || groups.indexOf("Official Tools") !== groups.length - 1 || groups.length < 2) throw new Error(`groups: ${groups.join(", ")}`);
     // The arrows wrap: Up on the first item goes to the last, Down on the last back to the first.
@@ -3117,6 +3264,67 @@ export const operations = {
   });
 
   part(2);
+
+  await step("a rule the intake proposes waits for the owner: nothing is saved by the reply, Not now saves nothing, Keep and Remove are sent with the conversation and show what was saved, with Undo", async () => {
+    const reply = {
+      kind: "answer",
+      message: "Noted.",
+      proposed: {
+        remember: [
+          { scope: "global", text: "Swedish copy in every screen", id: "p-keep" },
+          { scope: "global", text: "Metric units", id: "p-later" },
+        ],
+        forget: [{ scope: "global", text: "Dark screens only", id: "p-drop" }],
+      },
+    };
+    const answered: { path: string; body: any }[] = [];
+    await page.context().route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify(reply)}\n\n` }));
+    await page.context().route("**/api/instructions/proposals/**", (r: any) => {
+      const path = new URL(r.request().url()).pathname;
+      answered.push({ path, body: r.request().postDataJSON() });
+      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ kept: path.endsWith("/keep"), changed: true }) });
+    });
+    const rules = () => page.evaluate(() => fetch("/api/instructions", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
+    try {
+      const before = await rules();
+      await page.goto(`${web}/#/new`);
+      const ask = page.getByRole("textbox", { name: "Message" });
+      await ask.fill("A packing list. Always Swedish copy, metric units, and forget the dark screens rule");
+      await ask.press("Enter");
+      const card = (text: string) => page.locator(".memory-notice", { hasText: text });
+      await card("Press Keep to save this as a rule for every tool: Swedish copy in every screen").waitFor();
+      await card("Press Remove to remove this rule for every tool: Dark screens only").waitFor();
+      if (JSON.stringify(await rules()) !== JSON.stringify(before)) throw new Error("the reply saved a rule");
+      for (const colorScheme of ["light", "dark"] as const)
+        for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
+          await page.emulateMedia({ colorScheme });
+          await page.setViewportSize(viewport);
+          await card("Dark screens only").scrollIntoViewIfNeeded();
+          await page.waitForTimeout(300);
+          await page.screenshot({ path: shot(`rule-proposed-${colorScheme}-${form}`) });
+        }
+      await page.emulateMedia({ colorScheme: null });
+      await page.setViewportSize({ width: 1000, height: 900 });
+      // Not now: nothing saved, and the card says so.
+      await card("Metric units").getByRole("button", { name: "Not now" }).click();
+      await page.locator(".memory-notice.dismissed", { hasText: "Not saved: Metric units" }).waitFor();
+      // Keep and Remove: each sent once, for its own proposal, with this conversation.
+      await card("Swedish copy in every screen").getByRole("button", { name: "Keep", exact: true }).click();
+      await card("Saved as a rule: Swedish copy in every screen").getByRole("button", { name: "Undo" }).waitFor();
+      await card("Dark screens only").getByRole("button", { name: "Remove", exact: true }).click();
+      await card("Removed the rule: Dark screens only").getByRole("button", { name: "Undo" }).waitFor();
+      const sent = answered.map((a) => a.path.replace(/^.*\/proposals\//, ""));
+      if (JSON.stringify(sent) !== JSON.stringify(["p-later/not-now", "p-keep/keep", "p-drop/keep"])) throw new Error(`sent: ${JSON.stringify(sent)}`);
+      const sessions = new Set(answered.map((a) => a.body?.session));
+      if (sessions.size !== 1 || typeof [...sessions][0] !== "string" || ![...sessions][0]) throw new Error(`sent with: ${JSON.stringify([...sessions])}`);
+      await page.screenshot({ path: shot("rule-kept") });
+    } finally {
+      await page.context().unroute("**/api/instructions/proposals/**");
+      await page.context().unroute("**/api/intake");
+      await page.evaluate(() => sessionStorage.clear());
+      await page.goto(`${web}/#/`);
+    }
+  });
 
   await step("a tool from a file: Share… shows its sample data, and opens on the version on screen", async () => {
     const files = { ...readTree(SEED), "sample/calls.json": Buffer.from(JSON.stringify([{ operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } }])) };

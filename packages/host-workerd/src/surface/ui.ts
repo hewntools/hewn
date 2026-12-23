@@ -187,7 +187,7 @@ export async function handleUi(platform: Platform, host: SurfaceHost, site: Site
       return api(200, out);
     } catch (e) {
       const code = (e as { code?: string }).code;
-      return api(code === "not_ready" ? 409 : code === "forbidden" ? 403 : 400, errorBody(e));
+      return api(code === "not_ready" ? 409 : 400, errorBody(e));
     }
   }
 
