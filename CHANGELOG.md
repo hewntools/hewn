@@ -216,6 +216,12 @@ _After, in 0.4.17._
 - The Inbox's notice after an update no longer goes missing when Hewn was updated with the Inbox open, or before it was ever opened. See [The Inbox](docs/using-hewn.md#the-inbox).
 - `hewn serve` no longer stops when its metrics port can't be opened: it listens on IPv4 where there's no IPv6, and says in `hewn.log` when the port is taken. See [Remote access](docs/remote-access.md#metrics-hewn_metrics_port).
 
+## 0.5.0 (unreleased)
+
+### New
+
+- **A page on what Hewn sends.** It lists everything Hewn sends on its own (the check for new versions) and, only if you say yes, the usage counts it sends once a day, field by field, with what hewn.tools keeps and how to change your answer. Agents can read it through Hewn's docs too. See [What Hewn sends](docs/what-hewn-sends.md).
+
 ## 0.4.15 (2026-12-11)
 
 ### New
