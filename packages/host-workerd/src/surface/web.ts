@@ -3,7 +3,7 @@
 // URL is set (see site.ts; passkey sign-in exists only there). Principal = the owner (kind "user"), so
 // owner actions (secrets, grants, agents, settings, connecting local agent harnesses) are
 // available here, unlike for agents. Install and service management stay CLI-only.
-import { type Agent, canSee, GET_STARTED, type Scope, WEB_USER } from "@hewntools/core/auth.ts";
+import { type Agent, canSee, GET_STARTED, type Scope, USER, WEB_USER } from "@hewntools/core/auth.ts";
 import { AGENT_POINTER } from "../pointer.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { readSummary } from "@hewntools/core/bundle.ts";
@@ -958,7 +958,8 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       if (!Array.isArray(body.messages)) throw new PlatformError("invalid_request", "messages must be a list");
       const messages = await Promise.all(body.messages.map(async (m) => (m?.attachments?.length ? { ...m, attachments: await platform.attachmentsWithData(owner, m.attachments) } : { ...m })));
       // Changes on their way: this one lands after them, so the intake builds on them rather than repeating them.
-      const coming = currentManifest ? platform.changesComing(owner, body.capabilityId!).map((b) => b.request || `(${b.kind})`) : [];
+      // A change an agent asked for (or the owner's fix of one) is named, never quoted: its words are the agent's.
+      const coming = currentManifest ? platform.changesComing(owner, body.capabilityId!).map((b) => (b.ownersAsk ? b.request || `(${b.kind})` : comingFromAgent(b))) : [];
       const request = { ...body, messages, catalog, ...(official.length ? { official } : {}), current: currentManifest, coming: coming.length ? coming : undefined, instructions, ...(earlier ? { earlier } : {}) } as IntakeRequest;
       return { request, finish, shelf };
     };
@@ -1162,7 +1163,20 @@ async function readBundle(platform: Platform, host: SurfaceHost, owner: Agent, t
   );
 }
 
+/**
+ * A change on its way that an agent asked for, as the intake is told of it: who, never its words. The agent is the one
+ * whose request it carries, also through the owner's retry or fix of its build.
+ */
+function comingFromAgent(b: { kind: string; requestedBy: string; agent?: string }): string {
+  const what = b.kind === "widgets" ? "widgets build" : "change";
+  const agent = JSON.stringify(b.agent ?? b.requestedBy);
+  return b.requestedBy === USER.id || b.requestedBy === WEB_USER.id
+    ? `(the owner's ${what} that carries on from one the agent ${agent} asked for; its words aren't given here)`
+    : `(a ${what} the agent ${agent} asked for; its words aren't given here)`;
+}
+
 /** The conversation that led to a build (and the version it made), for the intake to continue from. */
+
 function earlierConversation(platform: Platform, owner: Agent, buildId: unknown): NonNullable<IntakeRequest["earlier"]> {
   if (typeof buildId !== "string") throw new PlatformError("invalid_request", "earlier.buildId must be a build id");
   const b = platform.getBuild(owner, buildId);
