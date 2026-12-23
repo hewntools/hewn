@@ -684,7 +684,9 @@ try {
     const inboxUrl = (u: URL) => u.pathname === "/api/inbox";
     const fake = async (p: any) =>
       p.route(inboxUrl, async (route: any) => {
-        const r = await route.fetch();
+        // To 127.0.0.1, named hewn.localhost: Node, which fetches here, can't resolve that name everywhere (macOS runners).
+        const u = new URL(route.request().url());
+        const r = await route.fetch({ url: `${base}${u.pathname}${u.search}`, headers: { ...route.request().headers(), host: u.host } });
         const j = await r.json();
         j.needs.unshift({ kind: "release", id: "0.5.0", title: "Hewn is updated to 0.5.0", detail: "What's new ›", severity: "info", action: "What's new ›", askUsage: true });
         await route.fulfill({ response: r, json: j });
