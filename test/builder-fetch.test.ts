@@ -2,11 +2,11 @@
 // Hewn's Docker image downloads the builder the owner picks and keeps it current (builders/fetch.ts).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { builderFetcher, failedWhy, inImage, installSteps, linkBuilders, npmRun, rebuildJail, type RunResult } from "@hewntools/cli/builders/fetch.ts";
+import { builderFetcher, builderGate, failedWhy, inImage, installedVersion, installSteps, linkBuilders, npmRun, rebuildJail, type RunResult } from "@hewntools/cli/builders/fetch.ts";
 
 /**
  * npm, pretend, in the prefix each step names: the install puts `version` of the package there (or fails with `fail`);
@@ -244,5 +244,123 @@ test("real npm: a dependency's install script never runs, only the package's own
   } finally {
     process.env.HOME = home;
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a build or an intake waits for its own builder's download, says so first, and isn't held up by another's; an update waits for none to run", async () => {
+  const { fetcher, npm, done } = setup();
+  try {
+    const gate = builderGate(fetcher);
+    let open!: () => void;
+    npm.next.gate = new Promise((r) => (open = r));
+    void fetcher.fetch("opencode");
+    assert.equal(fetcher.busy("opencode"), true);
+    assert.equal(fetcher.busy("claude"), false);
+    // Another builder's: it runs at once, with no wait line.
+    const said: string[] = [];
+    assert.equal(await gate.run("claude", async () => "built", (l) => said.push(l)), "built");
+    assert.deepEqual(said, []);
+    // Its own: the line first, the body only once the download is done; counted while it waits.
+    const order: string[] = [];
+    const p = gate.run("opencode", async () => (order.push("body"), "built"), (l) => order.push(l));
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(order, ["Waiting for OpenCode to finish downloading or updating"]);
+    assert.equal(gate.running(), true);
+    open();
+    assert.equal(await p, "built");
+    assert.deepEqual(order, ["Waiting for OpenCode to finish downloading or updating", "body"]);
+    assert.equal(gate.running(), false);
+    // An update asks the gate: nothing runs while one does.
+    npm.next.gate = undefined;
+    let during: boolean | undefined;
+    await gate.run("codex", async () => {
+      during = await fetcher.update(() => gate.running());
+    });
+    assert.equal(during, false);
+    // Outside the image (no fetcher) and for a builder that isn't downloaded (a remote one): straight through.
+    assert.equal(await builderGate().run("claude", async () => 1), 1);
+    assert.equal(await gate.run("copy:x", async () => 2), 2);
+  } finally {
+    done();
+  }
+});
+
+test("an update queued while a first download runs: the builder it reinstalls is busy then, and only that one; a build for it waits, one for another doesn't", async () => {
+  const prefix = mkdtempSync(join(tmpdir(), "hewn-fetch-"));
+  const npm = fakeNpm();
+  // Each npm run waits for its own opening: the first download, then the update's installs one by one.
+  const opens: (() => void)[] = [];
+  const started: string[] = [];
+  const run = async (steps: string[][]) => {
+    started.push(steps[0].at(-1)!);
+    await new Promise<void>((r) => opens.push(r));
+    return npm.run(steps);
+  };
+  const fetcher = builderFetcher({ prefix, log: () => {}, run });
+  const gate = builderGate(fetcher);
+  const turn = async (n: number) => {
+    for (let i = 0; i < 200 && started.length < n; i++) await new Promise((r) => setTimeout(r, 5));
+    assert.equal(started.length, n, `npm run ${n} didn't start`);
+  };
+  try {
+    // Codex is there already.
+    const codex = fetcher.fetch("codex");
+    await turn(1);
+    opens.shift()!();
+    await codex;
+    // Claude Code's first download, then the 2-minute update queued behind it.
+    const first = fetcher.fetch("claude");
+    await turn(2);
+    const update = fetcher.update(() => false);
+    assert.equal(fetcher.busy("claude"), true);
+    assert.equal(fetcher.busy("codex"), false, "codex isn't touched yet");
+    opens.shift()!();
+    await first;
+    // The update reinstalls Claude Code first, which wasn't there when the update was queued: busy now.
+    await turn(3);
+    assert.match(started[2], /claude-code/);
+    assert.equal(fetcher.busy("claude"), true, "the update's reinstall of the first download counts");
+    assert.equal(fetcher.busy("codex"), false, "a builder the update hasn't reached isn't busy");
+    const order: string[] = [];
+    const claudeBuild = gate.run("claude", async () => void order.push("claude build"), (l) => order.push(l));
+    await gate.run("codex", async () => void order.push("codex build"), (l) => order.push(l));
+    assert.deepEqual(order, ["Waiting for Claude Code to finish downloading or updating", "codex build"]);
+    // Then Codex's turn in the update, and Claude Code's build once its install is done.
+    opens.shift()!();
+    await turn(4);
+    assert.equal(fetcher.busy("claude"), false);
+    await claudeBuild;
+    assert.deepEqual(order.at(-1), "claude build");
+    opens.shift()!();
+    assert.equal(await update, true);
+    assert.equal(fetcher.busy(), false);
+  } finally {
+    rmSync(prefix, { recursive: true, force: true });
+  }
+});
+
+test("a package moved in that fails halfway puts the one before back: the builder stays as it was", async () => {
+  const prefix = mkdtempSync(join(tmpdir(), "hewn-fetch-"));
+  const npm = fakeNpm();
+  try {
+    await builderFetcher({ prefix, log: () => {}, run: npm.run }).fetch("codex");
+    assert.equal(installedVersion(prefix, "codex"), "1.0.0");
+    // The move of the new one out of the stage fails; moving the old one aside and back works.
+    npm.next.version = "2.0.0";
+    const moves: string[] = [];
+    const rename = (from: string, to: string) => {
+      moves.push(from.includes(".next") ? "stage → prefix" : from.endsWith(".old") ? "old → back" : "prefix → old");
+      if (from.includes(".next")) throw new Error("EXDEV: cross-device link not permitted");
+      renameSync(from, to);
+    };
+    const log: string[] = [];
+    const r = await builderFetcher({ prefix, log: (l) => log.push(l), run: npm.run, rename }).update(() => false);
+    assert.equal(r, true);
+    assert.deepEqual(moves, ["prefix → old", "stage → prefix", "old → back"]);
+    assert.equal(installedVersion(prefix, "codex"), "1.0.0", "the one before is back in place");
+    assert.ok(!existsSync(join(prefix, "lib", "node_modules", "@openai", "codex.old")));
+    assert.match(log.join("\n"), /updating @openai\/codex failed: .*EXDEV/);
+  } finally {
+    rmSync(prefix, { recursive: true, force: true });
   }
 });
