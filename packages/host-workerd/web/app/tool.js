@@ -5,6 +5,7 @@ import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
 import { buildPanel } from "./build.js";
+import { connectService } from "./connect-service.js";
 import { bar, glassBack, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { grantsSheet } from "./grants.js";
 import { askFeedbackOnOpen, inThread, intakeView } from "./intake.js";
@@ -329,6 +330,8 @@ async function answerAsk(m, frame, c, drawerApi) {
   // A hosted Hewn's builder is its own: nothing to choose.
   if (m.sheet === "builder") return answer((await loadSettings().catch(() => null))?.hosted ? "done" : (await jobPicker().catch(() => null)) ? "done" : "not-now");
   if (m.sheet === "new") return answer(await drawerApi.openNew());
+  // A service's connection, its key and the tool made for it (#489): `service` names one of the Official connections.
+  if (m.sheet === "connect" && typeof m.service === "string") return answer(await connectService(m.service).catch((e) => (fail(e), "not-now")));
   answer("refused");
 }
 

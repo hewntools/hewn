@@ -107,4 +107,25 @@ describe("Get started (#478)", () => {
       }
     }
   });
+
+  test("the services its Connect path lists are Official connections, and one it connects has the tool made for it among the Official Tools (#489)", () => {
+    const app = readFileSync(resolve(import.meta.dirname, "../seeds/get-started/ui/app.js"), "utf8");
+    const list = /^const SERVICES = (\[[\s\S]*?\n\]);$/m.exec(app)?.[1];
+    assert.ok(list, "app.js has its SERVICES list");
+    const services = new Function(`return ${list}`)() as { id: string; toolId?: string; reaches: string }[];
+    assert.ok(services.some((s) => s.toolId), "at least one service is connected from Get started");
+    const manifest = (id: string) => {
+      const t = shelf.tools.find((x) => x.id === id);
+      assert.ok(t, `${id} is one of the Official Tools`);
+      return JSON.parse(new TextDecoder().decode(t.files["capability.json"]));
+    };
+    for (const s of services) {
+      const conn = manifest(s.id);
+      assert.equal(conn.kind, "connection", `${s.id} is a connection`);
+      assert.deepEqual(conn.requires.hosts, [s.reaches], `${s.id} reaches what Get started says`);
+      if (!s.toolId) continue;
+      const tool = manifest(s.toolId);
+      assert.ok(tool.requires.capabilities.some((c: { id: string; optional?: boolean }) => c.id === s.id && !c.optional), `${s.toolId} is made for ${s.id}`);
+    }
+  });
 });

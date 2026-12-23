@@ -722,6 +722,60 @@ try {
     }
   });
 
+  await step("Get started: Connect something you already use lists GitHub; its connection's access shows before it's installed, its token goes into Hewn's own sheet, and a stop at either keeps what's done (#489)", async () => {
+    try {
+      // From Get started's first screen.
+      await page.goto(`${web}/#/app/get-started`);
+      await getStarted().locator("h1").first().waitFor();
+      const gsFrame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+      await gsFrame.evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "start" }));
+      await page.reload();
+      await getStarted().getByRole("button", { name: /Connect something you already use/ }).click();
+      await getStarted().getByRole("heading", { name: "What do you already use?" }).waitFor();
+      // GitHub is picked: it has a tool made for it. Another service opens Connections instead.
+      if ((await getStarted().getByRole("button", { name: /^GitHub/ }).getAttribute("aria-pressed")) !== "true") throw new Error("GitHub isn't picked");
+      await getStarted().getByRole("button", { name: /^Todoist/ }).click();
+      await getStarted().getByRole("button", { name: "Open Connections" }).waitFor();
+      await getStarted().getByRole("button", { name: /^GitHub/ }).click();
+      await getStarted().getByRole("button", { name: "Connect GitHub", exact: true }).click();
+      await getStarted().getByRole("heading", { name: "Connect GitHub" }).waitFor();
+      // Hewn's install sheet, with what the connection asks for, before anything is installed. Cancel: nothing is.
+      await getStarted().getByRole("button", { name: "Connect GitHub…" }).click();
+      const install = page.locator("dialog[open]", { hasText: "Install GitHub" });
+      await install.getByText("Reach api.github.com").waitFor();
+      await install.getByText("GITHUB_TOKEN").first().waitFor();
+      await install.getByRole("button", { name: "Cancel" }).click();
+      await getStarted().getByText("Stopped there. What's done stays done").waitFor();
+      const has = (id: string) => page.evaluate((x: string) => fetch(`/api/capabilities/${x}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.status), id);
+      if ((await has("github")) !== 404) throw new Error("GitHub was installed after Cancel");
+      // Installed: its token sheet, Hewn's own, with where to make one and no field in Get started's screen.
+      await getStarted().getByRole("button", { name: "Connect GitHub…" }).click();
+      await install.getByRole("button", { name: "Install", exact: true }).click();
+      const key = page.locator("dialog[open]", { hasText: "GitHub's token" });
+      await key.waitFor({ timeout: 60_000 });
+      if ((await key.getByRole("link", { name: /Open github\.com\/settings\/personal-access-tokens\/new/ }).getAttribute("href")) !== "https://github.com/settings/personal-access-tokens/new") throw new Error("the token sheet doesn't link where to make one");
+      if (await getStarted().locator("input").count()) throw new Error("Get started's screen has a field");
+      await page.screenshot({ path: shot("get-started-connect-key") });
+      await key.getByRole("button", { name: "Not now" }).click();
+      await getStarted().getByText("Stopped there. What's done stays done").waitFor();
+      // Again: the connection is there, so the token sheet comes next, with no install sheet.
+      await getStarted().getByRole("button", { name: "Connect GitHub…" }).click();
+      await key.waitFor();
+      if (await install.count()) throw new Error("the install sheet came again");
+      await key.getByRole("button", { name: "Not now" }).click();
+      await key.waitFor({ state: "detached" });
+    } finally {
+      // The connection this step installed goes, for the steps after.
+      await page.evaluate(async () => {
+        const headers = { "x-hewn-ui": "1", "content-type": "application/json" };
+        await fetch("/api/capabilities/github", { method: "DELETE", headers, body: JSON.stringify({ confirm: "github" }) });
+        await fetch("/api/capabilities/github/purge", { method: "POST", headers, body: JSON.stringify({ confirm: "github" }) });
+        // Get started back on its last screen, where the steps after this one start.
+        await fetch("/api/capabilities/get-started/invoke", { method: "POST", headers, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "done" } }) });
+      });
+    }
+  });
+
   await step("Hewn's Allow: Get started's ask changes nothing until Allow, Not now sets nothing, Allow sets exactly what it lists; the tool's screen can't cover the confirm or press it; a setting that can't be set is named; an ask Hewn doesn't know is refused (#497)", async () => {
     const ui = { "x-hewn-ui": "1", "content-type": "application/json" };
     const get = (path: string) => page.evaluate((p: string) => fetch(`/api${p}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()), path);

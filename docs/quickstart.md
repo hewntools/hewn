@@ -76,7 +76,11 @@ A new Hewn opens **Get started**, a tool from [Official Tools](using-hewn.md#off
 - **Build something**:
   - choose who [builds your tools](concepts.md#hewns-two-jobs): the agent on this machine that talks each request through with you and builds it;
   - then describe your first tool in Hewn's box beside it.
-- **Connect something you already use**: the [Connections](connections.md) page.
+- **Connect something you already use**:
+  - pick a service: [GitHub](connections.md#hewns-github-connection), with its Issue Tracker, connects from here; Todoist, Garmin, Notion and Telegram open Connections;
+  - Hewn's own sheets install the connection (showing what it asks for first), take its token and check it with the service, then install the tool made for it;
+  - a token the service refuses says why, and you paste another in the same place;
+  - stop at any sheet, and what's done stays done; once it's all done, Get started goes on with the screens below.
 
 ![Get started: Make your own tools. What Hewn is, drawn as you, your tools and your agents, then three ways in: Start with something ready, Build something, and Connect something you already use](images/get-started.png)
 

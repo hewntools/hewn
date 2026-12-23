@@ -176,17 +176,18 @@
 
   /**
    * Ask Hewn to open one of its own sheets over this screen (since Hewn 0.5.0; Get started as shipped with Hewn only):
-   * "builder" (who builds tools) or "new" (the box where the owner describes a new tool and sends it). Called from a
-   * click. Resolves "done" or "not-now"; never a value. Hewn refuses it for any other tool: "refused".
+   * "builder" (who builds tools), "new" (the box where the owner describes a new tool and sends it) or "connect" with
+   * `{ service }` (one of the Official connections, its key, then the tool made for it). Called from a click. Resolves
+   * "done" or "not-now"; never a value. Hewn refuses it for any other tool: "refused".
    */
   const asks = new Map();
   let asked = 0;
-  const ask = (sheet) =>
+  const ask = (sheet, { service } = {}) =>
     new Promise((resolve) => {
       if (window.top === window.self) return resolve("refused");
       const id = ++asked;
       asks.set(id, resolve);
-      window.parent.postMessage({ hewn: 1, type: "ask", sheet: String(sheet), id }, "*");
+      window.parent.postMessage({ hewn: 1, type: "ask", sheet: String(sheet), id, ...(service === undefined ? {} : { service: String(service) }) }, "*");
     });
   if (window.top !== window.self)
     addEventListener("message", (e) => {
