@@ -73,8 +73,9 @@ function firstName(id, shelf = []) {
 }
 
 /**
- * The same words as firstWords, shown on the card: each tool named in the first sentence is a link to its page in
- * Official Tools, with its glyph ("◎ GitHub connection"), as a tool is named everywhere in the web client.
+ * The same words as firstWords, shown on the card, each tool with its glyph as everywhere in the web client: the
+ * card's own, then each it needs as a link to its page in Official Tools ("◎ Issue Tracker depends on ◎ GitHub
+ * connection, install it first.").
  */
 function firstLine(c, names = {}) {
   const shelf = names.shelf ?? [];
@@ -85,7 +86,7 @@ function firstLine(c, names = {}) {
   // As andList joins them: "A, B and C".
   const ns = c.missing.map(link);
   const list = ns.flatMap((n, i) => [i === 0 ? "" : i === ns.length - 1 ? " and " : ", ", n]).filter((x) => x !== "");
-  return [`${c.name} depends on `, ...list, `, ${installFirst(ns)}`];
+  return [toolRef(c.id, names), " depends on ", ...list, `, ${installFirst(ns)}`];
 }
 
 /** A click handler that runs once at a time: a second tap while the first is still opening does nothing. */

@@ -1281,6 +1281,7 @@ try {
     await page.screenshot({ path: shot("hub-card-first") });
     const needed = why.getByRole("link", { name: "GitHub connection" });
     if (!(await needed.locator(".cap-ref").count())) throw new Error("the tool Issue Tracker needs is named without its glyph");
+    if ((await why.locator(".cap-ref").count()) !== 2) throw new Error("the card's own tool, or the one it needs, is named without its glyph");
     await needed.click();
     await page.waitForURL(/#\/new\/tools\/github$/);
     await page.goto(`${web}/#/new/tools`);
