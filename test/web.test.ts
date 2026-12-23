@@ -892,6 +892,31 @@ describe("web client (owner surface)", () => {
       assert.equal((await api("/schedules", { method: "POST", body: { capabilityId: "ui-counter", operation: "increment", cadence: "every second" } })).status, 400);
     });
 
+    test("GET /api/schedules: an active schedule of a tool that waits for the owner's approval says so; a paused or proposed one doesn't, nor one of a ready tool (follow-up to #541)", async () => {
+      await installFrom(platform, resolve(import.meta.dirname, "../seeds/aurora-watch"));
+      assert.ok(platform.readiness("aurora-watch").pendingGrants.length, "just installed, its hosts wait for approval");
+      const make = async (status?: string) => {
+        const made = (await api("/schedules", { method: "POST", body: { capabilityId: "aurora-watch", operation: "fetch_tonight", cadence: "daily 18:00" } })).json;
+        if (status) assert.equal((await api(`/schedules/${made.id}`, { method: "PUT", body: { status } })).json.status, status);
+        return made.id as string;
+      };
+      const active = await make();
+      const paused = await make("paused");
+      const proposed = platform.proposeSchedule(platform.agentStore.authenticate(TOKENS.claude)!, { capabilityId: "aurora-watch", operation: "fetch_tonight", cadence: "daily 19:00" }).id;
+      const ready = (await api("/schedules", { method: "POST", body: { capabilityId: "ui-counter", operation: "increment", cadence: "daily 07:00" } })).json.id;
+      for (const path of ["/schedules", "/capabilities/aurora-watch/schedules"]) {
+        const waits = new Map(((await api(path)).json as any[]).map((x) => [x.id, x.waitsForApproval]));
+        assert.equal(waits.get(active), true, path);
+        assert.equal(waits.get(paused), undefined, path);
+        assert.equal(waits.get(proposed), undefined, path);
+        if (path === "/schedules") assert.equal(waits.get(ready), undefined, path);
+      }
+      await api(`/schedules/${ready}`, { method: "DELETE" });
+      // Gone for good: later tests count the tools and the deleted ones.
+      platform.archive(USER, "aurora-watch");
+      await platform.purge(USER, "aurora-watch", "aurora-watch");
+    });
+
     test("authority changes show on Activity", async () => {
       platform.setSecret(USER, "secret-echo", "API_TOKEN", "x");
       const items = (await api("/activity?limit=300")).json.items;
