@@ -5,9 +5,9 @@ import { HEALTH } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
-import { backBar, go, goAfter, HEWNS_TOOLS, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
+import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { grantsSheet, grantText, kindPill, signInDialog, TIERS } from "./grants.js";
-import { offerUpdatesAgain, updateTool } from "./hub.js";
+import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
 import { toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
 import { plural } from "./intake.js";
@@ -563,7 +563,8 @@ function updateBand(u) {
     "div",
     { class: "notice info info-notice upd-band" },
     h("span", { class: "grow" }, h("span", { class: "upd-line" }, h("b", {}, `v${u.to} is available`), u.line && ` · ${u.line}`), h("span", { class: "upd-sub" }, "Data, secrets, settings and schedules stay as they are.")),
-    h("span", { class: "row tight" }, h("a", { class: "btn link sm", href: `${HEWNS_TOOLS}/${enc(u.id)}` }, "What changed ›"), update),
+    // What changed: this update in the Updates sheet, in this tool's numbers, with what each Official version since brings.
+    h("span", { class: "row tight" }, h("button", { class: "link sm", onclick: () => updatesSheet(u.capabilityId) }, "What changed ›"), update),
   );
 }
 

@@ -133,6 +133,8 @@ export interface HubUpdate {
   official: { from: number; to: number };
   /** What the newer version brings, in a line (the listing's line for it); null without one. */
   line: string | null;
+  /** What each Official version since yours brings, newest first (the listing's lines; the first is `line`). */
+  changes: { line: string; date: string }[];
   /** The owner said Not now to this version: the Inbox leaves it out until Official Tools have a newer one. */
   notNow: boolean;
   /** False once the owner chose not to be offered updates for this tool: only its page says one is there. */
@@ -682,10 +684,19 @@ export class Sharing extends Domain {
     const t = shelfTool(shelf, u.id);
     const cap = this.registry.getCapability(capabilityId)!;
     const mine = this.registry.getVersion(capabilityId, cap.activeVersion!)!.manifest;
+    // Pressed while another change to it is on its way: the owner's words, not an agent's (submit's).
+    try {
+      this.d.builds.noChangeOnItsWay(capabilityId, "update it");
+    } catch (e) {
+      if (!(e instanceof PlatformError) || e.code !== "conflict") throw e;
+      const paused = /is paused/.test(e.message);
+      throw new PlatformError("conflict", paused ? `A change to ${mine.name} is paused. Continue or stop it on its build's page, then press Update again.` : `Another change to ${mine.name} is on its way. Press Update again once it's done.`, e.details);
+    }
     const source: ToolSource = { id: t.id, name: manifestOf(t.files).name, version: t.listing.version, hash: contentHash(t.files, ""), from: "hub" };
-    // Its id and name stay yours, and the record of where it came from moves to the new version.
+    // Its id and name stay yours, and the record of where it came from moves to the new version. What it changed (its
+    // request: the version list's line) is what Official Tools say it brings, never their numbers.
     const files = { ...t.files, "capability.json": bytes(JSON.stringify(stampSource({ ...manifestOf(t.files), id: capabilityId, name: mine.name }, source), null, 2) + "\n") };
-    return this.d.builds.submit(owner, { files, capabilityId, baseVersion: cap.activeVersion!, builder: "bundle", request: `Updated from Official Tools: ${source.name} v${u.official.from} to v${u.official.to}`, source });
+    return this.d.builds.submit(owner, { files, capabilityId, baseVersion: cap.activeVersion!, builder: "bundle", request: u.changes.length ? u.changes.map((c) => c.line).join("; ") : `Updated from Official Tools to v${u.to}`, source });
   }
 
   /** Not now to the update a tool has: the Inbox leaves it out until Official Tools have a newer version of it. */
@@ -718,7 +729,7 @@ export class Sharing extends Domain {
     // Unchanged: its active version is one Official Tools made (an install or an update), not a builder's, an agent's or a quick change.
     const made = this.registry.getBuild(row.buildId);
     if (made?.builder !== "bundle" || (made.request as { source?: ToolSource }).source?.from !== "hub") return null;
-    return { capabilityId, name: cap.displayName ?? cap.name, id: t.id, from: cap.activeVersion, to: this.registry.latestVersionNumber(capabilityId) + 1, official: { from: source.version, to: t.listing.version }, line: t.listing.versions.find((v) => v.version === t.listing.version)?.line ?? null, notNow: (this.registry.getKv<Record<string, number>>(UPDATES_NOT_NOW)?.[capabilityId] ?? 0) >= t.listing.version, offered: !(this.registry.getKv<string[]>(UPDATES_NOT_OFFERED) ?? []).includes(capabilityId) };
+    return { capabilityId, name: cap.displayName ?? cap.name, id: t.id, from: cap.activeVersion, to: this.registry.latestVersionNumber(capabilityId) + 1, official: { from: source.version, to: t.listing.version }, line: t.listing.versions.find((v) => v.version === t.listing.version)?.line ?? null, changes: t.listing.versions.filter((v) => v.version > source.version).sort((a, b) => b.version - a.version).map((v) => ({ line: v.line, date: v.date })), notNow: (this.registry.getKv<Record<string, number>>(UPDATES_NOT_NOW)?.[capabilityId] ?? 0) >= t.listing.version, offered: !(this.registry.getKv<string[]>(UPDATES_NOT_OFFERED) ?? []).includes(capabilityId) };
   }
 
   /** Your tool that is this one: installed from Official Tools (under any name) first, else one of the same id. */

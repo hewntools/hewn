@@ -80,7 +80,7 @@ Home keeps itself up to date while it's open: a tool being built fills in as it 
 
 ### Updates
 
-A newer Hewn can bring a later version of an Official tool you have. When you installed it from Official Tools and haven't changed it since, its page says so ("v2 is available", with what the new version brings) and offers **Update**, and the Inbox has one **Updates** row for every tool that has one. That row opens a list of them, each with **Update**, and one button that updates them all.
+A newer Hewn can bring a later version of an Official tool you have. When you installed it from Official Tools and haven't changed it since, its page says so ("v2 is available", with what the new version brings) and offers **Update**. **What changed** there lists what each Official version since yours brings. The Inbox has one **Updates** row for every tool that has one. That row opens a list of them, each with **Update**, and one button that updates them all.
 
 - **Not now** on the Inbox's row sets it aside until Official Tools have a newer version. The tool's page still offers the update.
 - **Turn off updates for this tool**, in that list, keeps one tool's updates out of the Inbox and off its page. Its page then says so, with **Turn updates on again**.

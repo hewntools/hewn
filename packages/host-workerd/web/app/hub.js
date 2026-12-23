@@ -241,9 +241,9 @@ async function updateTool(u, button) {
  * The Inbox's "Updates · N" row opens this: each tool with v1 → v2 and what it brings, an Update for each, and one
  * button for all of them. Each keeps its data; the owner's press starts it.
  */
-async function updatesSheet() {
-  // The Inbox row's: those not set aside (Not now) and still offered.
-  let updates = (await api("/hub-updates")).filter((u) => u.offered && !u.notNow);
+async function updatesSheet(only) {
+  // The Inbox row's: those not set aside (Not now) and still offered. From a tool's page (What changed): that one.
+  let updates = (await api("/hub-updates")).filter((u) => (only ? u.capabilityId === only : u.offered && !u.notNow));
   const all = await caps().catch(() => new Map());
   if (!updates.length) return toast("Your Official Tools are up to date", { dot: "" });
   return modal(
@@ -278,7 +278,14 @@ async function updatesSheet() {
           "li",
           {},
           appIcon(all.get(u.capabilityId) ?? { id: u.capabilityId, name: u.name }, { size: 36 }),
-          h("div", { class: "grow col" }, h("span", {}, `${u.name} · v${u.from} → v${u.to}`), u.line && h("span", { class: "sub" }, u.line), off),
+          h(
+            "div",
+            { class: "grow col" },
+            h("span", {}, `${u.name} · v${u.from} → v${u.to}`),
+            // What it brings: one line, or one for each Official version since, newest first.
+            (u.changes?.length ?? 0) > 1 ? h("ul", { class: "upd-changes sub" }, u.changes.map((c) => h("li", {}, c.line))) : u.line && h("span", { class: "sub" }, u.line),
+            !only && off,
+          ),
           update,
         );
       };
