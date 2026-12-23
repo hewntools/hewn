@@ -16,11 +16,11 @@ const readyMadeFor = (tools, service) =>
  * One of the Official Tools, installed and live: the one already there (under whatever name), or installed from its
  * sheet now. Its id, or null when the sheet closed or it didn't go live (then its build's page shows why).
  */
-async function fromShelf(id) {
+async function fromShelf(id, steps = null) {
   const t = await api(`/hub/${enc(id)}`);
   if (t.installedAs) return t.installedAs;
   const p = await api(`/hub/${enc(id)}/stage`, { method: "POST" });
-  const live = await installSheet(p, { from: "From Official Tools", stay: true });
+  const live = await installSheet(p, { from: "From Official Tools", stay: true, steps });
   invalidateCaps();
   return live?.capabilityId ?? null;
 }
@@ -111,11 +111,11 @@ async function connectService(service) {
   if (!conn) return "refused";
   const tool = readyMadeFor(tools, service);
   const labels = [`The ${conn.name} connection`, "Its key", tool?.name].filter(Boolean);
-  const connId = await fromShelf(conn.id);
+  const connId = await fromShelf(conn.id, sheetSteps(labels, 0));
   if (!connId) return "not-now";
   if (!(await setUp(connId, sheetSteps(labels, 1)))) return "not-now";
   if (tool) {
-    const toolId = await fromShelf(tool.id);
+    const toolId = await fromShelf(tool.id, sheetSteps(labels, 2));
     if (!toolId) return "not-now";
     const cap = await api(`/capabilities/${enc(toolId)}`);
     if (!cap.status.ready && !(await grantsSheet(toolId))) return "not-now";

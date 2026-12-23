@@ -299,9 +299,9 @@ async function settled(buildId, ms) {
  * once it's installed (Get started's way in), with Install waiting meanwhile; else, and if it doesn't install, its
  * build's page. `stay`: Install waits the same, and the sheet resolves with the live build in place of going anywhere
  * (Get started's Connect path goes on to the next sheet); one that doesn't go live goes to its build's page, and
- * resolves null.
+ * resolves null. `steps`: the path's steps over the sheet, this one marked (Get started's Connect path).
  */
-async function installSheet(p, { from, open = false, stay = false }) {
+async function installSheet(p, { from, open = false, stay = false, steps = null }) {
   const names = await toolNames(p.asks.tools.map((x) => x.id));
   let installed = false;
   let checking = false;
@@ -348,6 +348,7 @@ async function installSheet(p, { from, open = false, stay = false }) {
       // a file or a link nobody read (code is read only when you ask).
       const check = (p.summaryBy === "hewn" || !p.summary) && h("button", { class: "link sm", onclick: () => ((checking = true), close()) }, "Check it yourself");
       return [
+        steps,
         installHead(p, from),
         h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, "What it does"), check), whatItDoes(p, p.summary), !p.summary && p.summaryBy !== "hewn" && settings?.codeReading === "asked" && h("div", { class: "small muted" }, "The code wasn't read: Hewn reads code only when you ask (Settings › AI). This is what the tool says of itself.")),
         flags.map((f) => h("div", { class: "notice warn" }, h("span", { class: "grow" }, f.title, f.file && h("span", { class: "mono faint" }, ` · ${findingAt(f)}`)))),

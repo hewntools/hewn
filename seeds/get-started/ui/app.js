@@ -197,7 +197,7 @@ const SCREENS = {
             { class: "svc", "aria-pressed": String(x === pick), onclick: () => ((pick = x), drawCards()) },
             el("div", { class: "svc-head" }, tile(x.glyph, x.hue, 36, x.s), el("div", { class: "col" }, el("b", {}, x.name), el("span", { class: "small muted" }, x.toolId ? `You get: ${x.tool}` : "In Connections"))),
             el("p", {}, x.toolId ? x.shows : "No ready-made tool for it yet. Connect it, then build one on it."),
-            el("span", { class: "asks" }, el("span", {}, `asks for ${x.key}`), el("span", {}, `reaches ${x.reaches}`)),
+            el("span", { class: "asks" }, el("span", {}, `asks for ${x.key}`), el("span", {}, "reaches ", el("span", { class: "host", title: x.reaches }, x.reaches))),
           ),
         ),
       );
