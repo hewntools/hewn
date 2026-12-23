@@ -1687,7 +1687,7 @@ export const operations = {
         findings: [
           { kind: "warn", title: "Its purpose changes, its code doesn't", detail: "Only the description is new." },
           { kind: "warn", title: "Resets the count without asking", file: "src/index.ts", line: 2 },
-          { kind: "ok", title: "Your data stays inside the tool" },
+          { kind: "ok", title: "No requests go out from the tool itself" },
         ],
       },
     };
