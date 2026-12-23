@@ -836,7 +836,11 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
         try {
           saveConfig(o.home, { backupDir: dir === "~" ? homedir() : dir?.startsWith("~/") ? join(homedir(), dir.slice(2)) : dir });
         } catch (e) {
-          if ((e as { code?: string }).code === "invalid_request") return { refused: (e as Error).message };
+          if ((e as { code?: string }).code === "invalid_request") {
+            const raw = (e as { details?: { raw?: string } }).details?.raw;
+            if (raw) log(`backup folder ${dir} refused: ${raw}`);
+            return { refused: (e as Error).message };
+          }
           throw e;
         }
       }
