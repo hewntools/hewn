@@ -24,7 +24,7 @@ A box that serves agents in the cloud needs a public address: see [Using Hewn fr
 
 - **Energy:** in System Settings › Energy, turn on **Prevent automatic sleeping when the display is off** and **Start up automatically after a power failure**.
 - **After a restart or a power cut:** `hewn service install` starts Hewn when you log in, and Hewn's secrets key is in your login Keychain. So Hewn starts again only once someone logs in.
-  - **With FileVault on** (the default on a new Mac): log in after each restart or power cut, at the Mac or over Screen Sharing. Until then, agents in the cloud get no answer.
+  - **With FileVault on** (the default on a new Mac): log in at the Mac after each restart or power cut: before that, its disk stays locked and nothing on it runs. Until then, agents in the cloud get no answer.
   - **Automatic login** starts it by itself, but needs FileVault off: the Mac's disk is then not encrypted, and whoever has the Mac in hand gets your account, Hewn's data with it.
 
 ## A Raspberry Pi
