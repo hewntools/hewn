@@ -1253,13 +1253,17 @@ try {
     const why = card("Issue Tracker").locator(".hub-card-why");
     if (await why.isVisible()) throw new Error("why Issue Tracker's Install is off shows before a tap");
     await first.click({ force: true });
-    await why.getByText("Issue Tracker depends on the GitHub connection. Install the GitHub connection first.").waitFor();
+    await why.waitFor();
+    const said = (await why.textContent())?.replace(/\s+/g, " ").trim();
+    if (said !== "Issue Tracker depends on GitHub connection. Install the GitHub connection first.") throw new Error(`why it's off, on a tap: ${said}`);
     await page.waitForTimeout(300);
     if (await page.locator("dialog[open]").count()) throw new Error("Issue Tracker's Install opened a sheet");
     if (!/#\/new\/tools$/.test(page.url())) throw new Error(`Issue Tracker's Install went to ${page.url()}`);
-    // The tool it needs is a link, to that tool's page (not the card's).
+    // The tool it needs is a link, with its glyph, to that tool's page (not the card's).
     await page.screenshot({ path: shot("hub-card-first") });
-    await why.getByRole("link", { name: "the GitHub connection" }).click();
+    const needed = why.getByRole("link", { name: "GitHub connection" });
+    if (!(await needed.locator(".cap-ref").count())) throw new Error("the tool Issue Tracker needs is named without its glyph");
+    await needed.click();
     await page.waitForURL(/#\/new\/tools\/github$/);
     await page.goto(`${web}/#/new/tools`);
     await page.getByRole("heading", { name: "Official Tools" }).waitFor();

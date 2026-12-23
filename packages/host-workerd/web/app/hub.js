@@ -69,9 +69,16 @@ function firstName(id, shelf = []) {
   return !x ? id : x.kind === "connection" ? `the ${x.name} connection` : x.name;
 }
 
-/** The same words as firstWords, shown on the card: each tool named in the first sentence is a link to its page in Official Tools. */
-function firstLine(c, shelf = []) {
-  const link = (id) => (shelf.some((t) => t.id === id) ? h("a", { class: "hub-card-first", href: `${HEWNS_TOOLS}/${enc(id)}` }, firstName(id, shelf)) : firstName(id, shelf));
+/**
+ * The same words as firstWords, shown on the card: each tool named in the first sentence is a link to its page in
+ * Official Tools, with its glyph ("◎ GitHub connection"), as a tool is named everywhere in the web client.
+ */
+function firstLine(c, names = {}) {
+  const shelf = names.shelf ?? [];
+  const link = (id) => {
+    const x = shelf.find((t) => t.id === id);
+    return x ? h("a", { class: "hub-card-first", href: `${HEWNS_TOOLS}/${enc(id)}` }, toolRef(id, names), x.kind === "connection" ? " connection" : "") : toolRef(id, names);
+  };
   const ns = c.missing.map(link);
   const list = ns.flatMap((n, i) => [i === 0 ? "" : i === ns.length - 1 ? (ns.length > 2 ? ", and " : " and ") : ", ", n]).filter((x) => x !== "");
   return [`${c.name} depends on `, ...list, `. Install ${ns.length === 1 ? firstName(c.missing[0], shelf) : "them"} first.`];
@@ -105,7 +112,7 @@ function hubCard(c, { modelReady = true, names, guide = false } = {}) {
     const waits = c.missing.length > 0;
     // Off, it says why: on hover (its title), to a screen reader (described by the line), and on a tap or click, which
     // shows the line above the card's foot (a phone has no hover).
-    const why = waits ? h("p", { class: "small warn-text hub-card-why", id: `hub-first-${c.id}`, role: "status", hidden: true }, ...firstLine(c, names?.shelf)) : null;
+    const why = waits ? h("p", { class: "small warn-text hub-card-why", id: `hub-first-${c.id}`, role: "status", hidden: true }, ...firstLine(c, names)) : null;
     const button = installButton({ class: "sm hub-card-install", "aria-label": `Install ${c.name}`, ...(waits ? { "aria-disabled": "true", title: firstWords(c, names?.shelf), "aria-describedby": why.id } : {}) });
     // One sheet for a double tap: the second waits for the first to open.
     button.addEventListener("click", waits ? () => (why.hidden = false) : oneAtATime(() => installFromHub(c.id, { open: guide }).catch(fail)));

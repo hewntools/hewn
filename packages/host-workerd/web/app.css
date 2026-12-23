@@ -467,6 +467,7 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .hub-card-why { margin: 0; }
 /* The tool it needs, named as a link to its page: over the card's own link, which covers the card. */
 .hub-card-first { position: relative; z-index: 1; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.hub-card-first .cap-ref { display: inline; }
 .hub-official > .small { font-weight: 600; color: var(--accent-ink); }
 .hub-paging:empty { display: none; }
 /* Get started's card over Official Tools (#488, design pass gs3-install): in Get started's own amber and teal, its four
