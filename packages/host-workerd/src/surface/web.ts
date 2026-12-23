@@ -1196,6 +1196,11 @@ export interface InboxItem {
   command?: string;
   /** "updates": the tools that have one, for the row's icons. */
   capabilityIds?: string[];
+  /**
+   * "grant", "connection": the other tool the detail names (what it wants to read or write to), and the detail without
+   * that name, for an agent that may not see it (`inbox_list`).
+   */
+  about?: { capabilityId: string; detail: string };
 }
 
 /** The version of Hewn the owner was last told about (the Inbox's notice after an upgrade), in platform_kv. */
@@ -1327,6 +1332,7 @@ export async function inboxList(platform: Platform, host: SurfaceHost, origin?: 
         : { kind: n.kind, title: n.agentName ?? "An agent", detail: KEY_LOCK_WORDS, severity: n.severity, link: `${origin ?? ""}${inboxLink(n)}`, cut: true, tool: undefined, self: !!agent && n.agentId === agent.id }
       : {
           tool: n.capabilityId,
+          about: n.about,
           kind: n.kind,
           title: n.title,
           detail: n.detail,
@@ -1350,9 +1356,15 @@ export async function inboxList(platform: Platform, host: SurfaceHost, origin?: 
   // detail, no link. An agent that may see every tool gets every row. A cut key-lock row is decided without its tool,
   // which it hides: the locked agent gets its own (KEY_LOCKED tells it as much), any other limited agent the count.
   const limited = !!agent && (agent.capabilities !== "*" || !!agent.except?.size);
+  // A row about its tool can name another (what that tool wants to read or write to): for a limited agent that may not
+  // see it, the row says "another tool" instead.
   const mine = (n: { cut: boolean; tool?: string; self?: boolean }) => (n.cut ? !!n.self : !!n.tool && canSee(agent!, n.tool));
-  const listed = rest.filter((n) => !limited || mine(n)).map(({ cut: _, tool: __, self: ___, ...n }: { cut: boolean; tool?: string; self?: boolean } & Record<string, unknown>) => n);
-  const answer = { items: listed, counts, total: rest.length, shown: listed.length };
+  type Row = { cut: boolean; tool?: string; self?: boolean; about?: InboxItem["about"]; detail: string } & Record<string, unknown>;
+  const listed = rest
+    .filter((n) => !limited || mine(n))
+    .map(({ cut: _, tool: __, self: ___, about, ...n }: Row) => (limited && about && !canSee(agent!, about.capabilityId) ? { ...n, detail: about.detail } : n));
+  // Rows counted but not listed: Home is where the owner sees them all.
+  const answer = { items: listed, counts, total: rest.length, shown: listed.length, ...(listed.length < rest.length ? { more: `${origin ?? ""}/#/` } : {}) };
   // Cheap polling: the same answer has the same etag, made from this agent's answer only (so a change to a row it
   // doesn't get shows only where a count moves). A call with the current one gets `unchanged` and no rows.
   const tag = await inboxEtag(answer);
@@ -1424,13 +1436,16 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
           : first.kind === "secret"
             ? `needs ${first.grant.slice(7)}`
             : "wants to use a model";
+    // The other tool an ask names, and the same words without its name (as when it has none), for an agent that may not see it.
+    const aboutOf = (first?: ReturnType<typeof unasked>[number]) =>
+      first?.kind === "capability" && first.target ? { about: { capabilityId: first.target, detail: askWords({ ...first, target: undefined }) } } : {};
     if (needed.length || st.missingConfig.length || (st.missingSecrets.length && !connection)) {
       const first = unasked(needed)[0];
       // Held back by unset settings alone: name them (the grant sheet takes them). Anything else it lacks (a no, a
       // key, a model) keeps the general words, since setting them wouldn't be enough.
       const onlySettings = !needed.length && !neededNo && !st.missingSecrets.length && !st.missingModel && st.missingConfig.length > 0;
       const words = onlySettings ? `Set ${andList(st.missingConfig)} before it runs` : first ? askWords(first) : connection ? "needs setting up" : "needs your authorization";
-      needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: words, severity: "warn", action: connection ? "Set up" : onlySettings ? "Set…" : "Review" });
+      needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: words, severity: "warn", action: connection ? "Set up" : onlySettings ? "Set…" : "Review", ...(!onlySettings ? aboutOf(first) : {}) });
     } else if (st.retiredModel) {
       needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "its pinned model was retired", severity: "danger", action: "Replace…" });
     } else if (st.missingModel && !connection) {
@@ -1438,7 +1453,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     } else if (asking.length) {
       // Only an optional ask left: it runs without it, and this says what it would add.
       const first = unasked(asking)[0];
-      needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: first ? askWords(first) : "needs your authorization", severity: "warn", action: connection ? "Set up" : "Review" });
+      needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: first ? askWords(first) : "needs your authorization", severity: "warn", action: connection ? "Set up" : "Review", ...aboutOf(first) });
     }
   }
   for (const x of (await platform.accounts(owner)).connections) {

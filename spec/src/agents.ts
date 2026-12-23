@@ -259,6 +259,7 @@ const OUT = {
       counts: { type: "object", additionalProperties: integer, description: "How many items of each kind, in the whole Inbox" },
       total: integer,
       shown: { ...integer, description: "How many items came: all of them, or for an agent limited to some tools, the ones about its tools" },
+      more: text("Where the owner sees every item, Home in Hewn's web client: there when fewer came than there are (an agent limited to some tools)"),
       etag: text("This answer's etag: send it as etag on the next call to get unchanged while nothing has"),
       unchanged: { type: "boolean", description: "true: nothing changed since the etag sent, and no items came" },
     },

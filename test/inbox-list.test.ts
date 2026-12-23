@@ -178,7 +178,7 @@ describe("inbox_list for an agent limited to some tools, and its etag", () => {
   let t: ReturnType<typeof setup>;
   let server: Server;
   let url: string;
-  type Answer = { items: Record<string, any>[]; counts: Record<string, number>; total: number; shown: number; etag: string; unchanged: boolean };
+  type Answer = { items: Record<string, any>[]; counts: Record<string, number>; total: number; shown: number; more?: string; etag: string; unchanged: boolean };
   const call = async (token: string, args: Record<string, unknown> = {}) => {
     const agent = await connect(url, token);
     try {
@@ -289,6 +289,40 @@ describe("inbox_list for an agent limited to some tools, and its etag", () => {
       assert.equal(r.isError, true, JSON.stringify(etag));
       assert.match((r.content as { text: string }[])[0].text, /invalid_request/, JSON.stringify(etag));
     }
+  });
+
+  test("a row about its tool that names a tool it may not see says another tool instead; one with fewer rows than the Inbox links to Home", async () => {
+    // Run Feeder asks to write to Running Log: its grant row names Running Log.
+    await installFrom(t.platform, join(FIXTURES, "run-feeder"), "Run Feeder");
+    const store = t.platform.agentStore;
+    const feederOnly = store.issue(store.approveDirect("feeder-only", ["inbox"], ["run-feeder"])).access_token;
+    const both = store.issue(store.approveDirect("feeder-and-runs", ["inbox"], ["run-feeder", "running-log"])).access_token;
+    try {
+      const feederRow = (a: Answer) => a.items.find((n) => n.title === "Run Feeder")!;
+      const whole = (await call(everything)).answer;
+      assert.match(feederRow(whole).detail, /Running Log/, "the owner's Inbox names it");
+      // An agent that may see Running Log too reads the same row.
+      assert.deepEqual(feederRow((await call(both)).answer), feederRow(whole));
+      // One that may not: the row, with another tool in its words, and nothing of Running Log anywhere.
+      const { answer, text } = await call(feederOnly);
+      assert.equal(feederRow(answer).detail, feederRow(whole).detail.replace("Running Log", "another tool"));
+      for (const words of [text, JSON.stringify(answer)]) assert.doesNotMatch(words, /Running Log|running-log/);
+      // Fewer rows than the Inbox has: Home, where they all are. Every row: no such link.
+      assert.ok(answer.shown < answer.total);
+      assert.equal(answer.more, `${url.replace(/\/mcp$/, "")}/#/`);
+      assert.equal(whole.more, undefined);
+    } finally {
+      t.platform.archive(USER, "run-feeder");
+    }
+  });
+
+  test("a limited agent with none of its tools' rows in the Inbox still gets the counts and Home's link", async () => {
+    const store = t.platform.agentStore;
+    const none = store.issue(store.approveDirect("nothing-waits", ["inbox"], ["no-such-tool"])).access_token;
+    const { answer } = await call(none);
+    assert.equal(answer.shown, 0);
+    assert.ok(answer.total > 0);
+    assert.equal(answer.more, `${url.replace(/\/mcp$/, "")}/#/`);
   });
 
   test("a cut key-lock row is decided without its tool: the locked agent gets its own wherever the lock is, another limited agent only the count", async () => {
