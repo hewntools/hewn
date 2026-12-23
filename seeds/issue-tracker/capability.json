@@ -1,7 +1,7 @@
 {
   "id": "issue-tracker",
   "name": "Issue Tracker",
-  "purpose": "Follow issues on GitHub across the repositories you care about: each issue's state and labels, what changed since you last looked, your own priority and note on each, and what needs your attention by one rule, on its screen, in a widget and for agents. It reads GitHub through the GitHub connection and writes nothing there.",
+  "purpose": "Follow issues on GitHub across the repositories you care about: each issue's state and labels, what changed since you last looked, your own priority and note on each, and what needs your attention by one rule, on its screen, in a widget and for agents. GitHub is read through the GitHub connection, and nothing is written there.",
   "description": "Follows whole repositories (their open issues) or single issues, read through the GitHub connection's list_issues and get_issue. It keeps each issue as GitHub last gave it and as you last saw it, so it can say what changed: new, closed, reopened, new comments, labels, a new title. Your priority and note on an issue stay in the tool. What needs attention: anything changed since you looked, and open issues you marked urgent or high.",
   "abi": "2.8",
   "license": "Apache-2.0",
