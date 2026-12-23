@@ -6,8 +6,21 @@
 // coming back lands on the same screen.
 
 const root = document.getElementById("screen");
-const PATHS = { build: ["builder", "describe", "sent"] };
+/** Every path's steps, as the blocks at the top: the first screen, the path's own, then the rest of the setup. */
+const STEPS = 7;
+const AT = { start: 0, builder: 1, describe: 1, sent: 1, agents: 2, approve: 3, reach: 4, backups: 5, done: 6 };
+/** After the path, the same screens for everyone: each one Hewn has a step for (hewn.setup), in this order. */
+const AFTER = ["agents", "approve", "reach", "backups", "done"];
+const NEEDS = { reach: "publicAddress", backups: "backupFolder" };
 let progress = { path: null, screen: "start", done: [], skipped: [], style: null };
+/** What Hewn says is set up: each step true or false ("refused" when it can't be read). Read again on coming back. */
+let setup = {};
+const readSetup = async () => {
+  const state = await window.hewn.setup();
+  setup = state && typeof state === "object" ? state : {};
+};
+/** The screen after this one: the next of AFTER that applies here (a hosted Hewn has no address or backup steps). */
+const nextAfter = (screen) => AFTER.slice(AFTER.indexOf(screen) + 1).find((x) => !NEEDS[x] || NEEDS[x] in setup) ?? "done";
 
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -30,111 +43,88 @@ const go = async (next) => {
   draw();
   scrollTo(0, 0);
 };
+/**
+ * A step done in Hewn's own sheet, opened over this screen (hewn.ask): Get started never sees an address, a key or a
+ * folder. Once the sheet closes, what's set up is read again and the screen drawn again.
+ */
+const askHewn = (sheet) => async (e) => {
+  const b = e.currentTarget;
+  b.disabled = true;
+  await window.hewn.ask(sheet);
+  await readSetup();
+  draw();
+};
 
-const node = (title, sub, hl) => el("div", { class: hl ? "node hl" : "node" }, el("b", {}, title), el("span", {}, sub));
+// ---------- pictures: 5×5 glyphs on tiles (ui.css .app-icon), agents' marks, pixel art ----------
+
+const SVG = "http://www.w3.org/2000/svg";
+/** A glyph from rows like "..#../.###./…": one square per #. */
+function glyph(rows) {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("viewBox", "-0.2 -0.2 5.2 5.2");
+  svg.setAttribute("class", "glyph");
+  rows.split("/").forEach((line, y) =>
+    [...line].forEach((c, x) => {
+      if (c !== "#") return;
+      const r = document.createElementNS(SVG, "rect");
+      for (const [k, v] of Object.entries({ x, y, width: 0.8, height: 0.8, rx: 0.08 })) r.setAttribute(k, v);
+      svg.append(r);
+    }),
+  );
+  return svg;
+}
+const tile = (rows, hue, size, s = 1, cls = "") => el("span", { class: `app-icon ${cls}`.trim(), "aria-hidden": "true", style: `--size:${size}px;--hue:${hue};--s:${s}` }, glyph(rows));
+const grey = (rows, size) => tile(rows, 0, size, 0);
+/** An agent's mark (its own file here, logos/), black and white on a grey tile. */
+const logo = (name, size) =>
+  el("span", { class: "app-icon", "aria-hidden": "true", style: `--size:${size}px;--hue:0;--s:0` }, el("span", { class: "icon-mask logo", style: `-webkit-mask-image:url(logos/${name}.svg);mask-image:url(logos/${name}.svg)` }));
+const HEWN = "##..#/.#..#/.####/.#..#/.#..#";
+const SERVICES = [
+  [".###./#...#/#.#.#/#...#/.###.", 0, 0],
+  ["....#/...##/#.##./###../.#...", 25, 1],
+  ["..#../.#.#./#...#/...../.....", 235, 1],
+  ["#...#/##..#/#.#.#/#..##/#...#", 0, 0],
+  ["....#/..###/####./..##./..#..", 210, 1],
+];
+/** Pixel art in Get started's colours: a amber, b teal, . faint. */
+const px = (rows) => el("div", { class: "px", "aria-hidden": "true" }, [...rows.replaceAll("/", "")].map((c) => el("i", { class: c === "." ? "o" : c === "b" ? "b" : "" })));
+
+// ---------- parts of a screen ----------
+
+const node = (pic, lbl, sub, hl) => el("div", { class: hl ? "node hl" : "node" }, pic, el("div", { class: "col" }, el("span", { class: "lbl" }, lbl), el("span", { class: "sub" }, sub)));
 const arrow = (a = "→") => el("span", { class: "arrow", "aria-hidden": "true" }, a);
 const lesson = (...parts) => el("div", { class: "lesson" }, parts);
+const you = () => el("span", { class: "you", "aria-hidden": "true" }, "you");
 
-/** The steps of the path taken, with Back and Later (Home). */
+/** Back, the steps as blocks, and Later (Home). */
 function stepsBar(back) {
-  const steps = PATHS[progress.path] ?? [];
-  const at = steps.indexOf(progress.screen);
+  const at = AT[progress.screen] ?? 0;
   return el(
     "div",
     { class: "top" },
     back ? el("button", { class: "ghost", onclick: () => go(back) }, "‹ Back") : el("span"),
-    el("div", { class: "prog", "aria-label": `Step ${at + 1} of ${steps.length}` }, steps.map((s, i) => el("i", { class: i < at ? "done" : i === at ? "here" : "" }))),
+    el("div", { class: "prog", role: "img", "aria-label": `Step ${at + 1} of ${STEPS}` }, Array.from({ length: STEPS }, (_, i) => el("i", { class: i < at ? "done" : i === at ? "here" : "" }))),
     el("a", { class: "ghost", href: "/#/" }, "Later"),
   );
 }
 
+/** What a good request says, for the example picked under it. */
+const EXAMPLES = {
+  coffee: { records: "beans, the roast date, a rating", shows: "the bag I'm on, the best this month", asks: "“which beans did I like?”" },
+  reading: { records: "books, the page I'm on, a rating", shows: "what I'm reading, what's next", asks: "“what did I finish this year?”" },
+  habits: { records: "a few habits, a tick a day", shows: "today's ticks and my streaks", asks: "“which habit do I skip most?”" },
+  gifts: { records: "people, occasions, ideas", shows: "the next occasion and its ideas", asks: "“what could I give Ada?”" },
+};
+
 /**
- * Set up, in three areas, each skippable. A step opens Hewn's own sheet over this screen (hewn.ask) and is done when
- * Hewn says so: Get started never sees an address, a key or a folder. A step with nothing to do on this Hewn is left out.
- */
-const AREAS = [
-  { id: "builds", title: "Who builds and thinks", steps: [["builder", "Who builds your tools", "builder"], ["modelKey", "A model key, for tools that think", "modelKey"], ["agents", "An agent connected", "agent"]] },
-  { id: "reach", title: "Reachable from outside", steps: [["publicAddress", "Reach Hewn from anywhere", "publicAddress"], ["passkey", "A passkey", "passkey"]] },
-  { id: "data", title: "How data is kept", steps: [["backupFolder", "A backup folder", "backupFolder"]] },
-];
-/**
- * How agents work: a style is a starting point, each of its answers open to change here, where nothing is set. Set it up
- * asks Hewn (hewn.allow): Hewn's own confirm lists the changes, and only its Allow sets them. The styles' names, lines and
- * how many there are: placeholders, until the owner names them.
+ * How agents work: a style is a starting point. The styles' names, lines and how many there are: placeholders, until the
+ * owner names them.
  */
 const STYLES = [
   { id: "look-first", name: "Look first", line: "You see every change before it's live.", set: { approvalMode: "wait", codeReading: "always", secondLook: "both" } },
   { id: "balanced", name: "Balanced", line: "Changes go live after the checks. New access still waits for you.", set: { approvalMode: "live", codeReading: "always", secondLook: "both" } },
   { id: "hands-off", name: "Hands-off", line: "Changes make the fewest stops. Code is read only when you ask.", set: { approvalMode: "live", codeReading: "asked", secondLook: "off" } },
 ];
-/** Each question, its answers in Hewn's words (the same as Settings and Agents). */
-const QUESTIONS = [
-  { key: "approvalMode", title: "Before a change goes live", answers: [["wait", "Checking required", "You approve each change after the checks."], ["live", "Full auto", "Each change goes live after the checks."]] },
-  { key: "codeReading", title: "Reading code", answers: [["always", "Every time", "Your builder reads each change and says what it does with your data."], ["asked", "When I ask", "The code is read only when you ask."]] },
-  { key: "secondLook", title: "Second look for new tools", answers: [["both", "Critique and craft", "The screen gets a critique, then the details."], ["critique", "Critique only", "The screen gets a critique, without the details."], ["off", "Off", "New tools get no second look."]] },
-];
-const AGENTS_AREA = { id: "agents", title: "How agents work", label: "When an agent changes a tool" };
-
-/** Not a sheet: answered in Settings › About. */
-const USAGE = ["usageCounts", "Usage counts: your answer", "/#/settings/about"];
-
-/** Set up: what's done and what's open, read again whenever this screen is shown again. */
-function setupList() {
-  const list = el("div", { class: "setup-areas", "aria-label": "Set up", role: "list" });
-  const fill = async () => {
-    const state = await window.hewn.setup();
-    if (state === "refused") return list.replaceChildren(el("p", { class: "setup-row note" }, "Hewn's setup can't be read here."));
-    const row = ([key, label], action, done = state[key]) =>
-      el("li", { class: done ? "setup-row done" : "setup-row" }, el("span", { class: "mark", "aria-hidden": "true" }, done ? "✓" : ""), el("span", { class: "label" }, label), done ? el("span", { class: "done-word" }, "Done") : action);
-    const ask = (sheet, label) =>
-      el("button", {
-        class: "set-up",
-        "aria-label": `Set up: ${label}`,
-        onclick: async (e) => {
-          const b = e.currentTarget;
-          b.disabled = true;
-          await window.hewn.ask(sheet);
-          b.disabled = false;
-          fill();
-        },
-      }, "Set up");
-    const skip = async (area, skipped) => {
-      const r = await call("skip_area", { area, skipped });
-      if (r.result) progress = r.result;
-      fill();
-    };
-    const areas = AREAS.map((a) => ({ ...a, steps: a.steps.filter(([key]) => key in state) })).filter((a) => a.steps.length);
-    // How agents work: done once Hewn's Allow set a style's answers; its row opens the screen where they're answered.
-    const agentsArea = () => {
-      const done = !!progress.style?.set;
-      const skipped = !done && (progress.skipped ?? []).includes(AGENTS_AREA.id);
-      const open = el("button", { class: "set-up", "aria-label": `Set up: ${AGENTS_AREA.label}`, onclick: () => go({ screen: "agents" }) }, "Set up");
-      return el(
-        "section",
-        { class: skipped ? "setup-area skipped" : "setup-area", role: "listitem", "aria-label": AGENTS_AREA.title },
-        el("div", { class: "area-head" }, el("h3", {}, AGENTS_AREA.title), skipped ? el("span", { class: "done-word" }, "Skipped") : null, done ? null : el("button", { class: "ghost sm", onclick: () => skip(AGENTS_AREA.id, !skipped) }, skipped ? "Undo" : "Skip")),
-        skipped ? null : el("ul", { class: "setup-list" }, row([AGENTS_AREA.id, AGENTS_AREA.label], open, done)),
-      );
-    };
-    list.replaceChildren(
-      ...(areas.some((a) => a.id === "builds") ? areas.flatMap((a) => (a.id === "builds" ? [a, AGENTS_AREA] : [a])) : [AGENTS_AREA, ...areas]).map((a) => {
-        if (a === AGENTS_AREA) return agentsArea();
-        const allDone = a.steps.every(([key]) => state[key]);
-        const skipped = !allDone && (progress.skipped ?? []).includes(a.id);
-        return el(
-          "section",
-          { class: skipped ? "setup-area skipped" : "setup-area", role: "listitem", "aria-label": a.title },
-          el("div", { class: "area-head" }, el("h3", {}, a.title), skipped ? el("span", { class: "done-word" }, "Skipped") : null, allDone ? null : el("button", { class: "ghost sm", onclick: () => skip(a.id, !skipped) }, skipped ? "Undo" : "Skip")),
-          skipped ? null : el("ul", { class: "setup-list" }, a.steps.map(([key, label, sheet]) => row([key, label], ask(sheet, label)))),
-        );
-      }),
-      USAGE[0] in state ? el("ul", { class: "setup-list single" }, row(USAGE, el("a", { href: USAGE[2] }, "Set up ›"))) : null,
-    );
-  };
-  fill();
-  list.refresh = fill;
-  return list;
-}
 
 /** The stops a change passes on its way live, under these answers. */
 function stopsOf(set) {
@@ -143,7 +133,7 @@ function stopsOf(set) {
 }
 
 /** After Allow: what happens now, and where it changes later. */
-function done() {
+function setSentence() {
   return ["These are set. Change them later in ", el("a", { href: "/#/settings/ai" }, "Settings › AI"), ", and each agent in ", el("a", { href: "/#/agents" }, "Agents"), "."];
 }
 
@@ -152,24 +142,46 @@ const SCREENS = {
     el("div", { class: "eyebrow" }, "Get started"),
     el("h1", {}, "Make your own tools."),
     el("p", { class: "lede" }, "Small apps whose data stays in your Hewn. You use them, and so do your AI agents."),
-    lesson(node("You", "On any screen, and on your phone"), arrow(), node("Your tools", "Your data, a screen, a widget for Home", true), arrow("←"), node("Your agents", "Claude Code, ChatGPT and others read and record for you")),
+    lesson(
+      node(you(), "You", "On any screen, and on your phone"),
+      arrow(),
+      node(el("div", { class: "pics" }, tile("#.#.#/...../#.#.#/...../#.###", 260, 32), tile(".#.#./#####/#####/.###./..#..", 15, 32)), "Your tools", "Your data, a screen, a widget for Home", true),
+      arrow("←"),
+      node(el("div", { class: "pics" }, logo("claude", 32), logo("openai", 32)), "Your agents", "Claude Code, ChatGPT and others read and record for you"),
+    ),
     el("h2", {}, "What first?"),
     el(
       "div",
       { class: "doors" },
-      el("a", { class: "door", href: "/#/new/tools", onclick: () => save({ path: "ready", screen: "start" }) }, el("span", { class: "art", "aria-hidden": "true" }, "▦"), el("h3", {}, "Start with something ready"), el("p", {}, "One of the Official Tools: habits, a reading list, plants. You have it in a moment.")),
-      el("button", { class: "door", onclick: () => go({ path: "build", screen: "builder" }) }, el("span", { class: "art", "aria-hidden": "true" }, "✎"), el("h3", {}, "Build something"), el("p", {}, "Describe a tool in a sentence. A coding agent writes it for you.")),
-      el("a", { class: "door", href: "/#/connections", onclick: () => save({ path: "connect", screen: "start" }) }, el("span", { class: "art", "aria-hidden": "true" }, "⇄"), el("h3", {}, "Connect something you already use"), el("p", {}, "Your GitHub, Todoist, Garmin, Notion or Telegram, with your own data in a tool of yours.")),
+      el(
+        "a",
+        { class: "door", href: "/#/new/tools", onclick: () => save({ path: "ready", screen: "agents" }) },
+        el("div", { class: "art" }, px("bb.aa/bb.aa/...../aa.bb/aa.bb")),
+        el("div", {}, el("h3", {}, "Start with something ready"), el("p", {}, "One of the Official Tools: habits, a reading list, plants. You have it in a moment.")),
+        el("div", { class: "meta" }, "You'll have: a tool in use, right away"),
+      ),
+      el(
+        "button",
+        { class: "door", onclick: () => go({ path: "build", screen: "builder" }) },
+        el("div", { class: "art" }, px("....a/...aa/..aab/.aabb/aabbb")),
+        el("div", {}, el("h3", {}, "Build something"), el("p", {}, "Describe a tool in a sentence. A coding agent writes it for you.")),
+        el("div", { class: "meta" }, "You'll have: the tool you described"),
+      ),
+      el(
+        "a",
+        { class: "door", href: "/#/connections", onclick: () => save({ path: "connect", screen: "agents" }) },
+        el("div", { class: "art" }, el("div", { class: "logos" }, SERVICES.map(([g, h, s]) => tile(g, h, 30, s)))),
+        el("div", {}, el("h3", {}, "Connect something you already use"), el("p", {}, "Your GitHub, Todoist, Garmin, Notion or Telegram, with your own data in a tool of yours.")),
+        el("div", { class: "meta" }, "You'll have: your own data on a screen"),
+      ),
     ),
-    el("h2", {}, "Set up"),
-    setupList(),
   ],
 
   builder: () => {
     const chosen = progress.done.includes("builder");
     const said = el("p", { class: "said", role: "status" }, chosen ? "Your builder is chosen. You can change it here, or later in Settings." : "");
-    const next = el("button", { class: "primary", disabled: !chosen, onclick: () => go({ screen: "describe" }) }, "Next: describe a tool");
-    const choose = el("button", { class: chosen ? "ghost" : "primary" }, chosen ? "Choose another…" : "Choose who builds…");
+    const next = el("button", { class: "btn primary", disabled: !chosen, onclick: () => go({ screen: "describe" }) }, "Next: describe a tool");
+    const choose = el("button", { class: chosen ? "btn" : "btn primary" }, chosen ? "Choose another…" : "Choose who builds…");
     choose.addEventListener("click", async () => {
       const answer = await window.hewn.ask("builder");
       if (answer === "done") return go({ screen: "builder", done: ["builder"] });
@@ -179,15 +191,48 @@ const SCREENS = {
       stepsBar({ path: null, screen: "start" }),
       el("h1", {}, "Who builds your tools?"),
       el("p", { class: "lede" }, "A builder is a coding agent, such as Claude Code or Codex. It writes the tools you describe."),
-      lesson(node("You describe it", "“Track my coffee beans and how I rated each brew”"), arrow(), node("The builder writes it", "In a sandbox: it can't touch anything else", true), arrow(), node("It's checked", "Its tests, your data, the code"), arrow(), node("Your tool", "On Home")),
-      el("div", { class: "card" }, el("p", { style: "margin:0 0 12px" }, "Pick one in Hewn's list. One that isn't signed in yet shows the command that signs it in."), choose, said),
+      lesson(
+        node(you(), "You describe it", "“Track my coffee beans and how I rated each brew”"),
+        arrow(),
+        node(logo("claude", 32), "The builder writes it", "In a sandbox: it can't touch anything else", true),
+        arrow(),
+        node(tile(HEWN, 130, 32, 1, "brand"), "It's checked", "Its tests, your data, the code"),
+        arrow(),
+        node(tile(".###./#...#/#####/#...#/.###.", 45, 32), "Your tool", "On Home"),
+      ),
+      el("div", { class: "card" }, el("p", {}, "Pick one in Hewn's list. One that isn't signed in yet shows the command that signs it in."), choose, said),
+      el("p", { class: "small muted" }, "Your builder also does the code read and the second look you pick later."),
       el("div", { class: "foot" }, next),
     ];
   },
 
   describe: () => {
+    let picked = "coffee";
     const said = el("p", { class: "said", role: "status" });
-    const open = el("button", { class: "primary" }, "Describe a tool…");
+    const hints = el("div", { class: "hints" });
+    const drawHints = () => {
+      const x = EXAMPLES[picked];
+      hints.replaceChildren(
+        el("div", { class: "hint" }, el("span", { class: "tag" }, "records"), el("span", {}, "what you'll put in: ", el("em", {}, x.records))),
+        el("div", { class: "hint" }, el("span", { class: "tag" }, "shows"), el("span", {}, "what you want to see: ", el("em", {}, x.shows))),
+        el("div", { class: "hint" }, el("span", { class: "tag" }, "asks"), el("span", {}, "what an agent could ask it: ", el("em", {}, x.asks))),
+      );
+    };
+    drawHints();
+    const chips = [
+      ["reading", "Reading list"],
+      ["habits", "Habit tracker"],
+      ["gifts", "Gift ideas"],
+    ].map(([k, text]) => {
+      const b = el("button", { class: "try-chip", "aria-pressed": "false" }, text);
+      b.addEventListener("click", () => {
+        picked = picked === k ? "coffee" : k;
+        for (const c of chips) c.setAttribute("aria-pressed", String(c === b && picked === k));
+        drawHints();
+      });
+      return b;
+    });
+    const open = el("button", { class: "btn primary" }, "Describe a tool…");
     open.addEventListener("click", async () => {
       const answer = await window.hewn.ask("new");
       if (answer === "done") return go({ screen: "sent", done: ["sent"] });
@@ -197,87 +242,11 @@ const SCREENS = {
       stepsBar({ screen: "builder" }),
       el("h1", {}, "Describe a tool"),
       el("p", { class: "lede" }, "Say what you want to keep track of. The builder asks if something is unclear, then writes it."),
-      el(
-        "div",
-        { class: "hints" },
-        el("div", { class: "hint" }, el("span", { class: "pill" }, "records"), el("span", {}, "what you'll put in: ", el("em", {}, "beans, the roast date, a rating"))),
-        el("div", { class: "hint" }, el("span", { class: "pill" }, "shows"), el("span", {}, "what you want to see: ", el("em", {}, "the bag I'm on, the best this month"))),
-        el("div", { class: "hint" }, el("span", { class: "pill" }, "asks"), el("span", {}, "what an agent could ask it: ", el("em", {}, "“which beans did I like?”"))),
-      ),
-      el("p", { class: "examples" }, "Or something like a reading list, a habit tracker or gift ideas."),
+      hints,
+      el("div", { class: "tries" }, el("span", { class: "small muted" }, "Or try one:"), chips),
+      el("div", { class: "band" }, "A build takes a few minutes. Go on with the rest meanwhile. The tool shows up on Home when it's done."),
       said,
-      el("div", { class: "foot" }, el("span", { class: "note" }, "You write it in Hewn's box, beside this screen. Send starts the build."), open),
-    ];
-  },
-
-  agents: () => {
-    const kept = progress.style;
-    let style = STYLES.find((s) => s.id === kept?.style) ?? STYLES[0];
-    const answers = kept ? { approvalMode: kept.approvalMode, codeReading: kept.codeReading, secondLook: kept.secondLook } : { ...style.set };
-    const keep = (set = false) => call("save_style", { style: style.id, ...answers, set }).then((r) => r.result && (progress = r.result));
-    const said = el("p", { class: "said", role: "status" }, kept?.set ? done() : "");
-    const cards = el("div", { class: "pipes", role: "group", "aria-label": "Styles" });
-    const questions = el("div", { class: "questions" });
-    const drawCards = () =>
-      cards.replaceChildren(
-        ...STYLES.map((s) =>
-          el(
-            "button",
-            { class: "pipe", "aria-pressed": String(s === style), onclick: () => ((style = s), Object.assign(answers, s.set), drawCards(), drawQuestions(), keep()) },
-            el("span", { class: "pipe-name" }, el("b", {}, s.name), el("span", {}, s.line)),
-            el("span", { class: "stops", "aria-hidden": "true" }, stopsOf(s.set)),
-          ),
-        ),
-      );
-    let agents = true;
-    const drawQuestions = () =>
-      questions.replaceChildren(
-        ...QUESTIONS.map((q) =>
-          el(
-            "fieldset",
-            { class: "question" },
-            el("legend", {}, q.title),
-            // No agent yet: the answer is still kept, for the sheet where the owner approves the first one (#506).
-            q.key === "approvalMode" && !agents && el("p", { class: "note" }, "No agent is connected yet. When one connects, its approval sheet starts from this answer."),
-            q.answers.map(([v, name, sub]) =>
-              el("label", { class: "answer" }, el("input", { type: "radio", name: q.key, value: v, checked: answers[q.key] === v, onchange: () => ((answers[q.key] = v), keep()) }), el("span", {}, el("b", {}, name), el("span", {}, sub))),
-            ),
-          ),
-        ),
-      );
-    drawCards();
-    drawQuestions();
-    // Whether an agent is connected (yes or no, as Set up reads it): with none, there's no approval to set yet.
-    window.hewn.setup().then((s) => {
-      agents = s === "refused" || !!s.agents;
-      drawQuestions();
-    });
-    const setUp = el("button", { class: "primary" }, "Set it up");
-    const note = el("span", { class: "note" }, "Nothing changes until you allow it.");
-    setUp.addEventListener("click", async () => {
-      const set = { ...answers };
-      setUp.disabled = true;
-      const answer = await window.hewn.allow({ area: "agents", set });
-      setUp.disabled = false;
-      if (answer === "done") {
-        await keep(true);
-        // Set: "Nothing changes until you allow it" would contradict the sentence that says they are.
-        note.hidden = true;
-        return said.replaceChildren(...done());
-      }
-      said.replaceChildren(answer === "not-now" ? "Nothing changed. Set it up when you're ready." : "These settings can't be changed from here. Change them in Settings › AI, and each agent in Agents.");
-    });
-    const later = el("button", { class: "ghost", onclick: async () => (kept?.set || (await call("skip_area", { area: "agents", skipped: true }).then((r) => r.result && (progress = r.result))), go({ screen: "start" })) }, "Later");
-    return [
-      el("div", { class: "top" }, el("button", { class: "ghost", onclick: () => go({ screen: "start" }) }, "‹ Back"), el("span"), later),
-      el("h1", {}, "When an agent changes a tool"),
-      el("p", { class: "scenario" }, "Say you ask Claude Code: ", el("q", {}, "add a weekly chart to my Issue tracker."), " Claude Code writes the change. Then the change is checked: its tests must pass and none of your data may be lost. What else happens before you see it?"),
-      cards,
-      el("div", { class: "legend" }, el("span", {}, el("b", {}, "Code read"), " · your builder reads the change and says what it does with your data"), el("span", {}, el("b", {}, "Second look"), " · for a new tool, its screen gets a critique, then the details"), el("span", {}, "Each is another run of your builder: more time, more of your plan.")),
-      el("h2", {}, "Your answers"),
-      questions,
-      said,
-      el("div", { class: "foot" }, note, setUp),
+      el("div", { class: "foot" }, el("span", { class: "small faint grow" }, "You write it in Hewn's box, beside this screen. Send starts the build."), open),
     ];
   },
 
@@ -285,21 +254,233 @@ const SCREENS = {
     stepsBar({ screen: "describe" }),
     el("h1", {}, "It's building"),
     el("p", { class: "lede" }, "A build takes a few minutes. Follow it in the box beside this screen; the tool shows up on Home when it's done."),
-    el("div", { class: "foot" }, el("button", { class: "ghost", onclick: () => go({ path: null, screen: "start" }) }, "Back to the start"), el("a", { class: "primary", href: "/#/", style: "text-decoration:none" }, "Go to Home")),
+    el("div", { class: "foot" }, el("button", { class: "btn primary", onclick: () => go({ screen: "agents" }) }, "Next: your agents")),
+  ],
+
+  // What an agent does with Hewn, on a tool like the one just made.
+  agents: () => {
+    const connected = setup.agents === true;
+    return [
+      stepsBar(progress.path === "build" ? { screen: "sent" } : { path: null, screen: "start" }),
+      el("h1", {}, "Let your agents use it"),
+      el("p", { class: "lede" }, "An agent is an AI assistant you already use. Connected to Hewn, it uses your tools for you, in plain words."),
+      el(
+        "div",
+        { class: "chat", "aria-label": "An example" },
+        el("span", { class: "t" }, "Claude Code"),
+        el("span", {}, el("span", { class: "p" }, "> "), "what did I read this month?"),
+        el("span", { class: "t" }, "⏺ hewn · Reading List · list_books"),
+        el("span", { class: "ans" }, "You finished two books this month, and you're halfway through a third."),
+      ),
+      el(
+        "div",
+        { class: "powers" },
+        el("div", { class: "power" }, el("span", { class: "tag" }, "use"), el("b", {}, "Use your tools"), el("span", { class: "small muted" }, "Read, record, answer. It goes through at once, as if you did it.")),
+        el("div", { class: "power" }, el("span", { class: "tag warn" }, "make"), el("b", {}, "Make and change tools"), el("span", { class: "small muted" }, "Build new ones and change yours. Each waits for your approval until you choose otherwise.")),
+      ),
+      el(
+        "div",
+        { class: "card" },
+        el(
+          "div",
+          { class: "agent-row" },
+          el("div", { class: "pics" }, logo("claude", 36), logo("openai", 36)),
+          el("div", { class: "col grow" }, el("span", {}, connected ? "An agent is connected" : "No agent is connected yet"), el("span", { class: "small muted" }, connected ? "Connect another in Agents: Claude Code, Codex, ChatGPT and others." : "Connect Claude Code, Codex, ChatGPT or another in Agents. It asks you to approve what it may do.")),
+          connected ? el("span", { class: "chip-ok" }, "connected") : el("button", { class: "btn", onclick: askHewn("agent") }, "Connect one…"),
+        ),
+      ),
+      el("div", { class: "foot" }, el("button", { class: "btn primary", onclick: () => go({ screen: "approve" }) }, "Next")),
+    ];
+  },
+
+  // When an agent changes a tool: a style, drawn as the stops a change passes on its way live. Nothing is set here:
+  // Set it up asks Hewn (hewn.allow), whose own confirm lists the changes, and only its Allow sets them.
+  approve: () => {
+    const kept = progress.style;
+    let style = STYLES.find((s) => s.id === kept?.style) ?? STYLES[0];
+    const keep = (set = false) => call("save_style", { style: style.id, ...style.set, set }).then((r) => r.result && (progress = r.result));
+    const said = el("p", { class: "said", role: "status" }, kept?.set ? setSentence() : "");
+    const cards = el("div", { class: "pipes", role: "group", "aria-label": "Styles" });
+    const drawCards = () =>
+      cards.replaceChildren(
+        ...STYLES.map((s) =>
+          el(
+            "button",
+            { class: "pipe", "aria-pressed": String(s === style), onclick: () => ((style = s), drawCards(), keep()) },
+            el("div", { class: "col" }, el("h4", {}, s.name), el("p", {}, s.line)),
+            el("span", { class: "stops", "aria-hidden": "true" }, stopsOf(s.set)),
+          ),
+        ),
+      );
+    drawCards();
+    const setUp = el("button", { class: "btn primary" }, "Set it up");
+    const note = el("span", { class: "small faint grow" }, "Nothing changes until you allow it.");
+    setUp.addEventListener("click", async () => {
+      // With no agent connected the approval is still set: the sheet where the owner approves the first one starts from it.
+      const set = { ...style.set };
+      setUp.disabled = true;
+      const answer = await window.hewn.allow({ area: "agents", set });
+      setUp.disabled = false;
+      if (answer === "done") {
+        await keep(true);
+        // Set: "Nothing changes until you allow it" would contradict the sentence that says they are.
+        note.hidden = true;
+        return said.replaceChildren(...setSentence());
+      }
+      said.replaceChildren(answer === "not-now" ? "Nothing changed. Set it up when you're ready." : "These settings can't be changed from here. Change them in Settings › AI, and each agent in Agents.");
+    });
+    return [
+      stepsBar({ screen: "agents" }),
+      el("h1", {}, "When an agent changes a tool"),
+      el("p", { class: "scenario" }, "Say you ask Claude Code: ", el("q", {}, "add a weekly chart to my Issue tracker."), " Claude Code writes the change. Then the change is checked: its tests must pass and none of your data may be lost. What else happens before you see it?"),
+      cards,
+      el("div", { class: "legend" }, el("span", {}, el("b", {}, "Code read"), " · your builder reads the change and says what it does with your data"), el("span", {}, el("b", {}, "Second look"), " · for a new tool, its screen gets a critique, then the details"), el("span", {}, "Each is another run of your builder: more time, more of your plan.")),
+      !setup.agents && el("p", { class: "small muted" }, "No agent is connected yet. When one connects, its approval sheet starts from this style."),
+      el("details", { class: "fine" }, el("summary", {}, "Set each agent on its own ›"), el("p", { class: "small muted" }, "Each agent follows the style you set here, unless you give it its own. Give an agent its own in ", el("a", { href: "/#/agents" }, "Agents"), ", under that agent.")),
+      said,
+      el("div", { class: "foot" }, note, setUp, el("button", { class: "btn", onclick: () => go({ screen: nextAfter("approve") }) }, "Next")),
+    ];
+  },
+
+  // Where Hewn runs and who can reach it.
+  reach: () => {
+    let own = setup.publicAddress === true;
+    const cards = el("div", { class: "pipes" });
+    const foot = el("div", { class: "foot" });
+    const drawCards = () => {
+      cards.replaceChildren(
+        el("button", { class: "pipe", "aria-pressed": String(!own), onclick: () => ((own = false), drawCards()) }, el("div", { class: "col" }, el("h4", {}, "Only this Mac"), el("p", {}, "For now. Claude Code and Codex here work as they are.")), el("span", { class: "small muted" }, "Nothing to set up. You can add an address later in Settings.")),
+        el(
+          "button",
+          { class: "pipe", "aria-pressed": String(own), onclick: () => ((own = true), drawCards()) },
+          el("div", { class: "col" }, el("h4", {}, "An address of my own"), el("p", {}, setup.publicAddress ? "Hewn has one already." : "Once, with a few steps.")),
+          el("ol", { class: "steps-ol" }, el("li", {}, "A domain you own"), el("li", {}, "One command in a terminal on this Mac"), el("li", {}, "A DNS record and a proxy, written out for you to copy"), el("li", {}, "A passkey on your phone")),
+        ),
+      );
+      foot.replaceChildren(
+        el("span", { class: "small faint grow" }, "A Mac that sleeps can't answer. A machine that stays on can: a Mac mini, a home server."),
+        ...(own && !(setup.publicAddress && setup.passkey) ? [el("button", { class: "btn", onclick: askHewn(setup.publicAddress ? "passkey" : "publicAddress") }, setup.publicAddress ? "Add a passkey…" : "Set it up…")] : []),
+        el("button", { class: "btn primary", onclick: () => go({ screen: nextAfter("reach") }) }, "Next"),
+      );
+    };
+    drawCards();
+    return [
+      stepsBar({ screen: "approve" }),
+      el("h1", {}, "Reach Hewn from outside"),
+      el("p", { class: "lede" }, "Hewn is on this Mac. With an address of your own, your phone and agents in the cloud reach it too."),
+      lesson(
+        node(you(), "Your phone", "Signs in with a passkey"),
+        arrow(),
+        node(grey("#####/#...#/#####/..#../.###.", 32), "Your address", "hewn.example.com, a domain you own", true),
+        arrow(),
+        node(tile(HEWN, 130, 32, 1, "brand"), "Hewn on this Mac", "It must be awake and online"),
+        arrow("←"),
+        node(el("div", { class: "pics" }, logo("claude", 32), logo("openai", 32)), "claude.ai, ChatGPT", "Use your tools, as you allow"),
+      ),
+      cards,
+      foot,
+    ];
+  },
+
+  // A copy of the data: what's in it, what isn't, and the same-disk risk.
+  backups: () => [
+    stepsBar({ screen: AFTER.slice(0, AFTER.indexOf("backups")).reverse().find((x) => !NEEDS[x] || NEEDS[x] in setup) }),
+    el("h1", {}, "Keep a copy of your data"),
+    el("p", { class: "lede" }, "Your tools and their data are copied to a folder every night. The last 7 daily and 4 weekly copies are kept."),
+    lesson(
+      node(tile(HEWN, 130, 32, 1, "brand"), "Your tools' data", "On this Mac"),
+      arrow(),
+      node(grey(".###./#...#/#.#.#/#..##/.###.", 32), "Every night", "A copy: 7 daily and 4 weekly kept", true),
+      arrow(),
+      node(grey("###../#.###/#...#/#...#/#####", 32), "A folder you pick", "Best on another disk, or a synced folder"),
+    ),
+    el(
+      "div",
+      { class: "card" },
+      setup.backupFolder
+        ? el("div", { class: "col" }, el("span", {}, "Your own folder"), el("span", { class: "small ok-ink" }, "A folder of your own is chosen."))
+        : el("div", { class: "col" }, el("span", {}, "The default folder"), el("span", { class: "small muted mono" }, "~/.hewn-backups"), el("span", { class: "small warn-ink" }, "It's on the same disk as your data: if the disk dies, both are lost.")),
+    ),
+    el(
+      "div",
+      { class: "keyfile" },
+      grey("..#../.#.#./.#.#./#####/#####", 28),
+      el("div", { class: "col" }, el("b", {}, "Your keys aren't in the copy"), el("span", { class: "small muted" }, "Tokens and keys are locked with Hewn's secrets key, kept in this Mac's Keychain. A copy restored on another machine needs that key, or you paste your tokens again.")),
+    ),
+    el("div", { class: "foot" }, el("button", { class: "btn", onclick: askHewn("backupFolder") }, setup.backupFolder ? "Change the folder…" : "Pick a folder…"), el("button", { class: "btn primary", onclick: () => go({ screen: "done" }) }, "Next")),
+  ],
+
+  // Done: where things are now, and what's left (each step Hewn tells of), with where it's done in Hewn.
+  done: () => [
+    stepsBar({ screen: [...AFTER.slice(0, -1)].reverse().find((x) => !NEEDS[x] || NEEDS[x] in setup) }),
+    el("h1", {}, "Done for now"),
+    el("p", { class: "lede" }, "Here's where things are. Get started stays on Home until you delete it."),
+    el(
+      "div",
+      { class: "map" },
+      el("div", { class: "place" }, grey("##.##/##.##/...../##.##/##.##", 28), el("b", {}, "Home"), el("span", {}, "Your tools and their widgets.")),
+      el("div", { class: "place" }, grey(".#.#./#####/.#.#./#####/.#.#.", 28), el("b", {}, "Agents"), el("span", {}, "Who uses and changes your tools.")),
+      el("div", { class: "place" }, grey("..#../.#.#./.#.#./#####/#####", 28), el("b", {}, "Connections"), el("span", {}, "Services your tools reach, and their secrets.")),
+      el("div", { class: "place" }, grey("#.#.#/.###./##.##/.###./#.#.#", 28), el("b", {}, "Settings"), el("span", {}, "Your builder, reach from outside, backups.")),
+    ),
+    el("div", { class: "eyebrow", style: "margin-bottom:6px" }, "Left for later"),
+    setupList(),
+    el("div", { class: "band" }, el("span", { class: "grow" }, "Try it: open one of your tools on Home, or ask your agent about it."), el("a", { class: "btn primary sm", href: "/#/" }, "Go to Home")),
   ],
 };
 
+/** The setup steps Hewn tells of (hewn.setup): each with Hewn's own sheet for it, or the page where it's answered. */
+const SETUP = [
+  ["builder", "Who builds your tools", "Pick a coding agent that writes the tools you describe.", "builder"],
+  ["modelKey", "A model key, for tools that think", "A model provider's key, for tools that summarise or answer.", "modelKey"],
+  ["agents", "An agent connected", "Claude Code, Codex, ChatGPT or another, using your tools for you.", "agent"],
+  ["publicAddress", "Reach Hewn from anywhere", "For your phone, claude.ai and ChatGPT: an address of your own.", "publicAddress"],
+  ["passkey", "A passkey", "Signs you in from your phone and other devices.", "passkey"],
+  ["backupFolder", "A backup folder", "A copy of your data every night, best on another disk.", "backupFolder"],
+  // Not a sheet: answered in Settings › About.
+  ["usageCounts", "Usage counts: your answer", "Whether this Hewn sends a few counts. Your data stays here.", null, "/#/settings/about"],
+];
+
+/** What's left: only the steps still open. Read again whenever this screen is shown again. */
+function setupList() {
+  const list = el("ul", { class: "left card", "aria-label": "Set up" });
+  const fill = async () => {
+    await readSetup();
+    const steps = SETUP.filter(([key]) => key in setup);
+    if (!steps.length) return list.replaceChildren(el("li", { class: "note" }, "Hewn's setup can't be read here."));
+    const open = steps.filter(([key]) => !setup[key]);
+    list.replaceChildren(
+      ...open.map(([, label, why, sheet, href]) =>
+        el(
+          "li",
+          {},
+          el("span", { class: "dot", "aria-hidden": "true" }),
+          el("div", { class: "col" }, el("span", {}, label), el("span", { class: "small muted" }, why)),
+          sheet ? el("button", { class: "btn sm", "aria-label": `Set up: ${label}`, onclick: askHewn(sheet) }, "Set it up") : el("a", { class: "btn sm", href }, "Set it up"),
+        ),
+      ),
+      ...(open.length ? [] : [el("li", { class: "note" }, "Nothing left: everything Hewn asks about is set up.")]),
+    );
+  };
+  fill();
+  list.refresh = fill;
+  return list;
+}
+
 function draw() {
-  const make = SCREENS[progress.screen] ?? SCREENS.start;
-  root.replaceChildren(...make());
+  const screen = SCREENS[progress.screen] ? progress.screen : "start";
+  // The first screen's three cards and the styles' stops need the room.
+  root.classList.toggle("wide", screen === "start" || screen === "approve");
+  root.replaceChildren(...SCREENS[screen]());
 }
 
 // Back on this screen (another tab, Settings, a terminal): what's set up is read again.
-document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && document.querySelector(".setup-areas")?.refresh?.());
-addEventListener("focus", () => document.querySelector(".setup-areas")?.refresh?.());
+const again = () => document.querySelector(".left")?.refresh?.();
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && again());
+addEventListener("focus", again);
 
 (async () => {
-  const r = await call("get_progress");
+  const [r] = await Promise.all([call("get_progress"), readSetup()]);
   if (r.result) progress = r.result;
   draw();
 })();
