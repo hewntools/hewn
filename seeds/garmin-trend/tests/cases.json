@@ -94,7 +94,7 @@
     {
      "id": "training",
      "now": 120,
-     "before": 20,
+     "before": 30,
      "direction": "up",
      "better": null
     },

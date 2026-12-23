@@ -737,7 +737,7 @@
       "name": "save_days",
       "version": 1,
       "sideEffect": "write",
-      "description": "Keep days read some other way, in place of what's kept for those days (the sample data uses it). Nothing goes to Garmin.",
+      "description": "Save days in place of what's kept for those days (the sample data uses it). They are kept apart from Garmin's: the next read from Garmin replaces all of them. Nothing goes to Garmin.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
