@@ -171,7 +171,7 @@ const SERVICES = [
     lede: "One of your Notion databases shows up as a backlog in a tool on Home.",
     key: "an integration token",
     reaches: "api.notion.com",
-    access: "It reads the databases you share with it, and ticks an item off or adds one when you do.",
+    access: "The databases you share are read, and an item is ticked off or added only when you do it.",
     data: "Your databases",
     keeps: "The last list read, and what you ticked off today",
     widget: "A widget of the open items",
