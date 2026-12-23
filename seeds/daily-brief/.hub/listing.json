@@ -4,7 +4,7 @@
     "Messages",
     "Daily"
   ],
-  "version": 3,
+  "version": 4,
   "versions": [
     {
       "version": 1,
@@ -20,10 +20,15 @@
       "version": 3,
       "line": "Lines from Garmin Trend: last night, and the training and recovery trend",
       "date": "2026-12-23"
+    },
+    {
+      "version": 4,
+      "line": "A line from Notion Backlog: how many items are open, and the next ones",
+      "date": "2026-12-23"
     }
   ],
   "summary": {
-    "message": "Get one short message a day on Telegram, through the Telegram connection: a line or two from the Official Tools you have, how yesterday's habits went, the issues that need you, your overdue tasks and today's, and how you slept and recovered. On its screen, turn single lines off, see the brief as it would go, and send it now. Add a schedule in Info › Schedules, and the brief comes each morning. Every brief sent is recorded.",
+    "message": "Get one short message a day on Telegram, through the Telegram connection: a line or two from the Official Tools you have, how yesterday's habits went, the issues that need you, your overdue tasks and today's, how you slept and recovered, and what's open in your Notion backlog. On its screen, turn single lines off, see the brief as it would go, and send it now. Add a schedule in Info › Schedules, and the brief comes each morning. Every brief sent is recorded.",
     "keeps": "Which lines you turned off, and every brief sent or tried (its text, when, and to whose chat) are kept in the tool. The lines themselves stay in the tools they come from.",
     "reaches": "",
     "findings": [
@@ -36,8 +41,8 @@
       },
       {
         "kind": "ok",
-        "title": "Only the brief lines of Habits, Issue Tracker, Todoist Today and Garmin Trend are read",
-        "detail": "Habits, Issue Tracker, Todoist Today and Garmin Trend, each optional: one you don't have, or haven't allowed the brief to read, is left out with no error. Tools you built yourself are not in the brief.",
+        "title": "Only the brief lines of Official Tools are read",
+        "detail": "Habits, Issue Tracker, Todoist Today, Garmin Trend and Notion Backlog, each optional: one you don't have, or haven't allowed the brief to read, is left out with no error. Tools you built yourself are not in the brief.",
         "file": "src/index.ts",
         "line": 17
       },

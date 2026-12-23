@@ -766,6 +766,7 @@ describe("seeds", () => {
             { id: "issue-tracker", name: "Issue Tracker", answered: false },
             { id: "todoist-today", name: "Todoist Today", answered: false },
             { id: "garmin-trend", name: "Garmin Trend", answered: false },
+            { id: "notion-backlog", name: "Notion Backlog", answered: false },
           ]);
           const sent = await call("daily-brief", "send_brief");
           assert.deepEqual([sent.sent, sent.lines, sent.to], [true, 0, "Ada Lovelace (@ada)"]);
@@ -789,7 +790,7 @@ describe("seeds", () => {
           const walk = (await call("habits", "add_habit", { name: "Walk" })).habitId;
           for (const n of [-3, -2, -1]) await call("habits", "check_in", { habitId: read, date: day(n) });
           await call("habits", "check_in", { habitId: walk, date: day(-2) });
-          assert.deepEqual((await call("daily-brief", "preview")).tools.map((x: { answered: boolean }) => x.answered), [false, false, false, false]);
+          assert.deepEqual((await call("daily-brief", "preview")).tools.map((x: { answered: boolean }) => x.answered), [false, false, false, false, false]);
           t.platform.approveGrants(USER, "daily-brief");
           await installFrom(t.platform, join(SEEDS, "github"));
           await installFrom(t.platform, join(SEEDS, "issue-tracker"));
@@ -1676,6 +1677,122 @@ describe("seeds", () => {
       } finally {
         fake.restore();
       }
+    });
+
+    describe("Notion Backlog, through the Notion connection", () => {
+      const ITEM2 = "33333333-3333-3333-3333-333333333333";
+      const NEW = "44444444-4444-4444-4444-444444444444";
+      const SHELF = { id: "sh", name: "Shelf", type: "select", select: { options: [{ id: "s1", name: "Fridge" }] } };
+      const backlogTool = async () => {
+        await installFrom(t.platform, join(SEEDS, "notion-backlog"));
+        t.platform.approveGrants(USER, "notion-backlog");
+      };
+      const item = (id: string, name: string, status = "Not started") => ({
+        ...page,
+        id,
+        url: `https://www.notion.so/${name.toLowerCase()}`,
+        properties: { Name: { id: "title", type: "title", title: rich(name) }, Status: { id: "st", type: "status", status: { id: "o1", name: status } }, Shelf: { id: "sh", type: "select", select: { id: "s1", name: "Fridge" } } },
+      });
+      /** Notion with Groceries (Name, Status, Shelf): `open()` are its open items; marking done and adding answer. */
+      const notion = (open: () => unknown[]) =>
+        fakeNotion((method, url) => {
+          if (method === "POST" && url.pathname === "/v1/search") return Response.json({ object: "list", results: [database({ Name: NAME, Status: STATUS, Shelf: SHELF })], has_more: false, next_cursor: null });
+          if (method === "GET" && url.pathname === `/v1/databases/${DB}`) return Response.json(database({ Name: NAME, Status: STATUS, Shelf: SHELF }));
+          if (method === "POST" && url.pathname === `/v1/databases/${DB}/query`) return Response.json({ object: "list", results: open(), has_more: false, next_cursor: null });
+          if (method === "GET" && url.pathname.startsWith("/v1/pages/")) return Response.json(item(url.pathname.split("/").at(-1)!, "Milk"));
+          if (method === "PATCH" && url.pathname.startsWith("/v1/pages/")) return Response.json(item(url.pathname.split("/").at(-1)!, "Milk", "Bought"));
+          if (method === "POST" && url.pathname === "/v1/pages") return Response.json({ ...item(NEW, "Bread"), url: "https://www.notion.so/bread" });
+          return Response.json({ object: "error", status: 404, code: "object_not_found", message: "Could not find it" }, { status: 404 });
+        });
+
+      test("on Official Tools it needs the Notion connection; installing it asks for the connection's four operations; Daily Brief reads its line", async () => {
+        const shelf = readShelf(SEEDS).tools;
+        const card = () => t.platform.hubCards(USER, shelf).find((c) => c.id === "notion-backlog")!;
+        assert.deepEqual(card().missing, ["notion"]);
+        await connect();
+        assert.deepEqual(card().missing, []);
+        const m = JSON.parse(text(shelf.find((x) => x.id === "notion-backlog")!.files["capability.json"]));
+        assert.deepEqual(m.requires.capabilities, [{ id: "notion", operations: ["list_databases@1", "list_items@1", "mark_done@1", "add_item@1"] }]);
+        const brief = JSON.parse(text(shelf.find((x) => x.id === "daily-brief")!.files["capability.json"]));
+        assert.deepEqual(brief.requires.capabilities.find((c: { id: string }) => c.id === "notion-backlog"), { id: "notion-backlog", operations: ["brief_lines@1"], optional: true });
+      });
+
+      test("the owner picks a database and its properties; its open items show; a tick marks it done in Notion; an add adds it there; nothing else is sent", async () => {
+        await connect();
+        await backlogTool();
+        let open = [item(ITEM, "Milk"), item(ITEM2, "Eggs")];
+        const fake = notion(() => open);
+        try {
+          const dbs = await call("notion-backlog", "databases");
+          assert.deepEqual(dbs.databases, [{ id: DB, title: "Groceries", url: "https://www.notion.so/groceries", title_property: "Name", done_properties: [{ name: "Status", type: "status" }], tag_properties: [{ name: "Status", type: "status" }, { name: "Shelf", type: "select" }] }]);
+          const picked = await call("notion-backlog", "choose", { database_id: DB, done_property: "Status", tag_property: "Shelf" });
+          assert.deepEqual(picked.items.map((i: { title: string; tag: string }) => [i.title, i.tag]), [["Milk", "Fridge"], ["Eggs", "Fridge"]]);
+          const query = fake.seen.find((x) => x.url.pathname === `/v1/databases/${DB}/query`)!.body;
+          assert.ok(query.filter && JSON.stringify(query.filter).includes('"st"'), `only the open items are asked for, by the property picked: ${JSON.stringify(query)}`);
+
+          const ticked = await call("notion-backlog", "tick", { id: ITEM });
+          assert.deepEqual([ticked.count, ticked.done_today.map((d: { title: string }) => d.title)], [1, ["Milk"]]);
+          const patch = fake.seen.find((x) => x.method === "PATCH")!;
+          assert.deepEqual(patch.body, { properties: { st: { status: { name: "Bought" } } } }, "only the status is set, to Complete's first option");
+
+          open = [item(ITEM2, "Eggs"), item(NEW, "Bread")];
+          const added = await call("notion-backlog", "add", { title: "Bread" });
+          assert.deepEqual([added.added.id, added.count], [NEW, 2]);
+          assert.deepEqual(fake.seen.find((x) => x.method === "POST" && x.url.pathname === "/v1/pages")!.body.parent, { database_id: DB });
+
+          const w = await call("notion-backlog", "widget_backlog");
+          assert.deepEqual([w.name, w.count, w.top.title, w.doneWord], ["Groceries", 2, "Eggs", "1 done today"]);
+          assert.deepEqual((await call("notion-backlog", "brief_lines")).lines, [{ id: "backlog", label: "Backlog", text: "Groceries in Notion: 2 items open. Next: Eggs, Bread." }]);
+          // Writes: one status set, one page added. No DELETE, no archive.
+          assert.deepEqual(fake.seen.filter((x) => x.method === "PATCH" || (x.method === "POST" && x.url.pathname === "/v1/pages")).map((x) => `${x.method} ${x.url.pathname}`), [`PATCH /v1/pages/${ITEM}`, "POST /v1/pages"]);
+          assert.ok(fake.seen.every((x) => x.method !== "DELETE" && !JSON.stringify(x.body ?? {}).includes("archived")));
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a database the connection can't see, or a property that can't mark done, is refused with what to do", async () => {
+        await connect();
+        await backlogTool();
+        const fake = notion(() => []);
+        try {
+          await assert.rejects(call("notion-backlog", "choose", { database_id: ITEM2, done_property: "Status" }), /share it with the connection/);
+          await assert.rejects(call("notion-backlog", "choose", { database_id: DB, done_property: "Shelf" }), /isn't a checkbox or a status/);
+          assert.equal((await call("notion-backlog", "backlog")).database, null);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("when Notion can't be read, the last list stays and says why", async () => {
+        await connect();
+        await backlogTool();
+        let fail = false;
+        const ok = notion(() => [item(ITEM, "Milk")]);
+        try {
+          await call("notion-backlog", "choose", { database_id: DB, done_property: "Status" });
+        } finally {
+          ok.restore();
+        }
+        fail = true;
+        const bad = fakeNotion(() => Response.json({ object: "error", status: 401, code: "unauthorized", message: "API token is invalid." }, { status: 401 }));
+        try {
+          const r = await call("notion-backlog", "refresh");
+          assert.ok(fail && r.error, "why is kept");
+          assert.deepEqual(r.items.map((i: { title: string }) => i.title), ["Milk"]);
+          assert.equal((await call("notion-backlog", "widget_backlog")).failed, true);
+        } finally {
+          bad.restore();
+        }
+      });
+
+      test("its sample data shows a backlog without Notion", async () => {
+        await connect();
+        await backlogTool();
+        await t.platform.startOver(USER, "notion-backlog", { confirm: "notion-backlog", sample: true });
+        const r = await call("notion-backlog", "backlog");
+        assert.deepEqual([r.database.title, r.count, r.items[0].title, r.items[0].tag], ["Home projects", 9, "Fix the squeaky hallway door", "Hallway"]);
+      });
     });
   });
 

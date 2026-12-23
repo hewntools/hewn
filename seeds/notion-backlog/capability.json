@@ -1,0 +1,1422 @@
+{
+  "id": "notion-backlog",
+  "name": "Notion Backlog",
+  "purpose": "Keep one Notion database as a backlog: see its open items, tick one off and add one, on its screen, on Home and for your agents. Notion stays where the items live: an item ticked off or added here is ticked off or added in Notion.",
+  "description": "The owner picks one database the Notion connection can see (databases, from list_databases), the checkbox or status property that marks an item done, and, if they like, one property to show beside each item. The open items come through list_items, in Notion's order; the last list read is kept, and the widget draws from it. An item ticked off goes to mark_done (its checkbox ticked, or its status set to Complete); an item added goes to add_item with its title. Nothing else on an item changes, and nothing is deleted or archived. brief_lines gives Daily Brief a line for the backlog.",
+  "abi": "2.9",
+  "license": "Apache-2.0",
+  "hue": 30,
+  "tags": [
+    "notion",
+    "backlog",
+    "tasks"
+  ],
+  "ui": {
+    "available": true
+  },
+  "requires": {
+    "capabilities": [
+      {
+        "id": "notion",
+        "operations": [
+          "list_databases@1",
+          "list_items@1",
+          "mark_done@1",
+          "add_item@1"
+        ]
+      }
+    ]
+  },
+  "operations": [
+    {
+      "name": "databases",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "The databases the Notion connection can see, to pick one from: each with its title property, the checkbox and status properties that can mark an item done, and the properties that can show beside each item. hint says how to share a database with the connection when it sees none.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "hint",
+          "databases"
+        ],
+        "properties": {
+          "hint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "databases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "title_property",
+                "done_properties",
+                "tag_properties"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "title_property": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "done_properties": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "name",
+                      "type"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "tag_properties": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "name",
+                      "type"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "choose",
+      "version": 1,
+      "sideEffect": "write",
+      "description": "Pick the database to keep as the backlog, the checkbox or status property that marks an item done, and optionally one property to show beside each item; then read its open items. Picking another database starts its list afresh.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "database_id",
+          "done_property"
+        ],
+        "properties": {
+          "database_id": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$",
+            "description": "From databases."
+          },
+          "done_property": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "tag_property": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "database",
+          "refreshed_at",
+          "error",
+          "count",
+          "items",
+          "done_today"
+        ],
+        "properties": {
+          "database": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The database picked; null before one is.",
+            "required": [
+              "id",
+              "title",
+              "url",
+              "title_property",
+              "done_property",
+              "tag_property",
+              "tag_type"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title_property": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "done_property": {
+                "type": "string"
+              },
+              "tag_property": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tag_type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "refreshed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When Notion was last read; null before the first time."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Notion couldn't be read the last time; null when it could."
+          },
+          "count": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "tag",
+                "created_time",
+                "last_edited_time"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tag": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The value of the property shown beside each item, in words."
+                },
+                "created_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_edited_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "The open items, in Notion's order."
+          },
+          "done_today": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "done_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "done_at": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "refresh",
+      "version": 1,
+      "sideEffect": "write",
+      "description": "Read the open items from Notion again, and keep them. When Notion can't be read, the last list stays, with why (error).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "database",
+          "refreshed_at",
+          "error",
+          "count",
+          "items",
+          "done_today"
+        ],
+        "properties": {
+          "database": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The database picked; null before one is.",
+            "required": [
+              "id",
+              "title",
+              "url",
+              "title_property",
+              "done_property",
+              "tag_property",
+              "tag_type"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title_property": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "done_property": {
+                "type": "string"
+              },
+              "tag_property": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tag_type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "refreshed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When Notion was last read; null before the first time."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Notion couldn't be read the last time; null when it could."
+          },
+          "count": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "tag",
+                "created_time",
+                "last_edited_time"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tag": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The value of the property shown beside each item, in words."
+                },
+                "created_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_edited_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "The open items, in Notion's order."
+          },
+          "done_today": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "done_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "done_at": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "backlog",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "The database picked and its open items, as Notion last gave them (refresh reads it again), in Notion's order, with the items ticked off here today.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "database",
+          "refreshed_at",
+          "error",
+          "count",
+          "items",
+          "done_today"
+        ],
+        "properties": {
+          "database": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The database picked; null before one is.",
+            "required": [
+              "id",
+              "title",
+              "url",
+              "title_property",
+              "done_property",
+              "tag_property",
+              "tag_type"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title_property": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "done_property": {
+                "type": "string"
+              },
+              "tag_property": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tag_type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "refreshed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When Notion was last read; null before the first time."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Notion couldn't be read the last time; null when it could."
+          },
+          "count": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "tag",
+                "created_time",
+                "last_edited_time"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tag": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The value of the property shown beside each item, in words."
+                },
+                "created_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_edited_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "The open items, in Notion's order."
+          },
+          "done_today": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "done_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "done_at": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "tick",
+      "version": 1,
+      "sideEffect": "write",
+      "description": "Tick an item off in Notion: its checkbox ticked, or its status set to Complete. Nothing else on it changes. It leaves the list.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$",
+            "description": "An item's id, from backlog."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "database",
+          "refreshed_at",
+          "error",
+          "count",
+          "items",
+          "done_today"
+        ],
+        "properties": {
+          "database": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The database picked; null before one is.",
+            "required": [
+              "id",
+              "title",
+              "url",
+              "title_property",
+              "done_property",
+              "tag_property",
+              "tag_type"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title_property": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "done_property": {
+                "type": "string"
+              },
+              "tag_property": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tag_type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "refreshed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When Notion was last read; null before the first time."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Notion couldn't be read the last time; null when it could."
+          },
+          "count": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "tag",
+                "created_time",
+                "last_edited_time"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tag": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The value of the property shown beside each item, in words."
+                },
+                "created_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_edited_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "The open items, in Notion's order."
+          },
+          "done_today": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "done_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "done_at": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "add",
+      "version": 1,
+      "sideEffect": "write",
+      "description": "Add an item to the database in Notion, with its title, then read the open items again.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "database",
+          "refreshed_at",
+          "error",
+          "count",
+          "items",
+          "done_today",
+          "added"
+        ],
+        "properties": {
+          "database": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The database picked; null before one is.",
+            "required": [
+              "id",
+              "title",
+              "url",
+              "title_property",
+              "done_property",
+              "tag_property",
+              "tag_type"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title_property": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "done_property": {
+                "type": "string"
+              },
+              "tag_property": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tag_type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "refreshed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When Notion was last read; null before the first time."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Notion couldn't be read the last time; null when it could."
+          },
+          "count": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "tag",
+                "created_time",
+                "last_edited_time"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tag": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The value of the property shown beside each item, in words."
+                },
+                "created_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_edited_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "The open items, in Notion's order."
+          },
+          "done_today": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "done_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "done_at": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "added": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "url"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "save_backlog",
+      "version": 1,
+      "sideEffect": "write",
+      "description": "Keep a backlog read some other way, in place of what's kept (the sample data uses it). Nothing goes to Notion.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "database",
+          "items"
+        ],
+        "properties": {
+          "database": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "title",
+              "done_property"
+            ],
+            "properties": {
+              "title": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "done_property": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "title_property": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "tag_property": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "tag_type": {
+                "type": "string",
+                "maxLength": 40
+              }
+            }
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "title"
+              ],
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "tag": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "days_ago": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3650
+                }
+              }
+            }
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "database",
+          "refreshed_at",
+          "error",
+          "count",
+          "items",
+          "done_today"
+        ],
+        "properties": {
+          "database": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The database picked; null before one is.",
+            "required": [
+              "id",
+              "title",
+              "url",
+              "title_property",
+              "done_property",
+              "tag_property",
+              "tag_type"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title_property": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "done_property": {
+                "type": "string"
+              },
+              "tag_property": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tag_type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "refreshed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When Notion was last read; null before the first time."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Notion couldn't be read the last time; null when it could."
+          },
+          "count": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "tag",
+                "created_time",
+                "last_edited_time"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tag": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The value of the property shown beside each item, in words."
+                },
+                "created_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_edited_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "The open items, in Notion's order."
+          },
+          "done_today": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "done_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "done_at": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "brief_lines",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "A line for the daily brief: how many items are open, and the next three, from the list kept. None before a database is picked and read.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "label",
+                "text"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                  "description": "The line's id, the same every day: the owner turns a line off by it."
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "description": "What the line is, where the owner turns it on or off."
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 300,
+                  "description": "The line itself, in plain words."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "widget_backlog",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "What the Backlog widget shows, from the list kept: the count, the first items with a tick each, and the same in plain words (text).",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "unpicked",
+          "unread",
+          "failed",
+          "name",
+          "count",
+          "word",
+          "none",
+          "done",
+          "doneWord",
+          "top",
+          "m",
+          "l",
+          "lMore",
+          "text"
+        ],
+        "properties": {
+          "unpicked": {
+            "type": "boolean"
+          },
+          "unread": {
+            "type": "boolean"
+          },
+          "failed": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "word": {
+            "type": "string"
+          },
+          "none": {
+            "type": "boolean"
+          },
+          "done": {
+            "type": "integer"
+          },
+          "doneWord": {
+            "type": "string"
+          },
+          "top": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "title",
+                  "tag"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "tag": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "m": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "tag"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "tag": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "l": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "tag"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "tag": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "lMore": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ],
+  "widgets": [
+    {
+      "name": "backlog",
+      "version": 1,
+      "title": "Backlog",
+      "operation": "widget_backlog@1",
+      "layout": "ui/widgets/backlog.html",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "refresh": {
+        "every": "15m"
+      }
+    }
+  ]
+}
