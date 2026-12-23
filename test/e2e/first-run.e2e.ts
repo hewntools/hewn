@@ -8488,7 +8488,7 @@ export const operations = {
       });
       if (!(await turn.locator(".thr-turn-head b").innerText()).trim()) throw new Error("the agent's turn doesn't name the agent");
       if (!(await turn.locator(".quote", { hasText: "Add a reading streak" }).count())) throw new Error("the agent's turn doesn't say what it asked");
-      const order = await d.locator(".thread").evaluate((el: Element) => [...el.children].map((c) => (c.classList.contains("thr-turn") ? "turn" : c.classList.contains("thr-ver") ? "ver" : c.classList.contains("bubble") ? "bubble" : "")).filter(Boolean).join(" "));
+      const order = await d.locator(".thr-turn, .thr-ver, .bubble").evaluateAll((els: Element[]) => els.map((c) => (c.classList.contains("thr-turn") ? "turn" : c.classList.contains("thr-ver") ? "ver" : c.classList.contains("bubble") ? "bubble" : "")).filter(Boolean).join(" "));
       if (!/bubble.*ver.*turn/.test(order)) throw new Error(`the thread is out of order: ${order}`);
       await page.screenshot({ path: shot("thread-agent") });
       await d.getByRole("button", { name: "Close" }).click();
