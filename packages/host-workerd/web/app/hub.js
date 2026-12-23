@@ -109,9 +109,9 @@ function guideCard(gs) {
       "div",
       { class: "row guide-head" },
       appIcon(gs, { size: 28 }),
-      h("span", { class: "eyebrow accent" }, "Get started"),
-      // Its steps on this way: what first (done), an Official Tool (here), and what comes after it.
-      h("span", { class: "guide-steps grow", role: "img", "aria-label": "Step 2 of 3" }, h("i", { class: "done" }), h("i", { class: "here" }), h("i")),
+      h("span", { class: "eyebrow" }, "Get started"),
+      // Its steps, as Get started draws them: what first (done), this way in (here), and the five screens after it.
+      h("span", { class: "guide-steps grow", role: "img", "aria-label": "Step 2 of 7" }, h("i", { class: "done" }), h("i", { class: "here" }), ...Array.from({ length: 5 }, () => h("i"))),
       h("a", { class: "btn link sm", href: `#/app/${GET_STARTED}` }, "Back to Get started"),
     ),
     h("h2", { class: "flush" }, "Start with something ready"),
