@@ -17,7 +17,7 @@
     }
   ],
   "summary": {
-    "message": "Jot down gift ideas for family and friends as they come up, see whose birthday is next and what's lined up for them, and remember what was given before so nothing repeats. Ask for suggestions, and the model proposes ideas.",
+    "message": "Jot down gift ideas for family and friends, and see whose birthday is next.",
     "keeps": "The people you buy for (relation, birthday and notes), gift ideas, what was bought and given, dated wishes and occasions are kept in the tool.",
     "reaches": "When you ask for suggestions, or when they are prepared for an occasion coming up, the person's notes, wishes and past gifts go to the model.",
     "findings": [

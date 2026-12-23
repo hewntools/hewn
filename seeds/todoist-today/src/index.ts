@@ -98,7 +98,7 @@ function realDate(date: string): boolean {
   return m[4] === undefined || (Number(m[4]) < 24 && Number(m[5]) < 60 && Number(m[6] ?? 0) < 60);
 }
 
-/** `saved`: a task from a list saved here (sample data), not read from Todoist, so it has no page there. */
+/** `saved`: a task from a list saved here (save_tasks), not read from Todoist, so it has no page there. */
 function toTask(r: Row, date: string, zone: string | undefined, saved: boolean): Task {
   const { day, time } = due(r.due_date, zone, r.due_tz);
   return { id: r.id, content: r.content, description: r.description, project: r.project, labels: JSON.parse(r.labels), priority: r.priority, due_date: day, due_string: r.due_string, time, recurring: !!r.recurring, overdue: day < date, url: saved ? null : taskUrl(r.id) };
@@ -108,7 +108,7 @@ function toTask(r: Row, date: string, zone: string | undefined, saved: boolean):
 type Done = { id: string; content: string; due?: string | null; done_on: string; done_at: string };
 /**
  * The one row the tool keeps: a cache of Todoist's list, written whole (Todoist keeps the tasks). `saved`: the list was
- * saved here (save_tasks, the sample data), not read from Todoist: refreshed_at stays null, so nothing takes it for
+ * saved here (save_tasks), not read from Todoist: refreshed_at stays null, so nothing takes it for
  * Todoist's (the brief, the "read" line), and a tick on one of its tasks stays here.
  */
 function kept(db: DatabaseSync) {
@@ -217,7 +217,7 @@ export const operations = {
 
   async "complete@1"(input: { id: string }, ctx: Ctx) {
     const before = kept(ctx.db);
-    // A task of a list saved here (the sample data) isn't Todoist's: ticked off here only.
+    // A task of a list saved here (save_tasks) isn't Todoist's: ticked off here only.
     if (!before.saved) await ctx.call(TODOIST, "complete_task@1", { id: input.id });
     // Read again: another tick or a refresh may have kept a list while Todoist answered.
     const k = kept(ctx.db);
@@ -244,7 +244,7 @@ export const operations = {
     const list = input.tasks.map((t, i): TodoistTask => {
       const pid = t.project ? `saved-${i}` : undefined;
       if (pid && t.project) projects.set(pid, t.project);
-      // A day counted from today (the sample data's, so it's today's whenever it's replayed), or a date as given.
+      // A day counted from today (so a list saved for pictures is today's whenever it's saved), or a date as given.
       if (t.due.in_days === undefined && t.due.date !== undefined && !realDate(t.due.date)) throw new Error(`"${t.content}": ${t.due.date} isn't a real date (YYYY-MM-DD, with a time as THH:MM if it has one)`);
       if (t.due.time !== undefined && !realDate(`2000-01-01T${t.due.time}`)) throw new Error(`"${t.content}": ${t.due.time} isn't a time of day (HH:MM)`);
       const day = t.due.in_days !== undefined ? addDays(date, t.due.in_days) : t.due.date;

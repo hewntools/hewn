@@ -628,6 +628,37 @@ export class Registry {
 
   // ---------- metrics (aggregates only; never inputs, outputs or names of data) ----------
 
+  /**
+   * Builds by who built them, for the usage counts, each in exactly one:
+   * - `agent`: the files an agent handed in (builder "submitted");
+   * - `installs`: an install or update from a file, a link or Official Tools ("bundle"), from a folder ("copy:<dir>"),
+   *   or from files given as they are ("keep" on a new tool, kind create);
+   * - `quick`: a quick change to a tool, made without a builder ("keep" on a modify: an Allow, a model, a widget,
+   *   sample data by hand);
+   * - `builder`: every other build, one a builder ran ("claude", "codex", "opencode", "remote", a test builder, or
+   *   none on an old row).
+   * Those still waiting for another build to start aren't counted; failed ones are. `leaveOut`: a tool whose builds
+   * none of them include.
+   */
+  buildsByWho(leaveOut = ""): { builder: number; agent: number; installs: number; quick: number } {
+    const r = this.db
+      .prepare(
+        `SELECT sum(CASE WHEN who = 'agent' THEN 1 ELSE 0 END) AS agent,
+                sum(CASE WHEN who = 'installs' THEN 1 ELSE 0 END) AS installs,
+                sum(CASE WHEN who = 'quick' THEN 1 ELSE 0 END) AS quick,
+                sum(CASE WHEN who = 'builder' THEN 1 ELSE 0 END) AS builder
+         FROM (SELECT CASE
+                        WHEN builder = 'submitted' THEN 'agent'
+                        WHEN builder = 'bundle' OR substr(builder, 1, 5) = 'copy:' OR (builder = 'keep' AND kind = 'create') THEN 'installs'
+                        WHEN builder = 'keep' THEN 'quick'
+                        ELSE 'builder'
+                      END AS who
+               FROM builds WHERE status <> 'waiting' AND capability_id <> ?)`,
+      )
+      .get(leaveOut) as { builder: number | null; agent: number | null; installs: number | null; quick: number | null };
+    return { builder: r.builder ?? 0, agent: r.agent ?? 0, installs: r.installs ?? 0, quick: r.quick ?? 0 };
+  }
+
   /** Counts for the metrics endpoint: tools, builds, calls (from the call logs), model use this month. */
   metricsSnapshot(since24h: string, since7d: string, month: string) {
     const all = <T>(sql: string, ...args: unknown[]) => this.db.prepare(sql).all(...args) as T[];
@@ -1054,7 +1085,9 @@ export class Registry {
 
   /**
    * Once, on a Hewn updated from a version before threads: each tool's thread starts with what its builds kept, in
-   * the order they were made: the conversation that led to each (if one was kept), then the build.
+   * the order they were made: the conversation that led to each (if one was kept), then the build. Once per
+   * conversation in a tool: a build chained after the same tool's, with its conversation (a new tool's widgets), adds
+   * only its build.
    */
   private threadsFromBuilds() {
     const rows = this.db
@@ -1063,14 +1096,20 @@ export class Registry {
          JOIN capabilities t ON t.id = b.capability_id WHERE c.conversation IS NOT NULL ORDER BY b.created_at, b.rowid`,
       )
       .all() as Row[];
+    // Each build's tool and conversation, as kept, by build: a build chained after another of the same tool (a new tool's
+    // widgets, after the tool) carries the same conversation, already in that thread through the build it waited on. One
+    // chained after another tool's (a new tool after its new connection, or new tools from one draft) has it only here.
+    const kept = new Map(rows.map((r) => [r.id as string, { capabilityId: r.capability_id as string, conversation: r.conversation as string }]));
     this.transaction(() => {
       for (const r of rows) {
         const capabilityId = r.capability_id as string;
         const at = r.created_at as string;
         // A retry carries the conversation of the build it retries: the thread shows it through that build.
-        const req = JSON.parse(r.request as string) as { retryOf?: string; autoRetryOf?: string };
+        const req = JSON.parse(r.request as string) as { retryOf?: string; autoRetryOf?: string; after?: string };
         if (req.retryOf || req.autoRetryOf) continue;
-        for (const turn of JSON.parse(r.conversation as string) as BuildTurn[]) this.appendThread(capabilityId, { kind: turn.role, turn }, at);
+        const before = req.after ? kept.get(req.after) : undefined;
+        const said = before?.capabilityId === capabilityId && before.conversation === r.conversation;
+        if (!said) for (const turn of JSON.parse(r.conversation as string) as BuildTurn[]) this.appendThread(capabilityId, { kind: turn.role, turn }, at);
         this.appendThread(capabilityId, { kind: "build", buildId: r.id as string }, at);
       }
     });

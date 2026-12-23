@@ -40,6 +40,8 @@ Hewn's own GitHub connection reads issues and writes nothing to GitHub:
 
 It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in the connection's **Set up** on Connections. A token GitHub refuses (wrong, expired or revoked) shows as **expired** there, with where to make a new one.
 
+On a new Hewn, Get started's **Connect something you already use** walks through it in Hewn's own sheets: the connection, its token (checked with GitHub before the sheet closes) and Issue Tracker ([Quickstart](quickstart.md)).
+
 On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), ask for a tool that uses it ("Show the open issues of hewntools/hewn on Home"), or let an agent call it.
 
 ### Issue Tracker
@@ -117,10 +119,10 @@ Garmin Trend, in Official Tools, shows how training and recovery are trending, f
 - **The trend:** training time, sleep, overnight HRV, Body Battery charged overnight and steps. Each one compares the last 7 days with the 3 weeks before: up, down, or about the same (within 5%). Its 28 days are drawn as a small line beside it. Above them, one sentence sums it up ("More training than the 3 weeks before; recovery is down.").
 - **Last night:** HRV with Garmin's status, time asleep with the sleep score, and how much the Body Battery charged.
 - **Week by week:** training time stacked by kind of activity, and sleep split into deep, REM and light.
-- **On Home:** its widget shows last night's HRV and each measure's direction; the large size adds the four weeks' training time.
-- **Refresh:** the screen reads Garmin again when you open it. Its install sheet suggests a schedule for `refresh` each morning at 07:00: Garmin's data comes a day at a time, so once a day has the widget ready with last night's numbers. The days read stay in the tool, a row a day, without Garmin's ids. When part of Garmin can't be read, the rest is read and the screen says what wasn't.
+- **On Home:** its widget's small size shows last night's HRV, with Garmin's status and time asleep. The medium size adds each measure's direction over the last 7 days. The large size shows the sentence that sums it up, each measure's direction and the four weeks' training time.
+- **Refresh:** the screen reads Garmin again when you open it, if the last read was over half an hour ago, and **Refresh** reads it at any time. Its install sheet suggests a schedule for `refresh` each morning at 07:00: Garmin's data comes a day at a time, so once a day has the widget ready with last night's numbers. The last 28 days read stay in the tool, a row a day, without Garmin's ids: a day older than that is deleted at the next read. When part of Garmin can't be read, the rest is read and the screen says what wasn't.
 - **Your agents and Daily Brief:** `trend` gives agents you allow the same numbers the screen draws. [Daily Brief](#daily-brief) gets two lines: last night, and the trend.
-- **Your day and sample data:** the four weeks end on today in your time zone, the one your browser sends when the screen opens. The sample days are kept apart from Garmin's: Daily Brief leaves them out, and the first read from Garmin replaces them.
+- **Your day:** the four weeks end on today in your time zone, the one your browser sends when the screen opens.
 
 It writes nothing to Garmin.
 
@@ -146,7 +148,6 @@ Todoist Today, in Official Tools, shows today's and overdue tasks from Todoist t
 - **Refresh:** the screen reads Todoist again when you open it. Its install sheet suggests an hourly schedule for `refresh`, so the widget keeps up without the screen being opened. The last list read stays in the tool, with when it was read; when Todoist can't be read, the screen and the widget say so and show that list. Daily Brief uses that list only if it was read the same day; otherwise its line says Todoist couldn't be read, and when the last list is from.
 - **Your agents and Daily Brief:** `list_today`, `complete` and `add` for agents you allow, and two lines for [Daily Brief](#daily-brief): overdue tasks, and what's due today.
 - **Your day:** today and overdue are counted in your time zone, the one your browser sends when the screen opens. Until the screen has been opened once, they're counted in UTC.
-- **Sample data:** sample tasks are kept apart from Todoist's. Ticking one off stays in Todoist Today, and Daily Brief leaves them out. The first time Todoist is read, its tasks replace them.
 
 Todoist stays where your tasks live: nothing is edited or deleted there, and a task is only ticked off or added when you or an agent you allowed does it.
 

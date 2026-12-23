@@ -177,18 +177,19 @@
   /**
    * Ask Hewn to open one of its own sheets over this screen (since Hewn 0.5.0; Get started as shipped with Hewn only):
    * "builder" (who builds tools), "new" (the box where the owner describes a new tool and sends it), "agent" (connect
-   * an agent), "modelKey" (a model provider's key), "publicAddress", "passkey" or "backupFolder". Called from a click.
-   * Resolves "done" or "not-now"; never a value (no address, key or folder). Hewn refuses it for any other tool, and
-   * while one of its sheets is open: "refused".
+   * an agent), "modelKey" (a model provider's key), "publicAddress", "passkey", "backupFolder" or "connect" with
+   * `{ service }` (one of the Official connections, its key, then the tool made for it). Called from a click. Resolves
+   * "done" or "not-now"; never a value (no address, key or folder). Hewn refuses it for any other tool, and while one
+   * of its sheets is open: "refused".
    */
   const asks = new Map();
   let asked = 0;
-  const ask = (sheet) =>
+  const ask = (sheet, { service } = {}) =>
     new Promise((resolve) => {
       if (window.top === window.self) return resolve("refused");
       const id = ++asked;
       asks.set(id, resolve);
-      window.parent.postMessage({ hewn: 1, type: "ask", sheet: String(sheet), id }, "*");
+      window.parent.postMessage({ hewn: 1, type: "ask", sheet: String(sheet), id, ...(service === undefined ? {} : { service: String(service) }) }, "*");
     });
   if (window.top !== window.self)
     addEventListener("message", (e) => {
@@ -228,7 +229,8 @@
    * Ask Hewn to change some of its own settings (since Hewn 0.5.0; Get started as shipped with Hewn only). Called from a
    * click: `hewn.allow({ area: "agents", set: { approvalMode, codeReading, secondLook } })`. Hewn shows its own confirm
    * listing each change, and the owner allows it there or not. Resolves "done" or "not-now"; never a value. Anything
-   * Hewn doesn't know, or any other tool: "refused".
+   * Hewn doesn't know, or any other tool: "refused". Hewn records the ask first (only Get started as shipped may make
+   * one), and the web client is handed only the record's id: what Allow sets is what Hewn recorded.
    */
   const allows = new Map();
   let allowAsked = 0;
@@ -243,7 +245,13 @@
       } catch {
         plain = null;
       }
-      window.parent.postMessage({ hewn: 1, type: "allow", change: plain, id }, "*");
+      fetch("/api/allow", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ change: plain }) })
+        .then(async (r) => (r.ok ? (await r.json()).ask : null))
+        .catch(() => null)
+        .then((ask) => {
+          if (typeof ask !== "string") return allows.delete(id), resolve("refused");
+          window.parent.postMessage({ hewn: 1, type: "allow", ask, id }, "*");
+        });
     });
   if (window.top !== window.self)
     addEventListener("message", (e) => {

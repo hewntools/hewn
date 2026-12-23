@@ -14,7 +14,7 @@ const SHIM = readFileSync(resolve(import.meta.dirname, "../packages/ui/src/sessi
  * Just enough of a browser frame for the shim: listeners, location, history, window.name,
  * Navigation API; `embedded`: in the web client; `own`: a data-theme the page has itself.
  */
-function frame(hash: string, { embedded = false, own = "" } = {}) {
+function frame(hash: string, { embedded = false, own = "", fetch = async (_u: unknown, _i?: any) => new Response() } = {}) {
   class Element {
     href = "";
     target = "";
@@ -32,7 +32,7 @@ function frame(hash: string, { embedded = false, own = "" } = {}) {
     name: "",
     location: { href: url.href, origin: url.origin, pathname: url.pathname, search: "", hash: url.hash },
     history: { replaceState: (_s: unknown, _t: string, to: string) => (address = to) },
-    fetch: async () => new Response(),
+    fetch,
     addEventListener: (t: string, fn: (e: any) => void) => (listeners[t] ??= []).push(fn),
     navigation: { addEventListener: (_t: string, fn: (e: any) => void) => nav.push(fn) },
     document: { documentElement: { dataset: (own ? { theme: own } : {}) as Record<string, string>, style: { colorScheme: "" } }, querySelector: () => null, head: {} },
@@ -88,7 +88,7 @@ describe("UI session shim: the token stays in the frame", () => {
 
 /** The fragment /auth sends the page to, for the web client's way in with this query after the ticket. */
 async function fromAuth(query = "") {
-  const platform = { redeemUiTicket: () => "tok", uiKey: () => "k3y" } as any;
+  const platform = { redeemUiTicket: () => "tok", uiKey: () => "k3y", registry: { getKv: () => undefined, setKv: () => {} } } as any;
   const site = { web: "http://hewn.localhost:7717", ui: (id: string) => `http://hewn.localhost:7717/tools/${id}` } as any;
   const r = await handleUi(platform, {} as any, site, "reading-log", "/auth", new Request(`http://hewn.localhost:7717/tools/reading-log/auth?ticket=t1&${query}`));
   const to = new URL(/url=([^"]+)"/.exec(await r.text())![1]);
@@ -176,22 +176,34 @@ describe("UI session shim: the owner's light or dark", () => {
     assert.equal(await odd, "refused");
   });
 
-  test("hewn.allow (Get started): sends the ask as plain data, hears done or not-now from the web client, anything else refused; refused outside it", async () => {
+  test("hewn.allow (Get started): has Hewn record the ask as plain data, hands the web client only its id, hears done or not-now, anything else refused; refused outside it", async () => {
     const change = { area: "agents", set: { approvalMode: "live", codeReading: "asked" } };
     assert.equal(await frame("").win.hewn.allow(change), "refused");
-    const f = frame("", { embedded: true });
+    const sent: [string, any][] = [];
+    const f = frame("#hewn_session=s1", { embedded: true, fetch: async (u: unknown, i?: any) => (sent.push([String(u instanceof Request ? u.url : u), JSON.parse(i?.body ?? "null")]), Response.json({ ask: "A1" })) });
+    const settle = () => new Promise((r) => setTimeout(r, 10));
     const asked = f.win.hewn.allow(change);
+    await settle();
+    assert.equal(sent.length, 1);
+    assert.match(sent[0][0], /\/tools\/reading-log\/~k3y\/api\/allow$/);
+    assert.deepEqual(plain(sent[0][1]), { change });
     const { id } = f.posted.at(-1);
-    assert.deepEqual(plain(f.posted.at(-1)), { hewn: 1, type: "allow", change, id });
+    // The web client hears the record's id, not the change.
+    assert.deepEqual(plain(f.posted.at(-1)), { hewn: 1, type: "allow", ask: "A1", id });
     // An answer from another window, or of another kind, isn't this one's.
     f.message({ hewn: 1, type: "allowed", id, result: "done" }, {});
     f.message({ hewn: 1, type: "answer", id, result: "done" });
     f.message({ hewn: 1, type: "allowed", id, result: "not-now" });
     assert.equal(await asked, "not-now");
-    // Something that isn't data (a function) goes as nothing; Hewn refuses it.
+    // Something that isn't data (a function) goes as nothing.
     const odd = f.win.hewn.allow({ area: "agents", set: { approvalMode: () => "live" } });
-    assert.deepEqual(plain(f.posted.at(-1).change), { area: "agents", set: {} });
+    await settle();
+    assert.deepEqual(plain(sent.at(-1)![1]), { change: { area: "agents", set: {} } });
     f.message({ hewn: 1, type: "allowed", id: f.posted.at(-1).id, result: { approvalMode: "live" } });
     assert.equal(await odd, "refused");
+    // Not recorded (Hewn refused it: another tool, a changed copy, an ask it doesn't know): refused, and the web client hears nothing.
+    const g = frame("#hewn_session=s1", { embedded: true, fetch: async () => new Response("{}", { status: 403 }) });
+    assert.equal(await g.win.hewn.allow(change), "refused");
+    assert.equal(g.posted.filter((m: any) => m.type === "allow").length, 0);
   });
 });

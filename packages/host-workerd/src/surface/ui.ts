@@ -8,6 +8,7 @@
 import { text } from "@hewntools/core/files.ts";
 import { sameDigest } from "@hewntools/core/sha256.ts";
 import type { Platform } from "@hewntools/core/platform.ts";
+import { bindSession, loadOfTicket, recordAsk, takeRenewalLoad } from "./allow-asks.ts";
 import type { SurfaceHost } from "./host.ts";
 import { body, errorBody, json, readJson, typeOf, validated } from "./http.ts";
 import type { Site } from "./site.ts";
@@ -123,8 +124,12 @@ export async function handleUi(platform: Platform, host: SurfaceHost, site: Site
   // Ticket (the web client's, for its frame) → session token, handed to the page in the URL fragment and kept per tab
   // by the session shim. Never a renewal: those only work under the UI key (api/session, below).
   if (path === "/auth") {
-    const session = platform.redeemUiTicket(url.searchParams.get("ticket") ?? "", capabilityId);
+    const ticket = url.searchParams.get("ticket") ?? "";
+    const session = platform.redeemUiTicket(ticket, capabilityId);
     if (!session || !key) return send(401, { error: "invalid or expired ticket; open it again from Hewn" });
+    // The frame's load this session belongs to (the web client knows it by the same ticket): an ask from Get started's
+    // screen is recorded for it, and only the web client's page with that load open reads it (allow-asks.ts).
+    bindSession(platform, session, loadOfTicket(ticket));
     const section = /^[A-Za-z0-9_-]{1,40}$/.exec(url.searchParams.get("section") ?? "")?.[0];
     // The web client's light or dark (the system's when it has none), for session.js to put on
     // the page before any style loads.
@@ -154,13 +159,26 @@ export async function handleUi(platform: Platform, host: SurfaceHost, site: Site
       if (!ownOrigin) return api(403, { error: "cross-origin or missing X-Hewn-UI header" });
       const ticket = (await readJson(req).catch(() => ({}))).ticket;
       const session = typeof ticket === "string" ? platform.redeemUiRenewal(ticket, capabilityId) : undefined;
-      return session ? api(200, { session }) : api(401, { error: "invalid or expired ticket; open it again from Hewn" });
+      if (!session) return api(401, { error: "invalid or expired ticket; open it again from Hewn" });
+      // The new session keeps the frame's load the web client asked the renewal for.
+      const load = takeRenewalLoad(platform, ticket);
+      if (load) bindSession(platform, session, load);
+      return api(200, { session });
     }
     const agent = platform.uiAgent(sessionToken(req), capabilityId);
     if (!agent) return api(401, { error: "not signed in; open this app from Hewn" });
     if (!ownOrigin) return api(403, { error: "cross-origin or missing X-Hewn-UI header" });
     try {
       if (path === "/api/manifest") return api(200, platform.get(agent, capabilityId));
+      // Get started asks Hewn to change how agents work (session.js `hewn.allow`): Hewn records the ask, and only Get
+      // started as shipped may make one. The screen hands the web client the ask's id; the owner's Allow sets it.
+      if (path === "/api/allow") {
+        if (req.method !== "POST") return api(405, { error: "POST only" });
+        const body = await readJson(req);
+        const id = recordAsk(platform, capabilityId, sessionToken(req)!, body?.change);
+        host.log(`${agent.id} (user) asks to change ${JSON.stringify(body?.change ?? null)}`);
+        return api(200, { ask: id });
+      }
       if (path !== "/api/invoke") return api(404, { error: "not found" });
       if (req.method !== "POST") return api(405, { error: "POST only" });
       const body = await readJson(req);
@@ -168,7 +186,8 @@ export async function handleUi(platform: Platform, host: SurfaceHost, site: Site
       const out = await platform.invoke(agent, { capabilityId, operation: body.operation, operationVersion: body.operationVersion, input: body.input });
       return api(200, out);
     } catch (e) {
-      return api((e as { code?: string }).code === "not_ready" ? 409 : 400, errorBody(e));
+      const code = (e as { code?: string }).code;
+      return api(code === "not_ready" ? 409 : code === "forbidden" ? 403 : 400, errorBody(e));
     }
   }
 

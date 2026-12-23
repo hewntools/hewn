@@ -13,7 +13,7 @@
     }
   ],
   "summary": {
-    "message": "A connection to Telegram, under Connections once it's installed. Make a bot with BotFather and paste its token; a link with a one-time pairing code then shows on the connection. Open the link and press Start, and messages go to your chat: no other message sets it. Your tools and agents send messages to you through it. Messages go to that one chat and nowhere else, and once the chat is set, no messages are read.",
+    "message": "Your tools and agents send messages to your own Telegram chat through this connection, from a bot you make.",
     "keeps": "Your chat with the bot (its number and your name in Telegram) is kept in the tool, and so is the pairing code until a chat is set. The bot's token is kept in Hewn's secret store, not in the tool.",
     "reaches": "Requests go to Telegram's Bot API (api.telegram.org) with your bot's token, to find the message with the pairing code once and to send to your chat.",
     "findings": [
