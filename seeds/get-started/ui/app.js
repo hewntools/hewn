@@ -51,6 +51,21 @@ const go = async (next) => {
   scrollTo(0, 0);
 };
 
+/**
+ * Go to one of Hewn's own pages once where the owner is has been kept: Hewn opens a link from this screen (session.js),
+ * and this screen is gone the moment it does.
+ */
+const leave = (href, next) => async () => {
+  await save(next);
+  const a = el("a", { href, hidden: true });
+  document.body.append(a);
+  a.click();
+  a.remove();
+};
+
+/** Official Tools, with Get started's card on top and its way back (Hewn draws both). */
+const SHELF = "/#/new/tools?guide=get-started";
+
 // ---------- pictures: 5×5 glyphs on tiles (ui.css .app-icon), agents' marks, pixel art ----------
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -135,8 +150,8 @@ const SCREENS = {
       "div",
       { class: "doors" },
       el(
-        "a",
-        { class: "door", href: "/#/new/tools", onclick: () => save({ path: "ready", screen: "agents" }) },
+        "button",
+        { class: "door", onclick: leave(SHELF, { path: "ready", screen: "start" }) },
         el("div", { class: "art" }, px("bb.aa/bb.aa/...../aa.bb/aa.bb")),
         el("div", {}, el("h3", {}, "Start with something ready"), el("p", {}, "One of the Official Tools: habits, a reading list, plants. You have it in a moment.")),
         el("div", { class: "meta" }, "You'll have: a tool in use, right away"),
@@ -149,8 +164,8 @@ const SCREENS = {
         el("div", { class: "meta" }, "You'll have: the tool you described"),
       ),
       el(
-        "a",
-        { class: "door", href: "/#/connections", onclick: () => save({ path: "connect", screen: "agents" }) },
+        "button",
+        { class: "door", onclick: leave("/#/connections", { path: "connect", screen: "agents" }) },
         el("div", { class: "art" }, el("div", { class: "logos" }, SERVICES.map(([g, h, s]) => tile(g, h, 30, s)))),
         el("div", {}, el("h3", {}, "Connect something you already use"), el("p", {}, "Your GitHub, Todoist, Garmin, Notion or Telegram, with your own data in a tool of yours.")),
         el("div", { class: "meta" }, "You'll have: your own data on a screen"),
@@ -389,6 +404,7 @@ const SCREENS = {
 
 /** The setup steps Hewn tells of (hewn.setup): each with where it's done in Hewn. */
 const SETUP = [
+  ["background", "Hewn runs in the background", "Keeps running when the terminal closes, and starts with your computer.", null],
   ["builder", "Who builds your tools", "Pick a coding agent that writes the tools you describe.", "/#/settings/ai"],
   ["agents", "An agent connected", "Claude Code, Codex, ChatGPT or another, using your tools for you.", "/#/agents"],
   ["publicAddress", "Reach Hewn from anywhere", "For your phone, claude.ai and ChatGPT: an address of your own.", "/#/settings/remote"],
@@ -397,21 +413,65 @@ const SETUP = [
   ["usageCounts", "Usage counts: your answer", "Whether anonymous usage counts are sent. Your data stays here.", "/#/settings/about"],
 ];
 
-/** What's left: only the steps still open. Read again whenever this screen is shown again. */
+/** A step only a terminal does: its exact command, or nothing when it isn't one (it's done in Hewn, at its link). */
+function terminalCommand(key, state) {
+  if (key === "background") return "hewn service install";
+  if (key === "builder" && state.builderSignIn) return state.docker ? "docker compose exec hewn hewn builder sign-in claude" : "hewn builder sign-in claude";
+  return null;
+}
+
+/** How long the list keeps looking for a terminal's step to be done, while the screen shows it. */
+const WATCH_MS = 10 * 60_000;
+
+/** A command to copy, and where it runs. */
+function commandBlock(command, docker) {
+  const copy = el("button", { class: "ghost copy", type: "button" }, "Copy");
+  copy.addEventListener("click", async () => {
+    const ok = await navigator.clipboard?.writeText(command).then(() => true, () => false);
+    copy.textContent = ok ? "Copied" : "Select it to copy";
+    setTimeout(() => (copy.textContent = "Copy"), 2000);
+  });
+  return el(
+    "div",
+    { class: "terminal" },
+    el("span", { class: "small muted" }, docker ? "Run this in a terminal, in the folder with Hewn's compose file:" : "Run this in a terminal on the machine Hewn runs on:"),
+    el("div", { class: "command" }, el("code", {}, command), copy),
+  );
+}
+
+/**
+ * What's left: only the steps still open. Read again whenever this screen is shown again. A step only a terminal does
+ * shows its command, and leaves the list on its own once it's done.
+ */
 function setupList() {
   const list = el("ul", { class: "left card", "aria-label": "Set up" });
+  let shown = "";
+  let timer = 0;
+  let watchUntil = 0;
   const fill = async () => {
+    clearTimeout(timer);
     await readSetup();
     const steps = SETUP.filter(([key]) => key in setup);
     if (!steps.length) return list.replaceChildren(el("li", { class: "note" }, "Hewn's setup can't be read here."));
-    const open = steps.filter(([key]) => !setup[key]);
-    list.replaceChildren(
-      ...open.map(([, label, why, href]) => el("li", {}, el("span", { class: "dot", "aria-hidden": "true" }), el("div", { class: "col" }, el("span", {}, label), el("span", { class: "small muted" }, why)), el("a", { class: "btn sm", href }, "Set it up"))),
-      ...(open.length ? [] : [el("li", { class: "note" }, "Nothing left: everything Hewn asks about is set up.")]),
-    );
+    const open = steps.filter(([key]) => !setup[key]).map(([key, label, why, href]) => ({ key, label, why, href, command: terminalCommand(key, setup) }));
+    // Drawn again only when something changed: a command being selected or copied stays as it is.
+    const now = JSON.stringify([open, setup.docker]);
+    if (now !== shown) {
+      shown = now;
+      list.replaceChildren(
+        ...open.map(({ key, label, why, href, command }) =>
+          command
+            ? el("li", { class: "terminal-step", "data-step": key }, el("span", { class: "dot", "aria-hidden": "true" }), el("div", { class: "col" }, el("span", {}, label), commandBlock(command, setup.docker)))
+            : el("li", { "data-step": key }, el("span", { class: "dot", "aria-hidden": "true" }), el("div", { class: "col" }, el("span", {}, label), el("span", { class: "small muted" }, why)), el("a", { class: "btn sm", href }, "Set it up")),
+        ),
+        ...(open.length ? [] : [el("li", { class: "note" }, "Nothing left: everything Hewn asks about is set up.")]),
+      );
+    }
+    // A terminal's step is done outside this screen: look again every 3 s while one shows, for up to 10 minutes.
+    if (open.some((x) => x.command) && document.visibilityState === "visible" && Date.now() < watchUntil) timer = setTimeout(fill, 3000);
   };
-  fill();
-  list.refresh = fill;
+  list.refresh = () => ((watchUntil = Date.now() + WATCH_MS), fill());
+  list.refresh();
   return list;
 }
 

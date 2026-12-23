@@ -173,9 +173,11 @@ describe("workerd host (integration)", () => {
     await call("setSecret", "site-connection", "API_KEY", "k");
     await sv.admin("approve", { capabilityId: "site-connection" });
     assert.deepEqual((await invoke("site-connection", "site")).result, { config: { SITE_URL: "https://example.com" } });
-    assert.equal((await invoke("site-connection", "site", { fetch: "https://example.org/" })).result.status, 403, "a host outside the config is refused");
-    const allowed = (await invoke("site-connection", "site", { fetch: "https://example.com/" })).result.status;
-    assert.notEqual(allowed, 403, "the config's host passes the gate (0 when offline)");
+    const outside = (await invoke("site-connection", "site", { fetch: "https://example.org/" })).result;
+    assert.deepEqual([outside.status, outside.denied], [403, true], "a host outside the config is refused by the egress gate");
+    // The gate lets it through; what the remote answers (200, a 403 of its own on shared CI IPs, 0 when offline) is its business.
+    const allowed = (await invoke("site-connection", "site", { fetch: "https://example.com/" })).result;
+    assert.equal(allowed.denied, false, `the config's host passes the gate: ${JSON.stringify(allowed)}`);
   });
 
   test("the web client works on workerd: sign in, then the API", async () => {

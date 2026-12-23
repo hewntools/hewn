@@ -23,6 +23,14 @@
     {
      "id": "issue-tracker",
      "answered": false
+    },
+    {
+     "id": "todoist-today",
+     "answered": false
+    },
+    {
+     "id": "garmin-trend",
+     "answered": false
     }
    ]
   }
@@ -82,6 +90,12 @@
     },
     {
      "answered": true
+    },
+    {
+     "answered": false
+    },
+    {
+     "answered": false
     }
    ]
   }
@@ -115,6 +129,14 @@
     {
      "id": "issue-tracker",
      "answered": true
+    },
+    {
+     "id": "todoist-today",
+     "answered": false
+    },
+    {
+     "id": "garmin-trend",
+     "answered": false
     }
    ]
   }
@@ -167,6 +189,12 @@
    "tools": [
     {
      "answered": true
+    },
+    {
+     "answered": false
+    },
+    {
+     "answered": false
     },
     {
      "answered": false
@@ -443,6 +471,182 @@
    "sent": {
     "to": "Ada Lovelace (@ada)"
    }
+  }
+ },
+ {
+  "name": "Todoist Today's lines come after the others'",
+  "operation": "preview",
+  "calls": {
+   "habits/brief_lines@1": {
+    "lines": [
+     {
+      "id": "yesterday",
+      "label": "How yesterday went",
+      "text": "Habits yesterday: all 3 done."
+     }
+    ]
+   },
+   "todoist-today/brief_lines@1": {
+    "lines": [
+     {
+      "id": "overdue",
+      "label": "Overdue tasks",
+      "text": "Overdue in Todoist: 1 task. Pay the rent."
+     },
+     {
+      "id": "today",
+      "label": "Due today",
+      "text": "Due today in Todoist: 2 tasks. Gym, Call the bank."
+     }
+    ]
+   }
+  },
+  "expect": {
+   "lines": [
+    {
+     "tool": "habits",
+     "id": "yesterday"
+    },
+    {
+     "tool": "todoist-today",
+     "tool_name": "Todoist Today",
+     "id": "overdue",
+     "on": true
+    },
+    {
+     "tool": "todoist-today",
+     "id": "today",
+     "on": true
+    }
+   ],
+   "tools": [
+    {
+     "id": "habits",
+     "answered": true
+    },
+    {
+     "id": "issue-tracker",
+     "answered": false
+    },
+    {
+     "id": "todoist-today",
+     "answered": true
+    },
+    {
+     "id": "garmin-trend",
+     "answered": false
+    }
+   ]
+  }
+ },
+ {
+  "name": "turn a Todoist Today line off",
+  "operation": "set_line",
+  "input": {
+   "tool": "todoist-today",
+   "line": "overdue",
+   "on": false
+  },
+  "expect": {
+   "tool": "todoist-today",
+   "line": "overdue",
+   "on": false
+  }
+ },
+ {
+  "name": "a Todoist Today line turned off is listed, marked off",
+  "operation": "preview",
+  "calls": {
+   "habits/brief_lines@1": {
+    "lines": [
+     {
+      "id": "yesterday",
+      "label": "How yesterday went",
+      "text": "Habits yesterday: all 3 done."
+     }
+    ]
+   },
+   "todoist-today/brief_lines@1": {
+    "lines": [
+     {
+      "id": "overdue",
+      "label": "Overdue tasks",
+      "text": "Overdue in Todoist: 1 task. Pay the rent."
+     },
+     {
+      "id": "today",
+      "label": "Due today",
+      "text": "Due today in Todoist: 2 tasks. Gym, Call the bank."
+     }
+    ]
+   }
+  },
+  "expect": {
+   "lines": [
+    {
+     "tool": "habits",
+     "id": "yesterday",
+     "on": true
+    },
+    {
+     "tool": "todoist-today",
+     "id": "overdue",
+     "on": false
+    },
+    {
+     "tool": "todoist-today",
+     "id": "today",
+     "on": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "turn a Garmin Trend line off",
+  "operation": "set_line",
+  "input": {
+   "tool": "garmin-trend",
+   "line": "last_night",
+   "on": false
+  },
+  "expect": {
+   "tool": "garmin-trend",
+   "line": "last_night",
+   "on": false
+  }
+ },
+ {
+  "name": "a Garmin Trend line turned off is listed, marked off",
+  "operation": "preview",
+  "calls": {
+   "garmin-trend/brief_lines@1": {
+    "lines": [
+     {
+      "id": "last_night",
+      "label": "Last night",
+      "text": "Last night: 7h 20m asleep."
+     },
+     {
+      "id": "trend",
+      "label": "Training and recovery",
+      "text": "Last 7 days: 3 runs, 2h 40m. Training up, recovery holding."
+     }
+    ]
+   }
+  },
+  "expect": {
+   "lines": [
+    {
+     "tool": "garmin-trend",
+     "id": "last_night",
+     "on": false
+    },
+    {
+     "tool": "garmin-trend",
+     "id": "trend",
+     "on": true
+    }
+   ]
   }
  }
 ]

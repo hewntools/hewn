@@ -1,0 +1,96 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- "Today", drawn by Todoist Today itself: how many tasks are left for today, overdue first, each with a tick that
+     ticks it off in Todoist (complete@1). Hewn fills a size's template with what widget_today@1 returns. The top right
+     corner (36 × 36) stays free for Hewn's icon. -->
+<style>
+.tt { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; color: var(--text);
+  font: 13px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif;
+  --tomato: light-dark(#c8432a, #ff8f73); --tomato-soft: light-dark(#fbe9e4, #3a1d17); --leaf: light-dark(#2e7a4c, #7fd3a0);
+  --p1: light-dark(#c8432a, #ff8f73); --p2: light-dark(#b16300, #ffb757); --p3: light-dark(#2c5fc4, #93b2ff);
+  --round: ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
+.tt * { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
+.tt .count { font: 760 34px/0.95 var(--round); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tt .word { font: 650 13px/1.2 system-ui, sans-serif; color: var(--text-2); white-space: nowrap; }
+.tt .late { color: var(--tomato); font-weight: 650; }
+.tt .calm { font: 680 15px/1.2 var(--round); color: var(--leaf); }
+.tt .hint { font-size: 12px; color: var(--text-2); }
+.tt .warn { font-size: 11.5px; color: var(--tomato); }
+.tt .rest { font-size: 11.5px; color: var(--text-2); }
+/* Before Todoist has been read: a headline in place of the count (medium and large). */
+.tt .not-read { font: 720 22px/1.15 var(--round); letter-spacing: -0.01em; padding-right: 30px; }
+.tt .not-read + .hint { margin-top: 6px; }
+/* A row: a tick in its priority's colour, the task, and when. */
+.tt .row { display: flex; align-items: center; gap: 9px; min-height: 34px; }
+/* The tick: a 36 px tap target, its circle drawn inside (the margin keeps the row as tight as the circle). */
+.tt .tick { flex: none; position: relative; width: 36px; height: 36px; margin: -8px; border-radius: 50%; cursor: pointer; }
+.tt .tick::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; border: 2px solid var(--text-3, #9aa0a6); }
+.tt .tick:hover::before { background: var(--leaf); border-color: var(--leaf); }
+.tt .p1 .tick::before { border-color: var(--p1); }
+.tt .p2 .tick::before { border-color: var(--p2); }
+.tt .p3 .tick::before { border-color: var(--p3); }
+.tt .content { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 560; }
+.tt .when { flex: none; font-size: 11.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.tt .is-late .when { color: var(--tomato); font-weight: 650; }
+
+/* small */
+.tt.s { padding: 12px 12px 10px; }
+.tt.s .head { padding-right: 30px; }
+.tt.s .word { margin-top: 4px; }
+.tt.s .late { margin-top: 2px; font-size: 12px; }
+.tt.s .warn { margin-top: 2px; }
+.tt.s .top { margin-top: auto; display: flex; gap: 8px; align-items: flex-start; }
+.tt.s .top .content { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; }
+.tt.s .calm, .tt.s .hint { margin-top: auto; }
+/* medium */
+.tt.m { padding: 12px 14px 8px; }
+.tt.m .head { display: flex; align-items: baseline; gap: 8px; padding-right: 30px; height: 34px; }
+.tt.m .head .count { font-size: 30px; }
+.tt.m .rows { margin-top: auto; }
+.tt.m .calm { margin-top: auto; margin-bottom: 6px; }
+.tt.m .warn { margin-top: 2px; }
+/* large */
+.tt.l { padding: 14px 14px 10px; }
+.tt.l .head { display: flex; align-items: baseline; gap: 8px; padding-right: 30px; }
+.tt.l .head .count { font-size: 38px; }
+.tt.l .rows { margin-top: 10px; padding-top: 4px; border-top: 1px solid var(--border); }
+.tt.l .rest { margin-top: auto; padding-top: 4px; }
+.tt.l .calm { margin-top: 14px; }
+.tt.l .hint { margin-top: 6px; }
+.tt.l .warn { margin-top: 4px; }
+</style>
+
+<template data-size="small">
+  <div class="tt s">
+    {{#unread}}<p class="count">–</p><p class="word">left today</p><p class="hint">Open the tool once Todoist is set up.</p>{{/unread}}
+    {{#none}}<p class="count">0</p><p class="word">tasks left</p>{{#failed}}<p class="warn">Todoist couldn't be read.</p>{{/failed}}<p class="calm">All done for today</p>{{/none}}
+    {{#count}}
+    <div class="head"><p class="count">{{count}}</p><p class="word">{{word}}</p>{{#overdueWord}}<p class="late">{{overdueWord}}</p>{{/overdueWord}}{{#failed}}<p class="warn">Todoist couldn't be read.</p>{{/failed}}</div>
+    {{#top}}<div class="top {{p}}{{#late}} is-late{{/late}}"><span class="tick" data-run="complete@1" data-input='{"id": {{id}}}' aria-label="Tick off {{content}}"></span><p class="content">{{content}}</p></div>{{/top}}
+    {{/count}}
+  </div>
+</template>
+
+<template data-size="medium">
+  <div class="tt m">
+    {{#unread}}<p class="not-read">Not read yet</p><p class="hint">Set up the Todoist connection, then open the tool.</p>{{/unread}}
+    {{^unread}}<div class="head"><p class="count">{{shown}}</p><p class="word">{{word}}</p>{{#overdueWord}}<span class="late">{{overdueWord}}</span>{{/overdueWord}}</div>{{/unread}}
+    {{#failed}}<p class="warn">Todoist couldn't be read: see the tool.</p>{{/failed}}
+    {{#none}}<p class="calm">All done for today{{#doneWord}} · {{doneWord}}{{/doneWord}}</p>{{/none}}
+    <div class="rows">
+      {{#m}}<div class="row {{p}}{{#late}} is-late{{/late}}"><span class="tick" data-run="complete@1" data-input='{"id": {{id}}}' aria-label="Tick off {{content}}"></span><p class="content">{{content}}</p><span class="when">{{when}}</span></div>{{/m}}
+    </div>
+  </div>
+</template>
+
+<template data-size="large">
+  <div class="tt l">
+    {{#unread}}<p class="not-read">Not read yet</p><p class="hint">Set up the Todoist connection, then open the tool.</p>{{/unread}}
+    {{^unread}}<div class="head"><p class="count">{{shown}}</p><p class="word">{{word}}</p>{{#overdueWord}}<span class="late">{{overdueWord}}</span>{{/overdueWord}}</div>{{/unread}}
+    {{#failed}}<p class="warn">Todoist couldn't be read: see the tool.</p>{{/failed}}
+    {{#none}}<p class="calm">All done for today</p><p class="hint">Nothing is due today or overdue in Todoist{{#doneWord}}; {{doneWord}}{{/doneWord}}.</p>{{/none}}
+    {{#count}}<div class="rows">
+      {{#l}}<div class="row {{p}}{{#late}} is-late{{/late}}"><span class="tick" data-run="complete@1" data-input='{"id": {{id}}}' aria-label="Tick off {{content}}"></span><p class="content">{{content}}</p><span class="when">{{when}}</span></div>{{/l}}
+    </div>{{/count}}
+    {{#lMore}}<p class="rest">{{lMore}}</p>{{/lMore}}
+  </div>
+</template>

@@ -53,6 +53,16 @@ Issue Tracker, in Official Tools, follows issues on GitHub through this connecti
 
 It writes nothing to GitHub.
 
+### Hewn Feedback
+
+Hewn Feedback, in Official Tools, is for feedback on Hewn itself: you write it, post it as an issue on hewntools/hewn on GitHub, and follow it. It works with this connection but doesn't need it: without it, writing and posting work, and its screen says that following needs the GitHub connection, with a link to add it. A fresh install starts empty.
+- **Write:** one box. Its first line becomes the title. What you type is kept as a draft until you post it, and a draft opens again into the box. An agent can write one for you (`add_draft`).
+- **Post:** **Post on GitHub** opens GitHub's own page for a new issue in a new tab, with the title and text filled in, and you press **Submit** there. Issues on GitHub are public: anyone can read what you post. A text too long to fill in on that page goes on your clipboard when you press the button, and the page asks you to paste it.
+- **Follow:** the tool reads which GitHub account the connection's token belongs to, then the issues that account opened on hewntools/hewn: open or closed, labels, milestone, and who wrote the last new comment. A draft you posted is matched to its issue by its title; if you changed the title on GitHub, match it by hand. It looks when its screen opens (at most every 15 minutes) and when you press **Refresh**. Its page in Official Tools suggests an hourly schedule for `refresh`, so its widget shows what changed.
+- **Since you last looked:** each issue says what changed, and the widget shows how many of your issues are open and what changed last. The tick on a row, or opening the issue, clears it; **All looked at** clears all.
+
+It posts nothing to GitHub: no agent can post through it.
+
 ## Hewn's Telegram connection
 
 Hewn's own Telegram connection sends messages to you, and does nothing else:
@@ -77,7 +87,7 @@ Install [Daily Brief](#daily-brief), ask for a tool that uses it ("Message me on
 ### Daily Brief
 
 With Daily Brief, in Official Tools, you get one short message a day through this connection, with a line or two from the Official Tools you have. Install the connection first: Daily Brief's **Install** waits until you have it.
-- **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#official-tools), and how many issues need you, from [Issue Tracker](#issue-tracker). Each is optional: a tool you don't have, haven't allowed it to read yet, or have from before Hewn 0.5 (which has no lines to give) is left out with no error. Once you install one, allow Daily Brief to read it on Daily Brief's Info page, under **Allowed to**. If your Habits is from before 0.5, update it on Habits' page first, then allow it on Daily Brief's Info page as above.
+- **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#official-tools), how many issues need you, from [Issue Tracker](#issue-tracker), your overdue tasks and today's, from [Todoist Today](#todoist-today), and last night and the training and recovery trend, from [Garmin Trend](#garmin-trend). Each is optional: a tool you don't have, haven't allowed it to read yet, or have from before Hewn 0.5 (which has no lines to give) is left out with no error. Once you install one, allow Daily Brief to read it on Daily Brief's Info page, under **Allowed to**. If your Habits is from before 0.5, update it on Habits' page first, then allow it on Daily Brief's Info page as above.
 - **Its screen:** the brief as it would go now, **Send now**, a switch for each line, and every brief it sent, with why when one didn't go.
 - **Each morning:** the brief goes only when you press **Send now** or a schedule runs it. On its page, under **Schedules**, press **+ Add schedule** and pick `send_brief`, daily at the time you want it.
 
@@ -99,7 +109,20 @@ Garmin lets a key last a year at most. When it has run out (or you revoked it), 
 
 Trading the key for a token is a POST, so with `HEWN_NETWORK=get` ([trying a backup](data.md#trying-a-backup-without-it-acting-for-you)) the connection can't read.
 
-On its own it shows nothing on Home. Ask for a tool that uses it ("Show last night's sleep from Garmin on Home"), or let an agent call it.
+On its own it shows nothing on Home. Install [Garmin Trend](#garmin-trend), ask for a tool that uses it ("Show last night's sleep from Garmin on Home"), or let an agent call it.
+
+### Garmin Trend
+
+Garmin Trend, in Official Tools, shows how training and recovery are trending, from the last four weeks read through this connection. Install the connection first: Garmin Trend's page in Official Tools says so, with a link to it, and its **Install** waits until you have it.
+- **The trend:** training time, sleep, overnight HRV, Body Battery charged overnight and steps. Each one compares the last 7 days with the 3 weeks before: up, down, or about the same (within 5%). Its 28 days are drawn as a small line beside it. Above them, one sentence sums it up ("More training than the 3 weeks before; recovery is down.").
+- **Last night:** HRV with Garmin's status, time asleep with the sleep score, and how much the Body Battery charged.
+- **Week by week:** training time stacked by kind of activity, and sleep split into deep, REM and light.
+- **On Home:** its widget shows last night's HRV and each measure's direction; the large size adds the four weeks' training time.
+- **Refresh:** the screen reads Garmin again when you open it. Its install sheet suggests a schedule for `refresh` each morning at 07:00: Garmin's data comes a day at a time, so once a day has the widget ready with last night's numbers. The days read stay in the tool, a row a day, without Garmin's ids. When part of Garmin can't be read, the rest is read and the screen says what wasn't.
+- **Your agents and Daily Brief:** `trend` gives agents you allow the same numbers the screen draws. [Daily Brief](#daily-brief) gets two lines: last night, and the trend.
+- **Your day and sample data:** the four weeks end on today in your time zone, the one your browser sends when the screen opens. The sample days are kept apart from Garmin's: Daily Brief leaves them out, and the first read from Garmin replaces them.
+
+It writes nothing to Garmin.
 
 ## Hewn's Todoist connection
 
@@ -112,7 +135,20 @@ Hewn's own Todoist connection reads your tasks, and changes them only by complet
 
 It has no operation that edits or deletes a task or a project. It asks to reach `api.todoist.com` and for your API token: in Todoist, **Settings › Integrations › Developer**, then **Copy API token**. Todoist's token can do anything in your account, so the connection's operations are what limit it. Paste it in the connection's **Set up** on Connections. A token Todoist refuses later (wrong, or reset) shows as **expired** there, with where to find it: paste the new one with **Replace** on the connection's page.
 
-On its own it shows nothing on Home. Ask for a tool that uses it ("Put my overdue Todoist tasks on Home"), or let an agent call it.
+On its own it shows nothing on Home. Install [Todoist Today](#todoist-today), ask for a tool that uses it ("Put my Todoist tasks tagged @errands on Home"), or let an agent call it.
+
+### Todoist Today
+
+Todoist Today, in Official Tools, shows today's and overdue tasks from Todoist through this connection. Install the connection first: Todoist Today's page in Official Tools says so, with a link to it, and its **Install** waits until you have it.
+- **The list:** overdue tasks first, oldest first, then today's; within a day, p1 first, then by time. Each shows its project, its time or the day it was due, and a link to the task in Todoist.
+- **Tick off and add:** a tick closes the task in Todoist (a recurring one moves on to its next date there). **Add** adds a task in Todoist, due today unless you write another day (`tomorrow`, `every friday`).
+- **On Home:** its widget shows how many tasks are left for today, overdue ones counted apart, with a tick on each row.
+- **Refresh:** the screen reads Todoist again when you open it. Its install sheet suggests an hourly schedule for `refresh`, so the widget keeps up without the screen being opened. The last list read stays in the tool, with when it was read; when Todoist can't be read, the screen and the widget say so and show that list. Daily Brief uses that list only if it was read the same day; otherwise its line says Todoist couldn't be read, and when the last list is from.
+- **Your agents and Daily Brief:** `list_today`, `complete` and `add` for agents you allow, and two lines for [Daily Brief](#daily-brief): overdue tasks, and what's due today.
+- **Your day:** today and overdue are counted in your time zone, the one your browser sends when the screen opens. Until the screen has been opened once, they're counted in UTC.
+- **Sample data:** sample tasks are kept apart from Todoist's. Ticking one off stays in Todoist Today, and Daily Brief leaves them out. The first time Todoist is read, its tasks replace them.
+
+Todoist stays where your tasks live: nothing is edited or deleted there, and a task is only ticked off or added when you or an agent you allowed does it.
 
 ## Hewn's Notion connection
 
