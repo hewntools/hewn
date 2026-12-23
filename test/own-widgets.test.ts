@@ -603,6 +603,45 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
     for (const [name, , , found, where = ""] of cases) assert.deepEqual(about(r.errors, name), found ? [`${name} · small${where}: ${found} under the tool's icon. ${keep}`] : [], name);
   });
 
+  test("Habits' own widget keeps the icon corner free on every day: the longest weekday with the widest dates, and long names", { skip }, async () => {
+    // Hewn's check runs on the day a tool is installed: a date that's wider than the corner allows fails the install.
+    const layout = parseLayout(readFileSync(join(FIXTURES, "../../seeds/habits/ui/widgets/today.html"), "utf8"), ALL).layout!;
+    const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    const dates = ["28 May", "28 Sep", "30 Nov", "23 Dec", "1 Jan"];
+    const habit = (id: number, name: string, done: boolean, streak: number) => ({ id, name, done, streak, days: Array.from({ length: 7 }, (_, i) => ({ c: i === 6 ? (done ? "on live" : "now") : "on" })) });
+    const habits = [habit(1, "Stretch for ten minutes before breakfast every day", true, 120), habit(2, "Read to the kids", false, 0), habit(3, "No phone after 22:00", true, 9)];
+    const links = (n: number) => Array.from({ length: n }, (_, i) => ({ on: i < 2 }));
+    const widgets: VisualWidget[] = [];
+    for (const weekday of weekdays)
+      for (const date of dates) {
+        const data = { text: "", weekday, wd: weekday.slice(0, 3), date, count: 2, total: 3, all: false, chain: true, links4: links(3), links6: links(3), links10: links(3), links16: links(3), next: { id: 2, name: habits[1].name }, four: habits, five: habits, more: 0, axis: weekdays.map((d) => ({ letter: d[0], today: d === weekday })) };
+        widgets.push({ name: `habits ${weekday} ${date}`, title: "Habits", sizes: ALL, view: ownViews(layout, data, ALL), layout: "ui/widgets/today.html" });
+      }
+    const r = await sheet(widgets);
+    assert.deepEqual(r.errors, []);
+  });
+
+  test("the other Official Tools' own widgets keep the icon corner free with their widest heads: big counts, Today, a long page number", { skip }, async () => {
+    const layoutOf = (id: string, file: string, sizes: string[]) => parseLayout(readFileSync(join(FIXTURES, `../../seeds/${id}/ui/widgets/${file}.html`), "utf8"), sizes).layout!;
+    const SM = ["small", "medium"];
+    const widgets: VisualWidget[] = [];
+    const add = (id: string, file: string, sizes: string[], label: string, data: Record<string, unknown>) =>
+      widgets.push({ name: `${id} ${label}`, title: id, sizes, view: ownViews(layoutOf(id, file, sizes), data, sizes), layout: `ui/widgets/${file}.html` });
+    for (const count of [1, 12, 128]) add("plant-log", "due", SM, `${count} due`, { any: true, count, needs: count === 1 ? "needs water" : "need water", three: [], five: [], allgood: "" });
+    add("plant-log", "due", SM, "all watered", { any: true, count: 0, three: [], five: [], allgood: "Next: the Monstera on Wednesday 30 September" });
+    for (const days of [0, 1, 88, 364]) {
+      const next = { days, unit: days === 1 ? "day" : "days", who: "Grandma Margaretha", what: "Turns 100 on Wednesday", status: "Nothing yet", cls: "g-none", when: "" };
+      add("gift-ideas", "upcoming", ["small"], `in ${days}`, { any: true, empty: "", next, ribbon: [], three: [next], four: [next] });
+    }
+    for (const count of [1, 128, 1234]) add("issue-tracker", "attention", SM, `${count} need you`, { count, word: count === 1 ? "needs you" : "need you", mMore: `+${count} more`, top: null, m: [] });
+    for (const [percent, page] of [[100, 0], [0, 880], [0, 1234], [0, 9999]]) {
+      const first = { title: "The Left Hand of Darkness", author: "Ursula K. Le Guin", cloth: 1, counted: percent > 0, percent, page, left: "" };
+      add("reading-list", "nightstand", ["small"], `${percent}% page ${page}`, { count: 1, first, others: [], also: "", more: 0 });
+    }
+    const r = await sheet(widgets);
+    assert.deepEqual(r.errors.filter((e) => e.includes("under the tool's icon")), []);
+  });
+
   test("a real build: the fixture's hostile widget fails it; without it the tool goes live with its sheet kept; Reading List's own widget passes", { skip }, async () => {
     await assert.rejects(installFrom(t.platform, join(FIXTURES, "own-widget")), /widgets didn't render cleanly:\s+- console\.error: widget hostile · small: a widget runs no script[^\n]*Take out of ui\/widgets\/hostile\.html/);
     const copy = fixtureCopy((dir, m) => {
