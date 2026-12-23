@@ -125,7 +125,7 @@ const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your ac
  */
 export const WEB_CODE = [
   ...["index.html", "boot.js", "app.js", "kit.js", "passkey.js", "app.css"],
-  ...["accounts", "activity", "add-passkey", "agents", "appearance", "brief", "build", "builder-watch", "connect", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "turns", "versions", "widgets"].map((m) => `app/${m}.js`),
+  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "turns", "versions", "widgets"].map((m) => `app/${m}.js`),
 ];
 let webBuild: Promise<string> | undefined;
 
@@ -332,14 +332,14 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         const start = (conversation: BuildTurn[] | undefined) =>
           platform.modify(owner, { capabilityId: id, request: body.request, ...(body.after ? { after: String(body.after) } : {}), ...(body.schedules !== undefined ? { schedules: body.schedules } : {}), ...(body.held !== undefined ? { held: body.held } : {}), ...(body.failed !== undefined ? { failed: body.failed } : {}), ...pick(body, ["model", "effort"]), ...(conversation !== undefined ? { conversation } : {}) });
         // `thread`: built from the tool's thread, with the conversation going on there (not the client's copy of it).
-        return body.thread === true && body.held === undefined && body.failed === undefined ? platform.buildFromThread(owner, id, start) : start(body.conversation);
+        return body.thread === true && body.held === undefined && body.failed === undefined ? buildFromThread(platform, owner, id, start) : start(body.conversation);
       }
       // Polish: the passes on a tool already live (owner only). `realData`: the builder sees a copy of the tool's own data.
       case "POST polish": {
         const body = await readJson(req);
         const start = (conversation: BuildTurn[] | undefined) =>
           platform.polish(owner, { capabilityId: id, ...(body.note !== undefined ? { note: body.note } : {}), ...(body.realData !== undefined ? { realData: body.realData } : {}), ...pick(body, ["model", "effort"]), ...(conversation !== undefined ? { conversation } : {}) });
-        return body.thread === true ? platform.buildFromThread(owner, id, start) : start(body.conversation);
+        return body.thread === true ? buildFromThread(platform, owner, id, start) : start(body.conversation);
       }
       // The tool's thread (#482): its turns, its builds and the versions they made, and a reply on its way.
       case "GET thread":
@@ -359,7 +359,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         const body = await readJson(req);
         const start = (conversation: BuildTurn[] | undefined) =>
           platform.addWidgets(owner, { capabilityId: id, ...(body.request ? { request: String(body.request) } : {}), ...(body.after ? { after: String(body.after) } : {}), ...pick(body, ["model", "effort"]), ...(conversation !== undefined ? { conversation } : {}) });
-        return body.thread === true ? platform.buildFromThread(owner, id, start) : start(body.conversation);
+        return body.thread === true ? buildFromThread(platform, owner, id, start) : start(body.conversation);
       }
       // A renewal for the open page's frame whose session ran out (only its api/session, under the UI key, takes it).
       case "POST renew":
@@ -593,6 +593,13 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     const shown: unknown = (await readJson(req)).version;
     const running = host.version ? await host.version().catch(() => undefined) : undefined;
     if (typeof shown === "string" && parseVersion(shown) && running && (cmpVersion(shown, running) ?? 1) <= 0) tell(platform, shown);
+    return { ok: true };
+  }
+
+  // The Get started row, opened: it goes (its page in Official Tools has Install), whether or not it's installed there.
+  if (resource === "inbox" && id === "get-started" && method === "POST") {
+    platform.agents(owner); // owner only
+    if (platform.registry.getKv(GET_STARTED_ROW) === true) platform.registry.setKv(GET_STARTED_ROW, false);
     return { ok: true };
   }
 
@@ -1027,6 +1034,14 @@ class ThreadReply {
   }
 }
 const threadReplies = new Map<string, ThreadReply>();
+/**
+ * A build from the tool's thread: refused while a reply in it is on its way (asked for in this tab or another), so a
+ * build never starts without what that reply says, or ends the conversation under it.
+ */
+function buildFromThread(platform: Platform, owner: Agent, capabilityId: string, start: Parameters<Platform["buildFromThread"]>[2]) {
+  if (threadReplies.has(capabilityId)) throw new PlatformError("conflict", "A reply in this thread is on its way. Build once it comes, or stop it.");
+  return platform.buildFromThread(owner, capabilityId, start);
+}
 
 /**
  * A reply as the intake reads it back next turn: its message, and what it proposed in full. The web client's turnOf
@@ -1316,7 +1331,7 @@ export interface InboxItem {
    * "release": Hewn was updated (asks for nothing: gone once the owner opens it or puts it away). "updates": Official
    * Tools have a later version of tools the owner installed from them and hasn't changed (one row for all of them).
    */
-  kind: "grant" | "build" | "review" | "agent" | "confirmation" | "schedule" | "model" | "model-key" | "spend" | "connection" | "builder-model" | "builder-sign-in" | "suspended" | "key-lock" | "release" | "updates";
+  kind: "grant" | "build" | "review" | "agent" | "confirmation" | "schedule" | "model" | "model-key" | "spend" | "connection" | "builder-model" | "builder-sign-in" | "suspended" | "key-lock" | "release" | "get-started" | "updates";
   id: string;
   capabilityId?: string;
   agentId?: string;
@@ -1334,8 +1349,8 @@ export interface InboxItem {
   /** "updates": the tools that have one, for the row's icons. */
   capabilityIds?: string[];
   /**
-   * "release": the update brought Get started, which this Hewn doesn't have (it came from before 0.5.0): the notice
-   * names it, with a link that opens its page in Official Tools to install it. Nothing is installed by itself.
+   * "get-started": the update brought Get started, which this Hewn doesn't have (it came from before 0.5.0): a row that
+   * opens its page in Official Tools to install it. Nothing is installed by itself.
    */
   getStarted?: { id: string; name: string; icon: HubCard["icon"] };
   /**
@@ -1397,10 +1412,34 @@ const beforeGetStarted = (v: unknown) => {
   const i = core.findIndex((n, k) => n !== GET_STARTED_FROM[k]);
   return i >= 0 && core[i] < GET_STARTED_FROM[i];
 };
+/**
+ * Whether the Inbox has the Get started row (kv): true from the update across 0.5.0 on, false once the row was opened.
+ * Kept apart from the notice after the update, which goes once seen: an owner who reads What's new first keeps the row.
+ */
+export const GET_STARTED_ROW = "inbox:get-started";
+/**
+ * After an update across the release that brought Get started, on a Hewn without it (an updated Hewn doesn't get it by
+ * itself): a row that opens its page in Official Tools, while they have it. It stays until Get started is installed (and
+ * comes back if it's deleted) or the row is opened.
+ */
+async function getStartedRow(platform: Platform, host: Partial<Pick<SurfaceHost, "shelf">>): Promise<InboxItem[]> {
+  if (platform.registry.getKv(GET_STARTED_ROW) !== true || !host.shelf) return [];
+  const has = platform.registry.getCapability(GET_STARTED);
+  if (has?.activeVersion && !has.archivedAt) return [];
+  const shelf = (await host.shelf.tools().catch(() => ({ tools: [] }))).tools;
+  const card = shelf.some((x) => x.id === GET_STARTED) ? platform.hubCards(WEB_USER, shelf).find((c) => c.id === GET_STARTED) : undefined;
+  if (!card) return [];
+  // Its tile, as Official Tools show it: the row is drawn before it's installed.
+  return [{ kind: "get-started", id: GET_STARTED, title: `${card.name} is in Official Tools`, detail: "Set up Hewn step by step.", severity: "info", action: `Add ${card.name} ›`, getStarted: { id: card.id, name: card.name, icon: card.icon } }];
+}
 export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, "version"> & Partial<Pick<SurfaceHost, "shelf">>): Promise<InboxItem[]> {
   const version = host.version ? await host.version().catch(() => undefined) : undefined;
   // Not a release's version ("unknown"): nothing to say, nothing kept.
   if (!version || !parseVersion(version)) return [];
+  return [...noticeFor(platform, version), ...(await getStartedRow(platform, host))];
+}
+/** The notice for `version`, the one Hewn runs, if the owner wasn't told of it yet. */
+function noticeFor(platform: Platform, version: string): InboxItem[] {
   const madeBy = platform.registry.getKv<unknown>(STORE_MADE_BY);
   // Never told yet: a store that says which version made it counts that one as told; one made before that mark but
   // marked with its date is a new Hewn (told now, quietly); one made before either mark was updated from before 0.4.14.
@@ -1410,16 +1449,9 @@ export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, 
   if (told !== undefined && !newerThanTold(version, told)) return (stored === undefined && tell(platform, version), []);
   const item: InboxItem = { kind: "release", id: version, title: `Hewn is updated to ${version}`, detail: "What's new ›", severity: "info", action: "What's new ›" };
   // Updated across the release that brought Get started (from one before it, or from before 0.4.14, which says no
-  // version), and without it (an updated Hewn doesn't get it by itself): the notice names it, while Official Tools
-  // have it.
+  // version): its row starts, once (opened, it doesn't come back).
   const crossed = (told === undefined || beforeGetStarted(told)) && !beforeGetStarted(version);
-  const has = platform.registry.getCapability(GET_STARTED);
-  if (crossed && !(has?.activeVersion && !has.archivedAt) && host.shelf) {
-    const shelf = (await host.shelf.tools().catch(() => ({ tools: [] }))).tools;
-    const card = shelf.some((x) => x.id === GET_STARTED) ? platform.hubCards(WEB_USER, shelf).find((c) => c.id === GET_STARTED) : undefined;
-    // Its tile, as Official Tools show it: the row is drawn before it's installed.
-    if (card) item.getStarted = { id: card.id, name: card.name, icon: card.icon };
-  }
+  if (crossed && platform.registry.getKv(GET_STARTED_ROW) === undefined) platform.registry.setKv(GET_STARTED_ROW, true);
   return [item];
 }
 
@@ -1473,6 +1505,7 @@ export function inboxLink(n: InboxItem): string {
   const enc = encodeURIComponent;
   if ((n.kind === "build" || n.kind === "review") && n.buildId) return `/#/b/${enc(n.buildId)}`;
   if (n.kind === "agent") return "/#/agents";
+  if (n.kind === "get-started" && n.getStarted) return `/#/new/tools/${enc(n.getStarted.id)}?install=1`;
   if (n.kind === "builder-model" || n.kind === "builder-sign-in") return "/#/settings/ai";
   if (n.kind === "model-key" || (n.kind === "spend" && !n.capabilityId)) return "/#/settings/ai/models";
   if (n.kind !== "confirmation" && n.kind !== "key-lock" && n.capabilityId) return `/#/c/${enc(n.capabilityId)}`;

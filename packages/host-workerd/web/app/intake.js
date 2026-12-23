@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The intake (a page, or in the change drawer), its proposal card, and kept conversations.
-import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, confirmDialog, dayLabel, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, postStream, setWallpaper, toast } from "../kit.js";
+import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, confirmDialog, dayLabel, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, menuGlyph, postStream, setWallpaper, toast } from "../kit.js";
+import { agentTile } from "./agents.js";
 import { briefParts, changeLine } from "./brief.js";
 import { brandTile, goAfter, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, rewriter, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
 import { installFromFileOrLink, toolRef } from "./install.js";
@@ -324,6 +325,8 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     }
     latest = { card, summary };
     thread.append(card);
+    // Drawn while a reply is on its way: its Build starts off.
+    card.querySelectorAll("button[data-build]").forEach((b) => b.recount?.());
     card.scrollIntoView({ block: "nearest" });
   };
   const keepTalking = () => input.focus();
@@ -382,8 +385,9 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   const ask = async (e) => {
     e?.preventDefault();
     const text = input.value.trim() || modeText;
-    // One turn at a time: the box is disabled while the intake answers (Draft now submits through here too).
-    if (!text || input.disabled) return;
+    // One turn at a time: the box is disabled while the intake answers (Draft now submits through here too), and Send
+    // is Stop while a reply another tab asked for is on its way.
+    if (!text || input.disabled || pendingStop) return;
     // A message may be attachments alone ("like this", with a screenshot).
     if (!text && !pending.length) return;
     if (focus === null && widgetParam && !widgetsMode && capId) focus = ((await api(`/capabilities/${enc(capId)}`).catch(() => null))?.widgets ?? []).find((w) => w.name === widgetParam) ?? false;
@@ -445,6 +449,11 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     }
   };
 
+  /** A reply on its way (sent here or in another tab): a proposal's Build is off until it comes. */
+  const replying = (on) => {
+    thread.toggleAttribute("data-replying", on);
+    thread.querySelectorAll("button[data-build]").forEach((b) => b.recount?.());
+  };
   /** A reply on its way, shown here: the typing dots, what it's doing, its words as they come. Send is Stop. Returns the clean-up. */
   const awaitReply = (flight) => {
     const typing = h("div", { class: "bubble them typing", role: "status", "aria-label": "Thinking" }, h("i"), h("i"), h("i"));
@@ -456,6 +465,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     startOver.disabled = true;
     const stopBtn = h("button", { type: "button", class: `stop-btn ${embedded ? "" : "lg"}`, "aria-label": "Stop", title: "Stop", onclick: () => flight.stop() }, h("span", { class: "stop-square", "aria-hidden": "true" }));
     send.replaceWith(stopBtn);
+    replying(true);
     const showProgress = (p) => {
       if (p.activity) activity.textContent = `${p.activity}…`;
       if (p.message === undefined && p.questions === undefined) return;
@@ -470,6 +480,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
       live.remove();
       activity.remove();
       stopBtn.replaceWith(send);
+      replying(false);
       input.disabled = false;
       draftNow.disabled = false;
       startOver.disabled = false;
@@ -553,9 +564,9 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     return h("div", { class: "thr-day" }, dayLabel(at));
   };
   /** A build in the thread: its panel while it runs (or once drawn here), else a line for how it ended. */
-  const buildEntry = (buildId, b, at) => {
-    // A retry carries it on: the line says how that one went.
-    const r = b?.retriedAs;
+  const buildEntry = (buildId, b, at, own = new Set()) => {
+    // A retry carries it on: the line says how that one went. A fix in the thread has a line of its own (`own`).
+    const r = b?.retriedAs && !own.has(b.retriedAs.id) ? b.retriedAs : null;
     const id = r?.id ?? buildId;
     const status = r?.status ?? b?.status;
     if (drawnBuilds.has(id)) return drawnBuilds.get(id);
@@ -565,7 +576,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
       return el;
     }
     const version = r ? r.version : b.resultVersion;
-    const what = b.kind === "polish" ? "Polish" : changeLine(String(b.request?.request ?? b.request?.purpose ?? ""));
+    const what = b.request?.polish ? "Polish" : changeLine(String(b.request?.request ?? b.request?.purpose ?? ""));
     const time = h("span", { class: "thr-time" }, at ? clock(at) : "");
     if (status === "promoted" && version) {
       const live = version === liveVersion;
@@ -573,6 +584,24 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     }
     const [dot, words] = status === "review" ? ["dot warn", "Waits for your approval"] : status === "failed" ? ["dot danger", "The build failed"] : ["dot", "The build was stopped"];
     return h("div", { class: "thr-ver" }, h("span", { class: dot }), h("span", { class: "grow clip-1" }, words, what ? ` · ${what}` : ""), h("a", { class: "btn link sm", href: `#/b/${enc(id)}` }, "View"), time);
+  };
+  /** What the server puts before the owner's words in a fix's request (FIX_MARK in builds.ts). */
+  const FIX_MARK = "--- Fix request ---";
+  /**
+   * Who asked for a build that came in by another way than this box (hewn #494), as a turn above it: an agent's
+   * request, which names the agent; a Polish; an Ask builder to fix. `said`: the owner's last words for it in its panel,
+   * drawn under the head instead of as a bubble above it.
+   */
+  const askedTurn = (b, at, said) => {
+    const head = (icon, who, words) => h("div", { class: "thr-turn-head" }, icon, h("span", { class: "grow" }, h("b", {}, who), words), h("span", { class: "thr-time" }, at ? clock(at) : ""));
+    const quote = (text) => text && h("div", { class: "quote pretty" }, text);
+    const who = actorLabel(b.requestedBy, all);
+    const text = String(b.request?.request ?? "");
+    if (who && who !== "You") return h("div", { class: "thr-turn" }, head(agentTile(b.requestedBy, who, 20), who, " asked"), quote(text));
+    // A fix (of a Polish too): the owner's words after the mark the server puts before them.
+    if (b.request?.retryOf || b.request?.fixOf) return h("div", { class: "thr-turn" }, head(menuGlyph("fix"), "Ask builder to fix", " · you sent"), quote(said ?? String(b.request.polish ? (b.request.note ?? "") : text).split(FIX_MARK)[1]?.trim() ?? ""));
+    if (b.request?.polish) return h("div", { class: "thr-turn" }, head(menuGlyph("polish"), "Polish", " · you sent"), quote(b.request.note ?? ""));
+    return null;
   };
   /** A build started here: it joins the thread under the conversation it ends. */
   const builtInThread = (b) => {
@@ -610,13 +639,38 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     api(`/capabilities/${enc(capId)}/thread`, { method: "POST", body: { note: text } }).then(announce, fail);
     input.focus();
   };
-  // A reply on its way that another tab sent: its dots and what it's doing, until it lands there.
+  // A reply on its way that this view didn't send (another tab, or this one before a reload): its dots and what it's
+  // doing, until it lands. Send is Stop meanwhile, as for a reply sent here; stopped, or failed, its message goes back
+  // in the box (an empty one).
   let pendingEl = null;
   let pollTimer = null;
+  /** The pending reply shown: the owner's turn it answers, its words, and whether Stop was pressed here. */
+  let watched = null;
+  let pendingStop = null;
+  const pendingControls = (on) => {
+    if (on && !pendingStop) {
+      pendingStop = h("button", { type: "button", class: `stop-btn ${embedded ? "" : "lg"}`, "aria-label": "Stop", title: "Stop" }, h("span", { class: "stop-square", "aria-hidden": "true" }));
+      pendingStop.onclick = () => {
+        if (watched) watched.stopped = true;
+        pendingStop.disabled = true;
+        api(`/capabilities/${enc(capId)}/thread/reply`, { method: "DELETE" }).then(() => refresh(), fail);
+      };
+      send.replaceWith(pendingStop);
+      draftNow.disabled = startOver.disabled = true;
+      replying(true);
+    } else if (!on && pendingStop) {
+      pendingStop.replaceWith(send);
+      pendingStop = null;
+      draftNow.disabled = startOver.disabled = false;
+      replying(false);
+      syncSend();
+    }
+  };
   const showPending = (p) => {
     pendingEl?.remove();
     pendingEl = null;
     clearTimeout(pollTimer);
+    pendingControls(!!p && !sending);
     if (!p || sending) return;
     pendingEl = h("div", { class: "thread" }, h("div", { class: "bubble them typing", role: "status", "aria-label": "Thinking" }, h("i"), h("i"), h("i")), p.progress?.activity && h("div", { class: "small faint intake-activity" }, `${p.progress.activity}…`));
     thread.append(pendingEl);
@@ -627,6 +681,9 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   /** The whole thread: what led to each version (as it was, read-only), the versions, then the conversation going on. */
   const drawThread = async (t) => {
     shownAt = sigOf(t);
+    // The pending reply shown here ended without one: its turn left the thread (stopped, or it failed).
+    const dropped = watched && !t.pending && !t.entries.some((e) => e.seq === watched.seq) ? watched : null;
+    watched = null;
     liveVersion = t.live;
     all = await caps().catch(() => all);
     const nextVersion = await nextVersionOf();
@@ -635,18 +692,29 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     lastDay = null;
     failedBox = null;
     put(thread, earlierEl);
-    const open = t.entries.findLastIndex((e) => e.kind === "build" || e.kind === "note") + 1;
+    // The conversation going on starts after the last build or note, past builds asked for another way meanwhile (set aside).
+    const open = t.entries.findLastIndex((e) => (e.kind === "build" || e.kind === "note") && !e.aside) + 1;
     // The build a turn led to: the next one (the tool's first, made on New, or a change).
     const ledTo = (i) => {
       const next = t.entries.slice(i).find((e) => e.kind === "build");
       return next ? t.builds[next.buildId] : undefined;
     };
+    const own = new Set(t.entries.filter((e) => e.kind === "build").map((e) => e.buildId));
+    // A fix's last words from its panel: under its "Ask builder to fix" (drawn there, not as a bubble).
+    const isFix = (e) => e?.kind === "build" && (t.builds[e.buildId]?.request?.retryOf || t.builds[e.buildId]?.request?.fixOf);
+    const fixWords = (i) => (t.entries[i - 1]?.kind === "user" ? t.entries[i - 1].turn.content : undefined);
     t.entries.forEach((e, i) => {
+      if (e.kind === "user" && isFix(t.entries[i + 1])) return;
       const day = dayLine(e.at);
       if (day) thread.append(day);
-      if (e.kind === "build") return t.builds[e.buildId] && thread.append(buildEntry(e.buildId, t.builds[e.buildId], e.at));
+      if (e.kind === "build") {
+        const b = t.builds[e.buildId];
+        if (!b) return;
+        const turn = askedTurn(b, e.at, fixWords(i));
+        return thread.append(...[turn, buildEntry(e.buildId, b, e.at, own)].filter(Boolean));
+      }
       if (e.kind === "note") return thread.append(h("div", { class: "thr-note" }, e.text));
-      if (i < open) {
+      if (i < open || e.aside) {
         const b = ledTo(i);
         return thread.append(...[conversationNodes([e.turn], { mode: b?.kind === "create" ? "create" : "modify", cap, all, version: b?.retriedAs?.version ?? b?.resultVersion })].flat(Infinity).filter(Boolean));
       }
@@ -658,6 +726,15 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     if (threadParts.building && !t.entries.some((e) => e.kind === "build" && (e.buildId === threadParts.building || t.builds[e.buildId]?.retriedAs?.id === threadParts.building))) thread.append(buildEntry(threadParts.building, null));
     stoppedNote = null;
     showPending(t.pending);
+    if (t.pending && !sending) {
+      const turn = t.entries.find((e) => e.seq === t.pending.seq);
+      watched = { seq: t.pending.seq, text: turn?.turn?.content ?? "", stopped: false };
+    }
+    if (dropped) {
+      const back = !!dropped.text && !input.value.trim();
+      if (back) ((input.value = dropped.text), keepDraft(), grow(), syncSend());
+      thread.append((stoppedNote = h("div", { class: "small faint" }, dropped.stopped ? "Stopped." : back ? "No reply came. Your message is back in the box." : "No reply came.")));
+    }
     heading.hidden = t.entries.length > 0;
     startOver.hidden = !messages.length;
     draftNow.hidden = !messages.length || messages.at(-1)?.reply?.kind !== "questions";
@@ -1228,7 +1305,8 @@ function proposalCard(kind, list, ctx) {
   let talking = false;
   const count = () => {
     const n = chosen().length;
-    build.disabled = n === 0 || talking;
+    // Off while a reply in this conversation is on its way (the thread marks it): it would build without what it says.
+    build.disabled = n === 0 || talking || !!build.closest("[data-replying]");
     build.textContent =
       kind === "widgets"
         ? single
@@ -1430,6 +1508,8 @@ function proposalCard(kind, list, ctx) {
     }
   });
   count();
+  build.dataset.build = "";
+  build.recount = count;
   const n = rows.length;
   const summary = kind === "widgets" ? plural(n, "widget") : kind === "schedules" ? plural(n, "schedule") : kind === "polish" ? "polish" : connection ? "connection" : mode === "modify" ? "change" : plural(n, "tool");
   const card = h(

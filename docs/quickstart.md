@@ -87,7 +87,7 @@ After the way you picked, the same screens come for everyone, one at a time:
 
 Get started opens by itself while it's your only tool. **Later** goes to Home, where its tile stays; delete it when you're done, and Official Tools have it again. Agents don't see it.
 
-A Hewn updated from a version before 0.5.0 already has its tools and settings, so Get started isn't added by itself. The Inbox's notice after the update names it: **Get started is in Official Tools**. Opening that row shows Get started's page with its install sheet, and it's added once you press **Install**. What you'd set up already isn't in its **Left for later** list.
+A Hewn updated from a version before 0.5.0 already has its tools and settings, so Get started isn't added by itself. Under the notice after the update, the Inbox has a row for it: **Get started is in Official Tools**. The row stays when the notice goes, until you open it or Get started is installed. Opening it shows Get started's page with its install sheet, and it's added once you press **Install**. What you'd set up already isn't in its **Left for later** list.
 
 To connect the agents on this machine that will use your tools (Claude Code, Codex, OpenCode), see [Connecting agents](agents.md).
 

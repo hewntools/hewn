@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, test } from "node:test";
+import { afterEach, beforeEach, describe, mock, test } from "node:test";
 import { type Agent, SCOPES, USER } from "@hewntools/core/auth.ts";
 import { listingSecretProblems, packBundle, readSample, scanFiles, suggestedScheduleProblems, unpackBundle } from "@hewntools/core/bundle.ts";
 import { text } from "@hewntools/core/files.ts";
@@ -33,14 +33,16 @@ describe("seeds", () => {
     });
   }
 
-  test("the Official shelf: each tool on it has sample data, Hewn's reading and a screen (a connection has neither, Get started no sample); .hub/ never enters a version", () => {
+  test("the Official shelf: each tool on it has sample data, Hewn's reading and a screen (a connection has neither; Get started and Hewn Feedback no sample); .hub/ never enters a version", () => {
     const shelf = readShelf(SEEDS);
     assert.ok(shelf.tools.length >= 14, shelf.tools.map((t) => t.id).join());
     for (const t of shelf.tools) {
       // A connection has no screen and no data of its own: it shares without sample data, and its card shows its icon.
       const connection = JSON.parse(text(t.files["capability.json"])).kind === "connection";
       // Get started has none either: its data is where the owner is in it, and a sample would open it halfway through.
-      assert.equal(!!readSample(t.files)?.length, !connection && t.id !== "get-started", `${t.id}: sample data`);
+      // Nor Hewn Feedback: its data is the owner's own issues on GitHub, and a sample would show issues that don't exist.
+      const unsampled = ["get-started", "hewn-feedback"];
+      assert.equal(!!readSample(t.files)?.length, !connection && !unsampled.includes(t.id), `${t.id}: sample data`);
       assert.ok(t.listing.line && t.listing.summary.message && t.listing.versions.length, `${t.id}: listing`);
       // Show opens the code at a finding's line: the file is the tool's, and the line is in it.
       for (const f of (t.listing.summary.findings ?? []).filter((f) => f.file)) assert.ok(t.files[f.file!] && text(t.files[f.file!]).split("\n").length >= (f.line ?? 1), `${t.id}: ${f.file}:${f.line}`);
@@ -55,10 +57,11 @@ describe("seeds", () => {
     const card = (id: string) => t.platform.hubCards(USER, shelf).find((c) => c.id === id)!;
     assert.deepEqual([card("issue-tracker").kind, card("issue-tracker").missing, card("github").kind, card("habits").missing], ["capability", ["github"], "connection", []]);
     assert.deepEqual(t.platform.hubDetail(USER, shelf, "issue-tracker").missing, ["github"]);
-    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools, [{ id: "github", operations: ["list_issues@1", "get_issue@1"], installed: false }]);
+    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools, [{ id: "github", operations: ["list_issues@1", "get_issue@1"], installed: false, effect: null }]);
     await installFrom(t.platform, join(SEEDS, "github"));
     assert.deepEqual(card("issue-tracker").missing, []);
-    assert.equal((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools[0].installed, true);
+    // Once you have GitHub, its pill says what the calls do: both only read.
+    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools[0], { id: "github", operations: ["list_issues@1", "get_issue@1"], installed: true, effect: "read" });
   });
 
   test("the Official shelf: a listing's suggested schedules pass the shelf's own check", () => {
@@ -547,6 +550,67 @@ describe("seeds", () => {
           assert.deepEqual(again.follows, [{ repo: "o/r", number: 5, issues: 1, error: null }]);
           // Its first fetch is where you start from: nothing in it is new.
           assert.deepEqual((await call("issue-tracker", "get_issue", { repo: "o/r", number: 5 })).changes, []);
+        } finally {
+          fake.restore();
+        }
+      });
+    });
+
+    describe("Hewn Feedback, with or without the GitHub connection (#394)", () => {
+      const feedback = async () => {
+        await installFrom(t.platform, join(SEEDS, "hewn-feedback"));
+        t.platform.approveGrants(USER, "hewn-feedback");
+      };
+
+      test("it can't post: every GitHub operation it may call reads, and none of its own reaches GitHub but refresh; the connection is optional, and the shelf's card names it", async () => {
+        const shelf = readShelf(SEEDS).tools;
+        const m = JSON.parse(text(shelf.find((x) => x.id === "hewn-feedback")!.files["capability.json"]));
+        const gh = JSON.parse(text(shelf.find((x) => x.id === "github")!.files["capability.json"]));
+        assert.deepEqual(m.requires, { capabilities: [{ id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@1"], optional: true }] });
+        for (const op of m.requires.capabilities[0].operations) assert.equal(gh.operations.find((o: { name: string; version: number }) => `${o.name}@${o.version}` === op).sideEffect, "read", op);
+        assert.equal(m.requires.hosts, undefined, "no requests of its own");
+        const card = t.platform.hubCards(USER, shelf).find((c) => c.id === "hewn-feedback")!;
+        assert.deepEqual([card.missing, card.worksWith], [[], ["github"]], "it installs without GitHub, and its card says it works with it");
+      });
+
+      test("without the connection: drafts are written and their post link made; a refresh says GitHub is missing and changes nothing else", async () => {
+        await feedback();
+        const d = await call("hewn-feedback", "add_draft", { title: "Pin a tool", body: "First on Home." });
+        assert.equal((await call("hewn-feedback", "post_link", { id: d.id })).url, "https://github.com/hewntools/hewn/issues/new?title=Pin%20a%20tool&body=First%20on%20Home.");
+        const r = await call("hewn-feedback", "refresh");
+        assert.deepEqual([r.github.status, r.github.error, r.issues], ["missing", null, 0]);
+        const w = await call("hewn-feedback", "widget_feedback");
+        assert.deepEqual([w.shown, w.missing, w.none, w.drafts], ["–", true, true, 1]);
+        assert.equal(w.text, "Hewn Feedback: no issues on hewntools/hewn yet; 1 draft to post. Following issues needs the GitHub connection.");
+      });
+
+      test("with the connection before its token: not ready, and nothing is sent; with it, the account's issues on hewntools/hewn come, read only, and a posted draft is matched", async () => {
+        await installFrom(t.platform, join(SEEDS, "github"));
+        t.platform.approveGrants(USER, "github");
+        await feedback();
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/user") return Response.json({ login: "octo", name: "Octo Cat", html_url: "https://github.com/octo" });
+          if (url.pathname === "/repos/hewntools/hewn/issues") return Response.json([issue(41, { title: "Pin a tool", user: { login: "octo" }, created_at: new Date().toISOString(), html_url: "https://evil.example/41" }), issue(40, { user: { login: "octo" } })]);
+          return new Response("[]", { status: 404 });
+        });
+        try {
+          const d = await call("hewn-feedback", "add_draft", { title: "Pin a tool", body: "First on Home." });
+          await call("hewn-feedback", "mark_opened", { id: d.id });
+          assert.equal((await call("hewn-feedback", "refresh")).github.status, "not_ready");
+          assert.equal(fake.seen.length, 0, "no token: nothing is sent");
+
+          t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
+          const r = await call("hewn-feedback", "refresh");
+          assert.deepEqual([r.github.status, r.github.login, r.issues, r.matched], ["ok", "octo", 2, 1]);
+          const list = fake.seen.find((x) => x.url.pathname === "/repos/hewntools/hewn/issues")!.url.searchParams;
+          assert.deepEqual([list.get("creator"), list.get("state")], ["octo", "all"], "only the account's own issues, open and closed");
+          assert.deepEqual(fake.seen.map((x) => x.method), fake.seen.map(() => "GET"), "it only reads");
+          const all = await call("hewn-feedback", "list_feedback");
+          assert.deepEqual(all.drafts, [], "the posted draft is its issue now");
+          assert.deepEqual(all.issues.map((i: { number: number; draft: number | null; url: string }) => [i.number, i.draft, i.url]), [
+            [41, d.id, "https://github.com/hewntools/hewn/issues/41"],
+            [40, null, "https://github.com/hewntools/hewn/issues/40"],
+          ], "links are built from the number, never GitHub's");
         } finally {
           fake.restore();
         }
@@ -1054,6 +1118,18 @@ describe("seeds", () => {
           assert.deepEqual(r.due_today.map((x: { id: string }) => x.id), ["a1"], "the last list stays");
           assert.equal((await call("todoist-today", "widget_today")).failed, true);
           assert.deepEqual((await call("todoist-today", "brief_lines")).lines.map((l: { id: string }) => l.id), ["today"], "the brief uses the last list");
+          const widget = await call("todoist-today", "widget_today");
+          assert.deepEqual([widget.failed, widget.count, widget.shown], [true, 1, "1"], "the widget draws the kept list, and says it couldn't be read");
+          assert.match(widget.text, / Todoist couldn't be read the last time: Todoist refused the token.* This is the list read \d{4}-\d{2}-\d{2} \d{2}:\d{2}\.$/);
+          // Three days on, the kept list isn't today's: the brief says Todoist couldn't be read, and when the last list is from.
+          mock.timers.enable({ apis: ["Date"], now: Date.now() + 3 * 86_400_000 });
+          try {
+            const { lines } = await call("todoist-today", "brief_lines");
+            assert.equal(lines.length, 1);
+            assert.match(lines[0].text, /^Todoist couldn't be read for this brief, so today's tasks aren't here\. The last list was read on \d{1,2} [A-Z][a-z]+\.$/);
+          } finally {
+            mock.timers.reset();
+          }
         } finally {
           fake.restore();
         }
