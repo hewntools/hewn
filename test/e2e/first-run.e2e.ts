@@ -4676,11 +4676,16 @@ export const operations = {
     console.log(`  Chromium: longest frame from the wallpaper to Home ${await coldStart(browser, "Chromium")} ms`);
     // CI has Chromium only; WebKit is where the frame stood still. There design-system.test.ts reads the rule.
     if (!existsSync(pw.webkit.executablePath())) return void console.log("- WebKit isn't installed here: its frames as Hewn opens are skipped");
+    // A stall Hewn causes stands still on every cold start: the blurred wallpaper did on each of six here (228-496 ms).
+    // A machine busy with other runs drops a frame now and then instead (one start in ten, 88-241 ms, while the next
+    // ones had none over 50 ms). So a start that stood still is tried again, up to three in all, and the step fails
+    // only when each of them did.
     const webkit = await pw.webkit.launch();
     try {
-      const longest = await coldStart(webkit, "WebKit");
-      if (longest > 150) throw new Error(`WebKit: a frame stood still ${longest} ms between the wallpaper and Home`);
-      console.log(`  WebKit: longest frame from the wallpaper to Home ${longest} ms`);
+      const tries: number[] = [];
+      while (tries.length < 3 && !(tries.length && tries.at(-1)! <= 150)) tries.push(await coldStart(webkit, "WebKit"));
+      if (tries.every((ms) => ms > 150)) throw new Error(`WebKit: a frame stood still between the wallpaper and Home on every start: ${tries.join(", ")} ms`);
+      console.log(`  WebKit: longest frame from the wallpaper to Home ${tries.join(" ms, then ")} ms`);
     } finally {
       await webkit.close();
     }
