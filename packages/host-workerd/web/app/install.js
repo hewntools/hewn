@@ -219,7 +219,8 @@ function asksRows(a, names) {
   const rows = [
     ...a.hosts.map((x) => row("host", `Reach ${reachText(x)}`)),
     a.model && row("model", "Use a model", [a.model.tier ? `${titleCase(a.model.tier)} tier` : a.model.model, a.model.images && "with images", "asked on first use"].filter(Boolean).join(", ").replace(/, asked/, " · asked")),
-    ...a.tools.map((x) => (x.optional ? row("write", ["Works with ", toolRef(x.id, names)], `${x.operations.join(", ")} · optional`) : row("write", ["Use ", toolRef(x.id, names)], x.operations.join(", ")))),
+    // Its pill says what the calls do, from the tool you have: read, or write when any of them writes; use until you have it.
+    ...a.tools.map((x) => (x.optional ? row(x.effect ?? "use", ["Works with ", toolRef(x.id, names)], `${x.operations.join(", ")} · optional`) : row(x.effect ?? "use", ["Use ", toolRef(x.id, names)], x.operations.join(", ")))),
     ...a.secrets.map((x) => row("key", x)),
     ...a.config.map((x) => row("setting", x)),
   ].filter(Boolean);
