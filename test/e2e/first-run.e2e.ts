@@ -904,7 +904,7 @@ try {
       // The first style is picked.
       if ((await pressed("Look first")) !== "true") throw new Error("the first style isn't picked");
       // The details sit folded under the styles; open, they say what the builder's stops are.
-      await getStarted().getByText("What the stops mean ›").click({ timeout: 15_000 });
+      await getStarted().getByText("What the stops mean").click({ timeout: 15_000 });
       await getStarted().getByText(/your builder reads the change and says what it does with your data/).waitFor({ timeout: 15_000 });
       for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
         await page.setViewportSize(viewport);
