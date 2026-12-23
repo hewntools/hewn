@@ -25,14 +25,18 @@ export function readShelf(dir = assetDirs().seeds): Shelf {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(id) || !existsSync(join(hub, "listing.json"))) continue;
     const listing = JSON.parse(readFileSync(join(hub, "listing.json"), "utf8")) as HubListing;
     // .hub/ isn't the tool's (and its images are large): not read with its files.
-    out.push({ id, listing, files: versionFiles(readTree(join(dir, id), (p) => p === ".hub")), images: readdirSync(hub).filter((f) => /^[a-z]+\.png$/.test(f)).map((f) => f.slice(0, -4)) });
+    // Its card images, each light and, with "-dark", dark ("screen", "screen-dark"): the web client shows the page's.
+    out.push({ id, listing, files: versionFiles(readTree(join(dir, id), (p) => p === ".hub")), images: readdirSync(hub).filter((f) => IMAGE.test(f)).map((f) => f.slice(0, -4)) });
   }
   return { tools: out };
 }
 
-/** A card image (`screen`, `widget`) of a tool on the shelf. */
+/** A card image's file name: `screen.png`, `widget.png`, and their dark ones, `screen-dark.png`, `widget-dark.png`. */
+const IMAGE = /^[a-z]+(?:-dark)?\.png$/;
+
+/** A card image (`screen`, `widget`, `screen-dark`, `widget-dark`) of a tool on the shelf. */
 export function shelfImage(id: string, name: string, dir = assetDirs().seeds): Uint8Array | undefined {
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(id) || !/^[a-z]+$/.test(name)) return undefined;
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(id) || !IMAGE.test(`${name}.png`)) return undefined;
   const file = join(dir, id, ".hub", `${name}.png`);
   return existsSync(file) ? new Uint8Array(readFileSync(file)) : undefined;
 }
