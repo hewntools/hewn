@@ -15,7 +15,8 @@ import { EFFORT, MODEL_NAME } from "../build-models.ts";
 import type { BuildPass, Files } from "../ports.ts";
 import { isPolish, type Pass, PASS_TRIES, PASSES, POLISH_KEEPS, passRequest } from "../passes.ts";
 import { SAMPLE_FILE } from "../bundle.ts";
-import type { BuildContext, BuildFeedback, BuildKind, BuildModel, BuildReading, BuildReview, BuildRow, BuildTurn, GrantKind } from "../registry.ts";
+import type { BuildContext, BuildFeedback, BuildKind, BuildModel, BuildReading, BuildReview, BuildRow, BuildTurn, GrantKind, RecentEntry } from "../registry.ts";
+import { RECENT_THREAD_ENTRIES } from "./threads.ts";
 import { privateHost } from "../hosts.ts";
 import { hostOf } from "./grants.ts";
 import { sha256 } from "../sha256.ts";
@@ -1263,7 +1264,8 @@ export class Builds extends Domain {
     const ask = `${requestText}${scheduledNote((b.request as { schedules?: ApprovedSchedule[] }).schedules, b.kind)}${attached.note}`;
     // versionFiles: versions stored before builder configuration was dropped may still carry it. A Polish's
     // request says where its owner's words are (BUILDER.md's own note on them is for a single conversation).
-    const readFiles: Files = { "BUILDER.md": bytes(this.builderText(b.kind, cap.id, ask, polish && context ? { ...context, conversation: undefined } : context)), ...this.briefFile(), ...(polish ? (words ? { "OWNERS_WORDS.md": bytes(words) } : {}) : this.ownersWordsFile(buildId)), ...ownerInstructionFiles(context?.ownerInstructions), ...this.contractFiles(cap.id), ...(isConnection(this.activeManifest(cap.id)) ? {} : await this.looksFile(cap.id, b.kind)), ...attached.files, ...this.agentsFile(buildId), ...(await this.designSystemFile()) };
+    const recent = this.recentThread(b);
+    const readFiles: Files = { "BUILDER.md": bytes(this.builderText(b.kind, cap.id, `${ask}${recent ? THREAD_NOTE : ""}`, polish && context ? { ...context, conversation: undefined } : context)), ...this.briefFile(), ...(recent ? { "THREAD.md": bytes(recent) } : {}), ...(polish ? (words ? { "OWNERS_WORDS.md": bytes(words) } : {}) : this.ownersWordsFile(buildId)), ...ownerInstructionFiles(context?.ownerInstructions), ...this.contractFiles(cap.id), ...(isConnection(this.activeManifest(cap.id)) ? {} : await this.looksFile(cap.id, b.kind)), ...attached.files, ...this.agentsFile(buildId), ...(await this.designSystemFile()) };
     const carried = await this.openWorkspace(b, readFiles, versionFiles(base.files), cap.activeVersion);
     if (this.cancelledWhileOpening(buildId)) return;
     const retryOf = (b.request as RetryMarks).retryOf;
@@ -2667,6 +2669,20 @@ export class Builds extends Domain {
    * a long one would push the rest past what a builder reads of BUILDER.md (OpenCode reads 50 KB of a
    * file). None for a build without one (an agent's). Never part of a version (`isWorkspaceOnly`).
    */
+  /**
+   * THREAD.md for a change (hewn #495): the tool's thread just before it, as it started (a retry has its first's), the
+   * build's own conversation left out. Empty when there was none.
+   */
+  private recentThread(b: BuildRow): string {
+    const seen = new Set<string>();
+    for (let row: BuildRow | undefined = b; row && !seen.has(row.id); row = (row.request as RetryMarks).retryOf ? this.registry.getBuild((row.request as RetryMarks).retryOf!) : undefined) {
+      seen.add(row.id);
+      const thread = this.registry.buildContext(row.id)?.thread;
+      if (thread?.length) return threadText(thread);
+    }
+    return "";
+  }
+
   private ownersWordsFile(buildId: string): Files {
     const words = ownersWords(this.registry.buildContext(buildId)?.conversation);
     return words ? { "OWNERS_WORDS.md": bytes(words) } : {};
@@ -2932,6 +2948,21 @@ const ownersRule = (request: string) =>
  * is in OWNERS_WORDS.md, to read before planning, and how it counts. Empty when there's none (an
  * agent's build).
  */
+/** BUILDER.md's line on THREAD.md. */
+const THREAD_NOTE = `\n\nWHAT CAME BEFORE: \`THREAD.md\` has the tool's thread just before this build: the last ${RECENT_THREAD_ENTRIES} entries, oldest first (the owner's turns with the intake, the changes asked for and by whom, and how each went). Older ones aren't in it. Read it for what the request refers to ("like the last one", what an agent asked meanwhile); the request above is what to build.`;
+
+/** THREAD.md: the entries a build was given (`RecentEntry`), oldest first, each with who said or asked it. */
+export function threadText(entries: RecentEntry[]): string {
+  const who = (id: string) => (id === "web" || id === "user" || id.startsWith("ui:") ? "The owner" : id);
+  const lines = entries.map((e) => {
+    const day = e.at.slice(0, 16).replace("T", " ");
+    if (e.kind === "note") return `### ${day} · Note\n\n${e.text}`;
+    if (e.kind === "build") return `### ${day} · ${who(e.by)} asked for a change (${e.outcome})\n\n${e.request}`;
+    return `### ${day} · ${e.kind === "user" ? "The owner" : "The intake"}\n\n${e.content}`;
+  });
+  return `# The tool's thread before this build\n\nThe last ${RECENT_THREAD_ENTRIES} entries at most, oldest first; older ones aren't here. This build's own conversation is in \`OWNERS_WORDS.md\`, not here.\n\n${lines.join("\n\n")}\n`;
+}
+
 function ownersWordsNote(conversation: BuildTurn[] | undefined): string {
   if (!conversation?.length) return "";
   return `\n\nTHE OWNER'S OWN WORDS: their conversation with the intake is in \`OWNERS_WORDS.md\` in your workspace, oldest first. Read all of it before you plan (in parts, if your reader cuts it short). ${ownersRule("The request above")}`;

@@ -166,8 +166,16 @@ export interface OwnerInstructions {
  */
 export type ThreadEntry = { seq: number; at: string } & ({ kind: "user" | "intake"; turn: BuildTurn } | { kind: "build"; buildId: string } | { kind: "note"; text: string });
 
+/**
+ * One entry of the tool's thread as a build was given it (hewn #495): a turn, a change asked for (who asked, what, and
+ * how it went by then), or a note.
+ */
+export type RecentEntry = { at: string } & ({ kind: "user" | "intake"; content: string } | { kind: "build"; by: string; request: string; outcome: string } | { kind: "note"; text: string });
+
 /** What led to a build, kept with it for the capability's life (`build_context`). */
 export interface BuildContext {
+  /** The tool's thread just before the build, its own conversation left out: the last `RECENT_THREAD_ENTRIES` (hewn #495). */
+  thread?: RecentEntry[];
   /** The web client's conversation; an agent's build has none (its request is on the build). */
   conversation?: BuildTurn[];
   /** The owner's instructions the build ran with: its rules for every tool, and this tool's (a build of an existing tool only). */
@@ -408,7 +416,8 @@ CREATE TABLE IF NOT EXISTS build_context (
   conversation   TEXT,
   instructions   TEXT,
   brief          TEXT,
-  reading        TEXT
+  reading        TEXT,
+  thread         TEXT
 );
 -- Images and files the owner attached in the intake's box: the bytes are blobs (attachments/<ref>);
 -- these rows say what they are, which conversation (session) they came with, and which build they
@@ -588,6 +597,7 @@ const ADDED_COLUMNS: [string, string, string][] = [
   ["build_context", "reading", "TEXT"],
   ["running_code", "code_hash", "TEXT"],
   ["build_models", "ran_on", "TEXT"],
+  ["build_context", "thread", "TEXT"],
 ];
 
 /** Platform metadata store. Capability state lives elsewhere (one DB per capability). */
@@ -940,14 +950,14 @@ export class Registry {
   setBuildContext(buildId: string, c: BuildContext) {
     const next = { ...this.buildContext(buildId), ...c };
     this.db
-      .prepare("INSERT OR REPLACE INTO build_context (build_id, conversation, owner_instructions, brief, reading) VALUES (?, ?, ?, ?, ?)")
-      .run(buildId, next.conversation ? JSON.stringify(next.conversation) : null, next.ownerInstructions ? JSON.stringify(next.ownerInstructions) : null, next.brief ?? null, next.reading ? JSON.stringify(next.reading) : null);
+      .prepare("INSERT OR REPLACE INTO build_context (build_id, conversation, owner_instructions, brief, reading, thread) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(buildId, next.conversation ? JSON.stringify(next.conversation) : null, next.ownerInstructions ? JSON.stringify(next.ownerInstructions) : null, next.brief ?? null, next.reading ? JSON.stringify(next.reading) : null, next.thread?.length ? JSON.stringify(next.thread) : null);
   }
 
   buildContext(buildId: string): BuildContext | undefined {
-    const r = this.db.prepare("SELECT conversation, owner_instructions, brief, reading FROM build_context WHERE build_id = ?").get(buildId) as Row | undefined;
+    const r = this.db.prepare("SELECT conversation, owner_instructions, brief, reading, thread FROM build_context WHERE build_id = ?").get(buildId) as Row | undefined;
     if (!r) return undefined;
-    return { ...(r.conversation ? { conversation: JSON.parse(r.conversation) } : {}), ...(r.owner_instructions ? { ownerInstructions: JSON.parse(r.owner_instructions) } : {}), ...(r.brief ? { brief: r.brief } : {}), ...(r.reading ? { reading: JSON.parse(r.reading) } : {}) };
+    return { ...(r.conversation ? { conversation: JSON.parse(r.conversation) } : {}), ...(r.owner_instructions ? { ownerInstructions: JSON.parse(r.owner_instructions) } : {}), ...(r.brief ? { brief: r.brief } : {}), ...(r.reading ? { reading: JSON.parse(r.reading) } : {}), ...(r.thread ? { thread: JSON.parse(r.thread) } : {}) };
   }
 
   insertAttachment(a: AttachmentRef & { session: string }) {

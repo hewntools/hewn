@@ -3,7 +3,7 @@
 // order, kept in this Hewn for the tool's life (hewn #482). Never part of a version, so never in a shared file.
 import { type Agent, requireOwner } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
-import type { BuildTurn, ThreadEntry } from "../registry.ts";
+import type { BuildTurn, RecentEntry, ThreadEntry } from "../registry.ts";
 import type { BuildView } from "./builds.ts";
 import { Domain } from "./context.ts";
 
@@ -20,6 +20,16 @@ export interface ThreadView {
 
 /** The newest turns a thread keeps: older ones go once it has more. */
 export const MAX_THREAD_ENTRIES = 1000;
+
+/**
+ * How much of the thread a build gets (hewn #495): its last 20 entries before the build, the build's own conversation
+ * left out (that's OWNERS_WORDS.md). A change takes about 2 to 6 turns and a line for its build, so 20 is the last
+ * three to five changes: enough for "like the one before" and for what an agent asked meanwhile, while the whole
+ * thread (up to MAX_THREAD_ENTRIES) would bury the request in old talk.
+ */
+export const RECENT_THREAD_ENTRIES = 20;
+/** The most of one entry's text a build gets: an intake's draft runs long, and its first part says what it was. */
+const RECENT_ENTRY_CHARS = 2000;
 
 export class Threads extends Domain {
   /** The capability, for the owner only. */
@@ -112,11 +122,30 @@ export class Threads extends Domain {
     if (entries.some((e) => e.kind === "build" && e.buildId === buildId)) return;
     const open = this.openTurns(capabilityId);
     const theThreads = !!conversation && conversation.length === open.length && conversation.every((t, i) => t.role === open[i].role && t.content === open[i].content);
+    // What was said and asked before it, without its own conversation (the turns just before it, either way).
+    const before = entries.slice(0, entries.length - (theThreads ? open.length : 0));
+    const recent = this.recent(before);
     this.registry.transaction(() => {
       if (conversation?.length && !theThreads) for (const turn of conversation) this.registry.appendThread(capabilityId, { kind: turn.role, turn });
       this.registry.appendThread(capabilityId, { kind: "build", buildId });
+      if (recent.length) this.registry.setBuildContext(buildId, { ...this.registry.buildContext(buildId), thread: recent });
     });
     this.trim(capabilityId);
+  }
+
+  /** The last `RECENT_THREAD_ENTRIES` of these, as a build gets them: each build as who asked, what, and how it went. */
+  private recent(entries: ThreadEntry[]): RecentEntry[] {
+    const cut = (s: string) => (s.length > RECENT_ENTRY_CHARS ? `${s.slice(0, RECENT_ENTRY_CHARS)}…` : s);
+    return entries.slice(-RECENT_THREAD_ENTRIES).flatMap((e): RecentEntry[] => {
+      if (e.kind === "note") return [{ at: e.at, kind: "note", text: e.text }];
+      if (e.kind !== "build") return [{ at: e.at, kind: e.kind, content: cut(e.turn.content) }];
+      const b = this.registry.getBuild(e.buildId);
+      if (!b) return [];
+      const r = b.request as { request?: string; note?: string; polish?: boolean; purpose?: string };
+      const request = r.polish ? `Polish${r.note ? `: ${r.note}` : ""}` : String(r.request ?? r.purpose ?? "");
+      const outcome = b.resultVersion ? `v${b.resultVersion}` : b.status;
+      return [{ at: e.at, kind: "build", by: b.requestedBy, request: cut(request), outcome }];
+    });
   }
 
   /** A new tool's thread starts with the conversation that made it, and its first build. */
