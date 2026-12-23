@@ -254,6 +254,9 @@ describe("seeds", () => {
     // The widget is drawn by the tool: its tick checks in the next open habit (data-run="check_in@1" with its id).
     const w = await call("habits", "widget_today");
     assert.deepEqual(w.next, { id: habitId, name: "Stretch" });
+    // The small size names the day short: "Wednesday 23 Dec" doesn't fit beside the tool's icon.
+    assert.match(w.wd, /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/);
+    assert.equal(w.wd, w.weekday.slice(0, 3));
     assert.match(w.text, /: 0 of 1 habits done today\. Stretch: not yet\.$/);
     await call("habits", "check_in", { habitId: w.next.id });
     const after = await call("habits", "widget_today");
@@ -412,6 +415,16 @@ describe("seeds", () => {
         await installFrom(t.platform, join(SEEDS, "issue-tracker"));
         t.platform.approveGrants(USER, "issue-tracker");
       };
+
+      test("with its sample data, its follows wait for the first refresh, with no fetch error (#533)", async () => {
+        await connect();
+        await tracker();
+        await t.platform.startOver(USER, "issue-tracker", { confirm: "issue-tracker", sample: true });
+        const { follows } = await call("issue-tracker", "list_follows");
+        assert.equal(follows.length, 3, JSON.stringify(follows));
+        assert.deepEqual(follows.map((f: { error: string | null; refreshed_at: string | null }) => [f.error, f.refreshed_at]), [[null, null], [null, null], [null, null]]);
+        assert.equal((await call("issue-tracker", "widget_attention")).text, "Issue Tracker: nothing needs your attention.", "the widget has nothing that couldn't be fetched");
+      });
 
       test("follows a repository: its issues aren't new at first; a refresh tells new, closed, comments and labels apart, keeps your note, and only reads", async () => {
         await connect();
