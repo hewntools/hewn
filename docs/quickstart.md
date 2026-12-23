@@ -89,6 +89,7 @@ After the way you picked, the same screens come for everyone, one at a time:
 - **When an agent changes a tool**: the stops a change passes before it's live: its checks, a read of its code, a second look for a new tool, and your approval.
   - Pick a style. **Set it up** shows what would change in a confirm from Hewn, and nothing changes until you press **Allow**.
   - Change them later in [Settings › AI](using-hewn.md#settings), and each agent in [Agents](agents.md#what-agents-can-do).
+  - An agent that connects later starts from your answer on the sheet where you approve it.
 - **Reach Hewn from outside**: an address of your own, for your phone and agents in the cloud.
 - **Keep a copy of your data**: the nightly backup, and where it goes.
 - **Send anonymous usage counts?**: the question on usage counts, until it's been asked.

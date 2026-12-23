@@ -104,6 +104,10 @@
     .power { border-radius: 14px; border: 1px solid var(--border); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
     .tag.warn { background: var(--gs-a-soft); color: var(--gs-a-ink); }
     .agent-row { display: flex; gap: 12px; align-items: center; }
+    .agent-rows { display: flex; flex-direction: column; gap: 0; }
+    .agent-rows > p { margin: 0 0 6px; }
+    .agent-rows .agent-row { padding: 10px 0; border-top: 1px solid var(--border); }
+    .agent-rows > p + .agent-row { border-top: 0; }
     .grow { flex: 1; min-width: 0; }
     .chip-ok { font: 600 12px/1 var(--mono); padding: 5px 9px; border-radius: 999px; background: var(--gs-b-soft); color: var(--text); }
     .btn.sm { padding: 6px 12px; font-size: 13px; border-radius: 10px; }

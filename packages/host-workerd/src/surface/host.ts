@@ -41,6 +41,12 @@ export interface Settings {
    */
   codeReading?: "always" | "asked";
   /**
+   * The choice an agent's approval sheet starts from for its new tools and changes, once a style in Get started set it
+   * through Hewn's Allow (#506): "wait" (Checking required) or "live" (Full auto). Unset: the sheet doesn't ask, and a new
+   * agent starts as Checking required. Nothing is set for an agent until the owner approves it.
+   */
+  agentApprovalMode?: "wait" | "live";
+  /**
    * Whether Hewn checks for a newer release (at most twice a day: npm or a checkout's remote for the versions, the
    * changelog on GitHub once one is out). Unset: on. Off: neither request is made; About can't say an update is out.
    */
@@ -242,6 +248,7 @@ export function settingsProblems(next: Record<string, unknown>, opts: { remote?:
   if (next.claudeRunsOn !== undefined && !(RUNS_ON as readonly unknown[]).includes(next.claudeRunsOn)) bad.push(`claudeRunsOn must be ${RUNS_ON.map((r) => `"${r}"`).join(" or ")}`);
   if (next.firstRunDone !== undefined && typeof next.firstRunDone !== "boolean") bad.push("firstRunDone must be true or false");
   if (next.codeReading !== undefined && next.codeReading !== "always" && next.codeReading !== "asked") bad.push('codeReading must be "always" or "asked"');
+  if (next.agentApprovalMode !== undefined && next.agentApprovalMode !== "wait" && next.agentApprovalMode !== "live") bad.push('agentApprovalMode must be "wait" or "live"');
   if (next.releaseCheck !== undefined && typeof next.releaseCheck !== "boolean") bad.push("releaseCheck must be true or false");
   if (next.usageCounts !== undefined && typeof next.usageCounts !== "boolean") bad.push("usageCounts must be true or false");
   if (next.homeIdleMinutes !== undefined && !(HOME_IDLE_MINUTES as readonly unknown[]).includes(next.homeIdleMinutes)) bad.push(`homeIdleMinutes must be ${HOME_IDLE_MINUTES.join(", ")} (0: no limit)`);

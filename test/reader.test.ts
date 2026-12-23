@@ -207,6 +207,13 @@ describe("the reader on a submission", () => {
     assert.deepEqual(settingsProblems({ ...base, codeReading: "asked" }), []);
     assert.deepEqual(settingsProblems({ ...base, codeReading: "never" }), ['codeReading must be "always" or "asked"']);
   });
+
+  test("the later agents' approval mode (#506): wait or live, or unset", () => {
+    const base = { builder: "claude", intake: "claude", maxBuildAttempts: 3, sandbox: true, logRetentionDays: 14 };
+    assert.deepEqual(settingsProblems({ ...base, agentApprovalMode: "live" }), []);
+    assert.deepEqual(settingsProblems(base), []);
+    assert.deepEqual(settingsProblems({ ...base, agentApprovalMode: "auto" }), ['agentApprovalMode must be "wait" or "live"']);
+  });
 });
 
 test("on the workerd host: the setting reaches the reader, and an agent's builds_wait never carries the reading", async () => {
