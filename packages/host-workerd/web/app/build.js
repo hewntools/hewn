@@ -158,6 +158,16 @@ async function tryPage(id, q) {
   const frame = h("iframe", { class: "app-frame", src: withTheme(`/try/${enc(id)}/auth?ticket=${enc(t.ticket)}`), title: `${c.name}, a preview`, sandbox: "allow-scripts allow-forms allow-modals" });
   const strip = h("div", { class: "notice info try-strip" }, h("span", { class: "grow" }, h("strong", {}, `THIS IS A PREVIEW${version ? ` of v${version}` : ""}.`), ` Nothing you do here is kept.${t.sample ? "" : " It has no sample data, so it starts empty."}`), left);
   view(header, strip, frame);
+  // A preview reads none of Hewn's setup and opens none of its sheets (session.js hewn.setup, hewn.ask, hewn.allow):
+  // each is answered "refused" at once, so the screen in it doesn't wait.
+  const ANSWERS = { setup: "setup", ask: "answer", allow: "allowed" };
+  const onMessage = (e) => {
+    const m = e.data;
+    if (e.source !== frame.contentWindow || m?.hewn !== 1 || !Object.hasOwn(ANSWERS, m.type)) return;
+    frame.contentWindow.postMessage({ hewn: 1, type: ANSWERS[m.type], id: m.id, result: "refused" }, "*");
+  };
+  window.addEventListener("message", onMessage);
+  onLeave(() => window.removeEventListener("message", onMessage));
   tick();
   const timer = setInterval(tick, 30_000);
   onLeave(() => clearInterval(timer));

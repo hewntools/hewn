@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Get started (#478): an Official tool a new Hewn installs by itself, for the owner and its own screen only.
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
 import { after, describe, test } from "node:test";
 import { type Agent, GET_STARTED, USER } from "@hewntools/core/auth.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
-import { readFileSync, readdirSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { installGetStarted } from "@hewntools/host-workerd/surface/get-started.ts";
 import { toolsFor } from "@hewntools/host-workerd/mcp.ts";
-import { setup } from "./helpers.ts";
+import { editJson, setup } from "./helpers.ts";
 
 const shelf = readShelf(resolve(import.meta.dirname, "../seeds"));
 const host = { shelf: { tools: async () => shelf, image: async () => undefined } };
@@ -74,6 +75,23 @@ describe("Get started (#478)", () => {
     const b = await t.platform.settle((await t.platform.setSample(USER, GET_STARTED, JSON.stringify([{ operation: "save_progress", input: { screen: "start" } }]))).buildId);
     assert.equal(b.status, "promoted", b.log.join("\n"));
     assert.equal(t.platform.madeByOfficialTools(GET_STARTED), null);
+    // The owner's own now: agents see it like any other tool.
+    const agent: Agent = { id: "claude-code", kind: "agent", scopes: new Set(["discover", "invoke"]), capabilities: "*" };
+    assert.ok(t.platform.list(agent).some((c) => c.id === GET_STARTED));
+  });
+
+  test("a tool of the owner's named Get started, with Get started deleted, is the owner's like any other: agents see it", async () => {
+    const t = fresh();
+    // A tool of the owner's own (not from Official Tools) that took Get started's id.
+    const dir = mkdtempSync(join(tmpdir(), "own-get-started-"));
+    cpSync(resolve(import.meta.dirname, "fixtures/running-log"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: GET_STARTED, name: "Get started" }));
+    const own = await t.platform.settle((await t.platform.install(USER, { name: "Get started", purpose: "My own list of first steps.", builder: `copy:${dir}` })).buildId);
+    assert.equal(own.status, "promoted", own.log.join("\n"));
+    assert.equal(own.capabilityId, GET_STARTED);
+    const agent: Agent = { id: "claude-code", kind: "agent", scopes: new Set(["discover", "invoke"]), capabilities: "*" };
+    assert.ok(t.platform.list(agent).some((c) => c.id === GET_STARTED), "the owner's own Get started is hidden from agents");
+    assert.equal(t.platform.get(agent, GET_STARTED).id, GET_STARTED);
   });
 
   test("Hewn's setup (#490) and its Allow (#497): no agent's call, schedule or widget can read or ask; only the web client answers, and only Get started as shipped", async () => {

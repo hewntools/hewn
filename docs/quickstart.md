@@ -25,7 +25,7 @@ It checks Node.js, installs Hewn with npm (`@hewntools/cli`) and puts `hewn` on 
 
 Installed Hewn before? Remove the old installation first: `hewn uninstall` (see [Uninstall](#uninstall)).
 
-Your data lives in `~/.hewn`, and nightly [backups](data.md#backups) in `~/.hewn-backups`. To keep the data somewhere else, set `HEWN_HOME` before you run `hewn service install` (e.g. `HEWN_HOME=~/Documents/hewn hewn service install`). To put backups somewhere else, e.g. a synced folder: **Settings › Data › Folder** in the web client, or `hewn backup dir <path>`. See [Your data](data.md).
+Your data lives in `~/.hewn`, and nightly [backups](data.md#backups) in `~/.hewn-backups`. To keep the data somewhere else, answer no when the install script's setup asks to run Hewn in the background, then run the setup again with `HEWN_HOME` set (e.g. `HEWN_HOME=~/Documents/hewn hewn setup`). The background service keeps the folder it was installed with. To put backups somewhere else, e.g. a synced folder: **Settings › Data › Folder** in the web client, or `hewn backup dir <path>`. See [Your data](data.md).
 
 ## Start it
 

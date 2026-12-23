@@ -3,7 +3,7 @@
 // builder finds in its workspace), checks its files as validation would while it works, and submits
 // them; Hewn validates the submission and holds it for the owner or promotes it, as any build.
 // Files travel as a list of { path, content, encoding? }; the gate itself is Builds.submit.
-import { type Agent, canSee, requireScope } from "../auth.ts";
+import { type Agent, requireScope } from "../auth.ts";
 import { MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, writeZip } from "../bundle.ts";
 import { PlatformError } from "../errors.ts";
 import { bytes, CONTRACTS_DIR, fromBase64, isArtefact, isBuilderConfig, isWorkspaceOnly, OWNER_INSTRUCTIONS_DIR, toBase64 } from "../files.ts";
@@ -211,7 +211,7 @@ export class Submissions extends Domain {
 
   /** The whole pack for `agent`: the other tools it may see, and for a change (`capabilityId`) the tool's files. */
   private packOf(agent: Agent, capabilityId?: string): Promise<Files> {
-    return this.d.builds.packFiles(capabilityId, (id) => canSee(agent, id));
+    return this.d.builds.packFiles(capabilityId, (id) => this.canSee(agent, id));
   }
 
   /** A download link for the pack: a fresh token, of which only the hash is kept, for `PACK_LINK_MS`. */

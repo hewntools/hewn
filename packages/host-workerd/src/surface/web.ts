@@ -1654,11 +1654,13 @@ export async function inboxList(platform: Platform, host: SurfaceHost, origin?: 
   const limited = !!agent && (agent.capabilities !== "*" || !!agent.except?.size);
   // A row about its tool can name another (what that tool wants to read or write to): for a limited agent that may not
   // see it, the row says "another tool" instead.
-  const mine = (n: { cut: boolean; tool?: string; self?: boolean }) => (n.cut ? !!n.self : !!n.tool && canSee(agent!, n.tool));
+  // Get started is kept from agents as shipped only (a tool of the owner's that took its name is like any other).
+  const shipped = (id: string) => platform.madeByOfficialTools(id) === id;
+  const mine = (n: { cut: boolean; tool?: string; self?: boolean }) => (n.cut ? !!n.self : !!n.tool && canSee(agent!, n.tool, shipped));
   type Row = { cut: boolean; tool?: string; self?: boolean; about?: InboxItem["about"]; detail: string } & Record<string, unknown>;
   const listed = rest
     .filter((n) => !limited || mine(n))
-    .map(({ cut: _, tool: __, self: ___, about, ...n }: Row) => (limited && about && !canSee(agent!, about.capabilityId) ? { ...n, detail: about.detail } : n));
+    .map(({ cut: _, tool: __, self: ___, about, ...n }: Row) => (limited && about && !canSee(agent!, about.capabilityId, shipped) ? { ...n, detail: about.detail } : n));
   // Rows counted but not listed: Home is where the owner sees them all.
   const answer = { items: listed, counts, total: rest.length, shown: listed.length, ...(listed.length < rest.length ? { more: `${origin ?? ""}/#/` } : {}) };
   // Cheap polling: the same answer has the same etag, made from this agent's answer only (so a change to a row it

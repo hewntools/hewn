@@ -312,8 +312,8 @@ export class AgentStore {
   }
 
   /** Every agent and whether it can use one tool. */
-  forTool(capabilityId: string): ToolAgent[] {
-    return this.list().map((a) => ({ id: a.id, name: a.name, canUse: canSee(this.get(a.id)!, capabilityId), default: a.capabilities === "*" ? "all" : "some" }));
+  forTool(capabilityId: string, asShipped?: (id: string) => boolean): ToolAgent[] {
+    return this.list().map((a) => ({ id: a.id, name: a.name, canUse: canSee(this.get(a.id)!, capabilityId, asShipped), default: a.capabilities === "*" ? "all" : "some" }));
   }
 
   // ---------- registration (RFC 7591) ----------

@@ -35,6 +35,28 @@ export { onPath };
 export const SIGN_IN_FIX = "Not signed in on this Hewn · sign it in from the terminal on the machine that runs Hewn";
 
 /**
+ * Each builder's sign-in, as `CLI_AGENTS[name].loggedIn` tells it, looked at again only after `ttlMs`. Codex and
+ * OpenCode tell it by starting a process, and Get started's last screen asks every 3 s while a terminal step shows.
+ * Claude's comes from a file in its home here: read each time.
+ */
+export function signInsFor(
+  platformHome: string,
+  ttlMs = 60_000,
+  now = Date.now,
+  check: (name: CliAgentName) => Promise<boolean | undefined> | boolean | undefined = (name) => CLI_AGENTS[name].loggedIn(platformHome),
+): (name: CliAgentName) => Promise<boolean | undefined> | boolean | undefined {
+  const seen = new Map<CliAgentName, { at: number; li: Promise<boolean | undefined> | boolean | undefined }>();
+  return (name) => {
+    if (name === "claude") return check(name);
+    const hit = seen.get(name);
+    if (hit && now() - hit.at < ttlMs) return hit.li;
+    const li = check(name);
+    seen.set(name, { at: now(), li });
+    return li;
+  };
+}
+
+/**
  * `fetcher`: Hewn's Docker image, where a builder that isn't there is downloaded (no command to install it), and its
  * sign-in is the `docker compose exec` line, in full.
  */
