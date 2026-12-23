@@ -161,7 +161,8 @@ export class Validation extends Domain {
       return fail(`capability.json is not valid JSON: ${(e as Error).message}`);
     }
     // The platform's own fields come from its record (or, installing from a file, the install's), never the builder.
-    const source = this.registry.getCapability(id)?.source ?? installedFrom(build) ?? null;
+    // An update from Official Tools brings its own (the new version's); anything else keeps the record's.
+    const source = installedFrom(build) ?? this.registry.getCapability(id)?.source ?? null;
     const stamped = stampSource(manifest, source);
     if (JSON.stringify(stamped) !== JSON.stringify(manifest)) {
       manifest = stamped;
@@ -966,8 +967,9 @@ export class Validation extends Domain {
       this.registry.transaction(() => {
         this.registry.insertVersion({ capabilityId: id, version: next, manifest, contentHash: code.hash, buildId: build.id });
         this.registry.promote({ id, name: manifest.name, purpose: manifest.purpose, version: next });
-        // Installed from a file: where it came from becomes the record every later version is stamped from.
-        if (installed && !this.registry.getCapability(id)?.source) this.registry.setSource(id, installed);
+        // Installed from a file (or updated from Official Tools): where it came from becomes the record every later
+        // version is stamped from.
+        if (installed) this.registry.setSource(id, installed);
         withIt?.(next);
       });
     } catch (e) {
@@ -1118,8 +1120,10 @@ export class Validation extends Domain {
       manifest,
       target,
       { capabilityId: manifest.id, operation: c.operation, operationVersion: c.version, input: c.input ?? {} },
+      // Nothing is granted, so a call to another tool fails as any call before the owner's Allow does: `not_allowed`,
+      // which a tool can read to show "not yet" rather than an error (spec/tools.md, Sample data).
       async (call) => {
-        throw new PlatformError("forbidden", `sample data can't call other tools (${call.capabilityId})`);
+        throw new PlatformError("not_allowed", `sample data can't call other tools (${call.capabilityId})`);
       },
       manifest.requires?.model && abiAtLeast(manifest, "2.2")
         ? async () => {

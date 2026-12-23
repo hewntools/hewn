@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Updates from Official Tools (#472): a later version of an Official tool the owner installed and hasn't changed is
+// offered, and Update makes the tool's next version with its data, keys, settings and grants kept. Nothing updates
+// without the owner's press, and a tool the owner changed gets no offer.
+import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { request, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { after, before, describe, test } from "node:test";
+import { USER } from "@hewntools/core/auth.ts";
+import { bytes, text } from "@hewntools/core/files.ts";
+import type { ShelfTool } from "@hewntools/core/bundle.ts";
+import { readShelf } from "@hewntools/cli/shelf.ts";
+import { startServer } from "@hewntools/test-host/server.ts";
+import { nodeSurfaceHost } from "@hewntools/test-host/surface.ts";
+import { setup } from "./helpers.ts";
+
+const SEEDS = readShelf(resolve(import.meta.dirname, "../seeds")).tools;
+
+/** Official Tools with a later version of `id`: one more in its listing, with `line`, its files changed by `edit`. */
+function later(shelf: ShelfTool[], id: string, line: string, edit: (files: ShelfTool["files"]) => ShelfTool["files"] = (f) => f): ShelfTool[] {
+  return shelf.map((x) => {
+    if (x.id !== id) return x;
+    const version = x.listing.version + 1;
+    return { ...x, listing: { ...x.listing, version, versions: [...x.listing.versions, { version, line, date: "2026-12-22" }] }, files: edit(x.files) };
+  });
+}
+
+/** A file's manifest changed: what a later version on the shelf would bring. */
+const withManifest = (edit: (m: any) => void) => (files: ShelfTool["files"]) => {
+  const m = JSON.parse(text(files["capability.json"]));
+  edit(m);
+  return { ...files, "capability.json": bytes(JSON.stringify(m, null, 2)) };
+};
+
+describe("updates from Official Tools (#472)", () => {
+  let t: ReturnType<typeof setup>;
+  before(() => (t = setup()));
+  after(() => t.cleanup());
+
+  const install = async (shelf: ShelfTool[], id: string, name: string) => {
+    const preview = await t.platform.hubStage(USER, shelf, id);
+    const b = await t.platform.settle((await t.platform.installBundle(USER, preview.token, { name, sample: true })).buildId);
+    assert.equal(b.status, "promoted", b.log.join("\n"));
+    return b.capabilityId;
+  };
+  const quotes = async (id: string) => ((await t.platform.invoke(USER, { capabilityId: id, operation: "list_quotes", input: {} })).result as { quotes: unknown[] }).quotes.length;
+
+  test("an unchanged tool: Official Tools' later version is offered, and Update makes its next version, its data kept", async () => {
+    const id = await install(SEEDS, "kid-quotes", "Kid Quotes");
+    const before = await quotes(id);
+    assert.ok(before > 0, "its sample data");
+    assert.deepEqual(t.platform.hubUpdates(USER, SEEDS), [], "the same version: nothing to offer");
+
+    const shelf = later(SEEDS, "kid-quotes", "Says who said it", withManifest((m) => (m.purpose = `${m.purpose} Now with who said it.`)));
+    const n = SEEDS.find((x) => x.id === "kid-quotes")!.listing.version;
+    assert.deepEqual(t.platform.hubUpdates(USER, shelf), [{ capabilityId: id, name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: n, to: n + 1 }, line: "Says who said it", notNow: false, offered: true }]);
+    assert.throws(() => t.platform.hubUpdates(t.claude, shelf), /cannot perform owner actions/);
+    await assert.rejects(t.platform.hubUpdate(t.claude, shelf, id), /cannot perform owner actions/);
+    // Offered, not taken: nothing changed until the owner pressed Update.
+    assert.equal(t.platform.registry.getCapability(id)!.activeVersion, 1);
+
+    const b = await t.platform.settle((await t.platform.hubUpdate(USER, shelf, id)).buildId);
+    assert.equal(b.status, "promoted", b.log.join("\n"));
+    assert.equal(b.kind, "modify");
+    assert.equal(t.platform.registry.getCapability(id)!.activeVersion, 2);
+    assert.match(t.platform.activeManifest(id).purpose, /Now with who said it/);
+    assert.equal(t.platform.activeManifest(id).name, "Kid Quotes");
+    assert.deepEqual(t.platform.activeManifest(id).source, { id: "kid-quotes", name: "Kid Quotes", version: n + 1, hash: t.platform.activeManifest(id).source!.hash, from: "hub" });
+    assert.equal(t.platform.registry.getCapability(id)!.source?.version, n + 1, "later versions are stamped from the new one");
+    assert.equal(await quotes(id), before, "its data stays");
+    assert.deepEqual(t.platform.hubUpdates(USER, shelf), [], "at Official Tools' version now");
+    await assert.rejects(t.platform.hubUpdate(USER, shelf, id), (e: any) => e.code === "conflict");
+
+    // Under a name of the owner's: the name and the id stay theirs.
+    const copy = await install(SEEDS, "kid-quotes", "Our Quotes");
+    const [u] = t.platform.hubUpdates(USER, shelf);
+    assert.deepEqual([u.capabilityId, u.name], [copy, "Our Quotes"]);
+    assert.equal((await t.platform.settle((await t.platform.hubUpdate(USER, shelf, copy)).buildId)).status, "promoted");
+    assert.deepEqual([t.platform.activeManifest(copy).id, t.platform.activeManifest(copy).name], [copy, "Our Quotes"]);
+  });
+
+  test("a tool the owner changed is theirs: no offer, and Update is refused", async () => {
+    const id = await install(SEEDS, "gift-ideas", "Gift Ideas");
+    // A quick change of the owner's (sample data written by them) is a change too.
+    const sample = text(SEEDS.find((x) => x.id === "gift-ideas")!.files["sample/calls.json"]);
+    const changed = await t.platform.settle((await t.platform.setSample(USER, id, JSON.stringify(JSON.parse(sample).slice(0, 1)))).buildId);
+    assert.equal(changed.status, "promoted", changed.log.join("\n"));
+    const shelf = later(SEEDS, "gift-ideas", "Budgets per person");
+    assert.deepEqual(t.platform.hubUpdates(USER, shelf).filter((u) => u.capabilityId === id), []);
+    await assert.rejects(t.platform.hubUpdate(USER, shelf, id), (e: any) => e.code === "conflict" && /changed since it was installed/.test(e.message));
+    // Rolled back to the version Official Tools made: it's theirs again, and offered.
+    await t.platform.rollback(USER, id, 1);
+    assert.deepEqual(t.platform.hubUpdates(USER, shelf).map((u) => [u.capabilityId, u.from, u.to]), [[id, 1, 3]]);
+  });
+
+  test("an update that would lose rows fails the check as any version would, and the tool stays on its version", async () => {
+    const id = await install(SEEDS, "habits", "Habits");
+    const shelf = later(SEEDS, "habits", "Starts afresh", (f) => ({ ...f, "migrations/099_drop.sql": bytes("DROP TABLE habits;\n") }));
+    const b = await t.platform.settle((await t.platform.hubUpdate(USER, shelf, id)).buildId);
+    assert.equal(b.status, "failed", b.log.join("\n"));
+    assert.match(b.log.join("\n"), /destructive statements are not allowed/, b.log.join("\n"));
+    assert.equal(t.platform.registry.getCapability(id)!.activeVersion, 1);
+    assert.equal(t.platform.hubUpdates(USER, shelf).filter((u) => u.capabilityId === id).length, 1, "still offered: nothing of it went live");
+  });
+
+  test("a connection updated this way keeps its key, and stays ready", async () => {
+    const id = await install(SEEDS, "github", "GitHub");
+    await t.platform.setSecret(USER, id, "GITHUB_TOKEN", "github_pat_kept");
+    t.platform.approveGrants(USER, id);
+    assert.equal(t.platform.readiness(id).ready, true, JSON.stringify(t.platform.readiness(id)));
+    const shelf = later(SEEDS, "github", "Reads pull requests too");
+    const b = await t.platform.settle((await t.platform.hubUpdate(USER, shelf, id)).buildId);
+    assert.equal(b.status, "promoted", b.log.join("\n"));
+    assert.deepEqual(t.platform.readiness(id).missingSecrets, []);
+    assert.equal(t.platform.readiness(id).ready, true, JSON.stringify(t.platform.readiness(id)));
+  });
+});
+
+describe("updates from Official Tools in the web client's API and the Inbox (#472)", () => {
+  let t: ReturnType<typeof setup>;
+  let server: Server;
+  let port: number;
+  let cookie = "";
+  const shelfDir = mkdtempSync(join(tmpdir(), "hewn-shelf-"));
+  const http = (path: string, method = "GET", body?: unknown) =>
+    new Promise<{ status: number; json: any; headers: Record<string, unknown> }>((res, rej) => {
+      const r = request({ host: "127.0.0.1", port, path, method, headers: { host: `hewn.localhost:${port}`, "x-hewn-ui": "1", ...(body === undefined ? {} : { "content-type": "application/json" }), ...(cookie ? { cookie } : {}) } }, (m) => {
+        let body = "";
+        m.on("data", (d) => (body += d));
+        m.on("end", () => res({ status: m.statusCode!, json: body && /json/.test(String(m.headers["content-type"])) ? JSON.parse(body) : body, headers: m.headers }));
+      });
+      r.on("error", rej);
+      r.end(body === undefined ? undefined : JSON.stringify(body));
+    });
+  const updatesRow = async () => (await http("/api/inbox")).json.needs.find((n: any) => n.kind === "updates");
+  /** Official Tools get one more version of Kid Quotes, bringing `line`. */
+  const bump = (line: string) => {
+    const f = join(shelfDir, "kid-quotes", ".hub", "listing.json");
+    const l = JSON.parse(readFileSync(f, "utf8"));
+    l.version += 1;
+    l.versions.push({ version: l.version, line, date: "2026-12-22" });
+    writeFileSync(f, JSON.stringify(l, null, 2));
+  };
+
+  before(async () => {
+    t = setup();
+    // Kid Quotes installed from Official Tools as they ship; this Hewn's Official Tools have one version more.
+    const preview = await t.platform.hubStage(USER, SEEDS, "kid-quotes");
+    assert.equal((await t.platform.settle((await t.platform.installBundle(USER, preview.token, { name: "Kid Quotes" })).buildId)).status, "promoted");
+    cpSync(resolve(import.meta.dirname, "../seeds"), shelfDir, { recursive: true });
+    const listing = join(shelfDir, "kid-quotes", ".hub", "listing.json");
+    const l = JSON.parse(readFileSync(listing, "utf8"));
+    l.version += 1;
+    l.versions.push({ version: l.version, line: "Says who said it", date: "2026-12-22" });
+    writeFileSync(listing, JSON.stringify(l, null, 2));
+    server = await startServer(t.platform, 0, (p) => nodeSurfaceHost(t.home, { port: p, log: () => {}, shelfDir }));
+    port = (server.address() as AddressInfo).port;
+    const r = await http(`/auth?ticket=${t.platform.createWebTicket(USER)}`);
+    assert.equal(r.status, 200);
+    cookie = String(r.headers["set-cookie"]).split(";")[0];
+  });
+  after(() => (server.close(), t.cleanup(), rmSync(shelfDir, { recursive: true, force: true })));
+
+  test("one Inbox row for the tools that have an update; Update makes the next version; the row goes", async () => {
+    const list = (await http("/api/hub-updates")).json;
+    assert.deepEqual(list.map((u: any) => [u.capabilityId, u.from, u.to, u.line]), [["kid-quotes", 1, 2, "Says who said it"]]);
+    assert.deepEqual(await updatesRow(), { kind: "updates", id: "updates", title: "Updates · 1", detail: "Kid Quotes", severity: "info", action: "Review", capabilityIds: ["kid-quotes"] });
+    // Told, not taken: nothing updated by itself.
+    assert.equal(t.platform.registry.getCapability("kid-quotes")!.activeVersion, 1);
+
+    // Not now: the row goes; the update stays on the tool's page (the list), set aside.
+    assert.equal((await http("/api/hub-updates/kid-quotes/not-now", "POST")).status, 200);
+    assert.equal(await updatesRow(), undefined);
+    assert.deepEqual((await http("/api/hub-updates")).json.map((u: any) => [u.capabilityId, u.notNow, u.offered]), [["kid-quotes", true, true]]);
+    // Official Tools have a newer version again: the row is back.
+    bump("Keeps who said it, by name");
+    assert.deepEqual((await updatesRow())?.capabilityIds, ["kid-quotes"]);
+    assert.equal((await http("/api/hub-updates")).json[0].notNow, false);
+
+    // Not offered for this tool: out of the Inbox, whatever comes; its page turns them back on.
+    assert.equal((await http("/api/hub-updates/kid-quotes/offered", "PUT", { offered: false })).status, 200);
+    assert.equal(await updatesRow(), undefined);
+    bump("Sorts by who said it");
+    assert.equal(await updatesRow(), undefined);
+    assert.deepEqual((await http("/api/hub-updates")).json.map((u: any) => [u.offered, u.line]), [[false, "Sorts by who said it"]]);
+    assert.equal((await http("/api/hub-updates/kid-quotes/offered", "PUT", { offered: "no" })).status, 400);
+    assert.equal((await http("/api/hub-updates/kid-quotes/offered", "PUT", { offered: true })).status, 200);
+    assert.deepEqual((await updatesRow())?.capabilityIds, ["kid-quotes"]);
+
+    const b = await http("/api/hub-updates/kid-quotes", "POST");
+    assert.equal(b.status, 200, JSON.stringify(b.json));
+    assert.equal((await t.platform.settle(b.json.buildId)).status, "promoted");
+    assert.equal(t.platform.registry.getCapability("kid-quotes")!.activeVersion, 2);
+    assert.deepEqual((await http("/api/hub-updates")).json, []);
+    assert.equal(await updatesRow(), undefined);
+    assert.equal((await http("/api/hub-updates/kid-quotes", "POST")).status, 409);
+  });
+});

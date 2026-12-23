@@ -634,7 +634,7 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
       add("gift-ideas", "upcoming", ["small"], `in ${days}`, { any: true, empty: "", next, ribbon: [], three: [next], four: [next] });
     }
     for (const count of [1, 128, 1234]) add("issue-tracker", "attention", SM, `${count} need you`, { count, word: count === 1 ? "needs you" : "need you", mMore: `+${count} more`, top: null, m: [] });
-    for (const [percent, page] of [[100, 0], [0, 880], [0, 1234], [0, 9999]]) {
+    for (const [percent, page] of [[100, 0], [0, 880], [0, 1234], [0, 9999], [0, 99999]]) {
       const first = { title: "The Left Hand of Darkness", author: "Ursula K. Le Guin", cloth: 1, counted: percent > 0, percent, page, left: "" };
       add("reading-list", "nightstand", ["small"], `${percent}% page ${page}`, { count: 1, first, others: [], also: "", more: 0 });
     }

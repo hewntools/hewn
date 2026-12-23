@@ -30,7 +30,8 @@
       },
       {
         "kind": "ok",
-        "title": "Your plants and their log stay inside the tool"
+        "title": "No requests go out from the tool itself",
+        "detail": "Your agents read your plants and their log through its operations. A photo goes to the model only when you ask for a plant's name."
       }
     ]
   }

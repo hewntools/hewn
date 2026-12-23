@@ -116,6 +116,34 @@ export interface HubDetail extends HubCard {
   installedAs: string | null;
 }
 
+/**
+ * A later version of one of the Official Tools, for a tool of yours installed from it and not changed since: its
+ * active version is one an install or an update from Official Tools made. Nothing updates without the owner's press.
+ */
+export interface HubUpdate {
+  /** Your tool (its id, and its name as you see it). */
+  capabilityId: string;
+  name: string;
+  /** The Official tool it is. */
+  id: string;
+  /** Your tool's version now, and the one an update makes (the next of yours: its numbers, not Official Tools'). */
+  from: number;
+  to: number;
+  /** The Official tool's version yours came from, and the one Official Tools have now. */
+  official: { from: number; to: number };
+  /** What the newer version brings, in a line (the listing's line for it); null without one. */
+  line: string | null;
+  /** The owner said Not now to this version: the Inbox leaves it out until Official Tools have a newer one. */
+  notNow: boolean;
+  /** False once the owner chose not to be offered updates for this tool: only its page says one is there. */
+  offered: boolean;
+}
+
+/** Per tool, the Official Tools version the owner said Not now to (kv). */
+const UPDATES_NOT_NOW = "hubUpdates.notNow";
+/** The tools the owner chose not to be offered updates for (kv). */
+const UPDATES_NOT_OFFERED = "hubUpdates.notOffered";
+
 /** What the install sheet shows before anything is installed. */
 export interface BundlePreview {
   token: string;
@@ -624,6 +652,73 @@ export class Sharing extends Domain {
   private hubBundle(t: ShelfTool): Uint8Array {
     const m = manifestOf(t.files);
     return packBundle(t.files, { format: BUNDLE_FORMAT, hewn: this.platform.version ?? "dev", abi: abiOf(m), exportedAt: new Date().toISOString(), tool: { id: t.id, version: t.listing.version, hash: contentHash(t.files, "") }, summary: t.listing.summary, ...(t.listing.schedules ? { schedules: t.listing.schedules } : {}) });
+  }
+
+  /**
+   * Your tools with a later version in Official Tools: each installed from there and unchanged since (its active
+   * version came from an install or an update from Official Tools), in the shelf's order.
+   */
+  hubUpdates(owner: Agent, shelf: ShelfTool[]): HubUpdate[] {
+    requireOwner(owner);
+    const order = new Map(shelf.map((t, i) => [t.id, i]));
+    return this.registry
+      .listActiveCapabilities()
+      .flatMap((c) => {
+        const u = this.updateOf(c.id, shelf);
+        return u ? [u] : [];
+      })
+      .sort((a, b) => order.get(a.id)! - order.get(b.id)! || a.name.localeCompare(b.name));
+  }
+
+  /**
+   * Update one of your tools to the version Official Tools have now: the next version of the same tool, through the
+   * usual checks, its data, keys, settings, grants and schedules kept. Its id and name stay yours. One that asks for
+   * more waits for the owner to allow it, as any new version does.
+   */
+  async hubUpdate(owner: Agent, shelf: ShelfTool[], capabilityId: string): Promise<BuildView> {
+    requireOwner(owner);
+    const u = this.updateOf(capabilityId, shelf);
+    if (!u) throw new PlatformError("conflict", `${capabilityId} has no update from Official Tools: it's at their version, or it was changed since it was installed`);
+    const t = shelfTool(shelf, u.id);
+    const cap = this.registry.getCapability(capabilityId)!;
+    const mine = this.registry.getVersion(capabilityId, cap.activeVersion!)!.manifest;
+    const source: ToolSource = { id: t.id, name: manifestOf(t.files).name, version: t.listing.version, hash: contentHash(t.files, ""), from: "hub" };
+    // Its id and name stay yours, and the record of where it came from moves to the new version.
+    const files = { ...t.files, "capability.json": bytes(JSON.stringify(stampSource({ ...manifestOf(t.files), id: capabilityId, name: mine.name }, source), null, 2) + "\n") };
+    return this.d.builds.submit(owner, { files, capabilityId, baseVersion: cap.activeVersion!, builder: "bundle", request: `Updated from Official Tools: ${source.name} v${u.official.from} to v${u.official.to}`, source });
+  }
+
+  /** Not now to the update a tool has: the Inbox leaves it out until Official Tools have a newer version of it. */
+  hubUpdateNotNow(owner: Agent, shelf: ShelfTool[], capabilityId: string): void {
+    requireOwner(owner);
+    const u = this.updateOf(capabilityId, shelf);
+    if (!u) throw new PlatformError("conflict", `${capabilityId} has no update from Official Tools`);
+    this.registry.setKv(UPDATES_NOT_NOW, { ...this.registry.getKv<Record<string, number>>(UPDATES_NOT_NOW), [capabilityId]: u.official.to });
+  }
+
+  /** Whether updates are offered for one of your tools (in the Inbox and as the band on its page). On by default. */
+  setHubUpdatesOffered(owner: Agent, capabilityId: string, offered: boolean): void {
+    requireOwner(owner);
+    if (!this.registry.getCapability(capabilityId)) throw new PlatformError("not_found", `no tool ${capabilityId}`);
+    const off = new Set(this.registry.getKv<string[]>(UPDATES_NOT_OFFERED) ?? []);
+    if (offered) off.delete(capabilityId);
+    else off.add(capabilityId);
+    this.registry.setKv(UPDATES_NOT_OFFERED, [...off]);
+  }
+
+  /** The update Official Tools have for your tool, if it was installed from them and is unchanged since. */
+  private updateOf(capabilityId: string, shelf: ShelfTool[]): HubUpdate | null {
+    const cap = this.registry.getCapability(capabilityId);
+    if (!cap?.activeVersion || cap.archivedAt) return null;
+    const row = this.registry.getVersion(capabilityId, cap.activeVersion);
+    const source = row?.manifest.source;
+    if (!row || source?.from !== "hub") return null;
+    const t = shelf.find((x) => x.id === source.id);
+    if (!t || t.listing.version <= source.version) return null;
+    // Unchanged: its active version is one Official Tools made (an install or an update), not a builder's, an agent's or a quick change.
+    const made = this.registry.getBuild(row.buildId);
+    if (made?.builder !== "bundle" || (made.request as { source?: ToolSource }).source?.from !== "hub") return null;
+    return { capabilityId, name: cap.displayName ?? cap.name, id: t.id, from: cap.activeVersion, to: this.registry.latestVersionNumber(capabilityId) + 1, official: { from: source.version, to: t.listing.version }, line: t.listing.versions.find((v) => v.version === t.listing.version)?.line ?? null, notNow: (this.registry.getKv<Record<string, number>>(UPDATES_NOT_NOW)?.[capabilityId] ?? 0) >= t.listing.version, offered: !(this.registry.getKv<string[]>(UPDATES_NOT_OFFERED) ?? []).includes(capabilityId) };
   }
 
   /** Your tool that is this one: installed from Official Tools (under any name) first, else one of the same id. */
