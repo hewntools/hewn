@@ -1,0 +1,55 @@
+{
+  "id": "get-started",
+  "name": "Get started",
+  "purpose": "Show a new owner what Hewn is and get them set up. It keeps where the owner is, so they can leave and pick up again. Agents can't call it.",
+  "abi": "2.9",
+  "license": "Apache-2.0",
+  "hue": 75,
+  "tags": ["hewn", "setup"],
+  "ui": { "available": true },
+  "operations": [
+    {
+      "name": "get_progress",
+      "version": 1,
+      "description": "Where the owner is in Get started: the path they chose (null before they choose), the screen they were on, and the steps done.",
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "path": { "type": ["string", "null"], "enum": ["ready", "build", "connect", null] },
+          "screen": { "type": "string" },
+          "done": { "type": "array", "items": { "type": "string" } },
+          "updated_at": { "type": ["string", "null"] }
+        },
+        "required": ["path", "screen", "done", "updated_at"]
+      }
+    },
+    {
+      "name": "save_progress",
+      "version": 1,
+      "description": "Keep where the owner is: the path, the screen, and any steps done (added to those already done). Returns the progress as get_progress does.",
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": { "type": ["string", "null"], "enum": ["ready", "build", "connect", null] },
+          "screen": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-z0-9-]+$" },
+          "done": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-z0-9-]+$" }, "maxItems": 20 }
+        },
+        "required": ["screen"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "path": { "type": ["string", "null"] },
+          "screen": { "type": "string" },
+          "done": { "type": "array", "items": { "type": "string" } },
+          "updated_at": { "type": ["string", "null"] }
+        },
+        "required": ["path", "screen", "done", "updated_at"]
+      }
+    }
+  ]
+}

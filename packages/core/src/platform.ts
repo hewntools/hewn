@@ -324,6 +324,8 @@ export class Platform {
   hubUpdate(owner: Agent, shelf: ShelfTool[], capabilityId: string): Promise<BuildView> { return this.d.sharing.hubUpdate(owner, shelf, capabilityId); }
   hubUpdateNotNow(owner: Agent, shelf: ShelfTool[], capabilityId: string): void { this.d.sharing.hubUpdateNotNow(owner, shelf, capabilityId); }
   setHubUpdatesOffered(owner: Agent, capabilityId: string, offered: boolean): void { this.d.sharing.setHubUpdatesOffered(owner, capabilityId, offered); }
+  /** The Official tool `capabilityId` is, as Official Tools made it (installed or updated from them, unchanged since); null otherwise. */
+  madeByOfficialTools(capabilityId: string): string | null { return this.d.sharing.madeByOfficialTools(capabilityId); }
 
   // ---------- one version going live at a time, per tool ----------
 

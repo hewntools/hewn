@@ -135,6 +135,8 @@ export interface SupervisorOptions {
    */
   schedulesOff?: boolean;
   network?: NetworkMode;
+  /** false: a new Hewn doesn't install Get started (tests whose Hewn starts empty). Default: it does. */
+  getStarted?: boolean;
   /**
    * The usage counts' daily report (docs/what-hewn-sends.md), sent only after the owner's yes and never from a hosted
    * Hewn or a copy (`network`): `url`, where to (default hewn.tools; tests give a stub, never hewn.tools);
@@ -280,7 +282,7 @@ export interface Channel {
 }
 
 /** The platform's workerd config (capnp) for this home. Exported for tests. */
-export function config(o: { dir: string; keys: typeof STORAGE_KEYS; port: number; publicPort: number; publicListen?: string; supervisorPort: number; data: string; assets: { web: string; ui: string; docs: string; spec: string }; channel: Channel; schedulesOff?: boolean; network?: NetworkMode; secrets?: string; loopback6?: boolean }) {
+export function config(o: { dir: string; keys: typeof STORAGE_KEYS; port: number; publicPort: number; publicListen?: string; supervisorPort: number; data: string; assets: { web: string; ui: string; docs: string; spec: string }; channel: Channel; schedulesOff?: boolean; getStarted?: boolean; network?: NetworkMode; secrets?: string; loopback6?: boolean }) {
   // Its secret files' folder, relative to this config's (workerd reads no absolute path in an `embed`).
   const secrets = o.secrets ?? "secrets";
   return `using Workerd = import "/workerd/workerd.capnp";
@@ -345,7 +347,7 @@ const hewn :Workerd.Worker = (
     (name = "HOSTED", fromEnvironment = "HEWN_HOSTED"),
     (name = "HOST_SIGNIN_URL", fromEnvironment = "HEWN_HOST_SIGNIN_URL"),
     (name = "PORT", text = "${o.port}"),
-    (name = "VERSION", text = "${VERSION}"),${o.schedulesOff ? `\n    (name = "SCHEDULES", text = "off"),` : ""}
+    (name = "VERSION", text = "${VERSION}"),${o.schedulesOff ? `\n    (name = "SCHEDULES", text = "off"),` : ""}${o.getStarted === false ? `\n    (name = "GET_STARTED", text = "off"),` : ""}
   ],
   durableObjectNamespaces = [
     (className = "HewnDO", uniqueKey = "${o.keys.owner}", enableSql = true, preventEviction = true),
@@ -820,7 +822,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     // The Official shelf (seeds/, shipped with this release): every tool's listing and files, and a card image.
     "/shelf/tools": async () => {
       const s = readShelf();
-      return { firstRun: s.firstRun, tools: s.tools.map((t) => ({ ...t, files: Object.fromEntries(Object.entries(t.files).map(([p, b]) => [p, toBase64(b)])) })) };
+      return { tools: s.tools.map((t) => ({ ...t, files: Object.fromEntries(Object.entries(t.files).map(([p, b]) => [p, toBase64(b)])) })) };
     },
     "/shelf/image": async (b) => {
       const png = shelfImage(String(b.id), String(b.name));
@@ -932,7 +934,11 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     "/status/info": async (b) => {
       // The release check: off when the owner turned it off, or on a copy whose network is off (HEWN_NETWORK=off).
       const check = b.releaseCheck !== false && o.network !== "off";
-      return { machine: hostname().replace(/\.local$/, ""), version: VERSION, dataFormat: DATA_FORMAT, lastBackup: listBackups(backupDir())[0]?.at ?? null, backupDir: backupDir(), latest: check ? (o.latest?.() ?? null) : null, newerLine: check ? (o.newerLine?.() ?? null) : null, notes: check ? (o.latestNotes?.() ?? []) : [] };
+      // Get started's Set up (hewn.setup): Hewn runs in the background when its service started it (the service sets
+      // HEWN_LOG_FILE) or Docker did; in Docker, a terminal's command goes through `docker compose exec`.
+      const docker = process.env.HEWN_CONTAINER === "docker";
+      const background = docker || !!process.env.HEWN_LOG_FILE;
+      return { machine: hostname().replace(/\.local$/, ""), background, docker, version: VERSION, dataFormat: DATA_FORMAT, lastBackup: listBackups(backupDir())[0]?.at ?? null, backupDir: backupDir(), latest: check ? (o.latest?.() ?? null) : null, newerLine: check ? (o.newerLine?.() ?? null) : null, notes: check ? (o.latestNotes?.() ?? []) : [] };
     },
     "/setup/connect": async (b, req, res) => {
       const send = ndjson(res);
@@ -1047,7 +1053,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   /** Each process's folder for its secret files now, and what its config embeds. */
   const secretDirs = { platform: "", tools: "" };
   const writeConfig = {
-    platform: () => writeFileSync(join(data, "config.capnp"), config({ dir: data, keys: STORAGE_KEYS, port: o.port, publicPort, publicListen: o.publicListen, supervisorPort, data, assets: assetDirs(), channel, schedulesOff: o.schedulesOff, network: o.network, secrets: relative(data, secretDirs.platform), loopback6 })),
+    platform: () => writeFileSync(join(data, "config.capnp"), config({ dir: data, keys: STORAGE_KEYS, port: o.port, publicPort, publicListen: o.publicListen, supervisorPort, data, assets: assetDirs(), channel, schedulesOff: o.schedulesOff, getStarted: o.getStarted, network: o.network, secrets: relative(data, secretDirs.platform), loopback6 })),
     tools: () => writeFileSync(join(data, "tools.capnp"), toolsConfig({ keys: STORAGE_KEYS, data, channel, network: o.network, secrets: relative(data, secretDirs.tools) })),
   };
   /** The folder for this start of `which`: its config is written again when that changed (a fallback, or back from one). */

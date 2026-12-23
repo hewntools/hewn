@@ -1,0 +1,26 @@
+{
+  "line": "What Hewn is, and your first tool",
+  "tags": [
+    "Setup"
+  ],
+  "version": 1,
+  "versions": [
+    {
+      "version": 1,
+      "line": "Three ways in: something ready, something you build, something you connect",
+      "date": "2026-12-22"
+    }
+  ],
+  "summary": {
+    "message": "Shows what Hewn is and gets you set up, one question per screen: start with one of the Official Tools, build a first tool, or connect something you already use. Hewn opens it on a new Hewn; delete it when you're done, and Official Tools bring it back.",
+    "keeps": "Where you are in it: the way you chose, the screen, the steps done.",
+    "reaches": "",
+    "findings": [
+      {
+        "kind": "ok",
+        "title": "Sets nothing itself",
+        "detail": "Choosing a builder and sending a request happen in Hewn's own sheets, by you. Agents can't call it."
+      }
+    ]
+  }
+}

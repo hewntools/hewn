@@ -56,7 +56,7 @@ function secretCard(k, name) {
 /** The Official mark: Hewn's 16px tile and the word, in the accent's ink. */
 const official = () => h("span", { class: "row tight hub-official" }, brandTile(16), h("span", { class: "small" }, "Official"));
 
-/** One card (Q2), the same in Official Tools and on the hosted first run. `names`: where it looks up the tools it names (toolRef). */
+/** One card (Q2) in Official Tools. `names`: where it looks up the tools it names (toolRef). */
 function hubCard(c, { modelReady = true, names } = {}) {
   // The screen fills its 16:9 frame (the shots are taken at 16:9), cut at the bottom if anything.
   const shot = c.images.includes("screen") ? h("img", { src: imageUrl(c, "screen"), alt: "", loading: "lazy" }) : h("span", { class: "hub-shot-empty" }, bundleTile(c, 48));
