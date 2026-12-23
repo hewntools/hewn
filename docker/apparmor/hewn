@@ -23,7 +23,9 @@ profile hewn flags=(attach_disconnected,mediate_deleted) {
   pivot_root,
 
   # As docker-default: the host, runc and crun (docker stop, from Ubuntu's and Debian's own Docker) may signal it, and
-  # its processes each other, also under the stacked label AppArmor gives an unprivileged change of profile.
+  # its processes each other, also under the stacked label AppArmor gives an unprivileged change of profile. As
+  # docker-default's ptrace rule for its own label: its processes read each other's /proc entries (hewn doctor, ps),
+  # under either label.
   signal (receive) peer=unconfined,
   signal (receive) peer=runc,
   signal (receive) peer=crun,

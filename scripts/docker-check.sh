@@ -157,13 +157,13 @@ dc "$P" exec -T -u 10001 hewn sh -c 'cd /hewn/builders/cli/bin && /bin/rm -f id 
 ok "programs planted in the builders' folder: never run as root (health check, entrypoint, a root shell's PATH)"
 # A build can't change what runs outside its sandbox later: the downloaded builders, the hewn user's home and npm's
 # settings in that volume (scripts/docker-sandbox-probe.ts, in the builder sandbox as a build starts it).
-probe=$(docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} -u 10001:10001 -e HOME=/hewn/builders/home \
+probe=$(docker run --rm --security-opt seccomp="$WORK/seccomp.json" --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} -u 10001:10001 -e HOME=/hewn/builders/home \
   -v "${P}_builders:/hewn/builders" -v "${P}_home:/hewn/home" -v "$ROOT/packages:/src/packages:ro" -v "$ROOT/scripts:/src/scripts:ro" \
   --entrypoint node "$IMAGE" /src/scripts/docker-sandbox-probe.ts 2>&1) || fail "a build could change what runs outside its sandbox: $probe"
 ok "in the builder sandbox, a build can't write the downloaded builders, the hewn user's home or npm's settings"
 # A builder's install script (Claude Code's, OpenCode's) can't read the key or Hewn's data, nor write outside its own
 # package's folder (scripts/docker-jail-probe.ts: a package of its own, its script run as a download runs theirs).
-probe=$(docker run --rm --security-opt seccomp=unconfined --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} -u 10001:10001 -e HOME=/hewn/builders/home \
+probe=$(docker run --rm --security-opt seccomp="$WORK/seccomp.json" --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} -u 10001:10001 -e HOME=/hewn/builders/home \
   --tmpfs /run/hewn:uid=10001,gid=10001 -v "${P}_builders:/hewn/builders" -v "${P}_home:/hewn/home" -v "$ROOT/packages:/src/packages:ro" -v "$ROOT/scripts:/src/scripts:ro" \
   --entrypoint node "$IMAGE" /src/scripts/docker-jail-probe.ts 2>&1) || fail "a builder's install script got out of its sandbox: $probe"
 ok "a builder's install script: no key, no data of Hewn's, writes only its own package's folder"

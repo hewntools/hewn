@@ -80,7 +80,15 @@ volumes:
   builders:
 ```
 
-To stay on one version, name it in place of `latest`, as in `ghcr.io/hewntools/hewn:0.5.0`. To upgrade: `docker compose pull`, fetch `seccomp.json` again from the new image (above), then `docker compose up -d`. On Ubuntu or Debian, load the AppArmor profile again from the new image too (above). Name the same version in both commands.
+To stay on one version, name it in place of `latest` in the compose file, as in `ghcr.io/hewntools/hewn:0.5.0`. To upgrade, fetch `seccomp.json` again from the new image, naming the image as the compose file does:
+
+```sh
+docker compose pull
+docker run --rm --entrypoint cat ghcr.io/hewntools/hewn:0.5.0 /usr/local/share/hewn/seccomp.json > seccomp.json
+docker compose up -d
+```
+
+On Ubuntu or Debian, load the AppArmor profile again from the new image too, with the same image name in its first command (above).
 
 ## What the compose file sets
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Makes docker/seccomp.json, the seccomp profile Hewn's compose file names: Docker's own default profile (moby/profiles,
 // seccomp/default.json) with what Hewn's sandbox (bubblewrap) needs added, and nothing else changed. Run at each
-// release (docs/releasing.md), on the newest default:
+// release (docs/internal/releasing.md), on the newest default:
 //   node scripts/seccomp-profile.ts [<moby/profiles commit or tag>]   (default: main)
 // It writes docker/seccomp.json and prints the commit it was made from.
 import { writeFileSync } from "node:fs";
