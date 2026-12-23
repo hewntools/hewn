@@ -74,7 +74,7 @@ Under **Set up**, Get started lists what's done and what's still open, in four a
 
 **Set up** on an open step opens the same sheet Settings uses, over Get started; what you enter there stays in Hewn, and Get started learns only that the step is done. Close the sheet, and nothing changes. **Skip** puts an area aside, and **Undo** brings it back. Your answer on usage counts links to Settings. A step done elsewhere, in Settings or a terminal, shows as done when you come back.
 
-**How agents work** shows the stops a change passes before it's live: its checks, a read of its code, a second look for a new tool, and your approval. Pick a style to fill in the answers below it, then change any answer. **Set it up** shows what would change in a confirm from Hewn, and nothing changes until you press **Allow**. Change them later in [Settings › AI](using-hewn.md#settings), and each agent in [Agents](agents.md#what-agents-can-do).
+**How agents work** shows the stops a change passes before it's live: its checks, a read of its code, a second look for a new tool, and your approval. Pick a style to fill in the answers below it, then change any answer. **Set it up** shows what would change in a confirm from Hewn, and nothing changes until you press **Allow**. Change them later in [Settings › AI](using-hewn.md#settings), and each agent in [Agents](agents.md#what-agents-can-do). An agent that connects later starts from your answer on the sheet where you approve it.
 
 Get started opens by itself while it's your only tool. **Later** goes to Home, where its tile stays; delete it when you're done, and Official Tools have it again. Agents don't see it.
 

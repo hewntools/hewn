@@ -45,6 +45,8 @@ export interface PlatformConfig {
   claudeRunsOn?: RunsOn;
   /** When Hewn reads a tool's code before it waits for the owner: every time (the default) or only when the owner asks. */
   codeReading?: "always" | "asked";
+  /** The choice a new agent's approval sheet starts from, once a style in Get started set it (see Settings in surface/host.ts). Unset: the sheet doesn't ask. */
+  agentApprovalMode?: "wait" | "live";
   /** Whether Hewn checks for a newer release (see Settings in surface/host.ts). Unset: on. */
   releaseCheck?: boolean;
   /** Whether Hewn sends its usage counts once a day (see Settings in surface/host.ts). Unset: not answered, nothing is sent. */
@@ -62,7 +64,7 @@ export const DEFAULT_CONFIG: PlatformConfig = { builder: "claude", maxBuildAttem
 /** The defaults here: a host that runs the builder and intake (HEWN_BUILD_URL) makes them the default. */
 const defaults = (): PlatformConfig => ({ ...DEFAULT_CONFIG, ...(process.env.HEWN_BUILD_URL ? { builder: "remote", intake: "remote" } : {}) });
 
-const KEYS = ["builder", "maxBuildAttempts", "sandbox", "intake", "backupDir", "pastBackupDirs", "firstRunDone", "logRetentionDays", "publicListen", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "builderIdleMinutes", "claudeTermsAccepted", "claudeRunsOn", "codeReading", "releaseCheck", "usageCounts", "homeIdleMinutes"] as const;
+const KEYS = ["builder", "maxBuildAttempts", "sandbox", "intake", "backupDir", "pastBackupDirs", "firstRunDone", "logRetentionDays", "publicListen", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "builderIdleMinutes", "claudeTermsAccepted", "claudeRunsOn", "codeReading", "agentApprovalMode", "releaseCheck", "usageCounts", "homeIdleMinutes"] as const;
 
 const path = (home: Home) => join(home.root, "platform.json");
 
@@ -111,7 +113,7 @@ function holdsHome(dir: string, homeRoot: string): boolean {
 /** Re-read on every call so edits apply without restarting Hewn. */
 export function readConfig(home: Home): PlatformConfig {
   // Unknown keys (e.g. the retired "discovery") are ignored.
-  const { builder, maxBuildAttempts, sandbox, intake, backupDir, firstRunDone, logRetentionDays, publicListen, timeZone, jobsChosen, jobModels, agentModels, buildPasses, toolDataLimitMB, toolDataLimitsMB, builderIdleMinutes, claudeTermsAccepted, claudeRunsOn, codeReading, releaseCheck, usageCounts, homeIdleMinutes } = { ...defaults(), ...stored(home) } as Record<string, any>;
+  const { builder, maxBuildAttempts, sandbox, intake, backupDir, firstRunDone, logRetentionDays, publicListen, timeZone, jobsChosen, jobModels, agentModels, buildPasses, toolDataLimitMB, toolDataLimitsMB, builderIdleMinutes, claudeTermsAccepted, claudeRunsOn, codeReading, agentApprovalMode, releaseCheck, usageCounts, homeIdleMinutes } = { ...defaults(), ...stored(home) } as Record<string, any>;
   return {
     builder,
     maxBuildAttempts,
@@ -123,6 +125,7 @@ export function readConfig(home: Home): PlatformConfig {
     ...(toolDataLimitsMB !== undefined ? { toolDataLimitsMB } : {}),
     ...((RUNS_ON as readonly unknown[]).includes(claudeRunsOn) ? { claudeRunsOn } : {}),
     ...(codeReading === "always" || codeReading === "asked" ? { codeReading } : {}),
+    ...(agentApprovalMode === "wait" || agentApprovalMode === "live" ? { agentApprovalMode } : {}),
     ...(typeof releaseCheck === "boolean" ? { releaseCheck } : {}),
     ...(typeof usageCounts === "boolean" ? { usageCounts } : {}),
     ...((HOME_IDLE_MINUTES as readonly unknown[]).includes(homeIdleMinutes) ? { homeIdleMinutes } : {}),

@@ -682,7 +682,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       const change = await readJson(req);
       // Hosted: the host manages how long an untouched Home keeps asking (HOSTED_HOME_IDLE_MINUTES).
       if (host.hosted && change?.homeIdleMinutes !== undefined) throw new PlatformError("invalid_request", `the host sets how long an untouched Home keeps asking for changes (${HOSTED_HOME_IDLE_MINUTES} minutes)`);
-      const next = await host.settings.write(pick(change, ["builder", "intake", "maxBuildAttempts", "sandbox", "backupDir", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "releaseCheck", "usageCounts", "claudeRunsOn", "homeIdleMinutes"]));
+      const next = await host.settings.write(pick(change, ["builder", "intake", "maxBuildAttempts", "sandbox", "backupDir", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "agentApprovalMode", "releaseCheck", "usageCounts", "claudeRunsOn", "homeIdleMinutes"]));
       host.log(`web settings changed: ${JSON.stringify(next)}`);
       return { ...next, ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
     }
@@ -825,7 +825,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       // OAuth connection requests waiting for the owner.
       if (sub && method === "POST") {
         const b = await readJson(req);
-        return platform.decideAgent(owner, sub, b.approve ? { approve: true, name: b.name, scopes: b.scopes as Scope[], capabilities: b.capabilities } : { approve: false });
+        return platform.decideAgent(owner, sub, b.approve ? { approve: true, name: b.name, scopes: b.scopes as Scope[], capabilities: b.capabilities, ...(b.approvalMode !== undefined ? { approvalMode: b.approvalMode } : {}) } : { approve: false });
       }
       return platform.pendingAgents(owner);
     }

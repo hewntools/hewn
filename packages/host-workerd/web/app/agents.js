@@ -461,7 +461,11 @@ function agentSheet(a, all) {
  * nothing can be added beyond what it asked for.
  */
 async function agentRequestSheet(p, { inline } = {}) {
-  const all = await caps().catch(() => new Map());
+  const [all, s] = await Promise.all([caps().catch(() => new Map()), api("/settings").catch(() => null)]);
+  // Once a style in Get started set how agents work (#506), the sheet asks what happens to this agent's new tools and
+  // changes, starting from that answer; a reconnect starts from its own. Nothing is set until Approve.
+  const asksMode = !!s?.agentApprovalMode && (p.requested.includes("create") || p.requested.includes("modify"));
+  let mode = p.current?.approvalMode ?? s?.agentApprovalMode;
   const picked = new Set(p.suggested);
   const name = h("input", { type: "text", value: p.suggestedName, "aria-label": "Agent name", maxlength: 40 });
   const currentCaps = Array.isArray(p.current?.capabilities) ? p.current.capabilities : null;
@@ -473,7 +477,7 @@ async function agentRequestSheet(p, { inline } = {}) {
   const keeps = off && h("div", { class: "small faint" }, `As now: ${off}.`);
   if (keeps) onlySome.addEventListener("change", () => (keeps.hidden = onlySome.checked));
   const decide = async (approve) => {
-    const body = approve ? { approve: true, name: name.value.trim() || p.suggestedName, scopes: [...picked], capabilities: onlySome.checked ? [...capList.querySelectorAll("input:checked")].map((x) => x.value) : "*" } : { approve: false };
+    const body = approve ? { approve: true, name: name.value.trim() || p.suggestedName, scopes: [...picked], capabilities: onlySome.checked ? [...capList.querySelectorAll("input:checked")].map((x) => x.value) : "*", ...(asksMode ? { approvalMode: mode } : {}) } : { approve: false };
     const r = await api(`/agents/pending/${enc(p.id)}`, { method: "POST", body });
     toast(approve ? `${name.value.trim() || p.suggestedName} is connected` : `Declined ${p.clientName}`);
     pollInbox();
@@ -493,6 +497,17 @@ async function agentRequestSheet(p, { inline } = {}) {
     h("label", { class: "setting compact" }, h("div", { class: "grow" }, h("span", {}, "Only some tools")), onlySome),
     keeps,
     capList,
+    asksMode &&
+      h(
+        "div",
+        { class: "stack-xs" },
+        h("div", { class: "eyebrow" }, "New tools and changes"),
+        APPROVAL.map(([m, text, lines]) => {
+          const r = h("input", { type: "radio", name: `approval-${p.id}`, value: m, checked: mode === m, "aria-label": text });
+          r.addEventListener("change", () => r.checked && (mode = m));
+          return h("label", { class: "setting compact" }, h("div", { class: "grow stack-xs" }, h("span", {}, text), h("span", { class: "small muted" }, lines.map((l, i) => [i ? h("br") : null, l]))), r);
+        }),
+      ),
     h("label", { class: "field" }, h("span", { class: "label" }, p.reconnects ? `Name · replaces “${p.reconnects}” if kept` : "Name"), name),
     h("div", { class: "small faint row tight" }, "Check the code matches the one in its browser window:", h("code", { class: "user-code" }, p.userCode)),
   );

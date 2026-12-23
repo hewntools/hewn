@@ -322,6 +322,8 @@ try {
     await sheet.locator(".app-icon .icon-mask.logo").first().waitFor();
     const code = (await sheet.locator(".user-code").textContent())!.trim();
     if (!/^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(code)) throw new Error(`code ${code}`);
+    // No style set up in Get started yet: the sheet doesn't ask how its new tools and changes go live (#506).
+    if (await sheet.getByText("New tools and changes").count()) throw new Error("the sheet asked for an approval mode with no style set");
     await sheet.getByRole("checkbox", { name: "Make new ones" }).uncheck();
     await page.screenshot({ path: shot("approval") });
     await sheet.getByRole("button", { name: "Approve" }).click();
@@ -671,8 +673,10 @@ try {
       await sheet.getByText("Allow these changes?").waitFor({ timeout: 15_000 });
       await sheet.getByText("From Get started · How agents work").waitFor({ timeout: 15_000 });
       const rows = sheet.locator(".allow-list li");
-      if ((await rows.count()) !== agentsBefore.length + 2) throw new Error(`the confirm lists ${await rows.count()} changes`);
+      if ((await rows.count()) !== agentsBefore.length + 3) throw new Error(`the confirm lists ${await rows.count()} changes`);
       for (const a of agentsBefore) await rows.filter({ hasText: a.name }).getByText("Full auto").waitFor({ timeout: 15_000 });
+      // The agents that connect later: their approval sheet starts from this answer (#506).
+      await rows.filter({ hasText: "Agents that connect later" }).getByText("Full auto").waitFor({ timeout: 15_000 });
       await rows.filter({ hasText: "Reading code" }).getByText("When I ask").waitFor({ timeout: 15_000 });
       await rows.filter({ hasText: "Second look for new tools" }).getByText("Critique only").waitFor({ timeout: 15_000 });
       // Nothing set while it's open.
@@ -707,8 +711,9 @@ try {
       await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
       await answered(again, "done");
       const after = await get("/settings");
-      if (after.codeReading !== "asked" || JSON.stringify(after.buildPasses) !== JSON.stringify(["critique"])) throw new Error(`settings after Allow: ${after.codeReading} ${after.buildPasses}`);
-      const others = (x: any) => Object.fromEntries(Object.entries(x).filter(([k]) => k !== "codeReading" && k !== "buildPasses").sort(([a], [b]) => a.localeCompare(b)));
+      if (after.codeReading !== "asked" || JSON.stringify(after.buildPasses) !== JSON.stringify(["critique"]) || after.agentApprovalMode !== "live") throw new Error(`settings after Allow: ${after.codeReading} ${after.buildPasses} ${after.agentApprovalMode}`);
+      const listed = ["codeReading", "buildPasses", "agentApprovalMode"];
+      const others = (x: any) => Object.fromEntries(Object.entries(x).filter(([k]) => !listed.includes(k)).sort(([a], [b]) => a.localeCompare(b)));
       const changed = Object.keys({ ...others(before), ...others(after) }).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
       if (changed.length) throw new Error(`Allow changed settings it didn't list: ${changed.join(", ")}`);
       if (!(await get("/agents")).every((a: any) => a.approvalMode === "live")) throw new Error("an agent isn't Full auto after Allow");
@@ -881,7 +886,7 @@ try {
     const pressed = (name: string) => getStarted().getByRole("button", { name: new RegExp(`^${name}`) }).getAttribute("aria-pressed", { timeout: 5_000 });
     try {
       for (const a of agentsBefore) await putJson(`/agents/${encodeURIComponent(a.id)}`, { approvalMode: "wait" });
-      await putJson("/settings", { codeReading: "always", buildPasses: ["critique", "craft"] });
+      await putJson("/settings", { codeReading: "always", buildPasses: ["critique", "craft"], agentApprovalMode: "wait" });
       const start = await settingsNow();
       await page.goto(`${web}/#/app/get-started`);
       await page.reload();
@@ -939,6 +944,37 @@ try {
     } finally {
       for (const a of agentsBefore) await putJson(`/agents/${encodeURIComponent(a.id)}`, { approvalMode: a.approvalMode ?? "wait" });
       await putJson("/settings", { codeReading: before.codeReading ?? "always", buildPasses: before.buildPasses ?? ["critique", "craft"] });
+    }
+  });
+
+  await step("a later agent's approval sheet starts from the style's answer: Full auto selected, changed to Checking required, and the agent gets what was approved; nothing before Approve (#506)", async () => {
+    const get = (path: string) => page.evaluate((p: string) => fetch(`/api${p}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()), path);
+    // #504's step set Hands-off through Allow: agents that connect later start from Full auto.
+    if ((await get("/settings")).agentApprovalMode !== "live") throw new Error(`agentApprovalMode ${(await get("/settings")).agentApprovalMode}`);
+    const reg = await (await fetch(`${base}/register`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: "Test Helper (hewn)", redirect_uris: [redirect], token_endpoint_auth_method: "none" }) })).json();
+    const q = new URLSearchParams({ client_id: reg.client_id, response_type: "code", redirect_uri: redirect, code_challenge: pkceChallenge(verifier), code_challenge_method: "S256", scope: "discover invoke create modify", state: "s" });
+    await (await fetch(`${base}/authorize?${q}`)).text();
+    try {
+      await page.goto(`${web}/#/`);
+      await page.reload();
+      await page.locator(".inbox-count:not([hidden])").waitFor({ timeout: 20_000 });
+      await page.locator(".inbox-btn").click();
+      await page.locator(".inbox-row", { hasText: "Test Helper" }).click({ timeout: 15_000 });
+      const sheet = page.locator("dialog[open]", { hasText: "Test Helper (hewn) wants to connect" });
+      await sheet.getByText("New tools and changes").waitFor({ timeout: 15_000 });
+      if (!(await sheet.getByRole("radio", { name: "Full auto" }).isChecked())) throw new Error("Full auto isn't selected");
+      if (await sheet.getByRole("radio", { name: "Checking required" }).isChecked()) throw new Error("Checking required is selected too");
+      await page.mouse.move(1, 1);
+      await sheet.screenshot({ path: shot("approval-style") });
+      // Nothing set before Approve: no such agent yet.
+      if ((await get("/agents")).some((a: any) => a.id === "test-helper")) throw new Error("connected before Approve");
+      await sheet.getByRole("radio", { name: "Checking required" }).check();
+      await sheet.getByRole("button", { name: "Approve" }).click();
+      await sheet.waitFor({ state: "detached" });
+      const a = (await get("/agents")).find((x: any) => x.id === "test-helper");
+      if (a?.approvalMode !== "wait") throw new Error(`approved as ${a?.approvalMode}, not as changed on the sheet`);
+    } finally {
+      await page.evaluate(() => fetch("/api/agents/test-helper", { method: "DELETE", headers: { "x-hewn-ui": "1" } }));
     }
   });
 

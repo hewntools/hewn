@@ -233,16 +233,16 @@ const SCREENS = {
     const drawQuestions = () =>
       questions.replaceChildren(
         ...QUESTIONS.map((q) =>
-          q.key === "approvalMode" && !agents
-            ? el("div", { class: "question" }, el("h3", {}, q.title), el("p", { class: "note" }, "No agent is connected yet. When one connects, you choose for it there."))
-            : el(
-                "fieldset",
-                { class: "question" },
-                el("legend", {}, q.title),
-                q.answers.map(([v, name, sub]) =>
-                  el("label", { class: "answer" }, el("input", { type: "radio", name: q.key, value: v, checked: answers[q.key] === v, onchange: () => ((answers[q.key] = v), keep()) }), el("span", {}, el("b", {}, name), el("span", {}, sub))),
-                ),
-              ),
+          el(
+            "fieldset",
+            { class: "question" },
+            el("legend", {}, q.title),
+            // No agent yet: the answer is still kept, for the sheet where the owner approves the first one (#506).
+            q.key === "approvalMode" && !agents && el("p", { class: "note" }, "No agent is connected yet. When one connects, its approval sheet starts from this answer."),
+            q.answers.map(([v, name, sub]) =>
+              el("label", { class: "answer" }, el("input", { type: "radio", name: q.key, value: v, checked: answers[q.key] === v, onchange: () => ((answers[q.key] = v), keep()) }), el("span", {}, el("b", {}, name), el("span", {}, sub))),
+            ),
+          ),
         ),
       );
     drawCards();
@@ -256,7 +256,6 @@ const SCREENS = {
     const note = el("span", { class: "note" }, "Nothing changes until you allow it.");
     setUp.addEventListener("click", async () => {
       const set = { ...answers };
-      if (!agents) delete set.approvalMode;
       setUp.disabled = true;
       const answer = await window.hewn.allow({ area: "agents", set });
       setUp.disabled = false;
