@@ -297,7 +297,7 @@ export const operations = {
     // Todoist couldn't be read the last time, with a list kept from before: the list is drawn, with a line that says so.
     const failed = !unread && !!error;
     const at = refreshed_at ? dayAndTime(new Date(refreshed_at), zoneOf(db)) : null;
-    const stale = failed ? ` Todoist couldn't be read the last time (${error}); this is the list ${at ? `read ${at.day} ${at.time}` : "saved here"}.` : "";
+    const stale = failed ? ` Todoist couldn't be read the last time: ${error!.replace(/\.?$/, ".")} This is the list ${at ? `read ${at.day} ${at.time}` : "saved here"}.` : "";
     const text = unread
       ? `Todoist Today hasn't read Todoist yet${error ? `: ${error}` : "."}`
       : count === 0

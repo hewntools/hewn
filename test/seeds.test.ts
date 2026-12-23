@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, test } from "node:test";
+import { afterEach, beforeEach, describe, mock, test } from "node:test";
 import { type Agent, SCOPES, USER } from "@hewntools/core/auth.ts";
 import { listingSecretProblems, packBundle, readSample, scanFiles, suggestedScheduleProblems, unpackBundle } from "@hewntools/core/bundle.ts";
 import { text } from "@hewntools/core/files.ts";
@@ -1053,6 +1053,18 @@ describe("seeds", () => {
           assert.deepEqual(r.due_today.map((x: { id: string }) => x.id), ["a1"], "the last list stays");
           assert.equal((await call("todoist-today", "widget_today")).failed, true);
           assert.deepEqual((await call("todoist-today", "brief_lines")).lines.map((l: { id: string }) => l.id), ["today"], "the brief uses the last list");
+          const widget = await call("todoist-today", "widget_today");
+          assert.deepEqual([widget.failed, widget.count, widget.shown], [true, 1, "1"], "the widget draws the kept list, and says it couldn't be read");
+          assert.match(widget.text, / Todoist couldn't be read the last time: Todoist refused the token.* This is the list read \d{4}-\d{2}-\d{2} \d{2}:\d{2}\.$/);
+          // Three days on, the kept list isn't today's: the brief says Todoist couldn't be read, and when the last list is from.
+          mock.timers.enable({ apis: ["Date"], now: Date.now() + 3 * 86_400_000 });
+          try {
+            const { lines } = await call("todoist-today", "brief_lines");
+            assert.equal(lines.length, 1);
+            assert.match(lines[0].text, /^Todoist couldn't be read for this brief, so today's tasks aren't here\. The last list was read on \d{1,2} [A-Z][a-z]+\.$/);
+          } finally {
+            mock.timers.reset();
+          }
         } finally {
           fake.restore();
         }

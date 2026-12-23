@@ -133,9 +133,9 @@ Todoist Today, in Official Tools, shows today's and overdue tasks from Todoist t
 - **The list:** overdue tasks first, oldest first, then today's; within a day, p1 first, then by time. Each shows its project, its time or the day it was due, and a link to the task in Todoist.
 - **Tick off and add:** a tick closes the task in Todoist (a recurring one moves on to its next date there). **Add** adds a task in Todoist, due today unless you write another day (`tomorrow`, `every friday`).
 - **On Home:** its widget shows how many tasks are left for today, overdue ones counted apart, with a tick on each row.
-- **Refresh:** the screen reads Todoist again when you open it. Its install sheet suggests an hourly schedule for `refresh`, so the widget keeps up without the screen being opened. The last list read stays in the tool, with when it was read; when Todoist can't be read, the screen and the widget say so and show that list.
+- **Refresh:** the screen reads Todoist again when you open it. Its install sheet suggests an hourly schedule for `refresh`, so the widget keeps up without the screen being opened. The last list read stays in the tool, with when it was read; when Todoist can't be read, the screen and the widget say so and show that list. Daily Brief uses that list only if it was read the same day; otherwise its line says Todoist couldn't be read, and when the last list is from.
 - **Your agents and Daily Brief:** `list_today`, `complete` and `add` for agents you allow, and two lines for [Daily Brief](#daily-brief): overdue tasks, and what's due today.
-- **Your day:** today and overdue are counted in your time zone, the one your browser sends when the screen opens. Before that, Todoist Today uses the time zone Todoist gives with a task that has a time.
+- **Your day:** today and overdue are counted in your time zone, the one your browser sends when the screen opens. Until the screen has been opened once, they're counted in UTC.
 - **Sample data:** sample tasks are kept apart from Todoist's. Ticking one off stays in Todoist Today, and Daily Brief leaves them out. The first time Todoist is read, its tasks replace them.
 
 Todoist stays where your tasks live: nothing is edited or deleted there, and a task is only ticked off or added when you or an agent you allowed does it.
