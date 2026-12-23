@@ -56,7 +56,7 @@ export function startServer(platform: Platform, port: number, host: (actualPort:
   let sessions: McpSessions | undefined;
   const server: Server & { surface?: SurfaceHost } = createServer((req, res) => {
     surface ??= server.surface = host((server.address() as AddressInfo).port);
-    sessions ??= new McpSessions(platform, surface.log, (p) => surface!.asset(p), (origin) => inboxList(platform, surface!, origin));
+    sessions ??= new McpSessions(platform, surface.log, (p) => surface!.asset(p), (origin, agent, etag) => inboxList(platform, surface!, origin, agent, etag));
     bridge(req, res, (r) => handle(platform, sessions!, surface!, r)).catch((e) => {
       console.error(e);
       if (!res.headersSent) res.writeHead(500).end();

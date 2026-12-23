@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Hewn in Docker (docs/docker.md). Beside this file, hewn.key: the secrets key, made once with
 #   (umask 077; head -c 32 /dev/urandom | base64 > hewn.key)
-# Keep it safe and keep a copy elsewhere: Hewn keeps none, and your backups' secrets need it.
+# Keep it safe and keep a copy elsewhere: Hewn keeps none, and your backups' secrets need it. And seccomp.json, from
+# the image you run (again after an update):
+#   docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json.new && mv seccomp.json.new seccomp.json
 services:
   hewn:
     image: ghcr.io/hewntools/hewn:latest
@@ -10,7 +12,7 @@ services:
     # with AppArmor (Ubuntu, Debian), load Hewn's profile once first, as the docs say; where AppArmor is off, Docker
     # leaves the third one aside.
     security_opt:
-      - seccomp=unconfined
+      - seccomp=./seccomp.json
       - systempaths=unconfined
       - apparmor=hewn
     secrets:
