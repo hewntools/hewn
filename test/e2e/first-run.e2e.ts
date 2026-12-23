@@ -1229,9 +1229,12 @@ try {
     const [box, foot] = [await install.boundingBox(), await card("Plant Log").locator(".hub-card-foot").boundingBox()];
     if (!box || !foot || box.x + box.width < foot.x + foot.width - 2 || box.y < foot.y) throw new Error(`the card's Install isn't at its foot's right: ${JSON.stringify({ box, foot })}`);
     await page.screenshot({ path: shot("hub-card-install") });
-    await install.click();
+    // A double tap opens one sheet.
+    await install.dblclick();
     const sheet = page.locator("dialog[open]", { hasText: "Install Plant Log" });
     await sheet.getByText(/From Official Tools/).waitFor();
+    await page.waitForTimeout(500);
+    if ((await page.locator("dialog[open]").count()) !== 1) throw new Error(`a double tap on Install opened ${await page.locator("dialog[open]").count()} sheets`);
     if (!(await sheet.getByRole("button", { name: "Install", exact: true }).locator("svg.btn-glyph").count())) throw new Error("the sheet's Install has no glyph");
     if (!/#\/new\/tools$/.test(page.url())) throw new Error(`the card's Install went to ${page.url()}`);
     await sheet.getByRole("button", { name: "Cancel" }).click();
@@ -1254,6 +1257,12 @@ try {
     await page.waitForTimeout(300);
     if (await page.locator("dialog[open]").count()) throw new Error("Issue Tracker's Install opened a sheet");
     if (!/#\/new\/tools$/.test(page.url())) throw new Error(`Issue Tracker's Install went to ${page.url()}`);
+    // The tool it needs is a link, to that tool's page (not the card's).
+    await page.screenshot({ path: shot("hub-card-first") });
+    await why.getByRole("link", { name: "the GitHub connection" }).click();
+    await page.waitForURL(/#\/new\/tools\/github$/);
+    await page.goto(`${web}/#/new/tools`);
+    await page.getByRole("heading", { name: "Official Tools" }).waitFor();
     // The card itself still opens the tool's page.
     await page.getByRole("searchbox", { name: "Search Official Tools" }).fill("");
     await card("Plant Log").click();
@@ -1302,6 +1311,8 @@ try {
     await page.getByRole("button", { name: "Search and commands" }).click();
     await page.getByPlaceholder("Search tools, pages and actions").fill("log");
     await page.locator(".palette-item", { hasText: "Plant Log" }).waitFor();
+    // Its Install, as everywhere, with Hewn's install glyph before the word.
+    if (!(await page.locator(".palette-item", { hasText: "Plant Log" }).locator(".palette-tail svg.btn-glyph").count())) throw new Error("⌘K's Install has no glyph");
     const groups = await page.locator(".palette-group").allTextContents();
     if (groups.at(-1) !== "Official Tools" || groups.indexOf("Official Tools") !== groups.length - 1 || groups.length < 2) throw new Error(`groups: ${groups.join(", ")}`);
     // The arrows wrap: Up on the first item goes to the last, Down on the last back to the first.
