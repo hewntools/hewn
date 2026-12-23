@@ -97,7 +97,11 @@ describe("Get started (#478)", () => {
     }
     const toolJs = readFileSync(resolve(app, "tool.js"), "utf8");
     assert.match(toolJs, /async function answerSetup\(m, frame, c\) \{[\s\S]{0,300}?if \(!c\.getStarted\) return answer\("refused"\);/);
-    assert.match(toolJs, /async function answerAllow\(m, frame, c\) \{[\s\S]{0,400}?if \(!c\.getStarted \|\| !ask \|\| document\.activeElement !== frame[^)]*\) return answer\("refused"\);/);
+    assert.match(toolJs, /async function answerAllow\(m, frame, c, load\) \{[\s\S]{0,400}?if \(!c\.getStarted \|\| typeof m\.ask !== "string" \|\| !load \|\| document\.activeElement !== frame[^)]*\) return answer\("refused"\);/);
+    // What Allow shows and sets is Hewn's record of the ask (allow-asks.ts), read back for the frame's load, never the message.
+    assert.match(toolJs, /const recorded = await api\(`\/allow\/\$\{enc\(m\.ask\)\}\?load=\$\{enc\(load\)\}`\)/);
+    const allowJs = readFileSync(resolve(app, "allow.js"), "utf8");
+    assert.doesNotMatch(allowJs, /method: "PUT"/, "allow.js sets nothing itself");
     for (const f of ["widget-frame.js", "widget-own.js"]) {
       const p = resolve(import.meta.dirname, "../packages/ui/src", f);
       try {

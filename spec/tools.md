@@ -614,7 +614,7 @@ else render(out.result);                 // { capabilityId, operation, result }
 - `codeReading`: `"always"` (every time) or `"asked"` (when you ask).
 - `secondLook`: `"both"` (critique and craft), `"critique"` or `"off"`, for new tools.
 
-It resolves to `"done"` once all of them are set, or when none needed to change, and to `"not-now"` otherwise. When only some could be set, Hewn says which were set and which weren't, and the screen hears `"not-now"`. Anything else in the ask is `"refused"`, with no confirm. Like `hewn.ask`, it's for Hewn's own Get started, from the owner's click, and resolves to `"refused"` for any other tool and outside the web client.
+It resolves to `"done"` once all of them are set, or when none needed to change, and to `"not-now"` otherwise. When only some could be set, Hewn says which were set and which weren't, and the screen hears `"not-now"`. Anything else in the ask is `"refused"`, with no confirm. Like `hewn.ask`, it's for Hewn's own Get started, from the owner's click, and resolves to `"refused"` for any other tool and outside the web client. Hewn records the ask first, through the screen's own session, and only for Get started as shipped with Hewn: the confirm shows that record, and **Allow** sets it once. A copy changed after it asked can't have its ask allowed.
 
 The UI acts for the owner, with authority limited to its own tool (`caller` is `{ kind: "ui", id: "ui:<id>" }`). The host doesn't hold a UI's destructive calls for confirmation, since the owner is the one acting: ask before you call one.
 
