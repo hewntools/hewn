@@ -67,7 +67,7 @@ hewn tunnel start --cloudflared hewn --hostname hewn.example.com
 
 The tunnel's DNS record is the only one you need. The tunnel runs with Hewn and comes back when Hewn restarts; `hewn tunnel status` shows it. Then go on with [step 4](#4-sign-in-then-add-a-passkey).
 
-In Docker, the compose file has a tunnel of its own, turned on with its token: see [A Cloudflare tunnel](docker.md#a-cloudflare-tunnel).
+In Docker, the compose file has a tunnel of its own, turned on with `COMPOSE_PROFILES=tunnel` in `.env` and its token in `tunnel.token`: see [A Cloudflare tunnel](docker.md#a-cloudflare-tunnel).
 
 Quick tunnels (`--quick`) and Tailscale Funnel stay MCP-only: a quick tunnel changes address on every start ([Connecting agents](agents.md#without-a-public-url-a-tunnel)).
 
