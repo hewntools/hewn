@@ -55,7 +55,7 @@ export const signedIn = (setCookie: string | string[], to = "/") => {
   return new Response(`<!doctype html><meta http-equiv="refresh" content="0;url=${to}"><title>Signing in…</title>`, { status: 200, headers });
 };
 
-const PLATFORM_ASSETS = new Set(["ui.css", "parts.css", "chart.js", "widgets.js", "widget-own.js", "widget-frame.js", "ascii.js", "session.js"]);
+const PLATFORM_ASSETS = new Set(["ui.css", "parts.css", "chart.js", "widgets.js", "widget-own.js", "widget-frame.js", "ascii.js", "session.js", "cap-ref.js"]);
 
 /**
  * The policy of the frame a tool's own widget is drawn in. It lets Hewn's two script files run and nothing else: no

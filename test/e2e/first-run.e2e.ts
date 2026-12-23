@@ -145,13 +145,14 @@ for (const proto of [Object.getPrototypeOf(page), Object.getPrototypeOf(page.con
 /**
  * Tool names with their glyph (design/hewn/DESIGN-SYSTEM.md, Tool screens): on every page of the run, Hewn's own and
  * an Official tool's screen in its frame, a tool's name in the text (one installed, or one of the Official Tools) is
- * drawn with its icon: inside a .cap-ref (capRef), or as a label of its own beside a tool's icon (a tile's, a chip's,
- * a card's head), the label being the name and nothing else. Any
+ * drawn with its icon: inside a .cap-ref (capRef), in the head of that tool's sheet, build or page beside its icon, or
+ * beside a tool's icon (a tile's, a chip's) as a label that is the name and nothing else. Any
  * other is caught as the page draws, and fails the step it showed in, with the text and where it was. A connection is
  * named after its service, so only "<name> connection" is the connection: "your GitHub issues" or "on GitHub" is the
- * service. Left as they are: what's typed in a field, a <select>'s options, code, the page's <title>, a tool's own name
- * on its own screen, an element marked data-bare-name (quoted text, such as a terminal's line), and every frame of a
- * tool that isn't an Official one (its screen is its builder's).
+ * service. Left as they are: what's typed in a field, a <select>'s options, code, a conversation (the owner's and the
+ * builder's own words), the page's <title>, a tool's own name on its own screen, an element marked data-bare-name
+ * (words a builder or a model wrote, or a quoted terminal line), and every frame of a tool that isn't an Official one
+ * (its screen is its builder's).
  */
 type Named = { name: string; kind?: string };
 const OFFICIAL = new Map(
@@ -182,7 +183,8 @@ const guardNames = async (ctx: any) => {
   await ctx.exposeBinding("__hewnBare", (_: unknown, seen: string) => void (bare.includes(seen) || bare.push(seen)));
   await ctx.addInitScript(() => {
     if ((window as any).__bareGuard) return;
-    const skip = "input, textarea, select, option, title, script, style, noscript, code, pre, kbd, samp, [data-bare-name], [aria-hidden=true]";
+    // Not Hewn's words: what's typed, code, a conversation (the owner's and the builder's words), and what's marked.
+    const skip = "input, textarea, select, option, title, script, style, noscript, code, pre, kbd, samp, .code-body, .thread, [data-bare-name], [aria-hidden=true]";
     const where = (el: Element) => {
       const path: string[] = [];
       for (let e: Element | null = el; e && e !== document.body && path.length < 4; e = e.parentElement) path.unshift(e.tagName.toLowerCase() + [...e.classList].slice(0, 2).map((c) => `.${c}`).join(""));
@@ -198,9 +200,12 @@ const guardNames = async (ctx: any) => {
         const el = t.parentElement;
         const m = el && words.exec(t.textContent ?? "");
         if (!m || !el || el.closest(skip) || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
-        // With its glyph: in a .cap-ref, or a label that is the name alone, with a tool's icon beside it (two levels up).
-        let ok = !!el.closest(".cap-ref");
-        const label = (t.textContent ?? "").trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "") === m[1];
+        // With its glyph: in a .cap-ref; in the head of what that tool is, beside its icon (a sheet's, a build's, a page's:
+        // "Install Idea Tracker", "Tab Notes · v6"); or with a tool's icon beside it (two levels up) as a label that is the
+        // name alone, or a heading.
+        const head = el.closest(".sheet-head, .build-head, .info-head");
+        let ok = !!el.closest(".cap-ref") || !!head?.querySelector(".app-icon");
+        const label = (t.textContent ?? "").trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "") === m[1] || !!el.closest("h1, h2, h3, .sheet-title, .drawer-title, .proposal-row > .grow > .strong");
         for (let e: Element | null = el.parentElement, i = 0; !ok && label && e && i < 2; e = e.parentElement, i++) ok = !!e.querySelector(".app-icon");
         if (!ok) (window as any).__hewnBare(`"${m[1]}" bare in "${(t.textContent ?? "").trim().slice(0, 120)}" at ${where(el)}`);
       }
@@ -354,7 +359,7 @@ const step = async (name: string, fn: () => Promise<void>, { alsoIn = [] }: { al
     if (bare.length) {
       const seen = bare.splice(0);
       if (process.env.E2E_BARE_NAMES === "report") console.log(`  bare names, ${name.slice(0, 60)}:\n${seen.map((s) => `    ${s}`).join("\n")}`);
-      else throw new Error(`a tool's name without its glyph:\n${seen.join("\n")}`);
+      else throw new Error(`a tool's name without its glyph: ${seen.join(" · ")}`); // one line: a failure prints its first
     }
     console.log("✔", name);
     if (process.env.OPEN_REQUESTS) console.log(`   open: ${(await stillOpen()).join(" | ")}`);

@@ -28,6 +28,9 @@
     for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
     return el;
   }
+  /** The GitHub connection, named with its glyph (its icon.svg and hue: test/seeds.test.ts holds them to it). */
+  const GITHUB = { glyph: ".###./#...#/#.#.#/#...#/.###.", hue: 215 };
+  const githubConnection = () => ["the ", window.hewnCapRef("GitHub", GITHUB), " connection"];
   const mark = (kind, label) => h("span", { class: `mk ${kind}`, role: label ? "img" : null, "aria-label": label ?? null, "aria-hidden": label ? null : "true" });
 
   const state = {
@@ -231,9 +234,9 @@
     const box = $("github");
     box.className = "notice info";
     if (github.status === "missing") {
-      box.replaceChildren(h("p", {}, "Following your issues needs the GitHub connection. Writing and posting work without it."), h("a", { class: "btn sm", href: "/#/new/tools/github" }, "Add the GitHub connection"));
+      box.replaceChildren(h("p", {}, "Following your issues needs ", githubConnection(), ". Writing and posting work without it."), h("a", { class: "btn sm", href: "/#/new/tools/github" }, "Add ", githubConnection()));
     } else if (github.status === "not_ready") {
-      box.replaceChildren(h("p", {}, "The GitHub connection needs its token before your issues can be followed."), h("a", { class: "btn sm", href: "/#/connections" }, "Open Connections"));
+      box.replaceChildren(h("p", {}, "The ", window.hewnCapRef("GitHub", GITHUB), " connection needs its token before your issues can be followed."), h("a", { class: "btn sm", href: "/#/connections" }, "Open Connections"));
     } else if (github.status === "failed") {
       box.className = "notice danger";
       box.replaceChildren(h("p", {}, `GitHub couldn't be read: ${github.error ?? "no reason given"}`), h("button", { type: "button", class: "sm", onclick: () => refresh(false) }, "Try again"));
@@ -298,8 +301,9 @@
     $("issues").replaceChildren(...rest.map((i) => issueRow(i, h("span", { class: `row-what${i.state === "closed" ? " ch closed" : ""}` }, i.state === "closed" ? "Closed" : i.comments ? plural(i.comments, "comment") : ""))));
     const empty = $("issues-empty");
     empty.hidden = all > 0;
-    empty.textContent =
-      github.status === "ok" ? `No issues opened by ${github.login ?? "your account"} on hewntools/hewn yet. What you post shows here.` : github.status === "unknown" ? "GitHub hasn't been looked at yet." : "Your issues show here once the GitHub connection can read them.";
+    empty.replaceChildren(
+      ...(github.status === "ok" ? [`No issues opened by ${github.login ?? "your account"} on hewntools/hewn yet. What you post shows here.`] : github.status === "unknown" ? ["GitHub hasn't been looked at yet."] : ["Your issues show here once ", ...githubConnection(), " can read them."]),
+    );
   }
 
   // ---------- Actions ----------

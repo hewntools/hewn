@@ -3,7 +3,7 @@
 // release, so it works offline. A tool's page: its screens, Hewn's reading, its operations, what it
 // needs, Source code, Install (or Open and Install a copy). Installing opens the one install sheet.
 // (The file keeps the name of the Hub tab it was until 0.4.11.)
-import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
+import { api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
 import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, settings, stillHere, topBar, view } from "./frame.js";
 import { bundleTile, firstNotice, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolRef } from "./install.js";
@@ -57,14 +57,15 @@ function secretCard(k, name) {
 /** The Official mark: Hewn's 16px tile and the word, in the accent's ink. */
 const official = () => h("span", { class: "row tight hub-official" }, brandTile(16), h("span", { class: "small" }, "Official"));
 
-/** Why a card's Install waits for a tool that needs others first, in words: "Issue Tracker depends on the GitHub connection. Install the GitHub connection first." (Not "it": on a card, that could be the card's tool.) */
-function firstWords(c, shelf = []) {
-  const named = (id) => {
-    const x = shelf.find((t) => t.id === id);
-    return !x ? id : x.kind === "connection" ? `the ${x.name} connection` : x.name;
-  };
-  const ns = c.missing.map(named);
-  return `${c.name} depends on ${andList(ns)}. Install ${ns.length === 1 ? ns[0] : "them"} first.`;
+/**
+ * Why a card's Install waits for a tool that needs others first, in words, each tool with its glyph: "Issue Tracker
+ * depends on the GitHub connection. Install the GitHub connection first." (Not "it": on a card, that could be the
+ * card's tool.) `names`: see toolRef.
+ */
+function firstWords(c, names = {}) {
+  const named = (id) => (names.shelf?.find((t) => t.id === id)?.kind === "connection" ? ["the ", toolRef(id, names), " connection"] : [toolRef(id, names)]);
+  const list = c.missing.flatMap((id, i, all) => [i === 0 ? "" : i === all.length - 1 ? " and " : ", ", ...named(id)]);
+  return [toolRef(c.id, names), " depends on ", ...list, ". Install ", ...(c.missing.length === 1 ? named(c.missing[0]) : ["them"]), " first."];
 }
 
 /** The Install button of a card, or of a tool's page: Hewn's install glyph and the word. */
@@ -83,7 +84,7 @@ function hubCard(c, { modelReady = true, names, guide = false } = {}) {
     const waits = c.missing.length > 0;
     // Off, it says why: on hover (its title), to a screen reader (described by the line), and on a tap or click, which
     // shows the line above the card's foot (a phone has no hover).
-    const why = waits ? h("p", { class: "small warn-text hub-card-why", id: `hub-first-${c.id}`, role: "status", hidden: true }, firstWords(c, names?.shelf)) : null;
+    const why = waits ? h("p", { class: "small warn-text hub-card-why", id: `hub-first-${c.id}`, role: "status", hidden: true }, firstWords(c, names)) : null;
     const button = installButton({ class: "sm hub-card-install", "aria-label": `Install ${c.name}`, ...(waits ? { "aria-disabled": "true", title: why.textContent, "aria-describedby": why.id } : {}) });
     button.addEventListener("click", () => (waits ? (why.hidden = false) : installFromHub(c.id, { open: guide }).catch(fail)));
     install = { why, button };
@@ -139,10 +140,11 @@ function guideCard(gs) {
       "div",
       { class: "row guide-head" },
       appIcon(gs, { size: 28 }),
+      // bare-name: the eyebrow is Get started's label beside its own icon.
       h("span", { class: "eyebrow" }, "Get started"),
       // Its steps, as Get started draws them: what first (done), this way in (here), and the five screens after it.
       h("span", { class: "guide-steps grow", role: "img", "aria-label": "Step 2 of 7" }, h("i", { class: "done" }), h("i", { class: "here" }), ...Array.from({ length: 5 }, () => h("i"))),
-      h("a", { class: "btn link sm", href: `#/app/${GET_STARTED}` }, "Back to Get started"),
+      h("a", { class: "btn link sm", href: `#/app/${GET_STARTED}` }, "Back to ", capRef(gs, GET_STARTED, { size: 16 })),
     ),
     h("h2", { class: "flush" }, "Start with something ready"),
     h("p", { class: "muted flush" }, "A tool can have four parts, and so can any tool you build later. Pick one below and install it. It opens right after, so you can record one real thing."),
@@ -263,7 +265,7 @@ async function hubToolPage(id, q) {
           "div",
           { class: "stack-md" },
           h("div", { class: "card info-section hub-what" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "What it does")), h("div", { class: "pretty" }, t.summary.message), keptAndSent(t.summary), h("button", { class: "link self-start install-source", onclick: source }, "Source code ›")),
-          h("div", { class: "card info-section" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, `Operations · ${t.operations.length}`)), h("ul", { class: "list" }, t.operations.map((o) => h("li", {}, h("div", { class: "grow" }, h("span", { class: "mono" }, o.name), o.description && h("span", { class: "sub clip-1" }, o.description)), h("span", { class: `pill ${o.sideEffect === "read" ? "" : o.sideEffect === "destructive" ? "danger" : "accent"}` }, o.sideEffect))))),
+          h("div", { class: "card info-section" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, `Operations · ${t.operations.length}`)), h("ul", { class: "list" }, t.operations.map((o) => h("li", {}, h("div", { class: "grow" }, h("span", { class: "mono" }, o.name), o.description && h("span", { class: "sub clip-1", "data-bare-name": "" }, o.description)), h("span", { class: `pill ${o.sideEffect === "read" ? "" : o.sideEffect === "destructive" ? "danger" : "accent"}` }, o.sideEffect))))),
         ),
         h(
           "div",

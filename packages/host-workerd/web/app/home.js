@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home: the first run, the grid of tools and widgets, and Edit Home; and who builds tools.
-import { api, appIcon, caps, closeMenu, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, quietFocus, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
+import { api, appIcon, capRef, caps, closeMenu, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, quietFocus, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
 import { PALETTE_GLYPHS } from "./glyphs.js";
 import { grantsSheet } from "./grants.js";
 import { arrange, bar, go, leaving, moment, moveTo, onKey, onLeave, put, routeAgain, sandboxNotice, setSettings, settings, stillHere, topBar, view, viewKeeping } from "./frame.js";
@@ -176,7 +176,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
       if (grid.classList.contains("editing")) return;
       const again = homeAgain();
       save().then(
-        () => (invalidateCaps(), toast(`${c.name} is off Home. You can still find it by searching, and your agents can still find it as normal.`, { undo: unhide })),
+        () => (invalidateCaps(), toast([capRef(c, c.id), " is off Home. You can still find it by searching, and your agents can still find it as normal."], { undo: unhide })),
         (e) => (hiddenIds.delete(c.id), (t.el.hidden = false), hiddenChanged(), fail(e), again()),
       );
     };
@@ -186,7 +186,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
     // Undo is pressed (on another page, a tool's, nothing is drawn: home() would draw Home over it). A save that fails
     // hides it again and draws Home as Hewn has it, as hide's does.
     const unhide = () => {
-      const back = () => toast(`${c.name} is on Home again`);
+      const back = () => toast([capRef(c, c.id), " is on Home again"]);
       const again = location.hash === "" || location.hash === "#/" ? homeAgain() : () => {};
       if (signal.aborted) return api(`/home/icons/${enc(c.id)}`, { method: "PUT", body: { shown: true } }).then(() => (invalidateCaps(), back(), again()));
       hiddenIds.delete(c.id);

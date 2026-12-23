@@ -1419,7 +1419,7 @@ function proposalCard(kind, list, ctx) {
       { class: "proposal-row" },
       !single && r.box,
       appIcon(p, { size: 40 }),
-      h("div", { class: "grow" }, h("span", { class: "strong" }, name), purpose && h("span", { class: "sub clip" }, purpose), h("div", { class: "row tight wrap proposal-pills" }, pills.filter(Boolean)), block),
+      h("div", { class: "grow" }, h("span", { class: "strong" }, name), purpose && h("span", { class: "sub clip", "data-bare-name": "" }, purpose), h("div", { class: "row tight wrap proposal-pills" }, pills.filter(Boolean)), block),
     );
   };
 

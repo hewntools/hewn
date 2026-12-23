@@ -241,7 +241,7 @@ async function grantsSheet(capId) {
           const modelGrant = items.find((i) => i.kind === "model")?.grant;
           if (!left.length && !otherTier) await api(`/capabilities/${id}/grants/approve`, { method: "POST" });
           else for (const i of pending) if (!i.approved && !left.includes(i.grant) && !(otherTier && i.grant === modelGrant)) await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grant: i.grant } });
-          if (otherTier && (await quickModelChange(c, { tier }))) toast(`${c.name} will use the ${tier} tier${stillUnset.length ? `. Set ${andList(stillUnset)} before it runs.` : ""}`);
+          if (otherTier && (await quickModelChange(c, { tier }))) toast([capRef(c, c.id), ` will use the ${tier} tier${stillUnset.length ? `. Set ${andList(stillUnset)} before it runs.` : ""}`]);
           // After the quick change, so each no is said to the version that's live by then.
           for (const g of left) if (!declined.has(g)) await api(`/capabilities/${id}/grants/decline`, { method: "POST", body: { grant: g } });
           invalidateCaps();
@@ -251,11 +251,11 @@ async function grantsSheet(capId) {
           const saidNo = !yes && left.length > 0;
           // A no to an optional ask holds nothing back: only the ones it needs are "won't run until you allow".
           const needed = left.filter((g) => !pending.find((i) => i.grant === g)?.optional);
-          const wontRun = !needed.length ? "" : ` ${c.name} won't run until you allow ${needed.length < left.length ? (needed.length === 1 ? "the one it needs" : "the ones it needs") : left.length === 1 ? "it" : "them"}.`;
-          const said = saidNo ? `Said no to ${left.length === 1 ? "it" : `${left.length} things`}.${wontRun}` : left.length ? `Authorized. Said no to ${left.length === 1 ? "one thing" : `${left.length} things`}.` : pending.length ? "Authorized" : "Saved";
+          const wontRun = !needed.length ? [] : [" ", capRef(c, c.id), ` won't run until you allow ${needed.length < left.length ? (needed.length === 1 ? "the one it needs" : "the ones it needs") : left.length === 1 ? "it" : "them"}.`];
+          const said = saidNo ? [`Said no to ${left.length === 1 ? "it" : `${left.length} things`}.`, ...wontRun] : left.length ? `Authorized. Said no to ${left.length === 1 ? "one thing" : `${left.length} things`}.` : pending.length ? "Authorized" : "Saved";
           // The settings still to set, unless it was a no to everything it needs (they wouldn't make it run).
-          const rest = stillUnset.length && !(saidNo && needed.length) ? `${said.endsWith(".") ? "" : "."} Set ${andList(stillUnset)} before it runs.` : "";
-          if (!otherTier) toast(now.status.ready ? `${c.name} is ready` : `${said}${rest}`, { dot: yes ? "ok" : "" });
+          const rest = stillUnset.length && !(saidNo && needed.length) ? `${[said].flat().at(-1).endsWith(".") ? "" : "."} Set ${andList(stillUnset)} before it runs.` : "";
+          if (!otherTier) toast(now.status.ready ? [capRef(c, c.id), " is ready"] : [said, rest].flat(), { dot: yes ? "ok" : "" });
           close(now.status.ready);
         } catch (e) {
           fail(e);

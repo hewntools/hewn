@@ -143,3 +143,31 @@ test("the check catches a bare name and lets a drawn one, an undrawn word, a ser
   assert.deepEqual(caught(`h("p", {}, "Asks npm and GitHub at most twice a day.")`), [], "GitHub here is the service");
   assert.deepEqual(caught(`// bare-name: the eyebrow over its own icon\nh("span", {}, "Get started")`), []);
 });
+
+test("a glyph an Official tool's screen draws for another tool (window.hewnCapRef) is that tool's own icon and hue", () => {
+  const rows = (id: string) => {
+    const grid = Array.from({ length: 5 }, () => Array(5).fill("."));
+    const svg = readFileSync(join(ROOT, `seeds/${id}/ui/icon.svg`), "utf8");
+    for (const [, x, y, w, h] of svg.matchAll(/<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)"/g)) for (let j = +y; j < +y + +h; j++) for (let i = +x; i < +x + +w; i++) grid[j][i] = "#";
+    return grid.map((r) => r.join("")).join("/");
+  };
+  const byName = new Map(shelf.map((id, i) => [tools[i].name, { id, hue: (JSON.parse(readFileSync(join(ROOT, `seeds/${id}/capability.json`), "utf8")) as { hue: number }).hue }]));
+  let seen = 0;
+  for (const id of shelf) {
+    let code: string;
+    try {
+      code = readFileSync(join(ROOT, `seeds/${id}/ui/app.js`), "utf8");
+    } catch {
+      continue;
+    }
+    // hewnCapRef("Name", CONST) with `const CONST = { glyph: "…", hue: N }` in the same file.
+    for (const [, name, ref] of code.matchAll(/hewnCapRef\("([^"]+)", (\w+)\)/g)) {
+      const def = new RegExp(`const ${ref} = \\{ glyph: "([.#/]+)", hue: (\\d+) \\}`).exec(code);
+      const tool = byName.get(name);
+      assert.ok(def && tool, `${id}: ${name}'s glyph is a const in the file, and ${name} is an Official tool`);
+      assert.deepEqual([def[1], Number(def[2])], [rows(tool.id), tool.hue], `${id} draws ${name} with its own glyph and hue`);
+      seen++;
+    }
+  }
+  assert.ok(seen > 0, "an Official tool's screen names another tool with its glyph");
+});
