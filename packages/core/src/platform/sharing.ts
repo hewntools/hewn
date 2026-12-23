@@ -7,7 +7,7 @@
 // install or Start over, and written by the owner as a new version. Owner only, but for what a
 // link serves (the token is the authority there).
 import { type Agent, requireOwner } from "../auth.ts";
-import { BUNDLE_FORMAT, BundleError, type BundleSummary, dependencyProblems, type Finding, type HubListing, type ListingSecret, LONG_RANDOM, type OwnValue, packBundle, readSample, readSummary, SAMPLE_FILE, type SampleCall, sampleOrNull, scanFiles, type ShelfSummary, type ShelfTool, type Sidecar, type SuggestedSchedule, suggestedSchedules, unpackBundle } from "../bundle.ts";
+import { BUNDLE_FORMAT, BundleError, type BundleSummary, dependencyProblems, type Finding, type HubListing, type ListingSecret, LONG_RANDOM, type OwnValue, packBundle, readSample, readSummary, SAMPLE_FILE, type SampleCall, sampleOrNull, scanFiles, type ShelfTool, type Sidecar, type SuggestedSchedule, suggestedSchedules, unpackBundle } from "../bundle.ts";
 import { PlatformError } from "../errors.ts";
 import { type Cells, cellsFromSvg } from "../glyph.ts";
 import { bytes, contentHash, text } from "../files.ts";
@@ -78,6 +78,12 @@ export interface ShareLicense {
   /** It came from elsewhere (not one of the Official Tools) with no license: the row says so, whatever is chosen. */
   arrivedWithout: boolean;
 }
+
+/**
+ * What a tool's calls to another one do, from that tool's own operations: "read" when every one it calls only reads,
+ * "write" when any writes or deletes; null when you don't have that tool with all of them (nothing to say yet).
+ */
+export type CallEffect = "read" | "write" | null;
 
 /** A card in Official Tools (Q2): enough to choose, and whether you have it. */
 export interface HubCard {
@@ -173,7 +179,7 @@ export interface BundlePreview {
   unread: string[] | null;
   /** What it will ask for once installed (grants still happen then). */
   /** `tools[].installed`: whether you have that tool with the operations it calls; one it needs that you don't have is installed first. */
-  asks: { hosts: string[]; model: { tier?: string; model?: string; images: boolean } | null; tools: { id: string; operations: string[]; optional?: true; installed: boolean }[]; secrets: string[]; config: string[] };
+  asks: { hosts: string[]; model: { tier?: string; model?: string; images: boolean } | null; tools: { id: string; operations: string[]; optional?: true; installed: boolean; effect: CallEffect }[]; secrets: string[]; config: string[] };
   /** Sample calls it ships with. */
   sample: number | null;
   /** One of the Official Tools: the schedules its listing suggests, each a switch on the sheet; none for a file or a link. */
@@ -554,7 +560,7 @@ export class Sharing extends Domain {
       asks: {
         hosts: m.requires?.hosts ?? [],
         model: model ? { ...(model.tier ? { tier: model.tier } : {}), ...(model.model ? { model: model.model } : {}), images: !!model.input?.includes("image") } : null,
-        tools: (m.requires?.capabilities ?? []).map((c) => ({ id: c.id, operations: c.operations, ...(c.optional ? { optional: true as const } : {}), installed: this.offersAll(c) })),
+        tools: (m.requires?.capabilities ?? []).map((c) => ({ id: c.id, operations: c.operations, ...(c.optional ? { optional: true as const } : {}), installed: this.offersAll(c), effect: this.effectOf(c) })),
         secrets: (m.requires?.secrets ?? []).map((x) => x.name),
         config: (m.config ?? []).map((x) => x.name),
       },
@@ -764,6 +770,18 @@ export class Sharing extends Domain {
     return (m.requires?.capabilities ?? []).filter((c) => !c.optional && !this.offersAll(c)).map((c) => c.id);
   }
 
+  /** What the calls `c` names do, from the tool you have (see CallEffect). */
+  private effectOf(c: { id: string; operations: string[] }): CallEffect {
+    if (!this.offersAll(c)) return null;
+    const ops = this.activeManifest(c.id).operations;
+    return c.operations.every((op) => {
+      const [name, v] = op.split("@");
+      return ops.find((o) => o.name === name && o.version === Number(v))?.sideEffect === "read";
+    })
+      ? "read"
+      : "write";
+  }
+
   /** Whether you have this tool with every operation another one calls (what validation holds a build to). */
   private offersAll(c: { id: string; operations: string[] }): boolean {
     return c.operations.every((op) => this.d.grants.offers(c.id, op));
@@ -862,8 +880,8 @@ function chosenSchedules(chosen: unknown, suggested: SuggestedSchedule[]): { ope
  * Hewn itself), when it's well-formed. A file's or a link's hewn-bundle.json could say anything, so
  * theirs is never shown as Hewn's: the owner's builder reads those.
  */
-function hewnReading(sidecar: Sidecar, staged: Staged): ShelfSummary | null {
-  return staged.from === "hub" ? readSummary(sidecar.summary, { shelf: true }) : null;
+function hewnReading(sidecar: Sidecar, staged: Staged): BundleSummary | null {
+  return staged.from === "hub" ? readSummary(sidecar.summary) : null;
 }
 
 /**

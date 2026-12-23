@@ -5,7 +5,7 @@
 // (The file keeps the name of the Hub tab it was until 0.4.11.)
 import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
 import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, settings, stillHere, topBar, view } from "./frame.js";
-import { bundleTile, firstNotice, installFromFileOrLink, installSheet, sourceSheet, toolRef } from "./install.js";
+import { bundleTile, firstNotice, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolRef } from "./install.js";
 import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
 import { openCapability } from "./tool-actions.js";
@@ -232,7 +232,7 @@ async function hubToolPage(id, q) {
         h(
           "div",
           { class: "stack-md" },
-          h("div", { class: "card info-section hub-what" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "What it does")), h("div", { class: "pretty" }, t.summary.message), t.summary.keeps && h("div", { class: "small muted" }, t.summary.keeps), t.summary.reaches && h("div", { class: "small muted" }, t.summary.reaches), h("button", { class: "link self-start install-source", onclick: source }, "Source code ›")),
+          h("div", { class: "card info-section hub-what" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "What it does")), h("div", { class: "pretty" }, t.summary.message), keptAndSent(t.summary), h("button", { class: "link self-start install-source", onclick: source }, "Source code ›")),
           h("div", { class: "card info-section" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, `Operations · ${t.operations.length}`)), h("ul", { class: "list" }, t.operations.map((o) => h("li", {}, h("div", { class: "grow" }, h("span", { class: "mono" }, o.name), o.description && h("span", { class: "sub clip-1" }, o.description)), h("span", { class: `pill ${o.sideEffect === "read" ? "" : o.sideEffect === "destructive" ? "danger" : "accent"}` }, o.sideEffect))))),
         ),
         h(

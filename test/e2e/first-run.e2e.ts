@@ -54,7 +54,7 @@ let keepUi = false;
 // Hewn's own intake, in steps that set it (none runs otherwise). A tool's Change drawer is its thread, kept in Hewn
 // (#482): a reply routed in the browser never reaches it, so steps whose drawer is read back, after a reload or from
 // another page, answer here instead.
-let intakeReply: ((req: IntakeRequest) => IntakeReply) | null = null;
+let intakeReply: ((req: IntakeRequest, signal?: AbortSignal) => IntakeReply | Promise<IntakeReply>) | null = null;
 const builder: CapabilityBuilder = {
   name: "claude",
   build: async (job) => {
@@ -84,9 +84,9 @@ const sv = await startSupervisor({
   ...(real
     ? {}
     : {
-        intake: () => async (req: IntakeRequest) => {
+        intake: () => async (req: IntakeRequest, _progress?: unknown, signal?: AbortSignal) => {
           if (!intakeReply) throw new Error("No intake in this step.");
-          return intakeReply(req);
+          return intakeReply(req, signal);
         },
       }),
   log: real ? (l) => /build|attempt|promot|FAIL/i.test(l) && console.log(`  [hewn] ${l.slice(0, 160)}`) : () => {},
@@ -969,13 +969,16 @@ try {
     await page.screenshot({ path: shot("home") });
   });
 
-  await step("an updated Hewn: the notice after the update names Get started; its row opens Install on its page, nothing before; installed, it hears what's set up, and that isn't left for later; Home never shows a first run (#499)", async () => {
+  await step("an updated Hewn: under the notice after the update, a row for Get started; it opens Install on its page and goes, nothing before; installed, it hears what's set up, and that isn't left for later; Home never shows a first run (#499)", async () => {
     // The notice itself crosses 0.5.0 only on a Hewn that runs 0.5.0 (test/upgrade-notice.test.ts covers when it names
     // Get started): here the Inbox's answer is given that item, on a Hewn with tools and without Get started.
     await sv.admin("call", { method: "purge", args: ["get-started", "get-started"] }).catch(() => {});
     const hub = await page.evaluate(() => fetch("/api/hub", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
     const card = hub.tools.find((t: any) => t.id === "get-started");
-    const release = { kind: "release", id: "0.5.0", title: "Hewn is updated to 0.5.0", detail: "What's new ›", severity: "info", action: "What's new ›", getStarted: { id: card.id, name: card.name, icon: card.icon } };
+    const release = [
+      { kind: "release", id: "0.5.0", title: "Hewn is updated to 0.5.0", detail: "What's new ›", severity: "info", action: "What's new ›" },
+      { kind: "get-started", id: "get-started", title: "Get started is in Official Tools", detail: "Set up Hewn step by step.", severity: "info", action: "Add Get started ›", getStarted: { id: card.id, name: card.name, icon: card.icon } },
+    ];
     const INBOX = /\/api\/inbox(\?|$)/;
     await page.route(INBOX, async (r: any) => {
       // Sent on to the loopback address (sendOn): a runner whose resolver doesn't know hewn.localhost (macOS) fails a
@@ -983,7 +986,7 @@ try {
       // then fail it, never the whole run.
       try {
         const body = await (await sendOn(r)).json();
-        await r.fulfill({ json: { ...body, needs: [...body.needs.filter((n: any) => n.kind !== "release"), release] } });
+        await r.fulfill({ json: { ...body, needs: [...body.needs.filter((n: any) => n.kind !== "release" && n.kind !== "get-started"), ...release] } });
       } catch {}
     });
     try {
@@ -1000,7 +1003,10 @@ try {
       if (at < 0 || !order[at + 1]?.includes("get-started-row")) throw new Error(`rows: ${JSON.stringify(order)}`);
       await page.screenshot({ path: shot("update-notice-get-started") });
       if ((await sv.admin("status", {})).capabilities.some((c: any) => c.id === "get-started" && c.version)) throw new Error("installed by the notice");
+      // Opened, the row goes for good: Hewn is told.
+      const told = page.waitForRequest((q: any) => q.method() === "POST" && q.url().endsWith("/api/inbox/get-started"));
       await row.click();
+      await told;
       await page.waitForURL(/#\/new\/tools\/get-started$/);
       const sheet = page.locator("dialog[open]", { hasText: "Install Get started" });
       await sheet.waitFor();
@@ -1052,6 +1058,8 @@ try {
     await page.locator(".hub-card", { hasText: "Plant Log" }).click();
     await page.waitForURL(/#\/new\/tools\/plant-log$/);
     await page.getByRole("heading", { name: "Plant Log" }).waitFor();
+    // What it keeps sits behind the fold, closed until it's opened.
+    await page.locator(".hub-what").getByText("What's kept and sent", { exact: true }).click();
     await page.locator(".hub-what").getByText(/^Your plants/).waitFor();
     await page.locator(".hub-what").getByRole("button", { name: "Source code ›" }).click();
     const code = page.locator("dialog[open]", { hasText: "Source code · v" });
@@ -1357,6 +1365,93 @@ try {
     await sv.admin("call", { method: "purge", args: ["aurora-watch", "aurora-watch"] });
     if (((await sv.admin("call", { method: "listSchedules", args: [] })).result ?? []).some((x: any) => x.capabilityId === "aurora-watch")) throw new Error("Aurora Watch's schedule outlived it");
     // Leave a page with no Schedules section: the next step's hash change to another tool's Info would find this one's first.
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").waitFor();
+  });
+
+  await step("Hewn Feedback from Official Tools installs without GitHub, empty, and says following needs it; what's typed in its one box is kept as a draft, and Post on GitHub opens GitHub's New issue page in a new tab, filled in; a text too long for it goes on the clipboard, and the screen says so (#394)", async () => {
+    await page.goto(`${web}/#/new/tools/hewn-feedback`);
+    await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
+    const sheet = page.locator("dialog[open]", { hasText: "Install Hewn Feedback" });
+    // GitHub is a tool it works with, not one it needs: Install doesn't wait for it. It has no sample data to start with.
+    await sheet.getByText("Works with").first().waitFor();
+    if (await sheet.getByRole("checkbox", { name: /sample data/i }).count()) throw new Error("Hewn Feedback offers sample data");
+    await sheet.getByRole("button", { name: "Install", exact: true }).click();
+    await page.waitForURL(/#\/b\//);
+    const until = Date.now() + 120_000;
+    while (Date.now() < until && !(await sv.admin("status", {})).capabilities.find((c: any) => c.id === "hewn-feedback")?.version) await new Promise((r) => setTimeout(r, 500));
+    // GitHub's own site isn't reached from a test: its New issue page is answered here, and every request to it is kept.
+    const toGitHub: { method: string; url: string }[] = [];
+    await page.context().route("https://github.com/**", (route: any) => (toGitHub.push({ method: route.request().method(), url: route.request().url() }), route.fulfill({ status: 200, contentType: "text/html", body: "<title>New issue</title>" })));
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: web });
+    const drafts = async () => (await sv.admin("invoke", { capabilityId: "hewn-feedback", operation: "list_feedback", input: {} })).result.drafts;
+    try {
+      await page.goto(`${web}/#/app/hewn-feedback`);
+      const fb = page.frameLocator(".app-frame");
+      await fb.getByText("Following your issues needs the GitHub connection. Writing and posting work without it.", { exact: true }).waitFor();
+      await fb.getByRole("link", { name: "Add the GitHub connection" }).waitFor();
+      if ((await drafts()).length) throw new Error("a fresh install isn't empty");
+      await fb.getByLabel("Your feedback").fill("Pin a tool to the top of Home\n\nI open Habits every morning.");
+      await fb.getByText("Kept as a draft", { exact: true }).waitFor();
+      const kept = await drafts();
+      if (kept.length !== 1 || kept[0].title !== "Pin a tool to the top of Home" || kept[0].body !== "I open Habits every morning.") throw new Error(`kept: ${JSON.stringify(kept)}`);
+      await fb.getByText("Issues on GitHub are public: anyone can read what you post.", { exact: true }).waitFor();
+      const [tab] = await Promise.all([page.context().waitForEvent("page"), fb.getByRole("link", { name: "Post on GitHub ↗" }).click()]);
+      await tab.waitForLoadState();
+      if (tab.url() !== "https://github.com/hewntools/hewn/issues/new?title=Pin%20a%20tool%20to%20the%20top%20of%20Home&body=I%20open%20Habits%20every%20morning.") throw new Error(`the new tab: ${tab.url()}`);
+      await tab.close();
+      await fb.getByText("GitHub's page is open in a new tab, with the title and text filled in. Press Submit there.", { exact: true }).waitFor();
+      const until2 = Date.now() + 10_000;
+      while (Date.now() < until2 && !(await drafts())[0]?.opened_at) await new Promise((r) => setTimeout(r, 200));
+      if (!(await drafts())[0]?.opened_at) throw new Error("opening GitHub's page wasn't noted on the draft");
+
+      // Too long for an address: a new draft; the screen says so, and the press itself puts the text on the clipboard.
+      await fb.getByRole("button", { name: "New", exact: true }).click();
+      const long = `Steps:\n${"A step that happened. ".repeat(400)}`;
+      await fb.getByLabel("Your feedback").fill(`A long one\n${long}`);
+      await fb.getByText("The text is too long to fill in on GitHub's page. Pressing Post puts it on your clipboard, to paste there.", { exact: true }).waitFor();
+      const [tab2] = await Promise.all([page.context().waitForEvent("page"), fb.getByRole("link", { name: "Post on GitHub ↗" }).click()]);
+      await tab2.waitForLoadState();
+      const asked = new URL(tab2.url()).searchParams;
+      await tab2.close();
+      if (asked.get("title") !== "A long one" || !/^\(The text is on your clipboard/.test(asked.get("body") ?? "")) throw new Error(`the long one's tab: ${JSON.stringify([...asked])}`);
+      await fb.getByText("The text is on your clipboard: paste it into GitHub's box, in place of the line that asks for it. Then press Submit there.", { exact: true }).waitFor();
+      const clip = await page.evaluate(() => navigator.clipboard.readText());
+      if (clip !== long.trim()) throw new Error(`the clipboard holds ${clip.length} characters, not the text's ${long.trim().length}`);
+      // The first draft is in the list, and opens into the box again.
+      await fb.locator("#drafts").getByRole("button", { name: "Pin a tool to the top of Home", exact: true }).click();
+      if ((await fb.getByLabel("Your feedback").inputValue()) !== "Pin a tool to the top of Home\n\nI open Habits every morning.") throw new Error("the draft didn't open into the box");
+      if (toGitHub.some((r) => r.method !== "GET")) throw new Error(`something was sent to GitHub: ${JSON.stringify(toGitHub)}`);
+    } finally {
+      await page.context().unroute("https://github.com/**");
+      await page.context().clearPermissions();
+    }
+    await sv.admin("call", { method: "archive", args: ["hewn-feedback"] });
+    await sv.admin("call", { method: "purge", args: ["hewn-feedback", "hewn-feedback"] });
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").waitFor();
+  });
+
+  await step("a tool's page in Official Tools and its install sheet keep what's kept and sent behind one fold, closed until it's opened, by keyboard too", async () => {
+    const keeps = "What you write, until it's posted, and your issues on hewntools/hewn.";
+    await page.goto(`${web}/#/new/tools/hewn-feedback`);
+    const what = page.locator(".hub-what");
+    const fold = what.locator("details", { has: page.getByText("What's kept and sent", { exact: true }) });
+    await fold.waitFor();
+    if (await fold.evaluate((d: HTMLDetailsElement) => d.open)) throw new Error("the page's fold starts open");
+    if (await what.getByText(keeps, { exact: true }).isVisible()) throw new Error("the page shows what's kept before the fold is opened");
+    await fold.locator("summary").focus();
+    await page.keyboard.press("Enter");
+    await what.getByText(keeps, { exact: true }).waitFor();
+    await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
+    const sheet = page.locator("dialog[open]", { hasText: "Install Hewn Feedback" });
+    const sheetFold = sheet.locator("details", { has: page.getByText("What's kept and sent", { exact: true }) });
+    await sheetFold.waitFor();
+    if (await sheetFold.evaluate((d: HTMLDetailsElement) => d.open)) throw new Error("the sheet's fold starts open");
+    await sheetFold.locator("summary").focus();
+    await page.keyboard.press("Space");
+    await sheet.getByText(keeps, { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").waitFor();
   });
@@ -9126,6 +9221,28 @@ export const operations = {
       } finally {
         await ctx.close();
       }
+      // A reply on its way when the tab that sent it reloads: Send is Stop, the proposal's Build is off, and Stop puts the
+      // message back in the box.
+      const drawer = page.locator(".drawer");
+      intakeReply = () => ({ kind: "draft", message: "A watchlist, apart from the diary.", draft: { request: "Add a watchlist" } }) as IntakeReply;
+      await drawer.getByRole("button", { name: "Send" }).click();
+      const buildBtn = drawer.getByRole("button", { name: "Build change" });
+      await buildBtn.waitFor({ timeout: 10_000 });
+      intakeReply = (_req, signal) => new Promise((_res, rej) => signal?.addEventListener("abort", () => rej(new Error("stopped"))));
+      await box.fill("And a rating out of ten");
+      await drawer.getByRole("button", { name: "Send" }).click();
+      await drawer.locator(".bubble.them.typing").waitFor();
+      await page.reload();
+      await drawer.locator(".bubble.them.typing").waitFor({ timeout: 10_000 });
+      const stop = drawer.getByRole("button", { name: "Stop" });
+      await stop.waitFor();
+      if (await drawer.getByRole("button", { name: "Send" }).count()) throw new Error("Send is there beside a reply on its way");
+      if (await buildBtn.isEnabled()) throw new Error("Build is on while a reply is on its way");
+      await stop.click();
+      await drawer.locator(".small.faint", { hasText: "Stopped." }).waitFor({ timeout: 10_000 });
+      if ((await box.inputValue()) !== "And a rating out of ten") throw new Error(`after Stop the box has "${await box.inputValue()}"`);
+      await drawer.getByRole("button", { name: "Send" }).waitFor();
+      if (!(await buildBtn.isEnabled())) throw new Error("Build stays off after Stop");
       // Start over: shown once a conversation goes on; it asks first, and Cancel keeps the conversation.
       intakeReply = () => ({ kind: "answer", message: "Noted." });
       await box.fill("Is the rating out of five or ten?");

@@ -476,8 +476,6 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* The install sheet's buttons stay at its bottom while what's above them scrolls (a short window). */
 /* Edge to edge: out over the sheet's own padding (.dialog's 28px), on its own glass; the top border is the one divider. */
 .install-sheet > .actions { position: sticky; bottom: -28px; margin: 0 -28px -28px; padding: var(--s3) 28px 28px; border-top: 1px solid var(--border); background: inherit; -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
-.what-more > summary { cursor: pointer; color: var(--text-2); }
-.what-more[open] > summary { margin-bottom: var(--s2); }
 /* On a phone: the steps over the key sheet wrap, and so does the long address of where to make one. */
 .key-steps .btn.link { white-space: normal; overflow-wrap: anywhere; text-align: left; height: auto; }
 dialog .sheet-steps { flex-wrap: wrap; }

@@ -34,7 +34,7 @@ export interface HubListing {
   version: number;
   versions: { version: number; line: string; date: string }[];
   /** Hewn's reading of it, written when Hewn publishes it: installs show it at once. */
-  summary: BundleSummary & { short?: string; more?: string };
+  summary: BundleSummary;
   /** The schedules it suggests: the install sheet shows each as a switch, and sets up those left on once it's live. */
   schedules?: SuggestedSchedule[];
   /** A connection that asks for a secret: the secret, in Hewn's words, on its card and its page. */
@@ -163,18 +163,14 @@ export interface Sidecar {
 export type SummaryFinding = NonNullable<BundleSummary["findings"]>[number];
 
 /** The most of a reading that's kept (longer text is cut, not refused): what the install sheet has room for. */
-const SUMMARY_MAX = { message: 600, short: 200, more: 600, keeps: 300, reaches: 500, title: 160, detail: 400, file: 200, findings: 6 };
-
-/** One of the Official Tools may add `short`: a sentence or two for its install sheet, the message folded under it. */
-export type ShelfSummary = Required<BundleSummary> & { short?: string; more?: string };
+const SUMMARY_MAX = { message: 600, keeps: 300, reaches: 500, title: 160, detail: 400, file: 200, findings: 6 };
 
 /**
  * A reading, checked and cut to size: its message (none: null), what it keeps and where data goes,
  * and its well-formed findings, warnings first, at most six. For the intake's reply, and for the one
- * one of the Official Tools ships with (a file's own is never read: it could say anything). Only that one (`shelf`)
- * keeps a `short` line, and with it `more`: the message without what the short line says.
+ * one of the Official Tools ships with (a file's own is never read: it could say anything).
  */
-export function readSummary(v: unknown, { shelf = false } = {}): ShelfSummary | null {
+export function readSummary(v: unknown): Required<BundleSummary> | null {
   const j = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
   const str = (x: unknown, max: number) => (typeof x === "string" ? x.trim().slice(0, max) : "");
   const message = str(j.message, SUMMARY_MAX.message);
@@ -188,9 +184,7 @@ export function readSummary(v: unknown, { shelf = false } = {}): ShelfSummary | 
     })
     .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "warn" ? -1 : 1))
     .slice(0, SUMMARY_MAX.findings);
-  const short = shelf ? str(j.short, SUMMARY_MAX.short) : "";
-  const more = short ? str(j.more, SUMMARY_MAX.more) : "";
-  return { message, ...(short ? { short } : {}), ...(more ? { more } : {}), keeps: str(j.keeps, SUMMARY_MAX.keeps), reaches: str(j.reaches, SUMMARY_MAX.reaches), findings };
+  return { message, keeps: str(j.keeps, SUMMARY_MAX.keeps), reaches: str(j.reaches, SUMMARY_MAX.reaches), findings };
 }
 
 const checkSample = compileSchema(SAMPLE_SCHEMA);

@@ -25,7 +25,7 @@ In a folder of its own, put the compose file below in `compose.yaml`. Beside it,
 docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json.new && mv seccomp.json.new seccomp.json
 (umask 077; head -c 32 /dev/urandom | base64 > hewn.key)
 docker compose up -d
-docker compose logs -f
+docker compose logs -f --no-log-prefix hewn
 ```
 
 `hewn.key` is the [secrets key](data.md#the-secrets-key) for your stored secrets (a connection's keys and sign-ins). Hewn reads it at each start and keeps no copy, and no volume holds it. Keep it safe, with a copy somewhere else (a password manager): without it, the secrets in your backups can't be read.

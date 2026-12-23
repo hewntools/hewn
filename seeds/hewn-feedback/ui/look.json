@@ -1,0 +1,26 @@
+{
+  "hue": 232,
+  "palette": {
+    "ink": "#3442a8",
+    "inkDark": "#aab4ff",
+    "inkSoft": "#e8eafb",
+    "inkSoftDark": "#1d2142",
+    "open": "#2a7a4b",
+    "openDark": "#7fd8a2",
+    "closed": "#7a4ab0",
+    "closedDark": "#c9a8ff",
+    "draft": "#a86400",
+    "draftDark": "#ffbf5c",
+    "talk": "#a86400",
+    "talkDark": "#ffbf5c",
+    "neutrals": "platform --bg / --surface / --text greys"
+  },
+  "type": {
+    "display": "ui-serif, 'New York', Georgia, serif, for the big count and section heads",
+    "body": "system-ui",
+    "numbers": "ui-serif with tabular numerals; ui-monospace for #numbers"
+  },
+  "layout": "One column on a neutral page. Top: the count of your open issues on GitHub, very large in serif indigo, a quiet line under it (your issues on GitHub · closed · drafts), and a strip of big marks, one per issue and draft with its #number under it (open a moss ring, closed a plum disc, a draft a dashed marigold ring; a marigold dot on one that changed). Then one box: a textarea whose first line is the title, kept as a draft as you type, the public line, and Post on GitHub (the indigo button). Then the other drafts, What changed and All your issues as one-line rows: mark, #number in mono, title, and what changed in the state's colour.",
+  "signature": "The marks: every issue and draft is a mark in the hero, and the same marks start each row and card, so a glance says how many are open, closed or waiting to be posted.",
+  "mood": "A postbox on the workbench: letters out, replies back."
+}

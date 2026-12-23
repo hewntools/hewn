@@ -18,7 +18,7 @@
     }
   ],
   "summary": {
-    "message": "Follow repositories and single issues on GitHub, through the GitHub connection: each issue's state and labels, what changed since you last looked, your own priority and note on each, and what needs your attention by one rule, on its screen, in a widget and for your agents.",
+    "message": "Follow GitHub repositories and issues, and see what changed and what needs you.",
     "keeps": "What you follow, each issue as GitHub last gave it and as you last saw it, and your priority and note on each are kept in the tool. Your notes stay in the tool, not on GitHub.",
     "reaches": "",
     "findings": [

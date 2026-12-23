@@ -614,9 +614,24 @@ describe("sharing: a tool as a file", () => {
     assert.deepEqual(t.platform.hubCards(USER, readShelf(resolve(import.meta.dirname, "../seeds")).tools).find((c) => c.id === "plant-log")!.worksWith, []);
     const preview = await t.platform.hubStage(USER, shelf, "plant-log");
     const has = (id: string) => preview.asks.tools.find((x) => x.id === id)!.installed;
-    assert.deepEqual(preview.asks.tools, [{ id: "running-log", operations: ["list_runs@1"], installed: has("running-log") }, { id: "reading-list", operations: ["list_books@1"], optional: true, installed: false }]);
+    assert.deepEqual(preview.asks.tools, [{ id: "running-log", operations: ["list_runs@1"], installed: has("running-log"), effect: has("running-log") ? "read" : null }, { id: "reading-list", operations: ["list_books@1"], optional: true, installed: false, effect: null }]);
     // Only a tool it needs is installed first: one it works with, not here, doesn't hold Install.
     assert.deepEqual(card.missing, has("running-log") ? [] : ["running-log"]);
+  });
+
+  test("the install sheet's pill for a tool it calls says what the calls do: read when every one only reads, write when one writes", async () => {
+    const seeds = resolve(import.meta.dirname, "../seeds");
+    const calling = (operations: string[]) =>
+      readShelf(seeds).tools.map((x) => {
+        if (x.id !== "plant-log") return x;
+        const m = JSON.parse(new TextDecoder().decode(x.files["capability.json"]));
+        m.requires = { ...m.requires, capabilities: [{ id: "running-log", operations }] };
+        return { ...x, files: { ...x.files, "capability.json": new TextEncoder().encode(JSON.stringify(m)) } };
+      });
+    const effect = async (operations: string[]) => (await t.platform.hubStage(USER, calling(operations), "plant-log")).asks.tools[0]!.effect;
+    if (!(await t.platform.hubStage(USER, calling(["list_runs@1"]), "plant-log")).asks.tools[0]!.installed) await installFrom(t.platform, join(seeds, "running-log"));
+    assert.equal(await effect(["list_runs@1", "get_summary@1"]), "read");
+    assert.equal(await effect(["list_runs@1", "record_run@1"]), "write");
   });
 
   test("sample data that doesn't replay fails the version, and says which call", async () => {

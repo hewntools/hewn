@@ -3,7 +3,7 @@
 // sample data on a test host, then its screen (its own UI, or its widget, or the Run view) and a
 // widget shot into seeds/<id>/.hub/. Run per release, before it's cut:
 // PLAYWRIGHT_NODE_MODULES=<playwright-core dir> node test/e2e/shelf-shots.ts [id…]
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
@@ -16,7 +16,7 @@ const pw = createRequire(process.env.PLAYWRIGHT_NODE_MODULES ?? import.meta.url)
 // A test host whose model provider answers key checks offline: tools that use a model are ready to draw (nothing here calls the model).
 const t = setup({ modelFetch: async () => new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "content-type": "application/json" } }) });
 const server = await serve(t.platform, t.home);
-// GitHub, read without anyone's token: Issue Tracker's sample follows three real public repositories, and its picture
+// GitHub, read without anyone's token: Issue Tracker's pictures follow three real public repositories, and its picture
 // shows their real open issues. The connection's placeholder token never leaves this process (the request goes without
 // it, as an anonymous one: public repositories only, 60 an hour); only "who is this token" is answered here.
 const realFetch = globalThis.fetch;
@@ -79,7 +79,7 @@ const LIVED: Record<string, () => Promise<void>> = {
     const done = [[-9, -8, -7, -6, -5, -4, -3, -2, -1, 0], [-6, -5, -3, -2, -1], [-4, -3, -2, -1, 0], [-8, -2]];
     for (const [i, days] of done.entries()) for (const n of days) if (habits[i]) await call("habits", "check_in", { habitId: habits[i].habitId, date: day(n) });
   },
-  // Its sample follows are fetched on its first Refresh, once it may call the GitHub connection; then one issue gets a
+  // Its follows (.hub/shots.json) are fetched on its first Refresh, once it may call the GitHub connection; then one issue gets a
   // priority, as an owner would, so something needs you.
   "issue-tracker": async () => {
     await call("issue-tracker", "refresh", {});
@@ -90,12 +90,69 @@ const LIVED: Record<string, () => Promise<void>> = {
   "todoist-today": async () => {
     await call("todoist-today", "complete", { id: "s5" });
   },
+  // Hewn Feedback has no sample data (its issues are the owner's own on GitHub): the picture is a few weeks of use,
+  // read from the stand-in GitHub (BEFORE). Two drafts; a first look, then a second after GitHub changed (comments, a
+  // label and a milestone, one closed), so What changed has something in it.
+  "hewn-feedback": async () => {
+    await call("hewn-feedback", "add_draft", { title: "Let a widget show two tools side by side", body: "On the phone, two small widgets would fit where one medium does." });
+    await call("hewn-feedback", "add_draft", { title: "Search could find a tool by what it keeps", body: "" });
+    await call("hewn-feedback", "refresh", {});
+    FEEDBACK.change();
+    await call("hewn-feedback", "refresh", {});
+  },
   "plant-log": async () => {
     const { plants } = await call("plant-log", "list_plants", {});
     const ago = [9, 3, 2, 1, 5, 4];
     for (const [i, p] of plants.entries()) await call("plant-log", "water", { plant_ids: [p.id], date: day(-(ago[i % ago.length])) });
   },
 };
+/**
+ * A tool without sample data (its data is the owner's own: an account's, or their place's) is drawn from the calls in
+ * its .hub/shots.json, made here after it's installed. .hub/ never goes into a version, so an install starts empty.
+ */
+async function shots(id: string) {
+  const file = join(SEEDS, id, ".hub", "shots.json");
+  if (!existsSync(file)) return;
+  for (const c of JSON.parse(readFileSync(file, "utf8")) as { operation: string; input?: Record<string, unknown> }[]) await call(id, c.operation, c.input ?? {});
+}
+/**
+ * The stand-in GitHub for Hewn Feedback's pictures: issues "you" opened on hewntools/hewn, made up here and never sent
+ * anywhere. `change` is what happened on GitHub between the tool's first look and its second.
+ */
+const FEEDBACK = (() => {
+  const at = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+  const issue = (number: number, title: string, days: number, extra: Record<string, unknown> = {}) => ({
+    number, title, state: "open", state_reason: null, user: { login: "you" }, body: "", labels: [], milestone: null, comments: 0,
+    created_at: at(days), updated_at: at(days), closed_at: null, html_url: `https://github.com/hewntools/hewn/issues/${number}`, ...extra,
+  });
+  const issues: Record<string, any>[] = [
+    issue(9060, "Schedules could skip a run on holidays", 2),
+    issue(9041, "A widget's Refresh could say when it last fetched", 9, { labels: [{ name: "idea" }], comments: 1 }),
+    issue(9017, "The install sheet scrolls under the keyboard on a phone", 16, { labels: [{ name: "bug" }] }),
+    issue(8990, "Export a tool's data as CSV from its Info page", 25, { comments: 2 }),
+    issue(8950, "Dark mode: the code browser's line numbers are hard to read", 37, { labels: [{ name: "bug" }], comments: 3 }),
+  ];
+  const comments = (n: number) => Array.from({ length: n }, (_, i) => ({ user: { login: i === n - 1 ? "maintainer" : "you" }, body: "", created_at: at(1), html_url: "https://github.com/hewntools/hewn" }));
+  const find = (n: number) => issues.find((i) => i.number === n)!;
+  return {
+    issues,
+    change() {
+      Object.assign(find(8990), { comments: 4, updated_at: at(0.2) });
+      Object.assign(find(9017), { labels: [{ name: "bug" }, { name: "confirmed" }], milestone: { number: 5, title: "0.5.0", state: "open", due_on: null }, updated_at: at(0.3) });
+      Object.assign(find(8950), { state: "closed", state_reason: "completed", closed_at: at(0.5), comments: 4, updated_at: at(0.5) });
+    },
+    answer(url: URL): Response | null {
+      const path = url.pathname;
+      if (path === "/user") return Response.json({ login: "you", name: "You", html_url: "https://github.com/you" });
+      if (path === "/repos/hewntools/hewn/issues") return Response.json(url.searchParams.get("creator") === "you" ? issues : []);
+      const one = /^\/repos\/hewntools\/hewn\/issues\/(\d+)(\/comments)?$/.exec(path);
+      if (!one) return null;
+      const i = find(Number(one[1]));
+      if (!i) return Response.json({ message: "Not Found" }, { status: 404 });
+      return Response.json(one[2] ? comments(i.comments) : i);
+    },
+  };
+})();
 /** Install a shelf tool with its sample data, its grants allowed, as the loop below does; one already installed is left. */
 async function installShelf(id: string) {
   if (t.platform.list(USER).some((c) => c.id === id)) return;
@@ -104,6 +161,7 @@ async function installShelf(id: string) {
   if (b.status !== "promoted") throw new Error(`${id}: ${b.log.join("\n")}`);
   await api(`/capabilities/${id}/grants/approve`, "POST");
   if (id === "github") t.platform.setSecret(USER, "github", "GITHUB_TOKEN", "github_pat_placeholder_for_screenshots");
+  await shots(id);
   await LIVED[id]?.();
 }
 /**
@@ -131,7 +189,7 @@ const BEFORE: Record<string, () => Promise<void>> = {
     await t.platform.connectionHealth(USER, "telegram");
   },
   // Todoist Today reads through the Todoist connection: a fake api.todoist.com answers here, closing a task and
-  // otherwise saying it's unavailable, so the sample's list (days counted from today) is what's drawn.
+  // otherwise saying it's unavailable, so the list from .hub/shots.json (days counted from today) is what's drawn.
   "todoist-today": async () => {
     const real = globalThis.fetch;
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -146,8 +204,18 @@ const BEFORE: Record<string, () => Promise<void>> = {
     t.platform.setSecret(USER, "todoist", "TODOIST_TOKEN", "todoist0placeholder0for0screenshots");
 
   },
+  // Hewn Feedback follows the owner's issues through the GitHub connection: the stand-in GitHub (FEEDBACK) answers
+  // for hewntools/hewn here; nothing goes to the real one.
+  "hewn-feedback": async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(new Request(input, init).url);
+      return (url.host === "api.github.com" && FEEDBACK.answer(url)) || real(input, init);
+    }) as typeof fetch;
+    await installShelf("github");
+  },
   // Garmin Trend reads through the Garmin connection: a fake Personal API answers here, giving a token and otherwise
-  // saying it's unavailable, so the sample's four weeks (days counted from today) are what's drawn.
+  // saying it's unavailable, so the four weeks from .hub/shots.json (days counted from today) are what's drawn.
   "garmin-trend": async () => {
     const real = globalThis.fetch;
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
