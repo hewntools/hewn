@@ -1,0 +1,298 @@
+[
+ {
+  "name": "nothing read yet",
+  "operation": "trend",
+  "expect": {
+   "refreshed_at": null,
+   "error": null,
+   "headline": "Garmin hasn't been read yet.",
+   "last_night": null,
+   "weeks": [
+    {
+     "training_min": 0
+    },
+    {
+     "training_min": 0
+    },
+    {
+     "training_min": 0
+    },
+    {
+     "training_min": 0
+    }
+   ]
+  }
+ },
+ {
+  "name": "nothing read yet: the widget says so",
+  "operation": "widget_trend",
+  "expect": {
+   "unread": true,
+   "hrv": null,
+   "text": "Garmin Trend hasn't read Garmin yet."
+  }
+ },
+ {
+  "name": "nothing read yet: no brief lines",
+  "operation": "brief_lines",
+  "expect": {
+   "lines": []
+  }
+ },
+ {
+  "name": "Garmin can't be read at all: why is kept, and it still hasn't been read",
+  "operation": "refresh",
+  "calls": {},
+  "expect": {
+   "refreshed_at": null,
+   "error": "$any"
+  }
+ },
+ {
+  "name": "days kept from elsewhere, counted from today: the last 7 against the 21 before",
+  "operation": "save_days",
+  "input": {
+   "days": [
+    {
+     "in_days": -20,
+     "active_s": 3600,
+     "activities": 1,
+     "kinds": {
+      "running": 3600
+     }
+    },
+    {
+     "in_days": -10,
+     "sleep_s": 25200,
+     "hrv_ms": 60
+    },
+    {
+     "in_days": -2,
+     "active_s": 7200,
+     "activities": 1,
+     "distance_m": 12000,
+     "kinds": {
+      "running": 5400,
+      "strength_training": 1800
+     }
+    },
+    {
+     "in_days": -1,
+     "sleep_s": 25200,
+     "sleep_score": 80,
+     "hrv_ms": 50,
+     "hrv_week_ms": 55,
+     "hrv_status": "BALANCED"
+    }
+   ]
+  },
+  "expect": {
+   "error": null,
+   "refreshed_at": "$any",
+   "headline": "More training than the 3 weeks before; recovery is down.",
+   "measures": [
+    {
+     "id": "training",
+     "now": 120,
+     "before": 20,
+     "direction": "up",
+     "better": null
+    },
+    {
+     "id": "sleep",
+     "now": 7,
+     "before": 7,
+     "direction": "steady",
+     "better": null
+    },
+    {
+     "id": "hrv",
+     "now": 50,
+     "before": 60,
+     "direction": "down",
+     "better": false,
+     "words": "Overnight HRV: 50 ms, down from 60 ms in the 3 weeks before."
+    },
+    {
+     "id": "body_battery",
+     "now": null,
+     "direction": null
+    },
+    {
+     "id": "steps",
+     "now": null,
+     "direction": null
+    }
+   ],
+   "last_night": {
+    "sleep_s": 25200,
+    "sleep_score": 80,
+    "hrv_ms": 50,
+    "hrv_status": "Balanced"
+   }
+  }
+ },
+ {
+  "name": "the weeks add up training by kind",
+  "operation": "trend",
+  "expect": {
+   "weeks": [
+    {
+     "training_min": 0
+    },
+    {
+     "training_min": 60,
+     "activities": 1
+    },
+    {
+     "training_min": 0
+    },
+    {
+     "training_min": 120,
+     "activities": 1,
+     "distance_km": 12,
+     "kinds": [
+      {
+       "kind": "running",
+       "label": "Running",
+       "minutes": 90
+      },
+      {
+       "kind": "strength_training",
+       "label": "Strength training",
+       "minutes": 30
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "the widget: last night's HRV and each measure's direction",
+  "operation": "widget_trend",
+  "expect": {
+   "unread": false,
+   "hrv": 50,
+   "hrvStatus": "Balanced",
+   "hrvArrow": "↓",
+   "hrvTone": "low",
+   "sleep": "7 h 00 min",
+   "rows": [
+    {
+     "id": "training",
+     "arrow": "↑",
+     "tone": "flat"
+    },
+    {
+     "id": "sleep",
+     "arrow": "→",
+     "tone": "flat"
+    },
+    {
+     "id": "hrv",
+     "label": "HRV",
+     "value": "50 ms",
+     "arrow": "↓",
+     "tone": "low"
+    },
+    {
+     "id": "body_battery",
+     "arrow": ""
+    }
+   ]
+  }
+ },
+ {
+  "name": "brief lines: last night and the trend",
+  "operation": "brief_lines",
+  "expect": {
+   "lines": [
+    {
+     "id": "last_night",
+     "label": "Last night",
+     "text": "Last night: slept 7 h 00 min (score 80); HRV 50 ms, balanced."
+    },
+    {
+     "id": "trend",
+     "label": "Training and recovery",
+     "text": "Last 7 days: 1 activity, 2 h 00 min. More training than the 3 weeks before; recovery is down."
+    }
+   ]
+  }
+ },
+ {
+  "name": "a refresh with nothing new from Garmin keeps what it had and clears the error",
+  "operation": "refresh",
+  "calls": {
+   "garmin/get_sleep@1": {
+    "start": "2026-01-01",
+    "end": "2026-01-28",
+    "nights": []
+   },
+   "garmin/get_steps@1": {
+    "start": "2026-01-01",
+    "end": "2026-01-28",
+    "days": []
+   },
+   "garmin/get_recovery@1": {
+    "start": "2026-01-01",
+    "end": "2026-01-28",
+    "hrv": [],
+    "body_battery": []
+   },
+   "garmin/list_activities@1": {
+    "start": "2026-01-01",
+    "end": "2026-01-28",
+    "activities": [],
+    "next_offset": null
+   }
+  },
+  "expect": {
+   "error": null,
+   "last_night": {
+    "hrv_ms": 50
+   }
+  }
+ },
+ {
+  "name": "a day needs its date",
+  "operation": "save_days",
+  "input": {
+   "days": [
+    {
+     "sleep_s": 100
+    }
+   ]
+  },
+  "expectError": true
+ },
+ {
+  "name": "a refresh that fails in part says why and keeps the rest",
+  "operation": "refresh",
+  "calls": {
+   "garmin/get_steps@1": {
+    "start": "2026-01-01",
+    "end": "2026-01-28",
+    "days": []
+   },
+   "garmin/get_recovery@1": {
+    "start": "2026-01-01",
+    "end": "2026-01-28",
+    "hrv": [],
+    "body_battery": []
+   },
+   "garmin/list_activities@1": {
+    "start": "2026-01-01",
+    "end": "2026-01-28",
+    "activities": [],
+    "next_offset": null
+   }
+  },
+  "expect": {
+   "error": "$any",
+   "last_night": {
+    "sleep_s": 25200
+   }
+  }
+ }
+]

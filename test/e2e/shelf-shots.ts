@@ -146,6 +146,20 @@ const BEFORE: Record<string, () => Promise<void>> = {
     t.platform.setSecret(USER, "todoist", "TODOIST_TOKEN", "todoist0placeholder0for0screenshots");
 
   },
+  // Garmin Trend reads through the Garmin connection: a fake Personal API answers here, giving a token and otherwise
+  // saying it's unavailable, so the sample's four weeks (days counted from today) are what's drawn.
+  "garmin-trend": async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const req = new Request(input, init);
+      const url = new URL(req.url);
+      if (url.host !== "personal.connectapi.garmin.com") return real(input, init);
+      if (url.pathname.endsWith("/personal-api-key/token")) return new Response("h.eyJleHAiOjk5OTk5OTk5OTl9.sig", { headers: { "content-type": "text/plain" } });
+      return Response.json({ message: "Service unavailable" }, { status: 503 });
+    }) as typeof fetch;
+    await installShelf("garmin");
+    t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-placeholder-for-screenshots");
+  },
 };
 const AFTER: Record<string, () => Promise<void>> = {
   "daily-brief": async () => {

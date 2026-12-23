@@ -77,7 +77,7 @@ Install [Daily Brief](#daily-brief), ask for a tool that uses it ("Message me on
 ### Daily Brief
 
 With Daily Brief, in Official Tools, you get one short message a day through this connection, with a line or two from the Official Tools you have. Install the connection first: Daily Brief's **Install** waits until you have it.
-- **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#official-tools), how many issues need you, from [Issue Tracker](#issue-tracker), and your overdue tasks and today's, from [Todoist Today](#todoist-today). Each is optional: a tool you don't have, or haven't allowed it to read yet, is left out with no error. Once you install one, allow Daily Brief to read it on Daily Brief's page, under **Allowed to**.
+- **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#official-tools), how many issues need you, from [Issue Tracker](#issue-tracker), your overdue tasks and today's, from [Todoist Today](#todoist-today), and last night and the training and recovery trend, from [Garmin Trend](#garmin-trend). Each is optional: a tool you don't have, or haven't allowed it to read yet, is left out with no error. Once you install one, allow Daily Brief to read it on Daily Brief's page, under **Allowed to**.
 - **Its screen:** the brief as it would go now, **Send now**, a switch for each line, and every brief it sent, with why when one didn't go.
 - **Each morning:** the brief goes only when you press **Send now** or a schedule runs it. On its page, under **Schedules**, press **+ Add schedule** and pick `send_brief`, daily at the time you want it.
 
@@ -99,7 +99,19 @@ Garmin lets a key last a year at most. When it has run out (or you revoked it), 
 
 Trading the key for a token is a POST, so with `HEWN_NETWORK=get` ([trying a backup](data.md#trying-a-backup-without-it-acting-for-you)) the connection can't read.
 
-On its own it shows nothing on Home. Ask for a tool that uses it ("Show last night's sleep from Garmin on Home"), or let an agent call it.
+On its own it shows nothing on Home. Install [Garmin Trend](#garmin-trend), ask for a tool that uses it ("Show last night's sleep from Garmin on Home"), or let an agent call it.
+
+### Garmin Trend
+
+Garmin Trend, in Official Tools, shows how training and recovery are trending, from the last four weeks read through this connection. Install the connection first: Garmin Trend's page in Official Tools says so, with a link to it, and its **Install** waits until you have it.
+- **The trend:** training time, sleep, overnight HRV, Body Battery charged overnight and steps. Each one compares the last 7 days with the 3 weeks before: up, down, or about the same (within 5%). Its 28 days are drawn as a small line beside it. Above them, one sentence sums it up ("More training than the 3 weeks before; recovery is down.").
+- **Last night:** HRV with Garmin's status, time asleep with the sleep score, and how much the Body Battery charged.
+- **Week by week:** training time stacked by kind of activity, and sleep split into deep, REM and light.
+- **On Home:** its widget shows last night's HRV and each measure's direction; the large size adds the four weeks' training time.
+- **Refresh:** the screen reads Garmin again when you open it. Its install sheet suggests an hourly schedule for `refresh`, so the widget keeps up without the screen being opened. The days read stay in the tool, a row a day, without Garmin's ids. When part of Garmin can't be read, the rest is read and the screen says what wasn't.
+- **Your agents and Daily Brief:** `trend` gives agents you allow the same numbers the screen draws. [Daily Brief](#daily-brief) gets two lines: last night, and the trend.
+
+It writes nothing to Garmin.
 
 ## Hewn's Todoist connection
 
