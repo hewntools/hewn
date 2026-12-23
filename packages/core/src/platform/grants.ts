@@ -369,12 +369,15 @@ export class Grants extends Domain {
     return this.agentStore.pending();
   }
 
-  decideAgent(owner: Agent, requestId: string, d: { approve: false } | { approve: true; name?: string; scopes?: Scope[]; capabilities?: "*" | string[] }): { agentId?: string } {
+  decideAgent(owner: Agent, requestId: string, d: { approve: false } | { approve: true; name?: string; scopes?: Scope[]; capabilities?: "*" | string[]; approvalMode?: ApprovalMode }): { agentId?: string } {
     requireOwner(owner);
     const request = this.agentStore.pending().find((p) => p.id === requestId);
+    // The mode it has now: a reconnect keeps its own, a new agent starts as "wait". Logged only when the sheet changed it.
+    const before = d.approve && d.approvalMode ? (request?.current?.approvalMode ?? "wait") : undefined;
     const r = this.agentStore.decide(requestId, d);
     if (d.approve) {
       const agent = this.agentStore.list().find((a) => a.id === r.agentId);
+      if (d.approvalMode && d.approvalMode !== before) this.registry.addAuthorityEvent({ actor: owner.id, action: "agent_approval_mode", subject: r.agentId!, detail: d.approvalMode });
       this.registry.addAuthorityEvent({ actor: owner.id, action: "agent_connected", subject: r.agentId!, detail: `${agent?.scopes.join(" ") ?? ""}${agent && agent.capabilities !== "*" ? ` · only ${agent.capabilities.join(" ")}` : ""}${request?.via === "tunnel" ? " · via tunnel" : ""}` });
     } else this.registry.addAuthorityEvent({ actor: owner.id, action: "agent_declined", subject: request?.clientName ?? "agent" });
     this.logger(d.approve ? `agent ${r.agentId} approved (${(d.scopes ?? []).join(", ") || "requested scopes"}) by ${owner.id}` : `agent connection request declined by ${owner.id}`);

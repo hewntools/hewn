@@ -735,6 +735,9 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 .allow-list li { display: grid; grid-template-columns: 28px 1fr; gap: 2px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
 .allow-list li:first-child { border-top: 0; }
 .allow-list li > :first-child { grid-row: span 2; }
+.allow-list li.no-icon { grid-template-columns: 1fr; }
+.allow-list li.no-icon > :first-child { grid-row: auto; }
+.allow-list li.no-icon .chg { grid-column: 1; }
 .allow-list .what { font-size: var(--fs); }
 .allow-list .chg { grid-column: 2; font-size: var(--fs-sm); color: var(--text-2); display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
 .allow-list .chg s { color: var(--text-3); }

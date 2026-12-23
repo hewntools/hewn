@@ -85,16 +85,19 @@ describe("Hewn's Allow, recorded and set by Hewn", () => {
     const id = asked.json.ask as string;
     // Nothing set by the ask.
     assert.equal((await settings()).codeReading ?? "always", "always");
+    assert.equal((await settings()).agentApprovalMode, undefined);
     assert.equal((await agent("codex")).approvalMode ?? "wait", "wait");
     const r = await read(id, load);
     assert.equal(r.status, 200, r.body);
     assert.deepEqual(r.json, { capabilityId: GET_STARTED, change });
-    const done = await confirm(id, load, ["codex"]);
+    const done = await confirm(id, load, ["codex"], { settings: ["codeReading", "secondLook", "agentApprovalMode"] });
     assert.equal(done.status, 200, done.body);
     assert.deepEqual(done.json.agents, [{ id: "codex", ok: true }]);
     assert.equal((await settings()).codeReading, "asked");
     assert.deepEqual((await settings()).buildPasses, []);
     assert.equal((await agent("codex")).approvalMode, "live");
+    // The agents that connect later start from the same style (#506).
+    assert.equal((await settings()).agentApprovalMode, "live");
     // Used: replayed, it's not there.
     await reset();
     assert.equal((await confirm(id, load, ["codex"])).status, 404, "a replayed ask");
@@ -123,6 +126,13 @@ describe("Hewn's Allow, recorded and set by Hewn", () => {
     assert.equal(done.status, 200, done.body);
     assert.equal((await settings()).codeReading ?? "always", "always");
     assert.deepEqual((await settings()).buildPasses, []);
+    // A style's approval sets where later agents start only when the confirm listed that row.
+    await reset();
+    await http("/api/settings", { method: "PUT", body: { agentApprovalMode: "wait" }, headers: web });
+    const l = await open();
+    const style = (await ask(l.session, { area: "agents", set: { approvalMode: "live" } })).json.ask;
+    assert.equal((await confirm(style, l.load, [], { settings: [] })).status, 200);
+    assert.equal((await settings()).agentApprovalMode, "wait");
     // Nothing listed: nothing set (the ask is used up all the same).
     await reset();
     const b = await open();

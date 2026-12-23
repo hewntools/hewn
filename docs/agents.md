@@ -117,6 +117,8 @@ With **Read your inbox**, an agent can build a notifier:
 
 **New tools and changes** (on the same sheet): **Checking required** (the default), where everything it makes or changes waits for your approval, or **Full auto**, where it goes live once the automated checks pass and only new access and new settings wait for you. Choosing Full auto doesn't let go what already waits for you: it stays in the Inbox until you decide. See [Your approval](building-tools.md#your-approval).
 
+Once a style in Get started has set how agents work, the sheet where you approve a new agent asks this too. It starts from that style's answer, or from its own mode for an agent that connects again. Change it there before **Approve**: nothing is set for the agent until you approve it. **Approve** in a terminal (`hewn agents approve`) doesn't ask, and a new agent starts as Checking required.
+
 Whatever their scopes, agents can't approve [grants](concepts.md#grants) or secrets, enable [schedules](concepts.md#schedules), or manage other agents. Those are yours.
 
 When an agent calls an operation marked **destructive**, it waits until you allow it (once) in Hewn: a banner shows on every page until you answer. The agent waits for you up to about 25 seconds; if you haven't answered by then, it's told to ask you and call again with the same input once you've allowed it.

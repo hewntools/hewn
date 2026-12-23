@@ -30,7 +30,7 @@ describe("Get started (#478)", () => {
     assert.equal(cap?.activeVersion, 1);
     assert.equal(t.platform.madeByOfficialTools(GET_STARTED), GET_STARTED);
     // Its own data, empty: nothing chosen yet.
-    assert.deepEqual((await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} })).result, { path: null, screen: "start", done: [], skipped: [], style: null, updated_at: null });
+    assert.deepEqual((await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} })).result, { path: null, screen: "start", done: [], style: null, updated_at: null });
 
     t.platform.archive(USER, GET_STARTED);
     await t.platform.purge(USER, GET_STARTED, GET_STARTED);
@@ -86,7 +86,7 @@ describe("Get started (#478)", () => {
     // A schedule: an agent can't propose one on Get started, and its own operations hold only where the owner is in it.
     assert.throws(() => t.platform.proposeSchedule(agent, { capabilityId: GET_STARTED, operation: "get_progress", cadence: "daily 07:00" }), /no capability 'get-started'/);
     const progress = (await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} })).result as Record<string, unknown>;
-    assert.deepEqual(Object.keys(progress).sort(), ["done", "path", "screen", "skipped", "style", "updated_at"]);
+    assert.deepEqual(Object.keys(progress).sort(), ["done", "path", "screen", "style", "updated_at"]);
     // A widget: Get started has none, and widgets' frames carry no answer for it: only the tool screen's page (tool.js)
     // answers a "setup" message, and it answers Get started as shipped alone.
     assert.equal(t.platform.get(USER, GET_STARTED).widgets, undefined);

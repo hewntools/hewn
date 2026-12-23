@@ -12,7 +12,7 @@ const AT = { start: 0, builder: 1, describe: 1, sent: 1, services: 1, connect: 1
 /** After the path, the same screens for everyone: each one Hewn has a step for (hewn.setup), in this order. */
 const AFTER = ["agents", "approve", "reach", "backups", "done"];
 const NEEDS = { reach: "publicAddress", backups: "backupFolder" };
-let progress = { path: null, screen: "start", done: [], skipped: [], style: null };
+let progress = { path: null, screen: "start", done: [], style: null };
 /** What Hewn says is set up: each step true or false ("refused" when it can't be read). Read again on coming back. */
 let setup = {};
 const readSetup = async () => {
@@ -445,16 +445,15 @@ const SCREENS = {
         el("div", { class: "power" }, el("span", { class: "tag" }, "use"), el("b", {}, "Use your tools"), el("span", { class: "small muted" }, "Read, record, answer. It goes through at once, as if you did it.")),
         el("div", { class: "power" }, el("span", { class: "tag warn" }, "make"), el("b", {}, "Make and change tools"), el("span", { class: "small muted" }, "Build new ones and change yours. Each waits for your approval until you choose otherwise.")),
       ),
+      // One row per agent. Get started hears only whether any agent is connected, never which: each row's Connect opens
+      // Hewn's own sheet, which shows the agents on this Mac and which are connected.
       el(
         "div",
-        { class: "card" },
-        el(
-          "div",
-          { class: "agent-row" },
-          el("div", { class: "pics" }, logo("claude", 36), logo("openai", 36)),
-          el("div", { class: "col grow" }, el("span", {}, connected ? "An agent is connected" : "No agent is connected yet"), el("span", { class: "small muted" }, connected ? "Connect another in Agents: Claude Code, Codex, ChatGPT and others." : "Connect Claude Code, Codex, ChatGPT or another in Agents. It asks you to approve what it may do.")),
-          connected ? el("span", { class: "chip-ok" }, "connected") : el("button", { class: "btn", onclick: askHewn("agent") }, "Connect one…"),
-        ),
+        { class: "card agent-rows" },
+        el("p", { class: connected ? "small ok-ink" : "small muted" }, connected ? "An agent is connected. Connect another, or go on." : "No agent is connected yet. Each one asks you to approve what it may do."),
+        el("div", { class: "agent-row" }, logo("claude", 36), el("div", { class: "col grow" }, el("span", {}, "Claude Code"), el("span", { class: "small muted" }, "On this Mac")), el("button", { class: "btn sm", onclick: askHewn("agent") }, "Connect…")),
+        el("div", { class: "agent-row" }, logo("openai", 36), el("div", { class: "col grow" }, el("span", {}, "Codex"), el("span", { class: "small muted" }, "On this Mac")), el("button", { class: "btn sm", onclick: askHewn("agent") }, "Connect…")),
+        el("div", { class: "agent-row" }, el("div", { class: "pics" }, logo("claude", 36), logo("openai", 36)), el("div", { class: "col grow" }, el("span", {}, "claude.ai, ChatGPT"), el("span", { class: "small muted" }, "In the cloud. They need Hewn reachable from outside, two screens on."))),
       ),
       el("div", { class: "foot" }, el("button", { class: "btn primary", onclick: () => go({ screen: "approve" }) }, "Next")),
     ];
@@ -486,25 +485,23 @@ const SCREENS = {
     const drawQuestions = () =>
       questions.replaceChildren(
         ...QUESTIONS.map((q) =>
-          q.key === "approvalMode" && !setup.agents
-            ? el("div", { class: "question" }, el("h3", {}, q.title), el("p", { class: "note" }, "No agent is connected yet. When one connects, you choose for it there."))
-            : el(
-                "fieldset",
-                { class: "question" },
-                el("legend", {}, q.title),
-                ...q.answers.map(([v, name, sub]) =>
-                  el("label", { class: "answer" }, el("input", { type: "radio", name: q.key, value: v, checked: answers[q.key] === v, onchange: () => ((answers[q.key] = v), drawCards(), keep()) }), el("span", {}, el("b", {}, name), el("span", {}, sub))),
-                ),
-              ),
+          // With no agent connected the approval is asked all the same: the first agent's approval sheet starts from it.
+          el(
+            "fieldset",
+            { class: "question" },
+            el("legend", {}, q.title),
+            ...q.answers.map(([v, name, sub]) =>
+              el("label", { class: "answer" }, el("input", { type: "radio", name: q.key, value: v, checked: answers[q.key] === v, onchange: () => ((answers[q.key] = v), drawCards(), keep()) }), el("span", {}, el("b", {}, name), el("span", {}, sub))),
+            ),
+          ),
         ),
       );
     drawCards();
     drawQuestions();
     const setUp = el("button", { class: "btn primary" }, "Set it up");
     setUp.addEventListener("click", async () => {
-      // With no agent connected there's no approval to set yet: each agent gets its own when it connects.
+      // With no agent connected the approval is still set: the sheet where the owner approves the first one starts from it.
       const set = { ...answers };
-      if (!setup.agents) delete set.approvalMode;
       setUp.disabled = true;
       const answer = await window.hewn.allow({ area: "agents", set });
       setUp.disabled = false;
@@ -531,7 +528,7 @@ const SCREENS = {
         el("ul", { class: "small muted" }, el("li", {}, el("b", {}, "Code read"), " · your builder reads the change and says what it does with your data."), el("li", {}, el("b", {}, "Second look"), " · for a new tool, its screen gets a critique, then the details.")),
         el("p", { class: "small muted" }, "Each is another run of your builder: more time, more of your plan."),
       ),
-      el("details", { class: "fine" }, el("summary", {}, "Set each agent on its own"), el("p", { class: "small muted" }, "Each agent follows the style you set here, unless you give it its own. Give an agent its own in ", el("a", { href: "/#/agents" }, "Agents"), ", under that agent.")),
+      el("details", { class: "fine" }, el("summary", {}, "Set each agent on its own"), el("p", { class: "small muted" }, "Each agent follows the style you set here, unless you give it its own. Give an agent its own in ", el("a", { href: "/#/agents" }, "Agents"), ", under that agent."), !setup.agents && el("p", { class: "small muted" }, "No agent is connected yet. When one connects, its approval sheet starts from this style.")),
       said,
       el("div", { class: "foot" }, setUp, el("button", { class: "btn", onclick: () => go({ screen: nextAfter("approve") }) }, "Next")),
     ];
