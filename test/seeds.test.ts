@@ -1724,7 +1724,8 @@ describe("seeds", () => {
         const fake = notion(() => open);
         try {
           const dbs = await call("notion-backlog", "databases");
-          assert.deepEqual(dbs.databases, [{ id: DB, title: "Groceries", url: "https://www.notion.so/groceries", title_property: "Name", done_properties: [{ name: "Status", type: "status" }], tag_properties: [{ name: "Status", type: "status" }, { name: "Shelf", type: "select" }] }]);
+          // The link is made from the database's id, never the url Notion gave.
+          assert.deepEqual(dbs.databases, [{ id: DB, title: "Groceries", url: `https://www.notion.so/${DB.replace(/-/g, "")}`, title_property: "Name", done_properties: [{ name: "Status", type: "status" }], tag_properties: [{ name: "Status", type: "status" }, { name: "Shelf", type: "select" }] }]);
           const picked = await call("notion-backlog", "choose", { database_id: DB, done_property: "Status", tag_property: "Shelf" });
           assert.deepEqual(picked.items.map((i: { title: string; tag: string }) => [i.title, i.tag]), [["Milk", "Fridge"], ["Eggs", "Fridge"]]);
           const query = fake.seen.find((x) => x.url.pathname === `/v1/databases/${DB}/query`)!.body;

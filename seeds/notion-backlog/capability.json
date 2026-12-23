@@ -157,6 +157,7 @@
         "type": "object",
         "required": [
           "database",
+          "saved",
           "refreshed_at",
           "error",
           "count",
@@ -301,6 +302,10 @@
                 }
               }
             }
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the backlog was saved here (save_backlog, the sample data), not read from Notion. refreshed_at stays null, its items have no page in Notion, and a tick stays here."
           }
         }
       }
@@ -313,12 +318,19 @@
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {}
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The owner's time zone (an IANA name, such as Europe/Stockholm), from their browser: kept, and what was done today is counted in it. Without one: UTC."
+          }
+        }
       },
       "outputSchema": {
         "type": "object",
         "required": [
           "database",
+          "saved",
           "refreshed_at",
           "error",
           "count",
@@ -463,6 +475,10 @@
                 }
               }
             }
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the backlog was saved here (save_backlog, the sample data), not read from Notion. refreshed_at stays null, its items have no page in Notion, and a tick stays here."
           }
         }
       }
@@ -475,12 +491,19 @@
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {}
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The owner's time zone (an IANA name, such as Europe/Stockholm), from their browser: kept, and what was done today is counted in it. Without one: UTC."
+          }
+        }
       },
       "outputSchema": {
         "type": "object",
         "required": [
           "database",
+          "saved",
           "refreshed_at",
           "error",
           "count",
@@ -625,6 +648,10 @@
                 }
               }
             }
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the backlog was saved here (save_backlog, the sample data), not read from Notion. refreshed_at stays null, its items have no page in Notion, and a tick stays here."
           }
         }
       }
@@ -652,6 +679,7 @@
         "type": "object",
         "required": [
           "database",
+          "saved",
           "refreshed_at",
           "error",
           "count",
@@ -796,6 +824,10 @@
                 }
               }
             }
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the backlog was saved here (save_backlog, the sample data), not read from Notion. refreshed_at stays null, its items have no page in Notion, and a tick stays here."
           }
         }
       }
@@ -823,6 +855,7 @@
         "type": "object",
         "required": [
           "database",
+          "saved",
           "refreshed_at",
           "error",
           "count",
@@ -990,6 +1023,10 @@
                 ]
               }
             }
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the backlog was saved here (save_backlog, the sample data), not read from Notion. refreshed_at stays null, its items have no page in Notion, and a tick stays here."
           }
         }
       }
@@ -1070,6 +1107,7 @@
         "type": "object",
         "required": [
           "database",
+          "saved",
           "refreshed_at",
           "error",
           "count",
@@ -1214,6 +1252,10 @@
                 }
               }
             }
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the backlog was saved here (save_backlog, the sample data), not read from Notion. refreshed_at stays null, its items have no page in Notion, and a tick stays here."
           }
         }
       }

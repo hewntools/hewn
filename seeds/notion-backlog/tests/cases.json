@@ -333,7 +333,7 @@
   "expectError": true
  },
  {
-  "name": "picking one reads its open items, in Notion's order, with the property shown beside each",
+  "name": "picking one reads its open items, in Notion's order, with the property shown beside each; a link is made from its id, never the one given",
   "operation": "choose",
   "input": {
    "database_id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0001",
@@ -425,7 +425,7 @@
      {
       "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0101",
       "title": "Middlemarch",
-      "url": "https://www.notion.so/item1",
+      "url": "javascript:alert(document.cookie)",
       "properties": {
        "Name": "Middlemarch",
        "Read": false,
@@ -475,7 +475,8 @@
     "title_property": "Name",
     "done_property": "Stage",
     "tag_property": "Genre",
-    "tag_type": "select"
+    "tag_type": "select",
+    "url": "https://www.notion.so/1a2b3c4daaaa4aaa8aaaaaaaaaaa0001"
    },
    "error": null,
    "count": 3,
@@ -484,7 +485,7 @@
      "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0101",
      "title": "Middlemarch",
      "tag": "Novel",
-     "url": "https://www.notion.so/item1"
+     "url": "https://www.notion.so/1a2b3c4daaaa4aaa8aaaaaaaaaaa0101"
     },
     {
      "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0102",
@@ -496,7 +497,8 @@
      "title": "Pale Fire",
      "tag": "Novel"
     }
-   ]
+   ],
+   "saved": false
   }
  },
  {
@@ -692,5 +694,106 @@
    "title": "   "
   },
   "expectError": true
+ },
+ {
+  "name": "the sample's backlog: not taken for Notion's, and no Notion links",
+  "operation": "save_backlog",
+  "input": {
+   "database": {
+    "title": "Home projects",
+    "done_property": "Done",
+    "tag_property": "Room",
+    "tag_type": "select"
+   },
+   "items": [
+    {
+     "title": "Fix the squeaky door",
+     "tag": "Hallway",
+     "days_ago": 2
+    },
+    {
+     "title": "Paint the window frame",
+     "tag": "Bedroom",
+     "days_ago": 12
+    }
+   ]
+  },
+  "expect": {
+   "saved": true,
+   "refreshed_at": null,
+   "database": {
+    "title": "Home projects",
+    "url": null
+   },
+   "count": 2,
+   "items": [
+    {
+     "id": "5a5a5a5a-aaaa-4aaa-8aaa-aaaaaaaa0001",
+     "url": null
+    },
+    {
+     "url": null
+    }
+   ]
+  }
+ },
+ {
+  "name": "the sample's backlog: no brief lines (it isn't Notion's)",
+  "operation": "brief_lines",
+  "expect": {
+   "lines": []
+  }
+ },
+ {
+  "name": "the sample's backlog: the widget shows it, saying it isn't Notion's",
+  "operation": "widget_backlog",
+  "expect": {
+   "unpicked": false,
+   "unread": false,
+   "count": 2,
+   "text": "Home projects, saved here, not read from Notion: 2 items open."
+  }
+ },
+ {
+  "name": "ticking off a sample item stays here: Notion isn't asked",
+  "operation": "tick",
+  "input": {
+   "id": "5a5a5a5a-aaaa-4aaa-8aaa-aaaaaaaa0001"
+  },
+  "calls": {},
+  "expect": {
+   "saved": true,
+   "count": 1,
+   "done_today": [
+    {
+     "id": "5a5a5a5a-aaaa-4aaa-8aaa-aaaaaaaa0001",
+     "title": "Fix the squeaky door"
+    }
+   ]
+  }
+ },
+ {
+  "name": "adding to the sample's backlog is refused: it's in no Notion",
+  "operation": "add",
+  "input": {
+   "title": "Clear the gutters"
+  },
+  "calls": {},
+  "expectError": true
+ },
+ {
+  "name": "the owner's zone from the browser is kept; what was done today stays today's",
+  "operation": "backlog",
+  "input": {
+   "timezone": "Europe/Stockholm"
+  },
+  "expect": {
+   "saved": true,
+   "done_today": [
+    {
+     "title": "Fix the squeaky door"
+    }
+   ]
+  }
  }
 ]

@@ -24,6 +24,7 @@ type Row = {
   done: string;
   refreshed_at: string | null;
   error: string | null;
+  zone: string | null;
 };
 
 const NOTION = "notion";
@@ -40,7 +41,30 @@ const DB_PAGES = 3;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const today = () => iso(new Date());
+/** A time zone this runtime knows (an IANA name, or an offset such as +01:00), else undefined. */
+function knownZone(zone: unknown): string | undefined {
+  if (typeof zone !== "string" || !zone || zone.length > 64) return undefined;
+  try {
+    new Intl.DateTimeFormat("en-CA", { timeZone: zone });
+    return zone;
+  } catch {
+    return undefined;
+  }
+}
+/** Today (YYYY-MM-DD) in the owner's time zone, the one their browser sent (kept); else the runtime's, UTC on the host. */
+function today(db: DatabaseSync): string {
+  const zone = knownZone((db.prepare("SELECT zone FROM backlog WHERE one = 1").get() as { zone: string | null }).zone);
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "01";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+/** Keep the time zone the owner's browser sent, when this runtime knows it. */
+function keepZone(db: DatabaseSync, input: unknown) {
+  const zone = knownZone((input as { timezone?: unknown } | null)?.timezone);
+  if (zone) db.prepare("UPDATE backlog SET zone = ? WHERE one = 1").run(zone);
+}
+/** A page or database in Notion, made from its id: never a link the tool was given, which could be anything. */
+const notionUrl = (id: string) => `https://www.notion.so/${encodeURIComponent(id.replace(/-/g, ""))}`;
 const now = () => new Date().toISOString();
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const message = (e: unknown) => {
@@ -60,16 +84,22 @@ function tagText(v: unknown): string | null {
   return String(v).slice(0, 120);
 }
 
-/** What the screen, the widget and an agent get: the database picked, its open items in Notion's order, today's done. */
+/**
+ * What the screen, the widget and an agent get: the database picked, its open items in Notion's order, today's done.
+ * `saved`: a backlog saved here (save_backlog, the sample data), not read from Notion: refreshed_at stays null, so
+ * nothing takes it for Notion's (the brief, the "read" line), its items have no page in Notion, and a tick stays here.
+ */
 function view(db: DatabaseSync) {
   const r = row(db);
-  const date = today();
-  const items = JSON.parse(r.items) as Item[];
+  const date = today(db);
+  const saved = r.database_id === SAMPLE;
+  const items = (JSON.parse(r.items) as Item[]).map((i) => ({ ...i, url: saved ? null : notionUrl(i.id) }));
   const done = (JSON.parse(r.done) as Done[]).filter((d) => d.done_on === date);
   return {
     database: r.database_id
-      ? { id: r.database_id, title: r.database_title ?? "", url: r.database_url, title_property: r.title_property, done_property: r.done_property!, tag_property: r.tag_property, tag_type: r.tag_type }
+      ? { id: r.database_id, title: r.database_title ?? "", url: saved ? null : notionUrl(r.database_id), title_property: r.title_property, done_property: r.done_property!, tag_property: r.tag_property, tag_type: r.tag_type }
       : null,
+    saved,
     refreshed_at: r.refreshed_at,
     error: r.error,
     count: items.length,
@@ -95,13 +125,14 @@ async function listDatabases(ctx: Ctx) {
 /** Read the open items again; Notion's order is kept. What's kept stays when Notion can't be read, with why. */
 async function refresh(ctx: Ctx) {
   const r = row(ctx.db);
-  if (!r.database_id) return;
+  // None picked, or the sample's (in no Notion): nothing to read.
+  if (!r.database_id || r.database_id === SAMPLE) return;
   try {
     const items: Item[] = [];
     let cursor: string | null = null;
     for (let page = 0; page < PAGES; page++) {
       const out = (await ctx.call(NOTION, "list_items@1", { database_id: r.database_id, property: r.done_property, done: false, page_size: 100, ...(cursor ? { cursor } : {}) })) as { items: NotionItem[]; next_cursor: string | null };
-      for (const i of out.items) items.push({ id: i.id, title: i.title || "Untitled", url: i.url ?? null, tag: r.tag_property ? tagText(i.properties?.[r.tag_property]) : null, created_time: i.created_time ?? null, last_edited_time: i.last_edited_time ?? null });
+      for (const i of out.items) items.push({ id: i.id, title: i.title || "Untitled", url: null, tag: r.tag_property ? tagText(i.properties?.[r.tag_property]) : null, created_time: i.created_time ?? null, last_edited_time: i.last_edited_time ?? null });
       cursor = out.next_cursor;
       if (!cursor) break;
     }
@@ -125,7 +156,7 @@ export const operations = {
       databases: databases.map((d) => ({
         id: d.id,
         title: d.title || "Untitled",
-        url: d.url,
+        url: notionUrl(d.id),
         title_property: d.properties.find((p) => p.type === "title")?.name ?? null,
         done_properties: d.properties.filter((p) => DONE_TYPES.includes(p.type)).map((p) => ({ name: p.name, type: p.type })),
         tag_properties: d.properties.filter((p) => TAG_TYPES.includes(p.type)).map((p) => ({ name: p.name, type: p.type })),
@@ -143,25 +174,30 @@ export const operations = {
     if (input.tag_property && (!tag || !TAG_TYPES.includes(tag.type))) throw new Error(`"${input.tag_property}" can't be shown beside each item: pick a select, status, date, person, text or number property.`);
     ctx.db
       .prepare("UPDATE backlog SET database_id = ?, database_title = ?, database_url = ?, title_property = ?, done_property = ?, tag_property = ?, tag_type = ?, items = '[]', done = '[]', refreshed_at = NULL, error = NULL WHERE one = 1")
-      .run(d.id, d.title || "Untitled", d.url, d.properties.find((p) => p.type === "title")?.name ?? null, done.name, tag?.name ?? null, tag?.type ?? null);
+      .run(d.id, d.title || "Untitled", null, d.properties.find((p) => p.type === "title")?.name ?? null, done.name, tag?.name ?? null, tag?.type ?? null);
     await refresh(ctx);
     return view(ctx.db);
   },
 
-  "refresh@1": async (_input: Record<string, never>, ctx: Ctx) => {
+  "refresh@1": async (input: { timezone?: string }, ctx: Ctx) => {
+    keepZone(ctx.db, input);
     needsDatabase(ctx.db);
     await refresh(ctx);
     return view(ctx.db);
   },
 
-  "backlog@1": (_input: Record<string, never>, { db }: Ctx) => view(db),
+  "backlog@1": (input: { timezone?: string }, { db }: Ctx) => {
+    keepZone(db, input);
+    return view(db);
+  },
 
   "tick@1": async (input: { id: string }, ctx: Ctx) => {
     const r = needsDatabase(ctx.db);
-    await ctx.call(NOTION, "mark_done@1", { item_id: input.id, property: r.done_property });
+    // An item of the sample's backlog isn't Notion's: ticked off here only.
+    if (r.database_id !== SAMPLE) await ctx.call(NOTION, "mark_done@1", { item_id: input.id, property: r.done_property });
     const items = JSON.parse(r.items) as Item[];
     const it = items.find((i) => sameId(i.id, input.id));
-    const date = today();
+    const date = today(ctx.db);
     const done = [...(JSON.parse(r.done) as Done[]).filter((d) => d.done_on === date && !sameId(d.id, input.id)), { id: input.id, title: it?.title ?? "An item", done_on: date, done_at: now() }];
     ctx.db.prepare("UPDATE backlog SET items = ?, done = ? WHERE one = 1").run(JSON.stringify(items.filter((i) => !sameId(i.id, input.id))), JSON.stringify(done));
     return view(ctx.db);
@@ -171,15 +207,16 @@ export const operations = {
     const r = needsDatabase(ctx.db);
     const title = input.title.trim();
     if (!title) throw new Error("An item needs a title.");
-    const added = (await ctx.call(NOTION, "add_item@1", { database_id: r.database_id, title })) as { id: string; url: string };
+    if (r.database_id === SAMPLE) throw new Error("These items were saved here, not read from Notion: pick a database to add to it.");
+    const added = (await ctx.call(NOTION, "add_item@1", { database_id: r.database_id, title })) as { id: string };
     await refresh(ctx);
     // Notion may take a moment to list a new item: it's kept at the end until it does.
     const v = view(ctx.db);
     if (!v.items.some((i) => sameId(i.id, added.id))) {
-      const items = [...v.items, { id: added.id, title, url: added.url ?? null, tag: null, created_time: now(), last_edited_time: now() }];
+      const items = [...v.items, { id: added.id, title, url: null, tag: null, created_time: now(), last_edited_time: now() }];
       ctx.db.prepare("UPDATE backlog SET items = ? WHERE one = 1").run(JSON.stringify(items));
     }
-    return { added: { id: added.id, title, url: added.url ?? null }, ...view(ctx.db) };
+    return { added: { id: added.id, title, url: notionUrl(added.id) }, ...view(ctx.db) };
   },
 
   "save_backlog@1": (input: { database: { title: string; done_property: string; tag_property?: string; tag_type?: string; title_property?: string }; items: { title: string; tag?: string; days_ago?: number }[] }, { db }: Ctx) => {
@@ -189,7 +226,7 @@ export const operations = {
       return { id: `5a5a5a5a-aaaa-4aaa-8aaa-aaaaaaaa${String(n + 1).padStart(4, "0")}`, title: i.title, url: null, tag: i.tag ?? null, created_time: at, last_edited_time: at };
     });
     const d = input.database;
-    db.prepare("UPDATE backlog SET database_id = ?, database_title = ?, database_url = NULL, title_property = ?, done_property = ?, tag_property = ?, tag_type = ?, items = ?, done = '[]', refreshed_at = ?, error = NULL WHERE one = 1").run(
+    db.prepare("UPDATE backlog SET database_id = ?, database_title = ?, database_url = NULL, title_property = ?, done_property = ?, tag_property = ?, tag_type = ?, items = ?, done = '[]', refreshed_at = NULL, error = NULL WHERE one = 1").run(
       SAMPLE,
       d.title,
       d.title_property ?? "Name",
@@ -197,7 +234,6 @@ export const operations = {
       d.tag_property ?? null,
       d.tag_property ? (d.tag_type ?? "select") : null,
       JSON.stringify(items),
-      now(),
     );
     return view(db);
   },
@@ -213,22 +249,25 @@ export const operations = {
   "widget_backlog@1": (_input: Record<string, never>, { db }: Ctx) => {
     const v = view(db);
     const unpicked = v.database === null;
+    const unread = !unpicked && v.refreshed_at === null && !v.saved;
     const rows = v.items.map((i) => ({ id: i.id, title: i.title, tag: i.tag ?? "" }));
     return {
       unpicked,
-      unread: !unpicked && v.refreshed_at === null,
+      unread,
       failed: !!v.error,
       name: v.database?.title ?? "Notion Backlog",
       count: v.count,
       word: v.count === 1 ? "open item" : "open items",
-      none: !unpicked && v.refreshed_at !== null && v.count === 0,
+      none: !unpicked && !unread && v.count === 0,
       done: v.done_today.length,
       doneWord: v.done_today.length ? `${v.done_today.length} done today` : "",
       top: rows[0] ?? null,
       m: rows.slice(0, 3),
       l: rows.slice(0, 7),
       lMore: v.count > 7 ? `+${v.count - 7} more` : "",
-      text: unpicked ? "Notion Backlog has no database picked yet." : v.count ? `${v.database!.title}: ${plural(v.count, "item")} open.` : `${v.database!.title}: nothing open.`,
+      text: unpicked
+        ? "Notion Backlog has no database picked yet."
+        : `${v.database!.title}${v.saved ? ", saved here, not read from Notion" : ""}: ${v.count ? `${plural(v.count, "item")} open` : "nothing open"}.`,
     };
   },
 };

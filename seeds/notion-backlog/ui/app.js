@@ -9,6 +9,10 @@
   const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   /** Read Notion again when the screen opens on a list older than this. */
   const STALE_MS = 2 * 60 * 1000;
+  /** The owner's time zone, from this browser: what was done today is counted in it. */
+  const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  /** Only Notion's own pages are linked. */
+  const notion = (url) => typeof url === "string" && url.startsWith("https://www.notion.so/");
 
   let data = null;
   const ticking = new Set();
@@ -104,7 +108,7 @@
     return `<li class="item${ticking.has(i.id) ? " ticking" : ""}">
       <button type="button" class="box" data-tick="${esc(i.id)}" aria-label="Tick off ${esc(i.title)}">${CHECK}</button>
       <div class="i-body"><p class="i-title">${esc(i.title)}</p>${meta ? `<p class="i-meta">${meta}</p>` : ""}</div>
-      ${i.url ? `<a class="i-open" href="${esc(i.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(i.title)} in Notion">Notion ↗</a>` : ""}
+      ${notion(i.url) ? `<a class="i-open" href="${esc(i.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(i.title)} in Notion">Notion ↗</a>` : ""}
     </li>`;
   }
 
@@ -113,23 +117,23 @@
     $("list").hidden = false;
     const d = data.database;
     $("db-title").textContent = d.title;
-    $("db-open").innerHTML = d.url ? ` · <a href="${esc(d.url)}" target="_blank" rel="noopener">open it ↗</a>` : "";
+    $("db-open").innerHTML = notion(d.url) ? ` · <a href="${esc(d.url)}" target="_blank" rel="noopener">open it ↗</a>` : "";
     $("count").textContent = String(data.count);
     $("count-word").textContent = data.count === 1 ? "open item" : "open items";
     $("done-sum").textContent = data.done_today.length ? ` · ${data.done_today.length} done today` : "";
     $("items").innerHTML = data.items.map(card).join("");
-    $("calm").hidden = data.refreshed_at === null || data.count > 0;
+    $("calm").hidden = (data.refreshed_at === null && !data.saved) || data.count > 0;
     $("done").hidden = data.done_today.length === 0;
     $("done-word").textContent = `Done today · ${data.done_today.length}`;
     $("done-list").innerHTML = data.done_today.map((t) => `<li>${esc(t.title)}</li>`).join("");
-    $("fetched").textContent = data.refreshed_at === null ? "Notion hasn't been read yet." : `Notion read ${ago(data.refreshed_at)}. Marks done: ${d.done_property}.`;
+    $("fetched").textContent = data.saved ? "These items were saved here, not read from Notion." : data.refreshed_at === null ? "Notion hasn't been read yet." : `Notion read ${ago(data.refreshed_at)}. Marks done: ${d.done_property}.`;
     $("fetch-error").hidden = !data.error;
     $("fetch-error-text").textContent = data.error ? `Notion couldn't be read: ${data.error}` : "";
   }
 
   async function refresh(quiet) {
     $("refresh").disabled = true;
-    const r = await call("refresh");
+    const r = await call("refresh", { timezone: ZONE });
     $("refresh").disabled = false;
     if (r.error) return quiet || toast(r.error);
     data = r.result;
@@ -147,9 +151,10 @@
       showList();
       return toast(r.error);
     }
+    const saved = data.saved;
     data = r.result;
     showList();
-    toast(`“${it.title}” is done in Notion.`);
+    toast(saved ? `“${it.title}” is ticked off here. These items aren't from Notion.` : `“${it.title}” is done in Notion.`);
   }
 
   async function add(ev) {
@@ -180,13 +185,12 @@
   $("pick-cancel").addEventListener("click", showList);
 
   (async () => {
-    const r = await call("backlog");
+    const r = await call("backlog", { timezone: ZONE });
     if (r.error) return toast(r.error);
     data = r.result;
     if (!data.database) return showPick();
     showList();
     // An old list: read Notion again, quietly; what's kept stays if it can't be. The sample's database isn't in Notion.
-    const sample = data.database.id === "5a5a5a5a-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-    if (!sample && (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS)) await refresh(true);
+    if (!data.saved && (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS)) await refresh(true);
   })();
 })();

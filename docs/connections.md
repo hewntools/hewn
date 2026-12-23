@@ -163,6 +163,7 @@ Notion Backlog, in Official Tools, keeps one Notion database as a backlog, throu
 - **On Home:** its widget shows how many items are open and the first ones, each with a box that ticks it off.
 - **Refresh:** the screen reads Notion again when you open it. Its install sheet suggests a schedule for `refresh` every hour, so the widget keeps up with what changed in Notion. The last list read stays in the tool (titles, links and the property shown); when Notion can't be read, the list stays and the screen says why.
 - **Your agents and Daily Brief:** `backlog`, `tick` and `add` give agents you allow the same list and the same two actions. [Daily Brief](#daily-brief) gets a line: how many items are open, and the next three.
+- **Sample data:** the sample backlog is kept apart from Notion. Ticking an item off stays in Notion Backlog, Daily Brief leaves it out, and adding to it is refused. Pick a database to use your own.
 
 It deletes and archives nothing in Notion.
 
