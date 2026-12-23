@@ -583,6 +583,48 @@ try {
     }
   });
 
+  await step("Get started's Set up: who builds and an agent connected show done; a step done in Settings shows done on coming back; yes or no only (#490)", async () => {
+    // Back on its first screen (where the owner left it is the describe step).
+    await page.goto(`${web}/#/app/get-started`);
+    await getStarted().getByRole("button", { name: "Describe a tool…" }).waitFor();
+    const gs = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    await gs.evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "start" }));
+    await page.reload();
+    const steps = getStarted().getByRole("list", { name: "Set up" });
+    const row = (label: string) => steps.locator("li", { hasText: label });
+    for (const done of ["Who builds your tools", "An agent connected"]) await row(done).and(getStarted().locator(".done")).waitFor();
+    await row("Usage counts: your answer").getByRole("link", { name: "Set up ›" }).waitFor();
+    // What the screen hears: yes or no per step, never a value.
+    const frame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    const heard = await frame.evaluate(() => (window as any).hewn.setup());
+    if (!Object.values(heard).every((v) => typeof v === "boolean") || heard.builder !== true || heard.agents !== true) throw new Error(`heard ${JSON.stringify(heard)}`);
+    await page.screenshot({ path: shot("get-started-setup") });
+    // Answered in Settings (here by its request), then back: done.
+    await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ usageCounts: false }) }));
+    await page.goto(`${web}/#/settings/about`);
+    await page.goBack();
+    await row("Usage counts: your answer").and(getStarted().locator(".done")).waitFor();
+  });
+
+  await step("Get started changed by the owner is an ordinary tool: Hewn's setup can't be read there, and its asks are refused (#490)", async () => {
+    // A quick change (its sample data): no longer as shipped.
+    const r = await page.evaluate(() =>
+      fetch("/api/capabilities/get-started/sample", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ text: JSON.stringify([{ operation: "save_progress", input: { screen: "start" } }]) }) }).then((r) => r.json()),
+    );
+    for (let i = 0; i < 120; i++) {
+      const b = await page.evaluate((id: string) => fetch(`/api/builds/${id}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()), r.buildId);
+      if (b.status === "promoted") break;
+      if (b.status === "failed") throw new Error(`the change failed: ${JSON.stringify(b.log?.slice(-3))}`);
+      await page.waitForTimeout(500);
+    }
+    await page.goto(`${web}/#/`);
+    await page.goto(`${web}/#/app/get-started`);
+    await getStarted().getByText("Hewn's setup can't be read here.").waitFor();
+    const frame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    if ((await frame.evaluate(() => (window as any).hewn.ask("builder"))) !== "refused") throw new Error("a changed copy's ask was answered");
+    if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened for a changed copy");
+  });
+
   await step("Get started deleted: it isn't put back, Home doesn't open it, and Official Tools still have it (#478)", async () => {
     const del = await page.evaluate(() =>
       fetch("/api/capabilities/get-started", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "get-started" }) }).then((r) => r.status),
@@ -1260,6 +1302,24 @@ export const operations = {
     await page.waitForURL(/#\/app\/ui-counter/);
     const now = (await sv.admin("call", { method: "list", args: [] })).result.find((c: any) => c.id === "ui-counter");
     if (!/, and again$/.test(now?.purpose)) throw new Error(`purpose ${now?.purpose}`);
+  });
+
+  await step("another tool's screen asking for Hewn's setup or one of its sheets is refused, with no sheet opened (#490)", async () => {
+    await page.goto(`${web}/#/app/ui-counter`);
+    await page.frameLocator(".app-frame").getByRole("button", { name: "+1" }).waitFor();
+    const frame = page.frames().find((f: any) => /\/tools\/ui-counter\//.test(f.url()))!;
+    if ((await frame.evaluate(() => (window as any).hewn.setup())) !== "refused") throw new Error("another tool read Hewn's setup");
+    // Even from the owner's click in its frame.
+    await frame.evaluate(() => {
+      const b = document.createElement("button");
+      b.id = "ask-490";
+      b.textContent = "Ask";
+      b.onclick = async () => (b.dataset.answer = await (window as any).hewn.ask("builder"));
+      document.body.append(b);
+    });
+    await page.frameLocator(".app-frame").locator("#ask-490").click();
+    await page.frameLocator(".app-frame").locator("#ask-490[data-answer='refused']").waitFor();
+    if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened for another tool");
   });
 
   await step("the loader in the three waits that show nothing: opening Hewn with its pages' code still on its way shows it at 80 px in the middle of the window, still with its word under it when motion is reduced, and the first screen takes its place, as it does with Hewn's first answer held back; a tool's screen held back shows it at 44 px in the middle of where the screen will be, still there when the frame is shown empty after 1.5 s, then the screen without it, by its page's load for a tool that doesn't say it is ready, it goes from over a way in that failed, and a reload that gets no new way in brings none; Install held back shows it at 16 px before the button's words, in the button's colour, and the button is itself again when the wait fails; a link dropped while Fetch works is left out (hewn #373)", async () => {
