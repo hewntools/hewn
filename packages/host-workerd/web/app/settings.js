@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings: General · AI · Remote access · Data · About.
 import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, enc, fail, formSheet, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
+import { btnGlyph } from "./glyphs.js";
 import { installFromFileOrLink } from "./install.js";
 import { addPasskey, knownPasskeys, passkeyError, passkeysSupported } from "../passkey.js";
 import { deviceName } from "./add-passkey.js";
@@ -426,7 +427,7 @@ async function dataSection() {
       !s.hosted && backups && h("div", { class: "setting" }, h("div", { class: "grow" }, h("span", {}, "Folder"), h("span", { class: "sub mono" }, backups.dir)), h("button", { class: "sm", onclick: folderSheet }, "Change")),
       setting("Keep call logs", "Builds, grants and access changes are always kept", keep),
       setting("Each tool's data", "Up to this much each. A tool at its limit can't save more; reading still works", limit),
-      setting("Install from a file or link", "A tool someone shared with you (a .hewn.zip, or its link): you read it before it's installed", h("button", { class: "sm", onclick: () => installFromFileOrLink().catch(fail) }, "Install…")),
+      setting("Install from a file or link", "A tool someone shared with you (a .hewn.zip, or its link): you read it before it's installed", h("button", { class: "sm", onclick: () => installFromFileOrLink().catch(fail) }, btnGlyph("install"), h("span", {}, "Install…"))),
     ),
     deleted.length > 0 &&
       h(

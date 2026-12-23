@@ -13,7 +13,7 @@ Agents on the same machine (Claude Code, Codex, OpenCode) work whenever it's awa
 | Box | Sleeps | Hewn on it |
 | --- | --- | --- |
 | A laptop | when you close it, or leave it | to try Hewn, with agents on that laptop |
-| A Mac mini | only if it's set to | [installed](quickstart.md), with its energy settings below |
+| A Mac mini | yes, unless you turn on the energy settings below | [installed](quickstart.md), with its energy settings below |
 | A Raspberry Pi | no | [installed](quickstart.md), or [in Docker](docker.md) |
 | A NAS | no | [in Docker](docker.md) |
 | A VM or a VPS | only when its host stops it | [installed](quickstart.md), or [in Docker](docker.md) |
