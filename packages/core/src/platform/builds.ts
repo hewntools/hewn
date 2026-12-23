@@ -155,6 +155,8 @@ export interface SubmitEntry {
   source?: ToolSource;
   sample?: boolean;
   summary?: BundleSummary;
+  /** Installs only: the schedules its listing suggests that the owner left on, set up once it's live (as a create's approved ones). */
+  schedules?: ApprovedSchedule[];
   /** The version the files were written on: a change while the tool is at another one is refused. */
   baseVersion?: number;
 }
@@ -1036,7 +1038,9 @@ export class Builds extends Domain {
     this.notKeyLocked(actor);
     if (entry.builder === "bundle") requireOwner(actor);
     else if (entry.builder !== "submitted") throw new PlatformError("invalid_request", 'builder must be "submitted" or "bundle"');
-    if (entry.builder === "submitted" && (entry.source || entry.sample || entry.summary)) throw new PlatformError("invalid_request", "only an install has a source, sample data to replay, or a reading");
+    if (entry.builder === "submitted" && (entry.source || entry.sample || entry.summary || entry.schedules)) throw new PlatformError("invalid_request", "only an install has a source, sample data to replay, a reading or schedules it suggests");
+    if (entry.schedules !== undefined && entry.capabilityId !== undefined) throw new PlatformError("invalid_request", "schedules come with a new tool's install");
+    this.d.schedules.checkApprovedSchedules(actor, entry.schedules);
     if (typeof entry.request !== "string" || !entry.request.trim()) throw new PlatformError("invalid_request", "request: what the tool is, or what the change does, in a sentence or two (kept with the build)");
     if (entry.request.length > MAX_SUBMIT_REQUEST) throw new PlatformError("invalid_request", `request: at most ${MAX_SUBMIT_REQUEST.toLocaleString("en")} characters`);
     if (entry.baseVersion !== undefined && (!Number.isInteger(entry.baseVersion) || entry.baseVersion < 1)) throw new PlatformError("invalid_request", "baseVersion must be a version number");
@@ -1065,6 +1069,7 @@ export class Builds extends Domain {
       ...(entry.source ? { source: entry.source } : {}),
       ...(entry.sample ? { sample: true } : {}),
       ...(entry.summary ? { summary: entry.summary } : {}),
+      ...(entry.schedules?.length ? { schedules: entry.schedules } : {}),
       ...(submittedBy ? { submittedBy } : {}),
     };
     return this.openCreateBuild(actor, id, req, !existing, entry.builder, seed);
@@ -1074,7 +1079,7 @@ export class Builds extends Domain {
   private async submitChange(actor: Agent, capabilityId: string, files: Files, o: { request: string; builder: SubmitEntry["builder"]; submittedBy?: string; baseVersion?: number; source?: ToolSource }): Promise<BuildView> {
     const cap = this.visibleActive(actor, capabilityId);
     if (o.baseVersion !== undefined && o.baseVersion !== cap.activeVersion) throw new PlatformError("conflict", `${cap.id} is at v${cap.activeVersion} now and your files are from v${o.baseVersion}: fetch capabilities_pack again and make the change on that`);
-    this.noChangeOnItsWay(cap.id, "fetch capabilities_pack again and submit once it's done");
+    this.noChangeOnItsWay(cap.id, "fetch capabilities_pack again and submit");
     const request = { capabilityId: cap.id, request: o.request, ...(o.source ? { source: o.source } : {}), ...(o.submittedBy ? { submittedBy: o.submittedBy } : {}) };
     const buildId = newBuildId();
     this.registry.transaction(() => {

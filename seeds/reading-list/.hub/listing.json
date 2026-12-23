@@ -7,7 +7,7 @@
   "versions": [
     {
       "version": 1,
-      "line": "On the shelf",
+      "line": "The first version",
       "date": "2026-10-26"
     },
     {
@@ -17,19 +17,19 @@
     }
   ],
   "summary": {
-    "message": "Books you want to read, are reading and have finished: your page in each, a rating when you finish, the year's finished books on a shelf on its screen, and a widget with the ones on your nightstand.",
-    "keeps": "Books with title, author, pages, your page, status, rating and finish date.",
+    "message": "Keep the books you want to read, are reading and have finished: your page in each and a rating when you finish. Its screen has the year's finished books on a shelf, and the widget has the ones on your nightstand.",
+    "keeps": "Your books, with title, author, pages, your page, status, rating and finish date, are kept in the tool.",
     "reaches": "",
     "findings": [
       {
         "kind": "ok",
-        "title": "Keeps your data inside the tool",
-        "detail": "It reaches nothing outside itself."
+        "title": "No requests go out from the tool itself",
+        "detail": "Your agents read your books through its operations."
       },
       {
         "kind": "ok",
         "title": "Removing a book is marked destructive",
-        "detail": "An agent has to ask you before it can."
+        "detail": "An agent asks you first, and the book stays unless you say yes."
       }
     ]
   }

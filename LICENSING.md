@@ -10,6 +10,7 @@ Hewn is open source under two licences, by folder:
 | `seeds/` | [Apache-2.0](seeds/LICENSE) | Example tools, meant to be copied. |
 | `skills/` | [Apache-2.0](skills/LICENSE) | The Agent Skill "build a Hewn tool", copied into agents' skills folders. It's made only from the spec (the build brief and `spec/src/skill.ts`), and says so in its frontmatter (`license: Apache-2.0`). |
 | `plugins/hewn/` | [Apache-2.0](plugins/hewn/LICENSE) | The Claude Code plugin: the Skill above, and the address of your Hewn's MCP server. |
+| `docker/seccomp.json` | [Apache-2.0](spec/LICENSE) | The Docker image's seccomp profile: Docker's default profile from the Moby project ([moby/profiles](https://github.com/moby/profiles), Apache-2.0), with the calls Hewn's sandbox needs allowed. Its `comment` names its licence, the commit it was made from and what Hewn changed; `scripts/seccomp-profile.ts` makes it. |
 
 Each source file says which applies in its first line (`SPDX-License-Identifier`); a test checks that every file does. Where a file and this table disagree, the file's header wins.
 

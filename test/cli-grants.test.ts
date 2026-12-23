@@ -106,3 +106,43 @@ test("hewn config: a suggested value is shown, and Enter at the prompt takes it;
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("hewn grants <id>: an optional tool's ask says [optional]; one it needs, [not authorized]; a no, [you said no]", async () => {
+  const home = mkdtempSync(join(tmpdir(), "hewn-cli-grants-"));
+  const results: Record<string, unknown> = {
+    list: [{ id: "habits" }],
+    get: { name: "Habits", status: { ready: false, missingSecrets: [], missingDependencies: [], declinedGrants: ["capability:gift-ideas/list@1"] } },
+    authorization: {
+      items: [
+        { grant: "capability:reading-list/list_books@1", kind: "capability", approved: false, label: "read Reading List: list_books@1", optional: true },
+        { grant: "capability:running-log/list_runs@1", kind: "capability", approved: false, label: "read Running Log: list_runs@1" },
+        { grant: "capability:gift-ideas/list@1", kind: "capability", approved: false, label: "read Gift Ideas: list@1", optional: true },
+      ],
+      config: [],
+    },
+  };
+  const server = createServer((req, res) => {
+    if (answerProof(req, res)) return;
+    if (req.url === "/health") return void res.end("ok");
+    let body = "";
+    req.on("data", (d) => (body += d));
+    req.on("end", () => {
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ result: results[JSON.parse(body).method] ?? null }));
+    });
+  }).listen(0, "127.0.0.1");
+  try {
+    await new Promise((r) => server.once("listening", r));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    writeFileSync(join(home, "supervisor.json"), JSON.stringify({ url, adminToken: "t", control: { url, token: "t" }, pid: 1 }));
+    const out = await new Promise<string>((resolve, reject) =>
+      execFile(process.execPath, ["--disable-warning=ExperimentalWarning", CLI, "grants", "habits"], { env: { ...process.env, HEWN_HOME: home } }, (e, o, err) => (e ? reject(new Error(err || o)) : resolve(o))),
+    );
+    assert.match(out, /· read Reading List: list_books@1 {2}\[optional\]\n/);
+    assert.match(out, /· read Running Log: list_runs@1 {2}\[not authorized\]\n/);
+    assert.match(out, /· read Gift Ideas: list@1 {2}\[you said no\]\n/, "a no says so, optional or not");
+  } finally {
+    server.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});

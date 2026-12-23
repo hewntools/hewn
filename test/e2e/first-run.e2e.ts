@@ -104,6 +104,26 @@ const sendOn = async (r: any) => {
 
 const browser = await pw.chromium.launch({ executablePath: findBrowser() });
 const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+/**
+ * Every route's handler, on every page and context, lets go of one error: a request still on its way when its step
+ * unroutes it (in its finally) has gone on to Hewn by itself, and answering it then throws "Route is already handled!"
+ * outside the step, which ends the whole run (first seen after #550, three runs). Playwright's own way,
+ * `unrouteAll({ behavior: "ignoreErrors" })`, takes every route of the page at once, where the steps unroute theirs one
+ * by one, some in the middle of a step; no unroute here names a handler, so wrapping it changes no unroute. Any other
+ * error is the handler's and still fails the run.
+ */
+for (const proto of [Object.getPrototypeOf(page), Object.getPrototypeOf(page.context())]) {
+  const route = proto.route;
+  proto.route = function (url: unknown, handler: (r: any, ...rest: any[]) => unknown, options?: unknown) {
+    return route.call(this, url, async (r: any, ...rest: any[]) => {
+      try {
+        await handler(r, ...rest);
+      } catch (e) {
+        if (!/Route is already handled/.test((e as Error)?.message ?? "")) throw e;
+      }
+    }, options);
+  };
+}
 // The main page's trail, printed when a step fails: every address it goes to (navigations, history.pushState and
 // replaceState, with who called them, hashchange) and which page it draws (its <main>'s class, "busy" while loading),
 // each with the time since the run began. A step that waits for a page that never comes (hewn #257) then says what
@@ -583,12 +603,39 @@ try {
     }
   });
 
+  await step("Get started's last screen lists only what's left for later: who builds and an agent connected aren't listed; a step done in Settings leaves the list on coming back; yes or no only (#490)", async () => {
+    // On its last screen, Done for now (where the owner left it is the describe step).
+    await page.goto(`${web}/#/app/get-started`);
+    await getStarted().getByRole("button", { name: "Describe a tool…" }).waitFor();
+    const gs = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    await gs.evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "done" }));
+    await page.reload();
+    await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
+    const steps = getStarted().getByRole("list", { name: "Set up" });
+    const row = (label: string) => steps.locator("li", { hasText: label });
+    await row("Usage counts: your answer").waitFor();
+    for (const done of ["Who builds your tools", "An agent connected"]) if ((await row(done).count()) !== 0) throw new Error(`${done} is listed as left for later`);
+    await row("Usage counts: your answer").getByRole("link", { name: "Set it up" }).waitFor();
+    // What the screen hears: yes or no per step, never a value.
+    const frame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    const heard = await frame.evaluate(() => (window as any).hewn.setup());
+    if (!Object.values(heard).every((v) => typeof v === "boolean") || heard.builder !== true || heard.agents !== true) throw new Error(`heard ${JSON.stringify(heard)}`);
+    await page.screenshot({ path: shot("get-started-setup") });
+    // Answered in Settings (here by its request), then back: done.
+    await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ usageCounts: false }) }));
+    await page.goto(`${web}/#/settings/about`);
+    await page.goBack();
+    await row("Usage counts: your answer").waitFor({ state: "detached" });
+  });
+
   await step("Get started: Start with something ready opens Official Tools under its card; the tool installed there opens, Home has it beside Get started, and Get started offers the rest without forcing any (#488)", async () => {
     try {
-      // Back to Get started's first screen (it opens where the owner left it: describe a tool).
+      // Back to Get started's first screen.
       await page.goto(`${web}/#/app/get-started`);
-      await getStarted().getByRole("button", { name: "‹ Back" }).click();
-      await getStarted().getByRole("button", { name: "‹ Back" }).click();
+      await getStarted().locator("h1").first().waitFor();
+      const gsFrame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+      await gsFrame.evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "start" }));
+      await page.reload();
       await getStarted().getByRole("button", { name: /Start with something ready/ }).click();
       await page.waitForURL(/#\/new\/tools\?guide=get-started$/);
       const card = page.locator(".guide-card");
@@ -613,11 +660,11 @@ try {
       await page.locator(".tile-label", { hasText: "Get started" }).waitFor();
       await page.waitForTimeout(800);
       if (!/#\/$/.test(page.url())) throw new Error(`Home went on to ${page.url()}`);
-      // Back in Get started: what next, each step open and none forced.
+      // Back in Get started: the steps after a path, from the first, none forced (Next goes on, Later leaves).
       await page.goto(`${web}/#/app/get-started`);
-      await getStarted().getByRole("heading", { name: "What next?" }).waitFor();
-      for (const door of ["Let your agents use it", "Build one of your own", "Connect something you already use"]) await getStarted().getByRole("button", { name: new RegExp(door) }).waitFor();
-      await getStarted().getByRole("link", { name: "Go to Home" }).waitFor();
+      await getStarted().getByRole("heading", { name: "Let your agents use it" }).waitFor();
+      await getStarted().getByRole("button", { name: "Next", exact: true }).waitFor();
+      await getStarted().getByRole("link", { name: "Later" }).waitFor();
       await page.screenshot({ path: shot("get-started-next") });
     } finally {
       // The tool this step installed goes, for the steps after.
@@ -627,6 +674,25 @@ try {
         await fetch("/api/capabilities/idea-tracker/purge", { method: "POST", headers, body: JSON.stringify({ confirm: "idea-tracker" }) });
       });
     }
+  });
+
+  await step("Get started changed by the owner is an ordinary tool: Hewn's setup can't be read there, and its asks are refused (#490)", async () => {
+    // A quick change (its sample data): no longer as shipped.
+    const r = await page.evaluate(() =>
+      fetch("/api/capabilities/get-started/sample", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ text: JSON.stringify([{ operation: "save_progress", input: { screen: "start" } }]) }) }).then((r) => r.json()),
+    );
+    for (let i = 0; i < 120; i++) {
+      const b = await page.evaluate((id: string) => fetch(`/api/builds/${id}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()), r.buildId);
+      if (b.status === "promoted") break;
+      if (b.status === "failed") throw new Error(`the change failed: ${JSON.stringify(b.log?.slice(-3))}`);
+      await page.waitForTimeout(500);
+    }
+    await page.goto(`${web}/#/`);
+    await page.goto(`${web}/#/app/get-started`);
+    await getStarted().getByText("Hewn's setup can't be read here.").waitFor();
+    const frame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    if ((await frame.evaluate(() => (window as any).hewn.ask("builder"))) !== "refused") throw new Error("a changed copy's ask was answered");
+    if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened for a changed copy");
   });
 
   await step("Get started deleted: it isn't put back, Home doesn't open it, and Official Tools still have it (#478)", async () => {
@@ -684,7 +750,7 @@ try {
     await page.locator(".hub-card", { hasText: "Plant Log" }).click();
     await page.waitForURL(/#\/new\/tools\/plant-log$/);
     await page.getByRole("heading", { name: "Plant Log" }).waitFor();
-    await page.locator(".hub-what").getByText(/^Keeps plants/).waitFor();
+    await page.locator(".hub-what").getByText(/^Your plants/).waitFor();
     await page.locator(".hub-what").getByRole("button", { name: "Source code ›" }).click();
     const code = page.locator("dialog[open]", { hasText: "Source code · v" });
     await code.getByText("Plant Log · Official · read-only").waitFor();
@@ -727,6 +793,44 @@ try {
     await page.keyboard.press("ArrowDown");
     if ((await active()) !== 1) throw new Error(`after nothing shown, Down: ${await active()}`);
     await page.keyboard.press("Escape");
+  });
+
+  await step("a connection that asks for a secret shows it: a chip on its card, and on its page \"Secret\" above \"What it needs\", with what the secret may do, where to paste it and where to make one (follow-up to #392)", async () => {
+    await page.goto(`${web}/#/new/tools`);
+    await page.locator(".hub-card", { hasText: "Habits" }).waitFor();
+    if (await page.locator(".hub-card", { hasText: "Habits" }).locator(".secret-chip").count()) throw new Error("Habits asks for no secret, yet its card has a chip");
+    // GitHub's card, on whichever page of Official Tools it is: found by its name.
+    await page.getByRole("searchbox", { name: "Search Official Tools" }).fill("GitHub");
+    const card = page.locator(".hub-card", { hasText: "GitHub" }).filter({ has: page.locator(".secret-chip") });
+    await card.locator(".secret-chip", { hasText: "Your GitHub token · read-only" }).waitFor();
+    await page.goto(`${web}/#/new/tools/github`);
+    const key = page.locator(".secret-card");
+    await key.getByText("A GitHub token", { exact: true }).waitFor();
+    await key.getByText("Paste it under Connections › GitHub › Set up once it's installed. Only this connection can use it.", { exact: true }).waitFor();
+    const where = await key.getByRole("link", { name: "Where to make one ›" }).getAttribute("href");
+    if (where !== "https://github.com/settings/personal-access-tokens/new") throw new Error(`Where to make one: ${where}`);
+    // Above What it needs, in the same column.
+    const order = await page.evaluate(() => [...document.querySelectorAll(".hub-cols .info-section .eyebrow")].map((e) => e.textContent));
+    if (order.indexOf("Secret") !== order.indexOf("What it needs") - 1) throw new Error(`the page's cards: ${order.join(", ")}`);
+    // Pictures for the owner's look: the card and the page, light and dark, desktop and phone.
+    for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const) {
+      for (const scheme of ["light", "dark"] as const) {
+        const ctx = await browser.newContext({ viewport, isMobile: form === "phone", hasTouch: form === "phone", deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: "reduce" });
+        try {
+          await ctx.addCookies(await page.context().cookies());
+          const p = await ctx.newPage();
+          await p.goto(`${web}/#/new/tools`);
+          await p.getByRole("searchbox", { name: "Search Official Tools" }).fill("GitHub");
+          await p.locator(".secret-chip").first().evaluate((e: Element) => e.closest(".hub-card")!.scrollIntoView({ block: "center" }));
+          await p.screenshot({ path: shot(`secret-card-${form}-${scheme}`) });
+          await p.goto(`${web}/#/new/tools/github`);
+          await p.locator(".secret-card").evaluate((e: Element, block: string) => e.scrollIntoView({ block: block as ScrollLogicalPosition }), form === "phone" ? "start" : "center");
+          await p.screenshot({ path: shot(`secret-page-${form}-${scheme}`) });
+        } finally {
+          await ctx.close();
+        }
+      }
+    }
   });
 
   await step("a tool's page in Official Tools fits a phone's screen, with or without the phone's own viewport; its operations' lines are cut, not widening it (#514)", async () => {
@@ -785,28 +889,59 @@ try {
     const none = await okJson("updates", ownerApi("/hub-updates"));
     if (none.length) throw new Error(`offered at their version: ${JSON.stringify(none)}`);
     // A later version (Official Tools ship one version of each here): the page is told there is one.
-    const offer = { capabilityId: "kid-quotes", name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: 2, to: 3 }, line: "Says who said it", notNow: false, offered: true };
+    const offer = { capabilityId: "kid-quotes", name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: 2, to: 3 }, line: "Says who said it", changes: [{ line: "Says who said it", date: "2026-12-22" }], missing: [] as string[], notNow: false, offered: true };
     const install = (await sv.admin("status", {})).builds.find((b: any) => b.capabilityId === "kid-quotes");
     const posts: string[] = [];
     const LIST = /\/api\/hub-updates$/;
     const ONE = /\/api\/hub-updates\/[^/?]+$/;
     const INBOX = /\/api\/inbox(\?.*)?$/;
-    await page.route(LIST, (route: any) => route.fulfill({ json: [offer] }));
+    // Turning updates off or on again fails here: the button is itself again, for another try.
+    const OFFERED = /\/api\/hub-updates\/[^/?]+\/offered$/;
+    let offered = offer;
+    await page.route(OFFERED, (route: any) => route.fulfill({ status: 500, json: { error: "internal", message: "Hewn couldn't save that" } }));
+    const itselfAgain = async (button: any, name: string) => {
+      await button.click();
+      await page.getByText("Hewn couldn't save that").first().waitFor();
+      await page.waitForFunction((n: string) => [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === n && !b.disabled && b.getAttribute("aria-busy") !== "true"), name);
+    };
+    await page.route(LIST, (route: any) => route.fulfill({ json: [offered] }));
     // Sent: answered with a build of the tool's, whose page follows.
     await page.route(ONE, (route: any) => (posts.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`), route.fulfill({ json: { buildId: install.buildId, capabilityId: "kid-quotes", status: "validating" } })));
     await page.route(INBOX, async (route: any) => {
-      // A poll still on its way when the step unroutes is the page's own: let it go.
+      // A poll still on its way when the step unroutes is the page's own: let it go. Sent on to the loopback address
+      // (sendOn): a runner whose resolver doesn't know hewn.localhost (macOS) would fail a bare fetch, and the poll hang.
       try {
-        const r = await (await route.fetch()).json();
+        const r = await (await sendOn(route)).json();
         await route.fulfill({ json: { ...r, needs: [...r.needs.filter((n: any) => n.kind !== "updates"), { kind: "updates", id: "updates", title: "Updates · 1", detail: "Kid Quotes", severity: "info", action: "Review", capabilityIds: ["kid-quotes"] }] } });
       } catch {}
     });
     try {
+      // Turned off: the page's way back. Its failure leaves "Turn updates on again" to press again.
+      offered = { ...offer, offered: false };
+      await page.goto(`${web}/#/c/kid-quotes`);
+      await itselfAgain(page.locator(".upd-off-band").getByRole("button", { name: "Turn updates on again" }), "Turn updates on again");
+      offered = offer;
+      await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/c/kid-quotes`);
       const band = page.locator(".upd-band");
       await band.getByText("v2 is available").waitFor();
       await band.getByText("Says who said it").waitFor();
-      if ((await band.getByRole("link", { name: "What changed ›" }).getAttribute("href")) !== "#/new/tools/kid-quotes") throw new Error("What changed doesn't lead to its page in Official Tools");
+      // What changed: this update in the Updates sheet, in the tool's own numbers (the band's), with what it brings.
+      await band.getByRole("button", { name: "What changed ›" }).click();
+      const one = page.locator("dialog.upd-sheet");
+      await one.getByText("Kid Quotes · v1 → v2").waitFor();
+      await one.getByText("Says who said it").waitFor();
+      if (await one.getByRole("button", { name: "Turn off updates for this tool" }).count()) throw new Error("the sheet from the tool's page offers turning updates off");
+      await one.getByRole("button", { name: "Close" }).click();
+      await one.waitFor({ state: "detached" });
+      // One that needs a tool the owner doesn't have: the band names it, with Install it first, and has no Update.
+      offered = { ...offer, missing: ["running-log"] };
+      await page.goto(`${web}/#/`);
+      await page.goto(`${web}/#/c/kid-quotes`);
+      await band.getByText("v2 depends on", { exact: false }).waitFor();
+      await band.getByRole("link", { name: "Install it first" }).waitFor();
+      if (await band.getByRole("button", { name: "Update", exact: true }).count()) throw new Error("Update offered while v2 needs a tool the owner doesn't have");
+      offered = offer;
       await page.goto(`${web}/#/`);
       await page.locator(".inbox-btn").click();
       const updRow = page.locator(".inbox-row", { hasText: "Updates · 1" });
@@ -815,8 +950,8 @@ try {
       const sheet = page.locator("dialog.upd-sheet");
       await sheet.getByText("Kid Quotes · v1 → v2").waitFor();
       await sheet.getByText("Says who said it").waitFor();
-      await sheet.getByRole("button", { name: "Don't offer updates for this tool" }).waitFor();
-      await sheet.getByText("Data, keys, settings and schedules stay as they are.").waitFor();
+      await sheet.getByText("Data, secrets, settings and schedules stay as they are.").waitFor();
+      await itselfAgain(sheet.getByRole("button", { name: "Turn off updates for this tool" }), "Turn off updates for this tool");
       // One tool: its own Update, no button for all of them.
       if (await sheet.getByRole("button", { name: /^Update (both|all)/ }).count()) throw new Error("a button for all with one tool");
       if (posts.length) throw new Error(`sent before the press: ${posts.join(", ")}`);
@@ -827,7 +962,94 @@ try {
       await page.unroute(LIST);
       await page.unroute(ONE);
       await page.unroute(INBOX);
+      await page.unroute(OFFERED);
     }
+  });
+
+  await step("Aurora Watch from Official Tools: its install sheet offers its evening fetch as a switch, on, with what happens and how to turn it off; installed, it's under Info › Schedules with its switch (#471)", async () => {
+    const open = async (p: any) => {
+      await p.goto(`${web}/#/new/tools/aurora-watch`);
+      await p.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
+      const sheet = p.locator("dialog[open]", { hasText: "Install Aurora Watch" });
+      const row = sheet.locator(".install-schedules li", { hasText: "fetch_tonight" });
+      // In Hewn's time zone, named as the Add schedule form names it.
+      const zone = await p.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((s) => s.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone));
+      await row.getByText(`Daily 18:00 (${zone}) · so tonight is ready when you look`, { exact: true }).waitFor();
+      return { sheet, row };
+    };
+    // Pictures for the owner's look: a phone and a desktop, light and dark, the section and its line in view.
+    for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const) {
+      for (const scheme of ["light", "dark"] as const) {
+        const ctx = await browser.newContext({ viewport, isMobile: form === "phone", hasTouch: form === "phone", deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: "reduce" });
+        try {
+          await ctx.addCookies(await page.context().cookies());
+          const p = await ctx.newPage();
+          const { sheet } = await open(p);
+          await sheet.locator(".install-schedules > .small").evaluate((e: Element) => e.scrollIntoView({ block: "center" }));
+          await p.screenshot({ path: shot(`install-schedules-${form}-${scheme}`) });
+        } finally {
+          await ctx.close();
+        }
+      }
+    }
+    const { sheet, row } = await open(page);
+    if ((await row.getByRole("checkbox").count()) !== 1 || !(await row.getByRole("checkbox").isChecked())) throw new Error("the suggested schedule isn't a switch that's on");
+    // Its label names what it is, for a screen reader: the operation and when it runs.
+    await row.getByRole("checkbox", { name: "fetch_tonight, Daily 18:00", exact: true }).waitFor();
+    const willRun = sheet.getByText("Schedules that are on run at their time once the tool is installed. Change them later in Info › Schedules.", { exact: true });
+    await willRun.waitFor();
+    // The line follows the switch: turned off, nothing will run and it isn't said; on again, it is.
+    await row.getByRole("checkbox").uncheck();
+    await willRun.waitFor({ state: "hidden" });
+    await row.getByRole("checkbox").check();
+    await willRun.waitFor();
+    await sheet.getByRole("button", { name: "Install", exact: true }).click();
+    await page.waitForURL(/#\/b\//);
+    const until = Date.now() + 120_000;
+    let mine: any[] = [];
+    while (Date.now() < until && !(mine = (await sv.admin("call", { method: "listSchedules", args: ["aurora-watch"] })).result ?? []).length) await new Promise((r) => setTimeout(r, 500));
+    if (mine.length !== 1 || mine[0].operation !== "fetch_tonight" || mine[0].cadence !== "daily 18:00" || mine[0].status !== "active") throw new Error(`Aurora Watch's schedules: ${JSON.stringify(mine)}`);
+    await page.goto(`${web}/#/c/aurora-watch`);
+    const info = page.locator(".info-section", { hasText: "Schedules" }).locator("li", { hasText: "fetch_tonight" });
+    // Its hosts wait for the owner's approval after the install: its runs are skipped until then, and the row says so,
+    // with where to give it (follow-up to #541).
+    const ready = async () => (await sv.admin("readiness", { capabilityId: "aurora-watch" })).ready;
+    if (await ready()) throw new Error("Aurora Watch is ready right after its install: its hosts were to wait for approval");
+    {
+      await info.getByText("Daily 18:00 · waits for your approval", { exact: true }).waitFor();
+      await info.getByText("Allow what it needs, and it runs at its time.", { exact: true }).waitFor();
+      for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const)
+        for (const scheme of ["light", "dark"] as const) {
+          const ctx = await browser.newContext({ viewport, isMobile: form === "phone", hasTouch: form === "phone", deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: "reduce" });
+          try {
+            await ctx.addCookies(await page.context().cookies());
+            const p = await ctx.newPage();
+            await p.goto(`${web}/#/c/aurora-watch`);
+            const waits = p.getByText("Daily 18:00 · waits for your approval", { exact: true });
+            await waits.waitFor();
+            await waits.evaluate((e: Element) => e.scrollIntoView({ block: "center" }));
+            await p.screenshot({ path: shot(`schedule-waits-${form}-${scheme}`) });
+          } finally {
+            await ctx.close();
+          }
+        }
+      await info.getByRole("button", { name: "View", exact: true }).click();
+      await page.locator("dialog[open]").waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator("dialog[open]").waitFor({ state: "hidden" });
+      await sv.admin("approve", { capabilityId: "aurora-watch" });
+      if (!(await ready())) throw new Error("Aurora Watch isn't ready after its approval");
+      await page.reload();
+    }
+    await info.getByText(/Daily 18:00 · next /).waitFor();
+    if (!(await info.getByRole("checkbox", { name: "On" }).isChecked())) throw new Error("Info › Schedules: its switch isn't on");
+    // Gone again, schedule and all: later steps count what Home shows (a widget its tool draws, its marks), as before.
+    await sv.admin("call", { method: "archive", args: ["aurora-watch"] });
+    await sv.admin("call", { method: "purge", args: ["aurora-watch", "aurora-watch"] });
+    if (((await sv.admin("call", { method: "listSchedules", args: [] })).result ?? []).some((x: any) => x.capabilityId === "aurora-watch")) throw new Error("Aurora Watch's schedule outlived it");
+    // Leave a page with no Schedules section: the next step's hash change to another tool's Info would find this one's first.
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").waitFor();
   });
 
   await step("schedules: Info › Schedules › + Add schedule, add one daily, see the next run, pause it", async () => {
@@ -891,7 +1113,7 @@ try {
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
     await page.goto(`${web}/#/c/host-counter`);
-    await page.locator(".info-notice", { hasText: "Wants to Reach api.example.com" }).getByRole("button", { name: "Deny" }).click();
+    await page.locator(".info-notice", { hasText: "Wants to reach api.example.com" }).getByRole("button", { name: "Deny" }).click();
     const saidNo = page.locator(".info-notice", { hasText: "You said no to letting it connect to api.example.com" });
     await saidNo.waitFor();
     await page.locator(".pill", { hasText: "you said no" }).waitFor();
@@ -1216,6 +1438,24 @@ export const operations = {
     await page.waitForURL(/#\/app\/ui-counter/);
     const now = (await sv.admin("call", { method: "list", args: [] })).result.find((c: any) => c.id === "ui-counter");
     if (!/, and again$/.test(now?.purpose)) throw new Error(`purpose ${now?.purpose}`);
+  });
+
+  await step("another tool's screen asking for Hewn's setup or one of its sheets is refused, with no sheet opened (#490)", async () => {
+    await page.goto(`${web}/#/app/ui-counter`);
+    await page.frameLocator(".app-frame").getByRole("button", { name: "+1" }).waitFor();
+    const frame = page.frames().find((f: any) => /\/tools\/ui-counter\//.test(f.url()))!;
+    if ((await frame.evaluate(() => (window as any).hewn.setup())) !== "refused") throw new Error("another tool read Hewn's setup");
+    // Even from the owner's click in its frame.
+    await frame.evaluate(() => {
+      const b = document.createElement("button");
+      b.id = "ask-490";
+      b.textContent = "Ask";
+      b.onclick = async () => (b.dataset.answer = await (window as any).hewn.ask("builder"));
+      document.body.append(b);
+    });
+    await page.frameLocator(".app-frame").locator("#ask-490").click();
+    await page.frameLocator(".app-frame").locator("#ask-490[data-answer='refused']").waitFor();
+    if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened for another tool");
   });
 
   await step("the loader in the three waits that show nothing: opening Hewn with its pages' code still on its way shows it at 80 px in the middle of the window, still with its word under it when motion is reduced, and the first screen takes its place, as it does with Hewn's first answer held back; a tool's screen held back shows it at 44 px in the middle of where the screen will be, still there when the frame is shown empty after 1.5 s, then the screen without it, by its page's load for a tool that doesn't say it is ready, it goes from over a way in that failed, and a reload that gets no new way in brings none; Install held back shows it at 16 px before the button's words, in the button's colour, and the button is itself again when the wait fails; a link dropped while Fetch works is left out (hewn #373)", async () => {
@@ -1652,6 +1892,91 @@ export const operations = {
     if (!ready.ready) throw new Error(`not ready after one Allow: ${JSON.stringify(ready)}`);
   });
 
+  if (!real)
+  await step("one Allow with an optional tool (ABI 2.9): its row says optional, switched off it warns of nothing, and Allow makes it live and ready", async () => {
+    const others = (await sv.admin("call", { method: "list", args: [] })).result.filter((c: any) => c.id !== "ui-counter" && c.kind !== "connection" && c.operations.length);
+    const other = others[0];
+    if (!other) throw new Error("no other tool installed to name");
+    const client = new Client({ name: "e2e", version: "0" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
+    const parse = (r: any) => JSON.parse(r.content[0].text);
+    const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "ui-counter" } }));
+    const files = pack.files
+      .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
+      .map((f: { path: string; content: string }) => {
+        if (f.path !== "capability.json") return f;
+        const m = JSON.parse(f.content);
+        m.requires = { ...(m.requires ?? {}), capabilities: [...(m.requires?.capabilities ?? []), { id: other.id, operations: [other.operations[0]], optional: true }] };
+        m.abi = "2.9";
+        return { ...f, content: JSON.stringify(m, null, 2) };
+      });
+    const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "ui-counter", request: `Show what ${other.name} has, when it's there`, baseVersion: pack.baseVersion } }));
+    const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
+    await client.close();
+    if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));
+    await page.goto(`${web}/#/b/${b.buildId}`);
+    const card = page.locator(".card", { hasText: "It wants to" });
+    const row = card.locator(".review-allow li", { hasText: other.name });
+    await row.getByText("· optional").waitFor();
+    await row.locator("input.switch").uncheck();
+    await page.waitForTimeout(300);
+    if (await card.getByText("stops working").count()) throw new Error("switching off an optional tool warns that it stops working");
+    if (await row.getByText("Switched off").count()) throw new Error("the optional row says what switching it off breaks");
+    await card.getByRole("button", { name: "Allow", exact: true }).click();
+    await page.locator(".card", { hasText: "UI Counter is ready" }).waitFor();
+    const ready = (await sv.admin("call", { method: "readiness", args: ["ui-counter"] })).result;
+    if (!ready.ready) throw new Error(`a no to an optional tool held it back: ${JSON.stringify(ready)}`);
+  });
+
+  if (!real)
+  await step("an optional ask holds nothing back on Info or the grants sheet: a model still to set shows its notice, and a no to the optional ask alone names the settings still to set, in the sheet and its toast", async () => {
+    const other = (await sv.admin("call", { method: "list", args: [] })).result.find((c: any) => c.id !== "ui-counter" && c.kind !== "connection" && c.operations.length);
+    if (!other) throw new Error("no other tool installed to name");
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-optional-model-"));
+    cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-counter", name: "Maybe Counter", abi: "2.9", requires: { model: { tier: "light" }, capabilities: [{ id: other.id, operations: [other.operations[0]], optional: true }] }, config: [{ name: "GREETING", description: "What it says first" }] }));
+    const installed = await sv.admin("install", { name: "Maybe Counter", purpose: "Counts, with another tool when it's there", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const before = await sv.admin("readiness", { capabilityId: "maybe-counter" });
+    if (!before.missingModel) throw new Error(`a model is set up here, so nothing is missing: ${JSON.stringify(before)}`);
+    // The model's grant said yes to: what's left is the optional ask, a model to set up and a setting.
+    const modelGrant = before.pendingGrants.find((g: string) => g.startsWith("model:"));
+    await okJson("approve the model", ownerApi("/capabilities/maybe-counter/grants/approve", "POST", { grant: modelGrant }));
+    // A provider key set (the page is told so): without one the model is still among what it needs, so its notice is
+    // the grants sheet's. With one and a model problem left, the notice is the model's own.
+    const MODELS = /\/api\/models(\?.*)?$/;
+    await page.route(MODELS, async (route: any) => {
+      const m = await (await sendOn(route)).json();
+      const provider = m.provider ?? "anthropic";
+      await route.fulfill({ json: { ...m, provider, providers: m.providers.map((p: any) => (p.id === provider ? { ...p, keySet: true } : p)) } });
+    });
+    try {
+      await page.goto(`${web}/#/c/maybe-counter`);
+      await page.locator(".info-notice", { hasText: before.missingModel }).getByRole("button", { name: "Set a model" }).waitFor();
+      const need = await inboxNeed("maybe-counter");
+      if (!need || /optional/.test(need.detail)) throw new Error(`the Inbox headlines the optional ask: ${JSON.stringify(need)}`);
+
+      // Its only switch, the optional ask, off: a Deny, and the setting is still named.
+      await page.getByRole("button", { name: "Give it what it needs" }).click();
+      const sheet = page.locator("dialog");
+      await sheet.locator("input.switch").first().waitFor();
+      for (const sw of await sheet.locator("input.switch").all()) await sw.uncheck();
+      const deny = sheet.getByRole("button", { name: "Deny" });
+      await deny.waitFor();
+      await sheet.getByText("Set GREETING before it runs.").waitFor();
+      await deny.click();
+      const said = page.locator(".toast", { hasText: "Said no to it." });
+      await said.waitFor();
+      const text = await said.innerText();
+      if (!text.includes("Set GREETING before it runs.") || text.includes("won't run")) throw new Error(`the toast says: ${text}`);
+    } finally {
+      await page.unroute(MODELS);
+      // Gone again: later steps count Home's tiles and the Inbox's rows.
+      await page.evaluate(() => fetch("/api/capabilities/maybe-counter", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "maybe-counter" }) })).catch(() => {});
+    }
+  });
+
   await step("a held change with a warning: the reading folds to its row, opens and stays open while the page does; a file and line, and the files it changes, open in the Source code sheet; Ask builder to fix opens the Change drawer with it in the box, says what it continues and sends nothing; closed unsent, the next Change is an ordinary one", async () => {
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
@@ -1678,7 +2003,7 @@ export const operations = {
         findings: [
           { kind: "warn", title: "Its purpose changes, its code doesn't", detail: "Only the description is new." },
           { kind: "warn", title: "Resets the count without asking", file: "src/index.ts", line: 2 },
-          { kind: "ok", title: "Keeps your data inside the tool" },
+          { kind: "ok", title: "No requests go out from the tool itself" },
         ],
       },
     };
@@ -4580,11 +4905,16 @@ export const operations = {
     console.log(`  Chromium: longest frame from the wallpaper to Home ${await coldStart(browser, "Chromium")} ms`);
     // CI has Chromium only; WebKit is where the frame stood still. There design-system.test.ts reads the rule.
     if (!existsSync(pw.webkit.executablePath())) return void console.log("- WebKit isn't installed here: its frames as Hewn opens are skipped");
+    // A stall Hewn causes stands still on every cold start: the blurred wallpaper did on each of six here (228-496 ms).
+    // A machine busy with other runs drops a frame now and then instead (one start in ten, 88-241 ms, while the next
+    // ones had none over 50 ms). So a start that stood still is tried again, up to three in all, and the step fails
+    // only when each of them did.
     const webkit = await pw.webkit.launch();
     try {
-      const longest = await coldStart(webkit, "WebKit");
-      if (longest > 150) throw new Error(`WebKit: a frame stood still ${longest} ms between the wallpaper and Home`);
-      console.log(`  WebKit: longest frame from the wallpaper to Home ${longest} ms`);
+      const tries: number[] = [];
+      while (tries.length < 3 && !(tries.length && tries.at(-1)! <= 150)) tries.push(await coldStart(webkit, "WebKit"));
+      if (tries.every((ms) => ms > 150)) throw new Error(`WebKit: a frame stood still between the wallpaper and Home on every start: ${tries.join(", ")} ms`);
+      console.log(`  WebKit: longest frame from the wallpaper to Home ${tries.join(" ms, then ")} ms`);
     } finally {
       await webkit.close();
     }

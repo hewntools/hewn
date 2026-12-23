@@ -172,6 +172,8 @@ export const operations = {
     return {
       text,
       weekday,
+      // The small size's: "Wednesday 23 Dec" is wider than it has room for beside the tool's icon.
+      wd: new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short" }),
       date: new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }),
       count,
       total,

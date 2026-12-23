@@ -190,6 +190,12 @@ export class Schedules extends Domain {
         ran.push({ id: s.id, ok: false, what: `${s.capabilityId}/${s.operation}` });
         continue;
       }
+      // A tool whose hosts or other tools wait for the owner's approval (a tool just installed, say) isn't failing: this run
+      // is skipped, nothing shows as failed and nothing counts toward pausing it. It runs at its next time once approved.
+      if (this.waitsForApproval(s.capabilityId)) {
+        this.logger(`schedule ${s.id} skipped: ${s.capabilityId} waits for the owner's approval`);
+        continue;
+      }
       const outcome = await this.runOnce(s);
       const ok = outcome === "ok";
       const failures = ok ? 0 : s.failures + 1;
@@ -208,6 +214,21 @@ export class Schedules extends Domain {
     }
     if (ran.length) this.onSchedulesChanged();
     return ran;
+  }
+
+  /**
+   * Whether a tool's runs are skipped because it waits for the owner's approval: of its hosts or other tools, with none
+   * of them declined and nothing else missing (a tool just installed, or an update that asks for more). Info › Schedules
+   * says so on each of its schedules.
+   */
+  waitsForApproval(capabilityId: string): boolean {
+    const r = this.platform.readiness(capabilityId);
+    if (r.ready) return false;
+    const optional = new Set(r.optionalGrants ?? []);
+    const declined = new Set(r.declinedGrants ?? []);
+    const required = r.pendingGrants.filter((g) => !optional.has(g));
+    const nothingElse = !r.missingSecrets.length && !r.missingConfig.length && !r.missingDependencies.length && !r.unsupportedAbi && !r.missingModel && !r.suspended;
+    return required.length > 0 && !required.some((g) => declined.has(g)) && nothingElse;
   }
 
   /** One run of a schedule, as itself (`schedule:<id>`: the one operation, on the one capability): "ok" or what went wrong. */

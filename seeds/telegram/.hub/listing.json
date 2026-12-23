@@ -8,21 +8,21 @@
   "versions": [
     {
       "version": 1,
-      "line": "On the shelf: sends to your own chat",
+      "line": "Sends to your own chat",
       "date": "2026-12-22"
     }
   ],
   "summary": {
-    "message": "A connection to Telegram, under Connections once installed. You make a bot with BotFather and paste its token; the connection then shows a link with a one-time pairing code. Open it and press Start, and your chat is the one it sends to: no other message sets it. Your tools and agents send messages to you through it. It sends to that one chat and nowhere else, and reads no messages once it knows it.",
-    "keeps": "Your chat with the bot (its number and your name in Telegram), and the pairing code until a chat is set. The bot's token is in Hewn's secret store, never in the tool.",
-    "reaches": "Telegram's Bot API (api.telegram.org) with your bot's token, to find the message with the pairing code once and to send to your chat.",
+    "message": "A connection to Telegram, under Connections once it's installed. Make a bot with BotFather and paste its token; a link with a one-time pairing code then shows on the connection. Open the link and press Start, and messages go to your chat: no other message sets it. Your tools and agents send messages to you through it. Messages go to that one chat and nowhere else, and once the chat is set, no messages are read.",
+    "keeps": "Your chat with the bot (its number and your name in Telegram) is kept in the tool, and so is the pairing code until a chat is set. The bot's token is kept in Hewn's secret store, not in the tool.",
+    "reaches": "Requests go to Telegram's Bot API (api.telegram.org) with your bot's token, to find the message with the pairing code once and to send to your chat.",
     "findings": [
       {
         "kind": "ok",
-        "title": "Sends only to your chat",
-        "detail": "Its send operation takes no destination: every message goes to the chat that sent the pairing code.",
+        "title": "Messages go only to your chat",
+        "detail": "send_message takes no destination: every message goes to the chat that sent the pairing code.",
         "file": "src/index.ts",
-        "line": 148
+        "line": 152
       },
       {
         "kind": "ok",
@@ -33,15 +33,34 @@
       },
       {
         "kind": "ok",
-        "title": "Reads no messages once it knows your chat",
-        "detail": "It reads the bot's messages only while no chat is set, to find the code.",
+        "title": "No messages are read once your chat is set",
+        "detail": "The bot's messages are read only while no chat is set, to find the code.",
         "file": "src/index.ts",
         "line": 87
       },
       {
         "kind": "ok",
-        "title": "Reaches only api.telegram.org, the one host it asks for"
+        "title": "Requests go only to api.telegram.org, the one host allowed"
       }
     ]
+  },
+  "secret": {
+    "chip": "Your bot's token · sends as your bot",
+    "title": "Your bot's token",
+    "kind": "From @BotFather · you make the bot in Telegram",
+    "can": [
+      {
+        "what": "Send as your bot",
+        "word": "yes",
+        "tone": "yes"
+      },
+      {
+        "what": "Your own Telegram account",
+        "word": "none",
+        "tone": "no"
+      }
+    ],
+    "note": "Messages go only to the chat you pair with a code, once the connection is installed.",
+    "where": "https://t.me/BotFather"
   }
 }

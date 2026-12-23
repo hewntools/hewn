@@ -80,13 +80,13 @@ Home keeps itself up to date while it's open: a tool being built fills in as it 
 
 ### Updates
 
-A newer Hewn can bring a later version of an Official tool you have. When you installed it from Official Tools and haven't changed it since, its page says so ("v2 is available", with what the new version brings) and offers **Update**, and the Inbox has one **Updates** row for every tool that has one. That row opens a list of them, each with **Update**, and one button that updates them all.
+A newer Hewn can bring a later version of an Official tool you have. When you installed it from Official Tools and haven't changed it since, its page says so ("v2 is available", with what the new version brings) and offers **Update**. **What changed** there lists what each Official version since yours brings. The Inbox has one **Updates** row for every tool that has one. That row opens a list of them, each with **Update**, and one button that updates them all.
 
 - **Not now** on the Inbox's row sets it aside until Official Tools have a newer version. The tool's page still offers the update.
-- **Don't offer updates for this tool**, in that list, keeps one tool's updates out of the Inbox and off its page. Its page then says so, with **Offer updates again**.
+- **Turn off updates for this tool**, in that list, keeps one tool's updates out of the Inbox and off its page. Its page then says so, with **Turn updates on again**.
 
-- **Update** makes the tool's next version, through the same checks as any new version. Its data, keys, settings, grants, schedules and place on Home stay. A connection keeps its key.
-- A new version that asks for more (another host, another tool) waits for you to allow it, as any new version does.
+- **Update** makes the tool's next version, through the same checks as any new version. Its data, secrets, settings, grants, schedules and place on Home stay. A connection keeps its secret.
+- A new version that asks for more (another host, or a tool you have) waits for you to allow it, as any new version does. One that needs a tool you don't have names it, with a link, in place of **Update**: install that tool first, and **Update** comes back.
 - A tool you changed, through your builder, an agent or a quick change such as its model's tier, is yours: it gets no update. Rolled back to the version Official Tools made, it gets the update again.
 - Nothing updates until you press **Update**.
 
@@ -121,7 +121,7 @@ One thing doesn't wait in the Inbox: an agent's call to a *destructive* operatio
 **Info** (in the tool's menu) is one page about the tool: what it's for, its status, and each part of it as a section you act on right there:
 - **Operations:** each with **Run**, which opens it as a form and shows the result; the first five, then **Show all**
 - **Allowed to:** the hosts, keys, other tools and model it may use: its [grants](concepts.md#grants).
-  - **Authorize** or **Deny** a host, another tool or the model it asks for. A no is kept until its next version, and through a quick change such as another [tier](models.md#tiers); it can't run without it, so Info offers **Ask builder to work without it**. A tool it only works with (marked "Optional") is different: a no there holds nothing back.
+  - **Authorize** or **Deny** a host, another tool or the model it asks for. A no is kept until its next version, and through a quick change such as another [tier](models.md#tiers); it can't run without it, so Info offers **Ask builder to work without it**. A tool it only works with (marked "Optional") is different: a no there holds nothing back. The Inbox names what the tool needs first (a setting, a model, an ask it can't run without), and its row shows an optional ask only once nothing else is left, as information, not a warning, since the tool runs without it.
   - **Set…** a key it asks for, **Revoke** what it has.
   - A site the tool tried to reach but wasn't built for shows here too, marked **blocked**: its name, then "Tried to reach it · 3 times today". **Allow…** saves a new version of the tool that declares the site, so its next call can reach it. The version is in its [versions](building-tools.md#versions), and going back to the one before undoes it. **Revoke** on the site's row stops the tool, as for any host it declares, so go back a version instead. Later versions keep the site like any host the tool declares. **Ignore** puts the row away (a tool keeps at most 20 of these rows, so an old ignored one can come back once all are ignored). Allow never takes a pattern, a bare `*`, an address or a name on your own network. If the tool should reach sites you pick, a setting for the site is the better fix: **Change it** and ask for one.
   - The model's row has its tier (or **A specific model…**) in a menu, what it spent this month, and its own monthly cap ([Models](models.md))
@@ -143,9 +143,9 @@ Type into the **Change it** box to ask for a change ([Building tools](building-t
 
 ### Schedules
 
-A schedule runs a read or write operation hourly, daily, weekly or on a custom cadence, in your time zone (Settings › General). Info › Schedules lists them, with a switch each and when they run next. **+ Add schedule** adds one.
+A schedule runs a read or write operation hourly, daily, weekly or on a custom cadence, in your time zone (Settings › General). Info › Schedules lists them, with a switch each and when they run next. **+ Add schedule** adds one. A schedule that one of the Official Tools suggests, left on when you installed the tool, is listed here too ([Official Tools](sharing.md#official-tools)).
 
-Agents can propose a schedule, but nothing runs until you enable it from the Inbox. A schedule that fails three times in a row pauses itself and says why. Resume it when it's fixed.
+Agents can propose a schedule, but nothing runs until you enable it from the Inbox. A schedule that fails three times in a row pauses itself and says why. Resume it when it's fixed. While a tool waits for you to authorize what it reaches (just installed, or after an update that asks for more), its schedule's runs are skipped: they don't show as failed and don't count toward pausing it, and it runs at its next time once you've authorized it. Meanwhile **Info › Schedules** says it waits for your approval: press **View** there to allow what it reaches.
 
 While the machine Hewn runs on sleeps, nothing runs. When it wakes, what came due runs once, and later schedules run on time.
 
