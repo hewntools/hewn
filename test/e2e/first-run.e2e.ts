@@ -8611,7 +8611,7 @@ export const operations = {
     }
     if (!started.buildId) throw new Error("no build");
   });
-  await step("a tool's thread (#482): the Change drawer shows the conversation that made the tool and the version it made, the same after a reload and in a second tab; what's typed and not sent stays in its tab", async () => {
+  await step("a tool's thread (#482): the Change drawer shows the conversation that made the tool and the version it made, the same after a reload and in a second tab; what's typed and not sent stays in its tab; Start over asks first, then sets the conversation aside", async () => {
     const reply = { kind: "draft", message: "A diary of the films you watch, each with a rating out of five.", draft: { name: "Film Diary", purpose: "The films I watch, with a rating", requirements: "Each film: its title, the date, a rating out of five." } };
     const conversation = [
       { role: "user", content: "Track the films I watch" },
@@ -8661,9 +8661,26 @@ export const operations = {
       } finally {
         await ctx.close();
       }
-      await box.fill("");
+      // Start over: shown once a conversation goes on; it asks first, and Cancel keeps the conversation.
+      intakeReply = () => ({ kind: "answer", message: "Noted." });
+      await box.fill("Is the rating out of five or ten?");
+      await page.locator(".drawer").getByRole("button", { name: "Send" }).click();
+      await page.locator(".drawer .bubble.them", { hasText: "Noted." }).waitFor({ timeout: 10_000 });
+      const startOver = page.locator(".drawer-head").getByRole("button", { name: "Start over" });
+      await startOver.waitFor({ state: "visible", timeout: 10_000 });
+      const ask = page.locator("dialog.dialog", { hasText: "Start over?" });
+      await startOver.click();
+      await ask.getByText("The conversation stays in the thread. Your next message starts a new one.").waitFor();
+      await ask.getByRole("button", { name: "Cancel" }).click();
+      await ask.waitFor({ state: "detached" });
+      if (await page.locator(".drawer .thr-note", { hasText: "Started over." }).count()) throw new Error("Cancel started over");
+      await startOver.click();
+      await ask.getByRole("button", { name: "Start over" }).click();
+      await page.locator(".drawer .thr-note", { hasText: "Started over." }).waitFor();
+      if (await startOver.isVisible()) throw new Error("Start over is still shown after it");
       await page.locator(".drawer").getByRole("button", { name: "Close" }).click();
     } finally {
+      intakeReply = null;
       // Gone for good, so later steps that count Home's tiles don't count it; its thread goes with it.
       for (const [path, method] of [["film-diary", "DELETE"], ["film-diary/purge", "POST"]])
         await page.evaluate(([p, m]: string[]) => fetch(`/api/capabilities/${p}`, { method: m, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "film-diary" }) }), [path, method]).catch(() => {});

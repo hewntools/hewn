@@ -249,7 +249,9 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   // In the tool's thread, Start over: the conversation going on is set aside (it stays in the thread, as a note ends it),
   // and the next message starts a new one. Elsewhere, + New.
   const startOver = threadMode
-    ? h("button", { type: "button", class: "ghost sm", hidden: true, onclick: () => setAside() }, "Start over")
+    ? h("button", { type: "button", class: "ghost sm", hidden: true, onclick: async () => {
+          if (await confirmDialog({ title: "Start over?", body: "The conversation stays in the thread. Your next message starts a new one.", confirm: "Start over" })) setAside();
+        } }, "Start over")
     : h("button", { type: "button", class: "ghost sm", hidden: true, "aria-label": "New conversation", onclick: () => askNew().catch(fail) }, "+ New");
   const heading = embedded
     ? h("div", { class: "drawer-title" }, widgetsMode ? "What should its widgets show?" : polishMode ? `Polish ${cap?.name ?? "it"}` : mode === "create" ? "What should it do?" : "What should change?")

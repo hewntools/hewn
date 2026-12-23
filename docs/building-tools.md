@@ -187,7 +187,7 @@ The panel is the tool's thread: one per tool, kept in this Hewn. In it are what 
 - Each day starts with its date. A version shows as one line, **v3 · live** on the one in use, with **Details**.
 - A build runs in the thread, then says **v4 is ready** there, with **Reload** and **Undo**. The box stays under it: a message you send while it builds asks for a change after it.
 - A message goes on from the conversation since the last build. The conversation that made the last version goes with it, so you don't explain the tool again.
-- **Start over** sets the conversation aside: it stays in the thread, and your next message starts a new one.
+- **Start over** sets the conversation aside, once you confirm: it stays in the thread, and your next message starts a new one.
 - Text you type and don't send stays in that tab.
 - One reply at a time: while a reply you asked for in another tab is on its way, a second message is refused until it comes.
 - A reply on its way goes on if you reload or close the tab, and shows in the thread when it comes. **Stop** stops it, and your message goes back in the box.
