@@ -202,6 +202,13 @@ const STYLES = [
   { id: "hands-off", name: "Hands-off", line: "Changes make the fewest stops. Code is read only when you ask.", set: { approvalMode: "live", codeReading: "asked", secondLook: "off" } },
 ];
 
+/** Each question under Change the answers…, its answers in Hewn's words (the same as Settings and Agents). */
+const QUESTIONS = [
+  { key: "approvalMode", title: "Before a change goes live", answers: [["wait", "Checking required", "You approve each change after the checks."], ["live", "Full auto", "Each change goes live after the checks."]] },
+  { key: "codeReading", title: "Reading code", answers: [["always", "Every time", "Your builder reads each change and says what it does with your data."], ["asked", "When I ask", "The code is read only when you ask."]] },
+  { key: "secondLook", title: "Second look for new tools", answers: [["both", "Critique and craft", "The screen gets a critique, then the details."], ["critique", "Critique only", "The screen gets a critique, without the details."], ["off", "Off", "New tools get no second look."]] },
+];
+
 /** The stops a change passes on its way live, under these answers. */
 function stopsOf(set) {
   const stops = [["Writes", ""], ["Checks", ""], ["Code read", set.codeReading === "always" ? "" : "off"], ["Second look", set.secondLook === "off" ? "off" : ""], ["You approve", set.approvalMode === "wait" ? "you" : "off"], ["Live", "live"]];
@@ -457,7 +464,9 @@ const SCREENS = {
   approve: () => {
     const kept = progress.style;
     let style = STYLES.find((s) => s.id === kept?.style) ?? STYLES[0];
-    const keep = (set = false) => call("save_style", { style: style.id, ...style.set, set }).then((r) => r.result && (progress = r.result));
+    // The answers shown, as the owner left them: a style picked sets all three, an answer changed under the fold stays.
+    const answers = kept ? { approvalMode: kept.approvalMode, codeReading: kept.codeReading, secondLook: kept.secondLook } : { ...style.set };
+    const keep = (set = false) => call("save_style", { style: style.id, ...answers, set }).then((r) => r.result && (progress = r.result));
     const said = el("p", { class: "said", role: "status" }, kept?.set ? setSentence() : "");
     const cards = el("div", { class: "pipes", role: "group", "aria-label": "Styles" });
     const drawCards = () =>
@@ -465,17 +474,34 @@ const SCREENS = {
         ...STYLES.map((s) =>
           el(
             "button",
-            { class: "pipe", "aria-pressed": String(s === style), title: s.line, onclick: () => ((style = s), drawCards(), keep()) },
+            { class: "pipe", "aria-pressed": String(s === style), title: s.line, onclick: () => ((style = s), Object.assign(answers, s.set), drawCards(), drawQuestions(), keep()) },
             el("div", { class: "col" }, el("h4", {}, s.name)),
-            el("span", { class: "stops", "aria-hidden": "true" }, stopsOf(s.set)),
+            // The picked style's stops follow the answers as changed.
+            el("span", { class: "stops", "aria-hidden": "true" }, stopsOf(s === style ? answers : s.set)),
+          ),
+        ),
+      );
+    const questions = el("div", { class: "questions" });
+    const drawQuestions = () =>
+      questions.replaceChildren(
+        ...QUESTIONS.map((q) =>
+          // With no agent connected the approval is asked all the same: the first agent's approval sheet starts from it.
+          el(
+            "fieldset",
+            { class: "question" },
+            el("legend", {}, q.title),
+            ...q.answers.map(([v, name, sub]) =>
+              el("label", { class: "answer" }, el("input", { type: "radio", name: q.key, value: v, checked: answers[q.key] === v, onchange: () => ((answers[q.key] = v), drawCards(), keep()) }), el("span", {}, el("b", {}, name), el("span", {}, sub))),
+            ),
           ),
         ),
       );
     drawCards();
+    drawQuestions();
     const setUp = el("button", { class: "btn primary" }, "Set it up");
     setUp.addEventListener("click", async () => {
       // With no agent connected the approval is still set: the sheet where the owner approves the first one starts from it.
-      const set = { ...style.set };
+      const set = { ...answers };
       setUp.disabled = true;
       const answer = await window.hewn.allow({ area: "agents", set });
       setUp.disabled = false;
@@ -490,6 +516,8 @@ const SCREENS = {
       el("h1", {}, "When an agent changes a tool"),
       el("p", { class: "lede" }, "What happens to a change before you see it?"),
       cards,
+      // Each answer, folded: the picked style's, open to change.
+      el("details", { class: "fine answers" }, el("summary", {}, "Change the answers…"), questions),
       // The details, folded: the example, each style in a line, what the two builder stops are and what they cost.
       el(
         "details",
