@@ -34,8 +34,8 @@
   "schedules": [
     {
       "operation": "refresh",
-      "cadence": "hourly",
-      "why": "so the widget on Home has last night's numbers without opening the tool"
+      "cadence": "daily 07:00",
+      "why": "so last night is on Home in the morning without opening the tool"
     }
   ]
 }
