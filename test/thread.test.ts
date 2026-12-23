@@ -280,6 +280,35 @@ describe("a tool's thread", () => {
     );
   });
 
+  test("before threads, a new tool made with widgets: its conversation is in the thread once, before the tool's build; the widgets build follows", async () => {
+    t.queue(() => {}, () => {});
+    const conversation = [{ role: "user" as const, content: "a mood tracker with a widget" }, { role: "intake" as const, content: "DRAFT\na mood tracker" }];
+    const b = await t.platform.create(USER, { name: "Mood", purpose: "Track my mood.", requirements: "A mood tracker.", widgets: true, conversation });
+    assert.ok(b.widgetsBuildId);
+    await t.platform.settle(b.buildId);
+    await t.platform.settle(b.widgetsBuildId!);
+    t.platform.registry.db.exec("DROP TABLE thread_entries");
+    const r = new Registry(t.platform.registry.db);
+    assert.deepEqual(
+      r.threadEntries(b.capabilityId).map((e) => (e.kind === "build" ? e.buildId : e.kind)),
+      ["user", "intake", b.buildId, b.widgetsBuildId],
+    );
+  });
+
+  test("before threads, new tools chained from one conversation (a tool after its new connection, tools from one draft): each tool's thread has it", async () => {
+    t.queue(() => {}, () => {});
+    const conversation = [{ role: "user" as const, content: "my site's uptime, and a tool for it" }, { role: "intake" as const, content: "DRAFT\na connection and a tool" }];
+    const conn = await t.platform.create(USER, { name: "Site Link", purpose: "Reach my site.", requirements: "A connection.", kind: "connection", conversation });
+    const tool = await t.platform.create(USER, { name: "Uptime", purpose: "Watch my site.", requirements: "A tool.", after: conn.buildId, conversation });
+    await t.platform.settle(conn.buildId);
+    await t.platform.settle(tool.buildId);
+    t.platform.registry.db.exec("DROP TABLE thread_entries");
+    const r = new Registry(t.platform.registry.db);
+    const shape = (id: string) => r.threadEntries(id).map((e) => (e.kind === "build" ? e.buildId : e.kind));
+    assert.deepEqual(shape(conn.capabilityId), ["user", "intake", conn.buildId]);
+    assert.deepEqual(shape(tool.capabilityId), ["user", "intake", tool.buildId], "the tool made after another keeps the conversation that made it");
+  });
+
   // #494: the four doors (the drawer, an agent over MCP, a Polish, Ask builder to fix) land in the one thread.
   test("an agent's change joins the thread as a build that names it, where it happened among the owner's turns (#494)", async () => {
     await say("Add a notes field");
