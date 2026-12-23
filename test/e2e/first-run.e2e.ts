@@ -678,6 +678,11 @@ try {
       if (b.status === "failed") throw new Error(`the change failed: ${JSON.stringify(b.log?.slice(-3))}`);
       await page.waitForTimeout(500);
     }
+    // On its last screen, whichever one the steps before left it on: the list there is where the setup would show.
+    const done = await page.evaluate(() =>
+      fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "done" } }) }).then((r) => r.status),
+    );
+    if (done !== 200) throw new Error(`save_progress: ${done}`);
     await page.goto(`${web}/#/`);
     await page.goto(`${web}/#/app/get-started`);
     await getStarted().getByText("Hewn's setup can't be read here.").waitFor();
@@ -732,10 +737,13 @@ try {
     const release = { kind: "release", id: "0.5.0", title: "Hewn is updated to 0.5.0", detail: "What's new ›", severity: "info", action: "What's new ›", getStarted: { id: card.id, name: card.name, icon: card.icon } };
     const INBOX = /\/api\/inbox(\?|$)/;
     await page.route(INBOX, async (r: any) => {
-      const res = await r.fetch();
-      const body = await res.json();
-      body.needs = [...body.needs.filter((n: any) => n.kind !== "release"), release];
-      await r.fulfill({ response: res, json: body });
+      // Sent on to the loopback address (sendOn): a runner whose resolver doesn't know hewn.localhost (macOS) fails a
+      // bare fetch. A failure here, or a poll still on its way when the step unroutes, is let go: the step's own waits
+      // then fail it, never the whole run.
+      try {
+        const body = await (await sendOn(r)).json();
+        await r.fulfill({ json: { ...body, needs: [...body.needs.filter((n: any) => n.kind !== "release"), release] } });
+      } catch {}
     });
     try {
       await page.goto(`${web}/#/`);
