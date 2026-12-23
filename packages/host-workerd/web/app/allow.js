@@ -85,9 +85,9 @@ const RETRY = "Set it up";
  * Why the confirm as a whole set nothing, in one sentence: the request was used, ran out or Get started was changed
  * since (all of them "not found"), no answer, or the API's own words. Ends with the retry.
  */
-function whyNone(e) {
+function whyNone(e, c) {
   const again = [" Press ", h("b", {}, RETRY), " again."];
-  if (e?.status === 404) return ["This request has expired, was already answered, or Get started was changed since.", ...again];
+  if (e?.status === 404) return ["This request has expired, was already answered, or ", capRef(c, c.id, { size: 18 }), " was changed since.", ...again];
   if (e instanceof TypeError || e?.status === 0) return ["No answer came back. Check that Hewn is running, then press ", h("b", {}, RETRY), " again."];
   return e?.message ?? String(e);
 }
@@ -146,7 +146,7 @@ async function allowSheet(c, ask, rec) {
         h("h2", {}, set.length ? "Some changes weren't set" : "The changes weren't set"),
         set.length > 0 && h("div", { class: "stack-xs" }, h("span", { class: "eyebrow" }, "Set"), changeList(set)),
         h("div", { class: "stack-xs" }, h("span", { class: "eyebrow" }, "Not set"), h("ul", { class: "allow-list" }, failed.map(([r, e]) => h("li", {}, r.icon, h("span", { class: "what" }, rowLine(r)), !whole && h("span", { class: "chg" }, whyNot(r, e)))))),
-        whole && h("p", {}, ...[whyNone(whole)].flat()),
+        whole && h("p", {}, ...[whyNone(whole, c)].flat()),
         h("p", { class: "small muted" }, ...whereToChange(failed.map(([r]) => r), close)),
         sheetActions(h("button", { class: "primary", onclick: () => close() }, "OK")),
       ],
