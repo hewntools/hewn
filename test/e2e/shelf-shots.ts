@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The card images of Hewn's own tools: each tool on the shelf (seeds/shelf.json) installed with its
+// The card images of Official Tools: each tool on the shelf (seeds/shelf.json) installed with its
 // sample data on a test host, then its screen (its own UI, or its widget, or the Run view) and a
 // widget shot into seeds/<id>/.hub/. Run per release, before it's cut:
 // PLAYWRIGHT_NODE_MODULES=<playwright-core dir> node test/e2e/shelf-shots.ts [id…]
@@ -16,6 +16,19 @@ const pw = createRequire(process.env.PLAYWRIGHT_NODE_MODULES ?? import.meta.url)
 // A test host whose model provider answers key checks offline: tools that use a model are ready to draw (nothing here calls the model).
 const t = setup({ modelFetch: async () => new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "content-type": "application/json" } }) });
 const server = await serve(t.platform, t.home);
+// GitHub, read without anyone's token: Issue Tracker's sample follows three real public repositories, and its picture
+// shows their real open issues. The connection's placeholder token never leaves this process (the request goes without
+// it, as an anonymous one: public repositories only, 60 an hour); only "who is this token" is answered here.
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+  const req = new Request(input, init);
+  const url = new URL(req.url);
+  if (url.host !== "api.github.com") return realFetch(input, init);
+  if (url.pathname === "/user") return Response.json({ login: "you" });
+  if (req.method !== "GET") return new Response("[]", { status: 405 });
+  const headers = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "hewn-shelf-shots" };
+  return realFetch(url, { headers });
+}) as typeof fetch;
 const web = `http://hewn.localhost:${(server.address() as AddressInfo).port}`;
 const browser = await pw.chromium.launch({ executablePath: findBrowser() });
 // The card's frame is 16:9: screens are taken at that size, at 1.5× for sharpness. A tool's own
@@ -58,16 +71,65 @@ const day = (n: number) => {
  * A few days of use on top of the sample, for a tool whose sample can't hold them: Habits' check-ins name a habit by
  * the id it gets when it's added, and Plant Log's waterings are days before today, whichever day the shots are taken.
  */
+/** The tab its screen is shown on, when not the first. */
+const TAB: Record<string, RegExp> = { "issue-tracker": /^Open/ };
 const LIVED: Record<string, () => Promise<void>> = {
   habits: async () => {
     const { habits } = await call("habits", "get_day", {});
     const done = [[-9, -8, -7, -6, -5, -4, -3, -2, -1, 0], [-6, -5, -3, -2, -1], [-4, -3, -2, -1, 0], [-8, -2]];
     for (const [i, days] of done.entries()) for (const n of days) if (habits[i]) await call("habits", "check_in", { habitId: habits[i].habitId, date: day(n) });
   },
+  // Its sample follows are fetched on its first Refresh, once it may call the GitHub connection; then one issue gets a
+  // priority, as an owner would, so something needs you.
+  "issue-tracker": async () => {
+    await call("issue-tracker", "refresh", {});
+    const [first] = (await call("issue-tracker", "list_issues", { repo: "hewntools/hewn" })).issues;
+    if (first) await call("issue-tracker", "set_note", { repo: "hewntools/hewn", number: first.number, priority: "high" });
+  },
   "plant-log": async () => {
     const { plants } = await call("plant-log", "list_plants", {});
     const ago = [9, 3, 2, 1, 5, 4];
     for (const [i, p] of plants.entries()) await call("plant-log", "water", { plant_ids: [p.id], date: day(-(ago[i % ago.length])) });
+  },
+};
+/** Install a shelf tool with its sample data, its grants allowed, as the loop below does; one already installed is left. */
+async function installShelf(id: string) {
+  if (t.platform.list(USER).some((c) => c.id === id)) return;
+  const preview = await api(`/hub/${id}/stage`, "POST");
+  const b = await settle((await api(`/bundles/${preview.token}/install`, "POST", { name: preview.name, sample: true })).buildId);
+  if (b.status !== "promoted") throw new Error(`${id}: ${b.log.join("\n")}`);
+  await api(`/capabilities/${id}/grants/approve`, "POST");
+  if (id === "github") t.platform.setSecret(USER, "github", "GITHUB_TOKEN", "github_pat_placeholder_for_screenshots");
+  await LIVED[id]?.();
+}
+/**
+ * Before a tool that reads others: those others, in use. Daily Brief reads Habits and Issue Tracker, and sends through
+ * the Telegram connection, paired here with a made-up chat on a fake api.telegram.org; one brief is sent, so its widget
+ * has one to show.
+ */
+const BEFORE: Record<string, () => Promise<void>> = {
+  "daily-brief": async () => {
+    const real = globalThis.fetch;
+    let code = "";
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const req = new Request(input, init);
+      const url = new URL(req.url);
+      if (url.host !== "api.telegram.org") return real(input, init);
+      const method = url.pathname.split("/").at(-1);
+      const body = JSON.parse((await req.text()) || "{}");
+      const chat = { id: 4242, type: "private", first_name: "Ada", last_name: "Lovelace", username: "ada" };
+      const result = method === "getMe" ? { username: "morning_bot" } : method === "getUpdates" ? (body.offset || !code ? [] : [{ update_id: 1, message: { chat, text: `/start ${code}` } }]) : { message_id: 1, chat };
+      return Response.json({ ok: true, result });
+    }) as typeof fetch;
+    for (const id of ["telegram", "habits", "github", "issue-tracker"]) await installShelf(id);
+    t.platform.setSecret(USER, "telegram", "TELEGRAM_BOT_TOKEN", "123456789:AAshots0only");
+    code = (await call("telegram", "pairing_code")).code;
+    await t.platform.connectionHealth(USER, "telegram");
+  },
+};
+const AFTER: Record<string, () => Promise<void>> = {
+  "daily-brief": async () => {
+    await call("daily-brief", "send_brief", {});
   },
 };
 try {
@@ -80,11 +142,9 @@ try {
   await api("/models", "PUT", { tiers: { anthropic: tiers }, prices: Object.fromEntries(Object.values(tiers).map((id) => [`anthropic/${id}`, { input: 1, output: 5 }])) });
   const { tools } = JSON.parse(readFileSync(join(SEEDS, "shelf.json"), "utf8")) as { tools: string[] };
   for (const id of tools.filter((x) => !only.length || only.includes(x))) {
-    const preview = await api(`/hub/${id}/stage`, "POST");
-    const b = await settle((await api(`/bundles/${preview.token}/install`, "POST", { name: preview.name, sample: true })).buildId);
-    if (b.status !== "promoted") throw new Error(`${id}: ${b.log.join("\n")}`);
-    await api(`/capabilities/${id}/grants/approve`, "POST");
-    await LIVED[id]?.();
+    await BEFORE[id]?.();
+    await installShelf(id);
+    await AFTER[id]?.();
     const status = (await api(`/capabilities/${id}`)).status;
     if (!status.ready) console.log(`  ${id} isn't ready:`, JSON.stringify(status));
     const manifest = JSON.parse(readFileSync(join(SEEDS, id, "capability.json"), "utf8"));
@@ -100,6 +160,11 @@ try {
       await page.waitForTimeout(2000);
       // Not "Got what you asked for?": that's for the owner after a build, not the tool.
       await page.evaluate(() => document.querySelectorAll<HTMLElement>(".feedback-slot").forEach((e) => (e.style.display = "none")));
+      // A tab that shows more than the first one does, after a first fetch (Issue Tracker: its open issues).
+      if (TAB[id]) {
+        await page.frameLocator(".app-frame").getByRole("tab", { name: TAB[id] }).click();
+        await page.waitForTimeout(800);
+      }
       const top = (await frame.boundingBox())!.y + 1;
       await page.setViewportSize({ width: PHONE.width, height: Math.ceil(top + PHONE.height) });
       await page.waitForTimeout(800);

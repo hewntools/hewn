@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { type Agent, SCOPES, USER } from "@hewntools/core/auth.ts";
-import { readSample, scanFiles } from "@hewntools/core/bundle.ts";
+import { listingSecretProblems, packBundle, readSample, scanFiles, suggestedScheduleProblems, unpackBundle } from "@hewntools/core/bundle.ts";
 import { text } from "@hewntools/core/files.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
 import { BLUR_PAD, widgetData as auroraWidget } from "../seeds/aurora-watch/src/widget.ts";
@@ -24,8 +24,8 @@ describe("seeds", () => {
 
   for (const id of readdirSync(SEEDS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
     test(`${id} installs and passes its own tests`, async () => {
-      // The tools it calls are installed first, as on the shelf.
-      const needs = (JSON.parse(readFileSync(join(SEEDS, id, "capability.json"), "utf8")).requires?.capabilities ?? []) as { id: string }[];
+      // The tools it needs are installed first, as on the shelf; one it can do without (optional) isn't.
+      const needs = ((JSON.parse(readFileSync(join(SEEDS, id, "capability.json"), "utf8")).requires?.capabilities ?? []) as { id: string; optional?: boolean }[]).filter((d) => !d.optional);
       for (const d of needs) assert.equal((await installFrom(t.platform, join(SEEDS, d.id))).status, "promoted", d.id);
       const r = await installFrom(t.platform, join(SEEDS, id));
       assert.equal(r.status, "promoted");
@@ -34,7 +34,7 @@ describe("seeds", () => {
 
   test("the Official shelf: each tool on it has sample data, Hewn's reading and a screen (a connection has neither); .hub/ never enters a version", () => {
     const shelf = readShelf(SEEDS);
-    assert.ok(shelf.tools.length >= 9, shelf.tools.map((t) => t.id).join());
+    assert.ok(shelf.tools.length >= 14, shelf.tools.map((t) => t.id).join());
     assert.equal(shelf.firstRun.length, 3);
     for (const t of shelf.tools) {
       // A connection has no screen and no data of its own: it shares without sample data, and its card shows its icon.
@@ -58,6 +58,89 @@ describe("seeds", () => {
     await installFrom(t.platform, join(SEEDS, "github"));
     assert.deepEqual(card("issue-tracker").missing, []);
     assert.equal((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools[0].installed, true);
+  });
+
+  test("the Official shelf: a listing's suggested schedules pass the shelf's own check", () => {
+    for (const x of readShelf(SEEDS).tools) assert.deepEqual(suggestedScheduleProblems(x.listing.schedules, JSON.parse(text(x.files["capability.json"]))), [], x.id);
+    const aurora = readShelf(SEEDS).tools.find((x) => x.id === "aurora-watch")!;
+    assert.deepEqual(aurora.listing.schedules, [{ operation: "fetch_tonight", cadence: "daily 18:00", why: "so tonight is ready when you look" }]);
+    assert.doesNotMatch(aurora.listing.summary.message, /add a schedule/, "the listing no longer says to add it by hand");
+  });
+
+  test("the shelf's own check refuses a suggested schedule for a destructive operation, one the tool doesn't have, a connection's sign-in, one that needs input, a bad or too frequent cadence, no reason, or an operation twice", () => {
+    const m = JSON.parse(readFileSync(join(SEEDS, "aurora-watch", "capability.json"), "utf8"));
+    const s = (x: object) => ({ operation: "fetch_tonight", cadence: "daily 18:00", why: "so tonight is ready", ...x });
+    const one = (x: object) => suggestedScheduleProblems([s(x)], m);
+    assert.match(one({ operation: "set_place" }).join(), /set_place is destructive/);
+    assert.match(one({ operation: "fetch_tomorrow" }).join(), /no such operation/);
+    assert.match(one({ cadence: "now and then" }).join(), /cadence must be/);
+    assert.match(one({ cadence: "* * * * *" }).join(), /at most every/);
+    assert.match(one({ why: " " }).join(), /say why/);
+    assert.match(suggestedScheduleProblems([s({}), s({ cadence: "daily 06:00" })], m).join(), /suggested twice/);
+    assert.match(suggestedScheduleProblems(Array.from({ length: 6 }, () => s({})), m).join(), /at most 5/);
+    assert.match(suggestedScheduleProblems([s({ operation: "connect" })], { kind: "connection", operations: [{ name: "connect", version: 1, sideEffect: "write" }] } as never).join(), /sign-in/);
+    // It runs with {}: a write operation whose newest version needs a field can't be suggested.
+    const add = (version: number, required: string[]) => ({ name: "add_note", version, sideEffect: "write", inputSchema: { type: "object", properties: { text: { type: "string" } }, required } });
+    assert.match(suggestedScheduleProblems([s({ operation: "add_note" })], { operations: [add(1, []), add(2, ["text"])] } as never).join(), /add_note needs input/);
+    assert.deepEqual(suggestedScheduleProblems([s({ operation: "add_note" })], { operations: [add(1, ["text"]), add(2, [])] } as never), []);
+    assert.deepEqual(suggestedScheduleProblems(undefined, m), []);
+  });
+
+  test("Aurora Watch from the shelf: the install sheet offers its evening fetch; left on, it's set up once live and runs; turned off, no schedule exists", async () => {
+    const shelf = readShelf(SEEDS).tools;
+    const sheet = await t.platform.hubStage(USER, shelf, "aurora-watch");
+    assert.deepEqual(sheet.schedules, [{ operation: "fetch_tonight", cadence: "daily 18:00", why: "so tonight is ready when you look" }]);
+    // Only one the sheet showed is set up.
+    await assert.rejects(t.platform.installBundle(USER, sheet.token, { name: "Aurora Watch", schedules: ["set_place"] }), /isn't one of the schedules it suggests/);
+    const off = await t.platform.settle((await t.platform.installBundle(USER, sheet.token, { name: "Aurora Watch", schedules: [] })).buildId);
+    assert.equal(off.status, "promoted", off.log.join("\n"));
+    assert.deepEqual(t.platform.listSchedules(USER, "aurora-watch"), [], "turned off: none");
+
+    const on = await t.platform.hubStage(USER, shelf, "aurora-watch");
+    const done = await t.platform.settle((await t.platform.installBundle(USER, on.token, { name: "Aurora Watch 2", schedules: ["fetch_tonight"] })).buildId);
+    assert.equal(done.status, "promoted", done.log.join("\n"));
+    const [s, ...more] = t.platform.listSchedules(USER, "aurora-watch-2");
+    assert.deepEqual([s.operation, s.cadence, s.status, s.createdBy, more.length], ["fetch_tonight", "daily 18:00", "active", USER.id, 0], "on Info › Schedules, as one the owner added");
+    t.platform.approveGrants(USER, "aurora-watch-2");
+    assert.deepEqual(await t.platform.runScheduleNow(USER, s.id), { ok: true, outcome: "ok" }, "it runs (no place yet: it fetches nothing)");
+  });
+
+  test("a file or a link suggests no schedules: its own sidecar can't, and none is set up", async () => {
+    // Hewn's own file of it, schedules and all, handed in as a file.
+    const hub = await t.platform.hubStage(USER, readShelf(SEEDS).tools, "aurora-watch");
+    const { files, sidecar } = unpackBundle((await t.platform.blobs.get(`bundles/${hub.token}.zip`))!);
+    assert.equal(sidecar.schedules?.length, 1);
+    const sheet = await t.platform.stageBundle(USER, packBundle(files, sidecar), { from: "file" });
+    assert.deepEqual(sheet.schedules, []);
+    await assert.rejects(t.platform.installBundle(USER, sheet.token, { name: "Aurora Watch", schedules: ["fetch_tonight"] }), /suggests no schedules/);
+  });
+
+  test("Official Tools: every connection that asks for a secret shows it, in its listing's words, on its card and its page; nothing else has one", () => {
+    const shelf = readShelf(SEEDS).tools;
+    for (const x of shelf) assert.deepEqual(listingSecretProblems(x.listing.secret, JSON.parse(text(x.files["capability.json"]))), [], x.id);
+    const keyed = shelf.filter((x) => x.listing.secret).map((x) => x.id).sort();
+    assert.ok(["garmin", "github", "notion", "telegram", "todoist"].every((id) => keyed.includes(id)), keyed.join());
+    const card = t.platform.hubCards(USER, shelf).find((c) => c.id === "github")!;
+    assert.deepEqual(card.secret, { chip: "Your GitHub token · read-only" });
+    assert.equal(t.platform.hubCards(USER, shelf).find((c) => c.id === "habits")!.secret, null);
+    const page = t.platform.hubDetail(USER, shelf, "github");
+    assert.equal(page.secretCard?.title, "A GitHub token");
+    assert.ok(page.secretCard?.can.some((r) => r.what === "Write anything" && r.word === "none" && r.tone === "no"));
+    assert.equal(t.platform.hubDetail(USER, shelf, "habits").secretCard, null);
+  });
+
+  test("Official Tools' own check refuses a secret on a tool that asks for none, a connection that asks for a secret with none, and a secret with a field missing or a link that isn't https", () => {
+    const github = JSON.parse(readFileSync(join(SEEDS, "github", "capability.json"), "utf8"));
+    const habits = JSON.parse(readFileSync(join(SEEDS, "habits", "capability.json"), "utf8"));
+    const key = { chip: "Your token", title: "A token", kind: "Yours", can: [{ what: "Read", word: "read", tone: "yes" }], where: "https://example.com/new" };
+    assert.deepEqual(listingSecretProblems(key, github), []);
+    assert.match(listingSecretProblems(undefined, github).join(), /has no secret in its listing/);
+    assert.match(listingSecretProblems(key, habits).join(), /only a connection that asks for a secret/);
+    assert.match(listingSecretProblems({ ...key, chip: " " }, github).join(), /secret\.chip/);
+    assert.match(listingSecretProblems({ ...key, where: "http://example.com" }, github).join(), /an https link/);
+    assert.match(listingSecretProblems({ ...key, can: [] }, github).join(), /a row each/);
+    assert.match(listingSecretProblems({ ...key, can: [{ what: "Read", word: "read", tone: "maybe" }] }, github).join(), /a tone/);
+    assert.deepEqual(listingSecretProblems(undefined, habits), []);
   });
 
   test("macOS metadata files (._*, .DS_Store) are ignored, not refused", async () => {
@@ -171,6 +254,9 @@ describe("seeds", () => {
     // The widget is drawn by the tool: its tick checks in the next open habit (data-run="check_in@1" with its id).
     const w = await call("habits", "widget_today");
     assert.deepEqual(w.next, { id: habitId, name: "Stretch" });
+    // The small size names the day short: "Wednesday 23 Dec" doesn't fit beside the tool's icon.
+    assert.match(w.wd, /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/);
+    assert.equal(w.wd, w.weekday.slice(0, 3));
     assert.match(w.text, /: 0 of 1 habits done today\. Stretch: not yet\.$/);
     await call("habits", "check_in", { habitId: w.next.id });
     const after = await call("habits", "widget_today");
@@ -330,6 +416,16 @@ describe("seeds", () => {
         t.platform.approveGrants(USER, "issue-tracker");
       };
 
+      test("with its sample data, its follows wait for the first refresh, with no fetch error (#533)", async () => {
+        await connect();
+        await tracker();
+        await t.platform.startOver(USER, "issue-tracker", { confirm: "issue-tracker", sample: true });
+        const { follows } = await call("issue-tracker", "list_follows");
+        assert.equal(follows.length, 3, JSON.stringify(follows));
+        assert.deepEqual(follows.map((f: { error: string | null; refreshed_at: string | null }) => [f.error, f.refreshed_at]), [[null, null], [null, null], [null, null]]);
+        assert.equal((await call("issue-tracker", "widget_attention")).text, "Issue Tracker: nothing needs your attention.", "the widget has nothing that couldn't be fetched");
+      });
+
       test("follows a repository: its issues aren't new at first; a refresh tells new, closed, comments and labels apart, keeps your note, and only reads", async () => {
         await connect();
         await tracker();
@@ -397,6 +493,30 @@ describe("seeds", () => {
 
           await call("issue-tracker", "save_issues", { repo: "o/r", issues: [{ number: 9, title: "Saved by an agent", state: "open", url: "javascript:alert(1)" }] });
           assert.equal((await call("issue-tracker", "get_issue", { repo: "o/r", number: 9 })).url, "https://github.com/o/r/issues/9");
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("sample data follows three real public repositories; Refresh fetches them like any follow, and what is there at first isn't new", async () => {
+        await connect();
+        await tracker();
+        const open = new Map<string, unknown[]>([
+          ["/repos/hewntools/hewn/issues", [issue(1, { title: "First" })]],
+          ["/repos/cloudflare/workerd/issues", [issue(2, { title: "Second" })]],
+          ["/repos/modelcontextprotocol/modelcontextprotocol/issues", []],
+        ]);
+        const fake = fakeGitHub((url) => (open.has(url.pathname) ? Response.json(open.get(url.pathname)) : new Response("[]", { status: 404 })));
+        try {
+          for (const c of JSON.parse(readFileSync(join(SEEDS, "issue-tracker", "sample", "calls.json"), "utf8"))) await call("issue-tracker", c.operation, c.input);
+          const follows = (await call("issue-tracker", "list_follows")).follows;
+          assert.deepEqual(follows.map((f: { repo: string; error: string | null }) => [f.repo, f.error]), [["cloudflare/workerd", null], ["hewntools/hewn", null], ["modelcontextprotocol/modelcontextprotocol", null]]);
+          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues, [], "what is there when they're followed isn't new");
+          // Refresh fetches them like any follow: what came since is new.
+          open.set("/repos/hewntools/hewn/issues", [issue(1, { title: "First" }), issue(3, { title: "Since" })]);
+          const r = await call("issue-tracker", "refresh");
+          assert.deepEqual([r.follows.length, r.changed], [3, 1]);
+          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues.map((i: { repo: string; number: number }) => `${i.repo}#${i.number}`), ["hewntools/hewn#3"]);
         } finally {
           fake.restore();
         }
@@ -546,6 +666,31 @@ describe("seeds", () => {
       }
     });
 
+    test("a token for another bot than the chat was set with is expired, and says which token to paste", async () => {
+      await setUp();
+      let username = "hewn_test_bot";
+      let code = "";
+      const fake = fakeTelegram((method, body) => {
+        if (method === "getMe") return { username };
+        if (method === "getUpdates") return body.offset || !code ? [] : [{ update_id: 1, message: { chat: ada, text: `/start ${code}` } }];
+        if (method === "sendMessage" && username !== "hewn_test_bot") return new Response(JSON.stringify({ ok: false, error_code: 403, description: "Forbidden: bot can't initiate conversation with a user" }), { status: 403 });
+        return { message_id: 5, chat: { id: body.chat_id } };
+      });
+      try {
+        code = (await call("telegram", "pairing_code")).code;
+        assert.equal((await health()).status, "connected");
+        // The owner pastes the token of another bot of theirs.
+        username = "other_bot";
+        assert.deepEqual(await health(), { status: "expired", detail: "The token is for @other_bot, but your chat is with @hewn_test_bot. Paste @hewn_test_bot's token, or use forget_chat and pair your chat with @other_bot." });
+        // Pairing again with the new bot sets it right.
+        await call("telegram", "forget_chat");
+        code = (await call("telegram", "pairing_code")).code;
+        assert.deepEqual(await health(), { status: "connected", detail: "Sends to Ada Lovelace (@ada), as @other_bot." });
+      } finally {
+        fake.restore();
+      }
+    });
+
     test("a refused token is expired; a blocked bot, a webhook, another reader, Hewn's refusal and a rate limit say what to do", async () => {
       await setUp();
       let fail: Response | null = null;
@@ -579,6 +724,697 @@ describe("seeds", () => {
         assert.match((await health()).detail!, /^Hewn didn't send the request: api\.telegram\.org is not in this capability's approved hosts\.$/);
         fail = new Response(JSON.stringify({ ok: false, error_code: 429, description: "Too Many Requests", parameters: { retry_after: 7 } }), { status: 429 });
         assert.match((await health()).detail!, /try again in 7 s/);
+      } finally {
+        fake.restore();
+      }
+    });
+
+    describe("daily brief", () => {
+      const day = (n: number) => {
+        const d = new Date();
+        d.setDate(d.getDate() + n);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      };
+      const heading = () => `Your brief for ${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}.`;
+      /** The Telegram connection, set up and paired with Ada's chat; `blocked` makes Telegram refuse to deliver. */
+      const paired = async () => {
+        await setUp();
+        let code = "";
+        const state = { blocked: false };
+        const fake = fakeTelegram((method, body) => {
+          if (method === "getMe") return { username: "hewn_test_bot" };
+          if (method === "getUpdates") return body.offset || !code ? [] : [{ update_id: 1, message: { chat: ada, text: `/start ${code}` } }];
+          if (method === "sendMessage" && state.blocked) return new Response(JSON.stringify({ ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" }), { status: 403 });
+          return { message_id: 90 + fake.seen.length, chat: { id: body.chat_id } };
+        });
+        code = (await call("telegram", "pairing_code")).code;
+        assert.equal((await health()).status, "connected");
+        const from = fake.seen.length;
+        return { fake, state, briefs: () => fake.seen.slice(from).filter((s) => s.method === "sendMessage").map((s) => s.body) };
+      };
+
+      test("with only the Telegram connection it is ready, and Send now delivers a brief; it keeps what it sent", async () => {
+        const { fake, briefs } = await paired();
+        try {
+          const shelf = readShelf(SEEDS).tools;
+          assert.deepEqual(t.platform.hubCards(USER, shelf).find((c) => c.id === "daily-brief")!.missing, [], "the tools it reads lines from are optional");
+          await installFrom(t.platform, join(SEEDS, "daily-brief"));
+          t.platform.approveGrants(USER, "daily-brief");
+          const preview = await call("daily-brief", "preview");
+          assert.deepEqual(preview.tools, [
+            { id: "habits", name: "Habits", answered: false },
+            { id: "issue-tracker", name: "Issue Tracker", answered: false },
+          ]);
+          const sent = await call("daily-brief", "send_brief");
+          assert.deepEqual([sent.sent, sent.lines, sent.to], [true, 0, "Ada Lovelace (@ada)"]);
+          assert.deepEqual(briefs(), [{ chat_id: 4242, text: `${heading()}\n\nNothing from your tools today.`, link_preview_options: { is_disabled: true } }]);
+          const kept = (await call("daily-brief", "list_sent")).sent;
+          assert.deepEqual(kept.map((s: { by: string; to: string; error: null; lines: number }) => [s.by, s.to, s.error, s.lines]), [["you", "Ada Lovelace (@ada)", null, 0]]);
+          assert.match((await call("daily-brief", "widget_brief")).text, /^Brief sent Today \d\d:\d\d to Ada Lovelace \(@ada\): nothing from your tools\.$/);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("Habits and Issue Tracker add their lines once the owner allows them; a line turned off is left out", async () => {
+        const { fake, briefs } = await paired();
+        try {
+          await installFrom(t.platform, join(SEEDS, "daily-brief"));
+          t.platform.approveGrants(USER, "daily-brief");
+          // Installed after the brief: not allowed yet, so not read, and no error.
+          await installFrom(t.platform, join(SEEDS, "habits"));
+          const read = (await call("habits", "add_habit", { name: "Read" })).habitId;
+          const walk = (await call("habits", "add_habit", { name: "Walk" })).habitId;
+          for (const n of [-3, -2, -1]) await call("habits", "check_in", { habitId: read, date: day(n) });
+          await call("habits", "check_in", { habitId: walk, date: day(-2) });
+          assert.deepEqual((await call("daily-brief", "preview")).tools.map((x: { answered: boolean }) => x.answered), [false, false]);
+          t.platform.approveGrants(USER, "daily-brief");
+          await installFrom(t.platform, join(SEEDS, "github"));
+          await installFrom(t.platform, join(SEEDS, "issue-tracker"));
+          t.platform.approveGrants(USER, "issue-tracker");
+          await call("issue-tracker", "save_issues", { repo: "o/r", issues: [{ number: 7, title: "Crash on start", state: "open", labels: [] }] });
+          await call("issue-tracker", "set_note", { repo: "o/r", number: 7, priority: "urgent" });
+          t.platform.approveGrants(USER, "daily-brief");
+
+          const preview = await call("daily-brief", "preview");
+          assert.deepEqual(
+            preview.lines.map((l: { tool: string; id: string; text: string; on: boolean }) => [l.tool, l.id, l.text, l.on]),
+            [
+              ["habits", "yesterday", "Habits yesterday: 1 of 2 done. Missed: Walk.", true],
+              ["habits", "streaks", "Streaks: Read, 3 days.", true],
+              ["issue-tracker", "attention", "Issues: 1 needs you. First: r#7 Crash on start (urgent).", true],
+            ],
+          );
+          await call("daily-brief", "set_line", { tool: "habits", line: "streaks", on: false });
+          const sent = await call("daily-brief", "send_brief");
+          assert.equal(sent.lines, 2);
+          assert.equal(briefs()[0].text, `${heading()}\n\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n• Issues: 1 needs you. First: r#7 Crash on start (urgent).`);
+          assert.equal((await call("daily-brief", "preview")).lines[1].on, false, "still listed, marked off");
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a schedule sends it; a send Telegram refuses fails the run and is kept with why", async () => {
+        const { fake, state, briefs } = await paired();
+        try {
+          await installFrom(t.platform, join(SEEDS, "daily-brief"));
+          t.platform.approveGrants(USER, "daily-brief");
+          const s = t.platform.createSchedule(USER, { capabilityId: "daily-brief", operation: "send_brief", cadence: "daily 07:00" });
+          assert.deepEqual(await t.platform.runDueSchedules(s.nextRunAt!), [{ id: s.id, ok: true, what: "daily-brief/send_brief" }]);
+          assert.equal(briefs().length, 1);
+          state.blocked = true;
+          const next = t.platform.listSchedules(USER, "daily-brief").find((x) => x.id === s.id)!;
+          const [run] = await t.platform.runDueSchedules(next.nextRunAt!);
+          assert.equal(run.ok, false);
+          const kept = (await call("daily-brief", "list_sent")).sent;
+          assert.deepEqual(kept.map((x: { by: string; error: string | null }) => [x.by, x.error === null]), [["schedule", false], ["schedule", true]]);
+          assert.match(kept[0].error, /^Telegram won.t deliver to your chat: you blocked the bot or deleted its chat/, "the connection's own words");
+          const w = await call("daily-brief", "widget_brief");
+          assert.equal(w.failed, true);
+          assert.equal(w.sent.to, "Ada Lovelace (@ada)", "the last brief that went is still shown");
+        } finally {
+          fake.restore();
+        }
+      });
+    });
+  });
+
+  describe("todoist", () => {
+    const TOKEN = "todoist0test0token0only";
+    type Seen = { method: string; url: URL; auth: string | null; body: unknown };
+    /** A fake api.todoist.com: `answer` gives each request's response; every request is recorded. */
+    const fakeTodoist = (answer: (method: string, url: URL) => Response) => {
+      const seen: Seen[] = [];
+      const real = globalThis.fetch;
+      globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const req = new Request(input, init);
+        const url = new URL(req.url);
+        const body = req.method === "POST" ? await req.text() : "";
+        seen.push({ method: req.method, url, auth: req.headers.get("authorization"), body: body ? JSON.parse(body) : undefined });
+        return answer(req.method, url);
+      }) as typeof fetch;
+      return { seen, restore: () => (globalThis.fetch = real) };
+    };
+    const task = (id: string, extra: Record<string, unknown> = {}) => ({
+      id, user_id: "u1", project_id: "p1", section_id: null, parent_id: null, content: `Task ${id}`, description: "", labels: ["home"], priority: 1, checked: false, is_deleted: false,
+      due: { date: "2026-12-22", string: "today", lang: "en", is_recurring: false, timezone: null }, added_at: "2026-12-20T10:00:00Z", ...extra,
+    });
+    const manifest = () => JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "todoist")!.files["capability.json"]));
+    const connect = async () => {
+      await installFrom(t.platform, join(SEEDS, "todoist"));
+      t.platform.setSecret(USER, "todoist", "TODOIST_TOKEN", TOKEN);
+      t.platform.approveGrants(USER, "todoist");
+    };
+
+    test("a connection that reads, completes and adds: no operation edits or deletes, and it reaches api.todoist.com alone", () => {
+      const m = manifest();
+      assert.equal(m.kind, "connection");
+      assert.deepEqual(m.requires.hosts, ["api.todoist.com"]);
+      const ops = m.operations.map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`).sort();
+      assert.deepEqual(ops, ["add_task:write", "complete_task:write", "get_task:read", "health:read", "list_projects:read", "list_tasks:read"]);
+    });
+
+    test("lists today's and overdue tasks by a filter, a page at a time; reads one task and the projects; completes one and adds one", async () => {
+      await connect();
+      const fake = fakeTodoist((method, url) => {
+        if (method === "GET" && url.pathname === "/api/v1/tasks/filter") return Response.json({ results: [task("a1"), task("b2", { priority: 4, due: { date: "2026-12-20", string: "every sat", is_recurring: true, timezone: "Europe/Stockholm" } })], next_cursor: "c2" });
+        if (method === "GET" && url.pathname === "/api/v1/tasks/a1") return Response.json(task("a1", { checked: true, description: "Two litres" }));
+        if (method === "GET" && url.pathname === "/api/v1/projects") return Response.json({ results: [{ id: "p1", name: "Inbox", parent_id: null, inbox_project: true, is_favorite: false }, { id: "p2", name: "Home", parent_id: "p1", is_favorite: true }], next_cursor: null });
+        if (method === "POST" && url.pathname === "/api/v1/tasks/a1/close") return new Response(null, { status: 204 });
+        if (method === "POST" && url.pathname === "/api/v1/tasks") return Response.json(task("n3", { content: "Buy milk", priority: 4, labels: [] }));
+        return Response.json({ error: "Not found" }, { status: 404 });
+      });
+      try {
+        const today = await call("todoist", "list_tasks");
+        assert.equal(today.filter, "today | overdue");
+        assert.deepEqual(today.tasks.map((x: { id: string }) => x.id), ["a1", "b2"]);
+        assert.deepEqual(today.tasks[0], {
+          id: "a1", content: "Task a1", description: "", project_id: "p1", section_id: null, parent_id: null, labels: ["home"], priority: 1,
+          due: { date: "2026-12-22", string: "today", is_recurring: false, timezone: null }, completed: false, added_at: "2026-12-20T10:00:00Z", url: "https://app.todoist.com/app/task/a1",
+        });
+        assert.deepEqual([today.tasks[1].priority, today.tasks[1].due.is_recurring, today.next_cursor], [4, true, "c2"]);
+        const filterAsked = (n: number) => fake.seen.filter((s) => s.url.pathname === "/api/v1/tasks/filter")[n]!.url.searchParams;
+        assert.deepEqual([filterAsked(0).get("query"), filterAsked(0).get("limit"), filterAsked(0).get("cursor")], ["today | overdue", "50", null]);
+        await call("todoist", "list_tasks", { filter: "overdue", cursor: "c2", limit: 10 });
+        assert.deepEqual([filterAsked(1).get("query"), filterAsked(1).get("limit"), filterAsked(1).get("cursor")], ["overdue", "10", "c2"]);
+
+        const one = await call("todoist", "get_task", { id: "a1" });
+        assert.deepEqual([one.completed, one.description], [true, "Two litres"]);
+        const projects = await call("todoist", "list_projects");
+        assert.deepEqual(projects, {
+          projects: [
+            { id: "p1", name: "Inbox", parent_id: null, is_inbox: true, is_favorite: false, url: "https://app.todoist.com/app/project/p1" },
+            { id: "p2", name: "Home", parent_id: "p1", is_inbox: false, is_favorite: true, url: "https://app.todoist.com/app/project/p2" },
+          ],
+          next_cursor: null,
+        });
+
+        assert.deepEqual(await call("todoist", "complete_task", { id: "a1" }), { id: "a1", completed: true });
+        const added = await call("todoist", "add_task", { content: "Buy milk", due_string: "tomorrow", priority: 4 });
+        assert.deepEqual([added.id, added.content, added.priority], ["n3", "Buy milk", 4]);
+        assert.deepEqual(fake.seen.find((s) => s.method === "POST" && s.url.pathname === "/api/v1/tasks")!.body, { content: "Buy milk", due_string: "tomorrow", priority: 4 }, "only what was given is sent");
+        await assert.rejects(call("todoist", "get_task", { id: "gone" }), /The task gone isn't there, or this token can't reach it\./);
+
+        // Every request to api.todoist.com with the token; the only POSTs close a task or add one.
+        for (const s of fake.seen) assert.deepEqual([s.url.host, s.auth], ["api.todoist.com", `Bearer ${TOKEN}`]);
+        assert.deepEqual(fake.seen.filter((s) => s.method !== "GET").map((s) => `${s.method} ${s.url.pathname}`), ["POST /api/v1/tasks/a1/close", "POST /api/v1/tasks"]);
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("Hewn's own refusal and Todoist's rate limit each say so", async () => {
+      await connect();
+      let answer = () => new Response("egress denied: api.todoist.com is not in this capability's approved hosts", { status: 403 });
+      const fake = fakeTodoist(() => answer());
+      try {
+        await assert.rejects(call("todoist", "list_tasks"), /failed: Hewn didn't send the request: api\.todoist\.com is not in this capability's approved hosts\.$/);
+        answer = () => Response.json({ error: "Too many requests", error_extra: { retry_after: 12 } }, { status: 429 });
+        await assert.rejects(call("todoist", "add_task", { content: "x" }), /Todoist's rate limit for this token is used up; try again in 12 seconds\./);
+        answer = () => Response.json({ error: "Invalid argument value", error_code: 20 }, { status: 400 });
+        await assert.rejects(call("todoist", "list_tasks", { filter: "((" }), /Todoist answered 400 for the filter "\(\(": Invalid argument value\./);
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("health on Connections: no token needs setup, with the token's description saying where to find it; connected names the account; a token Todoist refuses is expired, saying what to do", async () => {
+      await installFrom(t.platform, join(SEEDS, "todoist"));
+      t.platform.approveGrants(USER, "todoist");
+      let status = 200;
+      const fake = fakeTodoist(() => (status === 200 ? Response.json({ id: "u1", full_name: "Ada Lovelace" }) : Response.json({ error: "Unauthorized" }, { status })));
+      const health = async () => {
+        const { status, detail } = await t.platform.connectionHealth(USER, "todoist");
+        return { status, detail };
+      };
+      try {
+        assert.deepEqual(await health(), { status: "needs_setup", detail: "needs TODOIST_TOKEN" });
+        assert.match(manifest().requires.secrets[0].description, /Settings › Integrations › Developer.*app\.todoist\.com\/app\/settings\/integrations\/developer/);
+        assert.equal(fake.seen.length, 0, "no token: nothing is sent");
+        t.platform.setSecret(USER, "todoist", "TODOIST_TOKEN", TOKEN);
+        assert.deepEqual(await health(), { status: "connected", detail: "Connected as Ada Lovelace." });
+        assert.deepEqual(fake.seen.map((s) => `${s.method} ${s.url.pathname}`), ["GET /api/v1/user"]);
+        status = 401;
+        const refused = await health();
+        assert.equal(refused.status, "expired");
+        assert.match(refused.detail!, /wrong, or it was reset\. Copy your API token from Todoist \(Settings › Integrations › Developer/);
+        await assert.rejects(call("todoist", "list_tasks"), /Todoist refused the token/);
+      } finally {
+        fake.restore();
+      }
+    });
+  });
+
+  describe("garmin", () => {
+    const KEY = "garmin-personal-api-key-test-only";
+    /** A JWT-shaped token that expires `inSeconds` from now. */
+    const jwt = (n: number, inSeconds = 86_400) => `h.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + inSeconds })).toString("base64url")}.sig${n}`;
+    type Seen = { method: string; url: URL; auth: string | null };
+    /** A fake Personal API: `answer` gives each request's response; every request is recorded. */
+    const fakeGarmin = (answer: (url: URL, req: Request) => Response) => {
+      const seen: Seen[] = [];
+      const real = globalThis.fetch;
+      globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const req = new Request(input, init);
+        const url = new URL(req.url);
+        seen.push({ method: req.method, url, auth: req.headers.get("authorization") });
+        return answer(url, req);
+      }) as typeof fetch;
+      return { seen, restore: () => (globalThis.fetch = real) };
+    };
+    const TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token";
+    const shelfManifest = () => JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "garmin")!.files["capability.json"]));
+    const NO_NIGHT = { date: null, sleep_s: null, nap_s: null, deep_s: null, light_s: null, rem_s: null, awake_s: null, score: null, start_gmt: null, end_gmt: null, start_local: null, end_local: null, avg_hr: null, avg_respiration: null, avg_stress: null, awake_count: null };
+    /** Garmin's answers in the shape they came when probed, with made-up values (test/fixtures/garmin). */
+    const recorded = (name: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, "fixtures/garmin", name), "utf8"));
+
+    test("a connection that only reads: every operation reads, and it reaches the Personal API alone", () => {
+      const m = shelfManifest();
+      assert.equal(m.kind, "connection");
+      assert.deepEqual(m.requires.hosts, ["personal.connectapi.garmin.com"]);
+      assert.deepEqual(m.requires.secrets.map((s: { name: string }) => s.name), ["GARMIN_API_KEY"]);
+      assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect !== "read").map((o: { name: string }) => o.name), []);
+    });
+
+    test("trades the key for a token once, then reads the last week's sleep, activities, steps and recovery with it; the only POST is the trade", async () => {
+      await installFrom(t.platform, join(SEEDS, "garmin"));
+      t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", KEY);
+      t.platform.approveGrants(USER, "garmin");
+      const token = jwt(1);
+      const fake = fakeGarmin((url) => {
+        if (url.pathname === TOKEN_PATH) return new Response(`${token}\n`, { headers: { "content-type": "text/plain" } });
+        if (url.pathname === "/sleep-service/sleep/dailySleepSummariesByDate") return Response.json([{ id: 5, userProfilePK: 7, calendarDate: "2026-12-21", sleepTimeSeconds: 27000 }]);
+        if (url.pathname === "/activitylist-service/activities/search/activities")
+          return Response.json([{ activityId: 9, activityName: "Morning run", activityType: { typeKey: "running" }, startTimeLocal: "2026-12-21 07:00:00", duration: 1800.5, distance: 5000, calories: 400, averageHR: 150, maxHR: 170, steps: 5200, extra: 1 }]);
+        if (url.pathname.startsWith("/usersummary-service/stats/steps/daily/")) return Response.json([{ calendarDate: "2026-12-21", totalSteps: 9000, stepGoal: 8000, totalDistance: 7000 }]);
+        if (url.pathname.startsWith("/hrv-service/hrv/daily/")) return Response.json({ hrvSummaries: [{ calendarDate: "2026-12-21", lastNightAvg: 52 }] });
+        if (url.pathname === "/wellness-service/wellness/bodyBattery/reports/daily") return Response.json([{ calendarDate: "2026-12-21", charged: 60, drained: 55, bodyBatteryValuesArray: [[1, 2]] }]);
+        return Response.json({ message: "Not Found" }, { status: 404 });
+      });
+      try {
+        const sleep = await call("garmin", "get_sleep", { start: "2026-12-15", end: "2026-12-21" });
+        assert.deepEqual(sleep, { start: "2026-12-15", end: "2026-12-21", nights: [{ ...NO_NIGHT, date: "2026-12-21", sleep_s: 27000 }] }, "by name, without Garmin's ids; null where Garmin said nothing");
+        const asked = fake.seen.find((s) => s.url.pathname.startsWith("/sleep"))!.url.searchParams;
+        assert.deepEqual([asked.get("startDate"), asked.get("endDate")], ["2026-12-15", "2026-12-21"]);
+        const acts = await call("garmin", "list_activities", { start: "2026-12-15", end: "2026-12-21", limit: 1 });
+        assert.deepEqual(acts.activities, [{ id: 9, name: "Morning run", type: "running", start_local: "2026-12-21 07:00:00", duration_s: 1800.5, distance_m: 5000, calories: 400, average_hr: 150, max_hr: 170, steps: 5200 }]);
+        assert.equal(acts.next_offset, 1);
+        const steps = await call("garmin", "get_steps");
+        assert.deepEqual(steps.days, [{ date: "2026-12-21", steps: 9000, goal: 8000, distance_m: 7000 }]);
+        assert.equal((Date.parse(steps.end) - Date.parse(steps.start)) / 86_400_000, 6, "by default, the last week");
+        assert.equal(steps.end, new Date(Date.now() + 86_400_000).toISOString().slice(0, 10), "up to tomorrow in UTC: today wherever you are, so last night is in it east of UTC too");
+        assert.ok(fake.seen.find((s) => s.url.pathname.startsWith("/usersummary"))!.url.pathname.endsWith(`/${steps.start}/${steps.end}`));
+        const recovery = await call("garmin", "get_recovery", { start: "2026-12-15", end: "2026-12-21" });
+        assert.deepEqual(recovery.hrv, [{ date: "2026-12-21", last_night_avg_ms: 52, weekly_avg_ms: null, last_night_5min_high_ms: null, status: null }]);
+        assert.deepEqual(recovery.body_battery, [{ date: "2026-12-21", charged: 60, drained: 55 }], "without the intraday curve");
+        // One trade for the key; then every read is a GET with the token, to the Personal API alone.
+        const trades = fake.seen.filter((s) => s.url.pathname === TOKEN_PATH);
+        assert.deepEqual(trades.map((s) => [s.method, s.auth]), [["POST", `ApiKey ${KEY}`]]);
+        for (const s of fake.seen.filter((s) => s.url.pathname !== TOKEN_PATH)) assert.deepEqual([s.method, s.auth], ["GET", `Bearer ${token}`]);
+        for (const s of fake.seen) assert.equal(s.url.host, "personal.connectapi.garmin.com");
+        await assert.rejects(call("garmin", "get_sleep", { start: "2026-11-01", end: "2026-12-21" }), /at most 31 days/);
+        await assert.rejects(call("garmin", "get_steps", { end: "2026-13-01" }), /2026-13-01 isn't a date\./);
+        // An answer of another shape is an error naming what came, never an empty week.
+        const before = fake.seen.length;
+        globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+          const url = new URL(new Request(input, init).url);
+          return url.pathname === TOKEN_PATH ? new Response(token) : Response.json({ dailySleepDTOs: [], user: 1 });
+        }) as typeof fetch;
+        await assert.rejects(call("garmin", "get_sleep"), /Garmin's answer for sleep from .* wasn't the list this connection reads: it sent an object with dailySleepDTOs, user\./);
+        await assert.rejects(call("garmin", "get_recovery"), /\(under hrvSummaries\): it sent an object with dailySleepDTOs, user\./);
+        assert.equal(fake.seen.length, before);
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("sleep and recovery in Garmin's recorded shapes come out by name and type, as their output schemas say; Garmin's ids, profile and device numbers stay out (follow-up to #474)", async () => {
+      await installFrom(t.platform, join(SEEDS, "garmin"));
+      t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", KEY);
+      t.platform.approveGrants(USER, "garmin");
+      const fake = fakeGarmin((url) => {
+        if (url.pathname === TOKEN_PATH) return new Response(jwt(2));
+        if (url.pathname === "/sleep-service/sleep/dailySleepSummariesByDate") return Response.json(recorded("sleep.json"));
+        if (url.pathname.startsWith("/hrv-service/hrv/daily/")) return Response.json(recorded("hrv.json"));
+        if (url.pathname === "/wellness-service/wellness/bodyBattery/reports/daily") return Response.json(recorded("body-battery.json"));
+        return Response.json({ message: "Not Found" }, { status: 404 });
+      });
+      try {
+        const sleep = await call("garmin", "get_sleep", { start: "2026-12-16", end: "2026-12-22" });
+        assert.deepEqual(sleep.nights, [
+          {
+            date: "2026-12-21",
+            sleep_s: 26460,
+            nap_s: 1200,
+            deep_s: 5400,
+            light_s: 14760,
+            rem_s: 6300,
+            awake_s: 1800,
+            score: 84,
+            start_gmt: "2026-12-20T23:00:00.000Z",
+            end_gmt: "2026-12-21T06:51:00.000Z",
+            start_local: "2026-12-21 00:00:00",
+            end_local: "2026-12-21 07:51:00",
+            avg_hr: 52,
+            avg_respiration: 14.5,
+            avg_stress: 17.25,
+            awake_count: 2,
+          },
+          { ...NO_NIGHT, date: "2026-12-22", sleep_s: 21000, deep_s: 3600, light_s: 13200, rem_s: 4200, awake_s: 1200, start_gmt: "2026-12-22T00:00:00.000Z", end_gmt: "2026-12-22T06:10:00.000Z", start_local: "2026-12-22 01:00:00", end_local: "2026-12-22 07:10:00", awake_count: 1 },
+        ]);
+        const recovery = await call("garmin", "get_recovery", { start: "2026-12-16", end: "2026-12-22" });
+        assert.deepEqual(recovery.hrv, [
+          { date: "2026-12-21", last_night_avg_ms: 52, weekly_avg_ms: 48, last_night_5min_high_ms: 71, status: "BALANCED" },
+          { date: "2026-12-22", last_night_avg_ms: null, weekly_avg_ms: 47, last_night_5min_high_ms: null, status: null },
+        ]);
+        assert.deepEqual(recovery.body_battery, [{ date: "2026-12-21", charged: 61, drained: 55 }]);
+        // Nothing of Garmin's own numbering comes out: not the summary's id, the profile or the device.
+        const out = JSON.stringify([sleep, recovery]);
+        for (const id of ["90000001", "3300000001", "1797829200000", "1797915600000"]) assert.ok(!out.includes(id), `${id} came out`);
+        // What came out is what the output schemas say, field for field.
+        const ops = Object.fromEntries(shelfManifest().operations.map((o: { name: string; outputSchema: unknown }) => [o.name, o.outputSchema]));
+        const items = (op: string, field: string) => ops[op].properties[field].items;
+        for (const [op, field, rows] of [["get_sleep", "nights", sleep.nights], ["get_recovery", "hrv", recovery.hrv], ["get_recovery", "body_battery", recovery.body_battery]] as const) {
+          const schema = items(op, field);
+          for (const row of rows as Record<string, unknown>[]) {
+            assert.deepEqual(Object.keys(row), schema.required, `${op} ${field}: the fields the schema names, in its order`);
+            for (const [k, v] of Object.entries(row)) assert.ok(v === null || schema.properties[k].type.includes(typeof v), `${op} ${field}.${k} is a ${typeof v}`);
+          }
+        }
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("renews the token by itself: one that runs out soon, or one Garmin refuses, is traded for a new one", async () => {
+      await installFrom(t.platform, join(SEEDS, "garmin"));
+      t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-renewal-key-test-only");
+      t.platform.approveGrants(USER, "garmin");
+      let n = 0;
+      let refuse = "";
+      const fake = fakeGarmin((url, req) => {
+        if (url.pathname === TOKEN_PATH) return new Response(jwt(++n, n === 1 ? 60 : 86_400));
+        if (req.headers.get("authorization") === `Bearer ${refuse}`) return new Response("", { status: 401 });
+        return Response.json([]);
+      });
+      try {
+        await call("garmin", "get_steps");
+        await call("garmin", "get_steps");
+        assert.equal(n, 2, "the first token had a minute left: a new one");
+        await call("garmin", "get_steps");
+        assert.equal(n, 2, "the second still has a day: kept");
+        refuse = fake.seen.at(-1)!.auth!.slice("Bearer ".length);
+        await call("garmin", "get_steps");
+        assert.equal(n, 3, "refused: renewed once, and the call goes through");
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("health on Connections: no key needs setup; a key Garmin takes is connected; one that has run out is expired, saying where to make a new one; a new key brings it back", async () => {
+      await installFrom(t.platform, join(SEEDS, "garmin"));
+      t.platform.approveGrants(USER, "garmin");
+      let refused = false;
+      const fake = fakeGarmin((url, req) => {
+        if (url.pathname === TOKEN_PATH) return refused && req.headers.get("authorization") === "ApiKey garmin-old-key-test-only" ? new Response("Unauthorized", { status: 401 }) : new Response(jwt(1));
+        return Response.json([]);
+      });
+      const health = async () => {
+        const { status, detail } = await t.platform.connectionHealth(USER, "garmin");
+        return { status, detail };
+      };
+      try {
+        assert.deepEqual(await health(), { status: "needs_setup", detail: "needs GARMIN_API_KEY" });
+        assert.match(shelfManifest().requires.secrets[0].description, /connect\.garmin\.com\/app\/settings\/personalApiToken/);
+        assert.equal(fake.seen.length, 0, "no key: nothing is sent");
+        t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-old-key-test-only");
+        assert.equal((await health()).status, "connected");
+        refused = true;
+        const expired = await health();
+        assert.equal(expired.status, "expired");
+        assert.match(expired.detail!, /wrong, expired or revoked .*Make a new key in Garmin Connect on the web \(connect\.garmin\.com\/app\/settings\/personalApiToken\)/);
+        await assert.rejects(call("garmin", "get_sleep"), /Garmin refused the Personal API key/);
+        // A new key, pasted on the same connection: back without installing it again.
+        t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-new-key-test-only");
+        assert.equal((await health()).status, "connected");
+        assert.deepEqual((await call("garmin", "get_sleep")).nights, []);
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("Hewn's own refusal says so, not that the key is refused", async () => {
+      await installFrom(t.platform, join(SEEDS, "garmin"));
+      t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-egress-key-test-only");
+      t.platform.approveGrants(USER, "garmin");
+      const fake = fakeGarmin(() => new Response("egress denied: personal.connectapi.garmin.com is not in this capability's approved hosts", { status: 403 }));
+      try {
+        await assert.rejects(call("garmin", "get_steps"), /Hewn didn't send the request: personal\.connectapi\.garmin\.com is not in this capability's approved hosts\.$/);
+        assert.equal((await t.platform.connectionHealth(USER, "garmin")).status, "broken");
+      } finally {
+        fake.restore();
+      }
+    });
+  });
+
+  describe("notion", () => {
+    const TOKEN = "ntn_1234567890test0token0only0abcdef";
+    const DB = "11111111-1111-1111-1111-111111111111";
+    const ITEM = "22222222-2222-2222-2222-222222222222";
+    type Seen = { method: string; url: URL; auth: string | null; version: string | null; body: any };
+    /** A fake api.notion.com: `answer` gives each request's response; every request is recorded. */
+    const fakeNotion = (answer: (method: string, url: URL, body: any) => Response) => {
+      const seen: Seen[] = [];
+      const real = globalThis.fetch;
+      globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const req = new Request(input, init);
+        const url = new URL(req.url);
+        const raw = await req.text();
+        const body = raw ? JSON.parse(raw) : undefined;
+        seen.push({ method: req.method, url, auth: req.headers.get("authorization"), version: req.headers.get("notion-version"), body });
+        return answer(req.method, url, body);
+      }) as typeof fetch;
+      return { seen, restore: () => (globalThis.fetch = real) };
+    };
+    const rich = (s: string) => [{ type: "text", plain_text: s, text: { content: s } }];
+    const database = (properties: Record<string, unknown>) => ({ object: "database", id: DB, title: rich("Groceries"), url: "https://www.notion.so/groceries", properties });
+    const NAME = { id: "title", name: "Name", type: "title", title: {} };
+    const STATUS = {
+      id: "st",
+      name: "Status",
+      type: "status",
+      status: {
+        options: [{ id: "o1", name: "Not started" }, { id: "o2", name: "In progress" }, { id: "o3", name: "Bought" }, { id: "o4", name: "Skipped" }],
+        groups: [{ name: "To-do", option_ids: ["o1"] }, { name: "In progress", option_ids: ["o2"] }, { name: "Complete", option_ids: ["o3", "o4"] }],
+      },
+    };
+    const page = {
+      object: "page", id: ITEM, url: "https://www.notion.so/milk", created_time: "2026-12-01T10:00:00.000Z", last_edited_time: "2026-12-02T10:00:00.000Z",
+      parent: { type: "database_id", database_id: DB },
+      properties: {
+        Name: { id: "title", type: "title", title: rich("Milk") },
+        Status: { id: "st", type: "status", status: { id: "o1", name: "Not started" } },
+        Tags: { id: "tg", type: "multi_select", multi_select: [{ id: "t1", name: "dairy" }] },
+        Due: { id: "du", type: "date", date: { start: "2026-12-24", end: "2026-12-26" } },
+        Count: { id: "co", type: "number", number: 2 },
+        Note: { id: "no", type: "rich_text", rich_text: rich("Oat") },
+        Next: { id: "nx", type: "formula", formula: { type: "date", date: { start: "2026-12-25", end: null, time_zone: null } } },
+      },
+    };
+    const connect = async () => {
+      await installFrom(t.platform, join(SEEDS, "notion"));
+      t.platform.setSecret(USER, "notion", "NOTION_TOKEN", TOKEN);
+      t.platform.approveGrants(USER, "notion");
+    };
+
+    test("a connection that reads and writes two things: it reaches api.notion.com alone, and has nothing that deletes, archives or sets other properties", () => {
+      const m = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["capability.json"]));
+      assert.equal(m.kind, "connection");
+      assert.deepEqual(m.requires.hosts, ["api.notion.com"]);
+      assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect !== "read").map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`), ["mark_done:write", "add_item:write"]);
+      const src = text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["src/index.ts"]);
+      assert.doesNotMatch(src, /"DELETE"|archived:|in_trash:/);
+    });
+
+    test("lists the databases it sees with their properties, and a database's items with plain values, a page at a time", async () => {
+      await connect();
+      const fake = fakeNotion((method, url) => {
+        if (method === "POST" && url.pathname === "/v1/search") return Response.json({ object: "list", results: [database({ Name: NAME, Status: STATUS, Tags: { id: "tg", name: "Tags", type: "multi_select", multi_select: { options: [{ id: "t1", name: "dairy" }] } } })], has_more: true, next_cursor: "c2" });
+        if (method === "GET" && url.pathname === `/v1/databases/${DB}`) return Response.json(database({ Name: NAME, Status: STATUS }));
+        if (method === "POST" && url.pathname === `/v1/databases/${DB}/query`) return Response.json({ object: "list", results: [page], has_more: false, next_cursor: null });
+        return Response.json({ object: "error", status: 404, code: "object_not_found", message: "Could not find database" }, { status: 404 });
+      });
+      try {
+        const dbs = await call("notion", "list_databases", { page_size: 10 });
+        assert.deepEqual(dbs, {
+          databases: [{ id: DB, title: "Groceries", url: "https://www.notion.so/groceries", properties: [
+                { name: "Name", type: "title" },
+                {
+                  name: "Status",
+                  type: "status",
+                  options: ["Not started", "In progress", "Bought", "Skipped"],
+                  groups: [{ name: "To-do", options: ["Not started"] }, { name: "In progress", options: ["In progress"] }, { name: "Complete", options: ["Bought", "Skipped"] }],
+                },
+                { name: "Tags", type: "multi_select", options: ["dairy"] },
+              ],
+            },
+          ],
+          next_cursor: "c2",
+          hint: null,
+        });
+        assert.deepEqual(fake.seen[0].body, { filter: { property: "object", value: "database" }, page_size: 10 });
+        const items = await call("notion", "list_items", { database_id: DB, cursor: "abc" });
+        assert.deepEqual(items.items, [{ id: ITEM, title: "Milk", url: "https://www.notion.so/milk", properties: { Name: "Milk", Status: "Not started", Tags: ["dairy"], Due: "2026-12-24", "Due end": "2026-12-26", Count: 2, Note: "Oat", Next: "2026-12-25" }, created_time: "2026-12-01T10:00:00.000Z", last_edited_time: "2026-12-02T10:00:00.000Z", done: false }]);
+        assert.equal(items.done_property, "Status");
+        assert.equal(items.next_cursor, null);
+        assert.deepEqual(fake.seen.at(-1)!.body, { page_size: 30, start_cursor: "abc" });
+        await assert.rejects(call("notion", "list_items", { database_id: "33333333333333333333333333333333" }), /isn't there, or isn't shared with this connection\. With an internal connection token .*••• › Connections/);
+        for (const s of fake.seen) assert.deepEqual([s.url.host, s.auth, s.version], ["api.notion.com", `Bearer ${TOKEN}`, "2022-06-28"]);
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("says whether each item is done by mark_done's rule, and lists only the items not done (or done) when asked", async () => {
+      await connect();
+      let schema: Record<string, unknown> = { Name: NAME, Status: STATUS };
+      const at = (status: { id: string; name: string } | null, extra: Record<string, unknown> = {}) => ({ ...page, properties: { ...page.properties, Status: { id: "st", type: "status", status }, ...extra } });
+      let results: unknown[] = [];
+      const fake = fakeNotion((method, url) => {
+        if (method === "GET" && url.pathname === `/v1/databases/${DB}`) return Response.json(database(schema));
+        if (method === "POST" && url.pathname === `/v1/databases/${DB}/query`) return Response.json({ object: "list", results, has_more: false, next_cursor: null });
+        return Response.json({ message: "no" }, { status: 400 });
+      });
+      const queries = () => fake.seen.filter((s) => s.method === "POST").map((s) => s.body);
+      const done = async (input: Record<string, unknown> = {}) => (await call("notion", "list_items", { database_id: DB, ...input })).items.map((i: { done: boolean | null }) => i.done);
+      try {
+        // A status: done for any option in its Complete group (Bought, Skipped), not for the others.
+        results = [at({ id: "o1", name: "Not started" }), at({ id: "o2", name: "In progress" }), at({ id: "o3", name: "Bought" }), at({ id: "o4", name: "Skipped" })];
+        assert.deepEqual(await done(), [false, false, true, true]);
+        assert.equal(queries().at(-1).filter, undefined, "no filter asked for, none sent");
+        // Not done: Notion leaves out every Complete option, so the cursor pages through open items only.
+        results = [];
+        await done({ done: false });
+        assert.deepEqual(queries().at(-1), { page_size: 30, filter: { and: [{ property: "st", status: { does_not_equal: "Bought" } }, { property: "st", status: { does_not_equal: "Skipped" } }] } });
+        await done({ done: true, page_size: 5 });
+        assert.deepEqual(queries().at(-1), { page_size: 5, filter: { or: [{ property: "st", status: { equals: "Bought" } }, { property: "st", status: { equals: "Skipped" } }] } });
+        // One checkbox and no status: the checkbox decides, as for mark_done.
+        schema = { Name: NAME, Got: { id: "gt", name: "Got", type: "checkbox", checkbox: {} } };
+        results = [at(null, { Got: { id: "gt", type: "checkbox", checkbox: true } }), at(null, { Got: { id: "gt", type: "checkbox", checkbox: false } })];
+        assert.deepEqual(await done(), [true, false]);
+        await done({ done: false });
+        assert.deepEqual(queries().at(-1).filter, { property: "gt", checkbox: { equals: false } });
+        // Two ways to mark done: null until one is named, and a filter on neither is refused with which there are.
+        schema = { Name: NAME, Status: STATUS, Got: { id: "gt", name: "Got", type: "checkbox", checkbox: {} } };
+        results = [at({ id: "o3", name: "Bought" }, { Got: { id: "gt", type: "checkbox", checkbox: false } })];
+        const both = await call("notion", "list_items", { database_id: DB });
+        assert.equal(both.done_property, "Status", "one status decides, a checkbox beside it doesn't count");
+        schema = { Name: NAME, Got: { id: "gt", name: "Got", type: "checkbox", checkbox: {} }, Paid: { id: "pd", name: "Paid", type: "checkbox", checkbox: {} } };
+        results = [at(null, { Got: { id: "gt", type: "checkbox", checkbox: true }, Paid: { id: "pd", type: "checkbox", checkbox: false } })];
+        const two = await call("notion", "list_items", { database_id: DB });
+        assert.deepEqual([two.done_property, two.items[0].done], [null, null]);
+        const sent = queries().length;
+        await assert.rejects(call("notion", "list_items", { database_id: DB, done: false }), /more than one way to mark done \(Got, Paid\): name one as property/);
+        assert.equal(queries().length, sent, "nothing is queried for a filter it can't apply");
+        assert.deepEqual(await done({ property: "Paid" }), [false]);
+        await assert.rejects(call("notion", "list_items", { database_id: DB, property: "Name" }), /Name isn't a status or checkbox property of its database: it has Got, Paid\./);
+        // A status with no Complete option: nothing is done, and only-done asks Notion nothing.
+        schema = { Name: NAME, Status: { ...STATUS, status: { ...STATUS.status, groups: STATUS.status.groups.slice(0, 2) } } };
+        results = [at({ id: "o3", name: "Bought" })];
+        assert.deepEqual(await done(), [false]);
+        const none = queries().length;
+        assert.deepEqual(await call("notion", "list_items", { database_id: DB, done: true }), { database_id: DB, done_property: "Status", items: [], next_cursor: null });
+        assert.equal(queries().length, none);
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("marks an item done: its status to the first Complete option, or its checkbox, and sends no other property", async () => {
+      await connect();
+      let schema: Record<string, unknown> = { Name: NAME, Status: STATUS, Urgent: { id: "ur", name: "Urgent", type: "checkbox", checkbox: {} } };
+      let current: any = page;
+      const fake = fakeNotion((method, url) => {
+        if (method === "GET" && url.pathname === `/v1/pages/${ITEM}`) return Response.json(current);
+        if (method === "GET" && url.pathname === `/v1/databases/${DB}`) return Response.json(database(schema));
+        if (method === "PATCH" && url.pathname === `/v1/pages/${ITEM}`) return Response.json(page);
+        return Response.json({ message: "no" }, { status: 400 });
+      });
+      const patches = () => fake.seen.filter((s) => s.method === "PATCH").map((s) => s.body);
+      try {
+        assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM }), { id: ITEM, property: "Status", value: "Bought" });
+        assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM, property: "Urgent" }), { id: ITEM, property: "Urgent", value: true });
+        assert.deepEqual(patches(), [{ properties: { st: { status: { name: "Bought" } } } }, { properties: { ur: { checkbox: true } } }]);
+        await assert.rejects(call("notion", "mark_done", { item_id: ITEM, property: "Name" }), /Name isn't a status or checkbox property of its database: it has Status, Urgent\./);
+        await assert.rejects(call("notion", "mark_done", { item_id: ITEM, property: "__proto__" }), /isn't a status or checkbox property/);
+        schema = { Name: NAME, Done: { id: "dn", name: "Done", type: "checkbox", checkbox: {} } };
+        assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM }), { id: ITEM, property: "Done", value: true });
+        schema = { Name: NAME, Done: { id: "dn", name: "Done", type: "checkbox", checkbox: {} }, Bought: { id: "bt", name: "Bought", type: "checkbox", checkbox: {} } };
+        await assert.rejects(call("notion", "mark_done", { item_id: ITEM }), /more than one way to mark done \(Done, Bought\): name one as property/);
+        assert.equal(patches().length, 3);
+        // Done already: an item Skipped (in the Complete group) or ticked is left as it is, with nothing sent.
+        schema = { Name: NAME, Status: STATUS, Done: { id: "dn", name: "Done", type: "checkbox", checkbox: {} } };
+        current = { ...page, properties: { ...page.properties, Status: { id: "st", type: "status", status: { id: "o4", name: "Skipped" } }, Done: { id: "dn", type: "checkbox", checkbox: true } } };
+        assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM }), { id: ITEM, property: "Status", value: "Skipped" });
+        assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM, property: "Done" }), { id: ITEM, property: "Done", value: true });
+        assert.equal(patches().length, 3);
+        for (const s of fake.seen) assert.ok(!JSON.stringify(s.body ?? {}).match(/archived|in_trash/), "nothing archives");
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("adds an item with its title and plain property values; refuses a property it doesn't know or can't set", async () => {
+      await connect();
+      const fake = fakeNotion((method, url) => {
+        if (method === "GET" && url.pathname === `/v1/databases/${DB}`) return Response.json(database({ Name: NAME, Status: STATUS, Count: { id: "co", name: "Count", type: "number", number: {} }, Due: { id: "du", name: "Due", type: "date", date: {} }, Who: { id: "wh", name: "Who", type: "people", people: {} }, Tags: { id: "tg", name: "Tags", type: "multi_select", multi_select: { options: [{ id: "t1", name: "Dairy" }] } } }));
+        if (method === "POST" && url.pathname === "/v1/pages") return Response.json({ ...page, id: ITEM });
+        return Response.json({ message: "no" }, { status: 400 });
+      });
+      try {
+        assert.deepEqual(await call("notion", "add_item", { database_id: DB, title: "Bread", properties: { Count: 1, Due: "2026-12-24", Status: "In progress", Tags: ["Dairy"] } }), { id: ITEM, url: "https://www.notion.so/milk" });
+        const sent = fake.seen.find((s) => s.method === "POST")!.body;
+        assert.deepEqual(sent, { parent: { database_id: DB }, properties: { title: { title: [{ type: "text", text: { content: "Bread" } }] }, co: { number: 1 }, du: { date: { start: "2026-12-24" } }, st: { status: { name: "In progress" } }, tg: { multi_select: [{ name: "Dairy" }] } } });
+        await assert.rejects(call("notion", "add_item", { database_id: DB, title: "Bread", properties: { Price: 3 } }), /no property Price: it has Name, Status, Count, Due, Who, Tags/);
+        await assert.rejects(call("notion", "add_item", { database_id: DB, title: "Bread", properties: { Tags: ["Diary"] } }), /Tags has no option Diary: it has Dairy\. add_item doesn't add options\./);
+        await assert.rejects(call("notion", "add_item", { database_id: DB, title: "Bread", properties: { Due: "12/24/2026" } }), /Due is a date property: give it an ISO date/);
+        await assert.rejects(call("notion", "add_item", { database_id: DB, title: "Bread", properties: { Who: "Ann" } }), /Who is a people property, which add_item can't set/);
+        await assert.rejects(call("notion", "add_item", { database_id: DB, title: "Bread", properties: { Count: "one" } }), /Count is a number property: give it a number/);
+        assert.equal(fake.seen.filter((s) => s.method === "POST").length, 1, "nothing is sent for a refused item");
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("health on Accounts: no key needs setup; nothing shared says so and how to share; a key Notion refuses is expired", async () => {
+      await installFrom(t.platform, join(SEEDS, "notion"));
+      t.platform.approveGrants(USER, "notion");
+      let answer = (): Response => Response.json({ object: "list", results: [], has_more: false, next_cursor: null });
+      const fake = fakeNotion(() => answer());
+      const health = async () => {
+        const { status, detail } = await t.platform.connectionHealth(USER, "notion");
+        return { status, detail };
+      };
+      try {
+        assert.deepEqual(await health(), { status: "needs_setup", detail: "needs NOTION_TOKEN" });
+        const asked = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["capability.json"])).requires.secrets[0].description;
+        assert.match(asked, /^An internal connection token \(recommended\).*••• › Connections.*Or, the quick way, a personal access token/);
+        assert.equal(fake.seen.length, 0, "no key: nothing is sent");
+        t.platform.setSecret(USER, "notion", "NOTION_TOKEN", TOKEN);
+        const empty = await health();
+        assert.equal(empty.status, "connected", "an empty answer isn't a broken connection");
+        assert.match(empty.detail!, /no database is shared with it yet\. .*open the database, then ••• › Connections, and add this connection/);
+        assert.match((await call("notion", "list_databases")).hint, /It sees no database yet\. .*••• › Connections/);
+        answer = () => Response.json({ object: "list", results: [database({ Name: NAME })], has_more: false, next_cursor: null });
+        assert.deepEqual(await health(), { status: "connected", detail: "Sees one database, such as Groceries." });
+        answer = () => Response.json({ object: "error", status: 401, code: "unauthorized", message: "API token is invalid." }, { status: 401 });
+        const refused = await health();
+        assert.equal(refused.status, "expired");
+        assert.match(refused.detail!, /has run out \(a personal access token lasts at most a year\)/);
+        await assert.rejects(call("notion", "list_databases"), /Notion refused the key/);
+        answer = () => new Response("egress denied: api.notion.com is not in this capability's approved hosts", { status: 403 });
+        await assert.rejects(call("notion", "list_databases"), /Hewn didn't send the request: api\.notion\.com is not in this capability's approved hosts\.$/);
       } finally {
         fake.restore();
       }

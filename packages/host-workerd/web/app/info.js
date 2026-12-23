@@ -5,8 +5,9 @@ import { HEALTH } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
-import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
+import { backBar, go, goAfter, HEWNS_TOOLS, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { grantsSheet, grantText, kindPill, signInDialog, TIERS } from "./grants.js";
+import { offerUpdatesAgain, updateTool } from "./hub.js";
 import { toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
 import { plural } from "./intake.js";
@@ -144,21 +145,22 @@ async function infoPage(id) {
   if (!here()) return;
   if (cap.kind === "connection") return connectionPage(c, cap, all, agents, calls.items);
   const req = cap.requires?.model;
-  const [scheds, home, m, instr, data] = await Promise.all([
+  const [scheds, home, m, instr, data, update] = await Promise.all([
     api("/schedules").catch(() => []),
     api("/home").catch(() => ({ layout: [], gallery: [] })),
     req ? api("/models").catch(() => null) : null,
     api(`/capabilities/${enc(id)}/instructions`).catch(() => ({ lines: [] })),
     api(`/capabilities/${enc(id)}/data`).catch(() => null),
+    cap.origin ? updateOf(id) : null,
   ]);
   if (!here()) return;
   const ops = runnableOps(cap);
   const items = cap.authorization?.items ?? [];
   const config = cap.authorization?.config ?? [];
-  // The tools it needs, and those it works with but doesn't need (optional): "works with", as Hewn's tools say.
+  // The tools it needs, and those it works with but doesn't need (optional): "works with", as Official Tools say.
   const uses = (cap.requires?.capabilities ?? []).filter((u) => !u.optional).map((u) => u.id);
   const worksWith = [...new Set((cap.requires?.capabilities ?? []).filter((u) => u.optional).map((u) => u.id))].filter((x) => !uses.includes(x));
-  // One it works with that you don't have: by the name and glyph Hewn's tools give it (toolRef), not its id.
+  // One it works with that you don't have: by the name and glyph Official Tools give it (toolRef), not its id.
   const shelfNames = { all, ...(await toolNames(worksWith.filter((x) => !all.has(x)))) };
   if (!here()) return;
   const usedBy = (cap.usedBy ?? []).map((u) => u.id);
@@ -205,6 +207,7 @@ async function infoPage(id) {
     const fix = () => fixSuspended(c);
     notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, suspendedText(cap.status.suspended.reason)), h("button", { class: "sm", onclick: fix }, "Ask builder to fix"), h("button", { class: "sm primary", onclick: resume }, "Resume")));
   }
+  if (update) notices.push(updateBand(update));
   const shownPending = pending.filter((i) => !denied(i));
   // An optional tool's operation (it runs without it) is asked for, but isn't among what it needs before it can run.
   const shownNeeded = shownPending.filter((i) => !i.optional);
@@ -535,8 +538,39 @@ async function infoPage(id) {
  * operation opens the Run view, health shows its last result); Used by and Settings (sign-in, its
  * config as one form, one Save) on the right.
  */
+/** Official Tools' later version of this tool, if it has one (installed from them, unchanged since). */
+const updateOf = (id) => api("/hub-updates").then((us) => us.find((u) => u.capabilityId === id) ?? null, () => null);
+
+/** #472, the owner's pick A: a band on the tool's page that says a later version is available, with Update. */
+function updateBand(u) {
+  // Updates for this tool were turned off (the Updates sheet): the way back, after which the band shows.
+  if (!u.offered) {
+    const again = h("button", { class: "sm" }, "Turn updates on again");
+    const line = h("div", { class: "notice info info-notice upd-band upd-off-band" }, h("span", { class: "grow" }, "Updates from Official Tools are off for this tool."), again);
+    again.addEventListener("click", async () => {
+      const waited = buttonWaits(again);
+      try {
+        await offerUpdatesAgain(u);
+      } catch (e) {
+        return waited(), fail(e);
+      }
+      line.replaceWith(updateBand({ ...u, offered: true }));
+    });
+    return line;
+  }
+  const update = h("button", { class: "sm primary" }, "Update");
+  update.addEventListener("click", () => updateTool(u, update));
+  return h(
+    "div",
+    { class: "notice info info-notice upd-band" },
+    h("span", { class: "grow" }, h("span", { class: "upd-line" }, h("b", {}, `v${u.to} is available`), u.line && ` · ${u.line}`), h("span", { class: "upd-sub" }, "Data, secrets, settings and schedules stay as they are.")),
+    h("span", { class: "row tight" }, h("a", { class: "btn link sm", href: `${HEWNS_TOOLS}/${enc(u.id)}` }, "What changed ›"), update),
+  );
+}
+
 async function connectionPage(c, cap, all, agents, calls) {
   const again = routeAgain();
+  const update = cap.origin ? await updateOf(c.id) : null;
   const id = c.id;
   const name = h("span", {}, cap.name);
   const ops = runnableOps(cap);
@@ -572,6 +606,7 @@ async function connectionPage(c, cap, all, agents, calls) {
         h("div", { class: "grow col" }, h("h1", { class: "title-xl" }, name), healthLine),
         needsSetup && h("button", { class: "primary", onclick: () => grantsSheet(id).then(again) }, "Set up"),
       ),
+      update && updateBand(update),
       h(
         "div",
         { class: "info-sections" },

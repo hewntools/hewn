@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Hewn's tools (Q1–Q3, Q5), under + New: one grid of Hewn's own tools (Official), shipped with the
+// Official Tools (Q1–Q3, Q5), under + New: one grid of Official Tools, shipped with the
 // release, so it works offline. A tool's page: its screens, Hewn's reading, its operations, what it
 // needs, Source code, Install (or Open and Install a copy). Installing opens the one install sheet.
 // (The file keeps the name of the Hub tab it was until 0.4.11.)
-import { api, caps, enc, fail, h, modal, setWallpaper, sheetActions, skeleton } from "../kit.js";
-import { brandTile, HEWNS_TOOLS, hues, page, put, settings, stillHere, topBar, view } from "./frame.js";
+import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
+import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, settings, stillHere, topBar, view } from "./frame.js";
 import { bundleTile, firstNotice, installFromFileOrLink, installSheet, sourceSheet, toolRef } from "./install.js";
+import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
 import { openCapability } from "./tool-actions.js";
 
-export { hubCard, hubPage, hubToolPage };
+export { hubCard, hubPage, hubToolPage, offerUpdatesAgain, updateTool, updatesNotNow, updatesSheet };
 
 const PER_PAGE = 9;
 
@@ -28,10 +29,34 @@ function needsLine(c, modelReady, names) {
   return h("div", { class: `small hub-needs ${c.needs.model && !modelReady ? "warn-text" : ""}` }, parts.flatMap((x, i) => [i > 0 && " · ", x]));
 }
 
+/** A secret's tile: amber, with a key's 5×5 glyph (the chip's at 18 px, the page's card's at 40). */
+const KEY_GLYPH = [[2, 0], [3, 0], [4, 0], [2, 1], [4, 1], [2, 2], [3, 2], [4, 2], [1, 3], [0, 4]];
+const secretTile = (size) => bundleTile({ id: "secret", name: "secret", icon: { hue: 75, saturation: 100, glyph: KEY_GLYPH } }, size);
+
+/** A connection's secret on its card: "Your GitHub token · read-only". */
+const secretChip = (k) => h("div", { class: "secret-chip" }, secretTile(18), h("span", {}, k.chip));
+
+/**
+ * Secret, on a connection's page: what it is, what it lets the connection do and not, a line more when it needs one,
+ * where the owner pastes it (in Hewn, not in a tool), and where to make one.
+ */
+function secretCard(k, name) {
+  return h(
+    "div",
+    { class: "card info-section secret-card" },
+    h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "Secret")),
+    h("div", { class: "row tight" }, secretTile(40), h("div", { class: "grow col" }, h("span", { class: "strong" }, k.title), h("span", { class: "small muted" }, k.kind))),
+    h("div", { class: "secret-grid" }, k.can.flatMap((r) => [h("span", {}, r.what), h("span", { class: `secret-word ${r.tone}` }, r.word)])),
+    k.note && h("div", { class: "small muted" }, k.note),
+    h("div", { class: "small muted" }, `Paste it under Connections › ${name} › Set up once it's installed. Only this connection can use it.`),
+    h("a", { class: "link sm self-start", href: k.where, target: "_blank", rel: "noopener noreferrer" }, "Where to make one ›"),
+  );
+}
+
 /** The Official mark: Hewn's 16px tile and the word, in the accent's ink. */
 const official = () => h("span", { class: "row tight hub-official" }, brandTile(16), h("span", { class: "small" }, "Official"));
 
-/** One card (Q2), the same in Hewn's tools and on the hosted first run. `names`: where it looks up the tools it names (toolRef). */
+/** One card (Q2), the same in Official Tools and on the hosted first run. `names`: where it looks up the tools it names (toolRef). */
 function hubCard(c, { modelReady = true, names } = {}) {
   // The screen fills its 16:9 frame (the shots are taken at 16:9), cut at the bottom if anything.
   const shot = c.images.includes("screen") ? h("img", { src: imageUrl(c, "screen"), alt: "", loading: "lazy" }) : h("span", { class: "hub-shot-empty" }, bundleTile(c, 48));
@@ -45,6 +70,7 @@ function hubCard(c, { modelReady = true, names } = {}) {
       h("div", { class: "row tight" }, bundleTile(c, 28), h("span", { class: "strong grow clip-1" }, c.name), c.installed && h("span", { class: "pill ok" }, "Installed")),
       h("div", { class: "small muted" }, c.line),
       needsLine(c, modelReady, names),
+      c.secret && secretChip(c.secret),
       h("div", { class: "grow" }),
       h("div", { class: "hub-card-foot" }, official()),
     ),
@@ -61,13 +87,13 @@ async function modelIsReady() {
 /** Stage an Official tool and open the install sheet (Hewn's reading ships with it; a name you have already is offered as "<name> 2"). */
 async function installFromHub(id) {
   const preview = await api(`/hub/${enc(id)}/stage`, { method: "POST" });
-  return installSheet(preview, { from: "From Hewn's tools · Official" });
+  return installSheet(preview, { from: "From Official Tools" });
 }
 
-/** Hewn's tools are a step into + New: their back button goes to New. */
+/** Official Tools are a step into + New: their back button goes to New. */
 const TO_NEW = { back: ["New", "#/new"] };
 
-/** Q2 Hewn's tools: search, Install from a file or link, All · Official · popular tags, one grid, paging. */
+/** Q2 Official Tools: search, Install from a file or link, All · Official · popular tags, one grid, paging. */
 async function hubPage(q) {
   const here = stillHere();
   page(TO_NEW, 960, skeleton("30%", "90%", "90%"));
@@ -84,13 +110,13 @@ async function hubPage(q) {
   const counts = new Map();
   for (const t of tools) for (const tag of t.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
   const popular = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 6).map(([t]) => t);
-  const search = h("input", { type: "search", class: "grow", placeholder: `Search ${tools.length} tools`, "aria-label": "Search Hewn's tools" });
+  const search = h("input", { type: "search", class: "grow", placeholder: `Search ${tools.length} tools`, "aria-label": "Search Official Tools" });
   search.addEventListener("input", () => ((text = search.value.trim().toLowerCase()), (at = 0), draw()));
   const chip = (key, label) => h("button", { class: `chip plain ${filter === key ? "selected" : ""}`, onclick: () => ((filter = key), (at = 0), draw()) }, label);
   const draw = () => {
     put(chips, chip("all", "All"), h("button", { class: `chip plain ${filter === "official" ? "selected" : ""}`, onclick: () => ((filter = "official"), (at = 0), draw()) }, brandTile(16), "Official"), popular.length > 0 && h("span", { class: "chip-divider" }), popular.map((t) => chip(t, t)));
     const shown = tools.filter((t) => (filter === "all" || filter === "official" ? true : t.tags.includes(filter)) && (!text || `${t.name} ${t.line} ${t.tags.join(" ")}`.toLowerCase().includes(text)));
-    put(grid, shown.length ? shown.slice(at, at + PER_PAGE).map((c) => hubCard(c, { modelReady, names })) : h("div", { class: "muted hub-none" }, "None of Hewn's tools matches that."));
+    put(grid, shown.length ? shown.slice(at, at + PER_PAGE).map((c) => hubCard(c, { modelReady, names })) : h("div", { class: "muted hub-none" }, "None of the Official Tools matches that."));
     const pages = shown.length > PER_PAGE;
     put(
       paging,
@@ -102,7 +128,7 @@ async function hubPage(q) {
   page(
     TO_NEW,
     960,
-    h("div", { class: "row hub-head" }, h("h1", { class: "flush" }, "Hewn's tools"), search, h("button", { onclick: () => installFromFileOrLink().catch(fail) }, "Install from a file or link…")),
+    h("div", { class: "row hub-head" }, h("h1", { class: "flush" }, "Official Tools"), search, h("button", { onclick: () => installFromFileOrLink().catch(fail) }, "Install from a file or link…")),
     h("div", { class: "row" }, chips),
     grid,
     paging,
@@ -113,13 +139,10 @@ async function hubPage(q) {
 const enlarge = (src, alt) =>
   modal((close) => [h("img", { class: "lightbox-img", src, alt, onclick: () => close() }), sheetActions(h("button", { onclick: () => close() }, "Close"))], { width: 1200, cls: "lightbox" });
 
-/** What it stores, from Hewn's reading, as "Keeps …" ("Plants with …" reads "Keeps plants with …"). */
-const keepsLine = (s) => (/^keeps\b/i.test(s) ? s : `Keeps ${/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s}`);
-
-/** Q3 one of Hewn's tools: its page. */
+/** Q3 one of the Official Tools: its page. */
 async function hubToolPage(id) {
   const here = stillHere();
-  view(topBar("", { back: ["Hewn's tools", HEWNS_TOOLS] }), h("main", { class: "column", style: { "--w": "880px" } }, skeleton("40%", "90%", "70%")));
+  view(topBar("", { back: ["Official Tools", HEWNS_TOOLS] }), h("main", { class: "column", style: { "--w": "880px" } }, skeleton("40%", "90%", "70%")));
   const [t, all, { tools: shelf }] = await Promise.all([api(`/hub/${enc(id)}`), api("/capabilities").catch(() => []), api("/hub").catch(() => ({ tools: [] }))]);
   if (!here()) return;
   setWallpaper(await hues([t.icon?.hue ?? 250]));
@@ -145,7 +168,7 @@ async function hubToolPage(id) {
     return h("button", { class: `hub-shot-btn ${n}`, "aria-label": `${alt}, larger`, onclick: () => enlarge(src, alt) }, h("img", { src, alt }));
   };
   view(
-    topBar("", { back: ["Hewn's tools", HEWNS_TOOLS] }),
+    topBar("", { back: ["Official Tools", HEWNS_TOOLS] }),
     h(
       "main",
       { class: "column hub-page", style: { "--w": "880px" } },
@@ -165,13 +188,14 @@ async function hubToolPage(id) {
         h(
           "div",
           { class: "stack-md" },
-          h("div", { class: "card info-section hub-what" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "What it does")), h("div", { class: "pretty" }, t.summary.message), t.summary.keeps && h("div", { class: "small muted" }, keepsLine(t.summary.keeps)), t.summary.reaches && h("div", { class: "small muted" }, t.summary.reaches), h("button", { class: "link self-start install-source", onclick: source }, "Source code ›")),
+          h("div", { class: "card info-section hub-what" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "What it does")), h("div", { class: "pretty" }, t.summary.message), t.summary.keeps && h("div", { class: "small muted" }, t.summary.keeps), t.summary.reaches && h("div", { class: "small muted" }, t.summary.reaches), h("button", { class: "link self-start install-source", onclick: source }, "Source code ›")),
           h("div", { class: "card info-section" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, `Operations · ${t.operations.length}`)), h("ul", { class: "list" }, t.operations.map((o) => h("li", {}, h("div", { class: "grow" }, h("span", { class: "mono" }, o.name), o.description && h("span", { class: "sub clip-1" }, o.description)), h("span", { class: `pill ${o.sideEffect === "read" ? "" : o.sideEffect === "destructive" ? "danger" : "accent"}` }, o.sideEffect))))),
         ),
         h(
           "div",
           { class: "stack-md" },
-          h("div", { class: "card info-section" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "What it needs")), h("ul", { class: "list" }, needs.length ? needs : h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Nothing outside itself")))),
+          t.secretCard && secretCard(t.secretCard, t.name),
+          h("div", { class: "card info-section" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "What it needs")), h("ul", { class: "list" }, needs.length ? needs : h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Nothing outside the tool is needed.")))),
           // A version opens its code, as a version does in Info.
           h(
             "div",
@@ -183,4 +207,116 @@ async function hubToolPage(id) {
       ),
     ),
   );
+}
+
+// ---------- updates (#472): a later version of an Official tool you installed and haven't changed ----------
+
+/** "A and B", "A, B and C". */
+const andList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+
+/** Starts one tool's update (`u` from /api/hub-updates): its next version, through the usual checks. Resolves with the build. */
+async function startUpdate(u) {
+  const b = await api(`/hub-updates/${enc(u.capabilityId)}`, { method: "POST" });
+  invalidateCaps();
+  return b;
+}
+
+/** Update, from a tool's page or the sheet's row: the build's page follows, as an install's does. */
+async function updateTool(u, button) {
+  const waited = button && buttonWaits(button, "Updating…");
+  const goOn = goAfter();
+  try {
+    const b = await startUpdate(u);
+    waited?.(false);
+    goOn(`#/b/${enc(b.buildId)}`);
+    return true;
+  } catch (e) {
+    waited?.();
+    fail(e);
+    return false;
+  }
+}
+
+/**
+ * The Inbox's "Updates · N" row opens this: each tool with v1 → v2 and what it brings, an Update for each, and one
+ * button for all of them. Each keeps its data; the owner's press starts it.
+ */
+async function updatesSheet() {
+  // The Inbox row's: those not set aside (Not now) and still offered.
+  let updates = (await api("/hub-updates")).filter((u) => u.offered && !u.notNow);
+  const all = await caps().catch(() => new Map());
+  if (!updates.length) return toast("Your Official Tools are up to date", { dot: "" });
+  return modal(
+    (close) => {
+      const list = h("ul", { class: "list upd-list" });
+      const every = h("button", { class: "primary" });
+      const draw = () => {
+        if (!updates.length) return close(true);
+        put(list, updates.map(row));
+        every.textContent = updates.length === 2 ? "Update both" : `Update all ${updates.length}`;
+        every.hidden = updates.length < 2;
+      };
+      // Updates for this tool stop being offered: out of this list and the Inbox; its page turns them back on.
+      const stopOffering = async (u, button) => {
+        const waited = buttonWaits(button);
+        try {
+          await api(`/hub-updates/${enc(u.capabilityId)}/offered`, { method: "PUT", body: { offered: false } });
+        } catch (e) {
+          return waited(), fail(e);
+        }
+        updates = updates.filter((x) => x !== u);
+        pollInbox();
+        toast(`Updates for ${u.name} are off. Turn them on again on its page.`);
+        draw();
+      };
+      const row = (u) => {
+        const update = h("button", { class: "sm" }, "Update");
+        update.addEventListener("click", async () => (await updateTool(u, update)) && close(true));
+        const off = h("button", { class: "link sm upd-off" }, "Turn off updates for this tool");
+        off.addEventListener("click", () => stopOffering(u, off));
+        return h(
+          "li",
+          {},
+          appIcon(all.get(u.capabilityId) ?? { id: u.capabilityId, name: u.name }, { size: 36 }),
+          h("div", { class: "grow col" }, h("span", {}, `${u.name} · v${u.from} → v${u.to}`), u.line && h("span", { class: "sub" }, u.line), off),
+          update,
+        );
+      };
+      every.addEventListener("click", async () => {
+        const waited = buttonWaits(every, "Updating…");
+        const started = [];
+        for (const u of updates) {
+          try {
+            await startUpdate(u);
+            started.push(u.name);
+          } catch (e) {
+            fail(e);
+          }
+        }
+        waited(false);
+        close(true);
+        if (started.length) toast(`${andList(started)} ${started.length === 1 ? "is" : "are"} updating`);
+      });
+      draw();
+      return [
+        h("div", { class: "row sheet-head" }, brandTile(48), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, "Updates"), h("div", { class: "small faint" }, "Official Tools you haven't changed"))),
+        list,
+        h("div", { class: "small muted" }, "Data, secrets, settings and schedules stay as they are."),
+        sheetActions(h("button", { onclick: () => close() }, "Close"), every),
+      ];
+    },
+    { width: 520, cls: "upd-sheet" },
+  );
+}
+
+/** Not now: the Inbox's Updates row goes until Official Tools have a newer version of one of them. */
+async function updatesNotNow(capabilityIds) {
+  for (const id of capabilityIds) await api(`/hub-updates/${enc(id)}/not-now`, { method: "POST" }).catch(() => {});
+  pollInbox();
+}
+
+/** The way back, on the tool's page: its updates offered again. */
+async function offerUpdatesAgain(u) {
+  await api(`/hub-updates/${enc(u.capabilityId)}/offered`, { method: "PUT", body: { offered: true } });
+  pollInbox();
 }

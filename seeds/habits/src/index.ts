@@ -108,6 +108,33 @@ export const operations = {
     };
   },
 
+  // Lines for the daily brief (seeds/daily-brief), which reads them each morning: how yesterday went, and the streaks.
+  "brief_lines@1"(_input: Record<string, never>, { db }: Ctx) {
+    const date = today();
+    const yesterday = addDays(date, -1);
+    // Only habits kept yesterday: added before today, or checked in on a day before it.
+    const since = new Map((db.prepare("SELECT h.id, h.created_at, MIN(c.date) AS first FROM habits h LEFT JOIN check_ins c ON c.habit_id = h.id GROUP BY h.id").all() as { id: string; created_at: string; first: string | null }[]).map((r) => [r.id, r.first && r.first < iso(new Date(r.created_at)) ? r.first : iso(new Date(r.created_at))]));
+    const habits = day(db, yesterday).filter((h) => (since.get(h.habitId) ?? date) <= yesterday);
+    const missed = habits.filter((h) => !h.done);
+    const count = habits.length - missed.length;
+    const lines: { id: string; label: string; text: string }[] = [];
+    if (habits.length)
+      lines.push({
+        id: "yesterday",
+        label: "How yesterday went",
+        text: (count === habits.length
+          ? `Habits yesterday: all ${habits.length} done.`
+          : count === 0
+            ? `Habits yesterday: none of ${habits.length} done.`
+            : `Habits yesterday: ${count} of ${habits.length} done. Missed: ${missed.map((h) => h.name).join(", ")}.`
+        ).slice(0, 300),
+      });
+    // Streaks as of today: a habit not checked in yet today still has yesterday's run.
+    const runs = day(db, date).filter((h) => h.streak >= 2).sort((a, b) => b.streak - a.streak).slice(0, 3);
+    if (runs.length) lines.push({ id: "streaks", label: "Streaks", text: `Streaks: ${runs.map((h) => `${h.name}, ${h.streak} days`).join("; ")}.`.slice(0, 300) });
+    return { lines };
+  },
+
   // The widget Habits draws itself (ui/widgets/today.html): this returns what fills it, and its plain words. Widgets
   // get a read-only database; a tick on it runs check_in@1, a normal (writing) call.
   "widget_today@1"(_input: Record<string, never>, { db }: Ctx) {
@@ -145,6 +172,8 @@ export const operations = {
     return {
       text,
       weekday,
+      // The small size's: "Wednesday 23 Dec" is wider than it has room for beside the tool's icon.
+      wd: new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short" }),
       date: new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }),
       count,
       total,

@@ -135,7 +135,7 @@ type CreateRequest = {
 
 /**
  * A candidate handed to Hewn ready-made (`Builds.submit`): a client's, through `capabilities_submit`
- * (builder "submitted"), or an install from a file, a link or Hewn's own tools (builder "bundle", the
+ * (builder "submitted"), or an install from a file, a link or Official Tools (builder "bundle", the
  * owner's). No builder runs; the files go through validation as any build's.
  */
 export interface SubmitEntry {
@@ -155,6 +155,8 @@ export interface SubmitEntry {
   source?: ToolSource;
   sample?: boolean;
   summary?: BundleSummary;
+  /** Installs only: the schedules its listing suggests that the owner left on, set up once it's live (as a create's approved ones). */
+  schedules?: ApprovedSchedule[];
   /** The version the files were written on: a change while the tool is at another one is refused. */
   baseVersion?: number;
 }
@@ -1008,7 +1010,7 @@ export class Builds extends Domain {
   /**
    * Install a capability from a directory the host knows how to copy (`hewn install <dir>`,
    * builder `copy:<dir>`) or from files given as they are (`keep`): a create build, then the normal
-   * validation. Owner only. A tool's file, a link and Hewn's tools go through `submit` instead.
+   * validation. Owner only. A tool's file, a link and Official Tools go through `submit` instead.
    */
   async install(owner: Agent, req: { name: string; purpose: string; builder: string; id?: string; seed?: Files; requirements?: string }): Promise<BuildView> {
     requireOwner(owner);
@@ -1036,7 +1038,9 @@ export class Builds extends Domain {
     this.notKeyLocked(actor);
     if (entry.builder === "bundle") requireOwner(actor);
     else if (entry.builder !== "submitted") throw new PlatformError("invalid_request", 'builder must be "submitted" or "bundle"');
-    if (entry.builder === "submitted" && (entry.source || entry.sample || entry.summary)) throw new PlatformError("invalid_request", "only an install has a source, sample data to replay, or a reading");
+    if (entry.builder === "submitted" && (entry.source || entry.sample || entry.summary || entry.schedules)) throw new PlatformError("invalid_request", "only an install has a source, sample data to replay, a reading or schedules it suggests");
+    if (entry.schedules !== undefined && entry.capabilityId !== undefined) throw new PlatformError("invalid_request", "schedules come with a new tool's install");
+    this.d.schedules.checkApprovedSchedules(actor, entry.schedules);
     if (typeof entry.request !== "string" || !entry.request.trim()) throw new PlatformError("invalid_request", "request: what the tool is, or what the change does, in a sentence or two (kept with the build)");
     if (entry.request.length > MAX_SUBMIT_REQUEST) throw new PlatformError("invalid_request", `request: at most ${MAX_SUBMIT_REQUEST.toLocaleString("en")} characters`);
     if (entry.baseVersion !== undefined && (!Number.isInteger(entry.baseVersion) || entry.baseVersion < 1)) throw new PlatformError("invalid_request", "baseVersion must be a version number");
@@ -1065,6 +1069,7 @@ export class Builds extends Domain {
       ...(entry.source ? { source: entry.source } : {}),
       ...(entry.sample ? { sample: true } : {}),
       ...(entry.summary ? { summary: entry.summary } : {}),
+      ...(entry.schedules?.length ? { schedules: entry.schedules } : {}),
       ...(submittedBy ? { submittedBy } : {}),
     };
     return this.openCreateBuild(actor, id, req, !existing, entry.builder, seed);

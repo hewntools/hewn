@@ -229,6 +229,7 @@ jobs:
           FULL: ${{ needs.gate.outputs.full }}
           SUITE: ${{ needs.typecheck.result }} ${{ needs.test.result }} ${{ needs.e2e.result }} ${{ needs.docker.result }}
           PACKAGE: ${{ needs.package.result }}
+          DOCKER: ${{ needs.docker.result }}
           TAG: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
         run: |
           echo "gate: $GATE (full suite: $FULL); typecheck, test, e2e, docker: $SUITE; package: $PACKAGE"
@@ -236,7 +237,7 @@ jobs:
           if [ "$FULL" = true ]; then for r in $SUITE; do [ "$r" = success ] || exit 1; done; fi
           if [ "$FULL" != true ] || [ "$TAG" = true ]; then [ "$PACKAGE" = success ] || exit 1; fi
           # A tag's light run still checks its Docker image: docker-publish pushes it.
-          if [ "$TAG" = true ]; then [ "${{ needs.docker.result }}" = success ] || exit 1; fi
+          if [ "$TAG" = true ]; then [ "$DOCKER" = success ] || exit 1; fi
 
   # A green tag gets its GitHub release: the version's section of CHANGELOG.md as the notes; a pre-release (a version
   # with a `-`) is marked as one, so it never becomes Latest. Green is `ci`.

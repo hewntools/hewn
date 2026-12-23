@@ -184,7 +184,9 @@ export interface SurfaceHost {
     connect(agentId: string, mcpUrl: string, event: (name: string, data: unknown) => void): Promise<void>;
   };
   /** Builder / intake CLIs on this machine: installed, signed in (first run, Settings). */
-  tools?: () => Promise<{ name: string; label: string; found: boolean; loggedIn?: boolean; fix?: string; command?: string; remote?: boolean }[]>;
+  tools?: () => Promise<{ name: string; label: string; found: boolean; loggedIn?: boolean; fix?: string; command?: string; remote?: boolean; fetchable?: true; fetching?: true; fetchFailed?: string; signInWaits?: true }[]>;
+  /** Hewn's Docker image: download a builder the owner picked into the builders' volume (it answers at once; `tools` says how it goes). */
+  fetchBuilder?: (name: string) => Promise<unknown>;
   /** The command that signs Claude Code in for this Hewn, as Hewn makes it (none hosted): the only command the web takes out of an error's words. */
   signInCommand?: () => Promise<string | undefined>;
   /** The models an agent offers (its CLI's list, or the host's builder's). Absent: only Default. */
@@ -206,7 +208,7 @@ export interface SurfaceHost {
   fetch?: typeof fetch;
   /** The public address agents in the cloud use (hewn tunnel). Absent: no tunnel support here. */
   tunnel?: () => Promise<TunnelStatus>;
-  /** Hewn's own tools (the Official shelf), as this release ships them. Absent: an empty shelf. */
+  /** Official Tools, as this release ships them. Absent: an empty shelf. */
   shelf?: {
     tools(): Promise<{ tools: ShelfTool[]; firstRun: string[] }>;
     image(id: string, name: string): Promise<Uint8Array | undefined>;

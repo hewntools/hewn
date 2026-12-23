@@ -1,0 +1,56 @@
+{
+  "line": "Read your Garmin sleep, activities and steps, with a Personal API key",
+  "tags": [
+    "Connection",
+    "Health"
+  ],
+  "version": 1,
+  "versions": [
+    {
+      "version": 1,
+      "line": "Reads sleep, activities, steps and recovery",
+      "date": "2026-12-22"
+    }
+  ],
+  "summary": {
+    "message": "A connection to Garmin's Personal API, under Connections once it's installed. Your tools and agents read your own Garmin Connect data through it: sleep per night, activities, daily steps, and recovery (HRV and Body Battery), the last week by default. Make a Personal API key in Garmin Connect on the web: the key is traded for a short-lived token as needed, and no password is typed into Hewn. A key lasts a year at most; when it has run out, the connection shows as expired on Connections.",
+    "keeps": "The key is kept in Hewn's secret store, and the short-lived token made from it is kept in memory only.",
+    "reaches": "Requests go to Garmin's Personal API (personal.connectapi.garmin.com) with your key, to get a token and read your own data.",
+    "findings": [
+      {
+        "kind": "warn",
+        "title": "Health data is passed on as it is",
+        "detail": "Sleep, heart rate variability and activities are health data, and go as they are to the tools and agents that call this connection."
+      },
+      {
+        "kind": "ok",
+        "title": "Nothing is written to Garmin",
+        "detail": "The one POST trades the key for a token; every read is a GET, and no operation creates, changes or deletes anything.",
+        "file": "src/index.ts",
+        "line": 57
+      },
+      {
+        "kind": "ok",
+        "title": "Requests go only to personal.connectapi.garmin.com, the one host allowed"
+      }
+    ]
+  },
+  "secret": {
+    "chip": "Your Garmin key · read-only",
+    "title": "A Garmin Personal API key",
+    "kind": "You make it in Garmin Connect · lasts a year at most",
+    "can": [
+      {
+        "what": "Sleep, activities, steps and recovery",
+        "word": "read",
+        "tone": "yes"
+      },
+      {
+        "what": "Change anything",
+        "word": "none",
+        "tone": "no"
+      }
+    ],
+    "where": "https://connect.garmin.com/app/settings/personalApiToken"
+  }
+}

@@ -4,33 +4,38 @@
     "Health",
     "Daily"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
-      "line": "On the shelf",
+      "line": "The first version",
       "date": "2026-10-26"
     },
     {
       "version": 2,
       "line": "A screen: today's habits, one tap each, and their chains over five weeks",
       "date": "2026-11-06"
+    },
+    {
+      "version": 3,
+      "line": "Lines for the daily brief: how yesterday went, and the streaks",
+      "date": "2026-12-22"
     }
   ],
   "summary": {
-    "message": "A short list of daily habits, each checked off once a day, with streaks, your best runs and five weeks of each habit on its screen, and a widget for today: the day's chain with a tick for each habit still open.",
-    "keeps": "Your habits, when each was added, and the days you checked each one off.",
+    "message": "Keep a short list of daily habits and check each one off once a day. Its screen has your streaks, your best runs and five weeks of each habit, and the widget for today has the day's chain with a tick for each habit still open.",
+    "keeps": "Your habits, when each was added and the days you checked each one off are kept in the tool.",
     "reaches": "",
     "findings": [
       {
         "kind": "ok",
-        "title": "Keeps your data inside the tool",
-        "detail": "It reaches nothing outside itself."
+        "title": "No requests go out from the tool itself",
+        "detail": "Your agents read your habits through its operations. With Daily Brief allowed to read Habits, your habit lines go into the brief and on to your Telegram chat."
       },
       {
         "kind": "ok",
-        "title": "Nothing for an agent to delete",
-        "detail": "The only thing it takes back is one day's check-in."
+        "title": "An agent has nothing to delete",
+        "detail": "The only thing an agent can take back is one day's check-in."
       }
     ]
   }

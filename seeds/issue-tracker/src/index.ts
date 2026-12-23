@@ -187,6 +187,9 @@ async function fetchFollow(ctx: Ctx, repo: string, number: number): Promise<{ re
     db.prepare("UPDATE follows SET refreshed_at = ?, error = NULL WHERE repo = ? AND number = ?").run(now(), repo, number);
     return { repo, number: number || null, issues: count, error: null };
   } catch (e) {
+    // Not allowed: GitHub is a dependency, so only its sample data (replayed before anything is allowed) gets this.
+    // The follow stays as not fetched yet, with no error to show; the first refresh fetches it.
+    if ((e as { code?: string })?.code === "not_allowed") return { repo, number: number || null, issues: 0, error: null };
     const error = why(e);
     db.prepare("UPDATE follows SET error = ? WHERE repo = ? AND number = ?").run(error, repo, number);
     return { repo, number: number || null, issues: 0, error };
@@ -308,6 +311,18 @@ export const operations = {
   "needs_attention@1"(_input: unknown, { db }: Ctx) {
     const issues = attention(db);
     return { count: issues.length, issues };
+  },
+
+  // A line for the daily brief (seeds/daily-brief): the same list as needs_attention, told in one line.
+  "brief_lines@1"(_input: unknown, { db }: Ctx) {
+    const following = Number((db.prepare("SELECT COUNT(*) AS n FROM follows").get() as { n: number }).n);
+    if (following === 0) return { lines: [] };
+    const all = attention(db);
+    const top = all[0];
+    const text = top
+      ? `Issues: ${plural(all.length, "needs you", "need you")}. First: ${top.repo.split("/")[1]}#${top.number} ${top.title} (${top.reasons[0].toLowerCase()}).`
+      : "Issues: nothing needs you.";
+    return { lines: [{ id: "attention", label: "Issues that need you", text: text.slice(0, 300) }] };
   },
 
   "widget_attention@1"(_input: unknown, { db }: Ctx) {

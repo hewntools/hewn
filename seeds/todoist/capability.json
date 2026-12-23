@@ -1,0 +1,572 @@
+{
+  "id": "todoist",
+  "name": "Todoist",
+  "purpose": "Read your Todoist tasks by a filter (today, overdue), one task and your projects; complete a task and add one. It doesn't edit or delete anything.",
+  "description": "A connection to Todoist's API (v1) with your API token. It lists tasks by a Todoist filter, reads one task and lists your projects. It writes two things: it completes a task, and it adds a task. It has no operation that edits or deletes a task or a project.",
+  "abi": "2.8",
+  "license": "Apache-2.0",
+  "kind": "connection",
+  "hue": 310,
+  "tags": [
+    "todoist",
+    "tasks",
+    "todo"
+  ],
+  "requires": {
+    "hosts": [
+      "api.todoist.com"
+    ],
+    "secrets": [
+      {
+        "name": "TODOIST_TOKEN",
+        "description": "Your Todoist API token. In Todoist: Settings › Integrations › Developer, then Copy API token (app.todoist.com/app/settings/integrations/developer). The token can do anything in your Todoist; this connection only reads, completes and adds."
+      }
+    ]
+  },
+  "operations": [
+    {
+      "name": "health",
+      "description": "Whether the token works, and which account it belongs to.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "expired",
+              "broken"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "list_tasks",
+      "description": "Open tasks that match a Todoist filter, a page at a time. `filter` is written as in Todoist's search: `today | overdue` (the default), `today`, `overdue`, `#Work`, `p1`. `next_cursor` is the cursor to ask with for the next page, or null on the last.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "filter": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "A Todoist filter. Default `today | overdue`."
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "Default 50."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "filter",
+          "tasks",
+          "next_cursor"
+        ],
+        "properties": {
+          "filter": {
+            "type": "string"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "description",
+                "project_id",
+                "section_id",
+                "parent_id",
+                "labels",
+                "priority",
+                "due",
+                "completed",
+                "added_at",
+                "url"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "project_id": {
+                  "type": "string"
+                },
+                "section_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "parent_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "priority": {
+                  "type": "integer",
+                  "description": "4 is the most urgent (p1 in Todoist), 1 is none (p4)."
+                },
+                "due": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "date",
+                    "string",
+                    "is_recurring"
+                  ],
+                  "properties": {
+                    "date": {
+                      "type": "string",
+                      "description": "YYYY-MM-DD, or a date and time."
+                    },
+                    "string": {
+                      "type": "string",
+                      "description": "As written, e.g. every monday."
+                    },
+                    "is_recurring": {
+                      "type": "boolean"
+                    },
+                    "timezone": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "completed": {
+                  "type": "boolean"
+                },
+                "added_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "get_task",
+      "description": "One task by its id: its text, description, project, labels, priority, due date and whether it's completed.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "id",
+          "content",
+          "description",
+          "project_id",
+          "section_id",
+          "parent_id",
+          "labels",
+          "priority",
+          "due",
+          "completed",
+          "added_at",
+          "url"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "section_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "priority": {
+            "type": "integer",
+            "description": "4 is the most urgent (p1 in Todoist), 1 is none (p4)."
+          },
+          "due": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "date",
+              "string",
+              "is_recurring"
+            ],
+            "properties": {
+              "date": {
+                "type": "string",
+                "description": "YYYY-MM-DD, or a date and time."
+              },
+              "string": {
+                "type": "string",
+                "description": "As written, e.g. every monday."
+              },
+              "is_recurring": {
+                "type": "boolean"
+              },
+              "timezone": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "completed": {
+            "type": "boolean"
+          },
+          "added_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "list_projects",
+      "description": "Your projects, a page at a time, the Inbox among them. `next_cursor` is the cursor to ask with for the next page, or null on the last.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "Default 50."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "projects",
+          "next_cursor"
+        ],
+        "properties": {
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "parent_id",
+                "is_inbox",
+                "is_favorite",
+                "url"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "parent_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "is_inbox": {
+                  "type": "boolean"
+                },
+                "is_favorite": {
+                  "type": "boolean"
+                },
+                "url": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "complete_task",
+      "description": "Complete a task, as ticking it off in Todoist does. A recurring task moves on to its next date and stays open: `completed` then means ticked off for this time. Read it again with get_task to see its next date. A completed task can be reopened in Todoist.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "id",
+          "completed"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "completed": {
+            "type": "boolean",
+            "const": true
+          }
+        }
+      }
+    },
+    {
+      "name": "add_task",
+      "description": "Add a task: its text, and if you like a description, a project (by id; the Inbox if none), a due date in words (`tomorrow`, `every friday`), a priority (4 is the most urgent, p1 in Todoist) and labels. Returns the new task.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 16000
+          },
+          "project_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "due_string": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "A due date in words, as typed in Todoist."
+          },
+          "priority": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4,
+            "description": "4 is the most urgent (p1 in Todoist), 1 is none (p4)."
+          },
+          "labels": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            }
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "id",
+          "content",
+          "description",
+          "project_id",
+          "section_id",
+          "parent_id",
+          "labels",
+          "priority",
+          "due",
+          "completed",
+          "added_at",
+          "url"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "section_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "priority": {
+            "type": "integer",
+            "description": "4 is the most urgent (p1 in Todoist), 1 is none (p4)."
+          },
+          "due": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "date",
+              "string",
+              "is_recurring"
+            ],
+            "properties": {
+              "date": {
+                "type": "string",
+                "description": "YYYY-MM-DD, or a date and time."
+              },
+              "string": {
+                "type": "string",
+                "description": "As written, e.g. every monday."
+              },
+              "is_recurring": {
+                "type": "boolean"
+              },
+              "timezone": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "completed": {
+            "type": "boolean"
+          },
+          "added_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ]
+}
