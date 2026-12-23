@@ -254,6 +254,9 @@ describe("seeds", () => {
     // The widget is drawn by the tool: its tick checks in the next open habit (data-run="check_in@1" with its id).
     const w = await call("habits", "widget_today");
     assert.deepEqual(w.next, { id: habitId, name: "Stretch" });
+    // The small size names the day short: "Wednesday 23 Dec" doesn't fit beside the tool's icon.
+    assert.match(w.wd, /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/);
+    assert.equal(w.wd, w.weekday.slice(0, 3));
     assert.match(w.text, /: 0 of 1 habits done today\. Stretch: not yet\.$/);
     await call("habits", "check_in", { habitId: w.next.id });
     const after = await call("habits", "widget_today");
