@@ -11,6 +11,7 @@ import { ABI, sourceWords, type ToolSource } from "@hewntools/core/manifest.ts";
 import { fromBase64 } from "@hewntools/core/files.ts";
 import { cellsFromRows, cellsFromSvg } from "@hewntools/core/glyph.ts";
 import type { CallLogEntry, Platform } from "@hewntools/core/platform.ts";
+import type { Schedule } from "@hewntools/core/schedules.ts";
 import { failureOf } from "@hewntools/core/platform/builds.ts";
 import { type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
 import { SKILL_URL } from "@hewntools/core/skill.ts";
@@ -469,7 +470,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         platform.deleteSecret(owner, id, arg);
         return { ok: true };
       case "GET schedules":
-        return platform.listSchedules(owner, id);
+        return withWaits(platform, platform.listSchedules(owner, id));
       case "POST schedules": {
         const body = await readJson(req);
         return platform.createSchedule(owner, { capabilityId: id, operation: body.operation, operationVersion: body.operationVersion, input: body.input, cadence: String(body.cadence ?? "") });
@@ -634,7 +635,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
 
   if (resource === "schedules") {
     if (!id && method === "POST") return platform.createSchedule(owner, pick(await readJson(req), ["capabilityId", "operation", "operationVersion", "input", "cadence"]) as any);
-    if (!id) return platform.listSchedules(owner);
+    if (!id) return withWaits(platform, platform.listSchedules(owner));
     if (method === "PUT") return platform.updateSchedule(owner, id, pick(await readJson(req), ["status", "cadence", "input"]) as any);
     if (method === "DELETE") return platform.deleteSchedule(owner, id), { ok: true };
     if (method === "POST" && sub === "run") return platform.runScheduleNow(owner, id);
@@ -1265,6 +1266,13 @@ const recentBuilds = (platform: Platform, owner: Agent) => platform.registry.rec
 export const KEY_LOCK_WORDS = "can't build until you look at the Inbox";
 
 /** Where the owner deals with an Inbox item in the web client: the page its row leads to, else Home, where the Inbox is. */
+/** A tool's schedules for Info › Schedules: an active one whose runs are skipped while the tool waits for the owner's approval says so. */
+function withWaits(platform: Platform, list: Schedule[]): (Schedule & { waitsForApproval?: true })[] {
+  const waits = new Map<string, boolean>();
+  const of = (id: string) => (waits.has(id) ? waits.get(id)! : (waits.set(id, platform.scheduleWaitsForApproval(id)), waits.get(id)!));
+  return list.map((s) => (s.status === "active" && of(s.capabilityId) ? { ...s, waitsForApproval: true as const } : s));
+}
+
 export function inboxLink(n: InboxItem): string {
   const enc = encodeURIComponent;
   if ((n.kind === "build" || n.kind === "review") && n.buildId) return `/#/b/${enc(n.buildId)}`;

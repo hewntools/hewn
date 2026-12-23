@@ -47,7 +47,8 @@ const runFailure = (outcome, operation) => String(outcome).replace(/^\w+: /, "")
  * failures says why and offers Resume), why the last run failed with Ask builder to fix this, and ×.
  * `after` redraws once something changed; `leave` runs before the fix opens the drawer.
  */
-function scheduleRow(c, x, after, leave = () => {}) {
+/** `allow`: where the owner gives what the tool waits for (Info's sheet); else the row links to the tool's Info. */
+function scheduleRow(c, x, after, leave = () => {}, { allow } = {}) {
   const act = (body, message) => async () => {
     try {
       await api(`/schedules/${enc(x.id)}`, body ? { method: "PUT", body } : { method: "DELETE" });
@@ -65,7 +66,20 @@ function scheduleRow(c, x, after, leave = () => {}) {
       ? h("span", { class: "sub" }, `${cadenceText(x.cadence)} · proposed by ${actorLabel(x.createdBy)}`)
       : x.status === "paused"
         ? h("span", { class: `sub ${x.pausedReason ? "danger-text" : ""}` }, x.pausedReason ? `${cadenceText(x.cadence)} · paused after ${x.failures} failures in a row` : `${cadenceText(x.cadence)} · paused`)
-        : h("span", { class: "sub" }, `${cadenceText(x.cadence)}${x.nextRunAt ? ` · next ${inFuture(x.nextRunAt)}` : ""}`);
+        : x.waitsForApproval
+          ? h("span", { class: "sub" }, `${cadenceText(x.cadence)} · waits for your approval`)
+          : h("span", { class: "sub" }, `${cadenceText(x.cadence)}${x.nextRunAt ? ` · next ${inFuture(x.nextRunAt)}` : ""}`);
+  // Its runs are skipped until the owner allows what the tool asks for: say where, and it runs at its next time after.
+  // The line on its own, the way in under it, as a failed run's are: side by side, a phone squeezes the line.
+  const waiting = x.status === "active" && x.waitsForApproval;
+  const waits = waiting && h("span", { class: "sub" }, "It runs at its time once you allow what the tool asks for.");
+  const waitsFix =
+    waiting &&
+    h(
+      "div",
+      { class: "row tight schedule-fixes" },
+      allow ? h("button", { class: "link sm", type: "button", onclick: () => allow() }, "Give it what it needs") : h("a", { class: "link sm", href: `#/c/${enc(c.id)}`, onclick: () => leave() }, "Open Info ›"),
+    );
   // Why the last run failed, and when: the tool's own words, without the call's prefixes.
   const why = failed && expandable(`Last run ${ago(x.lastRunAt)} failed: ${runFailure(x.lastOutcome, x.operation)}`, "sub danger-text");
   const fix = failed && h("button", { class: "link sm", type: "button", onclick: () => (leave(), askFixLatest(c, (f) => f.caller === `schedule:${x.id}`, { caller: `schedule:${x.id}`, operation: x.operation, error: runFailure(x.lastOutcome, x.operation), input: JSON.stringify(x.input ?? {}) }).catch(fail)) }, "Ask builder to fix this");
@@ -91,7 +105,7 @@ function scheduleRow(c, x, after, leave = () => {}) {
   return h(
     "li",
     {},
-    h("div", { class: "grow" }, h("span", { class: "mono" }, x.operation.split("@")[0]), sub, why, failed && h("div", { class: "row tight schedule-fixes" }, retry, fix)),
+    h("div", { class: "grow" }, h("span", { class: "mono" }, x.operation.split("@")[0]), sub, waits, waitsFix, why, failed && h("div", { class: "row tight schedule-fixes" }, retry, fix)),
     x.status === "proposed" ? h("button", { class: "sm primary", onclick: act({ status: "active" }, "Schedule enabled") }, "Enable") : x.status === "paused" && x.pausedReason ? h("button", { class: "sm", onclick: act({ status: "active" }, "Resumed") }, "Resume") : sw,
     h("button", { class: "ghost sm icon-only", "aria-label": "Delete schedule", onclick: act(null, "Schedule deleted") }, "×"),
   );

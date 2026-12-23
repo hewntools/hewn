@@ -192,7 +192,7 @@ export class Schedules extends Domain {
       }
       // A tool whose hosts or other tools wait for the owner's approval (a tool just installed, say) isn't failing: this run
       // is skipped, nothing shows as failed and nothing counts toward pausing it. It runs at its next time once approved.
-      if (this.awaitsApproval(s.capabilityId)) {
+      if (this.waitsForApproval(s.capabilityId)) {
         this.logger(`schedule ${s.id} skipped: ${s.capabilityId} waits for the owner's approval`);
         continue;
       }
@@ -220,7 +220,12 @@ export class Schedules extends Domain {
    * Whether all that keeps a tool from being ready is access the owner hasn't decided on yet: a required grant waiting for
    * approval, none the owner said no to, and nothing else missing (a key, a setting, a tool it needs).
    */
-  private awaitsApproval(capabilityId: string): boolean {
+  /**
+   * Whether a tool's runs are skipped because it waits for the owner's approval: of its hosts or other tools, with none
+   * of them declined and nothing else missing (a tool just installed, or an update that asks for more). Info › Schedules
+   * says so on each of its schedules.
+   */
+  waitsForApproval(capabilityId: string): boolean {
     const r = this.platform.readiness(capabilityId);
     if (r.ready) return false;
     const optional = new Set(r.optionalGrants ?? []);

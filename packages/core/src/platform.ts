@@ -498,6 +498,8 @@ export class Platform {
   // ---------- schedules (platform/schedules.ts) ----------
 
   listSchedules(agent: Agent, capabilityId?: string): Schedule[] { return this.d.schedules.listSchedules(agent, capabilityId); }
+  /** Whether a tool's scheduled runs are skipped while it waits for the owner's approval (see `runDueSchedules`). */
+  scheduleWaitsForApproval(capabilityId: string): boolean { return this.d.schedules.waitsForApproval(capabilityId); }
   createSchedule(owner: Agent, req: { capabilityId: string; operation: string; operationVersion?: number; input?: unknown; cadence: string }): Schedule { return this.d.schedules.createSchedule(owner, req); }
   proposeSchedule(agent: Agent, req: { capabilityId: string; operation: string; operationVersion?: number; input?: unknown; cadence: string; note?: string }): Schedule { return this.d.schedules.proposeSchedule(agent, req); }
   updateSchedule(owner: Agent, id: string, change: { status?: "active" | "paused"; cadence?: string; input?: unknown }): Schedule { return this.d.schedules.updateSchedule(owner, id, change); }
