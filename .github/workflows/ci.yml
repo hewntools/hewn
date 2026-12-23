@@ -122,7 +122,7 @@ jobs:
         include:
           - { part: 1, minutes: 11 }
           - { part: 2, minutes: 9 }
-          - { part: 3, minutes: 9 }
+          - { part: 3, minutes: 10 }
           - { part: 4, minutes: 10 }
     name: e2e (${{ matrix.part }}/4)
     runs-on: ubuntu-24.04

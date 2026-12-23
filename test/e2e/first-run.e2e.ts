@@ -8609,8 +8609,6 @@ export const operations = {
     }
   });
 
-  part(4);
-
   await step("a widget its tool draws shows in an agent's chat (a stand-in chat client): its largest size unless the agent names one, in light and dark, wide and narrow; the model's side has no markup; a tap runs as the chat's agent and a destructive one waits for the owner; nothing its tool wrote runs or loads (#267)", async () => {
     // The tools this step installs, deleted at its end whatever happens.
     const made: string[] = [];
@@ -9025,6 +9023,8 @@ export const operations = {
       }
     }
   });
+
+  part(4);
 
   await step("on a phone, Info's head stacks: the name beside the icon, then the purpose and Open at the head's width (#231)", async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
