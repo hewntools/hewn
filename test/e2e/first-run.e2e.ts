@@ -834,9 +834,11 @@ try {
       await page.reload();
       await getStarted().getByRole("button", { name: /Connect something you already use/ }).click();
       await getStarted().getByRole("heading", { name: "What do you already use?" }).waitFor();
-      // GitHub is picked: it has a tool made for it. Another service opens Connections instead.
+      // GitHub is picked: it has a tool made for it, as Todoist and Garmin do. Another service opens Connections instead.
       if ((await getStarted().getByRole("button", { name: /^GitHub/ }).getAttribute("aria-pressed")) !== "true") throw new Error("GitHub isn't picked");
       await getStarted().getByRole("button", { name: /^Todoist/ }).click();
+      await getStarted().getByRole("button", { name: "Connect Todoist", exact: true }).waitFor();
+      await getStarted().getByRole("button", { name: /^Notion/ }).click();
       await getStarted().getByRole("button", { name: "Open Connections" }).waitFor();
       await getStarted().getByRole("button", { name: /^GitHub/ }).click();
       await getStarted().getByRole("button", { name: "Connect GitHub", exact: true }).click();
@@ -864,8 +866,38 @@ try {
       await getStarted().getByRole("button", { name: "Connect GitHub…" }).click();
       await key.waitFor();
       if (await install.count()) throw new Error("the install sheet came again");
+      // Save, and GitHub's answer as the connection's health gives it: only a refusal empties the field; a service
+      // that couldn't be reached (an answer that isn't a refusal, a 5xx, no answer at all) leaves the token in it.
+      const field = key.locator('input[type="password"]');
+      const said = key.getByRole("alert");
+      for (const [answer, refused] of [
+        [(r: any) => r.fulfill({ json: { status: "expired", detail: "GitHub refused the token." } }), true],
+        [(r: any) => r.fulfill({ json: { status: "broken", detail: "GitHub answered 502." } }), false],
+        [(r: any) => r.fulfill({ status: 503, json: { error: "unavailable" } }), false],
+        [(r: any) => r.abort("internetdisconnected"), false],
+      ] as const) {
+        await page.route("**/api/capabilities/github/health", answer);
+        try {
+          await field.fill("github_pat_e2e");
+          await key.getByRole("button", { name: "Save" }).click();
+          await said.filter({ hasText: refused ? "GitHub refused the token." : "GitHub couldn't be reached to check the token. It's saved: press Save to check again." }).waitFor();
+          if ((await field.inputValue()) !== (refused ? "" : "github_pat_e2e")) throw new Error(`after ${refused ? "a refusal" : "no reach"}, the field holds "${await field.inputValue()}"`);
+          if (!(await key.isVisible())) throw new Error("the token sheet closed");
+        } finally {
+          await page.unroute("**/api/capabilities/github/health");
+        }
+      }
       await key.getByRole("button", { name: "Not now" }).click();
       await key.waitFor({ state: "detached" });
+      // Open Connections, and back in Get started the path goes on at its next step.
+      await okJson("Get started on its services", ownerApi("/capabilities/get-started/invoke", "POST", { operation: "save_progress", input: { path: null, screen: "services" } }));
+      await page.goto(`${web}/#/app/get-started`);
+      await page.reload();
+      await getStarted().getByRole("button", { name: /^Notion/ }).click();
+      await getStarted().getByRole("button", { name: "Open Connections" }).click();
+      await page.waitForURL(/#\/connections/);
+      await page.goto(`${web}/#/app/get-started`);
+      await getStarted().getByRole("heading", { name: "Let your agents use it" }).waitFor();
     } finally {
       // The connection this step installed goes, for the steps after.
       await page.evaluate(async () => {

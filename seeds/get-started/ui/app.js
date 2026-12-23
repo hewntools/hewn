@@ -98,8 +98,9 @@ const logo = (name, size) =>
 const HEWN = "##..#/.#..#/.####/.#..#/.#..#";
 /**
  * The services the Connect path lists, each with its Official connection. One with a tool made for it among the
- * Official Tools (test/get-started.test.ts holds it to that) is connected from here, through Hewn's own sheets; the
- * others open Connections.
+ * Official Tools (test/get-started.test.ts holds it to that, both ways) is connected from here, through Hewn's own
+ * sheets; the others open Connections. `access`: what the connection does, "Read-only." unless it says; `widget`: what
+ * the tool's widget on Home shows.
  */
 const SERVICES = [
   {
@@ -119,8 +120,43 @@ const SERVICES = [
     data: "Your repositories",
     keeps: "Your notes and priorities",
   },
-  { id: "todoist", name: "Todoist", glyph: "....#/...##/#.##./###../.#...", hue: 25, s: 1, key: "a personal token", reaches: "api.todoist.com" },
-  { id: "garmin", name: "Garmin", glyph: "..#../.#.#./#...#/...../.....", hue: 235, s: 1, key: "a Personal API key", reaches: "personal.connectapi.garmin.com" },
+  {
+    id: "todoist",
+    name: "Todoist",
+    glyph: "....#/...##/#.##./###../.#...",
+    hue: 25,
+    s: 1,
+    tool: "Todoist Today",
+    toolId: "todoist-today",
+    toolGlyph: ".#.#./#####/#...#/#.#.#/#####",
+    toolHue: 8,
+    shows: "Today's and overdue tasks, to tick off or add to on its screen or on Home.",
+    lede: "Your Todoist tasks for today show up in a tool on Home.",
+    key: "a personal token",
+    reaches: "api.todoist.com",
+    access: "It reads your tasks, and ticks one off or adds one when you do.",
+    data: "Your tasks",
+    keeps: "The last list read, and what you ticked off today",
+    widget: "A widget of today's tasks",
+  },
+  {
+    id: "garmin",
+    name: "Garmin",
+    glyph: "..#../.#.#./#...#/...../.....",
+    hue: 235,
+    s: 1,
+    tool: "Garmin Trend",
+    toolId: "garmin-trend",
+    toolGlyph: "....#/...#./.#.#./#.#../#####",
+    toolHue: 205,
+    shows: "How your training, sleep and recovery are trending over four weeks.",
+    lede: "Your Garmin data shows up as a four-week trend in a tool on Home. The connection only reads it.",
+    key: "a Personal API key",
+    reaches: "personal.connectapi.garmin.com",
+    data: "Your activities, sleep and recovery",
+    keeps: "The last 28 days read, a row a day",
+    widget: "A widget of the last 7 days",
+  },
   { id: "notion", name: "Notion", glyph: "#...#/##..#/#.#.#/#..##/#...#", hue: 0, s: 0, key: "an integration token", reaches: "api.notion.com" },
   { id: "telegram", name: "Telegram", glyph: "....#/..###/####./..##./..#..", hue: 210, s: 1, key: "a bot token", reaches: "api.telegram.org" },
 ];
@@ -197,7 +233,8 @@ const SCREENS = {
   ],
 
   // The Connect path (g7): the services, each with its Official connection. One with a tool made for it is picked here and
-  // connected on the next screen; the others are connected in Connections.
+  // connected on the next screen; the others are connected in Connections, and back here the path goes on at its next
+  // step (your agents), as it does once a service is connected.
   services: () => {
     let pick = SERVICES.find((x) => x.toolId);
     const cards = el("div", { class: "svc-grid", role: "group", "aria-label": "Services" });
@@ -214,7 +251,7 @@ const SCREENS = {
           ),
         ),
       );
-      foot.replaceChildren(pick.toolId ? el("button", { class: "btn primary", onclick: () => go({ screen: `connect-${pick.id}` }) }, `Connect ${pick.name}`) : el("button", { class: "btn primary", onclick: leave("/#/connections", { screen: "services" }) }, "Open Connections"));
+      foot.replaceChildren(pick.toolId ? el("button", { class: "btn primary", onclick: () => go({ screen: `connect-${pick.id}` }) }, `Connect ${pick.name}`) : el("button", { class: "btn primary", onclick: leave("/#/connections", { screen: "agents" }) }, "Open Connections"));
     };
     drawCards();
     return [
@@ -261,7 +298,7 @@ const SCREENS = {
         arrow(),
         node(tile(x.toolGlyph, x.toolHue, 32), x.tool, x.keeps),
         arrow(),
-        node(grey("##.##/##.##/...../##.##/##.##", 32), "Home", "A widget of what changed"),
+        node(grey("##.##/##.##/...../##.##/##.##", 32), "Home", x.widget ?? "A widget of what changed"),
       ),
       el(
         "div",
@@ -269,9 +306,9 @@ const SCREENS = {
         el(
           "ol",
           { class: "num-steps" },
-          step(1, `Install the ${x.name} connection`, `Read-only. It reaches ${x.reaches} and nothing else.`),
-          step(2, `Give it ${x.key}`, "You paste it in a sheet of Hewn's, not here."),
-          step(3, `Install the ${x.tool}`, "An Official Tool, with a screen and a widget for Home."),
+          step(1, `Install the ${x.name} connection`, `${x.access ?? "Read-only."} It reaches ${x.reaches} and nothing else.`),
+          step(2, `Give it ${x.key}`, "You paste it in the sheet that opens next, not here."),
+          step(3, `Install ${x.tool}`, "An Official Tool, with a screen and a widget for Home."),
         ),
         said,
       ),

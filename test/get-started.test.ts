@@ -134,6 +134,15 @@ describe("Get started (#478)", () => {
       const conn = manifest(s.id);
       assert.equal(conn.kind, "connection", `${s.id} is a connection`);
       assert.deepEqual(conn.requires.hosts, [s.reaches], `${s.id} reaches what Get started says`);
+      // A service with a tool made for it among the Official Tools (needing it and no other tool) is connected from here,
+      // but for Telegram: after its token a chat is paired with the bot, which Connections walks through.
+      if (s.id === "telegram") continue;
+      const made = shelf.tools.find((x) => {
+        const m = JSON.parse(new TextDecoder().decode(x.files["capability.json"]));
+        const needs = (m.requires?.capabilities ?? []).filter((c: { optional?: boolean }) => !c.optional).map((c: { id: string }) => c.id);
+        return m.kind !== "connection" && x.id !== "get-started" && needs.length === 1 && needs[0] === s.id;
+      });
+      assert.equal(s.toolId, made?.id, made ? `${s.id} has ${made.id} among the Official Tools: Get started names it` : `${s.id} has no tool made for it`);
       if (!s.toolId) continue;
       const tool = manifest(s.toolId);
       assert.ok(tool.requires.capabilities.some((c: { id: string; optional?: boolean }) => c.id === s.id && !c.optional), `${s.toolId} is made for ${s.id}`);
