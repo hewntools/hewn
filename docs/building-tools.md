@@ -193,7 +193,10 @@ The panel is the tool's thread: one per tool, kept in this Hewn. In it are what 
 - A reply on its way goes on if you reload or close the tab, and shows in the thread when it comes. **Stop** stops it, and your message goes back in the box.
 - The thread keeps its newest 1,000 entries: past that, the oldest go.
 - The thread stays in this Hewn: a tool you [share](sharing.md), as a file or a link, carries none of it. **Delete** keeps it, so a tool you restore has its thread back. **Delete forever** deletes it with the tool.
-- Opened on a Polish, new widgets, held work or a failed build (**Ask builder to fix**), only that conversation is in the panel.
+- Opened on a Polish, new widgets, held work or a failed build (**Ask builder to fix**), only that conversation is in the panel. Once you build from it, that conversation and its build go into the thread, where they happened.
+- A change an [agent](agents.md) asked for goes into the thread too, also one it made with its own files: **Claude Code asked**, with what it asked, then its build. A **Polish** and an **Ask builder to fix** show the same way, with what you sent.
+- Such a change doesn't end a conversation you're in: it shows where it happened, and your next message goes on from what you'd said before it.
+- Retrying a build adds nothing: the build's line says how the retry went. Official Tools updates, quick changes (a rename, a new icon) and going back to an earlier version stay out of the thread; the tool's [versions](#versions) list them.
 
 A tool made before Hewn 0.5 starts its thread with the conversations its versions kept.
 

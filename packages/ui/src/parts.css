@@ -180,6 +180,11 @@ dialog.palette[open] { display: flex; flex-direction: column; }
 .thr-ver > .grow { min-width: 0; }
 .thr-time { flex: none; font: var(--fs-xs) var(--mono); font-variant-numeric: tabular-nums; color: var(--text-3); }
 .thr-note { font-size: var(--fs-sm); color: var(--text-2); }
+.thr-turn { display: flex; flex-direction: column; gap: var(--s1); }
+.thr-turn-head { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); color: var(--text-2); }
+.thr-turn-head b { color: var(--text); }
+.thr-turn-head > .menu-glyph { width: 15px; height: 15px; flex: none; fill: currentColor; }
+.thr-turn > .quote { margin-left: 28px; font-size: var(--fs-sm); }
 
 /* ---------- Composer: a chat's box, the message on top, then the model chip and Send inside it ---------- */
 textarea.composer-input { flex: 1; min-height: 44px; max-height: 40vh; resize: none; overflow-x: hidden; overflow-y: auto; border-radius: var(--radius); line-height: 1.45; }

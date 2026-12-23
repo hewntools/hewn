@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The intake (a page, or in the change drawer), its proposal card, and kept conversations.
-import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, confirmDialog, dayLabel, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, postStream, setWallpaper, toast } from "../kit.js";
+import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, confirmDialog, dayLabel, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, menuGlyph, postStream, setWallpaper, toast } from "../kit.js";
+import { agentTile } from "./agents.js";
 import { briefParts, changeLine } from "./brief.js";
 import { brandTile, goAfter, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, rewriter, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
 import { installFromFileOrLink, toolRef } from "./install.js";
@@ -563,9 +564,9 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     return h("div", { class: "thr-day" }, dayLabel(at));
   };
   /** A build in the thread: its panel while it runs (or once drawn here), else a line for how it ended. */
-  const buildEntry = (buildId, b, at) => {
-    // A retry carries it on: the line says how that one went.
-    const r = b?.retriedAs;
+  const buildEntry = (buildId, b, at, own = new Set()) => {
+    // A retry carries it on: the line says how that one went. A fix in the thread has a line of its own (`own`).
+    const r = b?.retriedAs && !own.has(b.retriedAs.id) ? b.retriedAs : null;
     const id = r?.id ?? buildId;
     const status = r?.status ?? b?.status;
     if (drawnBuilds.has(id)) return drawnBuilds.get(id);
@@ -575,7 +576,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
       return el;
     }
     const version = r ? r.version : b.resultVersion;
-    const what = b.kind === "polish" ? "Polish" : changeLine(String(b.request?.request ?? b.request?.purpose ?? ""));
+    const what = b.request?.polish ? "Polish" : changeLine(String(b.request?.request ?? b.request?.purpose ?? ""));
     const time = h("span", { class: "thr-time" }, at ? clock(at) : "");
     if (status === "promoted" && version) {
       const live = version === liveVersion;
@@ -583,6 +584,24 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     }
     const [dot, words] = status === "review" ? ["dot warn", "Waits for your approval"] : status === "failed" ? ["dot danger", "The build failed"] : ["dot", "The build was stopped"];
     return h("div", { class: "thr-ver" }, h("span", { class: dot }), h("span", { class: "grow clip-1" }, words, what ? ` · ${what}` : ""), h("a", { class: "btn link sm", href: `#/b/${enc(id)}` }, "View"), time);
+  };
+  /** What the server puts before the owner's words in a fix's request (FIX_MARK in builds.ts). */
+  const FIX_MARK = "--- Fix request ---";
+  /**
+   * Who asked for a build that came in by another way than this box (hewn #494), as a turn above it: an agent's
+   * request, which names the agent; a Polish; an Ask builder to fix. `said`: the owner's last words for it in its panel,
+   * drawn under the head instead of as a bubble above it.
+   */
+  const askedTurn = (b, at, said) => {
+    const head = (icon, who, words) => h("div", { class: "thr-turn-head" }, icon, h("span", { class: "grow" }, h("b", {}, who), words), h("span", { class: "thr-time" }, at ? clock(at) : ""));
+    const quote = (text) => text && h("div", { class: "quote pretty" }, text);
+    const who = actorLabel(b.requestedBy, all);
+    const text = String(b.request?.request ?? "");
+    if (who && who !== "You") return h("div", { class: "thr-turn" }, head(agentTile(b.requestedBy, who, 20), who, " asked"), quote(text));
+    // A fix (of a Polish too): the owner's words after the mark the server puts before them.
+    if (b.request?.retryOf || b.request?.fixOf) return h("div", { class: "thr-turn" }, head(menuGlyph("fix"), "Ask builder to fix", " · you sent"), quote(said ?? String(b.request.polish ? (b.request.note ?? "") : text).split(FIX_MARK)[1]?.trim() ?? ""));
+    if (b.request?.polish) return h("div", { class: "thr-turn" }, head(menuGlyph("polish"), "Polish", " · you sent"), quote(b.request.note ?? ""));
+    return null;
   };
   /** A build started here: it joins the thread under the conversation it ends. */
   const builtInThread = (b) => {
@@ -673,18 +692,29 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     lastDay = null;
     failedBox = null;
     put(thread, earlierEl);
-    const open = t.entries.findLastIndex((e) => e.kind === "build" || e.kind === "note") + 1;
+    // The conversation going on starts after the last build or note, past builds asked for another way meanwhile (set aside).
+    const open = t.entries.findLastIndex((e) => (e.kind === "build" || e.kind === "note") && !e.aside) + 1;
     // The build a turn led to: the next one (the tool's first, made on New, or a change).
     const ledTo = (i) => {
       const next = t.entries.slice(i).find((e) => e.kind === "build");
       return next ? t.builds[next.buildId] : undefined;
     };
+    const own = new Set(t.entries.filter((e) => e.kind === "build").map((e) => e.buildId));
+    // A fix's last words from its panel: under its "Ask builder to fix" (drawn there, not as a bubble).
+    const isFix = (e) => e?.kind === "build" && (t.builds[e.buildId]?.request?.retryOf || t.builds[e.buildId]?.request?.fixOf);
+    const fixWords = (i) => (t.entries[i - 1]?.kind === "user" ? t.entries[i - 1].turn.content : undefined);
     t.entries.forEach((e, i) => {
+      if (e.kind === "user" && isFix(t.entries[i + 1])) return;
       const day = dayLine(e.at);
       if (day) thread.append(day);
-      if (e.kind === "build") return t.builds[e.buildId] && thread.append(buildEntry(e.buildId, t.builds[e.buildId], e.at));
+      if (e.kind === "build") {
+        const b = t.builds[e.buildId];
+        if (!b) return;
+        const turn = askedTurn(b, e.at, fixWords(i));
+        return thread.append(...[turn, buildEntry(e.buildId, b, e.at, own)].filter(Boolean));
+      }
       if (e.kind === "note") return thread.append(h("div", { class: "thr-note" }, e.text));
-      if (i < open) {
+      if (i < open || e.aside) {
         const b = ledTo(i);
         return thread.append(...[conversationNodes([e.turn], { mode: b?.kind === "create" ? "create" : "modify", cap, all, version: b?.retriedAs?.version ?? b?.resultVersion })].flat(Infinity).filter(Boolean));
       }
