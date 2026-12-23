@@ -1,7 +1,7 @@
 {
   "id": "telegram",
   "name": "Telegram",
-  "purpose": "Get messages on Telegram, from your own bot to your own chat. Messages go to that one chat and nowhere else, and once the chat is set, no messages are read.",
+  "purpose": "Get messages from your own bot on Telegram, in your own chat. Messages go to that one chat and nowhere else, and once the chat is set, no messages are read.",
   "description": "A connection to Telegram's Bot API through a bot you make with BotFather. A bot can only message someone who wrote to it first, and anyone can find a bot by its name, so the connection makes a one-time pairing code: only a message to the bot that carries it (/start and the code, which the bot's t.me link sends) sets the chat it sends to. Any other message is ignored and not kept. Its send operation takes no destination, and once the chat is set it reads no messages.",
   "abi": "2.8",
   "license": "Apache-2.0",
