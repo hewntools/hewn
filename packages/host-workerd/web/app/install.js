@@ -6,6 +6,7 @@
 // each), Name, Start with sample data; R4 the
 // build page; R7 one reason and one way forward when it can't be installed.
 import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, pixelGlyph, postStream, satOf, sheetActions, sheetHead } from "../kit.js";
+import { btnGlyph } from "./glyphs.js";
 import { browserZone, go, goAfter, put, routeAgain, settings } from "./frame.js";
 import { codeBrowser } from "./files.js";
 import { reachText } from "./grants.js";
@@ -167,7 +168,7 @@ function readingSheet(p, { from }) {
       const who = reader();
       const activity = h("div", { class: "small faint" });
       put(body, h("div", { class: "thread" }, h("div", { class: "bubble them typing" }, h("i"), h("i"), h("i"))), h("div", { class: "small muted" }, `${who ? `${who} is reading` : "Reading"} the code to say what it does with your data. Usually under a minute.`), activity);
-      put(actions, h("button", { class: "ghost", onclick: () => close("anyway") }, "Install anyway"), h("button", { onclick: () => close(null) }, "Cancel"));
+      put(actions, h("button", { class: "ghost", onclick: () => close("anyway") }, btnGlyph("install"), h("span", {}, "Install anyway")), h("button", { onclick: () => close(null) }, "Cancel"));
       const row = (f) =>
         h(
           "li",
@@ -323,7 +324,7 @@ async function installSheet(p, { from, open = false, stay = false, steps = null 
       // A tool it calls that you don't have: installed first, so Install waits.
       // Only a tool it needs holds Install; one it works with (optional) doesn't.
       const missing = p.asks.tools.filter((x) => !x.installed && !x.optional).map((x) => x.id);
-      const install = h("button", { class: "primary", disabled: missing.length > 0 }, "Install");
+      const install = h("button", { class: "primary", disabled: missing.length > 0 }, btnGlyph("install"), h("span", {}, "Install"));
       install.addEventListener("click", async () => {
         if (!name.value.trim()) return name.focus();
         const waited = buttonWaits(install, "Installing…");
