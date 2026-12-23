@@ -80,15 +80,15 @@ volumes:
   builders:
 ```
 
-To stay on one version, name it in place of `latest` in the compose file, as in `ghcr.io/hewntools/hewn:0.5.0`. To upgrade, fetch `seccomp.json` again from the new image, naming the image as the compose file does:
+To upgrade, fetch `seccomp.json` again from the new image, between the pull and the start. On Ubuntu or Debian, load the AppArmor profile again from it there too ([above](#start-it)):
 
 ```sh
 docker compose pull
-docker run --rm --entrypoint cat ghcr.io/hewntools/hewn:0.5.0 /usr/local/share/hewn/seccomp.json > seccomp.json
+docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json
 docker compose up -d
 ```
 
-On Ubuntu or Debian, load the AppArmor profile again from the new image too, with the same image name in its first command (above).
+To stay on one version, name it in place of `latest` in the compose file, as in `ghcr.io/hewntools/hewn:0.5.0`, and in these commands too. An auto-updater (Watchtower) or a NAS's "pull and recreate" fetches the image but not `seccomp.json`: after one, fetch it as above. A `seccomp.json` older than the image can lack a call it makes; Hewn's refusal then names this command.
 
 ## What the compose file sets
 
@@ -180,7 +180,7 @@ With the key of the Hewn that made the backup, its secrets work. With a new key,
 
 `docker compose logs hewn` says why:
 
-- **Docker says "opening seccomp profile (./seccomp.json) failed"** before Hewn starts: `seccomp.json` isn't beside the compose file. Fetch it as in [Start it](#start-it).
+- **Docker says "opening seccomp profile (./seccomp.json) failed"** before Hewn starts: `seccomp.json` isn't beside the compose file. Fetch it as in [Start it](#start-it). A stack manager (Portainer, a NAS's container app) keeps its own copy of the compose file elsewhere: there, name the file by its full path, as in `seccomp=/volume1/docker/hewn/seccomp.json`.
 - **Docker says "unable to apply apparmor profile"** before Hewn starts: Hewn's AppArmor profile isn't loaded on this machine. Load it as in [Start it](#start-it).
 - **"Hewn's sandbox can't run in this container":** the security options are missing; it names which. Without Hewn's seccomp profile, it names the command that fetches it; on Ubuntu or Debian, the step that loads Hewn's AppArmor profile, too (above).
 - **"no secrets key is handed in":** make `hewn.key` beside the compose file (above).

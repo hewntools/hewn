@@ -72,6 +72,7 @@ fi
 # Under Hewn's seccomp profile, Docker's filter isn't named: only what's still missing.
 out=$(docker run --rm --security-opt seccomp="$WORK/seccomp.json" ${apparmor:+--security-opt apparmor=hewn} "$IMAGE" 2>&1) && fail "it started without systempaths=unconfined: $out"
 grep -q "missing security_opt: systempaths=unconfined;" <<<"$out" || fail "under Hewn's seccomp profile, without systempaths=unconfined, it said: $out"
+! grep -q "fetch seccomp.json again" <<<"$out" || fail "with only systempaths missing, it sent the reader to fetch seccomp.json again: $out"
 ok "under Hewn's seccomp profile: its filter passes, only what's missing is named"
 out=$(docker run --rm --security-opt seccomp="$WORK/seccomp.json" --security-opt systempaths=unconfined ${apparmor:+--security-opt apparmor=hewn} "$IMAGE" 2>&1) && fail "it started without the key: $out"
 grep -qF "no secrets key is handed in: make one next to the compose file with (umask 077; head -c 32 /dev/urandom | base64 > hewn.key)" <<<"$out" || fail "without the key it said: $out"
@@ -208,7 +209,11 @@ zip=$(dc "$P" exec -T hewn sh -c 'ls /hewn/home-backups/*.zip | head -1' | tr -d
 dc "$P" cp "hewn:$zip" "$WORK/backup.zip" >/dev/null 2>&1 || fail "can't copy $zip out"
 # As a backup brought from another machine is: the host user's alone. The image's script hands it to Hewn.
 chmod 600 "$WORK/backup.zip"
-dc "$P" stop >/dev/null 2>&1
+# docker stop reaches Hewn: it exits on its own, not killed at the timeout (137), as when AppArmor denies runc's signal.
+dc "$P" stop -t 30 >/dev/null 2>&1 || fail "docker compose stop failed"
+code=$(docker inspect -f '{{.State.ExitCode}}' "$(dc "$P" ps -aq hewn)")
+[ "$code" = 0 ] || fail "after docker stop, Hewn exited with $code, not 0"
+ok "docker stop reaches Hewn: it exits 0"
 project "${P}b"
 cp "$WORK/$P/hewn.key" "$WORK/${P}b/hewn.key"
 # A way to that handed-in file through a link of the hewn user's (as a parent folder renamed between a check and the

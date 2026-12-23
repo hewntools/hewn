@@ -47,7 +47,7 @@ export function hewnProfile(base: Profile, from: string): Profile {
   };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.main) {
   const ref = process.argv[2] ?? "main";
   const api = (path: string) => fetch(`https://api.github.com/repos/moby/profiles/${path}`, { headers: { accept: "application/vnd.github+json" } }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${path}: HTTP ${r.status}`))));
   const sha = ((await api(`commits/${encodeURIComponent(ref)}`)) as { sha: string }).sha;

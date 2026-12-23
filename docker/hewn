@@ -47,9 +47,12 @@ sandbox() {
   if [ -n "$setns" ] && [ "$(perl -e "syscall($setns, -1, 0); print \$! + 0")" = 1 ]; then
     missing="seccomp=./seccomp.json"
     step=". Hewn's seccomp profile goes beside the compose file: docker run --rm --entrypoint cat $IMAGE /usr/local/share/hewn/seccomp.json > seccomp.json"
-  elif grep -q '^Seccomp:[[:space:]]*2$' /proc/self/status; then
-    # Filtered, but not by Docker's default: a seccomp.json older than this image may lack a call its sandbox needs.
-    step=". If the image was upgraded, fetch seccomp.json again beside the compose file: docker run --rm --entrypoint cat $IMAGE /usr/local/share/hewn/seccomp.json > seccomp.json"
+  fi
+  # Filtered, but not by Docker's default, and nothing else missing: a seccomp.json older than this image may lack a call
+  # its sandbox needs.
+  stale=""
+  if [ -z "$missing" ] && grep -q '^Seccomp:[[:space:]]*2$' /proc/self/status; then
+    stale=". If the image was upgraded, fetch seccomp.json again beside the compose file: docker run --rm --entrypoint cat $IMAGE /usr/local/share/hewn/seccomp.json > seccomp.json"
   fi
   if on /proc/kcore || awk '$2 == "/proc/sys" && $4 ~ /(^|,)ro(,|$)/ { f = 1 } END { exit !f }' /proc/mounts; then
     missing="${missing:+$missing, }systempaths=unconfined"
@@ -59,6 +62,7 @@ sandbox() {
     missing="${missing:+$missing, }apparmor=hewn"
     step="$step. Hewn's AppArmor profile is loaded on the host once: docker run --rm --entrypoint cat $IMAGE /usr/local/share/hewn/apparmor | sudo tee /etc/apparmor.d/hewn >/dev/null && sudo apparmor_parser -r -W /etc/apparmor.d/hewn"
   fi
+  [ -n "$missing" ] || step="$stale"
   refuse "Hewn's sandbox can't run in this container (${missing:+missing security_opt: $missing; }$(echo "$out" | head -1)): the compose file sets seccomp=./seccomp.json, systempaths=unconfined and apparmor=hewn, for this container only; docs/docker.md says what they change$step"
 }
 
