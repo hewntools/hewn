@@ -57,14 +57,48 @@ function secretCard(k, name) {
 /** The Official mark: Hewn's 16px tile and the word, in the accent's ink. */
 const official = () => h("span", { class: "row tight hub-official" }, brandTile(16), h("span", { class: "small" }, "Official"));
 
-/** Why a card's Install waits for a tool that needs others first, in words: "Issue Tracker depends on the GitHub connection. Install the GitHub connection first." (Not "it": on a card, that could be the card's tool.) */
+/** Why a card's Install waits for a tool that needs others first, in words (its title, and a screen reader's): "Issue Tracker depends on GitHub connection, install it first." */
 function firstWords(c, shelf = []) {
-  const named = (id) => {
+  const ns = c.missing.map((id) => firstName(id, shelf));
+  return `${c.name} depends on ${andList(ns)}, ${installFirst(ns)}`;
+}
+
+/** The words after the tools: "install it first." for one, "install them first." for more. */
+const installFirst = (ns) => `install ${ns.length === 1 ? "it" : "them"} first.`;
+
+/** A tool a card's tool needs, as the card names it: "GitHub connection", "Plant Log", or its id when Official Tools don't have it. */
+function firstName(id, shelf = []) {
+  const x = shelf.find((t) => t.id === id);
+  return !x ? id : x.kind === "connection" ? `${x.name} connection` : x.name;
+}
+
+/**
+ * The same words as firstWords, shown on the card, each tool with its glyph as everywhere in the web client: the
+ * card's own, then each it needs as a link to its page in Official Tools ("◎ Issue Tracker depends on ◎ GitHub
+ * connection, install it first.").
+ */
+function firstLine(c, names = {}) {
+  const shelf = names.shelf ?? [];
+  const link = (id) => {
     const x = shelf.find((t) => t.id === id);
-    return !x ? id : x.kind === "connection" ? `the ${x.name} connection` : x.name;
+    return x ? h("a", { class: "hub-card-first", href: `${HEWNS_TOOLS}/${enc(id)}` }, toolRef(id, names), x.kind === "connection" ? " connection" : "") : toolRef(id, names);
   };
-  const ns = c.missing.map(named);
-  return `${c.name} depends on ${andList(ns)}. Install ${ns.length === 1 ? ns[0] : "them"} first.`;
+  // As andList joins them: "A, B and C".
+  const ns = c.missing.map(link);
+  const list = ns.flatMap((n, i) => [i === 0 ? "" : i === ns.length - 1 ? " and " : ", ", n]).filter((x) => x !== "");
+  return [toolRef(c.id, names), " depends on ", ...list, `, ${installFirst(ns)}`];
+}
+
+/** A click handler that runs once at a time: a second tap while the first is still opening does nothing. */
+function oneAtATime(run) {
+  let busy = false;
+  return () => {
+    if (busy) return;
+    busy = true;
+    Promise.resolve()
+      .then(run)
+      .finally(() => (busy = false));
+  };
 }
 
 /** The Install button of a card, or of a tool's page: Hewn's install glyph and the word. */
@@ -83,9 +117,10 @@ function hubCard(c, { modelReady = true, names, guide = false } = {}) {
     const waits = c.missing.length > 0;
     // Off, it says why: on hover (its title), to a screen reader (described by the line), and on a tap or click, which
     // shows the line above the card's foot (a phone has no hover).
-    const why = waits ? h("p", { class: "small warn-text hub-card-why", id: `hub-first-${c.id}`, role: "status", hidden: true }, firstWords(c, names?.shelf)) : null;
-    const button = installButton({ class: "sm hub-card-install", "aria-label": `Install ${c.name}`, ...(waits ? { "aria-disabled": "true", title: why.textContent, "aria-describedby": why.id } : {}) });
-    button.addEventListener("click", () => (waits ? (why.hidden = false) : installFromHub(c.id, { open: guide }).catch(fail)));
+    const why = waits ? h("p", { class: "small warn-text hub-card-why", id: `hub-first-${c.id}`, role: "status", hidden: true }, ...firstLine(c, names)) : null;
+    const button = installButton({ class: "sm hub-card-install", "aria-label": `Install ${c.name}`, ...(waits ? { "aria-disabled": "true", title: firstWords(c, names?.shelf), "aria-describedby": why.id } : {}) });
+    // One sheet for a double tap: the second waits for the first to open.
+    button.addEventListener("click", waits ? () => (why.hidden = false) : oneAtATime(() => installFromHub(c.id, { open: guide }).catch(fail)));
     install = { why, button };
   }
   // The card is a box, its name the link (stretched over the whole card), so Install can sit in it as a button of its own.
@@ -225,7 +260,7 @@ async function hubToolPage(id, q) {
   const mine = t.installedAs && all.find((c) => c.id === t.installedAs);
   // The screen sets out the tool with its widget; the widget alone only when there's no screen.
   const shots = t.images.includes("screen") ? ["screen"] : t.images.filter((n) => n === "widget");
-  const install = () => installFromHub(t.id, { open: guide }).catch(fail);
+  const install = oneAtATime(() => installFromHub(t.id, { open: guide }).catch(fail));
   // Q5 its source: the install sheet's code browser, on the tool as it ships.
   const source = () => sourceSheet(t, { code: `/hub/${enc(t.id)}/code`, origin: "Official" }).catch(fail);
   // The tools it names, by name with their glyphs.

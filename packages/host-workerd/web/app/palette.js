@@ -7,7 +7,7 @@ import { jobPicker } from "./agents.js";
 import { applyTheme, isDark, THEME_KEY } from "./appearance.js";
 import { connectDialog } from "./connect.js";
 import { go, HEWNS_TOOLS, keyHandlers, put, settings, shortcutsDialog } from "./frame.js";
-import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
+import { btnGlyph, glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
 import { closeInbox, toggleInbox } from "./inbox.js";
 import { SECTIONS } from "./settings.js";
 import { openCapability, openChange } from "./tool-actions.js";
@@ -67,7 +67,7 @@ async function paletteItems() {
     place("Settings › AI › Models", "#/settings/ai/models", "provider key budget spend tier", "chip"),
     // Official Tools come last: the ones you don't have yet, each with Install (to its page; nothing installs at once).
     place("Official Tools", HEWNS_TOOLS, "official install tools shelf", "plus"),
-    ...hub.tools.filter((t) => !t.installed).map((t) => [t.name, "Official Tools", () => go(`${HEWNS_TOOLS}/${enc(t.id)}`), appIcon({ id: t.id, name: t.name, hue: t.icon?.hue ?? undefined, saturation: t.icon?.saturation ?? undefined }, { size: 24 }), `${t.line} ${t.tags.join(" ")} official install`, true, h("span", { class: "btn sm palette-tail" }, "Install")]),
+    ...hub.tools.filter((t) => !t.installed).map((t) => [t.name, "Official Tools", () => go(`${HEWNS_TOOLS}/${enc(t.id)}`), appIcon({ id: t.id, name: t.name, hue: t.icon?.hue ?? undefined, saturation: t.icon?.saturation ?? undefined }, { size: 24 }), `${t.line} ${t.tags.join(" ")} official install`, true, h("span", { class: "btn sm palette-tail" }, btnGlyph("install"), h("span", {}, "Install"))]),
   ]
     .filter(Boolean)
     .map(([label, group, run, icon, words = "", more = false, tail = null]) => ({ label, group, run: label === "Inbox" ? () => toggleInbox() : run, icon, words: `${label} ${words}`.toLowerCase(), more, tail }));

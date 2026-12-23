@@ -30,7 +30,7 @@ describe("Get started (#478)", () => {
     assert.equal(cap?.activeVersion, 1);
     assert.equal(t.platform.madeByOfficialTools(GET_STARTED), GET_STARTED);
     // Its own data, empty: nothing chosen yet.
-    assert.deepEqual((await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} })).result, { path: null, screen: "start", done: [], updated_at: null });
+    assert.deepEqual((await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} })).result, { path: null, screen: "start", done: [], skipped: [], style: null, updated_at: null });
 
     t.platform.archive(USER, GET_STARTED);
     await t.platform.purge(USER, GET_STARTED, GET_STARTED);
@@ -114,7 +114,7 @@ describe("Get started (#478)", () => {
     // A schedule: an agent can't propose one on Get started, and its own operations hold only where the owner is in it.
     assert.throws(() => t.platform.proposeSchedule(agent, { capabilityId: GET_STARTED, operation: "get_progress", cadence: "daily 07:00" }), /no capability 'get-started'/);
     const progress = (await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} })).result as Record<string, unknown>;
-    assert.deepEqual(Object.keys(progress).sort(), ["done", "path", "screen", "updated_at"]);
+    assert.deepEqual(Object.keys(progress).sort(), ["done", "path", "screen", "skipped", "style", "updated_at"]);
     // A widget: Get started has none, and widgets' frames carry no answer for it: only the tool screen's page (tool.js)
     // answers a "setup" message, and it answers Get started as shipped alone.
     assert.equal(t.platform.get(USER, GET_STARTED).widgets, undefined);
@@ -127,13 +127,20 @@ describe("Get started (#478)", () => {
     // Each ask checks again: the frame's load was Get started as shipped, and the tool still is, at that version.
     assert.match(toolJs, /async function answerSetup\(m, frame, shipped\) \{[\s\S]{0,300}?if \(!\(await shipped\(\)\)\) return answer\("refused"\);/);
     assert.match(toolJs, /async function answerAsk\(m, frame, shipped, drawerApi\) \{[\s\S]{0,300}?\|\| !\(await shipped\(\)\)\) return answer\("refused"\);/);
-    assert.match(toolJs, /async function answerAllow\(m, frame, c, shipped, loadNow\) \{[\s\S]{0,400}?if \(typeof m\.ask !== "string" \|\| document\.activeElement !== frame[^\n]*\|\| !\(await shipped\(\)\)\) return answer\("refused"\);/);
-    assert.match(toolJs, /const shipped = async \(\) => \{\n\s*const was = opened \?\? [^\n]*\n\s*if \(!was\?\.getStarted\) return false;[\s\S]{0,200}?return now\?\.getStarted === true && now\.version === was\.version;/);
-    // What the screen is changes only on its own load (the way in's second), never when the way in answers.
-    assert.match(toolJs, /if \(pending && \+\+wayLoads === 2\) \(opened = pending\)/);
-    assert.equal(toolJs.match(/(?<!let )\bopened = /g)?.length, 1, "opened is set in one place");
+    assert.match(toolJs, /async function answerAllow\(m, frame, c, shipped, loadNow, clicked\) \{[\s\S]{0,400}?if \(typeof m\.ask !== "string" \|\| !clicked \|\| !\(await shipped\(\)\)\) return answer\("refused"\);/);
+    assert.match(toolJs, /const shipped = async \(\{ settled = false \} = \{\}\) => \{\n\s*const was = settled \? await gate\.settled\(\) : await gate\.now\(\);\n\s*if \(!was\?\.getStarted\) return false;[\s\S]{0,200}?return now\?\.getStarted === true && now\.version === was\.version;/);
+    // What the screen is changes only on its own load (the way in's second), never when the way in answers
+    // (screen-gate.js, tested in screen-gate.test.ts): each way in and each load go to the gate, and only there.
+    assert.equal(toolJs.match(/gate\.way\(/g)?.length, 2, "the first way in and a Reload in place");
+    assert.match(toolJs, /frame\.addEventListener\("load", \(\) => gate\.load\(\)\);/);
+    // The setup read is answered as the screen a Reload in place brings; a sheet or Allow as the one that is there.
+    assert.match(toolJs, /if \(m\.type === "setup"\) answerSetup\(m, frame, \(\) => shipped\(\{ settled: true \}\)\);/);
+    assert.match(toolJs, /if \(m\.type === "ask"\) answerAsk\(m, frame, shipped, drawerApi\);/);
     // What Allow shows and sets is the server's record of the ask (allow-asks.ts), read back for the screen's load, never the message.
-    assert.match(toolJs, /answerAllow\(m, frame, c, shipped, \(\) => opened\?\.load \?\? null\)/);
+    assert.match(toolJs, /answerAllow\(m, frame, c, shipped, \(\) => gate\.opened\?\.load \?\? null, clicked\)/);
+    // Allow's click is checked as it starts (focus and the owner's activation), and the ask must follow that start.
+    assert.match(toolJs, /if \(m\.type === "allow-start"\) allowStart = document\.activeElement === frame && navigator\.userActivation\?\.isActive !== false \? \{ id: m\.id, at: Date\.now\(\) \} : null;/);
+    assert.match(toolJs, /const clicked = allowStart\?\.id === m\.id && Date\.now\(\) - allowStart\.at < ALLOW_ROUND_TRIP_MS;\n\s*allowStart = null;/);
     assert.match(toolJs, /const recorded = load \? await api\(`\/allow\/\$\{enc\(m\.ask\)\}\?load=\$\{enc\(load\)\}`\)/);
     const allowJs = readFileSync(resolve(app, "allow.js"), "utf8");
     assert.doesNotMatch(allowJs, /method: "PUT"/, "allow.js sets nothing itself");
