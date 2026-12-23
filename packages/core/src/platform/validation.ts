@@ -24,6 +24,7 @@ import { isPart, isPolish } from "../passes.ts";
 import { breather, Domain } from "./context.ts";
 import { codeKey, FUZZ_OLD_VIA, NO_LOSS_BASE_VIA, NO_LOSS_VIA, STALL_MS } from "./stalls.ts";
 import { dropFromHome } from "./widgets.ts";
+import { WIDEST_DATE, widestDateText, widestDates } from "../widest-date.ts";
 
 /** Why a version didn't go live: the tool moved under it while it was made active. */
 export const MOVED_UNDER_IT = "the tool changed while this went live (a rollback, another change, or it was deleted): nothing went live; retry it to build on the version live now";
@@ -580,6 +581,32 @@ export class Validation extends Domain {
             if (v.screenshot) step(`widgets rendered with errors (${attached}${filled})`);
             softFail("widgets didn't render cleanly", v.errors);
           } else step(`widgets render in every size${v.notes?.length ? ", fit not measured" : ""} (${attached}${filled})`);
+          // Each widget that shows a date is drawn again with every date in its data at its widest (#611): it is held
+          // to its fit on any day, not only on the day of the check. Only its operation's output is changed, never
+          // what's stored, and this sheet's picture isn't kept. A line today's drawing gave too isn't said again.
+          const widest = (manifest.widgets ?? []).flatMap((w): VisualWidget[] => {
+            const shown = widgets.find((x) => x.name === w.name);
+            if (!shown) return [];
+            const { data, changed } = widestDates(w.layout ? (sampled.has(w.operation) ? sampled.get(w.operation) : views.get(w.operation)) : shown.view);
+            if (!changed) return [];
+            if (!w.layout) return [{ ...shown, view: data }];
+            try {
+              return [{ ...shown, view: ownViews(layouts.get(w.name)!, data, w.sizes) }];
+            } catch {
+              return [];
+            }
+          });
+          if (widest.length) {
+            const wide = await sheetOf(copyId, { manifest, widgets: widest, invoke: async () => ({ result: null }) });
+            const today = new Set(v.errors.map(widestDateText));
+            const only = wide.skipped ? [] : wide.errors.filter((e) => !today.has(widestDateText(e)));
+            if (only.length)
+              softFail(
+                `a widget doesn't fit on ${WIDEST_DATE}, the widest date`,
+                only.map((e) => `${e.replace(/^((?:console\.error: )?widget [^:]*):/, `$1, on ${WIDEST_DATE}:`)} It fits on the day of the check, not on ${WIDEST_DATE}: give the date room for its longest weekday and month, or show a short weekday at this size.`),
+              );
+            else if (!wide.skipped && !wide.errors.length) step(`widgets that show a date fit with it at its widest, ${WIDEST_DATE}: ${widest.map((w) => w.name).join(", ")}`);
+          }
         }
       }
 

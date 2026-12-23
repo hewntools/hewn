@@ -288,6 +288,10 @@ body.app-mode #app { height: 100vh; }
 .info-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: 40px; padding-top: 6px; }
 .info-section .list > li { min-height: 52px; }
 .info-section .list > li > .pill { flex: none; }
+/* A long word (a host such as services.swpc.noaa.gov) wraps inside its column, not under the row's buttons. */
+.info-section .list > li > .grow { overflow-wrap: break-word; }
+/* A host as one piece: to the next line whole if it fits there, wrapped after a dot (its <wbr>s) only if it doesn't. */
+.host-name { display: inline-block; max-width: 100%; }
 .info-widgets { display: flex; flex-wrap: wrap; gap: 16px 12px; padding: 10px 0 8px; }
 .info-widget-foot { width: 100%; padding: 0 2px; }
 .info-widget-foot .size-shapes { flex: none; }
@@ -452,6 +456,20 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .hub-card-foot { display: flex; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
 .hub-official > .small { font-weight: 600; color: var(--accent-ink); }
 .hub-paging:empty { display: none; }
+/* Get started's card over Official Tools (#488, design pass gs3-install): in Get started's own amber and teal, its four
+   parts in a row (two on a phone). */
+/* Get started's amber and teal, from the system's tokens (each follows the theme). */
+.card.guide-card { --gs-a: var(--c5); --gs-a-ink: var(--warn); --gs-a-soft: var(--warn-soft); --gs-b: var(--c6); border-color: var(--gs-a); box-shadow: 0 0 0 3px var(--gs-a-soft); display: flex; flex-direction: column; gap: var(--s2); }
+.guide-head { align-items: center; flex-wrap: wrap; }
+.guide-card .eyebrow { color: var(--gs-a-ink); }
+.guide-steps { display: inline-flex; gap: 3px; flex: 1 0 auto; }
+.guide-steps > i { flex: none; width: 14px; height: 5px; border-radius: var(--radius-xs); background: var(--surface-3); }
+.guide-steps > i.done { background: var(--gs-b); }
+.guide-steps > i.here { background: var(--gs-a); }
+.guide-card h2 { font-size: var(--fs-lg); }
+.guide-parts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); margin-top: var(--s1); }
+.guide-part { display: flex; flex-direction: column; gap: 2px; padding: var(--s2) var(--s3); border-radius: var(--radius); background: var(--surface-2); }
+@media (max-width: 640px) { .guide-parts { grid-template-columns: 1fr 1fr; } }
 .hub-none { padding: var(--s5) 0; }
 .start-from { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
 .start-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -573,6 +591,10 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 .drawer .proposal { gap: 12px; }
 .log.short { max-height: 150px; }
 .build-panel .build-title { font-size: 20px; }
+/* A finished build in a tool's thread: one card, its ready line part of it (not a box of its own). */
+.card.thread-built { margin: 0; padding: var(--s4); display: flex; flex-direction: column; gap: var(--s3); }
+/* Its title the size of the proposal's above it (a .list row's): the two cards name the same version. */
+.card.thread-built .build-title { font-size: var(--fs); }
 
 /* G: one proposal card */
 .proposal .list > li.proposal-row { align-items: flex-start; padding: 12px 0; }
@@ -719,6 +741,8 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 a.inbox-row, .inbox-row.link { color: inherit; text-decoration: none; cursor: pointer; }
 /* Its radius and hover ground are ui.css's .inbox-row; a link row has the hover ground on focus too. */
 .inbox-row.link:focus-visible { background: var(--surface-2); }
+/* The row naming Get started after an update: what it does, in words, where the others have a chevron. */
+.get-started-row .get-started-add { flex: none; color: var(--accent-ink); font-weight: 600; white-space: nowrap; }
 .review-more > summary { cursor: pointer; color: var(--text-2); }
 
 /* "Spec agreed" opens to the spec; "Conversation" to the chat that led to the build (kept with it). */

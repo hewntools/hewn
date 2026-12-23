@@ -9,6 +9,7 @@ export const DOC_PAGES = [
   "docs/README.md",
   "docs/quickstart.md",
   "docs/concepts.md",
+  "docs/which-box.md",
   "docs/using-hewn.md",
   "docs/building-tools.md",
   "docs/agents.md",
