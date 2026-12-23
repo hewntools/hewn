@@ -630,13 +630,13 @@ export class Registry {
 
   /**
    * Builds by who built them, for the usage counts, each in exactly one:
-   * - `agent`: the files an agent handed in (builder "submitted");
+   * - `agent`: the files an agent handed in (builder "submitted"), or a row with no builder, which the rest of Hewn
+   *   reads as an agent's own too (`builder ?? "agent"`);
    * - `installs`: an install or update from a file, a link or Official Tools ("bundle"), from a folder ("copy:<dir>"),
    *   or from files given as they are ("keep" on a new tool, kind create);
    * - `quick`: a quick change to a tool, made without a builder ("keep" on a modify: an Allow, a model, a widget,
    *   sample data by hand);
-   * - `builder`: every other build, one a builder ran ("claude", "codex", "opencode", "remote", a test builder, or
-   *   none on an old row).
+   * - `builder`: every other build, one a builder ran ("claude", "codex", "opencode", "remote", a test builder).
    * Those still waiting for another build to start aren't counted; failed ones are. `leaveOut`: a tool whose builds
    * none of them include.
    */
@@ -648,7 +648,7 @@ export class Registry {
                 sum(CASE WHEN who = 'quick' THEN 1 ELSE 0 END) AS quick,
                 sum(CASE WHEN who = 'builder' THEN 1 ELSE 0 END) AS builder
          FROM (SELECT CASE
-                        WHEN builder = 'submitted' THEN 'agent'
+                        WHEN builder IS NULL OR builder = 'submitted' THEN 'agent'
                         WHEN builder = 'bundle' OR substr(builder, 1, 5) = 'copy:' OR (builder = 'keep' AND kind = 'create') THEN 'installs'
                         WHEN builder = 'keep' THEN 'quick'
                         ELSE 'builder'
