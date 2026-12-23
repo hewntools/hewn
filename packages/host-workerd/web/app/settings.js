@@ -13,7 +13,7 @@ import { allowanceWords, creditWords, modelsPage, PROVIDERS, usd } from "./model
 import { instructionsSheet } from "./tool-actions.js";
 import { segmented } from "./widgets.js";
 
-export { SECTIONS, settingsFrame, settingsPage, usageQuestion, usageWhy };
+export { SECTIONS, settingsFrame, settingsPage, usageAsk, usageQuestion };
 
 // ---------- Settings: General · AI · Remote access · Data · About ----------
 
@@ -475,8 +475,11 @@ async function dataSection() {
 const DOCS_URL = "https://github.com/hewntools/hewn/tree/main/docs#readme";
 /** Every field the usage counts send, and the release check's requests. */
 const SENDS_URL = "https://github.com/hewntools/hewn/blob/main/docs/what-hewn-sends.md";
-/** The usage counts' words, the same in Settings and wherever the question is asked. */
-const usageWhy = () => ["Helps decide what to build and fix. Once a day, numbers only. ", h("a", { href: SENDS_URL, target: "_blank", rel: "noopener" }, "What Hewn sends ›")];
+const sendsLink = () => h("a", { href: SENDS_URL, target: "_blank", rel: "noopener" }, "What Hewn sends ›");
+/** The usage counts' setting, as Settings › About words it (#522). */
+const usageWhy = () => ["Helps decide what to build and fix. Once a day, numbers only. ", sendsLink()];
+/** The usage counts' question, in its dialog and under the Inbox's notice: whole sentences. */
+const usageAsk = () => ["The counts help decide what to build and fix. They're sent once a day, and they're numbers only. ", sendsLink()];
 
 /**
  * The usage counts' question, in Hewn's own dialog (#492): asked once by Get started and once after an update. Send
@@ -484,7 +487,7 @@ const usageWhy = () => ["Helps decide what to build and fix. Once a day, numbers
  * they're on.
  */
 async function usageQuestion() {
-  if (!(await confirmDialog({ title: "Send anonymous usage counts?", body: usageWhy(), confirm: "Send them", cancel: "Not now" }))) return false;
+  if (!(await confirmDialog({ title: "Send anonymous usage counts?", body: usageAsk(), confirm: "Send them", cancel: "Not now" }))) return false;
   setSettings(await api("/settings", { method: "PUT", body: { usageCounts: true } }));
   toast("Hewn sends anonymous usage counts once a day");
   return true;

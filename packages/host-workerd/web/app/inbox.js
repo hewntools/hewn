@@ -8,7 +8,7 @@ import { waitingPill } from "./build.js";
 import { brandTile, go, goAfter, put, routeAgain } from "./frame.js";
 import { BELL } from "./glyphs.js";
 import { grantsSheet, signInDialog } from "./grants.js";
-import { usageWhy } from "./settings.js";
+import { usageAsk } from "./settings.js";
 import { updatesNotNow, updatesSheet } from "./hub.js";
 import { buildingLabel } from "./home.js";
 import { keySheet } from "./models.js";
@@ -196,7 +196,7 @@ async function renderInbox() {
       "div",
       { class: "inbox-row usage-ask", role: "group", "aria-label": "Send anonymous usage counts?" },
       h("span", { class: "dot" }),
-      h("div", { class: "grow" }, h("span", { class: "title" }, "Send anonymous usage counts?"), h("span", { class: "small muted" }, usageWhy())),
+      h("div", { class: "grow" }, h("span", { class: "title" }, "Send anonymous usage counts?"), h("span", { class: "small muted" }, usageAsk())),
       h("div", { class: "row tight" }, h("button", { class: "sm", onclick: done }, "Not now"), yes),
     );
     return row;

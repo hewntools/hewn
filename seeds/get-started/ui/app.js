@@ -95,7 +95,7 @@ function usageCard() {
     });
     card.replaceChildren(
       el("div", { class: "usage-head" }, el("span", { class: "eyebrow" }, "Usage counts"), el("span", { class: "asked" }, "asked once")),
-      el("p", {}, "Counts, never content. Off until you say yes."),
+      el("p", {}, "Only counts are sent, not what's in your tools. They stay off until you say yes."),
       answer,
       said,
     );
