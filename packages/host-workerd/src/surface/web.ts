@@ -123,7 +123,7 @@ const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your ac
  */
 export const WEB_CODE = [
   ...["index.html", "boot.js", "app.js", "kit.js", "passkey.js", "app.css"],
-  ...["accounts", "activity", "add-passkey", "agents", "appearance", "brief", "build", "connect", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "versions", "widgets"].map((m) => `app/${m}.js`),
+  ...["accounts", "activity", "add-passkey", "agents", "appearance", "brief", "build", "builder-watch", "connect", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "versions", "widgets"].map((m) => `app/${m}.js`),
 ];
 let webBuild: Promise<string> | undefined;
 
@@ -861,7 +861,8 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       try {
         shelf = (await host.shelf.tools()).tools;
         official = platform.officialForIntake(owner, shelf);
-      } catch {
+      } catch (e) {
+        host.log(`web intake: Official Tools not read (${e instanceof Error ? e.message : e})`);
         shelf = [];
         official = [];
       }
@@ -1302,6 +1303,8 @@ export function inboxLink(n: InboxItem): string {
   if (n.kind === "builder-model" || n.kind === "builder-sign-in") return "/#/settings/ai";
   if (n.kind === "model-key" || (n.kind === "spend" && !n.capabilityId)) return "/#/settings/ai/models";
   if (n.kind !== "confirmation" && n.kind !== "key-lock" && n.capabilityId) return `/#/c/${enc(n.capabilityId)}`;
+  // One tool with an update: its page, whose band has Update. Several: Home, where the Inbox's row lists them all.
+  if (n.kind === "updates" && n.capabilityIds?.length === 1) return `/#/c/${enc(n.capabilityIds[0])}`;
   return "/#/";
 }
 
@@ -1475,8 +1478,15 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
  */
 async function updatesNotice(platform: Platform, host: SurfaceHost, owner: Agent): Promise<InboxItem[]> {
   if (!host.shelf) return [];
-  // Those the owner said Not now to, or chose not to be offered, wait on the tool's page.
-  const updates = platform.hubUpdates(owner, (await host.shelf.tools()).tools).filter((u) => u.offered && !u.notNow);
+  // Those the owner said Not now to, or chose not to be offered, wait on the tool's page. Official Tools that can't be
+  // read (or one's manifest that doesn't parse) leave the row out, not the Inbox: the log says why.
+  let updates: ReturnType<Platform["hubUpdates"]>;
+  try {
+    updates = platform.hubUpdates(owner, (await host.shelf.tools()).tools).filter((u) => u.offered && !u.notNow);
+  } catch (e) {
+    host.log(`web inbox: Official Tools not read (${e instanceof Error ? e.message : e})`);
+    return [];
+  }
   if (!updates.length) return [];
   return [{ kind: "updates", id: "updates", title: `Updates · ${updates.length}`, detail: andList(updates.map((u) => u.name)), severity: "info", action: "Review", capabilityIds: updates.map((u) => u.capabilityId) }];
 }
