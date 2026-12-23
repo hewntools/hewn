@@ -3009,6 +3009,67 @@ export const operations = {
 
   part(2);
 
+  await step("a rule the intake proposes waits for the owner: nothing is saved by the reply, Not now saves nothing, Keep and Remove are sent with the conversation and show what was saved, with Undo", async () => {
+    const reply = {
+      kind: "answer",
+      message: "Noted.",
+      proposed: {
+        remember: [
+          { scope: "global", text: "Swedish copy in every screen", id: "p-keep" },
+          { scope: "global", text: "Metric units", id: "p-later" },
+        ],
+        forget: [{ scope: "global", text: "Dark screens only", id: "p-drop" }],
+      },
+    };
+    const answered: { path: string; body: any }[] = [];
+    await page.context().route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify(reply)}\n\n` }));
+    await page.context().route("**/api/instructions/proposals/**", (r: any) => {
+      const path = new URL(r.request().url()).pathname;
+      answered.push({ path, body: r.request().postDataJSON() });
+      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ kept: path.endsWith("/keep"), changed: true }) });
+    });
+    const rules = () => page.evaluate(() => fetch("/api/instructions", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
+    try {
+      const before = await rules();
+      await page.goto(`${web}/#/new`);
+      const ask = page.getByRole("textbox", { name: "Message" });
+      await ask.fill("A packing list. Always Swedish copy, metric units, and forget the dark screens rule");
+      await ask.press("Enter");
+      const card = (text: string) => page.locator(".memory-notice", { hasText: text });
+      await card("Press Keep to save this as a rule for every tool: Swedish copy in every screen").waitFor();
+      await card("Press Remove to remove this rule for every tool: Dark screens only").waitFor();
+      if (JSON.stringify(await rules()) !== JSON.stringify(before)) throw new Error("the reply saved a rule");
+      for (const colorScheme of ["light", "dark"] as const)
+        for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
+          await page.emulateMedia({ colorScheme });
+          await page.setViewportSize(viewport);
+          await card("Dark screens only").scrollIntoViewIfNeeded();
+          await page.waitForTimeout(300);
+          await page.screenshot({ path: shot(`rule-proposed-${colorScheme}-${form}`) });
+        }
+      await page.emulateMedia({ colorScheme: null });
+      await page.setViewportSize({ width: 1000, height: 900 });
+      // Not now: nothing saved, and the card says so.
+      await card("Metric units").getByRole("button", { name: "Not now" }).click();
+      await page.locator(".memory-notice.dismissed", { hasText: "Not saved: Metric units" }).waitFor();
+      // Keep and Remove: each sent once, for its own proposal, with this conversation.
+      await card("Swedish copy in every screen").getByRole("button", { name: "Keep", exact: true }).click();
+      await card("Saved as a rule: Swedish copy in every screen").getByRole("button", { name: "Undo" }).waitFor();
+      await card("Dark screens only").getByRole("button", { name: "Remove", exact: true }).click();
+      await card("Removed the rule: Dark screens only").getByRole("button", { name: "Undo" }).waitFor();
+      const sent = answered.map((a) => a.path.replace(/^.*\/proposals\//, ""));
+      if (JSON.stringify(sent) !== JSON.stringify(["p-later/not-now", "p-keep/keep", "p-drop/keep"])) throw new Error(`sent: ${JSON.stringify(sent)}`);
+      const sessions = new Set(answered.map((a) => a.body?.session));
+      if (sessions.size !== 1 || typeof [...sessions][0] !== "string" || ![...sessions][0]) throw new Error(`sent with: ${JSON.stringify([...sessions])}`);
+      await page.screenshot({ path: shot("rule-kept") });
+    } finally {
+      await page.context().unroute("**/api/instructions/proposals/**");
+      await page.context().unroute("**/api/intake");
+      await page.evaluate(() => sessionStorage.clear());
+      await page.goto(`${web}/#/`);
+    }
+  });
+
   await step("a tool from a file: Share… shows its sample data, and opens on the version on screen", async () => {
     const files = { ...readTree(SEED), "sample/calls.json": Buffer.from(JSON.stringify([{ operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } }])) };
     const zip = packBundle(files, { format: 1, hewn: "e2e", abi: "2.0", exportedAt: new Date().toISOString(), tool: { id: "running-log", version: 1, hash: "d".repeat(64) } });

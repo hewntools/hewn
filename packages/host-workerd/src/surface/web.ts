@@ -19,6 +19,7 @@ import { SKILL_URL } from "@hewntools/core/skill.ts";
 import type { IntakeProgress, IntakeReply, IntakeRequest } from "./intake-types.ts";
 import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type Hosted, type SurfaceHost, type TunnelStatus } from "./host.ts";
 import { loadOfTicket, passesOf, readAsk, rememberRenewal } from "./allow-asks.ts";
+import { recordProposals, takeProposal } from "./rule-proposals.ts";
 import { body, cookieValue, errorBody, esc, hexDigest, json, readJson, sse, STATUS, typeOf, validated } from "./http.ts";
 import { fetchLink } from "./fetch-link.ts";
 import { SHARE_PREFIX } from "./public.ts";
@@ -631,7 +632,18 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     }
   }
 
-  // The owner's standing rules for building, for every tool (one per line; the intake adds to them, the builder reads them).
+  // A rule the intake proposed (rule-proposals.ts): the owner keeps it, or not, once, from this session only. Keep
+  // saves exactly what was proposed; Not now drops it.
+  if (resource === "instructions" && id === "proposals" && sub && method === "POST" && (arg === "keep" || arg === "not-now")) {
+    const p = takeProposal(platform, sub, (await readJson(req))?.session);
+    if (arg === "not-now") return { kept: false };
+    const entry = [{ scope: p.scope, text: p.text }];
+    const done = platform.applyIntakeMemory(owner, p.capabilityId, p.what === "remember" ? entry : [], p.what === "forget" ? entry : []);
+    return { kept: true, changed: done[p.what].length > 0 };
+  }
+
+  // The owner's standing rules for building, for every tool (one per line; the builder reads them; a rule the intake
+  // proposes is added once the owner keeps it).
   if (resource === "instructions" && !id) {
     if (method === "PUT") return { lines: platform.setInstructions(owner, undefined, (await readJson(req)).text) };
     return { lines: platform.instructions(owner) };
@@ -954,7 +966,8 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         // The owner's intake conversations, for their own reference/debugging (never shown to agents).
         host.intakeLog?.({ at: new Date().toISOString(), mode: body.mode, capabilityId: body.capabilityId, messages: body.messages, reply, error }).catch(() => {});
       };
-      // The owner's standing rules, for the intake to follow (and add to: what it remembers is saved below, and shown as saved).
+      // The owner's standing rules, for the intake to follow (and to propose more: what it asks to remember is recorded
+      // below, for the owner to keep or not).
       const instructions = { global: platform.instructions(owner), ...(currentManifest ? { tool: platform.instructions(owner, body.capabilityId!) } : {}) };
       // What the owner attached (the client sends refs): the bytes come from the store, for the intake to read.
       if (!Array.isArray(body.messages)) throw new PlatformError("invalid_request", "messages must be a list");
@@ -979,9 +992,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       const ships = new Set(shelf.map((t) => t.id));
       const linked = (named ?? []).filter((id) => ships.has(id));
       if (linked.length) (reply as IntakeReply).official = linked;
+      // What it asks to remember or drop: proposed, saved only when the owner keeps it (rule-proposals.ts).
       const { remember, forget, ...rest } = reply as IntakeReply;
-      const saved = platform.applyIntakeMemory(owner, body.capabilityId, remember, forget);
-      return saved.remember.length || saved.forget.length ? { ...rest, saved } : rest;
+      const turn = Array.isArray(body.messages) ? body.messages.filter((m) => m?.role === "user").length : 0;
+      const proposed = recordProposals(platform, owner, { capabilityId: body.capabilityId, session: body.session, turn }, remember, forget);
+      return proposed.remember.length || proposed.forget.length ? { ...rest, proposed } : rest;
     };
     // With Accept: text/event-stream the answer streams as it is written: progress events, then reply (or error).
     if (!/text\/event-stream/.test(req.headers.get("accept") ?? "")) {
