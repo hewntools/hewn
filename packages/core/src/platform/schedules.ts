@@ -249,6 +249,7 @@ export class Schedules extends Domain {
    * schedule does and its last run is this one; a success clears its failures, a failure doesn't
    * count toward pausing it (only its own runs do). Its next time stays as it was. One paused after
    * failing stays paused (the owner resumes it), but a success clears why: it's paused, no more.
+   * One whose tool waits for the owner's approval is refused, and its last run stays as it was.
    */
   async runScheduleNow(owner: Agent, id: string): Promise<{ ok: boolean; outcome: string }> {
     requireOwner(owner);
@@ -256,6 +257,8 @@ export class Schedules extends Domain {
     if (!s) throw new PlatformError("not_found", `no schedule '${id}'`);
     if (s.status === "proposed") throw new PlatformError("invalid_request", "enable the schedule before running it");
     if (this.off) throw new PlatformError("invalid_request", "schedules are off in this Hewn (HEWN_SCHEDULES=off): none runs, not even by hand");
+    // Waiting for the owner's approval isn't failing (its due runs are skipped): a run now would only fail and say so.
+    if (this.waitsForApproval(s.capabilityId)) throw new PlatformError("invalid_request", `${s.capabilityId} waits for your approval: allow what it needs, and the schedule runs at its time`);
     const outcome = await this.runOnce(s);
     const ok = outcome === "ok";
     this.schedules.update(s.id, { lastRunAt: new Date().toISOString(), lastOutcome: outcome, ...(ok ? { failures: 0, pausedReason: null } : {}) });

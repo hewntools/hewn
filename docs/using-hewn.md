@@ -100,6 +100,7 @@ Press `⌘K` (or `Ctrl K`, or `/`), or click Search. Type to find a tool, a page
 
 The **Inbox** button on the right of the top bar holds everything that needs you, with a count:
 - tools waiting for your approval of what they need (a host, a key, another tool, a model)
+- a tool that can also use another tool you have, once you allow it (it's optional: the tool runs without it)
 - an agent's change to a tool, waiting for [your approval](building-tools.md#your-approval) (opening the tool shows it too)
 - agents waiting to be approved
 - schedules an agent proposed
@@ -145,7 +146,7 @@ Type into the **Change it** box to ask for a change ([Building tools](building-t
 
 A schedule runs a read or write operation hourly, daily, weekly or on a custom cadence, in your time zone (Settings › General). Info › Schedules lists them, with a switch each and when they run next. **+ Add schedule** adds one. A schedule that one of the Official Tools suggests, left on when you installed the tool, is listed here too ([Official Tools](sharing.md#official-tools)).
 
-Agents can propose a schedule, but nothing runs until you enable it from the Inbox. A schedule that fails three times in a row pauses itself and says why. Resume it when it's fixed. While a tool waits for you to authorize what it reaches (just installed, or after an update that asks for more), its schedule's runs are skipped: they don't show as failed and don't count toward pausing it, and it runs at its next time once you've authorized it. Meanwhile **Info › Schedules** says it waits for your approval: press **View** there to allow what it reaches.
+Agents can propose a schedule, but nothing runs until you enable it from the Inbox. A schedule that fails three times in a row pauses itself and says why. Resume it when it's fixed. While a tool waits for you to authorize what it reaches (just installed, or after an update that asks for more), its schedule's runs are skipped: they don't show as failed and don't count toward pausing it, and it runs at its next time once you've authorized it. Meanwhile **Info › Schedules** says it waits for your approval: press **View** there to allow what it reaches. Until then, an earlier failed run isn't shown, and **Try again** isn't offered.
 
 While the machine Hewn runs on sleeps, nothing runs. When it wakes, what came due runs once, and later schedules run on time.
 
