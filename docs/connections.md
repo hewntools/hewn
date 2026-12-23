@@ -53,6 +53,16 @@ Issue Tracker, in Official Tools, follows issues on GitHub through this connecti
 
 It writes nothing to GitHub.
 
+### Hewn Feedback
+
+Hewn Feedback, in Official Tools, is for feedback on Hewn itself: you write it, post it as an issue on hewntools/hewn on GitHub, and follow it. It works with this connection but doesn't need it: without it, writing and posting work, and its screen says that following needs the GitHub connection, with a link to add it. A fresh install starts empty.
+- **Write:** one box. Its first line becomes the title. What you type is kept as a draft until you post it, and a draft opens again into the box. An agent can write one for you (`add_draft`).
+- **Post:** **Post on GitHub** opens GitHub's own page for a new issue in a new tab, with the title and text filled in, and you press **Submit** there. Issues on GitHub are public: anyone can read what you post. A text too long to fill in on that page goes on your clipboard when you press the button, and the page asks you to paste it.
+- **Follow:** the tool reads which GitHub account the connection's token belongs to, then the issues that account opened on hewntools/hewn: open or closed, labels, milestone, and who wrote the last new comment. A draft you posted is matched to its issue by its title; if you changed the title on GitHub, match it by hand. It looks when its screen opens (at most every 15 minutes) and when you press **Refresh**. Its page in Official Tools suggests an hourly schedule for `refresh`, so its widget shows what changed.
+- **Since you last looked:** each issue says what changed, and the widget shows how many of your issues are open and what changed last. The tick on a row, or opening the issue, clears it; **All looked at** clears all.
+
+It posts nothing to GitHub: no agent can post through it.
+
 ## Hewn's Telegram connection
 
 Hewn's own Telegram connection sends messages to you, and does nothing else:
@@ -133,9 +143,9 @@ Todoist Today, in Official Tools, shows today's and overdue tasks from Todoist t
 - **The list:** overdue tasks first, oldest first, then today's; within a day, p1 first, then by time. Each shows its project, its time or the day it was due, and a link to the task in Todoist.
 - **Tick off and add:** a tick closes the task in Todoist (a recurring one moves on to its next date there). **Add** adds a task in Todoist, due today unless you write another day (`tomorrow`, `every friday`).
 - **On Home:** its widget shows how many tasks are left for today, overdue ones counted apart, with a tick on each row.
-- **Refresh:** the screen reads Todoist again when you open it. Its install sheet suggests an hourly schedule for `refresh`, so the widget keeps up without the screen being opened. The last list read stays in the tool, with when it was read; when Todoist can't be read, the screen and the widget say so and show that list.
+- **Refresh:** the screen reads Todoist again when you open it. Its install sheet suggests an hourly schedule for `refresh`, so the widget keeps up without the screen being opened. The last list read stays in the tool, with when it was read; when Todoist can't be read, the screen and the widget say so and show that list. Daily Brief uses that list only if it was read the same day; otherwise its line says Todoist couldn't be read, and when the last list is from.
 - **Your agents and Daily Brief:** `list_today`, `complete` and `add` for agents you allow, and two lines for [Daily Brief](#daily-brief): overdue tasks, and what's due today.
-- **Your day:** today and overdue are counted in your time zone, the one your browser sends when the screen opens. Before that, Todoist Today uses the time zone Todoist gives with a task that has a time.
+- **Your day:** today and overdue are counted in your time zone, the one your browser sends when the screen opens. Until the screen has been opened once, they're counted in UTC.
 - **Sample data:** sample tasks are kept apart from Todoist's. Ticking one off stays in Todoist Today, and Daily Brief leaves them out. The first time Todoist is read, its tasks replace them.
 
 Todoist stays where your tasks live: nothing is edited or deleted there, and a task is only ticked off or added when you or an agent you allowed does it.

@@ -14,7 +14,7 @@
   ],
   "summary": {
     "message": "See today's and overdue tasks from Todoist, through the Todoist connection: overdue ones first, then today's, p1 at the top. Tick a task off and add one on the screen, tick one off in the widget on Home, or let your agents do the same. Todoist stays where your tasks live: a task ticked off or added here is ticked off or added in Todoist. With Daily Brief installed, the brief can carry a line for overdue tasks and one for today's.",
-    "keeps": "The last list read from Todoist (today's and overdue tasks, with their project names), when it was read, and the tasks ticked off here today are kept in the tool. The tasks themselves stay in Todoist.",
+    "keeps": "The last list read from Todoist (today's and overdue tasks, with their project names), when it was read, the tasks ticked off here today, and your time zone (so today is your today) are kept in the tool. The tasks themselves stay in Todoist.",
     "reaches": "",
     "findings": [
       {
