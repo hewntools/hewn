@@ -18,10 +18,13 @@ function grantText(i, all) {
     const verb = i.sideEffect === "read" ? "Read" : i.sideEffect === "destructive" ? "Change" : i.sideEffect === "missing" ? "Use" : "Write to";
     return h("span", { class: "row tight wrap" }, `${verb} `, capRef(all.get(i.target), i.target));
   }
-  if (i.kind === "host") return h("span", {}, `Reach ${reachText(i.grant.slice(5), i.host)}`);
+  // A long host (services.swpc.noaa.gov) wraps after a dot on a narrow screen, not inside a word.
+  if (i.kind === "host") return h("span", {}, breakAtDots(`Reach ${reachText(i.grant.slice(5), i.host)}`));
   if (i.kind === "model") return h("span", {}, "Use a model");
   return h("span", { class: "mono" }, i.grant.slice(7));
 }
+/** Text with a line-break chance after each dot (<wbr>): copied, it's the same text. */
+const breakAtDots = (text) => text.split(/(?<=\.)/).flatMap((part, n) => (n ? [h("wbr"), part] : [part]));
 /** A host as the owner reads it: on this machine or their own network (as Hewn refuses a link there), it says so. */
 const hostWords = (host) => (privateHost(host) ? `${host}, an address on your own network` : host);
 /** A declared host as the owner reads it: "api.example.com", "any site ending in .example.com", "the host in FEED (example.com)". */
