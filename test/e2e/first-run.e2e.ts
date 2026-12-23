@@ -1101,7 +1101,7 @@ try {
     await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ backupDir: null }) }));
   });
 
-  await step("When an agent changes a tool, in Get started: the first style is picked, another picked stays picked, its answers folded under Change the answers… and an answer changed there stays changed, Next goes on and sets nothing, Set it up goes through Hewn's Allow, and after it a sentence says where to change them (#504)", async () => {
+  await step("When an agent changes a tool, in Get started: the first style is picked, another picked stays picked, its answers folded under Change the answers and an answer changed there stays changed, Next goes on and sets nothing, Set it up goes through Hewn's Allow, and after it a sentence says where to change them (#504)", async () => {
     const get = (path: string) => page.evaluate((p: string) => fetch(`/api${p}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()), path);
     const putJson = (path: string, body: unknown) => page.evaluate(([p, b]: [string, unknown]) => fetch(`/api${p}`, { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify(b) }).then((r) => r.status), [path, body] as [string, unknown]);
     const before = await get("/settings");
@@ -1144,10 +1144,10 @@ try {
       await heading().waitFor({ timeout: 15_000 });
       if ((await pressed("Hands-off")) !== "true" || (await pressed("Look first")) !== "false") throw new Error("the style picked isn't kept");
       if (JSON.stringify(await settingsNow()) !== JSON.stringify(start)) throw new Error("a style picked set something before Allow");
-      // Change the answers…: folded at first; open, the picked style's answers are selected.
+      // Change the answers: folded at first; open, the picked style's answers are selected.
       const fold = getStarted().locator("details.answers");
       const answer = (q: string, a: string) => getStarted().getByRole("group", { name: q }).getByRole("radio", { name: new RegExp(`^${a}`) });
-      if (await fold.evaluate((d: HTMLDetailsElement) => d.open)) throw new Error("Change the answers… is open at first");
+      if (await fold.evaluate((d: HTMLDetailsElement) => d.open)) throw new Error("Change the answers is open at first");
       const shoot = async (name: string) => {
         for (const colorScheme of ["light", "dark"] as const)
           for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
@@ -1160,7 +1160,7 @@ try {
         await page.setViewportSize({ width: 1280, height: 860 });
       };
       await shoot("agents-answers-closed");
-      await getStarted().getByText("Change the answers…").click({ timeout: 15_000 });
+      await getStarted().getByText("Change the answers").click({ timeout: 15_000 });
       for (const [q, a] of [["Before a change goes live", "Full auto"], ["Reading code", "When I ask"], ["Second look for new tools", "Off"]])
         if (!(await answer(q, a).isChecked({ timeout: 5_000 }))) throw new Error(`Hands-off's answer for ${q} isn't ${a}`);
       // An answer changed stays changed, when the owner comes back too, and sets nothing.
@@ -1168,7 +1168,7 @@ try {
       await page.waitForTimeout(500);
       await page.reload();
       await heading().waitFor({ timeout: 15_000 });
-      await getStarted().getByText("Change the answers…").click({ timeout: 15_000 });
+      await getStarted().getByText("Change the answers").click({ timeout: 15_000 });
       if (!(await answer("Second look for new tools", "Critique only").isChecked({ timeout: 5_000 })) || (await pressed("Hands-off")) !== "true") throw new Error("the answer changed isn't kept");
       if (JSON.stringify(await settingsNow()) !== JSON.stringify(start)) throw new Error("an answer changed set something before Allow");
       await shoot("agents-answers-open");

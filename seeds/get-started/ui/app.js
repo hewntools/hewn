@@ -202,7 +202,7 @@ const STYLES = [
   { id: "hands-off", name: "Hands-off", line: "Changes make the fewest stops. Code is read only when you ask.", set: { approvalMode: "live", codeReading: "asked", secondLook: "off" } },
 ];
 
-/** Each question under Change the answers…, its answers in Hewn's words (the same as Settings and Agents). */
+/** Each question under Change the answers, its answers in Hewn's words (the same as Settings and Agents). */
 const QUESTIONS = [
   { key: "approvalMode", title: "Before a change goes live", answers: [["wait", "Checking required", "You approve each change after the checks."], ["live", "Full auto", "Each change goes live after the checks."]] },
   { key: "codeReading", title: "Reading code", answers: [["always", "Every time", "Your builder reads each change and says what it does with your data."], ["asked", "When I ask", "The code is read only when you ask."]] },
@@ -520,7 +520,7 @@ const SCREENS = {
       el("p", { class: "lede" }, "What happens to a change before you see it?"),
       cards,
       // Each answer, folded: the picked style's, open to change.
-      el("details", { class: "fine answers" }, el("summary", {}, "Change the answers…"), questions),
+      el("details", { class: "fine answers" }, el("summary", {}, "Change the answers"), questions),
       // The details, folded: the example, each style in a line, what the two builder stops are and what they cost.
       el(
         "details",
