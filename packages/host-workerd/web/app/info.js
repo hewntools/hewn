@@ -232,7 +232,7 @@ async function infoPage(id) {
   else if (c.lastBuild?.status === "failed" && !c.building)
     notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "The last change didn't build. The live version is unchanged."), h("a", { class: "btn sm", href: `#/b/${enc(c.lastBuild.buildId)}` }, "Details"), retryable(c.lastBuild) && h("button", { class: "sm primary", onclick: () => { const goOn = goAfter(); api(`/builds/${enc(c.lastBuild.buildId)}/retry`, { method: "POST" }).then((b) => goOn(`#/b/${enc(b.buildId ?? c.lastBuild.buildId)}`), fail); } }, "Retry"), h("button", { class: "sm", onclick: () => api(`/builds/${enc(c.lastBuild.buildId)}/discard`, { method: "POST" }).then(() => (toast("Discarded: it stays in Activity"), again()), fail) }, "Discard")));
   if (cap.status.retiredModel) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `${cap.status.retiredModel.model} is no longer available.`), h("button", { class: "sm primary", onclick: () => toolModelSheet(c, { replace: true }).then((ok) => ok || again()) }, "Replace…")));
-  else if (cap.status.missingModel && !pending.length) notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, cap.status.missingModel), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set a model")));
+  else if (cap.status.missingModel && !pending.some((i) => !i.optional)) notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, cap.status.missingModel), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set a model")));
   if (cap.status.missingDependencies?.length > 0) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "Depends on operations that no longer exist."), h("a", { class: "btn sm", href: changeHref(c) }, "Change it")));
   if (cap.status.unsupportedAbi) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `This version ${cap.status.unsupportedAbi}. Upgrade Hewn, or roll it back.`)));
   for (const x of mine.filter((s) => s.status === "paused" && s.pausedReason))
@@ -544,7 +544,7 @@ const updateOf = (id) => api("/hub-updates").then((us) => us.find((u) => u.capab
 function updateBand(u) {
   // Updates for this tool were turned off (the Updates sheet): the way back, after which the band shows.
   if (!u.offered) {
-    const again = h("button", { class: "sm" }, "Offer updates again");
+    const again = h("button", { class: "sm" }, "Turn updates on again");
     const line = h("div", { class: "notice info info-notice upd-band upd-off-band" }, h("span", { class: "grow" }, "Updates from Official Tools are off for this tool."), again);
     again.addEventListener("click", async () => {
       const waited = buttonWaits(again);
@@ -562,7 +562,7 @@ function updateBand(u) {
   return h(
     "div",
     { class: "notice info info-notice upd-band" },
-    h("span", { class: "grow" }, h("span", { class: "upd-line" }, h("b", {}, `v${u.to} is available`), u.line && ` · ${u.line}`), h("span", { class: "upd-sub" }, "Data, keys, settings and schedules stay as they are.")),
+    h("span", { class: "grow" }, h("span", { class: "upd-line" }, h("b", {}, `v${u.to} is available`), u.line && ` · ${u.line}`), h("span", { class: "upd-sub" }, "Data, secrets, settings and schedules stay as they are.")),
     h("span", { class: "row tight" }, h("a", { class: "btn link sm", href: `${HEWNS_TOOLS}/${enc(u.id)}` }, "What changed ›"), update),
   );
 }

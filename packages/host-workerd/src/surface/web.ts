@@ -520,7 +520,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     if (id && !sub && method === "POST") return platform.hubUpdate(owner, shelf, id);
     // Not now: out of the Inbox until Official Tools have a newer version of it.
     if (id && sub === "not-now" && method === "POST") return platform.hubUpdateNotNow(owner, shelf, id), { ok: true };
-    // Offer updates for this tool, or not (Info has the way back).
+    // Updates on or off for this tool (Info has the way back on).
     if (id && sub === "offered" && method === "PUT") {
       const b = await readJson(req);
       if (typeof b.offered !== "boolean") throw new PlatformError("invalid_request", "offered must be true or false");
@@ -544,7 +544,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     }
     if (id && sub === "install" && method === "POST") {
       const b = await readJson(req);
-      return platform.installBundle(owner, id, { name: String(b.name ?? ""), sample: !!b.sample });
+      return platform.installBundle(owner, id, { name: String(b.name ?? ""), sample: !!b.sample, ...(b.schedules !== undefined ? { schedules: b.schedules } : {}) });
     }
     if (id && !sub && method === "DELETE") {
       readings.get(id)?.abort();
@@ -727,6 +727,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     // /api/tools/sign-in-command: the command that signs Claude Code in for this Hewn, as Hewn makes it. The web shows a
     // command to copy only when an error's words end with exactly this one, never one it found in the words.
     if (id === "sign-in-command" && !sub) return host.hosted || !host.signInCommand ? {} : { command: await host.signInCommand() };
+    // /api/tools/<agent>/fetch: Hewn's Docker image downloads that builder (the owner picked it, or asked again).
+    if (id && sub === "fetch" && req.method === "POST") {
+      if (host.hosted || !host.fetchBuilder) throw new PlatformError("invalid_request", "Hewn downloads a builder only in its Docker image");
+      return host.fetchBuilder(id);
+    }
     return host.tools ? host.tools() : [];
   }
 
@@ -847,6 +852,19 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     const intake = host.intake;
     const body = (await readJson(req)) as IntakeRequest;
     const catalog = platform.list(owner).map((c) => ({ id: c.id, name: c.name, purpose: c.purpose, operations: c.operations, ...(c.kind ? { kind: c.kind } : {}) }));
+    // Official Tools the owner hasn't installed: one that covers the request is named (and linked), not drafted again.
+    // They help the answer, nothing more: if they can't be read (or one's manifest doesn't parse), the intake goes on
+    // without them, as it did before there were any.
+    let shelf: Awaited<ReturnType<NonNullable<typeof host.shelf>["tools"]>>["tools"] = [];
+    let official: ReturnType<typeof platform.officialForIntake> = [];
+    if (body.mode !== "summarize" && host.shelf)
+      try {
+        shelf = (await host.shelf.tools()).tools;
+        official = platform.officialForIntake(owner, shelf);
+      } catch {
+        shelf = [];
+        official = [];
+      }
     if (body.mode === "modify" && !body.capabilityId) throw new PlatformError("invalid_request", "a change needs a capabilityId");
     if (body.session !== undefined && (typeof body.session !== "string" || !/^[\w-]{1,80}$/.test(body.session))) throw new PlatformError("invalid_request", "session must be a short id");
     // "Continue from here" on a version: that build's conversation, from the platform (the client only names the build).
@@ -869,9 +887,14 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     const messages = await Promise.all(body.messages.map(async (m) => (m?.attachments?.length ? { ...m, attachments: await platform.attachmentsWithData(owner, m.attachments) } : { ...m })));
     // Changes on their way: this one lands after them, so the intake builds on them rather than repeating them.
     const coming = currentManifest ? platform.changesComing(owner, body.capabilityId!).map((b) => b.request || `(${b.kind})`) : [];
-    const request = { ...body, messages, catalog, current: currentManifest, coming: coming.length ? coming : undefined, instructions, ...(earlier ? { earlier } : {}) } as IntakeRequest;
-    const kept = (reply: IntakeReply): IntakeReply => {
-      const { remember, forget, ...rest } = reply;
+    const request = { ...body, messages, catalog, ...(official.length ? { official } : {}), current: currentManifest, coming: coming.length ? coming : undefined, instructions, ...(earlier ? { earlier } : {}) } as IntakeRequest;
+    const kept = (whole: IntakeReply): IntakeReply => {
+      // Only Official Tools are drawn as links to their page: an id the intake made up is dropped.
+      const { official: named, ...reply } = whole;
+      const ships = new Set(shelf.map((t) => t.id));
+      const linked = (named ?? []).filter((id) => ships.has(id));
+      if (linked.length) (reply as IntakeReply).official = linked;
+      const { remember, forget, ...rest } = reply as IntakeReply;
       const saved = platform.applyIntakeMemory(owner, body.capabilityId, remember, forget);
       return saved.remember.length || saved.forget.length ? { ...rest, saved } : rest;
     };
@@ -1288,11 +1311,19 @@ export function inboxLink(n: InboxItem): string {
  * where there is one), and counts by kind. Read-only: nothing in it approves or changes anything.
  */
 export async function inboxList(platform: Platform, host: SurfaceHost, origin?: string) {
-  const items = (await needsOf(platform, host, WEB_USER, recentBuilds(platform, WEB_USER))).map((n) =>
-    // An agent locked out over a stored key: who, and nothing of which keys, which tool or when. An agent reads this,
-    // the locked one too, and the scan must never be an oracle on the owner's keys (security-and-authority.md).
+  const needs = await needsOf(platform, host, WEB_USER, recentBuilds(platform, WEB_USER));
+  // A key-lock row says no more than the rest of the list does (an agent reads this, the locked one too, and the scan
+  // must never be an oracle on the owner's keys: security-and-authority.md). Which keys: never. Which tool and when:
+  // only where the build the lock is about is a row of its own, which names its tool and time already; then the lock's
+  // row takes that build's time and stays where the owner's Inbox has it. Else who, and that it waits, at a fixed place.
+  // Either way it links to Home: the lock is released from the Inbox's dialog there (Let it build again), not a build's page.
+  const rows = new Map(needs.filter((n) => (n.kind === "build" || n.kind === "review") && n.buildId).map((n) => [n.buildId!, n]));
+  const shown = (n: InboxItem) => n.kind === "key-lock" && !!n.buildId && rows.has(n.buildId);
+  const items = needs.map((n) =>
     n.kind === "key-lock"
-      ? { kind: n.kind, title: n.agentName ?? "An agent", detail: KEY_LOCK_WORDS, severity: n.severity, link: `${origin ?? ""}${inboxLink(n)}` }
+      ? shown(n)
+        ? { kind: n.kind, title: n.title, detail: `${n.agentName ?? "An agent"} ${KEY_LOCK_WORDS}`, severity: n.severity, at: rows.get(n.buildId!)!.at, link: `${origin ?? ""}${inboxLink(n)}`, cut: false }
+        : { kind: n.kind, title: n.agentName ?? "An agent", detail: KEY_LOCK_WORDS, severity: n.severity, link: `${origin ?? ""}${inboxLink(n)}`, cut: true }
       : {
           kind: n.kind,
           title: n.title,
@@ -1300,18 +1331,20 @@ export async function inboxList(platform: Platform, host: SurfaceHost, origin?: 
           severity: n.severity,
           ...(n.at ? { at: n.at } : {}),
           link: `${origin ?? ""}${inboxLink(n)}`,
+          cut: false,
         },
   );
-  // A key-lock row sits at a fixed place, last among the "danger" rows and in its agent's name's order, so that its place
-  // says nothing of when the lock began either.
-  const locks = items.filter((n) => n.kind === "key-lock").sort((a, b) => a.title.localeCompare(b.title));
-  const rest: typeof items = items.filter((n) => n.kind !== "key-lock");
+  // A cut key-lock row sits at a fixed place, last among the "danger" rows and in its agent's name's order, so that its
+  // place says nothing of when the lock began either.
+  const locks = items.filter((n) => n.cut).sort((a, b) => a.title.localeCompare(b.title));
+  const rest = items.filter((n) => !n.cut);
   let at = 0;
   rest.forEach((n, i) => n.severity === "danger" && (at = i + 1));
   rest.splice(at, 0, ...locks);
+  const listed = rest.map(({ cut: _, ...n }) => n);
   const counts: Record<string, number> = {};
-  for (const n of rest) counts[n.kind] = (counts[n.kind] ?? 0) + 1;
-  return { items: rest, counts, total: rest.length };
+  for (const n of listed) counts[n.kind] = (counts[n.kind] ?? 0) + 1;
+  return { items: listed, counts, total: listed.length };
 }
 
 /** The Inbox's "Needs you": everything that waits for the owner, most urgent first. */
@@ -1361,27 +1394,33 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     const connection = m.kind === "connection";
     // What the owner said no to isn't asked again; whatever else it needs is.
     const asking = st.pendingGrants.filter((g) => !st.declinedGrants?.includes(g));
-    if (asking.length || st.missingConfig.length || (st.missingSecrets.length && !connection)) {
-      const first = platform.authorization(c.id).items.find((i) => !i.approved && asking.includes(i.grant));
+    // An optional ask holds nothing back: it takes the row only when nothing else does (a setting, a key, a model).
+    const needed = asking.filter((g) => !st.optionalGrants?.includes(g));
+    const neededNo = st.declinedGrants?.some((g) => !st.optionalGrants?.includes(g));
+    const unasked = (grants: string[]) => platform.authorization(c.id).items.filter((i) => !i.approved && grants.includes(i.grant));
+    const askWords = (first: ReturnType<typeof unasked>[number]) =>
+      first.kind === "capability"
+        ? `wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another tool"}${first.optional ? " · optional" : ""}`
+        : first.kind === "host"
+          ? `wants to reach ${first.grant.slice(5).replace(/^config:/, "")}`
+          : first.kind === "secret"
+            ? `needs ${first.grant.slice(7)}`
+            : "wants to use a model";
+    if (needed.length || st.missingConfig.length || (st.missingSecrets.length && !connection)) {
+      const first = unasked(needed)[0];
       // Held back by unset settings alone: name them (the grant sheet takes them). Anything else it lacks (a no, a
       // key, a model) keeps the general words, since setting them wouldn't be enough.
-      const onlySettings = !asking.length && !st.declinedGrants?.length && !st.missingSecrets.length && !st.missingModel && st.missingConfig.length > 0;
-      const words = onlySettings
-        ? `Set ${andList(st.missingConfig)} before it runs`
-        : !first
-        ? connection ? "needs setting up" : "needs your authorization"
-        : first.kind === "capability"
-          ? `wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another tool"}${first.optional ? " · optional" : ""}`
-          : first.kind === "host"
-            ? `wants to reach ${first.grant.slice(5).replace(/^config:/, "")}`
-            : first.kind === "secret"
-              ? `needs ${first.grant.slice(7)}`
-              : "wants to use a model";
+      const onlySettings = !needed.length && !neededNo && !st.missingSecrets.length && !st.missingModel && st.missingConfig.length > 0;
+      const words = onlySettings ? `Set ${andList(st.missingConfig)} before it runs` : first ? askWords(first) : connection ? "needs setting up" : "needs your authorization";
       needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: words, severity: "warn", action: connection ? "Set up" : onlySettings ? "Set…" : "Review" });
     } else if (st.retiredModel) {
       needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "its pinned model was retired", severity: "danger", action: "Replace…" });
     } else if (st.missingModel && !connection) {
       needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "needs a model", severity: "warn", action: "Set up" });
+    } else if (asking.length) {
+      // Only an optional ask left: it runs without it, and this says what it would add.
+      const first = unasked(asking)[0];
+      needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: first ? askWords(first) : "needs your authorization", severity: "warn", action: connection ? "Set up" : "Review" });
     }
   }
   for (const x of (await platform.accounts(owner)).connections) {

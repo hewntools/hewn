@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
-import { appendFileSync, cpSync, readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
@@ -105,11 +106,13 @@ describe("web client (owner surface)", () => {
           // An agent that finishes anyway, after the request closed.
           if (reading === "late") await new Promise((r) => signal?.addEventListener("abort", r, { once: true }));
           setImmediate(() => lateEnded());
-          return { kind: "summary", message: "Logs your runs and sums them up.", keeps: "Keeps runs: date, distance, time, notes.", reaches: "", findings: [{ kind: "ok", title: "Keeps your data inside the tool" }, { kind: "warn", title: "Agents can delete runs", file: "src/index.ts", line: 3 }] };
+          return { kind: "summary", message: "Log your runs and see them summed up.", keeps: "Your runs (date, distance, time, notes) are kept in the tool.", reaches: "", findings: [{ kind: "ok", title: "No requests go out from the tool itself" }, { kind: "warn", title: "Agents can delete runs", file: "src/index.ts", line: 3 }] };
         }
         // A rule stated in passing is remembered (global, or for the tool when modifying); "forget" drops one.
         const last = req.messages.at(-1)?.content ?? "";
         const memory = /always Swedish/.test(last) ? { remember: [{ scope: "global" as const, text: "Swedish copy in every screen" }, { scope: "tool" as const, text: "One screen only" }] } : /drop the Swedish rule/.test(last) ? { forget: [{ scope: "global" as const, text: "Swedish copy in every screen" }] } : {};
+        // One of the Official Tools covers it, while it isn't installed: named (an id it made up too), not drafted.
+        if (/overdue Todoist tasks/.test(last) && req.official?.some((c) => c.id === "todoist")) return { kind: "answer", message: "The Official Todoist connection covers this: install it, then ask again.", official: ["todoist", "made-up-tool"] };
         // A question about Hewn itself is answered: nothing to build.
         if (/^how .*\?$/i.test(last)) return { kind: "answer", message: "Through a connection: it holds the sign-in." };
         if (req.mode === "modify") return { kind: "widgets", message: "", proposals: [{ title: "Runs this week", shows: "How far you ran.", template: "stat", sizes: ["small"] }], ...memory };
@@ -440,6 +443,47 @@ describe("web client (owner surface)", () => {
       assert.equal(d.json.draft.name, "Coffee Log");
     });
 
+    test("intake: one of the Official Tools that isn't installed is named, linked by id; an id it made up isn't; an installed one isn't offered", async () => {
+      const ask = { mode: "create", messages: [{ role: "user", content: "Put my overdue Todoist tasks on Home" }] };
+      const r = await api("/intake", { method: "POST", body: ask });
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      assert.deepEqual(r.json, { kind: "answer", message: "The Official Todoist connection covers this: install it, then ask again.", official: ["todoist"] });
+      // Told of the shelf's tools you don't have, with what they're for and their operations; not of those you have.
+      const offered = intakeCalls.at(-1)!.official!;
+      assert.deepEqual(offered.find((c) => c.id === "todoist"), { ...offered.find((c) => c.id === "todoist")!, name: "Todoist", kind: "connection" });
+      assert.ok(offered.find((c) => c.id === "todoist")!.operations.every((o) => /^[a-z_]+@\d+$/.test(o)));
+      assert.ok(offered.some((c) => c.id === "issue-tracker" && !c.kind));
+      assert.ok(!offered.some((c) => c.id === "running-log"), "installed: in the catalog, not offered");
+    });
+
+    test("intake: Official Tools that can't be read (the list, or a manifest that doesn't parse) leave the intake to answer without them", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-shelf-"));
+      const ask = { mode: "create", messages: [{ role: "user", content: "a coffee log" }] };
+      const intake = async (req: IntakeRequest) => (intakeCalls.push(req), { kind: "answer" as const, message: "A coffee log, then.", official: [] });
+      const main = port;
+      try {
+        for (const broken of ["list", "manifest"]) {
+          rmSync(dir, { recursive: true, force: true });
+          cpSync(resolve(import.meta.dirname, "../seeds/plant-log"), join(dir, "plant-log"), { recursive: true });
+          writeFileSync(join(dir, "shelf.json"), broken === "list" ? "{ not json" : JSON.stringify({ tools: ["plant-log"] }));
+          if (broken === "manifest") writeFileSync(join(dir, "plant-log", "capability.json"), "{ not json");
+          const other = await serve(platform, t.home, { intake, shelfDir: dir });
+          port = (other.address() as AddressInfo).port;
+          try {
+            const r = await api("/intake", { method: "POST", body: ask });
+            assert.equal(r.status, 200, `${broken}: ${JSON.stringify(r.json)}`);
+            assert.equal(r.json.message, "A coffee log, then.", broken);
+            assert.equal(intakeCalls.at(-1)!.official, undefined, `${broken}: no Official Tools offered`);
+          } finally {
+            port = main;
+            await new Promise((done) => other.close(done));
+          }
+        }
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
     test("instructions: the intake remembers a rule (the owner sees what was saved), reads them next time; the owner edits them", async () => {
       // Creating: only the rule for every tool is kept (there is no tool yet).
       const r = await api("/intake", { method: "POST", body: { mode: "create", messages: [{ role: "user", content: "a coffee log; always Swedish copy please" }] } });
@@ -492,7 +536,7 @@ describe("web client (owner surface)", () => {
       assert.ok(code.json.text.length > 0);
       const read = await api(`/bundles/${staged.json.token}/summary`, { method: "POST" });
       assert.equal(read.status, 200, JSON.stringify(read.json));
-      assert.equal(read.json.summary.message, "Logs your runs and sums them up.");
+      assert.equal(read.json.summary.message, "Log your runs and see them summed up.");
       assert.deepEqual(read.json.summary.findings.map((f: any) => f.kind), ["warn", "ok"], "checked again here: warnings first");
       const asked = intakeCalls.at(-1)!;
       assert.equal(asked.mode, "summarize");
@@ -504,7 +548,7 @@ describe("web client (owner surface)", () => {
       const started = await api(`/bundles/${staged.json.token}/install`, { method: "POST", body: { name: "Read Log", sample: true } });
       const done = await platform.settle(started.json.buildId);
       assert.equal(done.status, "promoted", done.log.join("\n"));
-      assert.equal((done.request as any).summary.message, "Logs your runs and sums them up.", "the reading is kept with the install");
+      assert.equal((done.request as any).summary.message, "Log your runs and see them summed up.", "the reading is kept with the install");
       assert.equal((await api("/capabilities/read-log")).json.source.from, "file");
       assert.equal((await api(`/bundles/${staged.json.token}`)).status, 404, "installed: gone");
       const refused = await api("/bundles", { method: "POST", body: { data: Buffer.from("not a zip").toString("base64") } });
@@ -525,7 +569,7 @@ describe("web client (owner surface)", () => {
         assert.equal(r.headers["content-type"], "text/event-stream");
         assert.match(r.body, /event: progress\ndata: \{"activity":"Thinking"\}/);
         const done = JSON.parse(/event: reply\ndata: (.*)/.exec(r.body)![1]);
-        assert.equal(done.summary.keeps, "Keeps runs: date, distance, time, notes.");
+        assert.equal(done.summary.keeps, "Your runs (date, distance, time, notes) are kept in the tool.");
         assert.equal(done.by, "codex");
         assert.equal((await api(`/bundles/${token}`)).json.summaryBy, "yours");
       } finally {
@@ -1166,6 +1210,68 @@ describe("web client (owner surface)", () => {
       assert.equal((await api("/capabilities")).json.find((c: any) => c.id === "run-feeder").saidNo, true, "Home doesn't badge it");
       assert.equal((await api("/capabilities/run-feeder/grants/decline", { method: "POST", body: { grant: "host:elsewhere.example" } })).status, 400);
       assert.equal((await api("/capabilities/run-feeder/grants/decline", { method: "POST", body: { grant: pendingGrants[0] }, cookie: "" })).status, 401, "owner only");
+    });
+
+    test("an optional tool (ABI 2.9): the Inbox headlines an ask it needs before one it only works with, and marks an optional one", async () => {
+      // Names UI Counter first, optional; Running Log second, needed.
+      const dir = mkdtempSync(join(tmpdir(), "hewn-optional-feeder-"));
+      try {
+        cpSync(resolve(FIX, "run-feeder"), dir, { recursive: true });
+        editJson(join(dir, "capability.json"), (m) => {
+          m.id = "optional-feeder";
+          m.name = "Optional Feeder";
+          m.abi = "2.9";
+          m.requires.capabilities.unshift({ id: "ui-counter", operations: ["get@1"], optional: true });
+        });
+        await installFrom(platform, dir);
+        const row = async () => (await api("/inbox")).json.needs.find((n: any) => n.capabilityId === "optional-feeder" && n.kind === "grant");
+        // Running Log's ask (a write; UI Counter's is a read), by whatever name an earlier test gave it.
+        assert.match((await row()).detail, /^wants to write to [^·]+$/);
+        for (const grant of ["capability:running-log/record_run@1", "capability:running-log/list_runs@1"]) await api("/capabilities/optional-feeder/grants/approve", { method: "POST", body: { grant } });
+        // Ready now: only the optional ask is left, and it says so wherever it's listed.
+        assert.equal((await api("/capabilities/optional-feeder")).json.status.ready, true);
+        assert.equal(platform.authorization("optional-feeder").items.find((i) => i.grant === "capability:ui-counter/get@1")?.optional, true);
+
+        // The same operation also named without "optional": it's needed, so nothing calls it optional.
+        editJson(join(dir, "capability.json"), (m) => {
+          m.id = "both-ways";
+          m.name = "Both Ways";
+          m.requires.capabilities.push({ id: "ui-counter", operations: ["get@1"] });
+        });
+        await installFrom(platform, dir);
+        assert.equal(platform.authorization("both-ways").items.find((i) => i.grant === "capability:ui-counter/get@1")?.optional, undefined);
+        assert.doesNotMatch((await api("/inbox")).json.needs.find((n: any) => n.capabilityId === "both-ways" && n.kind === "grant").detail, /optional/);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    test("an optional tool (ABI 2.9): an optional ask never takes the Inbox row from a model to set, or a setting", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-optional-model-"));
+      try {
+        cpSync(resolve(FIX, "ui-counter"), dir, { recursive: true });
+        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-model", name: "Maybe Model", abi: "2.9", requires: { model: { tier: "light" }, capabilities: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
+        await installFrom(platform, dir);
+        const row = async (id: string) => (await api("/inbox")).json.needs.find((n: any) => n.capabilityId === id && n.kind !== "build");
+        const st = platform.readiness("maybe-model");
+        assert.ok(st.missingModel, "no model is set up on the test host");
+        await api("/capabilities/maybe-model/grants/approve", { method: "POST", body: { grant: st.pendingGrants.find((g) => g.startsWith("model:")) } });
+        // Left: the optional ask and a model to set up. The model's row, not the optional ask.
+        assert.deepEqual(platform.readiness("maybe-model").pendingGrants, ["capability:running-log/list_runs@1"]);
+        assert.deepEqual(await row("maybe-model").then((n) => [n.kind, n.detail]), ["model", "needs a model"]);
+
+        // Left: the optional ask and a setting. The setting, by name.
+        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-setting", name: "Maybe Setting", requires: { capabilities: m.requires.capabilities }, config: [{ name: "GREETING", description: "What it says first" }] }));
+        await installFrom(platform, dir);
+        assert.deepEqual(await row("maybe-setting").then((n) => [n.detail, n.action]), ["Set GREETING before it runs", "Set…"]);
+
+        // The optional ask alone: it holds nothing back, and the row says it's optional.
+        await api("/capabilities/maybe-setting/config/GREETING", { method: "PUT", body: { value: "Hi" } });
+        assert.equal(platform.readiness("maybe-setting").ready, true);
+        assert.match((await row("maybe-setting")).detail, /^wants to read .+ · optional$/);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     });
 
     test("the Inbox: what needs the owner in one list, what builds, and recent Activity on request", async () => {

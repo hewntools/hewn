@@ -159,7 +159,7 @@ Each handler gets `(input, ctx)`. The types are [`src/ctx.ts`](src/ctx.ts); `CTX
 - **`db`:** synchronous (no `await`): `exec(sql)`, `prepare(sql)` with `run(...params)` (returns `{ changes, lastInsertRowid }`), `all(...params)` and `get(...params)`, and `transaction(fn)`, which runs `fn` atomically and nests. Use `transaction` to group writes: `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `RELEASE` and `ATTACH` statements are not allowed in tool code. One statement binds at most 100 values (`?` parameters; a `?N` at most `?100`), a long `IN (?, …)` built from a list in the input included: save many rows with one prepared statement run once per row, or in chunks under the limit, inside one `transaction`, so the save is all or nothing (outside one, a call that fails keeps what it wrote before). The database is the tool's only state. The schema comes from [migrations](#migrations).
 - **`secrets`:** only names the manifest declares, only once the owner has granted them and given values. A missing value is simply absent.
 - **`updateSecret(name, value)`:** for a refreshed token or similar. Updates are kept only if the call succeeds, only for declared names, and are dropped in a widget's run.
-- **`call(toolId, "op@N", input)`:** returns the callee's output. The operation must be listed in `requires.capabilities` and granted by the owner; otherwise the call fails with `forbidden`. The callee validates the input as for any caller. Calls nest at most 3 tools deep, and a cycle (a tool reached twice on one path) is refused.
+- **`call(toolId, "op@N", input)`:** returns the callee's output. The operation must be listed in `requires.capabilities` and granted by the owner; otherwise the call fails with `forbidden` (with `not_allowed` for one marked `optional`, see [A tool it can do without](#a-tool-it-can-do-without-since-29), and in [sample data](#sample-data-since-25)). The callee validates the input as for any caller. Calls nest at most 3 tools deep, and a cycle (a tool reached twice on one path) is refused.
 - **`caller`:** `{ kind, id }`, for example `{ kind: "agent", id: "claude-code" }`, `{ kind: "capability", id: "weekly-review" }`, `{ kind: "ui", id: "ui:running-log" }`. Use it for provenance (a `source` column), not for authorization: the host has already authorized the call.
 - **`config`:** always present; empty when the manifest declares no config.
 - **`model`:** present only when the manifest declares ABI 2.2 or later and `requires.model`, the owner has granted it, and the call isn't a widget's. See [Using a model](#using-a-model-since-22).
@@ -198,7 +198,7 @@ The database schema is `migrations/NNN_name.sql` (`001_init.sql`, `002_add_notes
 ]
 ```
 
-Each entry has `operation`, an optional `version` (default the highest) and `input` (default `{}`). Between 1 and 200 calls. They run through the contract before anything is granted: no secrets, config values, network, other tools or model. Prefer local writes with made-up names and places, never the owner's own. A tool with no data of its own (it reads other tools or the network) can use a local read returning an honest empty or unavailable result, without duplicating their data for a preview. A version whose sample data doesn't replay without errors isn't promoted.
+Each entry has `operation`, an optional `version` (default the highest) and `input` (default `{}`). Between 1 and 200 calls. They run through the contract before anything is granted: no secrets, config values, network, other tools or model. A call to another tool fails with `code` `"not_allowed"`, whether the manifest marks that tool `optional` or not, so the tool can keep what it would fetch as not there yet rather than as an error. Prefer local writes with made-up names and places, never the owner's own. A tool with no data of its own (it reads other tools or the network) can use a local read returning an honest empty or unavailable result, without duplicating their data for a preview. A version whose sample data doesn't replay without errors isn't promoted.
 
 ## Tests and promotion
 
@@ -277,7 +277,7 @@ When the other tool only adds something (a weekly review that also shows your re
 ```
 
 - The tool is ready without it, and a version that names it passes validation whether it is installed or not.
-- Until it is installed, and the owner has allowed the operation, a call to it fails with `forbidden` and an error that names the tool and says it "isn't installed". It is the same error whether or not the tool is installed, so your tool can't learn which tools the owner keeps. Once the owner has allowed it, a call fails with `not_found` if the tool has since gone, with the same words. Catch those and leave that part out; let anything else through, such as the other tool's own failure or the deadline, so it isn't mistaken for a tool that isn't there:
+- Until it is installed, and the owner has allowed the operation, a call to it fails with an error whose `code` is `"not_allowed"`. It is the same error whether or not the tool is installed, so your tool can't learn which tools the owner keeps. Once the owner has allowed it, a call fails with `code` `"not_installed"` if the tool has since gone. Catch those two and leave that part out; let anything else through, such as the other tool's own failure or the deadline, so it isn't mistaken for a tool that isn't there. Test the `code`, not the message: the words may change, the codes don't.
 
   ```ts
   let books: Book[] = [];
@@ -285,12 +285,13 @@ When the other tool only adds something (a weekly review that also shows your re
     books = ((await ctx.call("reading-list", "list_books@1", {})) as { books: Book[] }).books;
   } catch (e) {
     // Not there, or not allowed yet: the review goes on without reading. Anything else is a real failure.
-    if (!/isn't installed/.test(String(e))) throw e;
+    const code = (e as { code?: string }).code;
+    if (code !== "not_allowed" && code !== "not_installed") throw e;
   }
   ```
 
 - Once it is installed, Hewn asks the owner for each of its operations, as for any other, and the calls work with no new version of your tool. Until then the owner isn't asked.
-- Use it only for a part the tool can leave out. If the tool can't do its job without the other one, leave `optional` out. Give the optional part a test case with the call mocked and one without its mock: there the call fails as it does while the tool isn't there.
+- Use it only for a part the tool can leave out. If the tool can't do its job without the other one, leave `optional` out. Give the optional part a test case with the call mocked and one without its mock: there the call fails as it does while the tool isn't there (`"not_allowed"`).
 
 ## Connections (since 2.1)
 

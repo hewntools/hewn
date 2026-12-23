@@ -108,10 +108,11 @@ export class Invocation extends Domain {
       // alike, so a tool can't learn which tools the owner keeps; only once allowed can it see one go missing.
       const optional = deps.every((d) => d.optional);
       if (!this.registry.grants(cap.id).has(`capability:${c.capabilityId}/${c.operation}`)) {
-        throw new PlatformError("forbidden", optional ? `${c.capabilityId}/${c.operation} isn't installed, or ${cap.id} isn't allowed to call it yet` : `${cap.id} is not granted ${c.capabilityId}/${c.operation}`);
+        if (optional) throw new PlatformError("not_allowed", `${c.capabilityId}/${c.operation} isn't installed, or ${cap.id} isn't allowed to call it yet`);
+        throw new PlatformError("forbidden", `${cap.id} is not granted ${c.capabilityId}/${c.operation}`);
       }
       if (optional && !this.d.grants.offers(c.capabilityId, c.operation)) {
-        throw new PlatformError("not_found", `${c.capabilityId} isn't installed any more, or doesn't offer ${c.operation}: ${cap.id} works with it but doesn't need it`);
+        throw new PlatformError("not_installed", `${c.capabilityId} isn't installed any more, or doesn't offer ${c.operation}: ${cap.id} works with it but doesn't need it`);
       }
       const [name, v] = c.operation.split("@");
       const principal: Agent = { id: `capability:${cap.id}`, kind: "capability", scopes: new Set(["invoke"]), capabilities: new Set([c.capabilityId]) };

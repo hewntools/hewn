@@ -138,9 +138,10 @@ Use another capability's public operations instead of duplicating its data (reco
 5. **A capability it can do without (ABI 2.9).** A capability you name is one yours needs: it isn't ready
    until that one is installed and every operation allowed. When the other one only adds a part yours can
    leave out (a weekly review that also lists books, if the owner keeps a reading list), mark the entry
-   `"optional": true`. Yours is then ready without it; a call to it fails, naming it and saying it "isn't
-   installed", until it is installed and the owner has allowed it. Catch that and go on without the part;
-   rethrow any other error. The owner is asked for its operations once it's installed, and the calls then
+   `"optional": true`. Yours is then ready without it; a call to it fails with an error whose `code` is
+   `"not_allowed"` until it is installed and the owner has allowed it, and `"not_installed"` if it has since
+   gone. Catch those two codes (test `e.code`, never the message) and go on without the part; rethrow any
+   other error. The owner is asked for its operations once it's installed, and the calls then
    work with no new version. Test the part both ways: a case with the call mocked, and one whose mock is
    missing (the call fails as it does while the tool isn't installed). Don't mark a capability optional
    that yours can't do its job without.
@@ -403,7 +404,7 @@ Sample data shows the tool in use: on install, on Start over, when shared and in
 ]
 ```
 
-Between 1 and 200 calls, in order; aim for 5–20 writes that fill the UI and widgets. `version` defaults to the highest, `input` to `{}`. They replay on a fresh database before promotion and when the owner installs or starts over, with no secrets, config values, network, other tools or model; a call that fails fails validation. Use made-up data that looks real, never the owner's data or conversation. A tool with no data of its own (it reads other tools or the network) can use a local read that returns an honest empty or unavailable result; don't add storage or fake behaviour just for screenshots. This file needs no `"abi"` change.
+Between 1 and 200 calls, in order; aim for 5–20 writes that fill the UI and widgets. `version` defaults to the highest, `input` to `{}`. They replay on a fresh database before promotion and when the owner installs or starts over, with no secrets, config values, network, other tools or model; a call that fails fails validation. A call to another tool fails with `code` `"not_allowed"`: catch that one and keep what it would fetch as not there yet ("Not fetched yet"), not as an error or as nothing at all. Use made-up data that looks real, never the owner's data or conversation. A tool with no data of its own (it reads other tools or the network) can use a local read that returns an honest empty or unavailable result; don't add storage or fake behaviour just for screenshots. This file needs no `"abi"` change.
 
 ### Check your work: the `check` tool
 

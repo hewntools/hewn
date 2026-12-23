@@ -7,7 +7,7 @@
 // install or Start over, and written by the owner as a new version. Owner only, but for what a
 // link serves (the token is the authority there).
 import { type Agent, requireOwner } from "../auth.ts";
-import { BUNDLE_FORMAT, BundleError, type BundleSummary, dependencyProblems, type Finding, type HubListing, LONG_RANDOM, type OwnValue, packBundle, readSample, readSummary, SAMPLE_FILE, type SampleCall, sampleOrNull, scanFiles, type ShelfTool, type Sidecar, unpackBundle } from "../bundle.ts";
+import { BUNDLE_FORMAT, BundleError, type BundleSummary, dependencyProblems, type Finding, type HubListing, type ListingSecret, LONG_RANDOM, type OwnValue, packBundle, readSample, readSummary, SAMPLE_FILE, type SampleCall, sampleOrNull, scanFiles, type ShelfTool, type Sidecar, type SuggestedSchedule, suggestedSchedules, unpackBundle } from "../bundle.ts";
 import { PlatformError } from "../errors.ts";
 import { type Cells, cellsFromSvg } from "../glyph.ts";
 import { bytes, contentHash, text } from "../files.ts";
@@ -93,6 +93,8 @@ export interface HubCard {
   needs: { hosts: string[]; model: string | null; tools: string[] };
   /** Other tools it works with but doesn't need (marked optional, ABI 2.9): it runs without them. */
   worksWith: string[];
+  /** A connection that asks for a secret: its chip ("Your GitHub token · read-only"); the page has the whole secret. */
+  secret: { chip: string } | null;
   /** The tools it needs (not those it works with) that you don't have yet, or not with the operations it calls: installed first, or its build fails. */
   missing: string[];
   installed: boolean;
@@ -108,6 +110,8 @@ export interface HubDetail extends HubCard {
   summary: BundleSummary;
   operations: { name: string; description: string; sideEffect: string }[];
   versions: HubListing["versions"];
+  /** A connection that asks for a secret: the secret, in Hewn's words (its page's Secret card). */
+  secretCard: ListingSecret | null;
   /** Your tool that it is (installed from Official Tools, under any name, or one of the same id): Open opens it. */
   installedAs: string | null;
 }
@@ -165,6 +169,8 @@ export interface BundlePreview {
   asks: { hosts: string[]; model: { tier?: string; model?: string; images: boolean } | null; tools: { id: string; operations: string[]; optional?: true; installed: boolean }[]; secrets: string[]; config: string[] };
   /** Sample calls it ships with. */
   sample: number | null;
+  /** One of the Official Tools: the schedules its listing suggests, each a switch on the sheet; none for a file or a link. */
+  schedules: SuggestedSchedule[];
   /** The license it comes with (its manifest's SPDX id); null: none, all rights reserved. */
   license: string | null;
   files: number;
@@ -495,9 +501,10 @@ export class Sharing extends Domain {
   /**
    * Install a staged bundle under `name` (its id comes from the name): its files submitted as a new
    * tool (builder "bundle", no base version), with `source` set to where it came from. `sample`:
-   * replay its sample data once it's live.
+   * replay its sample data once it's live. `schedules`: the operations of the schedules it suggests (one of Hewn's
+   * tools) that the owner left on, set up once it's live; none unless named, and only those the sheet showed.
    */
-  async installBundle(owner: Agent, token: string, req: { name: string; sample?: boolean }): Promise<BuildView> {
+  async installBundle(owner: Agent, token: string, req: { name: string; sample?: boolean; schedules?: string[] }): Promise<BuildView> {
     requireOwner(owner);
     const s = await this.loadStaged(token);
     const name = String(req.name ?? "").trim();
@@ -511,9 +518,10 @@ export class Sharing extends Domain {
     if (taken) throw new PlatformError("conflict", `You already have a tool called ${name}. Pick another name.`);
     const source: ToolSource = { id: s.sidecar.tool.id, name: s.manifest.name, version: s.sidecar.tool.version, hash: s.sidecar.tool.hash, from: s.staged.from, ...(s.staged.host ? { host: s.staged.host } : {}) };
     const sample = !!req.sample && !!s.files[SAMPLE_FILE];
+    const schedules = chosenSchedules(req.schedules, s.staged.from === "hub" ? suggestedSchedules(s.sidecar.schedules, s.manifest) : []);
     const summary = s.staged.summary ?? hewnReading(s.sidecar, s.staged);
     // Submit writes the id, the name and `source` into its capability.json.
-    const build = await this.d.builds.submit(owner, { files: s.files, id, name, builder: "bundle", request: `Installed ${sourceWords(source)}: ${s.manifest.name} v${source.version}`, source, sample, ...(summary ? { summary } : {}) });
+    const build = await this.d.builds.submit(owner, { files: s.files, id, name, builder: "bundle", request: `Installed ${sourceWords(source)}: ${s.manifest.name} v${source.version}`, source, sample, ...(summary ? { summary } : {}), ...(schedules.length ? { schedules } : {}) });
     await this.dropStaged(owner, token);
     return build;
   }
@@ -544,6 +552,7 @@ export class Sharing extends Domain {
         config: (m.config ?? []).map((x) => x.name),
       },
       sample: sample?.length ?? null,
+      schedules: staged.from === "hub" ? suggestedSchedules(sidecar.schedules, m) : [],
       license: m.license ?? null,
       files: Object.keys(files).length,
       suggestedName: this.freeName(m.name),
@@ -590,12 +599,27 @@ export class Sharing extends Domain {
     return shelf.map((t) => this.card(t));
   }
 
+  /**
+   * Official Tools the owner hasn't installed, for the intake: when one covers a request, it names that one (the
+   * owner installs it from its page) instead of drafting it again. Operations as `name@version`, the newest of each.
+   */
+  officialForIntake(owner: Agent, shelf: ShelfTool[]): { id: string; name: string; purpose: string; operations: string[]; kind?: "connection" }[] {
+    requireOwner(owner);
+    return shelf
+      .filter((t) => this.installedAs(t) === null)
+      .map((t) => {
+        const m = manifestOf(t.files);
+        const ops = [...newestByName(m.operations.filter((o) => !o.deprecated)).values()].map((o) => `${o.name}@${o.version}`);
+        return { id: t.id, name: m.name, purpose: m.purpose, operations: ops, ...(isConnection(m) ? { kind: "connection" as const } : {}) };
+      });
+  }
+
   /** One of the Official Tools, its page: its card, Hewn's reading, its operations (the newest of each), its versions, and which of yours it is. */
   hubDetail(owner: Agent, shelf: ShelfTool[], id: string): HubDetail {
     requireOwner(owner);
     const t = shelfTool(shelf, id);
     const m = manifestOf(t.files);
-    return { ...this.card(t), purpose: m.purpose, summary: t.listing.summary, operations: newestOperations(m), versions: t.listing.versions, installedAs: this.installedAs(t) };
+    return { ...this.card(t), purpose: m.purpose, summary: t.listing.summary, operations: newestOperations(m), versions: t.listing.versions, secretCard: t.listing.secret ?? null, installedAs: this.installedAs(t) };
   }
 
   /** The code browser on an Official tool: its files as they ship (nothing to compare with). */
@@ -627,7 +651,7 @@ export class Sharing extends Domain {
   /** An Official tool as a bundle: its files, and Hewn's reading in the sidecar; made by this release. */
   private hubBundle(t: ShelfTool): Uint8Array {
     const m = manifestOf(t.files);
-    return packBundle(t.files, { format: BUNDLE_FORMAT, hewn: this.platform.version ?? "dev", abi: abiOf(m), exportedAt: new Date().toISOString(), tool: { id: t.id, version: t.listing.version, hash: contentHash(t.files, "") }, summary: t.listing.summary });
+    return packBundle(t.files, { format: BUNDLE_FORMAT, hewn: this.platform.version ?? "dev", abi: abiOf(m), exportedAt: new Date().toISOString(), tool: { id: t.id, version: t.listing.version, hash: contentHash(t.files, "") }, summary: t.listing.summary, ...(t.listing.schedules ? { schedules: t.listing.schedules } : {}) });
   }
 
   /**
@@ -732,6 +756,7 @@ export class Sharing extends Domain {
       official: true,
       needs: { hosts: (m.requires?.hosts ?? []).filter((x) => !x.startsWith("config:")), model: m.requires?.model ? (m.requires.model.tier ?? "model") : null, tools: (m.requires?.capabilities ?? []).filter((c) => !c.optional).map((c) => c.id) },
       worksWith: (m.requires?.capabilities ?? []).filter((c) => c.optional).map((c) => c.id),
+      secret: t.listing.secret ? { chip: t.listing.secret.chip } : null,
       missing: (m.requires?.capabilities ?? []).filter((c) => !c.optional && !this.offersAll(c)).map((c) => c.id),
       installed: this.installedAs(t) !== null,
       icon: { hue: m.hue ?? null, saturation: m.saturation ?? null, glyph: t.files["ui/icon.svg"] ? (cellsFromSvg(text(t.files["ui/icon.svg"])) ?? null) : null },
@@ -794,6 +819,17 @@ export class Sharing extends Domain {
     }
     return this.d.builds.filesOnlyModify(owner, capabilityId, { [SAMPLE_FILE]: bytes(json.trimEnd() + "\n") }, "sample data, written by you");
   }
+}
+
+/** The suggested schedules the owner left on (by operation), as the build carries them: one the sheet didn't show is refused. */
+function chosenSchedules(chosen: unknown, suggested: SuggestedSchedule[]): { operation: string; cadence: string }[] {
+  if (chosen === undefined) return [];
+  if (!Array.isArray(chosen) || chosen.some((x) => typeof x !== "string")) throw new PlatformError("invalid_request", "schedules: the operations of the suggested schedules to set up");
+  return [...new Set(chosen as string[])].map((op) => {
+    const s = suggested.find((x) => x.operation === op);
+    if (!s) throw new PlatformError("invalid_request", suggested.length ? `${op} isn't one of the schedules it suggests (${suggested.map((x) => x.operation).join(", ")})` : "it suggests no schedules");
+    return { operation: s.operation, cadence: s.cadence };
+  });
 }
 
 /**

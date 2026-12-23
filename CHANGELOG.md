@@ -16,7 +16,7 @@ _Widgets for Reading List and Habits, each in its tool's design._
 
 </details>
 
-- **New widgets for the official tools.** They have all been redesigned this way. Tools you installed earlier keep the widgets they have. See [Hewn's own tools](docs/using-hewn.md#hewns-own-tools).
+- **New widgets for the official tools.** They have all been redesigned this way. Tools you installed earlier keep the widgets they have. See [Hewn's own tools](docs/using-hewn.md#official-tools).
 
 <details><summary>Screenshots</summary>
 
@@ -385,7 +385,7 @@ _After, in 0.4.17._
 
 - **New tools and changes from agents wait for you.** Whether Hewn's builder or the agent wrote it, an agent's new tool or change goes live only once you approve it. It waits in the Inbox and on the tool's tile, and its card shows the changed files and the new screen. See [What agents can do](docs/agents.md#what-agents-can-do).
 - **Your instructions for building** reach Hewn's builder and agents as files of their own (`owner-instructions/`). See [Instructions](docs/building-tools.md#instructions).
-- **Hewn's own tools moved under + New,** and the Hub tab is gone. Every install, from a file, a link or Hewn's tools, gets the same checks as an agent's tool. See [Hewn's own tools](docs/using-hewn.md#hewns-own-tools).
+- **Hewn's own tools moved under + New,** and the Hub tab is gone. Every install, from a file, a link or Hewn's tools, gets the same checks as an agent's tool. See [Hewn's own tools](docs/using-hewn.md#official-tools).
 - **A tool that deletes says so.** An operation that deletes rows without being declared `destructive` fails validation. Habits' `undo_check_in` is now `destructive`. See [Tests and promotion](spec/tools.md#tests-and-promotion).
 - **Home refreshes less:** once a minute while nothing builds, and an unchanged tool list costs almost nothing.
 - **Clearer words:** a deleted tool's name says where to restore it, Activity shows every action in words, and an agent's logo shows when its name carries a note like "(hewn)".
