@@ -28,8 +28,9 @@ const PALETTE_GLYPHS = {
   chip: ["#####", "#...#", "#.#.#", "#...#", "#####"],
   play: [".#...", ".##..", ".###.", ".##..", ".#..."],
   read: ["#####", ".....", "####.", ".....", "###.."],
-  // An arrow going down into a tray: on every Install button, and the palette's install action.
-  install: ["..#..", "..#..", ".###.", "#.#.#", "#####"],
+  // A down chevron, its point dropping into a tray with sides (not backup's arrow onto a bar): on every Install button,
+  // and the palette's install action.
+  install: ["#.#.#", ".###.", "..#..", "#...#", "#####"],
 };
 /** One of these glyphs inside a button, before its words ("Install"). */
 const btnGlyph = (name) => {

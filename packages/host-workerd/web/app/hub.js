@@ -57,14 +57,14 @@ function secretCard(k, name) {
 /** The Official mark: Hewn's 16px tile and the word, in the accent's ink. */
 const official = () => h("span", { class: "row tight hub-official" }, brandTile(16), h("span", { class: "small" }, "Official"));
 
-/** Why Install waits for a tool that needs others first, in words, as its page says it: "Issue Tracker depends on the GitHub connection. Install it first." */
+/** Why a card's Install waits for a tool that needs others first, in words: "Issue Tracker depends on the GitHub connection. Install the GitHub connection first." (Not "it": on a card, that could be the card's tool.) */
 function firstWords(c, shelf = []) {
   const named = (id) => {
     const x = shelf.find((t) => t.id === id);
     return !x ? id : x.kind === "connection" ? `the ${x.name} connection` : x.name;
   };
   const ns = c.missing.map(named);
-  return `${c.name} depends on ${andList(ns)}. Install ${ns.length === 1 ? "it" : "them"} first.`;
+  return `${c.name} depends on ${andList(ns)}. Install ${ns.length === 1 ? ns[0] : "them"} first.`;
 }
 
 /** The Install button of a card, or of a tool's page: Hewn's install glyph and the word. */
@@ -81,10 +81,12 @@ function hubCard(c, { modelReady = true, names, guide = false } = {}) {
   let install = null;
   if (!c.installed) {
     const waits = c.missing.length > 0;
-    const why = waits ? h("span", { class: "hub-card-why", id: `hub-first-${c.id}` }, firstWords(c, names?.shelf)) : null;
+    // Off, it says why: on hover (its title), to a screen reader (described by the line), and on a tap or click, which
+    // shows the line above the card's foot (a phone has no hover).
+    const why = waits ? h("p", { class: "small warn-text hub-card-why", id: `hub-first-${c.id}`, role: "status", hidden: true }, firstWords(c, names?.shelf)) : null;
     const button = installButton({ class: "sm hub-card-install", "aria-label": `Install ${c.name}`, ...(waits ? { "aria-disabled": "true", title: why.textContent, "aria-describedby": why.id } : {}) });
-    button.addEventListener("click", () => !waits && installFromHub(c.id, { open: guide }).catch(fail));
-    install = [why, button];
+    button.addEventListener("click", () => (waits ? (why.hidden = false) : installFromHub(c.id, { open: guide }).catch(fail)));
+    install = { why, button };
   }
   // The card is a box, its name the link (stretched over the whole card), so Install can sit in it as a button of its own.
   return h(
@@ -99,7 +101,8 @@ function hubCard(c, { modelReady = true, names, guide = false } = {}) {
       needsLine(c, modelReady, names),
       c.secret && secretChip(c.secret),
       h("div", { class: "grow" }),
-      h("div", { class: "hub-card-foot" }, official(), install),
+      install?.why,
+      h("div", { class: "hub-card-foot" }, official(), install?.button),
     ),
   );
 }
