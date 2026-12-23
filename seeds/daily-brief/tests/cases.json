@@ -1,0 +1,448 @@
+[
+ {
+  "name": "the widget before the first brief says how to send one",
+  "operation": "widget_brief",
+  "expect": {
+   "none": true,
+   "failed": false,
+   "text": "No brief sent yet. Send one from Daily Brief, or add a schedule for it each morning."
+  }
+ },
+ {
+  "name": "with none of the tools it reads: no lines, and no error",
+  "operation": "preview",
+  "expect": {
+   "date": "$any",
+   "text": "$any",
+   "lines": [],
+   "tools": [
+    {
+     "id": "habits",
+     "answered": false
+    },
+    {
+     "id": "issue-tracker",
+     "answered": false
+    }
+   ]
+  }
+ },
+ {
+  "name": "with the tools there: their lines in order, each on",
+  "operation": "preview",
+  "calls": {
+   "habits/brief_lines@1": {
+    "lines": [
+     {
+      "id": "yesterday",
+      "label": "How yesterday went",
+      "text": "Habits yesterday: 2 of 3 done. Missed: Stretch."
+     },
+     {
+      "id": "streaks",
+      "label": "Streaks",
+      "text": "Streaks: Read, 12 days."
+     }
+    ]
+   },
+   "issue-tracker/brief_lines@1": {
+    "lines": [
+     {
+      "id": "attention",
+      "label": "Issues that need you",
+      "text": "Issues: 2 need you. First: r#2 Second (urgent)."
+     }
+    ]
+   }
+  },
+  "expect": {
+   "lines": [
+    {
+     "tool": "habits",
+     "tool_name": "Habits",
+     "id": "yesterday",
+     "on": true
+    },
+    {
+     "tool": "habits",
+     "id": "streaks",
+     "text": "Streaks: Read, 12 days.",
+     "on": true
+    },
+    {
+     "tool": "issue-tracker",
+     "tool_name": "Issue Tracker",
+     "id": "attention",
+     "on": true
+    }
+   ],
+   "tools": [
+    {
+     "answered": true
+    },
+    {
+     "answered": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "one tool there, the other not: only its lines",
+  "operation": "preview",
+  "calls": {
+   "issue-tracker/brief_lines@1": {
+    "lines": [
+     {
+      "id": "attention",
+      "label": "Issues that need you",
+      "text": "Issues: 2 need you. First: r#2 Second (urgent)."
+     }
+    ]
+   }
+  },
+  "expect": {
+   "lines": [
+    {
+     "tool": "issue-tracker",
+     "id": "attention"
+    }
+   ],
+   "tools": [
+    {
+     "id": "habits",
+     "answered": false
+    },
+    {
+     "id": "issue-tracker",
+     "answered": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "a line that isn't one is left out: no id, a bad id, a repeated id, no text",
+  "operation": "preview",
+  "calls": {
+   "habits/brief_lines@1": {
+    "lines": [
+     {
+      "label": "x",
+      "text": "no id"
+     },
+     {
+      "id": "Bad Id",
+      "label": "x",
+      "text": "bad"
+     },
+     {
+      "id": "ok",
+      "label": "Fine",
+      "text": "  a   line\nover two  "
+     },
+     {
+      "id": "ok",
+      "label": "again",
+      "text": "repeated"
+     },
+     {
+      "id": "empty",
+      "label": "x",
+      "text": "  "
+     }
+    ]
+   },
+   "issue-tracker/brief_lines@1": {
+    "nothing": "here"
+   }
+  },
+  "expect": {
+   "lines": [
+    {
+     "tool": "habits",
+     "id": "ok",
+     "label": "Fine",
+     "text": "a line over two"
+    }
+   ],
+   "tools": [
+    {
+     "answered": true
+    },
+    {
+     "answered": false
+    }
+   ]
+  }
+ },
+ {
+  "name": "turn a line off",
+  "operation": "set_line",
+  "input": {
+   "tool": "habits",
+   "line": "streaks",
+   "on": false
+  },
+  "expect": {
+   "tool": "habits",
+   "line": "streaks",
+   "on": false
+  }
+ },
+ {
+  "name": "turned off twice is still off",
+  "operation": "set_line",
+  "input": {
+   "tool": "habits",
+   "line": "streaks",
+   "on": false
+  },
+  "expect": {
+   "on": false
+  }
+ },
+ {
+  "name": "a line turned off is listed, marked off",
+  "operation": "preview",
+  "calls": {
+   "habits/brief_lines@1": {
+    "lines": [
+     {
+      "id": "yesterday",
+      "label": "How yesterday went",
+      "text": "Habits yesterday: 2 of 3 done. Missed: Stretch."
+     },
+     {
+      "id": "streaks",
+      "label": "Streaks",
+      "text": "Streaks: Read, 12 days."
+     }
+    ]
+   },
+   "issue-tracker/brief_lines@1": {
+    "lines": [
+     {
+      "id": "attention",
+      "label": "Issues that need you",
+      "text": "Issues: 2 need you. First: r#2 Second (urgent)."
+     }
+    ]
+   }
+  },
+  "expect": {
+   "lines": [
+    {
+     "id": "yesterday",
+     "on": true
+    },
+    {
+     "id": "streaks",
+     "on": false
+    },
+    {
+     "id": "attention",
+     "on": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "send now: the lines that are on go to your chat",
+  "operation": "send_brief",
+  "calls": {
+   "habits/brief_lines@1": {
+    "lines": [
+     {
+      "id": "yesterday",
+      "label": "How yesterday went",
+      "text": "Habits yesterday: 2 of 3 done. Missed: Stretch."
+     },
+     {
+      "id": "streaks",
+      "label": "Streaks",
+      "text": "Streaks: Read, 12 days."
+     }
+    ]
+   },
+   "issue-tracker/brief_lines@1": {
+    "lines": [
+     {
+      "id": "attention",
+      "label": "Issues that need you",
+      "text": "Issues: 2 need you. First: r#2 Second (urgent)."
+     }
+    ]
+   },
+   "telegram/send_message@1": {
+    "sent": true,
+    "message_id": 77,
+    "to": "Ada Lovelace (@ada)"
+   }
+  },
+  "expect": {
+   "sent": true,
+   "at": "$any",
+   "lines": 2,
+   "to": "Ada Lovelace (@ada)",
+   "text": "$any"
+  }
+ },
+ {
+  "name": "the Telegram connection can't send: the call fails, and the try is kept",
+  "operation": "send_brief",
+  "calls": {
+   "habits/brief_lines@1": {
+    "lines": [
+     {
+      "id": "yesterday",
+      "label": "How yesterday went",
+      "text": "Habits yesterday: 2 of 3 done. Missed: Stretch."
+     },
+     {
+      "id": "streaks",
+      "label": "Streaks",
+      "text": "Streaks: Read, 12 days."
+     }
+    ]
+   },
+   "issue-tracker/brief_lines@1": {
+    "lines": [
+     {
+      "id": "attention",
+      "label": "Issues that need you",
+      "text": "Issues: 2 need you. First: r#2 Second (urgent)."
+     }
+    ]
+   }
+  },
+  "expectError": true
+ },
+ {
+  "name": "with nothing from the tools it still goes",
+  "operation": "send_brief",
+  "calls": {
+   "telegram/send_message@1": {
+    "sent": true,
+    "message_id": 77,
+    "to": "Ada Lovelace (@ada)"
+   }
+  },
+  "input": {
+   "silent": true
+  },
+  "expect": {
+   "sent": true,
+   "lines": 0
+  }
+ },
+ {
+  "name": "what it sent, newest first, the failed one with why",
+  "operation": "list_sent",
+  "expect": {
+   "sent": [
+    {
+     "lines": 0,
+     "to": "Ada Lovelace (@ada)",
+     "error": null,
+     "by": "you"
+    },
+    {
+     "lines": 2,
+     "to": null,
+     "error": "$any"
+    },
+    {
+     "lines": 2,
+     "to": "Ada Lovelace (@ada)",
+     "error": null
+    }
+   ]
+  }
+ },
+ {
+  "name": "list_sent takes a limit",
+  "operation": "list_sent",
+  "input": {
+   "limit": 1
+  },
+  "expect": {
+   "sent": [
+    {
+     "lines": 0
+    }
+   ]
+  }
+ },
+ {
+  "name": "the widget: the last brief sent",
+  "operation": "widget_brief",
+  "expect": {
+   "none": false,
+   "failed": false,
+   "ok": true,
+   "sent": {
+    "when": "$any",
+    "to": "Ada Lovelace (@ada)",
+    "empty": true
+   }
+  }
+ },
+ {
+  "name": "turn it on again",
+  "operation": "set_line",
+  "input": {
+   "tool": "habits",
+   "line": "streaks",
+   "on": true
+  },
+  "expect": {
+   "on": true
+  }
+ },
+ {
+  "name": "a tool the brief doesn't read",
+  "operation": "set_line",
+  "input": {
+   "tool": "my-own-tool",
+   "line": "x",
+   "on": false
+  },
+  "expectError": true
+ },
+ {
+  "name": "a line id that can't be one",
+  "operation": "set_line",
+  "input": {
+   "tool": "habits",
+   "line": "No Spaces",
+   "on": false
+  },
+  "expectError": true
+ },
+ {
+  "name": "a limit past 100",
+  "operation": "list_sent",
+  "input": {
+   "limit": 101
+  },
+  "expectError": true
+ },
+ {
+  "name": "the widget after a failed send says why",
+  "operation": "send_brief",
+  "calls": {},
+  "expectError": true
+ },
+ {
+  "name": "the widget: the last try failed, and the last brief that went",
+  "operation": "widget_brief",
+  "expect": {
+   "failed": true,
+   "ok": false,
+   "why": "$any",
+   "failedWhen": "$any",
+   "sent": {
+    "to": "Ada Lovelace (@ada)"
+   }
+  }
+ }
+]

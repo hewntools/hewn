@@ -5,8 +5,9 @@
 // key-shaped strings and the owner's own settings warn, the owner's own stored keys block.
 import { SAMPLE_SCHEMA } from "@hewntools/spec/schemas.ts";
 import type { SampleCall } from "@hewntools/spec/cases.ts";
-import { compileSchema, schemaErrors } from "./manifest.ts";
+import { type CapabilityManifest, compileSchema, schemaErrors } from "./manifest.ts";
 import type { Files } from "./ports.ts";
+import { checkCadence } from "./schedules.ts";
 
 export type { SampleCall };
 
@@ -34,6 +35,105 @@ export interface HubListing {
   versions: { version: number; line: string; date: string }[];
   /** Hewn's reading of it, written when Hewn publishes it: installs show it at once. */
   summary: BundleSummary;
+  /** The schedules it suggests: the install sheet shows each as a switch, and sets up those left on once it's live. */
+  schedules?: SuggestedSchedule[];
+  /** A connection that asks for a secret: the secret, in Hewn's words, on its card and its page. */
+  secret?: ListingSecret;
+}
+
+/** A schedule a shelf listing suggests. Only the listing (Hewn's) names one: a tool's own files never do. */
+export interface SuggestedSchedule {
+  /** One of its read or write operations, by name: its newest version runs, as with any schedule set by name. */
+  operation: string;
+  /** As any schedule's: "hourly", "daily 18:00", "weekly mon 07:00" or a 5-field cron, in the owner's time zone. */
+  cadence: string;
+  /** Why, in plain words, after the cadence on the sheet: "so tonight is ready when you look". */
+  why: string;
+}
+
+/** At most this many suggested schedules in a listing (as many as a build can carry). */
+export const MAX_SUGGESTED_SCHEDULES = 5;
+
+/**
+ * What is wrong with one suggested schedule of a tool (`m`), or null: an operation it doesn't have, a destructive
+ * one or a connection's sign-in (only read and write operations run on a schedule), one whose newest version needs
+ * input (a suggested schedule runs with `{}`), a cadence that isn't one or runs too often, no reason.
+ */
+export function suggestionProblem(s: unknown, m: Pick<CapabilityManifest, "kind" | "operations">): string | null {
+  const x = s && typeof s === "object" ? (s as Record<string, unknown>) : {};
+  if (typeof x.operation !== "string" || !x.operation) return "a suggested schedule needs an operation";
+  const ops = (m.operations ?? []).filter((o) => o.name === x.operation);
+  if (!ops.length) return `${x.operation}: the tool has no such operation`;
+  if (ops.some((o) => o.sideEffect === "destructive")) return `${x.operation} is destructive: only read and write operations can be scheduled`;
+  if (x.operation === "connect" && m.kind === "connection") return "connect is the owner's sign-in step: it can't be scheduled";
+  // It runs with no input, as its newest version (what a schedule set by name runs): one that needs some would be skipped once installed.
+  const newest = ops.reduce((a, b) => (b.version > a.version ? b : a));
+  const takesNothing = compileSchema(newest.inputSchema ?? {});
+  if (!takesNothing({})) return `${x.operation} needs input (${schemaErrors(takesNothing).join("; ")}): a suggested schedule runs with none`;
+  if (typeof x.why !== "string" || !x.why.trim()) return `${x.operation}: say why, in plain words`;
+  if (typeof x.cadence !== "string") return `${x.operation}: a cadence`;
+  try {
+    checkCadence(x.cadence, "UTC");
+  } catch (e) {
+    return `${x.operation}: ${(e as Error).message}`;
+  }
+  return null;
+}
+
+/** Every problem with a listing's suggested schedules (the shelf's own check): each one's, too many, an operation named twice. */
+export function suggestedScheduleProblems(schedules: unknown, m: Pick<CapabilityManifest, "kind" | "operations">): string[] {
+  if (schedules === undefined) return [];
+  if (!Array.isArray(schedules)) return ["schedules: a list"];
+  const problems = schedules.map((s) => suggestionProblem(s, m)).filter((p): p is string => p !== null);
+  if (schedules.length > MAX_SUGGESTED_SCHEDULES) problems.push(`schedules: at most ${MAX_SUGGESTED_SCHEDULES}`);
+  const names = schedules.map((s) => (s as SuggestedSchedule)?.operation);
+  for (const n of new Set(names.filter((n, i) => names.indexOf(n) !== i))) problems.push(`${n} is suggested twice: one schedule per operation`);
+  return problems;
+}
+
+/** The suggested schedules that hold up for this tool (`suggestionProblem`), each as the sheet shows it; none for anything else. */
+export function suggestedSchedules(schedules: unknown, m: Pick<CapabilityManifest, "kind" | "operations">): SuggestedSchedule[] {
+  if (!Array.isArray(schedules)) return [];
+  const seen = new Set<string>();
+  const out: SuggestedSchedule[] = [];
+  for (const s of schedules.slice(0, MAX_SUGGESTED_SCHEDULES) as SuggestedSchedule[]) {
+    if (suggestionProblem(s, m) || seen.has(s.operation)) continue;
+    seen.add(s.operation);
+    out.push({ operation: s.operation, cadence: s.cadence.trim(), why: s.why.trim() });
+  }
+  return out;
+}
+
+/**
+ * The secret an Official connection asks for, as its card and its page show it: what it is, what it lets the
+ * connection do (and not), and where the owner makes one. The owner pastes the secret in Hewn, not in a tool.
+ */
+export interface ListingSecret {
+  /** The card's chip: "Your GitHub token · read-only". */
+  chip: string;
+  /** The page's card: "A GitHub token", then a line on what kind it is and who makes it. */
+  title: string;
+  kind: string;
+  /** What it may do, row by row: "Issues" read (`yes`), "Write anything" none (`no`), or `warn` for more than the connection uses. */
+  can: { what: string; word: string; tone: "yes" | "no" | "warn" }[];
+  /** A line more, when the rows need it ("The token can do anything in your Todoist…"). */
+  note?: string;
+  /** Where to make one (https). */
+  where: string;
+}
+
+/** What is wrong with a listing's secret for this tool (Official Tools' own check): none for a connection that asks for a secret, one for anything else, or a field missing. */
+export function listingSecretProblems(secret: unknown, m: Pick<CapabilityManifest, "kind" | "requires">): string[] {
+  const asks = m.kind === "connection" && (m.requires?.secrets?.length ?? 0) > 0;
+  if (secret === undefined) return asks ? ["a connection that asks for a secret has no secret in its listing"] : [];
+  if (!asks) return ["secret: only a connection that asks for a secret has one"];
+  const k = (secret && typeof secret === "object" ? secret : {}) as Record<string, unknown>;
+  const problems = (["chip", "title", "kind", "where"] as const).filter((f) => typeof k[f] !== "string" || !(k[f] as string).trim()).map((f) => `secret.${f}: words`);
+  if (typeof k.where === "string" && !/^https:\/\//.test(k.where)) problems.push("secret.where: an https link");
+  if (k.note !== undefined && (typeof k.note !== "string" || !k.note.trim())) problems.push("secret.note: words, or none");
+  if (!Array.isArray(k.can) || !k.can.length) problems.push("secret.can: what it may do, a row each");
+  else for (const r of k.can as Record<string, unknown>[]) if (!r || typeof r.what !== "string" || typeof r.word !== "string" || !["yes", "no", "warn"].includes(r.tone as string)) problems.push(`secret.can: ${JSON.stringify(r)} needs what, word and a tone (yes, no or warn)`);
+  return problems;
 }
 
 /** An Official tool as a host hands it over: its listing, its files (what a version holds), and the names of its images. */
@@ -55,6 +155,8 @@ export interface Sidecar {
   /** The tool and version it was exported from: becomes the installed tool's `source`. */
   tool: { id: string; version: number; hash: string };
   summary?: BundleSummary;
+  /** One of Hewn's own tools: the schedules its listing suggests. Read only when Hewn staged it from its own shelf. */
+  schedules?: SuggestedSchedule[];
 }
 
 /** One thing a reading found: a warning the owner should know before installing, or something that checks out. */

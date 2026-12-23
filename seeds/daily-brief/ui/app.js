@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: Apache-2.0
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  const BY = { you: "you", schedule: "its schedule", agent: "an agent", tool: "another tool" };
+  const fmtWhen = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const fmtDay = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" });
+
+  const state = { preview: null, sent: [], busy: false };
+
+  async function call(operation, input) {
+    try {
+      const out = await hewn.call(operation, input);
+      if (!out || out.error) return { error: (out && out.message) || "Something went wrong. Try again." };
+      return { result: out.result };
+    } catch {
+      return { error: "Couldn't reach Daily Brief just now. Try again in a moment." };
+    }
+  }
+
+  function toast(text) {
+    const t = document.createElement("div");
+    t.className = "toast";
+    t.setAttribute("role", "status");
+    t.textContent = text;
+    $("toasts").append(t);
+    setTimeout(() => t.remove(), 4500);
+  }
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  async function load() {
+    const [p, s] = await Promise.all([call("preview", {}), call("list_sent", {})]);
+    const err = p.error || s.error;
+    $("load-error").hidden = !err;
+    if (err) {
+      $("load-error-text").textContent = err;
+      return;
+    }
+    state.preview = p.result;
+    state.sent = s.result.sent;
+    render();
+  }
+
+  // ---------- The brief, as a message on the dawn band ----------
+  function renderBubble() {
+    const p = state.preview;
+    $("dawn-sub").textContent = fmtDay.format(new Date(`${p.date}T12:00:00`));
+    const b = $("bubble");
+    b.replaceChildren();
+    const [head, , ...rest] = p.text.split("\n");
+    b.append(el("p", "bubble-head", head));
+    const list = el("ul", "bubble-lines");
+    for (const r of rest) list.append(el("li", r.startsWith("• ") ? "" : "quiet", r.replace(/^• /, "")));
+    b.append(list);
+    const tried = state.sent[0];
+    $("last-failed").hidden = !(tried && tried.error);
+    if (tried && tried.error) $("last-failed-text").textContent = `The brief of ${fmtWhen.format(new Date(tried.at))} wasn't sent: ${tried.error}`;
+    const last = state.sent.find((s) => !s.error);
+    $("where").textContent = last && last.to ? `To ${last.to} on Telegram` : "To your own chat on Telegram";
+    $("send").disabled = state.busy;
+  }
+
+  // ---------- What goes in ----------
+  function renderGroups() {
+    const g = $("groups");
+    g.replaceChildren();
+    for (const tool of state.preview.tools) {
+      const lines = state.preview.lines.filter((l) => l.tool === tool.id);
+      const box = el("div", "group");
+      box.append(el("h3", "group-name", tool.name));
+      if (!lines.length) {
+        box.append(
+          el(
+            "p",
+            "group-none",
+            tool.answered
+              ? `${tool.name} has nothing for the brief today.`
+              : `No lines from ${tool.name}: you don't have it, or haven't allowed Daily Brief to read it yet.`,
+          ),
+        );
+      }
+      for (const l of lines) {
+        const row = el("label", `line${l.on ? "" : " off"}`);
+        const txt = el("span", "line-txt");
+        txt.append(el("span", "line-label", l.label), el("span", "line-text", l.text));
+        const sw = el("input", "switch");
+        sw.type = "checkbox";
+        sw.checked = l.on;
+        sw.setAttribute("role", "switch");
+        sw.setAttribute("aria-label", `${l.label}, from ${tool.name}`);
+        sw.addEventListener("change", () => setLine(l, sw.checked, sw));
+        row.append(txt, sw);
+        box.append(row);
+      }
+      g.append(box);
+    }
+  }
+
+  async function setLine(line, on, sw) {
+    sw.disabled = true;
+    const r = await call("set_line", { tool: line.tool, line: line.id, on });
+    sw.disabled = false;
+    if (r.error) {
+      sw.checked = !on;
+      toast(r.error);
+      return;
+    }
+    const p = await call("preview", {});
+    if (p.result) state.preview = p.result;
+    render();
+  }
+
+  // ---------- Sent ----------
+  function renderSent() {
+    const list = $("sent");
+    list.replaceChildren();
+    $("sent-none").hidden = state.sent.length > 0;
+    for (const s of state.sent) {
+      const li = el("li", s.error ? "failed" : "");
+      const d = el("details");
+      const sum = el("summary");
+      sum.append(el("span", "sent-when", fmtWhen.format(new Date(s.at))));
+      sum.append(el("span", "sent-meta", s.error ? `Not sent, by ${BY[s.by] || s.by}` : `${plural(s.lines, "line")}, by ${BY[s.by] || s.by}`));
+      d.append(sum);
+      if (s.error) d.append(el("p", "sent-why", s.error));
+      else if (s.to) d.append(el("p", "sent-to", `To ${s.to}`));
+      d.append(el("pre", "sent-text", s.text));
+      li.append(d);
+      list.append(li);
+    }
+  }
+
+  function render() {
+    if (!state.preview) return;
+    renderBubble();
+    renderGroups();
+    renderSent();
+  }
+
+  $("send").addEventListener("click", async () => {
+    if (state.busy) return;
+    state.busy = true;
+    $("send").disabled = true;
+    $("send").textContent = "Sending…";
+    const r = await call("send_brief", {});
+    state.busy = false;
+    $("send").textContent = "Send now";
+    if (r.error) toast(r.error);
+    else toast(`Sent to ${r.result.to}.`);
+    await load();
+    $("send").disabled = false;
+  });
+  $("retry").addEventListener("click", load);
+  load();
+})();

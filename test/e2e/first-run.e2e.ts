@@ -568,7 +568,7 @@ try {
     await page.locator(".hub-card", { hasText: "Plant Log" }).click();
     await page.waitForURL(/#\/new\/tools\/plant-log$/);
     await page.getByRole("heading", { name: "Plant Log" }).waitFor();
-    await page.locator(".hub-what").getByText(/^Keeps plants/).waitFor();
+    await page.locator(".hub-what").getByText(/^Your plants/).waitFor();
     await page.locator(".hub-what").getByRole("button", { name: "Source code ›" }).click();
     const code = page.locator("dialog[open]", { hasText: "Source code · v" });
     await code.getByText("Plant Log · Official · read-only").waitFor();
@@ -611,6 +611,40 @@ try {
     await page.keyboard.press("ArrowDown");
     if ((await active()) !== 1) throw new Error(`after nothing shown, Down: ${await active()}`);
     await page.keyboard.press("Escape");
+  });
+
+  await step("a connection that asks for a secret shows it: a chip on its card, and on its page \"Secret\" above \"What it needs\", with what the secret may do, where to paste it and where to make one (follow-up to #392)", async () => {
+    await page.goto(`${web}/#/new/tools`);
+    const card = page.locator(".hub-card", { hasText: "GitHub" }).filter({ has: page.locator(".secret-chip") });
+    await card.locator(".secret-chip", { hasText: "Your GitHub token · read-only" }).waitFor();
+    if (await page.locator(".hub-card", { hasText: "Habits" }).locator(".secret-chip").count()) throw new Error("Habits asks for no secret, yet its card has a chip");
+    await page.goto(`${web}/#/new/tools/github`);
+    const key = page.locator(".secret-card");
+    await key.getByText("A GitHub token", { exact: true }).waitFor();
+    await key.getByText("Paste it under Connections › GitHub › Set up once it's installed. Only this connection can use it.", { exact: true }).waitFor();
+    const where = await key.getByRole("link", { name: "Where to make one ›" }).getAttribute("href");
+    if (where !== "https://github.com/settings/personal-access-tokens/new") throw new Error(`Where to make one: ${where}`);
+    // Above What it needs, in the same column.
+    const order = await page.evaluate(() => [...document.querySelectorAll(".hub-cols .info-section .eyebrow")].map((e) => e.textContent));
+    if (order.indexOf("Secret") !== order.indexOf("What it needs") - 1) throw new Error(`the page's cards: ${order.join(", ")}`);
+    // Pictures for the owner's look: the card and the page, light and dark, desktop and phone.
+    for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const) {
+      for (const scheme of ["light", "dark"] as const) {
+        const ctx = await browser.newContext({ viewport, isMobile: form === "phone", hasTouch: form === "phone", deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: "reduce" });
+        try {
+          await ctx.addCookies(await page.context().cookies());
+          const p = await ctx.newPage();
+          await p.goto(`${web}/#/new/tools`);
+          await p.locator(".secret-chip").first().evaluate((e: Element) => e.closest(".hub-card")!.scrollIntoView({ block: "center" }));
+          await p.screenshot({ path: shot(`secret-card-${form}-${scheme}`) });
+          await p.goto(`${web}/#/new/tools/github`);
+          await p.locator(".secret-card").evaluate((e: Element, block: string) => e.scrollIntoView({ block: block as ScrollLogicalPosition }), form === "phone" ? "start" : "center");
+          await p.screenshot({ path: shot(`secret-page-${form}-${scheme}`) });
+        } finally {
+          await ctx.close();
+        }
+      }
+    }
   });
 
   await step("a tool's page among Hewn's tools fits a phone's screen, with or without the phone's own viewport; its operations' lines are cut, not widening it (#514)", async () => {
@@ -662,6 +696,60 @@ try {
     await r1.getByText("The link isn't https. Hewn fetches only https links.").waitFor();
     await r1.getByRole("button", { name: "Cancel" }).click();
     await r1.waitFor({ state: "detached" });
+  });
+
+  await step("Aurora Watch from Hewn's tools: its install sheet offers its evening fetch as a switch, on, with what happens and how to turn it off; installed, it's under Info › Schedules with its switch (#471)", async () => {
+    const open = async (p: any) => {
+      await p.goto(`${web}/#/new/tools/aurora-watch`);
+      await p.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
+      const sheet = p.locator("dialog[open]", { hasText: "Install Aurora Watch" });
+      const row = sheet.locator(".install-schedules li", { hasText: "fetch_tonight" });
+      // In Hewn's time zone, named as the Add schedule form names it.
+      const zone = await p.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((s) => s.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone));
+      await row.getByText(`Daily 18:00 (${zone}) · so tonight is ready when you look`, { exact: true }).waitFor();
+      return { sheet, row };
+    };
+    // Pictures for the owner's look: a phone and a desktop, light and dark, the section and its line in view.
+    for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const) {
+      for (const scheme of ["light", "dark"] as const) {
+        const ctx = await browser.newContext({ viewport, isMobile: form === "phone", hasTouch: form === "phone", deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: "reduce" });
+        try {
+          await ctx.addCookies(await page.context().cookies());
+          const p = await ctx.newPage();
+          const { sheet } = await open(p);
+          await sheet.locator(".install-schedules > .small").evaluate((e: Element) => e.scrollIntoView({ block: "center" }));
+          await p.screenshot({ path: shot(`install-schedules-${form}-${scheme}`) });
+        } finally {
+          await ctx.close();
+        }
+      }
+    }
+    const { sheet, row } = await open(page);
+    if ((await row.getByRole("checkbox").count()) !== 1 || !(await row.getByRole("checkbox").isChecked())) throw new Error("the suggested schedule isn't a switch that's on");
+    const willRun = sheet.getByText("The above operations will run at the suggested time once the tool is installed. Turn them off in Info › Schedules.", { exact: true });
+    await willRun.waitFor();
+    // The line follows the switch: turned off, nothing will run and it isn't said; on again, it is.
+    await row.getByRole("checkbox").uncheck();
+    await willRun.waitFor({ state: "hidden" });
+    await row.getByRole("checkbox").check();
+    await willRun.waitFor();
+    await sheet.getByRole("button", { name: "Install", exact: true }).click();
+    await page.waitForURL(/#\/b\//);
+    const until = Date.now() + 120_000;
+    let mine: any[] = [];
+    while (Date.now() < until && !(mine = (await sv.admin("call", { method: "listSchedules", args: ["aurora-watch"] })).result ?? []).length) await new Promise((r) => setTimeout(r, 500));
+    if (mine.length !== 1 || mine[0].operation !== "fetch_tonight" || mine[0].cadence !== "daily 18:00" || mine[0].status !== "active") throw new Error(`Aurora Watch's schedules: ${JSON.stringify(mine)}`);
+    await page.goto(`${web}/#/c/aurora-watch`);
+    const info = page.locator(".info-section", { hasText: "Schedules" }).locator("li", { hasText: "fetch_tonight" });
+    await info.getByText(/Daily 18:00 · next /).waitFor();
+    if (!(await info.getByRole("checkbox", { name: "On" }).isChecked())) throw new Error("Info › Schedules: its switch isn't on");
+    // Gone again, schedule and all: later steps count what Home shows (a widget its tool draws, its marks), as before.
+    await sv.admin("call", { method: "archive", args: ["aurora-watch"] });
+    await sv.admin("call", { method: "purge", args: ["aurora-watch", "aurora-watch"] });
+    if (((await sv.admin("call", { method: "listSchedules", args: [] })).result ?? []).some((x: any) => x.capabilityId === "aurora-watch")) throw new Error("Aurora Watch's schedule outlived it");
+    // Leave a page with no Schedules section: the next step's hash change to another tool's Info would find this one's first.
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").waitFor();
   });
 
   await step("schedules: Info › Schedules › + Add schedule, add one daily, see the next run, pause it", async () => {
@@ -1486,6 +1574,91 @@ export const operations = {
     if (!ready.ready) throw new Error(`not ready after one Allow: ${JSON.stringify(ready)}`);
   });
 
+  if (!real)
+  await step("one Allow with an optional tool (ABI 2.9): its row says optional, switched off it warns of nothing, and Allow makes it live and ready", async () => {
+    const others = (await sv.admin("call", { method: "list", args: [] })).result.filter((c: any) => c.id !== "ui-counter" && c.kind !== "connection" && c.operations.length);
+    const other = others[0];
+    if (!other) throw new Error("no other tool installed to name");
+    const client = new Client({ name: "e2e", version: "0" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
+    const parse = (r: any) => JSON.parse(r.content[0].text);
+    const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "ui-counter" } }));
+    const files = pack.files
+      .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
+      .map((f: { path: string; content: string }) => {
+        if (f.path !== "capability.json") return f;
+        const m = JSON.parse(f.content);
+        m.requires = { ...(m.requires ?? {}), capabilities: [...(m.requires?.capabilities ?? []), { id: other.id, operations: [other.operations[0]], optional: true }] };
+        m.abi = "2.9";
+        return { ...f, content: JSON.stringify(m, null, 2) };
+      });
+    const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "ui-counter", request: `Show what ${other.name} has, when it's there`, baseVersion: pack.baseVersion } }));
+    const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
+    await client.close();
+    if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));
+    await page.goto(`${web}/#/b/${b.buildId}`);
+    const card = page.locator(".card", { hasText: "It wants to" });
+    const row = card.locator(".review-allow li", { hasText: other.name });
+    await row.getByText("· optional").waitFor();
+    await row.locator("input.switch").uncheck();
+    await page.waitForTimeout(300);
+    if (await card.getByText("stops working").count()) throw new Error("switching off an optional tool warns that it stops working");
+    if (await row.getByText("Switched off").count()) throw new Error("the optional row says what switching it off breaks");
+    await card.getByRole("button", { name: "Allow", exact: true }).click();
+    await page.locator(".card", { hasText: "UI Counter is ready" }).waitFor();
+    const ready = (await sv.admin("call", { method: "readiness", args: ["ui-counter"] })).result;
+    if (!ready.ready) throw new Error(`a no to an optional tool held it back: ${JSON.stringify(ready)}`);
+  });
+
+  if (!real)
+  await step("an optional ask holds nothing back on Info or the grants sheet: a model still to set shows its notice, and a no to the optional ask alone names the settings still to set, in the sheet and its toast", async () => {
+    const other = (await sv.admin("call", { method: "list", args: [] })).result.find((c: any) => c.id !== "ui-counter" && c.kind !== "connection" && c.operations.length);
+    if (!other) throw new Error("no other tool installed to name");
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-optional-model-"));
+    cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-counter", name: "Maybe Counter", abi: "2.9", requires: { model: { tier: "light" }, capabilities: [{ id: other.id, operations: [other.operations[0]], optional: true }] }, config: [{ name: "GREETING", description: "What it says first" }] }));
+    const installed = await sv.admin("install", { name: "Maybe Counter", purpose: "Counts, with another tool when it's there", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const before = await sv.admin("readiness", { capabilityId: "maybe-counter" });
+    if (!before.missingModel) throw new Error(`a model is set up here, so nothing is missing: ${JSON.stringify(before)}`);
+    // The model's grant said yes to: what's left is the optional ask, a model to set up and a setting.
+    const modelGrant = before.pendingGrants.find((g: string) => g.startsWith("model:"));
+    await okJson("approve the model", ownerApi("/capabilities/maybe-counter/grants/approve", "POST", { grant: modelGrant }));
+    // A provider key set (the page is told so): without one the model is still among what it needs, so its notice is
+    // the grants sheet's. With one and a model problem left, the notice is the model's own.
+    const MODELS = /\/api\/models(\?.*)?$/;
+    await page.route(MODELS, async (route: any) => {
+      const m = await (await route.fetch()).json();
+      const provider = m.provider ?? "anthropic";
+      await route.fulfill({ json: { ...m, provider, providers: m.providers.map((p: any) => (p.id === provider ? { ...p, keySet: true } : p)) } });
+    });
+    try {
+      await page.goto(`${web}/#/c/maybe-counter`);
+      await page.locator(".info-notice", { hasText: before.missingModel }).getByRole("button", { name: "Set a model" }).waitFor();
+      const need = await inboxNeed("maybe-counter");
+      if (!need || /optional/.test(need.detail)) throw new Error(`the Inbox headlines the optional ask: ${JSON.stringify(need)}`);
+
+      // Its only switch, the optional ask, off: a Deny, and the setting is still named.
+      await page.getByRole("button", { name: "Give it what it needs" }).click();
+      const sheet = page.locator("dialog");
+      await sheet.locator("input.switch").first().waitFor();
+      for (const sw of await sheet.locator("input.switch").all()) await sw.uncheck();
+      const deny = sheet.getByRole("button", { name: "Deny" });
+      await deny.waitFor();
+      await sheet.getByText("Set GREETING before it runs.").waitFor();
+      await deny.click();
+      const said = page.locator(".toast", { hasText: "Said no to it." });
+      await said.waitFor();
+      const text = await said.innerText();
+      if (!text.includes("Set GREETING before it runs.") || text.includes("won't run")) throw new Error(`the toast says: ${text}`);
+    } finally {
+      await page.unroute(MODELS);
+      // Gone again: later steps count Home's tiles and the Inbox's rows.
+      await page.evaluate(() => fetch("/api/capabilities/maybe-counter", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "maybe-counter" }) })).catch(() => {});
+    }
+  });
+
   await step("a held change with a warning: the reading folds to its row, opens and stays open while the page does; a file and line, and the files it changes, open in the Source code sheet; Ask builder to fix opens the Change drawer with it in the box, says what it continues and sends nothing; closed unsent, the next Change is an ordinary one", async () => {
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
@@ -1512,7 +1685,7 @@ export const operations = {
         findings: [
           { kind: "warn", title: "Its purpose changes, its code doesn't", detail: "Only the description is new." },
           { kind: "warn", title: "Resets the count without asking", file: "src/index.ts", line: 2 },
-          { kind: "ok", title: "Keeps your data inside the tool" },
+          { kind: "ok", title: "Your data stays inside the tool" },
         ],
       },
     };
