@@ -3,7 +3,7 @@
 // sample data on a test host, then its screen (its own UI, or its widget, or the Run view) and a
 // widget shot into seeds/<id>/.hub/. Run per release, before it's cut:
 // PLAYWRIGHT_NODE_MODULES=<playwright-core dir> node test/e2e/shelf-shots.ts [id…]
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
@@ -16,7 +16,7 @@ const pw = createRequire(process.env.PLAYWRIGHT_NODE_MODULES ?? import.meta.url)
 // A test host whose model provider answers key checks offline: tools that use a model are ready to draw (nothing here calls the model).
 const t = setup({ modelFetch: async () => new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "content-type": "application/json" } }) });
 const server = await serve(t.platform, t.home);
-// GitHub, read without anyone's token: Issue Tracker's sample follows three real public repositories, and its picture
+// GitHub, read without anyone's token: Issue Tracker's pictures follow three real public repositories, and its picture
 // shows their real open issues. The connection's placeholder token never leaves this process (the request goes without
 // it, as an anonymous one: public repositories only, 60 an hour); only "who is this token" is answered here.
 const realFetch = globalThis.fetch;
@@ -79,7 +79,7 @@ const LIVED: Record<string, () => Promise<void>> = {
     const done = [[-9, -8, -7, -6, -5, -4, -3, -2, -1, 0], [-6, -5, -3, -2, -1], [-4, -3, -2, -1, 0], [-8, -2]];
     for (const [i, days] of done.entries()) for (const n of days) if (habits[i]) await call("habits", "check_in", { habitId: habits[i].habitId, date: day(n) });
   },
-  // Its sample follows are fetched on its first Refresh, once it may call the GitHub connection; then one issue gets a
+  // Its follows (.hub/shots.json) are fetched on its first Refresh, once it may call the GitHub connection; then one issue gets a
   // priority, as an owner would, so something needs you.
   "issue-tracker": async () => {
     await call("issue-tracker", "refresh", {});
@@ -96,6 +96,15 @@ const LIVED: Record<string, () => Promise<void>> = {
     for (const [i, p] of plants.entries()) await call("plant-log", "water", { plant_ids: [p.id], date: day(-(ago[i % ago.length])) });
   },
 };
+/**
+ * A tool without sample data (its data is the owner's own: an account's, or their place's) is drawn from the calls in
+ * its .hub/shots.json, made here after it's installed. .hub/ never goes into a version, so an install starts empty.
+ */
+async function shots(id: string) {
+  const file = join(SEEDS, id, ".hub", "shots.json");
+  if (!existsSync(file)) return;
+  for (const c of JSON.parse(readFileSync(file, "utf8")) as { operation: string; input?: Record<string, unknown> }[]) await call(id, c.operation, c.input ?? {});
+}
 /** Install a shelf tool with its sample data, its grants allowed, as the loop below does; one already installed is left. */
 async function installShelf(id: string) {
   if (t.platform.list(USER).some((c) => c.id === id)) return;
@@ -104,6 +113,7 @@ async function installShelf(id: string) {
   if (b.status !== "promoted") throw new Error(`${id}: ${b.log.join("\n")}`);
   await api(`/capabilities/${id}/grants/approve`, "POST");
   if (id === "github") t.platform.setSecret(USER, "github", "GITHUB_TOKEN", "github_pat_placeholder_for_screenshots");
+  await shots(id);
   await LIVED[id]?.();
 }
 /**
@@ -131,7 +141,7 @@ const BEFORE: Record<string, () => Promise<void>> = {
     await t.platform.connectionHealth(USER, "telegram");
   },
   // Todoist Today reads through the Todoist connection: a fake api.todoist.com answers here, closing a task and
-  // otherwise saying it's unavailable, so the sample's list (days counted from today) is what's drawn.
+  // otherwise saying it's unavailable, so the list from .hub/shots.json (days counted from today) is what's drawn.
   "todoist-today": async () => {
     const real = globalThis.fetch;
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -147,7 +157,7 @@ const BEFORE: Record<string, () => Promise<void>> = {
 
   },
   // Garmin Trend reads through the Garmin connection: a fake Personal API answers here, giving a token and otherwise
-  // saying it's unavailable, so the sample's four weeks (days counted from today) are what's drawn.
+  // saying it's unavailable, so the four weeks from .hub/shots.json (days counted from today) are what's drawn.
   "garmin-trend": async () => {
     const real = globalThis.fetch;
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {

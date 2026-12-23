@@ -21,6 +21,10 @@ describe("seeds", () => {
   afterEach(() => t.cleanup());
   const call = async (capabilityId: string, operation: string, input: Record<string, unknown> = {}) =>
     (await t.platform.invoke(USER, { capabilityId, operation, input })).result as any;
+  /** A tool without sample data: the calls its pictures are made from (.hub/shots.json), in order. */
+  const shots = async (id: string) => {
+    for (const c of JSON.parse(readFileSync(join(SEEDS, id, ".hub", "shots.json"), "utf8")) as { operation: string; input?: Record<string, unknown> }[]) await call(id, c.operation, c.input ?? {});
+  };
 
   for (const id of readdirSync(SEEDS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
     test(`${id} installs and passes its own tests`, async () => {
@@ -39,7 +43,10 @@ describe("seeds", () => {
       // A connection has no screen and no data of its own: it shares without sample data, and its card shows its icon.
       const connection = JSON.parse(text(t.files["capability.json"])).kind === "connection";
       // Get started has none either: its data is where the owner is in it, and a sample would open it halfway through.
-      assert.equal(!!readSample(t.files)?.length, !connection && t.id !== "get-started", `${t.id}: sample data`);
+      // Nor a tool whose data is the owner's own, from an account or their place: with Start with sample data ticked by
+      // default, made-up rows would mix with real ones. Its pictures and tests replay .hub/shots.json instead.
+      const unsampled = ["get-started", "issue-tracker", "todoist-today", "garmin-trend", "aurora-watch"];
+      assert.equal(!!readSample(t.files)?.length, !connection && !unsampled.includes(t.id), `${t.id}: sample data`);
       assert.ok(t.listing.line && t.listing.summary.message && t.listing.versions.length, `${t.id}: listing`);
       // Show opens the code at a finding's line: the file is the tool's, and the line is in it.
       for (const f of (t.listing.summary.findings ?? []).filter((f) => f.file)) assert.ok(t.files[f.file!] && text(t.files[f.file!]).split("\n").length >= (f.line ?? 1), `${t.id}: ${f.file}:${f.line}`);
@@ -416,9 +423,19 @@ describe("seeds", () => {
         t.platform.approveGrants(USER, "issue-tracker");
       };
 
-      test("with its sample data, its follows wait for the first refresh, with no fetch error (#533)", async () => {
+      test("sample data of your own (written for your copy) waits for the first refresh, with no fetch error (#533)", async () => {
         await connect();
-        await tracker();
+        // The Official one comes without sample data; a copy with some (its pictures' three follows) replays them
+        // before it may call GitHub.
+        const dir = mkdtempSync(join(tmpdir(), "hewn-tracker-sample-"));
+        try {
+          cpSync(join(SEEDS, "issue-tracker"), dir, { recursive: true, filter: (src) => !src.includes("/.hub") });
+          cpSync(join(SEEDS, "issue-tracker", ".hub", "shots.json"), join(dir, "sample", "calls.json"));
+          await installFrom(t.platform, dir);
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
+        t.platform.approveGrants(USER, "issue-tracker");
         await t.platform.startOver(USER, "issue-tracker", { confirm: "issue-tracker", sample: true });
         const { follows } = await call("issue-tracker", "list_follows");
         assert.equal(follows.length, 3, JSON.stringify(follows));
@@ -502,7 +519,7 @@ describe("seeds", () => {
         }
       });
 
-      test("sample data follows three real public repositories; Refresh fetches them like any follow, and what is there at first isn't new", async () => {
+      test("its pictures follow three real public repositories; Refresh fetches them like any follow, and what is there at first isn't new", async () => {
         await connect();
         await tracker();
         const open = new Map<string, unknown[]>([
@@ -512,7 +529,7 @@ describe("seeds", () => {
         ]);
         const fake = fakeGitHub((url) => (open.has(url.pathname) ? Response.json(open.get(url.pathname)) : new Response("[]", { status: 404 })));
         try {
-          for (const c of JSON.parse(readFileSync(join(SEEDS, "issue-tracker", "sample", "calls.json"), "utf8"))) await call("issue-tracker", c.operation, c.input);
+          await shots("issue-tracker");
           const follows = (await call("issue-tracker", "list_follows")).follows;
           assert.deepEqual(follows.map((f: { repo: string; error: string | null }) => [f.repo, f.error]), [["cloudflare/workerd", null], ["hewntools/hewn", null], ["modelcontextprotocol/modelcontextprotocol", null]]);
           assert.deepEqual((await call("issue-tracker", "needs_attention")).issues, [], "what is there when they're followed isn't new");
@@ -1214,10 +1231,10 @@ describe("seeds", () => {
         }
       });
 
-      test("its sample data is today's whatever day it's shown: two overdue, five today", async () => {
+      test("its pictures' data is today's whatever day it's shown: two overdue, five today", async () => {
         await connect();
         await todayTool();
-        await t.platform.startOver(USER, "todoist-today", { confirm: "todoist-today", sample: true });
+        await shots("todoist-today");
         const r = await call("todoist-today", "list_today");
         assert.deepEqual([r.overdue.length, r.due_today.length, r.today], [2, 5, day(0)]);
         assert.deepEqual(r.overdue.map((x: { content: string }) => x.content), ["Renew the car insurance", "Send Maja the photos from Saturday"]);
@@ -1545,10 +1562,10 @@ describe("seeds", () => {
         assert.deepEqual(await call("garmin-trend", "brief_lines"), { lines: [] });
       });
 
-      test("its sample data is four weeks up to today, whatever day it's shown: more training in the last 7 days, HRV down", async () => {
+      test("its pictures' data is four weeks up to today, whatever day it's shown: more training in the last 7 days, HRV down", async () => {
         await connect();
         await trendTool();
-        await t.platform.startOver(USER, "garmin-trend", { confirm: "garmin-trend", sample: true });
+        await shots("garmin-trend");
         const r = await call("garmin-trend", "trend");
         assert.equal(r.days.filter((d: { hrv_ms: number | null }) => d.hrv_ms !== null).length, 28);
         assert.deepEqual([r.measures[0].direction, r.measures[2].direction], ["up", "down"]);
