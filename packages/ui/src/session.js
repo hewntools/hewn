@@ -176,9 +176,11 @@
 
   /**
    * Ask Hewn to open one of its own sheets over this screen (since Hewn 0.5.0; Get started as shipped with Hewn only):
-   * "builder" (who builds tools), "new" (the box where the owner describes a new tool and sends it) or "connect" with
+   * "builder" (who builds tools), "new" (the box where the owner describes a new tool and sends it), "agent" (connect
+   * an agent), "modelKey" (a model provider's key), "publicAddress", "passkey", "backupFolder" or "connect" with
    * `{ service }` (one of the Official connections, its key, then the tool made for it). Called from a click. Resolves
-   * "done" or "not-now"; never a value. Hewn refuses it for any other tool: "refused".
+   * "done" or "not-now"; never a value (no address, key or folder). Hewn refuses it for any other tool, and while one
+   * of its sheets is open: "refused".
    */
   const asks = new Map();
   let asked = 0;
@@ -203,7 +205,7 @@
    * never a value. Besides the steps: `builderSignIn` (what's left of the builder is its sign-in in a terminal) and
    * `docker` (that terminal's command goes through Docker). "refused" for any other tool, and outside the web client.
    */
-  const SETUP_STEPS = ["background", "builder", "builderSignIn", "agents", "publicAddress", "passkey", "backupFolder", "usageCounts", "docker"];
+  const SETUP_STEPS = ["background", "builder", "builderSignIn", "modelKey", "agents", "publicAddress", "passkey", "backupFolder", "usageCounts", "docker"];
   const setups = new Map();
   let setupAsked = 0;
   const setup = () =>

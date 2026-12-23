@@ -12,6 +12,7 @@ import { buildsChosen, jobModelOf, modelWords } from "./home.js";
 import { plural } from "./intake.js";
 import { allowanceWords, creditWords, modelsPage, PROVIDERS, usd } from "./models.js";
 import { instructionsSheet } from "./tool-actions.js";
+import { addressSheet, backupFolderSheet } from "./setup-sheets.js";
 import { segmented } from "./widgets.js";
 
 export { SECTIONS, settingsFrame, settingsPage };
@@ -326,25 +327,7 @@ async function remoteSection() {
     await api("/sessions/signout", { method: "POST" }).catch(() => {});
     location.reload();
   };
-  const setUp = () =>
-    formSheet({
-      title: "Public address",
-      sub: remote?.url ?? "Not set",
-      width: 520,
-      build: (close) => [
-        remote?.url
-          ? [
-              h("div", { class: "small" }, "1. DNS: an A record at your DNS provider."),
-              remote.records.map((r) => commandBlock(`${r.name}  ${r.type}  ${r.value}`, "Record")),
-              h("div", { class: "small" }, `2. HTTPS: a reverse proxy for ${new URL(remote.url).host}, forwarding to Hewn's public listener (keep the Host header; ${CLI} url prints its exact address). Caddy:`),
-              commandBlock(`${new URL(remote.url).host} {\n  reverse_proxy ${remote.proxyTo}\n}`, "Caddy block"),
-              h("div", { class: "small" }, "3. Sign in on your phone or laptop with a link from the server, then add a passkey there:"),
-              commandBlock(`${CLI} open --print`),
-            ]
-          : [h("div", { class: "small" }, "Give Hewn an address you own, on the machine it runs on (only a terminal can):"), commandBlock(`${CLI} url https://hewn.example.com`), h("div", { class: "small faint" }, "It then prints the DNS record and the reverse proxy setup.")],
-        sheetActions(h("button", { class: "primary", onclick: () => close() }, "Done")),
-      ],
-    });
+  const setUp = () => addressSheet(remote);
   if (!here()) return;
   settingsFrame(
     "remote",
@@ -423,22 +406,7 @@ async function dataSection() {
       fail(e);
     }
   });
-  const folderSheet = () =>
-    formSheet({
-      title: "Backup folder",
-      build: (close) => {
-        const input = h("input", { type: "text", class: "code", value: s.backupDir ?? "", placeholder: backups?.dir ?? "", "aria-label": "Backup folder" });
-        return [
-          h("label", { class: "field" }, h("span", { class: "label" }, "Folder"), input, h("span", { class: "hint" }, "An absolute path, or one that starts with ~/. Another disk is safer.")),
-          h(
-            "div",
-            { class: "actions flush between" },
-            s.backupDir ? h("button", { class: "ghost", onclick: () => (close(), saveSettings({ backupDir: null }, "Backup folder reset to the default")) }, "Use default") : h("span", {}),
-            h("span", { class: "row tight" }, h("button", { onclick: () => close() }, "Cancel"), h("button", { class: "primary", onclick: () => (close(), saveSettings({ backupDir: input.value.trim() || null }, "Backup folder saved")) }, "Save")),
-          ),
-        ];
-      },
-    });
+  const folderSheet = () => backupFolderSheet(s, backups).then((change) => change && saveSettings(change, change.backupDir ? "Backup folder saved" : "Backup folder reset to the default"));
   const options = [[7, "1 week"], [14, "2 weeks"], [30, "1 month"], [90, "3 months"], [365, "1 year"], [0, "Forever"]];
   if (!options.some(([v]) => v === s.logRetentionDays)) options.push([s.logRetentionDays, `${s.logRetentionDays} days`]);
   const keep = h("select", { class: "setting-select", "aria-label": "Keep call logs" }, options.map(([v, l]) => h("option", { value: v, selected: v === s.logRetentionDays }, l)));

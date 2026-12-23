@@ -5,12 +5,18 @@
 //
 //   PLAYWRIGHT_NODE_MODULES=/path/to/node_modules/ node test/e2e/design-cards.e2e.ts
 // A card is a static page, so no host runs. A Chromium-based browser must be installed (see `hewn doctor`, Visual
-// check).
+// check). In CI's E2E parts (E2E_PART, as test/e2e/first-run.e2e.ts reads it), only part 1 runs them.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { findBrowser } from "@hewntools/cli/visual.ts";
+
+const part = /^(\d+)\/\d+$/.exec(process.env.E2E_PART ?? "");
+if (part && part[1] !== "1") {
+  console.log(`- The design system's cards run in part 1 of the E2E, not part ${part[1]}.`);
+  process.exit(0);
+}
 
 const CARDS = resolve(import.meta.dirname, "../../design/hewn/cards/components");
 const pw = createRequire(process.env.PLAYWRIGHT_NODE_MODULES ?? import.meta.url)("playwright-core");

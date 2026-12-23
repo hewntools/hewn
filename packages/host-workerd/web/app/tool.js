@@ -6,7 +6,9 @@ import { buildJobs, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
 import { buildPanel } from "./build.js";
 import { connectService } from "./connect-service.js";
-import { bar, glassBack, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
+import { bar, glassBack, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, setSettings, stillHere, view } from "./frame.js";
+import { connectDialog } from "./connect.js";
+import { addressSheet, backupFolderSheet, modelKeySheet, passkeySheet } from "./setup-sheets.js";
 import { grantsSheet } from "./grants.js";
 import { askFeedbackOnOpen, inThread, intakeView } from "./intake.js";
 import { runFailure } from "./schedules.js";
@@ -304,20 +306,42 @@ async function answerSetup(m, frame, shipped) {
 
 /** Each setup step, done or not: read from what Hewn's own pages read (Settings, Agents, Remote access). */
 async function setupState() {
-  const [s, status, remote, jobs] = await Promise.all([api("/settings"), api("/status").catch(() => ({})), api("/remote").catch(() => ({})), buildJobs().catch(() => null)]);
+  const [s, status, remote, jobs, models] = await Promise.all([api("/settings"), api("/status").catch(() => ({})), api("/remote").catch(() => ({})), buildJobs().catch(() => null), api("/models").catch(() => null)]);
   const hosted = !!s.hosted;
   const chosen = hosted || (["builder", "intake"].every((k) => s.jobsChosen?.includes(k)) || s.firstRunDone === true);
   const builder = jobs?.tools.find((t) => t.name === s.builder);
   const state = { builder: hosted || (chosen && !!jobs?.ready(builder)), agents: (status.agents ?? 0) > 0, passkey: (remote.passkeys?.length ?? 0) > 0 };
+  // Hosted: models, the address and backups are the host's.
   if (!hosted) {
     const docker = status.docker === true;
     // What's left of the builder is Claude Code's sign-in, which only a terminal does: Get started prints the command.
     // Not when Hewn's home isn't the usual one (its command then names it): Settings shows that one in full.
     const signIn = chosen && !state.builder && builder?.name === "claude" && builder.found && builder.loggedIn === false && (docker || builder.command === "hewn builder sign-in claude");
-    Object.assign(state, { background: status.background === true, builderSignIn: !!signIn, docker, publicAddress: !!remote.url, backupFolder: !!s.backupDir, usageCounts: typeof s.usageCounts === "boolean" });
+    Object.assign(state, { background: status.background === true, builderSignIn: !!signIn, docker, modelKey: !!models?.providers?.some((p) => p.keySet), publicAddress: !!remote.url, backupFolder: !!s.backupDir, usageCounts: typeof s.usageCounts === "boolean" });
   }
   return state;
 }
+
+/**
+ * The steps whose sheet Get started may ask for (hewn.ask), each with the setup step it finishes and how it opens:
+ * the sheets Settings, Agents and Models open. What the owner sets there never reaches the tool.
+ */
+const STEP_SHEETS = {
+  agent: ["agents", () => connectDialog()],
+  modelKey: ["modelKey", () => modelKeySheet()],
+  publicAddress: ["publicAddress", async () => addressSheet(await api("/remote").catch(() => null))],
+  passkey: ["passkey", () => passkeySheet()],
+  backupFolder: [
+    "backupFolder",
+    async () => {
+      const [s, backups] = await Promise.all([api("/settings"), api("/backups").catch(() => null)]);
+      const change = await backupFolderSheet(s, backups);
+      if (change) setSettings(await api("/settings", { method: "PUT", body: change }));
+    },
+  ],
+};
+/** One of Hewn's sheets open at Get started's ask: a second ask meanwhile is refused. */
+let sheetOpen = false;
 
 /**
  * One of Hewn's own sheets over a tool's screen, at its ask (session.js `hewn.ask`, since Hewn 0.5.0): "builder" (who builds
@@ -332,8 +356,33 @@ async function answerAsk(m, frame, shipped, drawerApi) {
   if (m.sheet === "builder") return answer((await loadSettings().catch(() => null))?.hosted ? "done" : (await jobPicker().catch(() => null)) ? "done" : "not-now");
   if (m.sheet === "new") return answer(await drawerApi.openNew());
   // A service's connection, its key and the tool made for it (#489): `service` names one of the Official connections.
-  if (m.sheet === "connect" && typeof m.service === "string") return answer(await connectService(m.service).catch((e) => (fail(e), "not-now")));
-  answer("refused");
+  if (m.sheet === "connect" && typeof m.service === "string") {
+    if (sheetOpen) return answer("refused");
+    sheetOpen = true;
+    try {
+      return answer(await connectService(m.service).catch((e) => (fail(e), "not-now")));
+    } finally {
+      sheetOpen = false;
+    }
+  }
+  const sheet = Object.hasOwn(STEP_SHEETS, m.sheet) ? STEP_SHEETS[m.sheet] : null;
+  if (!sheet || sheetOpen) return answer("refused");
+  const [step, open] = sheet;
+  sheetOpen = true;
+  try {
+    const before = await setupState();
+    // A step with nothing to do on this Hewn (hosted: the address, backups, models) has no sheet here.
+    if (!(step in before)) return answer("refused");
+    await open();
+    // Done only when the step is done now and wasn't before: closed, or a key that didn't pass, is not now.
+    const after = await setupState().catch(() => before);
+    answer(after[step] === true && before[step] !== true ? "done" : "not-now");
+  } catch (e) {
+    fail(e);
+    answer("not-now");
+  } finally {
+    sheetOpen = false;
+  }
 }
 
 /**

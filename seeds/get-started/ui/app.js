@@ -43,6 +43,19 @@ const go = async (next) => {
   draw();
   scrollTo(0, 0);
 };
+/**
+ * A step done in Hewn's own sheet, opened over this screen (hewn.ask): Get started never sees an address, a key or a
+ * folder. Once the sheet closes, what's set up is read again and the screen drawn again.
+ */
+/** Reach's pick (an address of my own or not), once the owner made one on this visit. */
+let reachOwn = null;
+const askHewn = (sheet) => async (e) => {
+  const b = e.currentTarget;
+  b.disabled = true;
+  await window.hewn.ask(sheet);
+  await readSetup();
+  draw();
+};
 
 /**
  * Go to one of Hewn's own pages once where the owner is has been kept: Hewn opens a link from this screen (session.js),
@@ -335,7 +348,7 @@ const SCREENS = {
       el("div", { class: "tries" }, el("span", { class: "small muted" }, "Or try one:"), chips),
       el("div", { class: "band" }, "A build takes a few minutes. Go on with the rest meanwhile. The tool shows up on Home when it's done."),
       said,
-      el("div", { class: "foot" }, el("span", { class: "small faint grow" }, "You write it in Hewn's box, beside this screen. Send starts the build."), open),
+      el("div", { class: "foot" }, el("span", { class: "small faint grow" }, "You write it in the box beside this screen. Send starts the build."), open),
     ];
   },
 
@@ -375,7 +388,7 @@ const SCREENS = {
           { class: "agent-row" },
           el("div", { class: "pics" }, logo("claude", 36), logo("openai", 36)),
           el("div", { class: "col grow" }, el("span", {}, connected ? "An agent is connected" : "No agent is connected yet"), el("span", { class: "small muted" }, connected ? "Connect another in Agents: Claude Code, Codex, ChatGPT and others." : "Connect Claude Code, Codex, ChatGPT or another in Agents. It asks you to approve what it may do.")),
-          connected ? el("span", { class: "chip-ok" }, "connected") : el("a", { class: "btn", href: "/#/agents" }, "Connect one…"),
+          connected ? el("span", { class: "chip-ok" }, "connected") : el("button", { class: "btn", onclick: askHewn("agent") }, "Connect one…"),
         ),
       ),
       el("div", { class: "foot" }, el("button", { class: "btn primary", onclick: () => go({ screen: nextAfter("agents") }) }, "Next")),
@@ -384,22 +397,24 @@ const SCREENS = {
 
   // Where Hewn runs and who can reach it.
   reach: () => {
-    let own = setup.publicAddress === true;
+    // The owner's pick stays while the screen is drawn again (after a sheet closes, the address is usually still unset).
+    const pick = (v) => ((reachOwn = v), drawCards());
+    const own = () => reachOwn ?? setup.publicAddress === true;
     const cards = el("div", { class: "pipes" });
     const foot = el("div", { class: "foot" });
     const drawCards = () => {
       cards.replaceChildren(
-        el("button", { class: "pipe", "aria-pressed": String(!own), onclick: () => ((own = false), drawCards()) }, el("div", { class: "col" }, el("h4", {}, "Only this Mac"), el("p", {}, "For now. Claude Code and Codex here work as they are.")), el("span", { class: "small muted" }, "Nothing to set up. You can add an address later in Settings.")),
+        el("button", { class: "pipe", "aria-pressed": String(!own()), onclick: () => pick(false) }, el("div", { class: "col" }, el("h4", {}, "Only this Mac"), el("p", {}, "For now. Claude Code and Codex here work as they are.")), el("span", { class: "small muted" }, "Nothing to set up. You can add an address later in Settings.")),
         el(
           "button",
-          { class: "pipe", "aria-pressed": String(own), onclick: () => ((own = true), drawCards()) },
+          { class: "pipe", "aria-pressed": String(own()), onclick: () => pick(true) },
           el("div", { class: "col" }, el("h4", {}, "An address of my own"), el("p", {}, setup.publicAddress ? "Hewn has one already." : "Once, with a few steps.")),
           el("ol", { class: "steps-ol" }, el("li", {}, "A domain you own"), el("li", {}, "One command in a terminal on this Mac"), el("li", {}, "A DNS record and a proxy, written out for you to copy"), el("li", {}, "A passkey on your phone")),
         ),
       );
       foot.replaceChildren(
         el("span", { class: "small faint grow" }, "A Mac that sleeps can't answer. A machine that stays on can: a Mac mini, a home server."),
-        ...(own && !(setup.publicAddress && setup.passkey) ? [el("a", { class: "btn", href: "/#/settings/remote" }, "Set it up in Settings")] : []),
+        ...(own() && !(setup.publicAddress && setup.passkey) ? [el("button", { class: "btn", onclick: askHewn(setup.publicAddress ? "passkey" : "publicAddress") }, setup.publicAddress ? "Add a passkey…" : "Set it up…")] : []),
         el("button", { class: "btn primary", onclick: () => go({ screen: nextAfter("reach") }) }, "Next"),
       );
     };
@@ -438,8 +453,8 @@ const SCREENS = {
       "div",
       { class: "card" },
       setup.backupFolder
-        ? el("div", { class: "col" }, el("span", {}, "Your own folder"), el("span", { class: "small ok-ink" }, "A folder is chosen in Settings. Change it there."))
-        : el("div", { class: "col" }, el("span", {}, "The default folder"), el("span", { class: "small muted mono" }, "~/.hewn-backups"), el("span", { class: "small warn-ink" }, "It's on the same disk as your data: if the disk dies, both are lost.")),
+        ? el("div", { class: "col" }, el("span", {}, "Your own folder"), el("span", { class: "small ok-ink" }, "A folder of your own is chosen."))
+        : el("div", { class: "col" }, el("span", {}, "The default folder, next to your data"), el("span", { class: "small warn-ink" }, "It's on the same disk as your data: if the disk dies, both are lost.")),
     ),
     el(
       "div",
@@ -447,7 +462,7 @@ const SCREENS = {
       grey("..#../.#.#./.#.#./#####/#####", 28),
       el("div", { class: "col" }, el("b", {}, "Your keys aren't in the copy"), el("span", { class: "small muted" }, "Tokens and keys are locked with Hewn's secrets key, kept in this Mac's Keychain. A copy restored on another machine needs that key, or you paste your tokens again.")),
     ),
-    el("div", { class: "foot" }, el("a", { class: "btn", href: "/#/settings/data" }, setup.backupFolder ? "Change the folder…" : "Pick a folder…"), el("button", { class: "btn primary", onclick: () => go({ screen: "done" }) }, "Next")),
+    el("div", { class: "foot" }, el("button", { class: "btn", onclick: askHewn("backupFolder") }, setup.backupFolder ? "Change the folder…" : "Pick a folder…"), el("button", { class: "btn primary", onclick: () => go({ screen: "done" }) }, "Next")),
   ],
 
   // Done: where things are now, and what's left (each step Hewn tells of), with where it's done in Hewn.
@@ -469,15 +484,18 @@ const SCREENS = {
   ],
 };
 
-/** The setup steps Hewn tells of (hewn.setup): each with where it's done in Hewn. */
+/** The setup steps Hewn tells of (hewn.setup): each with Hewn's own sheet for it, or the page where it's answered. */
 const SETUP = [
-  ["background", "Hewn runs in the background", "Keeps running when the terminal closes, and starts with your computer.", null],
-  ["builder", "Who builds your tools", "Pick a coding agent that writes the tools you describe.", "/#/settings/ai"],
-  ["agents", "An agent connected", "Claude Code, Codex, ChatGPT or another, using your tools for you.", "/#/agents"],
-  ["publicAddress", "Reach Hewn from anywhere", "For your phone, claude.ai and ChatGPT: an address of your own.", "/#/settings/remote"],
-  ["passkey", "A passkey", "Signs you in from your phone and other devices.", "/#/settings/remote"],
-  ["backupFolder", "A backup folder", "A copy of your data every night, best on another disk.", "/#/settings/data"],
-  ["usageCounts", "Usage counts: your answer", "Whether this Hewn sends a few counts. Your data stays here.", "/#/settings/about"],
+  // Not a sheet: only a terminal does it (the row shows its command).
+  ["background", "Hewn runs in the background", "Keeps running when the terminal closes, and starts with your computer.", null, null],
+  ["builder", "Who builds your tools", "Pick a coding agent that writes the tools you describe.", "builder"],
+  ["modelKey", "A model key, for tools that think", "A model provider's key, for tools that summarise or answer.", "modelKey"],
+  ["agents", "An agent connected", "Claude Code, Codex, ChatGPT or another, using your tools for you.", "agent"],
+  ["publicAddress", "Reach Hewn from anywhere", "For your phone, claude.ai and ChatGPT: an address of your own.", "publicAddress"],
+  ["passkey", "A passkey", "Signs you in from your phone and other devices.", "passkey"],
+  ["backupFolder", "A backup folder", "A copy of your data every night, best on another disk.", "backupFolder"],
+  // Not a sheet: answered in Settings › About.
+  ["usageCounts", "Usage counts: your answer", "Whether this Hewn sends a few counts. Your data stays here.", null, "/#/settings/about"],
 ];
 
 /** A step only a terminal does: its exact command, or nothing when it isn't one (it's done in Hewn, at its link). */
@@ -520,16 +538,22 @@ function setupList() {
     await readSetup();
     const steps = SETUP.filter(([key]) => key in setup);
     if (!steps.length) return list.replaceChildren(el("li", { class: "note" }, "Hewn's setup can't be read here."));
-    const open = steps.filter(([key]) => !setup[key]).map(([key, label, why, href]) => ({ key, label, why, href, command: terminalCommand(key, setup) }));
+    const open = steps.filter(([key]) => !setup[key]).map(([key, label, why, sheet, href]) => ({ key, label, why, sheet, href, command: terminalCommand(key, setup) }));
     // Drawn again only when something changed: a command being selected or copied stays as it is.
     const now = JSON.stringify([open, setup.docker]);
     if (now !== shown) {
       shown = now;
       list.replaceChildren(
-        ...open.map(({ key, label, why, href, command }) =>
+        ...open.map(({ key, label, why, sheet, href, command }) =>
           command
             ? el("li", { class: "terminal-step", "data-step": key }, el("span", { class: "dot", "aria-hidden": "true" }), el("div", { class: "col" }, el("span", {}, label), commandBlock(command, setup.docker)))
-            : el("li", { "data-step": key }, el("span", { class: "dot", "aria-hidden": "true" }), el("div", { class: "col" }, el("span", {}, label), el("span", { class: "small muted" }, why)), el("a", { class: "btn sm", href }, "Set it up")),
+            : el(
+                "li",
+                { "data-step": key },
+                el("span", { class: "dot", "aria-hidden": "true" }),
+                el("div", { class: "col" }, el("span", {}, label), el("span", { class: "small muted" }, why)),
+                sheet ? el("button", { class: "btn sm", "aria-label": `Set up: ${label}`, onclick: askHewn(sheet) }, "Set it up") : el("a", { class: "btn sm", href }, "Set it up"),
+              ),
         ),
         ...(open.length ? [] : [el("li", { class: "note" }, "Nothing left: everything Hewn asks about is set up.")]),
       );

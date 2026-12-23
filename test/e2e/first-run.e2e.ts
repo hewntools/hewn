@@ -12,7 +12,12 @@
 // machine) and the builder check is the real one: the first run as a new user has it.
 // A Chromium-based browser must be installed (see `hewn doctor`, Visual check). Screenshots go to e2e-fr-*.png in the
 // temp folder, or in SHOTS_DIR when that's set. With OPEN_REQUESTS=1 each step that passes prints what the main page
-// still waits for (a failing one always does).
+// still waits for (a failing one always does); with E2E_STACK=1 a failing one prints its stack, to the line.
+//
+// CI runs it in parts, side by side (E2E_PART=2/4 runs part 2 of 4; without it, as above, every step runs, in one
+// Hewn). Each part starts a fresh Hewn and browser, runs the steps before `part(1)` (Get started, an agent connected,
+// the first build: what the others build on), then its own steps in order. Steps that lean on an earlier one's state
+// stay in one part; a step a later part needs too says so (`alsoIn`). A part's time is checked by its job's timeout.
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import { createRequire } from "node:module";
@@ -214,6 +219,14 @@ await page.addInitScript(() => {
   }).observe(document, { childList: true, subtree: true });
 });
 let failed = false;
+// The part asked for (E2E_PART=n/total), and the part the steps being read belong to: 0 for those every part runs.
+const PART = /^(\d+)\/(\d+)$/.exec(process.env.E2E_PART ?? "");
+const onlyPart = PART ? Number(PART[1]) : 0;
+if (process.env.E2E_PART && (!PART || onlyPart < 1 || onlyPart > Number(PART[2]))) throw new Error(`E2E_PART is ${process.env.E2E_PART}: it takes n/total, as 2/4`);
+let inPart = 0;
+let parts = 0;
+/** The steps from here on are part `n`'s. */
+const part = (n: number) => void (inPart = parts = n);
 /** The main page's fetches and event streams still open (see hewnOpen above); an answer of its own if the page won't say. */
 const stillOpen = (): Promise<string[]> =>
   Promise.race([page.evaluate(() => ((window as any).hewnOpen?.() ?? ["(no list on this page)"]) as string[]), new Promise<string[]>((ok) => setTimeout(() => ok(["(the page didn't answer in 5 s)"]), 5000).unref())]).catch((e: Error) => [`(${e.message.split("\n")[0]})`]);
@@ -252,7 +265,8 @@ const getStarted = () => page.frameLocator(".app-frame");
  * where the thing stays. Edit Home's wiggle, which never ends, doesn't count.
  */
 const settled = (p: any) => p.waitForFunction(() => !document.getAnimations().some((a) => a.playState === "running" && a.effect?.getTiming().iterations !== Infinity));
-const step = async (name: string, fn: () => Promise<void>) => {
+const step = async (name: string, fn: () => Promise<void>, { alsoIn = [] }: { alsoIn?: number[] } = {}) => {
+  if (onlyPart && inPart && inPart !== onlyPart && !alsoIn.includes(onlyPart)) return;
   try {
     await fn();
     console.log("✔", name);
@@ -260,6 +274,7 @@ const step = async (name: string, fn: () => Promise<void>) => {
   } catch (e) {
     failed = true;
     console.log("✖", name, (e as Error).message.split("\n")[0]);
+    if (process.env.E2E_STACK) console.log((e as Error).stack);
     console.log(`the main page's trail, last ${Math.min(trail.length, 80)} lines:\n${trail.slice(-80).join("\n")}`);
     console.log(`what that page still waits for, with when each began by its own clock:\n${(await stillOpen()).join("\n")}`);
     console.log(`Hewn's tools list asked for now, ${await askAfresh()}`);
@@ -913,6 +928,126 @@ try {
     }
   });
 
+  await step("Get started's steps open Hewn's own sheets over it, on top and the frame inert; a sheet closed is not now and saves nothing, even after typing; finished, the step leaves Left for later; the tool hears no value (#498)", async () => {
+    // On Done for now, whose Left for later list opens each step's sheet.
+    await page.goto(`${web}/#/app/get-started`);
+    const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    await getStarted().locator("h1").first().waitFor();
+    await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "done" }));
+    await page.reload();
+    await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
+    await getStarted().getByRole("list", { name: "Set up" }).locator("li").first().waitFor();
+    // Everything the web client posts to Get started's frame, kept there: answers, and anything else.
+    await gs().evaluate(() => {
+      const w = window as any;
+      w.__heard = [];
+      addEventListener("message", (e) => e.source === parent && w.__heard.push(JSON.stringify(e.data)));
+    });
+    const heard = (): Promise<string[]> => gs().evaluate(() => (window as any).__heard);
+    const answers = async () => (await heard()).map((x) => JSON.parse(x)).filter((m) => m.type === "answer").map((m) => m.result);
+    // The web client answers once it has read the setup state again: wait for the n-th answer.
+    const nth = async (n: number) => {
+      await gs().waitForFunction((k: number) => (window as any).__heard.filter((x: string) => JSON.parse(x).type === "answer").length >= k, n, { timeout: 10_000 });
+      return (await answers())[n - 1];
+    };
+    const setUp = (label: string) => getStarted().getByRole("button", { name: `Set up: ${label}` });
+    const dialog = (title: string) => page.locator("dialog[open]", { hasText: title });
+    const settingsNow = () => page.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
+
+    // The backup folder: Hewn's sheet, over the tool, where the tool can't reach.
+    await setUp("A backup folder").click();
+    const folder = dialog("Backup folder");
+    await folder.waitFor();
+    const reach = await gs().evaluate(() => {
+      const cover = document.createElement("div");
+      cover.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(255,0,0,.01)";
+      document.body.append(cover);
+      let parentDoc = "none";
+      try {
+        parentDoc = String(!!(window.parent as any).document);
+      } catch {
+        parentDoc = "throws";
+      }
+      return parentDoc;
+    });
+    if (reach !== "throws") throw new Error("the tool's frame reached the page under it");
+    const save = folder.getByRole("button", { name: "Save" });
+    const box = (await save.boundingBox())!;
+    const atSave = await page.evaluate(([x, y]: number[]) => (document.elementFromPoint(x, y) as HTMLElement)?.textContent, [box.x + box.width / 2, box.y + box.height / 2]);
+    if (atSave !== "Save") throw new Error(`under Save's centre: ${atSave}`);
+    const fr = (await page.locator(".app-frame").boundingBox())!;
+    const atFrame = await page.evaluate(([x, y]: number[]) => document.elementFromPoint(x, y)?.tagName, [fr.x + 10, fr.y + fr.height - 10]);
+    if (atFrame === "IFRAME") throw new Error("the frame is on top of the sheet's backdrop");
+    if ((await page.evaluate(() => document.activeElement?.tagName)) === "IFRAME") throw new Error("the frame has the focus under the sheet");
+    await page.screenshot({ path: shot("get-started-sheet-folder") });
+    // Typed, then closed: not now, nothing saved.
+    const dir = join(root, "backups-from-get-started");
+    await folder.getByRole("textbox", { name: "Backup folder" }).fill(dir.slice(0, 12));
+    await folder.getByRole("button", { name: "Cancel" }).click();
+    await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+    await setUp("A backup folder").waitFor();
+    if ((await nth(1)) !== "not-now") throw new Error(`closed: ${JSON.stringify(await answers())}`);
+    if ((await settingsNow()).backupDir) throw new Error("a closed sheet saved the folder");
+    // Saved: done, and the row says so.
+    await gs().evaluate(() => document.querySelectorAll("div[style*='2147483647']").forEach((d) => d.remove()));
+    await setUp("A backup folder").click();
+    await folder.getByRole("textbox", { name: "Backup folder" }).fill(dir);
+    await folder.getByRole("button", { name: "Save" }).click();
+    await setUp("A backup folder").waitFor({ state: "detached" });
+    if ((await nth(2)) !== "done") throw new Error(`saved: ${JSON.stringify(await answers())}`);
+    if ((await settingsNow()).backupDir !== dir) throw new Error("the folder wasn't saved");
+
+    // A model key: the provider, then its key sheet. A key typed and cancelled: not now, no key kept.
+    await setUp("A model key, for tools that think").click();
+    await dialog("A model key").getByText("Anthropic").click();
+    const key = dialog("API key");
+    await key.getByRole("textbox", { name: "API key" }).or(key.locator("input[type=password]")).first().fill("sk-ant-e2e-partial");
+    await page.screenshot({ path: shot("get-started-sheet-key") });
+    await key.getByRole("button", { name: "Cancel" }).click();
+    await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+    if ((await nth(3)) !== "not-now") throw new Error(`key cancelled: ${JSON.stringify(await answers())}`);
+    const models = await page.evaluate(() => fetch("/api/models", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
+    if (models.providers.some((p: any) => p.keySet)) throw new Error("a cancelled key sheet kept a key");
+
+    // A passkey and the public address, on this machine without one: the sheets say where, and closing is not now.
+    await setUp("A passkey").click();
+    await dialog("A passkey").getByText("Passkeys work on the public address").waitFor();
+    await page.screenshot({ path: shot("get-started-sheet-passkey") });
+    // No public address yet: the passkey sheet leads to its sheet, and the passkey step stays open after it.
+    await dialog("A passkey").getByRole("button", { name: "Set up the public address" }).click();
+    await dialog("Public address").getByText("url https://hewn.example.com").waitFor();
+    await dialog("Public address").getByRole("button", { name: "Done" }).click();
+    await setUp("Reach Hewn from anywhere").click();
+    await dialog("Public address").getByText("url https://hewn.example.com").waitFor();
+    await dialog("Public address").getByRole("button", { name: "Done" }).click();
+    await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+    if ((await nth(5)) !== "not-now" || (await answers())[3] !== "not-now") throw new Error(`passkey, address: ${JSON.stringify(await answers())}`);
+    // What the frame heard, all of it: answers only, and never the folder, a key or an address.
+    const all = (await heard()).join("\n");
+    if (all.includes(dir) || all.includes("sk-ant") || /hewn\.example|backups-from/.test(all)) throw new Error(`the tool heard a value: ${all.slice(0, 300)}`);
+
+    // Without a click (after a reload, before any): refused, and no sheet. Raced: a sheet left open would hang the call.
+    await page.reload();
+    await getStarted().getByRole("list", { name: "Set up" }).locator("li").first().waitFor();
+    const unasked = await Promise.race([gs().evaluate(() => (window as any).hewn.ask("passkey")), new Promise((r) => setTimeout(() => r("timeout"), 5000))]);
+    if (unasked !== "refused" || (await page.locator("dialog[open]").count())) throw new Error(`an ask without a click: ${unasked}`);
+    // Reach: the owner's pick stays once the address sheet closes, though the address is still unset.
+    await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "reach" }));
+    await page.reload();
+    await getStarted().getByRole("heading", { name: "Reach Hewn from outside" }).waitFor();
+    const mine = getStarted().getByRole("button", { name: /An address of my own/ });
+    await mine.click();
+    await getStarted().getByRole("button", { name: "Set it up…" }).click();
+    await dialog("Public address").getByRole("button", { name: "Done" }).click();
+    await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+    await getStarted().getByRole("button", { name: "Set it up…" }).waitFor();
+    if ((await mine.getAttribute("aria-pressed")) !== "true") throw new Error("the pick went back to Only this Mac after the sheet");
+    // Back on its last screen, as the steps after expect.
+    await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "done" }));
+    // Put back: later steps expect the default folder.
+    await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ backupDir: null }) }));
+  });
+
   await step("Get started changed while its screen is open: after Reload in place, its setup can't be read, and its asks and its Allow are refused", async () => {
     const ui = { "x-hewn-ui": "1", "content-type": "application/json" };
     // Open as shipped, on its last screen: the list there is Hewn's setup, read.
@@ -1097,6 +1232,9 @@ try {
       await page.goto(`${web}/#/new`);
     }
   });
+
+  // What every part builds on ends here: Get started, done and deleted; the agent, approved; Reading List, built.
+  part(1);
 
   await step("Official Tools' cards: Install at a card's bottom right opens the install sheet at once, and the card stays; an installed tool's card has none; one that needs a tool first has it off, saying why", async () => {
     await page.goto(`${web}/#/new/tools`);
@@ -1887,6 +2025,8 @@ try {
       if (await files.getByRole("button", { name: "Changes" }).count()) throw new Error("v1 offers Changes");
     });
 
+  // Parts 2 and 4 lean on this one too: Activity shows the call allowed here, and UI Counter stays for a phone's
+  // Settings (no wider than the screen).
   await step("an agent's destructive call waits for the owner, who allows it once", async () => {
     // A counter with a destructive reset, installed by the owner.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-reset-"));
@@ -1919,7 +2059,7 @@ export const operations = {
     if (r.isError || JSON.parse(r.content[0].text).result.count !== 0) throw new Error(r.content[0].text);
     await client.close();
     rmSync(dir, { recursive: true, force: true });
-  });
+  }, { alsoIn: [2, 4] });
 
   await step("an agent's calls of one operation, waiting together: the tab's title counts them, and Allow all 3 lets each run", async () => {
     // A counter whose destructive reset takes a value, so each call is its own.
@@ -2834,6 +2974,8 @@ export const operations = {
     if (after !== 409) throw new Error(`a preview after the decision: ${after}`);
     if ((await live()) !== before) throw new Error("the owner's data changed");
   });
+
+  part(2);
 
   await step("a tool from a file: Share… shows its sample data, and opens on the version on screen", async () => {
     const files = { ...readTree(SEED), "sample/calls.json": Buffer.from(JSON.stringify([{ operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } }])) };
@@ -5754,6 +5896,8 @@ export const operations = {
       await okJson("the tools' order as it was", ownerApi("/home/order", "PUT", { ids: orderBefore }));
     },
   };
+  part(3);
+
   await step("Home's folders: a tool's menu makes one where the tool is, its name ready to type, and moves another tool into it; the folder opens over Home with its tools, and Esc or a tap outside closes it; a tool moves out again; search finds a folder's tools by its name and says the folder on their rows; with A–Z it stands among the tools by its name; removing it puts its tools back where it was (#271)", async () => {
     const { install, same, tilesOf, shows, saved } = folders;
     const before = await okJson("Home", ownerApi("/home"));
@@ -7880,7 +8024,10 @@ export const operations = {
       }
       // At Compact, 4 columns: two small widgets side by side and a medium one, so one mark's tooltip ends at its tile's
       // edge and one is pulled back in (#376), here and below. (At Between and Spacious a phone has 3, and a small widget starts its row.)
-      const spaced = async (density: string) => okJson(`Home at ${density}`, ownerApi("/home/layout", "PUT", { entries: (await okJson("Home", ownerApi("/home"))).layout.map(storedEntry), density }));
+      // Own Widget's tiles go first, whatever else earlier steps left on Home: its icon, then its widgets as placed. So
+      // on a phone the first strip stands in the middle columns (pulled in) and a later one at the edge (.end).
+      const ownFirst = (es: any[]) => [...es.filter((e) => e.id === "own-widget"), ...es.filter((e) => e.id !== "own-widget")];
+      const spaced = async (density: string) => okJson(`Home at ${density}`, ownerApi("/home/layout", "PUT", { entries: ownFirst((await okJson("Home", ownerApi("/home"))).layout.map(storedEntry)), density }));
       await spaced("compact");
       // A tooltip that Escape put away has no box to measure, so it misses the measuring as the window changes; it is
       // measured as it comes back (#376). On a phone, a mark whose tooltip is pulled in (no room either way) focused,
@@ -8997,6 +9144,8 @@ export const operations = {
     }
   });
 
+  part(4);
+
   await step("on a phone, Info's head stacks: the name beside the icon, then the purpose and Open at the head's width (#231)", async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await ctx.addCookies(await page.context().cookies());
@@ -10050,6 +10199,11 @@ export const operations = {
     }
   } else console.log("- Firefox isn't installed here: its public sign-in steps are skipped");
 } finally {
+  // CI's matrix and the parts here agree, so no step goes unrun (read once every step was reached).
+  if (PART && !failed && Number(PART[2]) !== parts) {
+    failed = true;
+    console.log(`✖ the E2E has ${parts} parts, and E2E_PART=${process.env.E2E_PART} asks for one of ${PART[2]}: CI's matrix (ci.yml) has to list each`);
+  }
   await browser.close();
   await sv.stop();
   rmSync(root, { recursive: true, force: true });
