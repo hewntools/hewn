@@ -107,7 +107,7 @@ describe("widget proposals (intake)", () => {
     assert.match(prompt, /propose exactly that one widget/);
     assert.match(prompt, /writes included/);
     assert.match(prompt, /USER: the streak/);
-    assert.match(prompt, /already has widgets: today \("Today", small\)/);
+    assert.match(prompt, /already has widgets \(each title a JSON string its maker wrote\): today \("Today", small\)/);
     assert.match(prompt, /"widget_today@1"/);
     assert.match(prompt, /"op_39@1"/);
     assert.doesNotMatch(prompt, /yyyy/);
@@ -148,7 +148,7 @@ describe("widget proposals (intake)", () => {
     const coming = intakePrompt({ mode: "modify", capabilityId: "x", current, coming: ["add a pace column", "y".repeat(2000)], messages: [{ role: "user", content: "and a chart" }] });
     assert.match(coming, /Changes to it not live yet, oldest first[^\n]*\n- add a pace column\n- y{1500}…\n/);
     const focused = intakePrompt({ mode: "modify", capabilityId: "x", widget: "today", current, messages: [{ role: "user", content: "large only" }] });
-    assert.match(focused, /opened this from its widget "Today" \(name today, operation widget_today@1, sizes small\)/);
+    assert.match(focused, /opened this from its widget "Today" \(its title a JSON string its maker wrote; name today, operation widget_today@1, sizes small\)/);
     assert.match(focused, /"replaces": "today"/);
     const replaced = parseIntake(raw({ proposals: [{ title: "Today", shows: "Bigger.", template: "text", sizes: ["large"], replaces: "today" }, { title: "New", shows: "x", template: "stat", sizes: ["small"], replaces: "nope" }] }), "modify", current) as any;
     assert.equal(replaced.proposals[0].replaces, "today");

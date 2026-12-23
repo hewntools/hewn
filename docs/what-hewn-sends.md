@@ -10,7 +10,7 @@ You can turn the release check off in Settings › About. A Hewn started with `H
 
 ## Usage counts, only after a yes
 
-The question whether Hewn may send a few usage counts to hewn.tools comes once: in Get started on a new Hewn, or under the Inbox's notice after the upgrade that brings it. You can also turn them on yourself in Settings › About. If you say no, or don't answer, it sends nothing.
+The question whether Hewn may send a few usage counts to hewn.tools comes once, wherever it comes first: in Get started, or under the Inbox's notice of an update while it's still unanswered. Once it's been asked in one, the other doesn't ask. You can also turn them on yourself in Settings › About. If you say no, or don't answer, it sends nothing.
 
 If you say yes, once a day it sends this, and only this:
 
@@ -21,7 +21,10 @@ If you say yes, once a day it sends this, and only this:
 | `runs` | How it runs: `macos`, `linux` or `docker`. |
 | `ageWeeks` | Whole weeks since this Hewn's first run. |
 | `tools` | How many tools it has. |
-| `builds` | How many builds it has started, installs and failed ones included. |
+| `builderBuilds` | How many builds ran on Hewn's builder, failed ones included. |
+| `agentBuilds` | How many tools or versions your agents handed in, failed ones included. |
+| `installs` | How many installs and updates there were, from a file, a link or Official Tools, failed ones included. |
+| `quickChanges` | How many quick changes there were, such as an Allow, a model or a widget, made without a builder. |
 | `agents` | How many agents are connected. |
 | `agentsActive7d` | Of those, how many signed in within the last 7 days. |
 | `personCalls24h`, `personCalls7d` | Tool calls you made, in the last 24 hours and the last 7 days. |
@@ -47,7 +50,10 @@ A report looks like this:
   "runs": "macos",
   "ageWeeks": 6,
   "tools": 8,
-  "builds": 23,
+  "builderBuilds": 15,
+  "agentBuilds": 3,
+  "installs": 5,
+  "quickChanges": 4,
   "agents": 2,
   "agentsActive7d": 1,
   "personCalls24h": 14,

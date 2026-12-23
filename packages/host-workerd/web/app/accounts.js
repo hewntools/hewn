@@ -18,7 +18,7 @@ const HEALTH = {
 
 /** I1 Connections (Accounts until 0.5.0): one row per connection; a button only when it needs you. */
 /** `auto`: redrawn by the page's own poll (a connection's build moved on), not by the owner: its requests are the page's own. */
-async function accountsPage({ auto = false } = {}) {
+async function accountsPage({ auto = false, focus = "" } = {}) {
   const here = stillHere();
   const again = routeAgain();
   page("accounts", 720, h("h1", { class: "flush" }, "Connections"), skeleton("60%", "90%", "70%"));
@@ -48,7 +48,7 @@ async function accountsPage({ auto = false } = {}) {
     const href = b && !c.version ? `#/b/${enc(b.buildId)}` : held ? `#/b/${enc(held)}` : `#/c/${enc(x.id)}`;
     return h(
       "li",
-      { class: "link account-row", tabindex: 0, onclick: () => go(href), onkeydown: (e) => e.key === "Enter" && go(href) },
+      { class: "link account-row", tabindex: 0, "data-id": x.id, ...(x.id === focus ? { "aria-current": "true" } : {}), onclick: () => go(href), onkeydown: (e) => e.key === "Enter" && go(href) },
       appIcon(c, { size: 40, progress: lit, waiting: b && !lit }),
       h(
         "div",
@@ -59,9 +59,11 @@ async function accountsPage({ auto = false } = {}) {
           { class: "sub row tight wrap" },
           h("span", { class: `dot ${dot}` }),
           word.toLowerCase(),
-          // What health@1 says about it ("The session ended on 12 October"), when it says more than the word.
-          !b && !held && x.health?.detail && [h("span", { class: "faint" }, "·"), h("span", { class: "clip-1 health-detail" }, x.health.detail)],
-          !b && !held && [h("span", { class: "faint" }, "·"), "used by", x.usedBy?.length ? x.usedBy.map((u) => capRef(all.get(u.id), u.id, { size: 18 })) : h("span", {}, "nothing yet")],
+          // What health@1 says about it ("The session ended on 12 October"), when it says more than the word. Each "·"
+          // stays with the part after it: a line that wraps never ends in one.
+          !b && !held && x.health?.detail && h("span", { class: "row tight sep-part" }, h("span", { class: "faint" }, "·"), h("span", { class: "clip-1 health-detail" }, x.health.detail)),
+          // The tools that use it may wrap among themselves; "· used by" stays together.
+          !b && !held && h("span", { class: "row tight" }, h("span", { class: "row tight sep-part" }, h("span", { class: "faint" }, "·"), "used by"), x.usedBy?.length ? x.usedBy.map((u) => capRef(all.get(u.id), u.id, { size: 18 })) : h("span", {}, "nothing yet")),
         ),
       ),
       action,
@@ -74,6 +76,8 @@ async function accountsPage({ auto = false } = {}) {
     h("div", { class: "row between" }, h("h1", { class: "flush" }, "Connections"), h("button", { onclick: () => addConnectionSheet() }, "Add a connection")),
     h("div", { class: "card list-card" }, h("ul", { class: "list" }, [...connections, ...newOnes].length ? [...connections, ...newOnes].map(row) : h("li", {}, h("span", { class: "grow muted" }, "No connections yet")))),
   );
+  // Opened from the Inbox at one connection (?c=): its row, marked, in view. Not again on a redraw of the same page.
+  if (focus && !auto) requestAnimationFrame(() => document.querySelector(`.account-row[aria-current="true"]`)?.scrollIntoView({ block: "center" }));
   // While a connection builds, or a new one waits for approval (it's allowed or denied somewhere else too: the Inbox,
   // another tab), check every few seconds; redraw when a build starts or ends (a new one's may end held) and when a
   // held one is decided.
@@ -98,7 +102,7 @@ async function accountsPage({ auto = false } = {}) {
     }
     const now = read && [...(await caps(true, { poll: true }).catch(() => new Map())).values()].filter((c) => c.kind === "connection");
     if (!here()) return;
-    if (now && signature(now) !== last) return accountsPage({ auto: true });
+    if (now && signature(now) !== last) return accountsPage({ auto: true, focus });
     timer = setTimeout(poll, 2500);
   };
   let timer = setTimeout(poll, 2500);

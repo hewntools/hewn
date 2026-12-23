@@ -83,7 +83,7 @@ permissions:
 
 jobs:
   # Its steps are CI's (ci.yml) in one job: keep the two in step (Node's version, the browser and playwright-core's
-  # version, the E2E and its screenshots).
+  # version, the E2E and its screenshots). The E2E runs whole here (no E2E_PART), where CI runs it in parts.
   macos:
     runs-on: macos-15
     timeout-minutes: 45

@@ -86,9 +86,15 @@ const LIVED: Record<string, () => Promise<void>> = {
     const [first] = (await call("issue-tracker", "list_issues", { repo: "hewntools/hewn" })).issues;
     if (first) await call("issue-tracker", "set_note", { repo: "hewntools/hewn", number: first.number, priority: "high" });
   },
-  // One task ticked off today, so the day ring has some green. The close goes to the fake api.todoist.com (BEFORE).
+  // Read from the stand-in Todoist (BEFORE), as a first look at Todoist would, then one task ticked off today, so the
+  // day ring has some green. The close goes to the stand-in too.
   "todoist-today": async () => {
+    await call("todoist-today", "refresh", {});
     await call("todoist-today", "complete", { id: "s5" });
+  },
+  // Read from the stand-in Garmin (BEFORE), as a first look at Garmin would.
+  "garmin-trend": async () => {
+    await call("garmin-trend", "refresh", {});
   },
   // Hewn Feedback has no sample data (its issues are the owner's own on GitHub): the picture is a few weeks of use,
   // read from the stand-in GitHub (BEFORE). Two drafts; a first look, then a second after GitHub changed (comments, a
@@ -188,17 +194,39 @@ const BEFORE: Record<string, () => Promise<void>> = {
     code = (await call("telegram", "pairing_code")).code;
     await t.platform.connectionHealth(USER, "telegram");
   },
-  // Todoist Today reads through the Todoist connection: a fake api.todoist.com answers here, closing a task and
-  // otherwise saying it's unavailable, so the list from .hub/shots.json (days counted from today) is what's drawn.
+  // Todoist Today reads through the Todoist connection: a stand-in api.todoist.com answers here, as Todoist does, with
+  // the tasks of .hub/shots.json; nothing goes to the real one.
   "todoist-today": async () => {
+    // The tasks of .hub/shots.json as Todoist's API gives them (days counted from today), with their projects. A task
+    // closed here leaves the filter, as on Todoist.
+    const saved = (JSON.parse(readFileSync(join(SEEDS, "todoist-today", ".hub", "shots.json"), "utf8")) as { input: { tasks: any[] } }[])[0]!.input.tasks;
+    const names = [...new Set(saved.map((x) => x.project as string))];
+    const projects = names.map((name, i) => ({ id: `p${i + 1}`, name, inbox_project: name === "Inbox" }));
+    const closed = new Set<string>();
+    const tasks = () =>
+      saved
+        .filter((x) => !closed.has(x.id))
+        .map((x) => ({
+          id: x.id,
+          content: x.content,
+          description: "",
+          project_id: projects.find((p) => p.name === x.project)!.id,
+          labels: x.labels ?? [],
+          priority: x.priority,
+          due: { date: `${day(x.due.in_days)}${x.due.time ? `T${x.due.time}:00` : ""}`, string: x.due.string, is_recurring: !!x.due.is_recurring, timezone: null },
+          checked: false,
+        }));
     const real = globalThis.fetch;
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const req = new Request(input, init);
       const url = new URL(req.url);
       if (url.host !== "api.todoist.com") return real(input, init);
       if (url.pathname === "/api/v1/user") return Response.json({ id: "u1", full_name: "You" });
-      if (req.method === "POST" && url.pathname.endsWith("/close")) return new Response(null, { status: 204 });
-      return Response.json({ error: "Service unavailable" }, { status: 503 });
+      if (url.pathname === "/api/v1/tasks/filter") return Response.json({ results: tasks(), next_cursor: null });
+      if (url.pathname === "/api/v1/projects") return Response.json({ results: projects, next_cursor: null });
+      const close = /^\/api\/v1\/tasks\/([^/]+)\/close$/.exec(url.pathname);
+      if (req.method === "POST" && close) return (closed.add(decodeURIComponent(close[1]!)), new Response(null, { status: 204 }));
+      return Response.json({ error: "Not found" }, { status: 404 });
     }) as typeof fetch;
     await installShelf("todoist");
     t.platform.setSecret(USER, "todoist", "TODOIST_TOKEN", "todoist0placeholder0for0screenshots");
@@ -214,16 +242,34 @@ const BEFORE: Record<string, () => Promise<void>> = {
     }) as typeof fetch;
     await installShelf("github");
   },
-  // Garmin Trend reads through the Garmin connection: a fake Personal API answers here, giving a token and otherwise
-  // saying it's unavailable, so the four weeks from .hub/shots.json (days counted from today) are what's drawn.
+  // Garmin Trend reads through the Garmin connection: a stand-in Personal API answers here, as Garmin does, with the four
+  // weeks of .hub/shots.json (days counted from today); nothing goes to the real one.
   "garmin-trend": async () => {
+    const days = (JSON.parse(readFileSync(join(SEEDS, "garmin-trend", ".hub", "shots.json"), "utf8")) as { input: { days: any[] } }[])[0]!.input.days.map((x) => ({ ...x, date: day(x.in_days) }));
+    const within = (u: URL, from = u.searchParams.get("startDate"), to = u.searchParams.get("endDate")) => days.filter((d) => (!from || d.date >= from) && (!to || d.date <= to));
+    const has = (d: any, k: string) => d[k] !== undefined && d[k] !== null;
+    // One activity per kind, the day's distance on the first; Garmin's own ids and names are made up.
+    const activities = days.flatMap((d) => Object.entries((d.kinds ?? {}) as Record<string, number>).map(([kind, s], i) => ({ activityId: Number(d.date.replaceAll("-", "")) * 10 + i, activityName: kind, activityType: { typeKey: kind }, startTimeLocal: `${d.date} 07:00:00`, duration: s, distance: i === 0 ? (d.distance_m ?? 0) : 0 })));
     const real = globalThis.fetch;
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const req = new Request(input, init);
       const url = new URL(req.url);
       if (url.host !== "personal.connectapi.garmin.com") return real(input, init);
-      if (url.pathname.endsWith("/personal-api-key/token")) return new Response("h.eyJleHAiOjk5OTk5OTk5OTl9.sig", { headers: { "content-type": "text/plain" } });
-      return Response.json({ message: "Service unavailable" }, { status: 503 });
+      const p = url.pathname;
+      if (p.endsWith("/personal-api-key/token")) return new Response("h.eyJleHAiOjk5OTk5OTk5OTl9.sig", { headers: { "content-type": "text/plain" } });
+      if (p === "/sleep-service/sleep/dailySleepSummariesByDate")
+        return Response.json(within(url).filter((d) => has(d, "sleep_s")).map((d) => ({ calendarDate: d.date, sleepTimeSeconds: d.sleep_s, deepSleepSeconds: d.deep_s, lightSleepSeconds: d.light_s, remSleepSeconds: d.rem_s, awakeSleepSeconds: d.awake_s, sleepScores: { overall: { value: d.sleep_score } }, avgSleepStress: d.sleep_stress })));
+      const range = /\/(\d{4}-\d\d-\d\d)\/(\d{4}-\d\d-\d\d)$/.exec(p);
+      const between = range ? days.filter((d) => d.date >= range[1]! && d.date <= range[2]!) : [];
+      if (p.startsWith("/usersummary-service/stats/steps/daily/")) return Response.json(between.filter((d) => has(d, "steps")).map((d) => ({ calendarDate: d.date, totalSteps: d.steps, stepGoal: d.step_goal, totalDistance: d.distance_m })));
+      if (p.startsWith("/hrv-service/hrv/daily/")) return Response.json({ hrvSummaries: between.filter((d) => has(d, "hrv_ms")).map((d) => ({ calendarDate: d.date, lastNightAvg: d.hrv_ms, weeklyAvg: d.hrv_week_ms, status: d.hrv_status ?? "NONE" })) });
+      if (p === "/wellness-service/wellness/bodyBattery/reports/daily") return Response.json(within(url).filter((d) => has(d, "bb_charged")).map((d) => ({ date: d.date, charged: d.bb_charged, drained: d.bb_drained })));
+      if (p === "/activitylist-service/activities/search/activities") {
+        const [from, to] = [url.searchParams.get("startDate") ?? "", url.searchParams.get("endDate") ?? "9999"];
+        const start = Number(url.searchParams.get("start") ?? 0);
+        return Response.json(activities.filter((a) => a.startTimeLocal.slice(0, 10) >= from && a.startTimeLocal.slice(0, 10) <= to).slice(start, start + Number(url.searchParams.get("limit") ?? 20)));
+      }
+      return Response.json({ message: "Not found" }, { status: 404 });
     }) as typeof fetch;
     await installShelf("garmin");
     t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-placeholder-for-screenshots");
