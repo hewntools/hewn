@@ -837,7 +837,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     const intake = host.intake;
     const body = (await readJson(req)) as IntakeRequest;
     const catalog = platform.list(owner).map((c) => ({ id: c.id, name: c.name, purpose: c.purpose, operations: c.operations, ...(c.kind ? { kind: c.kind } : {}) }));
-    // Hewn's own tools the owner hasn't installed: one that covers the request is named (and linked), not drafted again.
+    // Official Tools the owner hasn't installed: one that covers the request is named (and linked), not drafted again.
     const shelf = body.mode === "summarize" || !host.shelf ? [] : (await host.shelf.tools()).tools;
     const official = platform.officialForIntake(owner, shelf);
     if (body.mode === "modify" && !body.capabilityId) throw new PlatformError("invalid_request", "a change needs a capabilityId");
@@ -864,7 +864,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     const coming = currentManifest ? platform.changesComing(owner, body.capabilityId!).map((b) => b.request || `(${b.kind})`) : [];
     const request = { ...body, messages, catalog, ...(official.length ? { official } : {}), current: currentManifest, coming: coming.length ? coming : undefined, instructions, ...(earlier ? { earlier } : {}) } as IntakeRequest;
     const kept = (whole: IntakeReply): IntakeReply => {
-      // Only Hewn's own tools are drawn as links to their page: an id the intake made up is dropped.
+      // Only Official Tools are drawn as links to their page: an id the intake made up is dropped.
       const { official: named, ...reply } = whole;
       const ships = new Set(shelf.map((t) => t.id));
       const linked = (named ?? []).filter((id) => ships.has(id));

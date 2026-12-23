@@ -138,7 +138,7 @@ async function hubPage(q) {
 const enlarge = (src, alt) =>
   modal((close) => [h("img", { class: "lightbox-img", src, alt, onclick: () => close() }), sheetActions(h("button", { onclick: () => close() }, "Close"))], { width: 1200, cls: "lightbox" });
 
-/** Q3 one of Hewn's tools: its page. */
+/** Q3 one of the Official Tools: its page. */
 async function hubToolPage(id) {
   const here = stillHere();
   view(topBar("", { back: ["Official Tools", HEWNS_TOOLS] }), h("main", { class: "column", style: { "--w": "880px" } }, skeleton("40%", "90%", "70%")));

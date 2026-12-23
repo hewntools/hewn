@@ -647,7 +647,7 @@ try {
     }
   });
 
-  await step("a tool's page among Hewn's tools fits a phone's screen, with or without the phone's own viewport; its operations' lines are cut, not widening it (#514)", async () => {
+  await step("a tool's page in Official Tools fits a phone's screen, with or without the phone's own viewport; its operations' lines are cut, not widening it (#514)", async () => {
     for (const mobile of [true, false]) {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: mobile, hasTouch: mobile, reducedMotion: "reduce" });
       try {

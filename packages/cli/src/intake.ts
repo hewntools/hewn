@@ -464,7 +464,7 @@ function summaryOf(j: unknown): IntakeReply {
 }
 
 /** What the reply asks to remember or drop: well-formed entries only (the platform checks again as it saves). */
-/** Hewn's own tools the reply names (ids only, at most three): Hewn keeps those that ship with it, and draws them. */
+/** Official Tools the reply names (ids only, at most three): Hewn keeps those that ship with it, and draws them. */
 function officialOf(j: Record<string, unknown>): Pick<IntakeMemory, "official"> {
   const ids = Array.isArray(j.official) ? [...new Set(j.official.filter((x): x is string => typeof x === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(x)))].slice(0, 3) : [];
   return ids.length ? { official: ids } : {};

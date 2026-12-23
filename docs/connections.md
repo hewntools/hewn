@@ -6,7 +6,7 @@ They have a page of their own: **Connections** in the top bar.
 
 ## Getting one
 
-Five ship with Hewn, under **+ New** › **Or install** › **One of Hewn's tools**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection), [Garmin](#hewns-garmin-connection) and [Notion](#hewns-notion-connection).
+Five ship with Hewn, under **+ New** › **Or install** › **Official Tools**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection), [Garmin](#hewns-garmin-connection) and [Notion](#hewns-notion-connection).
 
 To let a tool use your account with a service, mention the service when you ask for the tool:
 
@@ -76,8 +76,8 @@ Install [Daily Brief](#daily-brief), ask for a tool that uses it ("Message me on
 
 ### Daily Brief
 
-With Daily Brief, among Hewn's tools, you get one short message a day through this connection, with a line or two from Hewn's own tools you have. Install the connection first: Daily Brief's **Install** waits until you have it.
-- **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#hewns-own-tools), and how many issues need you, from [Issue Tracker](#issue-tracker). Each is optional: a tool you don't have, or haven't allowed it to read yet, is left out with no error. Once you install one, allow Daily Brief to read it on Daily Brief's page, under **Allowed to**.
+With Daily Brief, in Official Tools, you get one short message a day through this connection, with a line or two from the Official Tools you have. Install the connection first: Daily Brief's **Install** waits until you have it.
+- **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#official-tools), and how many issues need you, from [Issue Tracker](#issue-tracker). Each is optional: a tool you don't have, or haven't allowed it to read yet, is left out with no error. Once you install one, allow Daily Brief to read it on Daily Brief's page, under **Allowed to**.
 - **Its screen:** the brief as it would go now, **Send now**, a switch for each line, and every brief it sent, with why when one didn't go.
 - **Each morning:** the brief goes only when you press **Send now** or a schedule runs it. On its page, under **Schedules**, press **+ Add schedule** and pick `send_brief`, daily at the time you want it.
 

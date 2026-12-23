@@ -23,7 +23,7 @@ test("agents creating a tool are told the same", () => {
   assert.match(create.description, /signs in with a key or token the user pastes, or with a username-and-password sign-in step; services that only allow OAuth \(Google Calendar, Gmail, Spotify…\) can't be connected yet/);
 });
 
-test("intake: Hewn's own tools the owner hasn't installed are listed, and one that covers the request is named, not drafted again", () => {
+test("intake: Official Tools the owner hasn't installed are listed, and one that covers the request is named, not drafted again", () => {
   const ask = [{ role: "user" as const, content: "Put my overdue Todoist tasks on Home" }];
   const official = [{ id: "todoist", name: "Todoist", purpose: "Your Todoist tasks.", operations: ["list_tasks@1"], kind: "connection" as const }];
   for (const mode of ["create", "modify"] as const) {

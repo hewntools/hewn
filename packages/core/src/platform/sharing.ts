@@ -112,7 +112,7 @@ export interface HubDetail extends HubCard {
   versions: HubListing["versions"];
   /** A connection that asks for a secret: the secret, in Hewn's words (its page's Secret card). */
   secretCard: ListingSecret | null;
-  /** Your tool that it is (installed from Hewn's tools, under any name, or one of the same id): Open opens it. */
+  /** Your tool that it is (installed from Official Tools, under any name, or one of the same id): Open opens it. */
   installedAs: string | null;
 }
 
@@ -572,7 +572,7 @@ export class Sharing extends Domain {
   }
 
   /**
-   * Hewn's own tools the owner hasn't installed, for the intake: when one covers a request, it names that one (the
+   * Official Tools the owner hasn't installed, for the intake: when one covers a request, it names that one (the
    * owner installs it from its page) instead of drafting it again. Operations as `name@version`, the newest of each.
    */
   officialForIntake(owner: Agent, shelf: ShelfTool[]): { id: string; name: string; purpose: string; operations: string[]; kind?: "connection" }[] {
@@ -586,7 +586,7 @@ export class Sharing extends Domain {
       });
   }
 
-  /** One of Hewn's tools, its page: its card, Hewn's reading, its operations (the newest of each), its versions, and which of yours it is. */
+  /** One of the Official Tools, its page: its card, Hewn's reading, its operations (the newest of each), its versions, and which of yours it is. */
   hubDetail(owner: Agent, shelf: ShelfTool[], id: string): HubDetail {
     requireOwner(owner);
     const t = shelfTool(shelf, id);

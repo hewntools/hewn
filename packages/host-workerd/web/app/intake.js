@@ -571,7 +571,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
 }
 
 /**
- * Hewn's own tools the intake named as covering the request: each by its name with its glyph, linked to its page among
+ * Official Tools the intake named as covering the request: each by its name with its glyph, linked to its page among
  * Official Tools, where the owner installs it. Only tools on the shelf are drawn: Hewn kept only those, and an id it
  * doesn't find there (a shelf changed since) isn't shown.
  */
