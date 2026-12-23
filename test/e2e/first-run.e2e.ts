@@ -696,6 +696,7 @@ try {
       await sheet.waitFor();
       await page.screenshot({ path: shot("update-notice-install") });
       if ((await sv.admin("status", {})).capabilities.some((c: any) => c.id === "get-started" && c.version)) throw new Error("installed before Install");
+      if (await sheet.getByRole("checkbox").isChecked()) throw new Error("Start with sample data is ticked: Get started would open on its sample's screen");
       await sheet.getByRole("button", { name: "Install", exact: true }).click();
       await page.waitForURL(/#\/b\//);
       const until = Date.now() + 120_000;

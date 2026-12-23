@@ -278,14 +278,14 @@ function firstNotice(ids, close) {
 }
 
 /** R3 the install sheet. `from`: the line under the title ("From a file · plant-log.hewn.zip"). */
-async function installSheet(p, { from }) {
+async function installSheet(p, { from, sample: withSample = true }) {
   const names = await toolNames(p.asks.tools.map((x) => x.id));
   let installed = false;
   let checking = false;
   return modal(
     (close) => {
       const name = h("input", { type: "text", value: p.suggestedName, "aria-label": "Name", maxLength: 60 });
-      const sample = h("input", { type: "checkbox", checked: !!p.sample });
+      const sample = h("input", { type: "checkbox", checked: withSample && !!p.sample });
       // The schedules one of the Official Tools suggests: a switch each, on until the owner turns it off.
       // Each runs in Hewn's time zone, named on its row as the Add schedule form names it.
       const zone = settings?.timeZone ?? browserZone();
