@@ -122,6 +122,15 @@
     .left li.note { color: var(--text-2); }
     .left li .col { flex: 1; }
     .left .dot { width: 10px; height: 10px; border-radius: 2px; flex: none; background: var(--surface-3); }
+    /* A step only a terminal does: its command to copy, under where it runs. */
+    .left li.terminal-step { align-items: flex-start; }
+    .left li.terminal-step .dot { margin-top: 5px; }
+    .left li .col { min-width: 0; }
+    .terminal { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+    /* As the agents screen's chat: dark in both themes, mono, with Copy beside the command. It wraps, so all of it shows. */
+    .command { display: flex; align-items: center; gap: 8px; font: 12.5px/1.5 var(--mono); background: var(--log-bg); color: var(--log-text); border-radius: 8px; padding: 6px 10px; }
+    .command code { flex: 1; min-width: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+    .command .copy { flex: none; align-self: flex-start; color: var(--log-text); }
     .band .grow { flex: 1; }
 
     @media (max-width: 640px) {

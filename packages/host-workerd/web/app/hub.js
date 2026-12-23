@@ -4,7 +4,7 @@
 // needs, Source code, Install (or Open and Install a copy). Installing opens the one install sheet.
 // (The file keeps the name of the Hub tab it was until 0.4.11.)
 import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
-import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, settings, stillHere, topBar, view } from "./frame.js";
+import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, settings, stillHere, topBar, view } from "./frame.js";
 import { bundleTile, firstNotice, installFromFileOrLink, installSheet, sourceSheet, toolRef } from "./install.js";
 import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
@@ -139,9 +139,13 @@ async function hubPage(q) {
 const enlarge = (src, alt) =>
   modal((close) => [h("img", { class: "lightbox-img", src, alt, onclick: () => close() }), sheetActions(h("button", { onclick: () => close() }, "Close"))], { width: 1200, cls: "lightbox" });
 
-/** Q3 one of the Official Tools: its page. */
-async function hubToolPage(id) {
+/**
+ * Q3 one of the Official Tools: its page. `?install=1` (the Inbox's link to Get started after an update) opens its
+ * install sheet over it once drawn, when it isn't installed and needs nothing first; the owner installs it there.
+ */
+async function hubToolPage(id, q) {
   const here = stillHere();
+  const rewrite = rewriter();
   view(topBar("", { back: ["Official Tools", HEWNS_TOOLS] }), h("main", { class: "column", style: { "--w": "880px" } }, skeleton("40%", "90%", "70%")));
   const [t, all, { tools: shelf }] = await Promise.all([api(`/hub/${enc(id)}`), api("/capabilities").catch(() => []), api("/hub").catch(() => ({ tools: [] }))]);
   if (!here()) return;
@@ -207,6 +211,11 @@ async function hubToolPage(id) {
       ),
     ),
   );
+  if (q?.get("install") === "1") {
+    // Once: back on this page, or a reload, shows the page alone.
+    rewrite(`#/new/tools/${enc(id)}`);
+    if (!mine && !t.missing.length) install();
+  }
 }
 
 // ---------- updates (#472): a later version of an Official tool you installed and haven't changed ----------

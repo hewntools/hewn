@@ -92,7 +92,10 @@ describe("the one-line install (hewn.tools/install.sh)", () => {
       assert.equal(r.status, 0, r.stderr + r.stdout);
       assert.match(r.stdout, /needs sudo; installing into .*\/home\/\.local instead/);
       assert.match(r.stdout, /✔ Hewn \d+\.\d+\.\d+/);
+      // Not a terminal (a script): nothing is asked, and the setup's commands are printed.
       assert.match(r.stdout, /hewn service install/);
+      assert.match(r.stdout, /hewn setup  /);
+      assert.doesNotMatch(r.stdout, /\[Y\/n\]/);
       // A done install ends with one line on the hosted version, with its own link tag.
       assert.match(r.stdout, /https:\/\/hewn\.tools\/\?source=installer-done#cloud\n$/);
       assert.ok(existsSync(join(home, ".local", "bin", "hewn")));

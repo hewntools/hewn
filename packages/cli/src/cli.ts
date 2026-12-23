@@ -23,7 +23,9 @@ import { realSetupHooks } from "./setup/hooks.ts";
 import { remoteBuilder, remoteIntake, remoteJobsFromEnv } from "./builders/remote.ts";
 import * as service from "./service.ts";
 import { defaultHome, harnesses, realExec, refreshSkill } from "./setup/harnesses.ts";
-import { runSetup } from "./setup/wizard.ts";
+import { runSetup, type WizardIO } from "./setup/wizard.ts";
+import { runFirstSetup } from "./setup/first.ts";
+import { onPath } from "./on-path.ts";
 import { channelFromEnv, copySwitchesFromEnv, hostedFromEnv, startSupervisor, supervisorFile } from "./supervisor/index.ts";
 import { checkFormat, writeFormat } from "./supervisor/format.ts";
 import { renderUnicodeCompact } from "uqr";
@@ -111,7 +113,8 @@ Use it (as the owner; talks to the running Hewn)
                       zipped snapshots (never secrets in plain text, never agent tokens)
 
 Agents (MCP clients sign in with OAuth; you approve them)
-  setup [--agents claude-code,codex,opencode] [--yes] [--dry-run]
+  setup               first setup: Hewn in the background, the agents here, the builder's sign-in, then Get started
+  setup --agents claude-code,codex,opencode [--yes] [--dry-run]
                       connect local agents: registers Hewn with them, then they sign in
   agents              connected agents; agents pending | approve <code> [--scopes a,b] [--name n] [--only id,id]
                       | deny <code> | scopes <agent> a,b | tool <agent> <tool> on|off | revoke <agent>
@@ -139,6 +142,97 @@ async function owner<T>(fn: (c: PlatformClient) => Promise<T>): Promise<T | unde
   } finally {
     client?.close();
   }
+}
+
+/** Open Hewn in this machine's browser, signed in (`hewn open`): on a tool's page when `id` names one. */
+async function openHere(c: PlatformClient, id?: string) {
+  const p = c.url ? Number(new URL(c.url).port) : port;
+  const site = localSite(p);
+  const target = `${site.web}/auth?ticket=${await c.call("createWebTicket")}${id ? `&app=${encodeURIComponent(id)}` : ""}`;
+  if (flag("print")) console.log("This link signs a browser on this machine in to Hewn as you. It works once and expires in 2 minutes.");
+  else console.log(`Opening ${id ? `${id} in ` : ""}${site.web} (link valid 2 minutes, single use)`);
+  openUrl(target);
+}
+
+/** One question in the terminal, on a reader of its own: what runs between questions (a sign-in) has the terminal. */
+const terminalIO: WizardIO = {
+  ask: async (q, signal) => {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      return await (signal ? rl.question(q, { signal }) : rl.question(q));
+    } finally {
+      rl.close();
+    }
+  },
+  print: (l) => console.log(l),
+};
+
+/**
+ * Sign Claude Code in for this Hewn's builds (`hewn builder sign-in claude`). Running Claude Code in a product falls
+ * under Anthropic's Commercial Terms: accepted once per Hewn, and kept.
+ */
+async function builderSignIn(extra: string[] = []): Promise<boolean> {
+  if (!readConfig(home).claudeTermsAccepted) {
+    if (flag("yes")) console.log(`Accepting Anthropic's Commercial Terms for this Hewn (--yes):\n  ${CLAUDE_TERMS_URL}`);
+    else if (!/^y(es)?$/i.test((await terminalIO.ask(CLAUDE_TERMS_ASK)).trim())) {
+      console.log("Not signed in: Hewn runs Claude Code only under those terms.");
+      return false;
+    }
+    const on = new Date().toISOString().slice(0, 10);
+    writeConfig(home, { claudeTermsAccepted: on });
+    console.log(`Accepted for this Hewn (${on}).\n`);
+  }
+  return claudeSignIn(home.root, { io: { print: (l) => console.log(l) }, extra });
+}
+
+/** Whether Hewn answers, waiting up to `ms` for one that's starting (just installed as a service). */
+async function hewnAnswers(ms = 0): Promise<boolean> {
+  const until = Date.now() + ms;
+  for (;;) {
+    const c = await connect(home).catch(() => undefined);
+    if (c) return (c.close(), true);
+    if (Date.now() >= until) return false;
+    await sleep(500);
+  }
+}
+
+/** `hewn setup` with nothing named: Hewn in the background, the agents here, the builder's sign-in, then Get started. */
+async function firstSetup() {
+  const docker = process.env.HEWN_CONTAINER === "docker";
+  let installed = false;
+  await runFirstSetup({
+    io: terminalIO,
+    terminal: !!process.stdin.isTTY && !!process.stdout.isTTY,
+    background: {
+      // This Hewn's service: one installed for another home (HEWN_HOME) doesn't count.
+      done: () => docker || (service.installed()?.homeRoot === home.root && service.status().running),
+      run: async () => {
+        try {
+          service.install(service.defaultSpec(home.root, port));
+          console.log(`✔ Hewn runs in the background: starts at login, restarts if it stops\n  log: ${service.logFile(home.root)}`);
+          return (installed = true);
+        } catch (e) {
+          console.log(`✖ ${(e as Error).message}`);
+          return false;
+        }
+      },
+    },
+    // A service just installed takes a moment to answer.
+    running: () => hewnAnswers(installed ? 30_000 : 0),
+    agents: {
+      run: async () =>
+        (await owner(async (c) => {
+          const r = await runSetup({ home, url, userHome: defaultHome(), harnesses: harnesses(), io: terminalIO, approvals: { pending: () => c.call("pendingAgents"), decide: (id, d) => c.call("decideAgent", id, d) } });
+          return r.failed.length === 0;
+        })) === true,
+    },
+    builder: {
+      // Nothing to do where Claude Code isn't installed, or when it's signed in (or Hewn can't tell: hewn doctor says).
+      done: async () => !onPath("claude") || (await claudeSignedIn(home.root)) !== false,
+      run: () => builderSignIn(),
+    },
+    open: async () => void (await owner((c) => openHere(c))),
+  });
 }
 
 const openUrl = (target: string) => {
@@ -456,25 +550,9 @@ async function main() {
           process.exitCode = 1;
           return;
         }
-        // Running Claude Code in a product falls under Anthropic's Commercial Terms: accepted once per Hewn, and kept.
-        if (!readConfig(home).claudeTermsAccepted) {
-          if (flag("yes")) console.log(`Accepting Anthropic's Commercial Terms for this Hewn (--yes):\n  ${CLAUDE_TERMS_URL}`);
-          else {
-            const rl = createInterface({ input: process.stdin, output: process.stdout });
-            const answer = await rl.question(CLAUDE_TERMS_ASK).finally(() => rl.close());
-            if (!/^y(es)?$/i.test(answer.trim())) {
-              console.log("Not signed in: Hewn runs Claude Code only under those terms.");
-              process.exitCode = 1;
-              return;
-            }
-          }
-          const on = new Date().toISOString().slice(0, 10);
-          writeConfig(home, { claudeTermsAccepted: on });
-          console.log(`Accepted for this Hewn (${on}).\n`);
-        }
         // Claude Code's own options go to its sign-in (--console, --sso, --email).
         const extra = args.slice(args.indexOf(which) + 1).filter((a) => a !== "--yes");
-        if (!(await claudeSignIn(home.root, { io: { print: (l) => console.log(l) }, extra }))) process.exitCode = 1;
+        if (!(await builderSignIn(extra))) process.exitCode = 1;
         return;
       }
       // Hewn's Docker image: download a builder now (Hewn does it too when it's picked in the web client).
@@ -512,7 +590,6 @@ async function main() {
     case "open": {
       const id = positional()[0];
       await owner(async (c) => {
-        const p = c.url ? Number(new URL(c.url).port) : port;
         // A tool opens on its page in the web client, as clicking it does: signed in by the same link.
         if (id) await c.call("get", id);
         const ticket = () => c.call("createWebTicket");
@@ -526,11 +603,7 @@ async function main() {
           console.log("Scan it with your phone, or open the link below on any device. It signs that device in to Hewn as you. It works once and expires in 2 minutes; then add a passkey there to sign in without a link.\n");
           return console.log(target);
         }
-        const site = localSite(p);
-        const target = `${site.web}/auth?ticket=${await ticket()}${app}`;
-        if (flag("print")) console.log("This link signs a browser on this machine in to Hewn as you. It works once and expires in 2 minutes.");
-        else console.log(`Opening ${id ? `${id} in ` : ""}${site.web} (link valid 2 minutes, single use)`);
-        openUrl(target);
+        await openHere(c, id);
       });
       return;
     }
@@ -898,6 +971,8 @@ async function main() {
     }
 
     case "setup": {
+      // Nothing named: the three steps only a terminal does, then Get started (setup/first.ts).
+      if (![option("agents"), flag("pointer"), flag("no-pointer"), flag("yes"), flag("dry-run")].some(Boolean)) return void (await firstSetup());
       const rl = createInterface({ input: process.stdin, output: process.stdout });
       try {
         await owner(async (c) => {
