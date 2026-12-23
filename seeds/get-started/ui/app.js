@@ -7,7 +7,7 @@
 
 const root = document.getElementById("screen");
 const PATHS = { build: ["builder", "describe", "sent"] };
-let progress = { path: null, screen: "start", done: [] };
+let progress = { path: null, screen: "start", done: [], skipped: [] };
 
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -48,26 +48,56 @@ function stepsBar(back) {
   );
 }
 
-/** The setup steps Hewn tells of (hewn.setup): each done or not, with where it's done in Hewn. */
-const STEPS = [
-  ["builder", "Who builds your tools", "/#/settings/ai"],
-  ["agents", "An agent connected", "/#/agents"],
-  ["publicAddress", "Reach Hewn from anywhere", "/#/settings/remote"],
-  ["passkey", "A passkey", "/#/settings/remote"],
-  ["backupFolder", "A backup folder", "/#/settings/data"],
-  ["usageCounts", "Usage counts: your answer", "/#/settings/about"],
+/**
+ * Set up, in three areas, each skippable. A step opens Hewn's own sheet over this screen (hewn.ask) and is done when
+ * Hewn says so: Get started never sees an address, a key or a folder. A step with nothing to do on this Hewn is left out.
+ */
+const AREAS = [
+  { id: "builds", title: "Who builds and thinks", steps: [["builder", "Who builds your tools", "builder"], ["modelKey", "A model key, for tools that think", "modelKey"], ["agents", "An agent connected", "agent"]] },
+  { id: "reach", title: "Reachable from outside", steps: [["publicAddress", "Reach Hewn from anywhere", "publicAddress"], ["passkey", "A passkey", "passkey"]] },
+  { id: "data", title: "How data is kept", steps: [["backupFolder", "A backup folder", "backupFolder"]] },
 ];
+/** Not a sheet: answered in Settings › About. */
+const USAGE = ["usageCounts", "Usage counts: your answer", "/#/settings/about"];
 
 /** Set up: what's done and what's open, read again whenever this screen is shown again. */
 function setupList() {
-  const list = el("ul", { class: "setup-list", "aria-label": "Set up" });
+  const list = el("div", { class: "setup-areas", "aria-label": "Set up", role: "list" });
   const fill = async () => {
     const state = await window.hewn.setup();
-    if (state === "refused") return list.replaceChildren(el("li", { class: "setup-row note" }, "Hewn's setup can't be read here."));
+    if (state === "refused") return list.replaceChildren(el("p", { class: "setup-row note" }, "Hewn's setup can't be read here."));
+    const row = ([key, label], action) =>
+      el("li", { class: state[key] ? "setup-row done" : "setup-row" }, el("span", { class: "mark", "aria-hidden": "true" }, state[key] ? "✓" : ""), el("span", { class: "label" }, label), state[key] ? el("span", { class: "done-word" }, "Done") : action);
+    const ask = (sheet, label) =>
+      el("button", {
+        class: "set-up",
+        "aria-label": `Set up: ${label}`,
+        onclick: async (e) => {
+          const b = e.currentTarget;
+          b.disabled = true;
+          await window.hewn.ask(sheet);
+          b.disabled = false;
+          fill();
+        },
+      }, "Set up");
+    const skip = async (area, skipped) => {
+      const r = await call("skip_area", { area, skipped });
+      if (r.result) progress = r.result;
+      fill();
+    };
+    const areas = AREAS.map((a) => ({ ...a, steps: a.steps.filter(([key]) => key in state) })).filter((a) => a.steps.length);
     list.replaceChildren(
-      ...STEPS.filter(([key]) => key in state).map(([key, label, href]) =>
-        el("li", { class: state[key] ? "setup-row done" : "setup-row" }, el("span", { class: "mark", "aria-hidden": "true" }, state[key] ? "✓" : ""), el("span", { class: "label" }, label), state[key] ? el("span", { class: "done-word" }, "Done") : el("a", { href }, "Set up ›")),
-      ),
+      ...areas.map((a) => {
+        const allDone = a.steps.every(([key]) => state[key]);
+        const skipped = !allDone && (progress.skipped ?? []).includes(a.id);
+        return el(
+          "section",
+          { class: skipped ? "setup-area skipped" : "setup-area", role: "listitem", "aria-label": a.title },
+          el("div", { class: "area-head" }, el("h3", {}, a.title), skipped ? el("span", { class: "done-word" }, "Skipped") : null, allDone ? null : el("button", { class: "ghost sm", onclick: () => skip(a.id, !skipped) }, skipped ? "Undo" : "Skip")),
+          skipped ? null : el("ul", { class: "setup-list" }, a.steps.map(([key, label, sheet]) => row([key, label], ask(sheet, label)))),
+        );
+      }),
+      USAGE[0] in state ? el("ul", { class: "setup-list single" }, row(USAGE, el("a", { href: USAGE[2] }, "Set up ›"))) : null,
     );
   };
   fill();
@@ -152,8 +182,8 @@ function draw() {
 }
 
 // Back on this screen (another tab, Settings, a terminal): what's set up is read again.
-document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && document.querySelector(".setup-list")?.refresh?.());
-addEventListener("focus", () => document.querySelector(".setup-list")?.refresh?.());
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && document.querySelector(".setup-areas")?.refresh?.());
+addEventListener("focus", () => document.querySelector(".setup-areas")?.refresh?.());
 
 (async () => {
   const r = await call("get_progress");

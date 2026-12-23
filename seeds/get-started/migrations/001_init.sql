@@ -3,5 +3,6 @@ CREATE TABLE progress (
   path TEXT,
   screen TEXT NOT NULL,
   done TEXT NOT NULL DEFAULT '[]',
+  skipped TEXT NOT NULL DEFAULT '[]',
   updated_at TEXT NOT NULL
 );
