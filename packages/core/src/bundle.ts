@@ -37,6 +37,8 @@ export interface HubListing {
   summary: BundleSummary;
   /** The schedules it suggests: the install sheet shows each as a switch, and sets up those left on once it's live. */
   schedules?: SuggestedSchedule[];
+  /** A connection that asks for a secret: the secret, in Hewn's words, on its card and its page. */
+  secret?: ListingSecret;
 }
 
 /** A schedule a shelf listing suggests. Only the listing (Hewn's) names one: a tool's own files never do. */
@@ -100,6 +102,38 @@ export function suggestedSchedules(schedules: unknown, m: Pick<CapabilityManifes
     out.push({ operation: s.operation, cadence: s.cadence.trim(), why: s.why.trim() });
   }
   return out;
+}
+
+/**
+ * The secret an Official connection asks for, as its card and its page show it: what it is, what it lets the
+ * connection do (and not), and where the owner makes one. The owner pastes the secret in Hewn, not in a tool.
+ */
+export interface ListingSecret {
+  /** The card's chip: "Your GitHub token · read-only". */
+  chip: string;
+  /** The page's card: "A GitHub token", then a line on what kind it is and who makes it. */
+  title: string;
+  kind: string;
+  /** What it may do, row by row: "Issues" read (`yes`), "Write anything" none (`no`), or `warn` for more than the connection uses. */
+  can: { what: string; word: string; tone: "yes" | "no" | "warn" }[];
+  /** A line more, when the rows need it ("The token can do anything in your Todoist…"). */
+  note?: string;
+  /** Where to make one (https). */
+  where: string;
+}
+
+/** What is wrong with a listing's secret for this tool (Official Tools' own check): none for a connection that asks for a secret, one for anything else, or a field missing. */
+export function listingSecretProblems(secret: unknown, m: Pick<CapabilityManifest, "kind" | "requires">): string[] {
+  const asks = m.kind === "connection" && (m.requires?.secrets?.length ?? 0) > 0;
+  if (secret === undefined) return asks ? ["a connection that asks for a secret has no secret in its listing"] : [];
+  if (!asks) return ["secret: only a connection that asks for a secret has one"];
+  const k = (secret && typeof secret === "object" ? secret : {}) as Record<string, unknown>;
+  const problems = (["chip", "title", "kind", "where"] as const).filter((f) => typeof k[f] !== "string" || !(k[f] as string).trim()).map((f) => `secret.${f}: words`);
+  if (typeof k.where === "string" && !/^https:\/\//.test(k.where)) problems.push("secret.where: an https link");
+  if (k.note !== undefined && (typeof k.note !== "string" || !k.note.trim())) problems.push("secret.note: words, or none");
+  if (!Array.isArray(k.can) || !k.can.length) problems.push("secret.can: what it may do, a row each");
+  else for (const r of k.can as Record<string, unknown>[]) if (!r || typeof r.what !== "string" || typeof r.word !== "string" || !["yes", "no", "warn"].includes(r.tone as string)) problems.push(`secret.can: ${JSON.stringify(r)} needs what, word and a tone (yes, no or warn)`);
+  return problems;
 }
 
 /** An Official tool as a host hands it over: its listing, its files (what a version holds), and the names of its images. */

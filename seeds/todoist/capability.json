@@ -26,7 +26,7 @@
   "operations": [
     {
       "name": "health",
-      "description": "Whether Todoist takes the token, and whose it is.",
+      "description": "Whether the token works, and which account it belongs to.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -391,7 +391,7 @@
     },
     {
       "name": "complete_task",
-      "description": "Completes a task, as ticking it off in Todoist does. A recurring task moves on to its next date and stays open: `completed` then means ticked off for this time. Read it again with get_task to see its next date. Todoist can reopen a completed task.",
+      "description": "Complete a task, as ticking it off in Todoist does. A recurring task moves on to its next date and stays open: `completed` then means ticked off for this time. Read it again with get_task to see its next date. A completed task can be reopened in Todoist.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -426,7 +426,7 @@
     },
     {
       "name": "add_task",
-      "description": "Adds a task: its text, and if you like a description, a project (by id; the Inbox if none), a due date in words (`tomorrow`, `every friday`), a priority (4 is the most urgent, p1 in Todoist) and labels. Gives back the new task.",
+      "description": "Add a task: its text, and if you like a description, a project (by id; the Inbox if none), a due date in words (`tomorrow`, `every friday`), a priority (4 is the most urgent, p1 in Todoist) and labels. Returns the new task.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {

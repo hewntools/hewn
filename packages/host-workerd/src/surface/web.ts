@@ -712,6 +712,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     // /api/tools/sign-in-command: the command that signs Claude Code in for this Hewn, as Hewn makes it. The web shows a
     // command to copy only when an error's words end with exactly this one, never one it found in the words.
     if (id === "sign-in-command" && !sub) return host.hosted || !host.signInCommand ? {} : { command: await host.signInCommand() };
+    // /api/tools/<agent>/fetch: Hewn's Docker image downloads that builder (the owner picked it, or asked again).
+    if (id && sub === "fetch" && req.method === "POST") {
+      if (host.hosted || !host.fetchBuilder) throw new PlatformError("invalid_request", "Hewn downloads a builder only in its Docker image");
+      return host.fetchBuilder(id);
+    }
     return host.tools ? host.tools() : [];
   }
 
@@ -832,6 +837,9 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     const intake = host.intake;
     const body = (await readJson(req)) as IntakeRequest;
     const catalog = platform.list(owner).map((c) => ({ id: c.id, name: c.name, purpose: c.purpose, operations: c.operations, ...(c.kind ? { kind: c.kind } : {}) }));
+    // Hewn's own tools the owner hasn't installed: one that covers the request is named (and linked), not drafted again.
+    const shelf = body.mode === "summarize" || !host.shelf ? [] : (await host.shelf.tools()).tools;
+    const official = platform.officialForIntake(owner, shelf);
     if (body.mode === "modify" && !body.capabilityId) throw new PlatformError("invalid_request", "a change needs a capabilityId");
     if (body.session !== undefined && (typeof body.session !== "string" || !/^[\w-]{1,80}$/.test(body.session))) throw new PlatformError("invalid_request", "session must be a short id");
     // "Continue from here" on a version: that build's conversation, from the platform (the client only names the build).
@@ -854,9 +862,14 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     const messages = await Promise.all(body.messages.map(async (m) => (m?.attachments?.length ? { ...m, attachments: await platform.attachmentsWithData(owner, m.attachments) } : { ...m })));
     // Changes on their way: this one lands after them, so the intake builds on them rather than repeating them.
     const coming = currentManifest ? platform.changesComing(owner, body.capabilityId!).map((b) => b.request || `(${b.kind})`) : [];
-    const request = { ...body, messages, catalog, current: currentManifest, coming: coming.length ? coming : undefined, instructions, ...(earlier ? { earlier } : {}) } as IntakeRequest;
-    const kept = (reply: IntakeReply): IntakeReply => {
-      const { remember, forget, ...rest } = reply;
+    const request = { ...body, messages, catalog, ...(official.length ? { official } : {}), current: currentManifest, coming: coming.length ? coming : undefined, instructions, ...(earlier ? { earlier } : {}) } as IntakeRequest;
+    const kept = (whole: IntakeReply): IntakeReply => {
+      // Only Hewn's own tools are drawn as links to their page: an id the intake made up is dropped.
+      const { official: named, ...reply } = whole;
+      const ships = new Set(shelf.map((t) => t.id));
+      const linked = (named ?? []).filter((id) => ships.has(id));
+      if (linked.length) (reply as IntakeReply).official = linked;
+      const { remember, forget, ...rest } = reply as IntakeReply;
       const saved = platform.applyIntakeMemory(owner, body.capabilityId, remember, forget);
       return saved.remember.length || saved.forget.length ? { ...rest, saved } : rest;
     };
@@ -1273,12 +1286,13 @@ export async function inboxList(platform: Platform, host: SurfaceHost, origin?: 
   // must never be an oracle on the owner's keys: security-and-authority.md). Which keys: never. Which tool and when:
   // only where the build the lock is about is a row of its own, which names its tool and time already; then the lock's
   // row takes that build's time and stays where the owner's Inbox has it. Else who, and that it waits, at a fixed place.
+  // Either way it links to Home: the lock is released from the Inbox's dialog there (Let it build again), not a build's page.
   const rows = new Map(needs.filter((n) => (n.kind === "build" || n.kind === "review") && n.buildId).map((n) => [n.buildId!, n]));
   const shown = (n: InboxItem) => n.kind === "key-lock" && !!n.buildId && rows.has(n.buildId);
   const items = needs.map((n) =>
     n.kind === "key-lock"
       ? shown(n)
-        ? { kind: n.kind, title: n.title, detail: `${n.agentName ?? "An agent"} ${KEY_LOCK_WORDS}`, severity: n.severity, at: rows.get(n.buildId!)!.at, link: `${origin ?? ""}/#/b/${encodeURIComponent(n.buildId!)}`, cut: false }
+        ? { kind: n.kind, title: n.title, detail: `${n.agentName ?? "An agent"} ${KEY_LOCK_WORDS}`, severity: n.severity, at: rows.get(n.buildId!)!.at, link: `${origin ?? ""}${inboxLink(n)}`, cut: false }
         : { kind: n.kind, title: n.agentName ?? "An agent", detail: KEY_LOCK_WORDS, severity: n.severity, link: `${origin ?? ""}${inboxLink(n)}`, cut: true }
       : {
           kind: n.kind,
