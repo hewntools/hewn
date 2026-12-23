@@ -3,8 +3,9 @@
 // seccomp/default.json) with what Hewn's sandbox (bubblewrap) needs added, and nothing else changed. Run at each
 // release (docs/internal/releasing.md), on the newest default:
 //   node scripts/seccomp-profile.ts [<moby/profiles commit or tag>]   (default: main)
-// It writes docker/seccomp.json and prints the commit it was made from.
-import { writeFileSync } from "node:fs";
+// It writes docker/seccomp.json and prints the commit it was made from. With --check, it makes the profile again from
+// the commit docker/seccomp.json names and writes nothing: it fails when the file differs from what it makes.
+import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 interface Rule {
@@ -47,13 +48,33 @@ export function hewnProfile(base: Profile, from: string): Profile {
   };
 }
 
+/** The moby/profiles commit a profile of Hewn's names in its comment as the one it was made from. */
+export function madeFrom(profile: Profile): string {
+  const sha = profile.comment?.map((line) => /\(github\.com\/moby\/profiles\) at ([0-9a-f]{40}),/.exec(line)?.[1]).find(Boolean);
+  if (!sha) throw new Error("the profile's comment names no moby/profiles commit");
+  return sha;
+}
+
+/** The profile as the script writes it. */
+export const profileText = (profile: Profile) => `${JSON.stringify(profile, null, "\t")}\n`;
+
 if (import.meta.main) {
-  const ref = process.argv[2] ?? "main";
+  const out = join(resolve(import.meta.dirname, ".."), "docker", "seccomp.json");
+  const check = process.argv[2] === "--check";
+  const ref = check ? madeFrom(JSON.parse(readFileSync(out, "utf8"))) : (process.argv[2] ?? "main");
   const api = (path: string) => fetch(`https://api.github.com/repos/moby/profiles/${path}`, { headers: { accept: "application/vnd.github+json" } }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${path}: HTTP ${r.status}`))));
   const sha = ((await api(`commits/${encodeURIComponent(ref)}`)) as { sha: string }).sha;
   const res = await fetch(`https://raw.githubusercontent.com/moby/profiles/${sha}/seccomp/default.json`);
   if (!res.ok) throw new Error(`seccomp/default.json at ${sha}: HTTP ${res.status}`);
-  const out = join(resolve(import.meta.dirname, ".."), "docker", "seccomp.json");
-  writeFileSync(out, `${JSON.stringify(hewnProfile((await res.json()) as Profile, sha), null, "\t")}\n`);
-  console.log(`docker/seccomp.json from moby/profiles ${sha}`);
+  const made = profileText(hewnProfile((await res.json()) as Profile, sha));
+  if (check) {
+    if (made !== readFileSync(out, "utf8")) {
+      console.error(`docker/seccomp.json isn't what moby/profiles ${sha}'s default makes: run node scripts/seccomp-profile.ts ${sha} and read git diff docker/seccomp.json`);
+      process.exit(1);
+    }
+    console.log(`docker/seccomp.json is what moby/profiles ${sha}'s default makes`);
+  } else {
+    writeFileSync(out, made);
+    console.log(`docker/seccomp.json from moby/profiles ${sha}`);
+  }
 }

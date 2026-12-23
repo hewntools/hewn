@@ -227,7 +227,7 @@ With the key of the Hewn that made the backup, its secrets work. With a new key,
 
 - **Docker says "opening seccomp profile (./seccomp.json) failed"** before Hewn starts: `seccomp.json` isn't beside the compose file. Fetch it as in [Start it](#start-it). A stack manager (Portainer, a NAS's container app) keeps its own copy of the compose file elsewhere: there, name the file by its full path, as in `seccomp=/volume1/docker/hewn/seccomp.json`.
 - **Docker says "unable to apply apparmor profile"** before Hewn starts: Hewn's AppArmor profile isn't loaded on this machine. Load it as in [Start it](#start-it).
-- **"Hewn's sandbox can't run in this container":** the security options are missing; it names which. Without Hewn's seccomp profile, it names the command that fetches it; on Ubuntu or Debian, the step that loads Hewn's AppArmor profile, too (above).
+- **"Hewn's sandbox can't run in this container":** the security options are missing; it names which. Without Hewn's seccomp profile, it names the command that fetches it; on Ubuntu or Debian, the step that loads Hewn's AppArmor profile, too (above). With all three set, the message also says when this machine's kernel allows no user namespaces, or keeps them to root, and gives the setting that allows them. The sandbox needs them, and only the host can change the setting.
 - **"no secrets key is handed in":** make `hewn.key` beside the compose file (above).
 - **"others can read the secrets key's file on the host":** `chmod 600 hewn.key`. On Windows, keep the compose folder on WSL's own disk, where that works.
 - **"the secrets key handed in isn't this home's":** see [The key](#the-key).
