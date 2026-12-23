@@ -54,10 +54,11 @@ describe("seeds", () => {
     const card = (id: string) => t.platform.hubCards(USER, shelf).find((c) => c.id === id)!;
     assert.deepEqual([card("issue-tracker").kind, card("issue-tracker").missing, card("github").kind, card("habits").missing], ["capability", ["github"], "connection", []]);
     assert.deepEqual(t.platform.hubDetail(USER, shelf, "issue-tracker").missing, ["github"]);
-    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools, [{ id: "github", operations: ["list_issues@1", "get_issue@1"], installed: false }]);
+    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools, [{ id: "github", operations: ["list_issues@1", "get_issue@1"], installed: false, effect: null }]);
     await installFrom(t.platform, join(SEEDS, "github"));
     assert.deepEqual(card("issue-tracker").missing, []);
-    assert.equal((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools[0].installed, true);
+    // Once you have GitHub, its pill says what the calls do: both only read.
+    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools[0], { id: "github", operations: ["list_issues@1", "get_issue@1"], installed: true, effect: "read" });
   });
 
   test("the Official shelf: a listing's suggested schedules pass the shelf's own check", () => {
