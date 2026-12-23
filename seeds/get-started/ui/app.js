@@ -75,6 +75,37 @@ function setupList() {
   return list;
 }
 
+/**
+ * The usage counts' question, once on every path (#492): Hewn asks it in its own dialog, and this screen hears only
+ * that it was asked. It shows once a path is taken, until it's asked; with nothing to ask (answered, or a hosted
+ * Hewn, whose setup has no usage counts) it doesn't show.
+ */
+function usageCard() {
+  const card = el("section", { class: "card usage-card", "aria-label": "Usage counts", hidden: true });
+  if (progress.done.includes("usage")) return card;
+  window.hewn.setup().then((state) => {
+    if (state === "refused" || !("usageCounts" in state) || state.usageCounts) return;
+    const said = el("p", { class: "said", role: "status" });
+    const answer = el("button", {}, "Answer…");
+    answer.addEventListener("click", async () => {
+      const result = await window.hewn.ask("usage-counts");
+      if (result === "refused") return (said.textContent = "Answer it in Settings › About.");
+      await save({ done: ["usage"] });
+      card.hidden = true;
+    });
+    card.replaceChildren(
+      el("div", { class: "usage-head" }, el("span", { class: "eyebrow" }, "Usage counts"), el("span", { class: "asked" }, "asked once")),
+      el("p", {}, "Counts, never content. Off until you say yes."),
+      answer,
+      said,
+    );
+    card.hidden = false;
+  });
+  return card;
+}
+/** A path was taken (and left, for Official Tools or Connections), or a build sent: the usage counts' turn. */
+const pathTaken = () => !!progress.path || progress.done.includes("sent");
+
 const SCREENS = {
   start: () => [
     el("div", { class: "eyebrow" }, "Get started"),
@@ -89,6 +120,7 @@ const SCREENS = {
       el("button", { class: "door", onclick: () => go({ path: "build", screen: "builder" }) }, el("span", { class: "art", "aria-hidden": "true" }, "✎"), el("h3", {}, "Build something"), el("p", {}, "Describe a tool in a sentence. A coding agent writes it for you.")),
       el("a", { class: "door", href: "/#/connections", onclick: () => save({ path: "connect", screen: "start" }) }, el("span", { class: "art", "aria-hidden": "true" }, "⇄"), el("h3", {}, "Connect something you already use"), el("p", {}, "Your GitHub, Todoist, Garmin, Notion or Telegram, with your own data in a tool of yours.")),
     ),
+    pathTaken() && usageCard(),
     el("h2", {}, "Set up"),
     setupList(),
   ],
@@ -142,6 +174,7 @@ const SCREENS = {
     stepsBar({ screen: "describe" }),
     el("h1", {}, "It's building"),
     el("p", { class: "lede" }, "A build takes a few minutes. Follow it in the box beside this screen; the tool shows up on Home when it's done."),
+    usageCard(),
     el("div", { class: "foot" }, el("button", { class: "ghost", onclick: () => go({ path: null, screen: "start" }) }, "Back to the start"), el("a", { class: "primary", href: "/#/", style: "text-decoration:none" }, "Go to Home")),
   ],
 };

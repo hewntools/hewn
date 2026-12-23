@@ -8,6 +8,7 @@ import { bar, glassBack, hues, loadSettings, onLeave, put, rewriter, routeAgain,
 import { grantsSheet } from "./grants.js";
 import { askFeedbackOnOpen, intakeView } from "./intake.js";
 import { runFailure } from "./schedules.js";
+import { usageQuestion } from "./settings.js";
 import { shareButton } from "./share.js";
 import { askFix, fixButton, inlineRename, moreMenu, rollbackTo, wideOnly } from "./tool-actions.js";
 
@@ -289,7 +290,7 @@ async function setupState() {
 
 /**
  * One of Hewn's own sheets over a tool's screen, at its ask (session.js `hewn.ask`, since Hewn 0.5.0): "builder" (who builds
- * tools) or "new" (the box for a new tool, in a drawer). Only Get started as shipped with Hewn may ask, only from the
+ * tools), "new" (the box for a new tool, in a drawer) or "usage-counts" (the usage counts' question). Only Get started as shipped with Hewn may ask, only from the
  * owner's click in its frame; anything else is refused. The tool hears "done" or "not-now", never a value: what's set
  * is set in Hewn's sheet, by the owner.
  */
@@ -299,6 +300,8 @@ async function answerAsk(m, frame, c, drawerApi) {
   // A hosted Hewn's builder is its own: nothing to choose.
   if (m.sheet === "builder") return answer((await loadSettings().catch(() => null))?.hosted ? "done" : (await jobPicker().catch(() => null)) ? "done" : "not-now");
   if (m.sheet === "new") return answer(await drawerApi.openNew());
+  // The usage counts' question (#492). A hosted Hewn sends none: nothing to ask, nothing shown.
+  if (m.sheet === "usage-counts") return answer((await loadSettings().catch(() => null))?.hosted ? "done" : (await usageQuestion().catch((e) => (fail(e), false))) ? "done" : "not-now");
   answer("refused");
 }
 

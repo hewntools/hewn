@@ -68,6 +68,8 @@ A new Hewn opens **Get started**, a tool from [Official Tools](using-hewn.md#off
 
 Under **Set up**, Get started lists what's done and what's still open: who builds your tools, an agent connected, reaching Hewn from anywhere, a passkey, a backup folder and your answer on usage counts. Each open one links to where it's done, and a step done elsewhere, in Settings or a terminal, shows as done when you come back.
 
+Once you've taken a path, the question on **usage counts** comes once in Get started: **Answer…** opens it in Hewn's own dialog, with [What Hewn sends](what-hewn-sends.md). Not now, or no answer, sends nothing.
+
 Get started opens by itself while it's your only tool. **Later** goes to Home, where its tile stays; delete it when you're done, and Official Tools have it again. Agents don't see it.
 
 To connect the agents on this machine that will use your tools (Claude Code, Codex, OpenCode), see [Connecting agents](agents.md).

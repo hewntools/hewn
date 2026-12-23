@@ -13,7 +13,7 @@ import { allowanceWords, creditWords, modelsPage, PROVIDERS, usd } from "./model
 import { instructionsSheet } from "./tool-actions.js";
 import { segmented } from "./widgets.js";
 
-export { SECTIONS, settingsFrame, settingsPage };
+export { SECTIONS, settingsFrame, settingsPage, usageQuestion, usageWhy };
 
 // ---------- Settings: General · AI · Remote access · Data · About ----------
 
@@ -475,6 +475,20 @@ async function dataSection() {
 const DOCS_URL = "https://github.com/hewntools/hewn/tree/main/docs#readme";
 /** Every field the usage counts send, and the release check's requests. */
 const SENDS_URL = "https://github.com/hewntools/hewn/blob/main/docs/what-hewn-sends.md";
+/** The usage counts' words, the same in Settings and wherever the question is asked. */
+const usageWhy = () => ["Helps decide what to build and fix. Once a day, numbers only. ", h("a", { href: SENDS_URL, target: "_blank", rel: "noopener" }, "What Hewn sends ›")];
+
+/**
+ * The usage counts' question, in Hewn's own dialog (#492): asked once by Get started and once after an update. Send
+ * them turns them on; Not now leaves them unanswered, and an unanswered question sends nothing. Resolves whether
+ * they're on.
+ */
+async function usageQuestion() {
+  if (!(await confirmDialog({ title: "Send anonymous usage counts?", body: usageWhy(), confirm: "Send them", cancel: "Not now" }))) return false;
+  setSettings(await api("/settings", { method: "PUT", body: { usageCounts: true } }));
+  toast("Hewn sends anonymous usage counts once a day");
+  return true;
+}
 
 async function aboutSection() {
   const here = stillHere();
@@ -537,7 +551,7 @@ async function aboutSection() {
       // Hosted: the host moves this Hewn to new releases.
       !s.hosted && setting("Check for new versions", "Asks npm and GitHub at most twice a day.", releaseCheck),
       // Hosted: never asked, never sent.
-      !s.hosted && setting("Send anonymous usage counts", ["Helps decide what to build and fix. Once a day, numbers only. ", h("a", { href: SENDS_URL, target: "_blank", rel: "noopener" }, "What Hewn sends ›")], usageCounts),
+      !s.hosted && setting("Send anonymous usage counts", usageWhy(), usageCounts),
       setting("Licence", "AGPL-3.0-or-later · spec and UI kit Apache-2.0"),
     ),
   );

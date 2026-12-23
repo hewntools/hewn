@@ -46,6 +46,11 @@
     .foot .note { flex: 1; color: var(--text-3); font-size: 13px; min-width: 14em; }
     .primary { background: var(--accent); color: var(--accent-text); border: 0; border-radius: 12px; padding: 11px 18px; font: 600 15px var(--font); cursor: pointer; }
     .primary[disabled] { opacity: .6; cursor: default; }
+    .usage-card { margin-top: 24px; }
+    .usage-card[hidden] { display: none; }
+    .usage-card .usage-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+    .usage-card .asked { color: var(--text-3); font-size: 13px; }
+    .usage-card p:not(.said) { margin: 8px 0 14px; color: var(--text-2); }
     .said { margin-top: 14px; color: var(--text-2); font-size: 14px; }
     .examples { color: var(--text-2); font-size: 14px; margin: 0; }
     .setup-list { list-style: none; margin: 0; padding: 4px 18px; border-radius: 16px; background: var(--surface-solid); border: 1px solid var(--line); }

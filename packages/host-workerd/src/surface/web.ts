@@ -563,9 +563,14 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   // lowering what was told. A page that doesn't say which tells nothing.
   if (resource === "inbox" && id === "release" && method === "POST") {
     platform.agents(owner); // owner only
-    const shown: unknown = (await readJson(req)).version;
+    const body = await readJson(req);
+    const shown: unknown = body.version;
     const running = host.version ? await host.version().catch(() => undefined) : undefined;
-    if (typeof shown === "string" && parseVersion(shown) && running && (cmpVersion(shown, running) ?? 1) <= 0) tell(platform, shown);
+    if (typeof shown === "string" && parseVersion(shown) && running && (cmpVersion(shown, running) ?? 1) <= 0) {
+      tell(platform, shown);
+      // The question went with it: asked, answered or not (no answer is a no), and not asked again.
+      if (body.askedUsage === true && platform.registry.getKv(USAGE_ASKED) === undefined) platform.registry.setKv(USAGE_ASKED, shown);
+    }
     return { ok: true };
   }
 
@@ -1197,10 +1202,14 @@ export interface InboxItem {
   command?: string;
   /** "updates": the tools that have one, for the row's icons. */
   capabilityIds?: string[];
+  /** "release": the usage counts' question goes with it (asked once after an update, never on a hosted Hewn: #492). */
+  askUsage?: boolean;
 }
 
 /** The version of Hewn the owner was last told about (the Inbox's notice after an upgrade), in platform_kv. */
 export const RELEASE_TOLD = "inbox:release-told";
+/** The update whose notice asked about the usage counts (#492), in platform_kv: once asked, a later update doesn't ask. */
+export const USAGE_ASKED = "inbox:usage-asked";
 /** The first version that says so: a Hewn on an older one runs a checkout ahead of its release, and says nothing. */
 const RELEASE_TOLD_FROM = "0.4.14";
 /** A release version: its numbers and pre-release identifiers ("0.4.14-rc.2+abc" → [0, 4, 14], ["rc", 2]); null for anything else ("unknown", a number). */
@@ -1242,7 +1251,7 @@ function tell(platform: Platform, version: string) {
  * one told, so an upgrade before then still shows. Hewn fetches nothing for it: the version is the running one's, the
  * host's own.
  */
-export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, "version">): Promise<InboxItem[]> {
+export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, "version"> & Partial<Pick<SurfaceHost, "settings" | "hosted">>): Promise<InboxItem[]> {
   const version = host.version ? await host.version().catch(() => undefined) : undefined;
   // Not a release's version ("unknown"): nothing to say, nothing kept.
   if (!version || !parseVersion(version)) return [];
@@ -1253,7 +1262,10 @@ export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, 
   const told = stored !== undefined ? stored : parseVersion(madeBy) ? madeBy : undefined;
   if (told === undefined && (platform.registry.getKv(STORE_CREATED) !== undefined || (cmpVersion(version, RELEASE_TOLD_FROM) ?? 0) < 0)) return (tell(platform, version), []);
   if (told !== undefined && !newerThanTold(version, told)) return (stored === undefined && tell(platform, version), []);
-  return [{ kind: "release", id: version, title: `Hewn is updated to ${version}`, detail: "What's new ›", severity: "info", action: "What's new ›" }];
+  // The usage counts' question, once, with the first notice after an update while it's unanswered (a hosted Hewn sends none).
+  const askUsage =
+    !host.hosted && !!host.settings && platform.registry.getKv(USAGE_ASKED) === undefined && (await host.settings.read().catch(() => ({ usageCounts: false }))).usageCounts === undefined;
+  return [{ kind: "release", id: version, title: `Hewn is updated to ${version}`, detail: "What's new ›", severity: "info", action: "What's new ›", ...(askUsage ? { askUsage } : {}) }];
 }
 
 /** ["A", "B", "C"] → "A, B and C". */

@@ -604,20 +604,23 @@ export class Registry {
 
   // ---------- metrics (aggregates only; never inputs, outputs or names of data) ----------
 
-  /** Counts for the metrics endpoint: tools, builds, calls (from the call logs), model use this month. */
-  metricsSnapshot(since24h: string, since7d: string, month: string) {
+  /**
+   * Counts for the metrics endpoint: tools, builds, calls (from the call logs), model use this month. `leaveOut`: a tool
+   * none of the counts of tools, builds or calls include (the usage counts leave Get started out).
+   */
+  metricsSnapshot(since24h: string, since7d: string, month: string, leaveOut = "") {
     const all = <T>(sql: string, ...args: unknown[]) => this.db.prepare(sql).all(...args) as T[];
     const one = <T>(sql: string, ...args: unknown[]) => this.db.prepare(sql).get(...args) as T;
     const tools = one<{ active: number; archived: number; unversioned: number }>(`
       SELECT sum(CASE WHEN archived_at IS NULL AND active_version IS NOT NULL THEN 1 ELSE 0 END) AS active,
              sum(CASE WHEN archived_at IS NOT NULL THEN 1 ELSE 0 END) AS archived,
              sum(CASE WHEN archived_at IS NULL AND active_version IS NULL THEN 1 ELSE 0 END) AS unversioned
-      FROM capabilities`);
-    const builds = all<{ status: string; n: number }>("SELECT status, count(*) AS n FROM builds GROUP BY status");
+      FROM capabilities WHERE id <> ?`, leaveOut);
+    const builds = all<{ status: string; n: number }>("SELECT status, count(*) AS n FROM builds WHERE capability_id <> ? GROUP BY status", leaveOut);
     const buildTime = one<{ n: number; seconds: number | null }>(`
       SELECT count(*) AS n, sum((julianday(updated_at) - julianday(created_at)) * 86400) AS seconds
-      FROM builds WHERE status = 'promoted' AND created_at >= ?`, since7d);
-    const calls = (since: string) => all<{ capability_id: string; entry: string }>("SELECT capability_id, entry FROM capability_logs WHERE at >= ?", since);
+      FROM builds WHERE status = 'promoted' AND created_at >= ? AND capability_id <> ?`, since7d, leaveOut);
+    const calls = (since: string) => all<{ capability_id: string; entry: string }>("SELECT capability_id, entry FROM capability_logs WHERE at >= ? AND capability_id <> ?", since, leaveOut);
     const model = one<{ usd: number | null; input: number | null; output: number | null; calls: number }>(`
       SELECT sum(cost_usd) AS usd, sum(input_tokens) AS input, sum(output_tokens) AS output, count(*) AS calls
       FROM model_calls WHERE month = ?`, month);

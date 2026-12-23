@@ -8,6 +8,7 @@ import { waitingPill } from "./build.js";
 import { brandTile, go, goAfter, put, routeAgain } from "./frame.js";
 import { BELL } from "./glyphs.js";
 import { grantsSheet, signInDialog } from "./grants.js";
+import { usageWhy } from "./settings.js";
 import { updatesNotNow, updatesSheet } from "./hub.js";
 import { buildingLabel } from "./home.js";
 import { keySheet } from "./models.js";
@@ -36,18 +37,23 @@ document.body.append(banner);
  * upgrade while the Inbox was open still gets its own notice.
  */
 let releaseShown = null;
+// The usage counts' question went with it (#492): asked once, answered or not. `usageAnswered`: gone from this Inbox.
+let usageShown = false;
+let usageAnswered = false;
 const releaseTold = () => {
   if (!releaseShown) return;
   const version = releaseShown;
+  const askedUsage = usageShown;
   releaseShown = null;
-  api("/inbox/release", { method: "POST", body: { version } })
+  usageShown = false;
+  api("/inbox/release", { method: "POST", body: { version, askedUsage } })
     .then(() => pollInbox())
     .catch(() => {});
 };
 // Leaving the page with the Inbox open: told all the same (a request that outlives the page).
 addEventListener("pagehide", () => {
   if (inboxPanel.isConnected && releaseShown)
-    fetch("/api/inbox/release", { method: "POST", keepalive: true, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ version: releaseShown }) }).catch(() => {});
+    fetch("/api/inbox/release", { method: "POST", keepalive: true, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ version: releaseShown, askedUsage: usageShown }) }).catch(() => {});
 });
 const closeInbox = (focus = false) => {
   const wasOpen = inboxPanel.isConnected;
@@ -169,10 +175,36 @@ async function renderInbox() {
       h("span", { class: "faint", "aria-hidden": "true" }, "↗"),
     );
   };
+  // Under the notice after an update, once: the usage counts' question, answered here (#492). Not now leaves it
+  // unanswered, and unanswered sends nothing.
+  const usageRow = () => {
+    usageShown = true;
+    const done = () => ((usageAnswered = true), row.remove());
+    const yes = h("button", { class: "sm primary" }, "Send them");
+    yes.addEventListener("click", async () => {
+      yes.disabled = true;
+      try {
+        await api("/settings", { method: "PUT", body: { usageCounts: true } });
+        toast("Hewn sends anonymous usage counts once a day");
+        done();
+      } catch (e) {
+        yes.disabled = false;
+        fail(e);
+      }
+    });
+    const row = h(
+      "div",
+      { class: "inbox-row usage-ask", role: "group", "aria-label": "Send anonymous usage counts?" },
+      h("span", { class: "dot" }),
+      h("div", { class: "grow" }, h("span", { class: "title" }, "Send anonymous usage counts?"), h("span", { class: "small muted" }, usageWhy())),
+      h("div", { class: "row tight" }, h("button", { class: "sm", onclick: done }, "Not now"), yes),
+    );
+    return row;
+  };
   // The whole row opens it; what it opens to stays in the row's label.
   const needRow = (n) =>
     n.kind === "release"
-      ? releaseRow(n)
+      ? [releaseRow(n), n.askUsage && !usageAnswered && usageRow()]
       : h(
       "div",
       { class: "inbox-row link", role: "button", tabindex: 0, "aria-label": `${n.title}: ${n.detail}. ${n.action}`, onclick: () => openNeed(n), onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openNeed(n)) },
