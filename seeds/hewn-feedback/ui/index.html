@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hewn Feedback</title>
+  <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main class="page fb">
+    <header class="hero" id="hero">
+      <div class="hero-top" id="hero-top">
+        <h1><span class="count" id="count">–</span> <span class="count-word">open</span></h1>
+        <button type="button" class="quiet" id="refresh">Refresh</button>
+      </div>
+      <p class="hero-sub" id="hero-sub">Your issues on GitHub</p>
+      <ol class="strip" id="strip" aria-label="Your issues and drafts" hidden></ol>
+    </header>
+
+    <div class="notice" id="github" hidden></div>
+    <div class="notice danger" id="load-error" role="alert" hidden>
+      <p id="load-error-text"></p>
+      <button type="button" class="sm" id="retry">Try again</button>
+    </div>
+
+    <form class="box" id="box" autocomplete="off">
+      <label class="visually-hidden" for="text">Your feedback</label>
+      <textarea id="text" rows="6" maxlength="60000" placeholder="What happened, or what you wish for. The first line becomes the title."></textarea>
+      <p class="box-note" id="too-long" hidden>The text is too long to fill in on GitHub's page. Pressing Post puts it on your clipboard, to paste there.</p>
+      <div class="match" id="match" hidden></div>
+      <p class="box-note">Issues on GitHub are public: anyone can read what you post.</p>
+      <div class="box-foot">
+        <p class="kept"><span id="kept">Kept as a draft as you type</span><span id="drafts-link"></span></p>
+        <button type="button" class="quiet" id="new" hidden>New</button>
+        <a class="btn post" id="post" href="https://github.com/hewntools/hewn/issues/new" target="_blank" rel="noopener noreferrer">Post on GitHub ↗</a>
+      </div>
+      <p class="after" id="after" role="status" hidden></p>
+    </form>
+
+    <section id="drafts-sec" hidden aria-labelledby="drafts-h">
+      <h2 class="small-h" id="drafts-h">Drafts</h2>
+      <ol class="rows" id="drafts"></ol>
+    </section>
+
+    <section id="changed-sec" hidden aria-labelledby="changed-h">
+      <div class="sec-head">
+        <h2 id="changed-h">What changed</h2>
+        <button type="button" class="quiet" id="all-seen">All looked at</button>
+      </div>
+      <ol class="rows" id="changed"></ol>
+    </section>
+
+    <section id="issues-sec" aria-labelledby="issues-h">
+      <h2 id="issues-h">All your issues</h2>
+      <ol class="rows" id="issues"></ol>
+      <p class="empty" id="issues-empty" hidden></p>
+    </section>
+
+    <p class="about">Nothing is posted from here: you press Submit on GitHub's page.<span id="looked"></span></p>
+  </main>
+  <div class="toast-region" id="toasts" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
