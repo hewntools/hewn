@@ -949,6 +949,27 @@ try {
       await page.goto(`${web}/#/app/get-started`);
       await page.reload();
       await getStarted().getByRole("list", { name: "Set up" }).waitFor({ timeout: 15_000 });
+      // The confirm itself refused (its ask ran out, was used, or Get started changed): one sentence says so, not a
+      // reason per row.
+      await start();
+      await page.route(CONFIRM, (r: any) => r.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "not_found", message: "no such ask" }) }));
+      await askFromScreen({ area: "agents", set: { approvalMode: "live" } });
+      await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
+      const none = page.locator("dialog.allow-sheet[open]", { hasText: "The changes weren't set" });
+      await none.getByText("This request has expired, was already answered, or Get started was changed since. Press Set it up again.").waitFor({ timeout: 15_000 });
+      if (await none.getByText("isn't connected any more").count()) throw new Error("a refused confirm blamed the agents");
+      // Its pictures, light and dark, on a desktop and a phone.
+      for (const colorScheme of ["light", "dark"] as const)
+        for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
+          await page.emulateMedia({ colorScheme });
+          await page.setViewportSize(viewport);
+          await page.waitForTimeout(300);
+          await page.screenshot({ path: shot(`allow-none-set-${colorScheme}-${form}`) });
+        }
+      await page.emulateMedia({ colorScheme: null });
+      await page.setViewportSize({ width: 1000, height: 900 });
+      await none.getByRole("button", { name: "OK" }).click({ timeout: 15_000 });
+      await page.unroute(CONFIRM);
       // An ask Hewn doesn't know (who builds, here) is refused, and no confirm shows.
       const odd = await askFromScreen({ area: "agents", set: { builder: "codex" } });
       await answered(odd, "refused");
