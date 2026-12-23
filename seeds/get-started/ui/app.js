@@ -358,18 +358,18 @@ const SETUP = [
   ["usageCounts", "Usage counts: your answer", "Whether this Hewn sends a few counts, never your data.", "/#/settings/about"],
 ];
 
-/** What's left, then what's done, read again whenever this screen is shown again. */
+/** What's left: only the steps still open. Read again whenever this screen is shown again. */
 function setupList() {
   const list = el("ul", { class: "left card", "aria-label": "Set up" });
   const fill = async () => {
     await readSetup();
     const steps = SETUP.filter(([key]) => key in setup);
     if (!steps.length) return list.replaceChildren(el("li", { class: "note" }, "Hewn's setup can't be read here."));
-    const row = ([key, label, why, href]) =>
-      setup[key]
-        ? el("li", { class: "done" }, el("span", { class: "dot done", "aria-hidden": "true" }), el("div", { class: "col" }, el("span", {}, label)), el("span", { class: "small faint" }, "Done"))
-        : el("li", {}, el("span", { class: "dot", "aria-hidden": "true" }), el("div", { class: "col" }, el("span", {}, label), el("span", { class: "small muted" }, why)), el("a", { class: "btn sm", href }, "Set it up"));
-    list.replaceChildren(...steps.filter(([k]) => !setup[k]).map(row), ...steps.filter(([k]) => setup[k]).map(row));
+    const open = steps.filter(([key]) => !setup[key]);
+    list.replaceChildren(
+      ...open.map(([, label, why, href]) => el("li", {}, el("span", { class: "dot", "aria-hidden": "true" }), el("div", { class: "col" }, el("span", {}, label), el("span", { class: "small muted" }, why)), el("a", { class: "btn sm", href }, "Set it up"))),
+      ...(open.length ? [] : [el("li", { class: "note" }, "Nothing left: everything Hewn asks about is set up.")]),
+    );
   };
   fill();
   list.refresh = fill;

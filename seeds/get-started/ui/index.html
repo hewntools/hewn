@@ -119,10 +119,9 @@
     .left { list-style: none; margin: 0; padding: 4px 18px; }
     .left li { display: flex; gap: 12px; align-items: center; padding: 11px 0; border-top: 1px solid var(--border); }
     .left li:first-child { border-top: 0; }
+    .left li.note { color: var(--text-2); }
     .left li .col { flex: 1; }
-    .left li.done .col { color: var(--text-2); }
     .left .dot { width: 10px; height: 10px; border-radius: 2px; flex: none; background: var(--surface-3); }
-    .left .dot.done { background: var(--gs-b); }
     .band .grow { flex: 1; }
 
     @media (max-width: 640px) {
@@ -146,6 +145,9 @@
       .door p { font-size: 13px; }
       .hints { grid-template-columns: 1fr; }
       .powers { grid-template-columns: 1fr; }
+      /* The agent row: pictures and words on one line, the chip or button under the words. */
+      .agent-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: start; }
+      .agent-row > :last-child { grid-column: 2; justify-self: start; }
       .pipe { grid-template-columns: 1fr; gap: 8px; }
       .map { grid-template-columns: 1fr 1fr; }
     }
