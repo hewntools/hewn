@@ -13,8 +13,8 @@
     }
   ],
   "summary": {
-    "message": "Write feedback on Hewn as drafts, post each as an issue on Hewn's own GitHub repository from GitHub's own page, and follow your issues there: open or closed, labels, milestone and new comments, on its screen and in a widget. Following needs the GitHub connection; writing and posting work without it.",
-    "keeps": "Your drafts, and your issues on hewntools/hewn as GitHub last gave them and as you last looked at them, are kept in the tool. A draft goes nowhere until you open GitHub's page for it and press Submit there.",
+    "message": "Write feedback on Hewn, post it on Hewn's GitHub from GitHub's own page, and follow how your issues there are going. Following needs the GitHub connection; writing and posting work without it.",
+    "keeps": "Your drafts and your issues on hewntools/hewn are kept in the tool. A draft goes nowhere until you press Submit on GitHub's page.",
     "reaches": "",
     "findings": [
       {
