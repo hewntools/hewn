@@ -12,7 +12,12 @@
 // machine) and the builder check is the real one: the first run as a new user has it.
 // A Chromium-based browser must be installed (see `hewn doctor`, Visual check). Screenshots go to e2e-fr-*.png in the
 // temp folder, or in SHOTS_DIR when that's set. With OPEN_REQUESTS=1 each step that passes prints what the main page
-// still waits for (a failing one always does).
+// still waits for (a failing one always does); with E2E_STACK=1 a failing one prints its stack, to the line.
+//
+// CI runs it in parts, side by side (E2E_PART=2/4 runs part 2 of 4; without it, as above, every step runs, in one
+// Hewn). Each part starts a fresh Hewn and browser, runs the steps before `part(1)` (Get started, an agent connected,
+// the first build: what the others build on), then its own steps in order. Steps that lean on an earlier one's state
+// stay in one part; a step a later part needs too says so (`alsoIn`). A part's time is checked by its job's timeout.
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import { createRequire } from "node:module";
@@ -214,6 +219,14 @@ await page.addInitScript(() => {
   }).observe(document, { childList: true, subtree: true });
 });
 let failed = false;
+// The part asked for (E2E_PART=n/total), and the part the steps being read belong to: 0 for those every part runs.
+const PART = /^(\d+)\/(\d+)$/.exec(process.env.E2E_PART ?? "");
+const onlyPart = PART ? Number(PART[1]) : 0;
+if (process.env.E2E_PART && (!PART || onlyPart < 1 || onlyPart > Number(PART[2]))) throw new Error(`E2E_PART is ${process.env.E2E_PART}: it takes n/total, as 2/4`);
+let inPart = 0;
+let parts = 0;
+/** The steps from here on are part `n`'s. */
+const part = (n: number) => void (inPart = parts = n);
 /** The main page's fetches and event streams still open (see hewnOpen above); an answer of its own if the page won't say. */
 const stillOpen = (): Promise<string[]> =>
   Promise.race([page.evaluate(() => ((window as any).hewnOpen?.() ?? ["(no list on this page)"]) as string[]), new Promise<string[]>((ok) => setTimeout(() => ok(["(the page didn't answer in 5 s)"]), 5000).unref())]).catch((e: Error) => [`(${e.message.split("\n")[0]})`]);
@@ -252,7 +265,8 @@ const getStarted = () => page.frameLocator(".app-frame");
  * where the thing stays. Edit Home's wiggle, which never ends, doesn't count.
  */
 const settled = (p: any) => p.waitForFunction(() => !document.getAnimations().some((a) => a.playState === "running" && a.effect?.getTiming().iterations !== Infinity));
-const step = async (name: string, fn: () => Promise<void>) => {
+const step = async (name: string, fn: () => Promise<void>, { alsoIn = [] }: { alsoIn?: number[] } = {}) => {
+  if (onlyPart && inPart && inPart !== onlyPart && !alsoIn.includes(onlyPart)) return;
   try {
     await fn();
     console.log("✔", name);
@@ -260,6 +274,7 @@ const step = async (name: string, fn: () => Promise<void>) => {
   } catch (e) {
     failed = true;
     console.log("✖", name, (e as Error).message.split("\n")[0]);
+    if (process.env.E2E_STACK) console.log((e as Error).stack);
     console.log(`the main page's trail, last ${Math.min(trail.length, 80)} lines:\n${trail.slice(-80).join("\n")}`);
     console.log(`what that page still waits for, with when each began by its own clock:\n${(await stillOpen()).join("\n")}`);
     console.log(`Hewn's tools list asked for now, ${await askAfresh()}`);
@@ -1046,6 +1061,9 @@ try {
     }
   });
 
+  // What every part builds on ends here: Get started, done and deleted; the agent, approved; Reading List, built.
+  part(1);
+
   await step("Official Tools under + New: the Official tools, a tool's page, its Source code, Install opens the install sheet (cancelled); no Hub tab; ⌘K has Official Tools last", async () => {
     const tabs = await page.locator("nav.main-nav a").allTextContents();
     if (tabs.includes("Hub")) throw new Error(`tabs: ${tabs.join(", ")}`);
@@ -1793,6 +1811,8 @@ try {
       if (await files.getByRole("button", { name: "Changes" }).count()) throw new Error("v1 offers Changes");
     });
 
+  // Parts 2 and 4 lean on this one too: Activity shows the call allowed here, and UI Counter stays for a phone's
+  // Settings (no wider than the screen).
   await step("an agent's destructive call waits for the owner, who allows it once", async () => {
     // A counter with a destructive reset, installed by the owner.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-reset-"));
@@ -1825,7 +1845,7 @@ export const operations = {
     if (r.isError || JSON.parse(r.content[0].text).result.count !== 0) throw new Error(r.content[0].text);
     await client.close();
     rmSync(dir, { recursive: true, force: true });
-  });
+  }, { alsoIn: [2, 4] });
 
   await step("an agent's calls of one operation, waiting together: the tab's title counts them, and Allow all 3 lets each run", async () => {
     // A counter whose destructive reset takes a value, so each call is its own.
@@ -2740,6 +2760,8 @@ export const operations = {
     if (after !== 409) throw new Error(`a preview after the decision: ${after}`);
     if ((await live()) !== before) throw new Error("the owner's data changed");
   });
+
+  part(2);
 
   await step("a tool from a file: Share… shows its sample data, and opens on the version on screen", async () => {
     const files = { ...readTree(SEED), "sample/calls.json": Buffer.from(JSON.stringify([{ operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } }])) };
@@ -5660,6 +5682,8 @@ export const operations = {
       await okJson("the tools' order as it was", ownerApi("/home/order", "PUT", { ids: orderBefore }));
     },
   };
+  part(3);
+
   await step("Home's folders: a tool's menu makes one where the tool is, its name ready to type, and moves another tool into it; the folder opens over Home with its tools, and Esc or a tap outside closes it; a tool moves out again; search finds a folder's tools by its name and says the folder on their rows; with A–Z it stands among the tools by its name; removing it puts its tools back where it was (#271)", async () => {
     const { install, same, tilesOf, shows, saved } = folders;
     const before = await okJson("Home", ownerApi("/home"));
@@ -7786,7 +7810,10 @@ export const operations = {
       }
       // At Compact, 4 columns: two small widgets side by side and a medium one, so one mark's tooltip ends at its tile's
       // edge and one is pulled back in (#376), here and below. (At Between and Spacious a phone has 3, and a small widget starts its row.)
-      const spaced = async (density: string) => okJson(`Home at ${density}`, ownerApi("/home/layout", "PUT", { entries: (await okJson("Home", ownerApi("/home"))).layout.map(storedEntry), density }));
+      // Own Widget's tiles go first, whatever else earlier steps left on Home: its icon, then its widgets as placed. So
+      // on a phone the first strip stands in the middle columns (pulled in) and a later one at the edge (.end).
+      const ownFirst = (es: any[]) => [...es.filter((e) => e.id === "own-widget"), ...es.filter((e) => e.id !== "own-widget")];
+      const spaced = async (density: string) => okJson(`Home at ${density}`, ownerApi("/home/layout", "PUT", { entries: ownFirst((await okJson("Home", ownerApi("/home"))).layout.map(storedEntry)), density }));
       await spaced("compact");
       // A tooltip that Escape put away has no box to measure, so it misses the measuring as the window changes; it is
       // measured as it comes back (#376). On a phone, a mark whose tooltip is pulled in (no room either way) focused,
@@ -8487,6 +8514,8 @@ export const operations = {
       }
     }
   });
+
+  part(4);
 
   await step("a widget its tool draws shows in an agent's chat (a stand-in chat client): its largest size unless the agent names one, in light and dark, wide and narrow; the model's side has no markup; a tap runs as the chat's agent and a destructive one waits for the owner; nothing its tool wrote runs or loads (#267)", async () => {
     // The tools this step installs, deleted at its end whatever happens.
@@ -9956,6 +9985,11 @@ export const operations = {
     }
   } else console.log("- Firefox isn't installed here: its public sign-in steps are skipped");
 } finally {
+  // CI's matrix and the parts here agree, so no step goes unrun (read once every step was reached).
+  if (PART && !failed && Number(PART[2]) !== parts) {
+    failed = true;
+    console.log(`✖ the E2E has ${parts} parts, and E2E_PART=${process.env.E2E_PART} asks for one of ${PART[2]}: CI's matrix (ci.yml) has to list each`);
+  }
   await browser.close();
   await sv.stop();
   rmSync(root, { recursive: true, force: true });
