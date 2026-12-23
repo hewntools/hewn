@@ -48,6 +48,33 @@ function stepsBar(back) {
   );
 }
 
+/** The setup steps Hewn tells of (hewn.setup): each done or not, with where it's done in Hewn. */
+const STEPS = [
+  ["builder", "Who builds your tools", "/#/settings/ai"],
+  ["agents", "An agent connected", "/#/agents"],
+  ["publicAddress", "Reach Hewn from anywhere", "/#/settings/remote"],
+  ["passkey", "A passkey", "/#/settings/remote"],
+  ["backupFolder", "A backup folder", "/#/settings/data"],
+  ["usageCounts", "Usage counts: your answer", "/#/settings/about"],
+];
+
+/** Set up: what's done and what's open, read again whenever this screen is shown again. */
+function setupList() {
+  const list = el("ul", { class: "setup-list", "aria-label": "Set up" });
+  const fill = async () => {
+    const state = await window.hewn.setup();
+    if (state === "refused") return list.replaceChildren(el("li", { class: "setup-row note" }, "Hewn's setup can't be read here."));
+    list.replaceChildren(
+      ...STEPS.filter(([key]) => key in state).map(([key, label, href]) =>
+        el("li", { class: state[key] ? "setup-row done" : "setup-row" }, el("span", { class: "mark", "aria-hidden": "true" }, state[key] ? "✓" : ""), el("span", { class: "label" }, label), state[key] ? el("span", { class: "done-word" }, "Done") : el("a", { href }, "Set up ›")),
+      ),
+    );
+  };
+  fill();
+  list.refresh = fill;
+  return list;
+}
+
 const SCREENS = {
   start: () => [
     el("div", { class: "eyebrow" }, "Get started"),
@@ -62,6 +89,8 @@ const SCREENS = {
       el("button", { class: "door", onclick: () => go({ path: "build", screen: "builder" }) }, el("span", { class: "art", "aria-hidden": "true" }, "✎"), el("h3", {}, "Build something"), el("p", {}, "Describe a tool in a sentence. A coding agent writes it for you.")),
       el("a", { class: "door", href: "/#/connections", onclick: () => save({ path: "connect", screen: "start" }) }, el("span", { class: "art", "aria-hidden": "true" }, "⇄"), el("h3", {}, "Connect something you already use"), el("p", {}, "Your GitHub, Todoist, Garmin, Notion or Telegram, with your own data in a tool of yours.")),
     ),
+    el("h2", {}, "Set up"),
+    setupList(),
   ],
 
   builder: () => {
@@ -121,6 +150,10 @@ function draw() {
   const make = SCREENS[progress.screen] ?? SCREENS.start;
   root.replaceChildren(...make());
 }
+
+// Back on this screen (another tab, Settings, a terminal): what's set up is read again.
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && document.querySelector(".setup-list")?.refresh?.());
+addEventListener("focus", () => document.querySelector(".setup-list")?.refresh?.());
 
 (async () => {
   const r = await call("get_progress");
