@@ -336,13 +336,13 @@ const SCREENS = {
       el(
         "details",
         { class: "fine" },
-        el("summary", {}, "What the stops mean ›"),
+        el("summary", {}, "What the stops mean"),
         el("p", { class: "small muted" }, "Say you ask Claude Code: ", el("q", {}, "add a weekly chart to my Issue tracker."), " Claude Code writes the change. Then it's checked: its tests must pass and none of your data may be lost."),
         el("ul", { class: "small muted" }, ...STYLES.map((s) => el("li", {}, el("b", {}, s.name), " · ", s.line))),
         el("ul", { class: "small muted" }, el("li", {}, el("b", {}, "Code read"), " · your builder reads the change and says what it does with your data."), el("li", {}, el("b", {}, "Second look"), " · for a new tool, its screen gets a critique, then the details.")),
         el("p", { class: "small muted" }, "Each is another run of your builder: more time, more of your plan."),
       ),
-      el("details", { class: "fine" }, el("summary", {}, "Set each agent on its own ›"), el("p", { class: "small muted" }, "Each agent follows the style you set here, unless you give it its own. Give an agent its own in ", el("a", { href: "/#/agents" }, "Agents"), ", under that agent.")),
+      el("details", { class: "fine" }, el("summary", {}, "Set each agent on its own"), el("p", { class: "small muted" }, "Each agent follows the style you set here, unless you give it its own. Give an agent its own in ", el("a", { href: "/#/agents" }, "Agents"), ", under that agent.")),
       said,
       el("div", { class: "foot" }, setUp, el("button", { class: "btn", onclick: () => go({ screen: nextAfter("approve") }) }, "Next")),
     ];
@@ -385,7 +385,7 @@ const SCREENS = {
       el(
         "details",
         { class: "fine" },
-        el("summary", {}, "What an address takes ›"),
+        el("summary", {}, "What an address takes"),
         el("ol", { class: "steps-ol small muted" }, el("li", {}, "A domain you own"), el("li", {}, "One command in a terminal on this Mac"), el("li", {}, "A DNS record and a proxy, written out for you to copy"), el("li", {}, "A passkey on your phone")),
         el("p", { class: "small muted" }, "A Mac that sleeps can't answer. A machine that stays on can: a Mac mini, a home server."),
       ),
@@ -412,7 +412,7 @@ const SCREENS = {
         ? el("div", { class: "col" }, el("span", {}, "Your own folder"), el("span", { class: "small ok-ink" }, "A folder of your own is chosen."))
         : el("div", { class: "col" }, el("span", {}, "The default folder"), el("span", { class: "small muted mono" }, "~/.hewn-backups"), el("span", { class: "small warn-ink" }, "It's on the same disk as your data: if the disk dies, both are lost.")),
     ),
-    el("details", { class: "fine" }, el("summary", {}, "Your keys aren't in the copy ›"), el("p", { class: "small muted" }, "Tokens and keys are locked with Hewn's secrets key, kept in this Mac's Keychain. A copy restored on another machine needs that key, or you paste your tokens again.")),
+    el("details", { class: "fine" }, el("summary", {}, "Your keys aren't in the copy"), el("p", { class: "small muted" }, "Tokens and keys are locked with Hewn's secrets key, kept in this Mac's Keychain. A copy restored on another machine needs that key, or you paste your tokens again.")),
     el("div", { class: "foot" }, el("button", { class: "btn", onclick: askHewn("backupFolder") }, setup.backupFolder ? "Change the folder…" : "Pick a folder…"), el("button", { class: "btn primary", onclick: () => go({ screen: "done" }) }, "Next")),
   ],
 
