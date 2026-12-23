@@ -191,7 +191,7 @@ Anything that serves `hewn.example.com` over HTTPS and forwards to the public li
 
 ### A named cloudflared tunnel
 
-For a server you can't open ports on, and no reverse proxy: `hewn tunnel start --cloudflared <tunnel> --hostname hewn.example.com`, then `hewn url https://hewn.example.com`. The tunnel's DNS record replaces the one in step 2.
+For a server you can't open ports on, and no reverse proxy: `hewn tunnel start --cloudflared <tunnel> --hostname hewn.example.com`, then `hewn url https://hewn.example.com`. The tunnel's DNS record replaces the one in step 2. In Docker, the compose file has a tunnel of its own, turned on with `COMPOSE_PROFILES=tunnel` in `.env` and its token in `tunnel.token`: see [A Cloudflare tunnel](docker.md#a-cloudflare-tunnel).
 
 Quick tunnels (`--quick`) and Tailscale Funnel stay MCP-only: a quick tunnel changes address on every start.
 

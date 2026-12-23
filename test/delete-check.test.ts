@@ -132,7 +132,7 @@ test("on the workerd host too: a delete fails, a replace passes", async () => {
   }
 });
 
-describe("Hewn's own tools", () => {
+describe("Official Tools", () => {
   test("Habits: undoing a real check-in deletes it, so undo_check_in is destructive; declared write, the check fails it", async () => {
     // Cases can't pass one call's id to the next: a migration of the copy's own puts a habit and a check-in in place.
     const copy = (sideEffect: string) => {

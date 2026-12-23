@@ -7,7 +7,7 @@
   "versions": [
     {
       "version": 1,
-      "line": "On the shelf",
+      "line": "The first version",
       "date": "2026-10-26"
     },
     {
@@ -17,20 +17,21 @@
     }
   ],
   "summary": {
-    "message": "Keep track of your houseplants: when each was last watered, fed and repotted, and which ones need water today. It can name a plant from a photo.",
-    "keeps": "Plants with where they stand and how often they need water, and a log of watering, feeding and notes.",
-    "reaches": "The model, with a photo you choose, when you ask it to name a plant.",
+    "message": "Keep track of your houseplants: when each was last watered, fed and repotted, and which ones need water today. Ask for a plant's name from a photo, and the model suggests one.",
+    "keeps": "Your plants, where they stand and how often they need water, and a log of watering, feeding and notes are kept in the tool.",
+    "reaches": "When you ask for a plant's name, the photo you choose goes to the model.",
     "findings": [
       {
         "kind": "warn",
-        "title": "Sends a photo to the model when you ask it to name a plant",
+        "title": "A photo goes to the model when you ask for a plant's name",
         "detail": "Only that photo, and only then.",
         "file": "src/index.ts",
-        "line": 651
+        "line": 586
       },
       {
         "kind": "ok",
-        "title": "Your plants and their log stay inside the tool"
+        "title": "No requests go out from the tool itself",
+        "detail": "Your agents read your plants and their log through its operations. A photo goes to the model only when you ask for a plant's name."
       }
     ]
   }

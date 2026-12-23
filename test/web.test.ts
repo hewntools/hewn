@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
-import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -106,12 +106,12 @@ describe("web client (owner surface)", () => {
           // An agent that finishes anyway, after the request closed.
           if (reading === "late") await new Promise((r) => signal?.addEventListener("abort", r, { once: true }));
           setImmediate(() => lateEnded());
-          return { kind: "summary", message: "Logs your runs and sums them up.", keeps: "Keeps runs: date, distance, time, notes.", reaches: "", findings: [{ kind: "ok", title: "Keeps your data inside the tool" }, { kind: "warn", title: "Agents can delete runs", file: "src/index.ts", line: 3 }] };
+          return { kind: "summary", message: "Log your runs and see them summed up.", keeps: "Your runs (date, distance, time, notes) are kept in the tool.", reaches: "", findings: [{ kind: "ok", title: "No requests go out from the tool itself" }, { kind: "warn", title: "Agents can delete runs", file: "src/index.ts", line: 3 }] };
         }
         // A rule stated in passing is remembered (global, or for the tool when modifying); "forget" drops one.
         const last = req.messages.at(-1)?.content ?? "";
         const memory = /always Swedish/.test(last) ? { remember: [{ scope: "global" as const, text: "Swedish copy in every screen" }, { scope: "tool" as const, text: "One screen only" }] } : /drop the Swedish rule/.test(last) ? { forget: [{ scope: "global" as const, text: "Swedish copy in every screen" }] } : {};
-        // One of Hewn's own tools covers it, while it isn't installed: named (an id it made up too), not drafted.
+        // One of the Official Tools covers it, while it isn't installed: named (an id it made up too), not drafted.
         if (/overdue Todoist tasks/.test(last) && req.official?.some((c) => c.id === "todoist")) return { kind: "answer", message: "The Official Todoist connection covers this: install it, then ask again.", official: ["todoist", "made-up-tool"] };
         // A question about Hewn itself is answered: nothing to build.
         if (/^how .*\?$/i.test(last)) return { kind: "answer", message: "Through a connection: it holds the sign-in." };
@@ -443,7 +443,7 @@ describe("web client (owner surface)", () => {
       assert.equal(d.json.draft.name, "Coffee Log");
     });
 
-    test("intake: one of Hewn's own tools that isn't installed is named, linked by id; an id it made up isn't; an installed one isn't offered", async () => {
+    test("intake: one of the Official Tools that isn't installed is named, linked by id; an id it made up isn't; an installed one isn't offered", async () => {
       const ask = { mode: "create", messages: [{ role: "user", content: "Put my overdue Todoist tasks on Home" }] };
       const r = await api("/intake", { method: "POST", body: ask });
       assert.equal(r.status, 200, JSON.stringify(r.json));
@@ -454,6 +454,36 @@ describe("web client (owner surface)", () => {
       assert.ok(offered.find((c) => c.id === "todoist")!.operations.every((o) => /^[a-z_]+@\d+$/.test(o)));
       assert.ok(offered.some((c) => c.id === "issue-tracker" && !c.kind));
       assert.ok(!offered.some((c) => c.id === "running-log"), "installed: in the catalog, not offered");
+    });
+
+    test("intake: Official Tools that can't be read (the list, or a manifest that doesn't parse) leave the intake to answer without them", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-shelf-"));
+      const ask = { mode: "create", messages: [{ role: "user", content: "a coffee log" }] };
+      const intake = async (req: IntakeRequest) => (intakeCalls.push(req), { kind: "answer" as const, message: "A coffee log, then.", official: [] });
+      const main = port;
+      try {
+        for (const broken of ["list", "manifest"]) {
+          rmSync(dir, { recursive: true, force: true });
+          cpSync(resolve(import.meta.dirname, "../seeds/plant-log"), join(dir, "plant-log"), { recursive: true });
+          writeFileSync(join(dir, "shelf.json"), broken === "list" ? "{ not json" : JSON.stringify({ tools: ["plant-log"] }));
+          if (broken === "manifest") writeFileSync(join(dir, "plant-log", "capability.json"), "{ not json");
+          const logged: string[] = [];
+          const other = await serve(platform, t.home, { intake, shelfDir: dir, log: (l) => logged.push(l) });
+          port = (other.address() as AddressInfo).port;
+          try {
+            const r = await api("/intake", { method: "POST", body: ask });
+            assert.equal(r.status, 200, `${broken}: ${JSON.stringify(r.json)}`);
+            assert.equal(r.json.message, "A coffee log, then.", broken);
+            assert.equal(intakeCalls.at(-1)!.official, undefined, `${broken}: no Official Tools offered`);
+            assert.ok(logged.some((l) => l.startsWith("web intake: Official Tools not read (")), `${broken}: the log says why`);
+          } finally {
+            port = main;
+            await new Promise((done) => other.close(done));
+          }
+        }
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     });
 
     test("instructions: the intake remembers a rule (the owner sees what was saved), reads them next time; the owner edits them", async () => {
@@ -508,7 +538,7 @@ describe("web client (owner surface)", () => {
       assert.ok(code.json.text.length > 0);
       const read = await api(`/bundles/${staged.json.token}/summary`, { method: "POST" });
       assert.equal(read.status, 200, JSON.stringify(read.json));
-      assert.equal(read.json.summary.message, "Logs your runs and sums them up.");
+      assert.equal(read.json.summary.message, "Log your runs and see them summed up.");
       assert.deepEqual(read.json.summary.findings.map((f: any) => f.kind), ["warn", "ok"], "checked again here: warnings first");
       const asked = intakeCalls.at(-1)!;
       assert.equal(asked.mode, "summarize");
@@ -520,7 +550,7 @@ describe("web client (owner surface)", () => {
       const started = await api(`/bundles/${staged.json.token}/install`, { method: "POST", body: { name: "Read Log", sample: true } });
       const done = await platform.settle(started.json.buildId);
       assert.equal(done.status, "promoted", done.log.join("\n"));
-      assert.equal((done.request as any).summary.message, "Logs your runs and sums them up.", "the reading is kept with the install");
+      assert.equal((done.request as any).summary.message, "Log your runs and see them summed up.", "the reading is kept with the install");
       assert.equal((await api("/capabilities/read-log")).json.source.from, "file");
       assert.equal((await api(`/bundles/${staged.json.token}`)).status, 404, "installed: gone");
       const refused = await api("/bundles", { method: "POST", body: { data: Buffer.from("not a zip").toString("base64") } });
@@ -541,7 +571,7 @@ describe("web client (owner surface)", () => {
         assert.equal(r.headers["content-type"], "text/event-stream");
         assert.match(r.body, /event: progress\ndata: \{"activity":"Thinking"\}/);
         const done = JSON.parse(/event: reply\ndata: (.*)/.exec(r.body)![1]);
-        assert.equal(done.summary.keeps, "Keeps runs: date, distance, time, notes.");
+        assert.equal(done.summary.keeps, "Your runs (date, distance, time, notes) are kept in the tool.");
         assert.equal(done.by, "codex");
         assert.equal((await api(`/bundles/${token}`)).json.summaryBy, "yours");
       } finally {
@@ -586,7 +616,7 @@ describe("web client (owner surface)", () => {
       }
     });
 
-    test("Hewn's own tools from the release: a tool's page, its image and code; installed from them with its sample data", async () => {
+    test("Official Tools from the release: a tool's page, its image and code; installed from them with its sample data", async () => {
       const hub = await api("/hub");
       assert.equal(hub.status, 200, JSON.stringify(hub.json));
       const ids = hub.json.tools.map((t: any) => t.id);
@@ -1109,7 +1139,7 @@ describe("web client (owner surface)", () => {
     });
 
     for (const [id, name, host, key] of [["github", "GitHub", "api.github.com", "GITHUB_TOKEN"], ["telegram", "Telegram", "api.telegram.org", "TELEGRAM_BOT_TOKEN"], ["todoist", "Todoist", "api.todoist.com", "TODOIST_TOKEN"], ["garmin", "Garmin", "personal.connectapi.garmin.com", "GARMIN_API_KEY"]]) {
-      test(`Hewn's tools: the ${name} connection installs from + New under Connections and asks for its host and its key, nothing granted by the file`, async () => {
+      test(`Official Tools: the ${name} connection installs from + New under Connections and asks for its host and its key, nothing granted by the file`, async () => {
         const card = (await api("/hub")).json.tools.find((t: any) => t.id === id);
         assert.deepEqual([card.official, card.needs.hosts, card.images], [true, [host], []], "no screen: its card shows its icon");
         const preview = (await api(`/hub/${id}/stage`, { method: "POST" })).json;
@@ -1125,7 +1155,7 @@ describe("web client (owner surface)", () => {
       });
     }
 
-    test("Hewn's tools: the Notion connection installs from + New under Accounts and asks for its host and its key, nothing granted by the file", async () => {
+    test("Official Tools: the Notion connection installs from + New under Accounts and asks for its host and its key, nothing granted by the file", async () => {
       const card = (await api("/hub")).json.tools.find((t: any) => t.id === "notion");
       assert.deepEqual([card.official, card.needs.hosts, card.images], [true, ["api.notion.com"], []], "no screen: its card shows its icon");
       const preview = (await api("/hub/notion/stage", { method: "POST" })).json;

@@ -135,7 +135,7 @@ type CreateRequest = {
 
 /**
  * A candidate handed to Hewn ready-made (`Builds.submit`): a client's, through `capabilities_submit`
- * (builder "submitted"), or an install from a file, a link or Hewn's own tools (builder "bundle", the
+ * (builder "submitted"), or an install from a file, a link or Official Tools (builder "bundle", the
  * owner's). No builder runs; the files go through validation as any build's.
  */
 export interface SubmitEntry {
@@ -1010,7 +1010,7 @@ export class Builds extends Domain {
   /**
    * Install a capability from a directory the host knows how to copy (`hewn install <dir>`,
    * builder `copy:<dir>`) or from files given as they are (`keep`): a create build, then the normal
-   * validation. Owner only. A tool's file, a link and Hewn's tools go through `submit` instead.
+   * validation. Owner only. A tool's file, a link and Official Tools go through `submit` instead.
    */
   async install(owner: Agent, req: { name: string; purpose: string; builder: string; id?: string; seed?: Files; requirements?: string }): Promise<BuildView> {
     requireOwner(owner);
@@ -1079,7 +1079,7 @@ export class Builds extends Domain {
   private async submitChange(actor: Agent, capabilityId: string, files: Files, o: { request: string; builder: SubmitEntry["builder"]; submittedBy?: string; baseVersion?: number; source?: ToolSource }): Promise<BuildView> {
     const cap = this.visibleActive(actor, capabilityId);
     if (o.baseVersion !== undefined && o.baseVersion !== cap.activeVersion) throw new PlatformError("conflict", `${cap.id} is at v${cap.activeVersion} now and your files are from v${o.baseVersion}: fetch capabilities_pack again and make the change on that`);
-    this.noChangeOnItsWay(cap.id, "fetch capabilities_pack again and submit once it's done");
+    this.noChangeOnItsWay(cap.id, "fetch capabilities_pack again and submit");
     const request = { capabilityId: cap.id, request: o.request, ...(o.source ? { source: o.source } : {}), ...(o.submittedBy ? { submittedBy: o.submittedBy } : {}) };
     const buildId = newBuildId();
     this.registry.transaction(() => {

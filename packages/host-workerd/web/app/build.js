@@ -25,7 +25,7 @@ const failedAsk = (b, f) => {
   return `Fix what made the last build fail (${f.title}):\n${why.length ? why.join("\n").replace(/^FAILED: /, "") : f.detail}`;
 };
 
-export { askedBy, buildModelWords, buildPage, buildPanel, tryPage, chargeWords, installedFrom, kindWord, LIVE_BUILD, milestones, mmss, retryable, unresolvedFailures, waitingPill };
+export { askedBy, buildModelWords, buildPage, buildPanel, tryPage, chargeWords, installedFrom, kindWord, updated, LIVE_BUILD, milestones, mmss, retryable, unresolvedFailures, waitingPill };
 
 // ---------- B3 / B4 / H2–H6: a build (its page, or in the change drawer) ----------
 
@@ -37,14 +37,16 @@ const STEPS = [
 ];
 /** A new tool's passes after its tests (when it runs them): the step, and its pill in Activity. */
 const PASS_STEPS = { critique: ["Reviewing the design", "reviewing design"], craft: ["Fixing details", "fixing details"] };
-/** Where an install came from, as its build request says, in the words Hewn uses everywhere (`sourceWords` in the core): "from Hewn's tools", "from <host>" or "from a file". */
+/** Where an install came from, as its build request says, in the words Hewn uses everywhere (`sourceWords` in the core): "from Official Tools", "from <host>" or "from a file". */
+/** An update from Official Tools: their next version of a tool the owner has, no builder (`hubUpdate`). */
+const updated = (b) => b.builder === "bundle" && b.kind === "modify";
 const installedFrom = (b) => {
   const s = b.request?.source;
-  return s?.from === "hub" ? "from Hewn's tools" : s?.from === "link" ? `from ${s.host ?? "a link"}` : "from a file";
+  return s?.from === "hub" ? "from Official Tools" : s?.from === "link" ? `from ${s.host ?? "a link"}` : "from a file";
 };
-/** A tool installed from a file, a link or Hewn's tools has no builder: its milestones are the file's (R4). */
+/** A tool installed from a file, a link or Official Tools has no builder: its milestones are the file's (R4). */
 const installSteps = (b) => [
-  ["spec", b.request?.source?.from === "hub" ? "From Hewn's tools" : b.request?.source?.from === "link" ? "From the link" : "From the file"],
+  ["spec", b.request?.source?.from === "hub" ? "From Official Tools" : b.request?.source?.from === "link" ? "From the link" : "From the file"],
   ["code", "Unpacked"],
   ["tests", "Running tests"],
   ["auth", "Your authorization"],
@@ -56,7 +58,7 @@ const submittedSteps = (b) => [
   ["tests", "Running tests"],
   ["auth", "Your authorization"],
 ];
-/** No builder runs: an install from a file, a link, Hewn's tools or a directory, a client's submission, or a change that needs none. */
+/** No builder runs: an install from a file, a link, Official Tools or a directory, a client's submission, or a change that needs none. */
 const noBuilder = (b) => b.builder === "keep" || b.builder === "bundle" || b.builder === "submitted" || String(b.builder ?? "").startsWith("copy:");
 /** Retry runs the same builder again; an install from a file, a submission or your own edit had none (Hewn refuses), so it's done again instead. */
 const retryable = (b) => b.builder !== "bundle" && b.builder !== "keep" && b.builder !== "submitted";
@@ -317,9 +319,11 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
     let startedAt = Date.now() - (b0.progress?.elapsedSeconds ?? 0) * 1000;
     const clockEl = h("div", { class: "mono muted small" });
     let step = b.step;
-    // "Spec agreed" opens to the spec the builder works from (kept open across redraws).
+    // "Spec agreed" opens to the spec the builder works from (kept open across redraws). No builder (a file, a link,
+    // Official Tools): the step keeps its own name, and opens to what it brings (an update's lines).
     const specText = String(b.request?.requirements ?? b.request?.request ?? "").trim();
-    const specView = specText ? h("details", { class: "spec-step spec-agreed", ...(carry?.specOpen ? { open: true } : {}) }, h("summary", {}, "Spec agreed"), h("pre", { class: "spec-text" }, specText)) : null;
+    const specLabel = b.builder === "bundle" ? installSteps(b)[0][1] : "Spec agreed";
+    const specView = specText ? h("details", { class: "spec-step spec-agreed", ...(carry?.specOpen ? { open: true } : {}) }, h("summary", {}, specLabel), h("pre", { class: "spec-text" }, specText)) : null;
     // The conversation that led to it (kept with the build); an agent's build has none. In a tool's thread, it's above.
     const convoView = !inThread && context.conversation?.length ? h("details", { class: "spec-step conversation", ...(carry?.convoOpen ? { open: true } : {}) }, h("summary", {}, "Conversation"), conversationThread(context.conversation, { mode: b.kind === "create" ? "create" : "modify", cap: cap(), all, version: b.resultVersion })) : null;
     const head = (icon, title, sub, right) => h("div", { class: "row build-head" }, icon, h("div", { class: "grow col" }, h("div", { class: "build-title" }, title), sub && h("div", { class: "small muted" }, sub)), right);
@@ -360,7 +364,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
           waitingAgent ? `Waiting for ${actorLabel(b.requestedBy, all)} to build it · you can leave` : null,
           clockEl,
         ),
-        !waitingAgent && (noBuilder(b) ? h("div", { class: "small faint" }, b.builder === "bundle" ? `Installed ${installedFrom(b)}: no builder runs. Its own tests run as for any build.` : b.builder === "submitted" ? `Submitted by ${actorLabel(b.submittedBy ?? b.requestedBy, all)}: no builder runs. Hewn checks it as any build.` : "No builder runs.") : buildMeta(b)),
+        !waitingAgent && (noBuilder(b) ? h("div", { class: "small faint" }, b.builder === "bundle" ? `${updated(b) ? "Updated from Official Tools" : `Installed ${installedFrom(b)}`}: no builder runs. Its own tests run as for any build.` : b.builder === "submitted" ? `Submitted by ${actorLabel(b.submittedBy ?? b.requestedBy, all)}: no builder runs. Hewn checks it as any build.` : "No builder runs.") : buildMeta(b)),
         convoView,
         h("ol", { class: "steps" }, steps.map(([k, label], i) => {
           const row = stepRow(k === "spec" && specView ? specView : label, i < at ? "done" : i === at ? "live" : "todo", meta(k, i));
@@ -551,7 +555,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
       const controls = () => {
         if (b.retriedAs) return takenOverLine("Retried as", b.retriedAs.id, ` · ${retryState(b.retriedAs)}`);
         if (retry) return h("div", { class: "row tight" }, fix, retry, discard);
-        const how = b.builder === "bundle" ? "No builder ran: install the file again to try once more." : b.builder === "submitted" ? `No builder ran: ${actorLabel(b.submittedBy ?? b.requestedBy, all)} submits it again to try once more.` : "No builder ran: make the change again to try once more.";
+        const how = updated(b) ? "No builder ran: press Update on the tool's page to try once more." : b.builder === "bundle" ? "No builder ran: install the file again to try once more." : b.builder === "submitted" ? `No builder ran: ${actorLabel(b.submittedBy ?? b.requestedBy, all)} submits it again to try once more.` : "No builder ran: make the change again to try once more.";
         return [h("div", { class: "small muted" }, how), discard && h("div", { class: "row tight" }, discard)];
       };
       if (!compact) setWallpaper([25, 250]);
