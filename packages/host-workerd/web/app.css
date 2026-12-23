@@ -615,6 +615,13 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 .setting-with-extra .setting-command { padding: 0 0 10px; }
 .list > li.with-command { flex-wrap: wrap; }
 .list > li.with-command > .command-block { flex-basis: 100%; }
+/* Home's builder row with Download / Try again (Hewn's Docker image): on a phone, Choose… goes under the row, at the words' edge (the owner, 2026-12-23). */
+.list > li.builder-fetch { flex-wrap: wrap; }
+.list > li.builder-fetch > .choose-under { display: none; }
+@media (max-width: 640px) {
+  .list > li.builder-fetch > .choose-beside { display: none; }
+  .list > li.builder-fetch > .choose-under { display: block; flex-basis: 100%; padding-left: calc(28px + var(--s3)); }
+}
 .setting-with-extra .setting { border-top: 0; }
 .setting-with-extra { border-top: 1px solid var(--border); }
 .setting-with-extra:first-child { border-top: 0; }

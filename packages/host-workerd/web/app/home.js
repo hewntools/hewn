@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home: the first run, the grid of tools and widgets, and Edit Home; and who builds tools.
 import { api, appIcon, caps, closeMenu, commandBlock, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, quietFocus, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
-import { agentTile, agentTileOf, buildJobs, jobPicker } from "./agents.js";
+import { agentTile, agentTileOf, buildJobs, builderFetchButton, jobPicker, watchBuilder } from "./agents.js";
 import { connectDialog } from "./connect.js";
 import { PALETTE_GLYPHS } from "./glyphs.js";
 import { grantsSheet } from "./grants.js";
@@ -1954,6 +1954,8 @@ async function firstRun() {
     builderOk = buildsChosen(s) && ready(tools.find((t) => t.name === s.builder));
     const t = tools.find((x) => x.name === s?.builder);
     const chosen = buildsChosen(s);
+    const fetch = chosen ? builderFetchButton(t, renderJobs) : null;
+    const choose = (cls) => h("button", { class: `sm ${cls}`.trim(), onclick: () => jobPicker().then(renderAll) }, "Choose…");
     put(
       jobsCard,
       h("div", { class: "eyebrow card-eyebrow" }, "2 · Who builds your tools"),
@@ -1962,15 +1964,21 @@ async function firstRun() {
         { class: "list" },
         h(
           "li",
-          { class: chosen && t && fixCommand(t) ? "with-command" : "" },
+          // With Download / Try again, on a phone, Choose… goes under the row (the owner, 2026-12-23).
+          { class: [chosen && t && fixCommand(t) ? "with-command" : "", fetch ? "builder-fetch" : ""].filter(Boolean).join(" ") },
           chosen && t ? agentTileOf(t, 28) : null,
           h("div", { class: "grow" }, h("span", {}, "Builds tools"), h("span", { class: "sub" }, chosen && t ? `${t.label} · ${ready(t) ? "signed in" : t.fix ?? "not ready"}` : "Not chosen")),
-          h("button", { class: "sm", onclick: () => jobPicker().then(renderAll) }, "Choose…"),
+          // Hewn's Docker image: a builder not downloaded yet, or whose download failed, is downloaded here (as in Settings › AI).
+          fetch,
+          choose("choose-beside"),
+          fetch && h("div", { class: "choose-under" }, choose("")),
           // Only a terminal can sign Claude Code in: the command, to copy, the row's width (as in Settings › AI).
           chosen && t && fixCommand(t) && commandBlock(fixCommand(t)),
         ),
       ),
     );
+    // Downloading, or waiting for the sign-in in the terminal: look again while Home shows, so Send comes on once it's done.
+    watchBuilder("home-jobs", chosen ? t : undefined, () => jobsCard.isConnected && renderJobs());
     renderMake();
   };
   const renderMake = () => {
