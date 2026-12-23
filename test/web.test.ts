@@ -467,13 +467,15 @@ describe("web client (owner surface)", () => {
           cpSync(resolve(import.meta.dirname, "../seeds/plant-log"), join(dir, "plant-log"), { recursive: true });
           writeFileSync(join(dir, "shelf.json"), broken === "list" ? "{ not json" : JSON.stringify({ tools: ["plant-log"] }));
           if (broken === "manifest") writeFileSync(join(dir, "plant-log", "capability.json"), "{ not json");
-          const other = await serve(platform, t.home, { intake, shelfDir: dir });
+          const logged: string[] = [];
+          const other = await serve(platform, t.home, { intake, shelfDir: dir, log: (l) => logged.push(l) });
           port = (other.address() as AddressInfo).port;
           try {
             const r = await api("/intake", { method: "POST", body: ask });
             assert.equal(r.status, 200, `${broken}: ${JSON.stringify(r.json)}`);
             assert.equal(r.json.message, "A coffee log, then.", broken);
             assert.equal(intakeCalls.at(-1)!.official, undefined, `${broken}: no Official Tools offered`);
+            assert.ok(logged.some((l) => l.startsWith("web intake: Official Tools not read (")), `${broken}: the log says why`);
           } finally {
             port = main;
             await new Promise((done) => other.close(done));
