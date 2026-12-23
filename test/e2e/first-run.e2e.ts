@@ -871,6 +871,13 @@ try {
       await page.unroute(ONE);
       await page.unroute(INBOX);
       await page.unroute(OFFERED);
+      // The last route gone, Playwright stops intercepting: a request the page sent just then (the build page's
+      // /api/capabilities) can be left paused for good, if its requestPaused came before its requestWillBeSent. Its
+      // tools list is cached, so every page after waits on it and draws nothing (the next step's Install, 30 s). A
+      // new document drops it: the next step starts on a page that answers.
+      await page.goto(`${web}/#/new`);
+      await page.reload();
+      await page.locator(".start-options").waitFor();
     }
   });
 
