@@ -498,6 +498,7 @@ The tap attributes (`data-run`, `data-input`, `data-open`, `data-show`) never re
   - a shape of an `<svg>`;
   - an element with a border or a background of its own that is smaller than the widget. One that fills the widget is its background, and the icon sits on it;
   - a tap target, whatever it paints: the host lays a button over it, which would cover the icon.
+- **It fits on any date.** The operation runs on the day of the check, so a date it shows is that day's. A widget whose data holds a date is drawn again with each date at its widest: the longest weekday in the longest month, Wednesday 30 September ("Wed 30 Sep" when written short). A size that fits that day and not the widest date fails, and the line names the date. Give a date room for its longest weekday and month, or show a short weekday at a small size. Only dates in English words are found: a weekday's name, and a month's name beside a day number, a year or a weekday, both with a capital. A date in digits or in another language is checked only as it is on the day. A widget that shows no date is drawn once.
 - **What it can't see.** Keep these right yourself:
   - what is painted without an element of its own in the corner: a `::before` or `::after`, a shadow, the bright part of a gradient;
   - whether text can be read against its background. Nothing checks contrast.
