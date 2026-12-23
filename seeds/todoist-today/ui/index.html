@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Todoist Today</title>
+  <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <div class="hero-date">
+        <h1 id="weekday">Today</h1>
+        <p class="hero-sub" id="date"></p>
+      </div>
+      <div class="ring" id="ring" role="img" aria-label="">
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <circle class="ring-track" cx="60" cy="60" r="50"/>
+          <circle class="ring-done" id="ring-done" cx="60" cy="60" r="50"/>
+          <circle class="ring-left" id="ring-left" cx="60" cy="60" r="50"/>
+        </svg>
+        <div class="ring-mid"><span class="ring-n" id="ring-n">–</span><span class="ring-word" id="ring-word">left</span></div>
+      </div>
+    </header>
+
+    <div class="notice danger" id="fetch-error" role="alert" hidden>
+      <p id="fetch-error-text"></p>
+      <button type="button" class="sm" id="retry">Try again</button>
+    </div>
+
+    <section class="group overdue" id="overdue-group" aria-labelledby="overdue-title" hidden>
+      <h2 id="overdue-title"><span>Overdue</span><span class="group-n" id="overdue-n"></span></h2>
+      <ul class="tasks" id="overdue"></ul>
+    </section>
+
+    <section class="group" id="today-group" aria-labelledby="today-title">
+      <h2 id="today-title"><span>Today</span><span class="group-n" id="today-n"></span></h2>
+      <ul class="tasks" id="today" aria-live="polite"></ul>
+      <p class="calm" id="calm" hidden>Nothing left for today.</p>
+      <p class="unread" id="unread" hidden>Today's tasks show here once Todoist has been read. Set up the Todoist connection under Connections, then press Refresh.</p>
+    </section>
+
+    <form class="add" id="add" autocomplete="off">
+      <label class="visually-hidden" for="add-content">New task</label>
+      <input type="text" id="add-content" name="content" maxlength="500" placeholder="Add a task" required>
+      <label class="visually-hidden" for="add-when">When</label>
+      <input type="text" id="add-when" name="when" maxlength="200" placeholder="today" class="when">
+      <button type="submit" class="primary" id="add-go">Add</button>
+    </form>
+
+    <details class="done" id="done" hidden>
+      <summary><span id="done-word">Done today</span></summary>
+      <ul class="done-list" id="done-list"></ul>
+    </details>
+
+    <footer class="foot">
+      <p class="fetched" id="fetched"></p>
+      <button type="button" class="sm" id="refresh">Refresh</button>
+    </footer>
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+{
+  "hue": 8,
+  "palette": {
+    "tomato": "#c8432a",
+    "tomatoDark": "#ff8f73",
+    "tomatoSoft": "#fbe9e4",
+    "tomatoSoftDark": "#3a1d17",
+    "leaf": "#2e7a4c",
+    "leafDark": "#7fd3a0",
+    "leafSoft": "#e3f3e9",
+    "leafSoftDark": "#173525",
+    "p1": "#c8432a",
+    "p1Dark": "#ff8f73",
+    "p2": "#b16300",
+    "p2Dark": "#ffb757",
+    "p3": "#2c5fc4",
+    "p3Dark": "#93b2ff",
+    "neutrals": "platform --bg / --surface / --text greys"
+  },
+  "type": {
+    "display": "ui-rounded, 'SF Pro Rounded', system-ui",
+    "body": "system-ui",
+    "numbers": "ui-rounded with tabular numerals",
+    "small": "system-ui 12-13px, sentence case"
+  },
+  "layout": "One column. Hero: the weekday large and the date, beside a day ring (done today against what's left, tomato for the open part, leaf for done) with the count left in its middle. Then Overdue (a tomato band) and Today, each a list of rows: a round tick, the task, its project, time and due words, a priority pip. Then a quiet add row (the task, and when, today by default). Done today folds below, struck through in leaf. The data's age and Refresh at the foot.",
+  "signature": "The day ring: today's tasks as one ring that fills leaf-green as they're ticked off, the tomato arc what's left; ticking a row fills its circle and the ring moves with it.",
+  "mood": "Warm, brisk, paper and tomato"
+}

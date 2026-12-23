@@ -69,6 +69,26 @@
   }
 
   // ---------- What goes in ----------
+  // Tools that were in Hewn before 0.5, when brief_lines@1 came: one of those may be too old to give lines.
+  const BEFORE_05 = new Set(["habits"]);
+  /**
+   * A tool that gave no lines: not installed, not allowed yet, too old (from before Hewn 0.5), or its brief_lines@1
+   * failed. Daily Brief can't tell which; the line names what the owner can do about the likely ones.
+   */
+  function noLines(tool) {
+    const p = el("p", "group-none");
+    const old = BEFORE_05.has(tool.id);
+    // Allowed to is on Daily Brief's Info page (••• › Info), not on this screen.
+    // One way on, in order: have a version that gives lines (install it, or update one from before 0.5), then allow it.
+    p.append(
+      old
+        ? `No lines from ${tool.name} yet. Install ${tool.name} from Official Tools, or update it on its own page if you have it from before Hewn 0.5. Then allow it under `
+        : `No lines from ${tool.name} yet. Install ${tool.name} from Official Tools, then allow it under `,
+      el("b", "", "Allowed to"),
+      " on Daily Brief's Info page.",
+    );
+    return p;
+  }
   function renderGroups() {
     const g = $("groups");
     g.replaceChildren();
@@ -77,15 +97,8 @@
       const box = el("div", "group");
       box.append(el("h3", "group-name", tool.name));
       if (!lines.length) {
-        box.append(
-          el(
-            "p",
-            "group-none",
-            tool.answered
-              ? `${tool.name} has nothing for the brief today.`
-              : `No lines from ${tool.name}: you don't have it, or haven't allowed Daily Brief to read it yet.`,
-          ),
-        );
+        if (tool.answered) box.append(el("p", "group-none", `${tool.name} has nothing for the brief today.`));
+        else box.append(noLines(tool));
       }
       for (const l of lines) {
         const row = el("label", `line${l.on ? "" : " off"}`);

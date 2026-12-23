@@ -203,7 +203,7 @@ const pickAsk = (o: ModelAsk): ModelAsk => ({ ...(o.model !== undefined ? { mode
 
 /** The most turns a conversation kept with a build may have, and the longest turn. */
 const MAX_TURNS = 200;
-const MAX_TURN_CHARS = 50_000;
+export const MAX_TURN_CHARS = 50_000;
 /** The longest note with the owner's answer to "Got what you asked for?". */
 const MAX_FEEDBACK_NOTE = 1000;
 /** The longest note the owner may give a Polish ("try a bolder look"). */

@@ -200,10 +200,16 @@ export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "ba
   return next;
 }
 
-/** Why a backup folder can't be written to, in whole sentences: the common causes by name, anything else as it came. */
-function unwritable(dir: string, e: NodeJS.ErrnoException): string {
-  if (e.code === "EACCES" || e.code === "EPERM") return `The backup folder ${dir} can't be written to: the account Hewn runs as isn't allowed to write there.`;
+/**
+ * Why a backup folder can't be written to, in whole sentences: the common causes by name, anything else as it came.
+ * On a Mac, a disk that isn't connected leaves its /Volumes path to root (EACCES), and a folder its privacy settings
+ * keep (iCloud Drive, Documents, Desktop) answers EPERM.
+ */
+export function unwritable(dir: string, e: NodeJS.ErrnoException, os: NodeJS.Platform = process.platform): string {
+  if (e.code === "EPERM" && os === "darwin") return `The backup folder ${dir} can't be written to: macOS keeps that folder private. Allow it in System Settings › Privacy & Security, under Files and Folders or Full Disk Access, for the app Hewn runs in, such as your terminal.`;
+  if (e.code === "EACCES" || e.code === "EPERM") return `The backup folder ${dir} can't be written to: the account Hewn runs as isn't allowed to write there.${dir.startsWith("/Volumes/") ? " If it's on another disk, check that the disk is connected." : ""}`;
   if (e.code === "EROFS") return `The backup folder ${dir} can't be written to: it's on a disk that can only be read.`;
+  if (e.code === "EEXIST") return `The backup folder ${dir} can't be made: there's a file at that path, not a folder. Pick another folder, or move the file.`;
   if (e.code === "ENOENT" || e.code === "ENOTDIR") return `The backup folder ${dir} can't be made: part of the path isn't there, or isn't a folder. If it's on another disk, check that the disk is connected.`;
   return `The backup folder ${dir} can't be written to (${e.code ?? "unknown error"}).`;
 }

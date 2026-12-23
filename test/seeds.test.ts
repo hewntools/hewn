@@ -32,14 +32,14 @@ describe("seeds", () => {
     });
   }
 
-  test("the Official shelf: each tool on it has sample data, Hewn's reading and a screen (a connection has neither); .hub/ never enters a version", () => {
+  test("the Official shelf: each tool on it has sample data, Hewn's reading and a screen (a connection has neither, Get started no sample); .hub/ never enters a version", () => {
     const shelf = readShelf(SEEDS);
     assert.ok(shelf.tools.length >= 14, shelf.tools.map((t) => t.id).join());
-    assert.equal(shelf.firstRun.length, 3);
     for (const t of shelf.tools) {
       // A connection has no screen and no data of its own: it shares without sample data, and its card shows its icon.
       const connection = JSON.parse(text(t.files["capability.json"])).kind === "connection";
-      assert.equal(!!readSample(t.files)?.length, !connection, `${t.id}: sample data`);
+      // Get started has none either: its data is where the owner is in it, and a sample would open it halfway through.
+      assert.equal(!!readSample(t.files)?.length, !connection && t.id !== "get-started", `${t.id}: sample data`);
       assert.ok(t.listing.line && t.listing.summary.message && t.listing.versions.length, `${t.id}: listing`);
       // Show opens the code at a finding's line: the file is the tool's, and the line is in it.
       for (const f of (t.listing.summary.findings ?? []).filter((f) => f.file)) assert.ok(t.files[f.file!] && text(t.files[f.file!]).split("\n").length >= (f.line ?? 1), `${t.id}: ${f.file}:${f.line}`);
@@ -423,7 +423,11 @@ describe("seeds", () => {
         const { follows } = await call("issue-tracker", "list_follows");
         assert.equal(follows.length, 3, JSON.stringify(follows));
         assert.deepEqual(follows.map((f: { error: string | null; refreshed_at: string | null }) => [f.error, f.refreshed_at]), [[null, null], [null, null], [null, null]]);
-        assert.equal((await call("issue-tracker", "widget_attention")).text, "Issue Tracker: nothing needs your attention.", "the widget has nothing that couldn't be fetched");
+        const w = await call("issue-tracker", "widget_attention");
+        assert.deepEqual([w.unfetched, w.none, w.failed], [true, false, false], "the widget says nothing is fetched yet, not all caught up, and nothing failed");
+        assert.equal(w.shown, "–", "no number before anything is fetched");
+        assert.equal(w.text, "Issue Tracker: nothing is fetched from GitHub yet. Press Refresh on its screen to fetch what it follows.");
+        assert.equal((await call("issue-tracker", "brief_lines")).lines[0].text, "Issues: not fetched from GitHub yet.", "Daily Brief's line too");
       });
 
       test("follows a repository: its issues aren't new at first; a refresh tells new, closed, comments and labels apart, keeps your note, and only reads", async () => {
@@ -516,6 +520,8 @@ describe("seeds", () => {
           open.set("/repos/hewntools/hewn/issues", [issue(1, { title: "First" }), issue(3, { title: "Since" })]);
           const r = await call("issue-tracker", "refresh");
           assert.deepEqual([r.follows.length, r.changed], [3, 1]);
+          const w = await call("issue-tracker", "widget_attention");
+          assert.deepEqual([w.unfetched, w.shown, w.count], [false, "1", 1], "fetched: the widget is as before");
           assert.deepEqual((await call("issue-tracker", "needs_attention")).issues.map((i: { repo: string; number: number }) => `${i.repo}#${i.number}`), ["hewntools/hewn#3"]);
         } finally {
           fake.restore();
@@ -764,6 +770,8 @@ describe("seeds", () => {
           assert.deepEqual(preview.tools, [
             { id: "habits", name: "Habits", answered: false },
             { id: "issue-tracker", name: "Issue Tracker", answered: false },
+            { id: "todoist-today", name: "Todoist Today", answered: false },
+            { id: "garmin-trend", name: "Garmin Trend", answered: false },
           ]);
           const sent = await call("daily-brief", "send_brief");
           assert.deepEqual([sent.sent, sent.lines, sent.to], [true, 0, "Ada Lovelace (@ada)"]);
@@ -787,7 +795,7 @@ describe("seeds", () => {
           const walk = (await call("habits", "add_habit", { name: "Walk" })).habitId;
           for (const n of [-3, -2, -1]) await call("habits", "check_in", { habitId: read, date: day(n) });
           await call("habits", "check_in", { habitId: walk, date: day(-2) });
-          assert.deepEqual((await call("daily-brief", "preview")).tools.map((x: { answered: boolean }) => x.answered), [false, false]);
+          assert.deepEqual((await call("daily-brief", "preview")).tools.map((x: { answered: boolean }) => x.answered), [false, false, false, false]);
           t.platform.approveGrants(USER, "daily-brief");
           await installFrom(t.platform, join(SEEDS, "github"));
           await installFrom(t.platform, join(SEEDS, "issue-tracker"));
@@ -844,7 +852,7 @@ describe("seeds", () => {
     const TOKEN = "todoist0test0token0only";
     type Seen = { method: string; url: URL; auth: string | null; body: unknown };
     /** A fake api.todoist.com: `answer` gives each request's response; every request is recorded. */
-    const fakeTodoist = (answer: (method: string, url: URL) => Response) => {
+    const fakeTodoist = (answer: (method: string, url: URL) => Response | Promise<Response>) => {
       const seen: Seen[] = [];
       const real = globalThis.fetch;
       globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -963,6 +971,257 @@ describe("seeds", () => {
       } finally {
         fake.restore();
       }
+    });
+
+    describe("Todoist Today, through the Todoist connection", () => {
+      const day = (n: number) => {
+        const d = new Date();
+        d.setDate(d.getDate() + n);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      };
+      const due = (n: number, extra: Record<string, unknown> = {}) => ({ due: { date: day(n), string: n ? "some day" : "today", lang: "en", is_recurring: false, timezone: null, ...extra } });
+      const todayTool = async () => {
+        await installFrom(t.platform, join(SEEDS, "todoist-today"));
+        t.platform.approveGrants(USER, "todoist-today");
+      };
+      /** Todoist with `tasks()` due today or overdue, two projects, and a close and an add that answer. */
+      const todoist = (tasks: () => unknown[]) =>
+        fakeTodoist((method, url) => {
+          if (method === "GET" && url.pathname === "/api/v1/tasks/filter") return Response.json({ results: tasks(), next_cursor: null });
+          if (method === "GET" && url.pathname === "/api/v1/projects") return Response.json({ results: [{ id: "p1", name: "Inbox", parent_id: null, inbox_project: true }, { id: "p2", name: "Home", parent_id: null }], next_cursor: null });
+          if (method === "POST" && /^\/api\/v1\/tasks\/[^/]+\/close$/.test(url.pathname)) return new Response(null, { status: 204 });
+          if (method === "POST" && url.pathname === "/api/v1/tasks") return Response.json(task("n9", { content: "Book a table", ...due(0) }));
+          return Response.json({ error: "Not found" }, { status: 404 });
+        });
+
+      test("on Official Tools it needs the Todoist connection, and Daily Brief reads its lines", async () => {
+        const shelf = readShelf(SEEDS).tools;
+        const card = () => t.platform.hubCards(USER, shelf).find((c) => c.id === "todoist-today")!;
+        assert.deepEqual(card().missing, ["todoist"]);
+        await connect();
+        assert.deepEqual(card().missing, []);
+        const brief = JSON.parse(text(shelf.find((x) => x.id === "daily-brief")!.files["capability.json"]));
+        assert.deepEqual(brief.requires.capabilities.find((c: { id: string }) => c.id === "todoist-today"), { id: "todoist-today", operations: ["brief_lines@1"], optional: true });
+      });
+
+      test("reads today's and overdue tasks, overdue first; a tick closes the task in Todoist; an add adds it for today; only those four calls reach Todoist", async () => {
+        await connect();
+        await todayTool();
+        let open = [task("a1", { content: "Gym", ...due(0, { date: `${day(0)}T18:00:00` }) }), task("b2", { content: "Pay the rent", project_id: "p2", priority: 4, ...due(-2) }), task("c3", { content: "Call the bank", ...due(0) })];
+        const fake = todoist(() => open);
+        try {
+          const r = await call("todoist-today", "refresh");
+          assert.equal(r.error, null);
+          assert.deepEqual(r.overdue.map((x: { id: string; project: string; overdue: boolean }) => [x.id, x.project, x.overdue]), [["b2", "Home", true]]);
+          assert.deepEqual(r.due_today.map((x: { id: string; time: string | null }) => [x.id, x.time]), [["a1", "18:00"], ["c3", null]]);
+          const asked = fake.seen.find((s) => s.url.pathname === "/api/v1/tasks/filter")!.url.searchParams;
+          assert.equal(asked.get("query"), "today | overdue");
+
+          const ticked = await call("todoist-today", "complete", { id: "b2" });
+          assert.deepEqual([ticked.overdue, ticked.done_today.map((x: { content: string }) => x.content)], [[], ["Pay the rent"]]);
+          open = open.filter((x) => x.id !== "b2");
+          const widget = await call("todoist-today", "widget_today");
+          assert.deepEqual([widget.count, widget.doneWord, widget.top.content], [2, "1 done today", "Gym"]);
+
+          open = [...open, task("n9", { content: "Book a table", ...due(0) })];
+          const added = await call("todoist-today", "add", { content: "  Book a table " });
+          assert.deepEqual(added.added, { id: "n9", content: "Book a table", due_date: day(0), today: true });
+          assert.deepEqual(fake.seen.find((s) => s.method === "POST" && s.url.pathname === "/api/v1/tasks")!.body, { content: "Book a table", due_string: "today" });
+
+          assert.deepEqual((await call("todoist-today", "brief_lines")).lines, [{ id: "today", label: "Due today", text: "Due today in Todoist: 3 tasks. Book a table, Call the bank, Gym." }]);
+          // Reads, one close, one add: nothing is edited or deleted in Todoist.
+          assert.deepEqual([...new Set(fake.seen.map((s) => `${s.method} ${s.url.pathname}`))].sort(), ["GET /api/v1/projects", "GET /api/v1/tasks/filter", "POST /api/v1/tasks", "POST /api/v1/tasks/b2/close"]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("when Todoist can't be read, the last list stays and says why", async () => {
+        await connect();
+        await todayTool();
+        let fail = false;
+        const fake = fakeTodoist((method, url) => {
+          if (fail) return Response.json({ error: "Unauthorized" }, { status: 401 });
+          if (url.pathname === "/api/v1/tasks/filter") return Response.json({ results: [task("a1", { content: "Gym", ...due(0) })], next_cursor: null });
+          return Response.json({ results: [], next_cursor: null });
+        });
+        try {
+          await call("todoist-today", "refresh");
+          fail = true;
+          const r = await call("todoist-today", "refresh");
+          assert.match(r.error, /Todoist refused the token/);
+          assert.deepEqual(r.due_today.map((x: { id: string }) => x.id), ["a1"], "the last list stays");
+          assert.equal((await call("todoist-today", "widget_today")).failed, true);
+          assert.deepEqual((await call("todoist-today", "brief_lines")).lines.map((l: { id: string }) => l.id), ["today"], "the brief uses the last list");
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("before the Todoist connection has its token, a refresh says what's missing, and the brief gets no lines", async () => {
+        await installFrom(t.platform, join(SEEDS, "todoist"));
+        t.platform.approveGrants(USER, "todoist");
+        await todayTool();
+        const fake = todoist(() => []);
+        try {
+          const r = await call("todoist-today", "refresh");
+          assert.equal(r.refreshed_at, null);
+          assert.equal(r.error, "The Todoist connection isn't set up yet: add your Todoist token under Connections.");
+          assert.deepEqual(await call("todoist-today", "brief_lines"), { lines: [] });
+          assert.equal(fake.seen.length, 0);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("Daily Brief carries its lines once the owner allows the brief to read them", async () => {
+        await connect();
+        await todayTool();
+        await installFrom(t.platform, join(SEEDS, "telegram"));
+        t.platform.setSecret(USER, "telegram", "TELEGRAM_BOT_TOKEN", "123:telegram0test");
+        t.platform.approveGrants(USER, "telegram");
+        await installFrom(t.platform, join(SEEDS, "daily-brief"));
+        t.platform.approveGrants(USER, "daily-brief");
+        const fake = todoist(() => [task("b2", { content: "Pay the rent", ...due(-1) }), task("a1", { content: "Gym", ...due(0) })]);
+        try {
+          await call("todoist-today", "refresh");
+          // Installed before the brief, so allowed with it.
+          const preview = await call("daily-brief", "preview");
+          assert.deepEqual(
+            preview.lines.map((l: { tool: string; id: string; text: string }) => [l.tool, l.id, l.text]),
+            [
+              ["todoist-today", "overdue", "Overdue in Todoist: 1 task. Pay the rent."],
+              ["todoist-today", "today", "Due today in Todoist: 1 task. Gym."],
+            ],
+          );
+        } finally {
+          fake.restore();
+        }
+      });
+
+      /** An answer held back until `release()`; `came` settles once the request has come in. */
+      const hold = () => {
+        let release!: () => void;
+        let reached!: () => void;
+        const gate = new Promise<void>((r) => (release = r));
+        const came = new Promise<void>((r) => (reached = r));
+        return { gate, came, release, reached };
+      };
+      /** Todoist with `open()` due today or overdue: a close takes the task off unless `closed` keeps it (a recurring one). */
+      const live = (open: { list: ReturnType<typeof task>[] }, o: { onClose?: (id: string) => Promise<void> | void; onRead?: () => Promise<void> | void } = {}) =>
+        fakeTodoist(async (method, url) => {
+          const close = /^\/api\/v1\/tasks\/([^/]+)\/close$/.exec(url.pathname);
+          if (method === "POST" && close) {
+            await o.onClose?.(close[1]);
+            open.list = open.list.filter((x) => x.id !== close[1] || x.due.is_recurring);
+            return new Response(null, { status: 204 });
+          }
+          if (url.pathname === "/api/v1/tasks/filter") {
+            const list = open.list;
+            await o.onRead?.();
+            return Response.json({ results: list, next_cursor: null });
+          }
+          return Response.json({ results: [], next_cursor: null });
+        });
+      const ids = (r: { due_today: { id: string }[]; done_today: { id: string }[] }) => [r.due_today.map((x) => x.id), r.done_today.map((x) => x.id).sort()];
+
+      test("two ticks at once: neither task comes back, and both are done today", async () => {
+        await connect();
+        await todayTool();
+        const open = { list: [task("a1", { content: "Gym", ...due(0) }), task("b2", { content: "Call the bank", ...due(0) }), task("c3", { content: "Read", ...due(0) })] };
+        const a = hold();
+        const fake = live(open, { onClose: (id) => (id === "a1" ? (a.reached(), a.gate) : undefined) });
+        try {
+          await call("todoist-today", "refresh");
+          const first = call("todoist-today", "complete", { id: "a1" });
+          await a.came;
+          await call("todoist-today", "complete", { id: "b2" });
+          a.release();
+          await first;
+          assert.deepEqual(ids(await call("todoist-today", "list_today")), [["c3"], ["a1", "b2"]]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a tick while a refresh reads Todoist isn't undone by the list that refresh read", async () => {
+        await connect();
+        await todayTool();
+        const open = { list: [task("a1", { content: "Gym", ...due(0) }), task("b2", { content: "Call the bank", ...due(0) })] };
+        let reading: ReturnType<typeof hold> | null = null;
+        const fake = live(open, { onRead: () => (reading ? (reading.reached(), reading.gate) : undefined) });
+        try {
+          await call("todoist-today", "refresh");
+          reading = hold();
+          const refreshing = call("todoist-today", "refresh");
+          await reading.came;
+          await call("todoist-today", "complete", { id: "a1" });
+          reading.release();
+          assert.deepEqual(ids(await refreshing), [["b2"], ["a1"]]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a refresh while a tick waits for Todoist: what the refresh read stays", async () => {
+        await connect();
+        await todayTool();
+        const open = { list: [task("a1", { content: "Gym", ...due(0) })] };
+        const a = hold();
+        const fake = live(open, { onClose: () => (a.reached(), a.gate) });
+        try {
+          await call("todoist-today", "refresh");
+          const ticking = call("todoist-today", "complete", { id: "a1" });
+          await a.came;
+          open.list = [...open.list, task("n9", { content: "Book a table", ...due(0) })];
+          await call("todoist-today", "refresh");
+          a.release();
+          assert.deepEqual(ids(await ticking), [["n9"], ["a1"]]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a recurring task ticked off comes back once Todoist has it due again later today", async () => {
+        await connect();
+        await todayTool();
+        const open = { list: [task("r1", { content: "Water the plants", ...due(0, { date: `${day(0)}T08:00:00`, is_recurring: true, string: "every 4 hours" }) })] };
+        const fake = live(open, { onClose: () => void (open.list = [task("r1", { content: "Water the plants", ...due(0, { date: `${day(0)}T12:00:00`, is_recurring: true, string: "every 4 hours" }) })]) });
+        try {
+          await call("todoist-today", "refresh");
+          const ticked = await call("todoist-today", "complete", { id: "r1" });
+          assert.deepEqual(ids(ticked), [[], ["r1"]]);
+          const r = await call("todoist-today", "refresh");
+          assert.deepEqual(r.due_today.map((x: { id: string; time: string | null }) => [x.id, x.time]), [["r1", "12:00"]]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("an add while Todoist can't be read again still says it's for today", async () => {
+        await connect();
+        await todayTool();
+        const fake = fakeTodoist((method, url) => {
+          if (method === "POST" && url.pathname === "/api/v1/tasks") return Response.json(task("n9", { content: "Book a table", ...due(0) }));
+          return Response.json({ error: "Service unavailable" }, { status: 503 });
+        });
+        try {
+          const r = await call("todoist-today", "add", { content: "Book a table" });
+          assert.ok(r.error);
+          assert.deepEqual(r.added, { id: "n9", content: "Book a table", due_date: day(0), today: true });
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("its sample data is today's whatever day it's shown: two overdue, five today", async () => {
+        await connect();
+        await todayTool();
+        await t.platform.startOver(USER, "todoist-today", { confirm: "todoist-today", sample: true });
+        const r = await call("todoist-today", "list_today");
+        assert.deepEqual([r.overdue.length, r.due_today.length, r.today], [2, 5, day(0)]);
+        assert.deepEqual(r.overdue.map((x: { content: string }) => x.content), ["Renew the car insurance", "Send Maja the photos from Saturday"]);
+      });
     });
   });
 
@@ -1175,6 +1434,126 @@ describe("seeds", () => {
       } finally {
         fake.restore();
       }
+    });
+
+    describe("Garmin Trend, through the Garmin connection", () => {
+      const day = (n: number) => {
+        const d = new Date();
+        d.setDate(d.getDate() + n);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      };
+      const connect = async () => {
+        await installFrom(t.platform, join(SEEDS, "garmin"));
+        t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", KEY);
+        t.platform.approveGrants(USER, "garmin");
+      };
+      const trendTool = async () => {
+        await installFrom(t.platform, join(SEEDS, "garmin-trend"));
+        t.platform.approveGrants(USER, "garmin-trend");
+      };
+      /** Garmin with 28 days: the 3 weeks before at HRV 60 and an hour's run a week, the last 7 days at HRV 50 and two. */
+      const garmin = (fail: (path: string) => boolean = () => false) =>
+        fakeGarmin((url) => {
+          if (url.pathname === TOKEN_PATH) return new Response(jwt(1), { headers: { "content-type": "text/plain" } });
+          if (fail(url.pathname)) return Response.json({ message: "Service unavailable" }, { status: 503 });
+          const days = Array.from({ length: 28 }, (_, i) => day(i - 27));
+          if (url.pathname === "/sleep-service/sleep/dailySleepSummariesByDate")
+            return Response.json(days.map((d, i) => ({ id: i, calendarDate: d, sleepTimeSeconds: 25200, deepSleepSeconds: 5000, lightSleepSeconds: 14000, remSleepSeconds: 6200, awakeSleepSeconds: 900, sleepScores: { overall: { value: 80 } }, avgSleepStress: 20 })));
+          if (url.pathname.startsWith("/usersummary-service/stats/steps/daily/")) return Response.json(days.map((d) => ({ calendarDate: d, totalSteps: 8000, stepGoal: 10000, totalDistance: 6000 })));
+          if (url.pathname.startsWith("/hrv-service/hrv/daily/")) return Response.json({ hrvSummaries: days.map((d, i) => ({ calendarDate: d, lastNightAvg: i >= 21 ? 50 : 60, weeklyAvg: 57, status: "BALANCED" })) });
+          if (url.pathname === "/wellness-service/wellness/bodyBattery/reports/daily") return Response.json(days.map((d) => ({ calendarDate: d, charged: 60, drained: 58 })));
+          if (url.pathname === "/activitylist-service/activities/search/activities") {
+            if (url.searchParams.get("start") !== "0" && url.searchParams.get("start") !== null) return Response.json([]);
+            const runs = [-24, -17, -10, -3, -1].map((n, i) => ({ activityId: 100 + i, activityName: "Run", activityType: { typeKey: "running" }, startTimeLocal: `${day(n)} 07:00:00`, duration: 3600, distance: 10000 }));
+            return Response.json([...runs, { activityId: 200, activityName: "Old", activityType: { typeKey: "running" }, startTimeLocal: `${day(-40)} 07:00:00`, duration: 3600, distance: 1 }]);
+          }
+          return Response.json({ message: "Not Found" }, { status: 404 });
+        });
+
+      test("on Official Tools it needs the Garmin connection; installing it asks for the connection's four reads; Daily Brief reads its lines", async () => {
+        const shelf = readShelf(SEEDS).tools;
+        const card = () => t.platform.hubCards(USER, shelf).find((c) => c.id === "garmin-trend")!;
+        assert.deepEqual(card().missing, ["garmin"]);
+        await connect();
+        assert.deepEqual(card().missing, []);
+        const m = JSON.parse(text(shelf.find((x) => x.id === "garmin-trend")!.files["capability.json"]));
+        assert.deepEqual(m.requires.capabilities, [{ id: "garmin", operations: ["get_sleep@1", "get_steps@1", "get_recovery@1", "list_activities@1"] }]);
+        const brief = JSON.parse(text(shelf.find((x) => x.id === "daily-brief")!.files["capability.json"]));
+        assert.deepEqual(brief.requires.capabilities.find((c: { id: string }) => c.id === "garmin-trend"), { id: "garmin-trend", operations: ["brief_lines@1"], optional: true });
+      });
+
+      test("reads the last 28 days and draws the trend: the last 7 days against the 21 before; only GETs reach Garmin besides the token", async () => {
+        await connect();
+        await trendTool();
+        const fake = garmin();
+        try {
+          const r = await call("garmin-trend", "refresh");
+          assert.equal(r.error, null);
+          assert.equal(r.headline, "More training than the 3 weeks before; recovery is down.");
+          const m = (id: string) => r.measures.find((x: { id: string }) => x.id === id);
+          assert.deepEqual([m("training").now, m("training").before, m("training").direction], [120, 60, "up"]);
+          assert.deepEqual([m("hrv").now, m("hrv").before, m("hrv").direction, m("hrv").better], [50, 60, "down", false]);
+          assert.deepEqual([m("sleep").now, m("sleep").direction, m("steps").now, m("body_battery").now], [7, "steady", 8000, 60]);
+          assert.deepEqual(r.weeks.map((w: { training_min: number; activities: number }) => [w.training_min, w.activities]), [[60, 1], [60, 1], [60, 1], [120, 2]]);
+          assert.deepEqual(r.weeks[3].kinds, [{ kind: "running", label: "Running", minutes: 120 }]);
+          assert.deepEqual(r.last_night, { date: day(0), sleep_s: 25200, sleep_score: 80, hrv_ms: 50, hrv_week_ms: 57, hrv_status: "Balanced", bb_charged: 60 });
+          assert.equal(r.days.length, 28);
+          const sleepAsked = fake.seen.find((s) => s.url.pathname === "/sleep-service/sleep/dailySleepSummariesByDate")!.url.searchParams;
+          assert.deepEqual([sleepAsked.get("startDate"), sleepAsked.get("endDate")], [day(-27), day(0)], "four weeks, ending today");
+          assert.deepEqual([...new Set(fake.seen.filter((s) => s.url.pathname !== TOKEN_PATH).map((s) => s.method))], ["GET"]);
+          // Kept: the widget and an agent get the same numbers without Garmin.
+          fake.restore();
+          const again = await call("garmin-trend", "trend");
+          assert.deepEqual(again.measures, r.measures);
+          const w = await call("garmin-trend", "widget_trend");
+          assert.deepEqual([w.hrv, w.hrvStatus, w.hrvArrow, w.hrvTone, w.sleep], [50, "Balanced", "↓", "low", "7 h 00 min"]);
+          assert.deepEqual(w.bars.map((b: { now: boolean }) => b.now), [false, false, false, true]);
+          assert.deepEqual((await call("garmin-trend", "brief_lines")).lines.map((l: { id: string }) => l.id), ["last_night", "trend"]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a source Garmin can't give leaves its days as they were and says why; the others are read", async () => {
+        await connect();
+        await trendTool();
+        let fake = garmin();
+        try {
+          await call("garmin-trend", "refresh");
+        } finally {
+          fake.restore();
+        }
+        fake = garmin((path) => path.startsWith("/hrv-service/"));
+        try {
+          const r = await call("garmin-trend", "refresh");
+          assert.match(r.error, /Garmin answered 503/);
+          assert.equal(r.last_night.hrv_ms, 50, "the HRV kept from before stays");
+          assert.equal(r.measures.find((x: { id: string }) => x.id === "steps").now, 8000);
+          assert.equal((await call("garmin-trend", "widget_trend")).failed, true);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("before the Garmin connection has its key, a refresh says what's missing, and the brief gets no lines", async () => {
+        await installFrom(t.platform, join(SEEDS, "garmin"));
+        t.platform.approveGrants(USER, "garmin");
+        await trendTool();
+        const r = await call("garmin-trend", "refresh");
+        assert.equal(r.refreshed_at, null);
+        assert.equal(r.error, "The Garmin connection isn't set up yet: add your Personal API key under Connections.");
+        assert.deepEqual(await call("garmin-trend", "brief_lines"), { lines: [] });
+      });
+
+      test("its sample data is four weeks up to today, whatever day it's shown: more training in the last 7 days, HRV down", async () => {
+        await connect();
+        await trendTool();
+        await t.platform.startOver(USER, "garmin-trend", { confirm: "garmin-trend", sample: true });
+        const r = await call("garmin-trend", "trend");
+        assert.equal(r.days.filter((d: { hrv_ms: number | null }) => d.hrv_ms !== null).length, 28);
+        assert.deepEqual([r.measures[0].direction, r.measures[2].direction], ["up", "down"]);
+        assert.equal(r.last_night.date, day(0));
+      });
     });
   });
 

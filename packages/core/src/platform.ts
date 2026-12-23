@@ -326,6 +326,8 @@ export class Platform {
   hubUpdate(owner: Agent, shelf: ShelfTool[], capabilityId: string): Promise<BuildView> { return this.d.sharing.hubUpdate(owner, shelf, capabilityId); }
   hubUpdateNotNow(owner: Agent, shelf: ShelfTool[], capabilityId: string): void { this.d.sharing.hubUpdateNotNow(owner, shelf, capabilityId); }
   setHubUpdatesOffered(owner: Agent, capabilityId: string, offered: boolean): void { this.d.sharing.setHubUpdatesOffered(owner, capabilityId, offered); }
+  /** The Official tool `capabilityId` is, as Official Tools made it (installed or updated from them, unchanged since); null otherwise. */
+  madeByOfficialTools(capabilityId: string): string | null { return this.d.sharing.madeByOfficialTools(capabilityId); }
 
   // ---------- one version going live at a time, per tool ----------
 
@@ -504,6 +506,8 @@ export class Platform {
   // ---------- schedules (platform/schedules.ts) ----------
 
   listSchedules(agent: Agent, capabilityId?: string): Schedule[] { return this.d.schedules.listSchedules(agent, capabilityId); }
+  /** Whether a tool's scheduled runs are skipped while it waits for the owner's approval (see `runDueSchedules`). */
+  scheduleWaitsForApproval(capabilityId: string): boolean { return this.d.schedules.waitsForApproval(capabilityId); }
   createSchedule(owner: Agent, req: { capabilityId: string; operation: string; operationVersion?: number; input?: unknown; cadence: string }): Schedule { return this.d.schedules.createSchedule(owner, req); }
   proposeSchedule(agent: Agent, req: { capabilityId: string; operation: string; operationVersion?: number; input?: unknown; cadence: string; note?: string }): Schedule { return this.d.schedules.proposeSchedule(agent, req); }
   updateSchedule(owner: Agent, id: string, change: { status?: "active" | "paused"; cadence?: string; input?: unknown }): Schedule { return this.d.schedules.updateSchedule(owner, id, change); }

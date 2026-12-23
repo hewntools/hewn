@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Hewn's Docker image (docker/): what the page says is what ships, and the image's paths agree with each other.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { hewnProfile, madeFrom, profileText, SANDBOX_CALLS } from "../scripts/seccomp-profile.ts";
@@ -131,21 +132,37 @@ test("the seccomp profile is Docker's default with the sandbox's calls allowed: 
   for (const f of ["docs/docker.md", "docker/compose.yaml", "docker/hewn"]) assert.ok(read(f).includes(f === "docker/hewn" ? fetch.replace("ghcr.io/hewntools/hewn", "$IMAGE") : fetch), f);
 });
 
-test("the sandbox's refusal: a kernel that allows no user namespaces, or keeps them to root, gets the host's commands, each setting in its own file, whenever it applies", () => {
+test("the sandbox's refusal: each step on lines of its own, its command alone; a kernel without user namespaces gets the host's commands, each setting in its own file, whenever it applies", (t) => {
   const script = read("docker/hewn");
-  for (const [file, setting, conf] of [["/proc/sys/user/max_user_namespaces", "user.max_user_namespaces=15000", "userns-max"], ["/proc/sys/kernel/unprivileged_userns_clone", "kernel.unprivileged_userns_clone=1", "userns-clone"]]) {
-    assert.ok(script.includes(`"$(cat ${file} 2>/dev/null)" = 0`), file);
-    assert.ok(script.includes(`allow ${setting} ${conf}\n`), setting);
-  }
-  // Set now, and in a file of its own: one setting's step never overwrites the other's.
-  assert.ok(script.includes('allow() { cmds="${cmds:+$cmds && }sudo sysctl -w $1 && echo $1 | sudo tee /etc/sysctl.d/60-hewn-$2.conf >/dev/null"; }'));
-  assert.ok(script.includes(", and the sandbox needs them. Allow them on the host, now and after each restart: $cmds. docs/docker.md says what this changes for the whole machine\""));
-  // With an option missing too, it's named beside the option's step; otherwise it comes before a stale profile's.
+  // The script's own step functions, run with the kernel's two settings in files of the test's.
+  const defs = [/^NL='\n'$/m, /^cmdstep\(\) \{.*\}$/m, /^userns_step\(\) \{\n[\s\S]*?\n\}$/m].map((re) => re.exec(script)?.[0] ?? assert.fail(String(re))).join("\n");
+  const dir = mkdtempSync(join(tmpdir(), "hewn-userns-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "0"), "0\n");
+  writeFileSync(join(dir, "1"), "1\n");
+  const run = (body: string) => execFileSync("sh", ["-c", `${defs}\n${body}`], { encoding: "utf8" });
+  const step = (max: string, clone: string) => run(`userns_step ${join(dir, max)} ${join(dir, clone)}`);
+  const allowMax = "  sudo sysctl -w user.max_user_namespaces=15000 && echo user.max_user_namespaces=15000 | sudo tee /etc/sysctl.d/60-hewn-userns-max.conf >/dev/null";
+  const allowClone = "sudo sysctl -w kernel.unprivileged_userns_clone=1 && echo kernel.unprivileged_userns_clone=1 | sudo tee /etc/sysctl.d/60-hewn-userns-clone.conf >/dev/null";
+  const lead = "and the sandbox needs them; docs/docker.md says what this changes for the whole machine. Allow them on the host, now and after each restart:";
+  assert.equal(step("0", "1"), `\nThis machine's kernel allows no user namespaces (user.max_user_namespaces is 0), ${lead}\n${allowMax}`);
+  assert.equal(step("1", "0"), `\nThis machine's kernel keeps user namespaces to root (kernel.unprivileged_userns_clone is 0), ${lead}\n  ${allowClone}`);
+  // Both: one sentence names both, and each setting keeps a file of its own, so neither step undoes the other.
+  assert.equal(step("0", "0"), `\nThis machine's kernel allows no user namespaces (user.max_user_namespaces is 0) and keeps user namespaces to root (kernel.unprivileged_userns_clone is 0), ${lead}\n${allowMax} && ${allowClone}`);
+  assert.equal(step("1", "1"), "");
+  assert.equal(step("missing", "missing"), "");
+  // Every command ends its line: nothing (a full stop, the next sentence) after it.
+  const steps = run(`printf 'first.%s%s' "$(cmdstep "One" "do one")" "$(userns_step ${join(dir, "0")} ${join(dir, "1")})"`);
+  assert.deepEqual(steps.split("\n").filter((l) => l.startsWith("  ")).map((l) => l.trim()), ["do one", allowMax.trim()]);
+  assert.match(steps, /^first\.\nOne:\n {2}do one\nThis machine's kernel/);
+  // Each step of the refusal is one: its sentence, then its command.
+  for (const s of ["Hewn's seccomp profile goes beside the compose file", "If the image was upgraded, fetch seccomp.json again beside the compose file", "Hewn's AppArmor profile is loaded on the host once"]) assert.ok(script.includes(`cmdstep "${s}" "`), s);
+  assert.doesNotMatch(script, /step="\$step\. |step="\. |stale="\. /);
+  // With an option missing too, it's named after the option's steps; otherwise it comes before a stale profile's.
   assert.ok(script.includes('if [ -n "$missing" ]; then step="$step$userns"; else step="${userns:-$stale}"; fi'));
   const page = read("docs/docker.md");
-  assert.match(page, /The message also says when this machine's kernel allows no user namespaces, or keeps them to root, and gives the commands that allow them, now and after each restart\./);
   assert.match(page, /The setting is the whole machine's: every program on it can then make user namespaces, not just Hewn's container\./);
-  assert.ok(page.includes("grep -rsE 'user_namespaces|userns_clone' /etc/sysctl.conf /etc/sysctl.d"));
+  assert.ok(page.includes("grep -rsE 'user_namespaces|userns_clone' /etc/sysctl.conf /etc/sysctl.d /run/sysctl.d /usr/local/lib/sysctl.d /usr/lib/sysctl.d /lib/sysctl.d"));
 });
 
 test("the builder Hewn downloads lives in the builders' volume: on the hewn user's PATH only, never root's, and the hewn user's home (its logins) is there too", () => {

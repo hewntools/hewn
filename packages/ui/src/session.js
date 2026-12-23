@@ -174,8 +174,58 @@
     new MutationObserver(meta).observe(document.querySelector("title") ?? document.head, { childList: true, subtree: true, characterData: true });
   }
 
+  /**
+   * Ask Hewn to open one of its own sheets over this screen (since Hewn 0.5.0; Get started as shipped with Hewn only):
+   * "builder" (who builds tools) or "new" (the box where the owner describes a new tool and sends it). Called from a
+   * click. Resolves "done" or "not-now"; never a value. Hewn refuses it for any other tool: "refused".
+   */
+  const asks = new Map();
+  let asked = 0;
+  const ask = (sheet) =>
+    new Promise((resolve) => {
+      if (window.top === window.self) return resolve("refused");
+      const id = ++asked;
+      asks.set(id, resolve);
+      window.parent.postMessage({ hewn: 1, type: "ask", sheet: String(sheet), id }, "*");
+    });
+  if (window.top !== window.self)
+    addEventListener("message", (e) => {
+      if (e.source !== window.parent || e.data?.hewn !== 1 || e.data.type !== "answer") return;
+      const resolve = asks.get(e.data.id);
+      if (!resolve) return;
+      asks.delete(e.data.id);
+      resolve(["done", "not-now"].includes(e.data.result) ? e.data.result : "refused");
+    });
+
+  /**
+   * How far Hewn is set up (since Hewn 0.5.0; Get started as shipped with Hewn only): each step true (done) or false,
+   * never a value. Besides the steps: `builderSignIn` (what's left of the builder is its sign-in in a terminal) and
+   * `docker` (that terminal's command goes through Docker). "refused" for any other tool, and outside the web client.
+   */
+  const SETUP_STEPS = ["background", "builder", "builderSignIn", "agents", "publicAddress", "passkey", "backupFolder", "usageCounts", "docker"];
+  const setups = new Map();
+  let setupAsked = 0;
+  const setup = () =>
+    new Promise((resolve) => {
+      if (window.top === window.self) return resolve("refused");
+      const id = ++setupAsked;
+      setups.set(id, resolve);
+      window.parent.postMessage({ hewn: 1, type: "setup", id }, "*");
+    });
+  if (window.top !== window.self)
+    addEventListener("message", (e) => {
+      if (e.source !== window.parent || e.data?.hewn !== 1 || e.data.type !== "setup") return;
+      const resolve = setups.get(e.data.id);
+      if (!resolve) return;
+      setups.delete(e.data.id);
+      const r = e.data.result;
+      resolve(r && typeof r === "object" ? Object.fromEntries(SETUP_STEPS.filter((k) => typeof r[k] === "boolean").map((k) => [k, r[k]])) : "refused");
+    });
+
   /** Convenience for capability UIs: hewn.call("op", input) → { result } | { error, message }. */
   window.hewn = {
+    ask,
+    setup,
     call: (operation, input = {}) =>
       fetch("/api/invoke", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ operation, input }) }).then((r) => r.json()),
     manifest: () => fetch("/api/manifest").then((r) => r.json()),

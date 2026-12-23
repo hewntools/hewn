@@ -8,6 +8,7 @@ import { installFromFileOrLink, toolRef } from "./install.js";
 import { jobModelOf, saveBuildModel } from "./home.js";
 import { cadenceText } from "./schedules.js";
 import { memoryNotice } from "./tool-actions.js";
+import { draftText, scheduleText, turnOf } from "./turns.js";
 import { sizeList, TEMPLATE_LABEL } from "./widgets.js";
 
 export { askFeedbackOnOpen, conversationThread, inThread, intakePage, intakeView, modelChip, plural };
@@ -58,27 +59,6 @@ function markBelowSmallLines(pre, col) {
   place();
 }
 
-/** A reply as a turn of the conversation: its text, as the intake reads it back next turn, and the reply (for its card). */
-const turnOf = (reply) => ({
-  role: "intake",
-  content:
-    reply.kind === "questions"
-      ? [reply.message, ...reply.questions].filter(Boolean).join("\n")
-    : reply.kind === "answer"
-      ? reply.message
-    : reply.kind === "widgets"
-      ? [reply.message, ...reply.proposals.map((p, i) => `${i + 1}. ${p.title} (${p.template ?? "own"}; ${p.sizes.join(", ")}${p.replaces ? `; replaces ${p.replaces}` : ""}): ${p.shows}`)].filter(Boolean).join("\n")
-    : reply.kind === "ideas"
-      ? [reply.message, `IDEAS\n${reply.ideas.map((d, i) => `${i + 1}. ${draftText(d)}`).join("\n\n")}`].filter(Boolean).join("\n\n")
-    : reply.kind === "schedules"
-      ? [reply.message, `SCHEDULES\n${scheduleText(reply.schedules)}`].filter(Boolean).join("\n\n")
-    : reply.kind === "polish"
-      ? [reply.message, `POLISH${reply.polish.note ? `\nNote: ${reply.polish.note}` : ""}`].filter(Boolean).join("\n\n")
-    : reply.kind === "new_tool"
-      ? [reply.message, `NEW TOOL (not built from here: the owner starts it from New tool)\n${draftText(reply.draft)}`].filter(Boolean).join("\n\n")
-    : [reply.message, `DRAFT\n${draftText(reply.draft)}`].filter(Boolean).join("\n\n"),
-  reply,
-});
 
 /** Replies on their way, per kept conversation, so a view of it opened meanwhile picks them up. */
 const inflight = new Map();
@@ -215,7 +195,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   // One box: the message, then the model it builds with (Settings › AI, changeable right here) and Send.
   // The conversation, what's typed but not sent, the widget it's about and why its last message failed.
   const keep = () => {
-    startOver.hidden = !messages.length || threadMode;
+    startOver.hidden = !messages.length;
     if (threadMode) return keepDraft();
     if (!keeps) return;
     const draft = input.value.trim() ? input.value : "";
@@ -267,9 +247,15 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   const askNew = async () => {
     if (await confirmDialog({ title: "Start a new conversation?", body: "This one goes, with anything you've typed. Nothing has been built from it.", confirm: "Start new", cancel: "Keep it" })) clearConversation();
   };
-  const startOver = h("button", { type: "button", class: "ghost sm", hidden: true, "aria-label": "New conversation", onclick: () => askNew().catch(fail) }, "+ New");
+  // In the tool's thread, Start over: the conversation going on is set aside (it stays in the thread, as a note ends it),
+  // and the next message starts a new one. Elsewhere, + New.
+  const startOver = threadMode
+    ? h("button", { type: "button", class: "ghost sm", hidden: true, onclick: async () => {
+          if (await confirmDialog({ title: "Start over?", body: "The conversation stays in the thread. Your next message starts a new one.", confirm: "Start over" })) setAside();
+        } }, "Start over")
+    : h("button", { type: "button", class: "ghost sm", hidden: true, "aria-label": "New conversation", onclick: () => askNew().catch(fail) }, "+ New");
   const heading = embedded
-    ? h("div", { class: "drawer-title" }, widgetsMode ? "What should its widgets show?" : polishMode ? `Polish ${cap?.name ?? "it"}` : "What should change?")
+    ? h("div", { class: "drawer-title" }, widgetsMode ? "What should its widgets show?" : polishMode ? `Polish ${cap?.name ?? "it"}` : mode === "create" ? "What should it do?" : "What should change?")
     : h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, connection ? "New connection" : held || fixing ? "New tool · fix" : "New tool"), startOver), h("div", { class: "display" }, connection ? `Connect ${connection}` : held || fixing ? "What should change?" : "What should it do?"));
   // Built on held work ("Ask builder to fix" on its card): what it continues, above the box, with the way back to its card.
   // Or on a failed build: the same row, saying so.
@@ -421,7 +407,9 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     syncSend();
     // The request outlives this view: leave and come back, and the view then showing this conversation takes the reply.
     const stop = new AbortController();
-    const flight = { session, listeners: new Set(), last: null, stop: () => stop.abort() };
+    // In the thread, the reply goes on in Hewn if this page goes (a reload, a closed tab): Stop tells Hewn first.
+    const stopThread = () => api(`/capabilities/${enc(capId)}/thread/reply`, { method: "DELETE" }).catch(() => {});
+    const flight = { session, listeners: new Set(), last: null, stop: () => (threadMode ? stopThread().finally(() => stop.abort()) : stop.abort()) };
     sending = true;
     if (keeps) inflight.set(keepKey, flight);
     const settle = awaitReply(flight);
@@ -608,8 +596,11 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   /** A build started here: it joins the thread under the conversation it ends. */
   const builtInThread = (b) => {
     onBuilt(b, true);
+    // Its proposal, built: what spends the account and Keep talking / Build go, as the thread draws a built one.
+    latest?.card.querySelectorAll("[data-until-built]").forEach((e) => e.remove());
     messages.length = 0;
     latest = null;
+    startOver.hidden = true;
     thread.append(...[dayLine(new Date().toISOString()), buildEntry(b.buildId, null)].filter(Boolean));
     // The build in view, the box under it; again once its card has drawn.
     const show = () => composer.scrollIntoView({ block: "end" });
@@ -621,8 +612,22 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   const noteInThread = (text) => {
     messages.length = 0;
     latest = null;
+    startOver.hidden = true;
     thread.append(h("div", { class: "notice ok" }, h("span", {}, text)));
     api(`/capabilities/${enc(capId)}/thread`, { method: "POST", body: { note: text } }).then(announce, fail);
+  };
+  /** Start over: a note ends the conversation going on, with no build; what's above stays in the thread. */
+  const setAside = () => {
+    const text = "Started over. What's above doesn't go with your next message.";
+    // Its last proposal is set aside too: no Build from here (a reload draws it read-only, as it does a built one).
+    latest?.card.querySelectorAll("[data-until-built]").forEach((e) => e.remove());
+    messages.length = 0;
+    latest = null;
+    startOver.hidden = true;
+    draftNow.hidden = true;
+    thread.append(h("div", { class: "thr-note" }, text));
+    api(`/capabilities/${enc(capId)}/thread`, { method: "POST", body: { note: text } }).then(announce, fail);
+    input.focus();
   };
   // A reply on its way that another tab sent: its dots and what it's doing, until it lands there.
   let pendingEl = null;
@@ -683,6 +688,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     stoppedNote = null;
     showPending(t.pending);
     heading.hidden = t.entries.length > 0;
+    startOver.hidden = !messages.length;
     draftNow.hidden = !messages.length || messages.at(-1)?.reply?.kind !== "questions";
     requestAnimationFrame(() => composer.scrollIntoView({ block: "end" }));
   };
@@ -758,11 +764,10 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   if (handed?.send && input.value.trim()) threadMode ? threadReady.then(() => ask()) : setTimeout(ask);
   return {
     el,
-    // In a drawer, its head holds + New (the page has it in its heading).
-    startOver: embedded && !threadMode ? startOver : null,
-    // The drawer is the tool's thread; `following()`: it shows a build it drew (and says itself when that one is ready).
+    // In a drawer, its head holds + New, or Start over in the thread (the page has + New in its heading).
+    startOver: embedded ? startOver : null,
+    // The drawer is the tool's thread.
     inThread: threadMode,
-    following: () => drawnBuilds.size > 0,
     focus: () => (input.focus(), grow()),
     setText: (t) => ((input.value = t), syncSend(), input.focus(), grow()),
   };
@@ -954,7 +959,6 @@ function modelChip() {
   return { el: chip, choice };
 }
 
-const scheduleText = (list) => list.map((x) => `- ${x.operation} ${x.cadence}${x.why ? ` (${x.why})` : ""}`).join("\n");
 
 
 /** Attachments as a message shows them: thumbnails, file names. */
@@ -1021,6 +1025,8 @@ async function resizeImage(file) {
  * The answer stays in your Hewn; nothing is sent anywhere.
  */
 async function askFeedbackOnOpen(c, drawerApi, slot) {
+  // Get started as shipped wasn't built for the owner: nothing to ask about it.
+  if (c.getStarted) return;
   const d = await api(`/capabilities/${enc(c.id)}`).catch(() => null);
   const last = d?.versions?.find((v) => v.buildId);
   if (!last || Date.now() - Date.parse(last.createdAt) > 7 * 86400_000) return;
@@ -1165,16 +1171,6 @@ function newToolNote(d, readOnly = false, kept = true) {
   return el;
 }
 
-/** A draft (or one idea) in full, as the intake's own turn in the conversation. */
-const draftText = (d) =>
-  [
-    d.name && `${d.name}: ${d.purpose}`,
-    d.requirements ?? d.request,
-    d.connection && (d.connection.mode === "create" ? `First builds the connection ${d.connection.name}: ${d.connection.purpose}\n${d.connection.requirements}` : `First changes the connection ${d.connection.capabilityId}: ${d.connection.request}`),
-    d.schedules?.length && `Schedules:\n${scheduleText(d.schedules)}`,
-  ]
-    .filter(Boolean)
-    .join("\n");
 
 /** Suggested schedules, ticked: leaving one ticked is the owner's approval. */
 function scheduleTicks(list = []) {
@@ -1471,8 +1467,8 @@ function proposalCard(kind, list, ctx) {
     h("div", { class: "eyebrow" }, `Proposal · ${summary}`),
     h("ul", { class: "list" }, rows.map(row)),
     // Say what spends the owner's account before it happens (a schedule-only proposal builds nothing).
-    kind !== "schedules" && !readOnly && h("div", { class: "small faint" }, settings?.builder === "remote" ? `${builderLabel("remote")} builds it.` : `${settings?.builder ? builderLabel(settings.builder) : "Your builder"} builds it, on its own account: your subscription, API key or cloud provider.`),
-    !readOnly && h("div", { class: "row end tight" }, h("button", { onclick: () => ((talking = true), count(), keepTalking()) }, "Keep talking"), build),
+    kind !== "schedules" && !readOnly && h("div", { class: "small faint", "data-until-built": "" }, settings?.builder === "remote" ? `${builderLabel("remote")} builds it.` : `${settings?.builder ? builderLabel(settings.builder) : "Your builder"} builds it, on its own account: your subscription, API key or cloud provider.`),
+    !readOnly && h("div", { class: "row end tight", "data-until-built": "" }, h("button", { onclick: () => ((talking = true), count(), keepTalking()) }, "Keep talking"), build),
   );
   return [card, summary];
 }

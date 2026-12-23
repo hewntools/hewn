@@ -100,6 +100,7 @@ Press `⌘K` (or `Ctrl K`, or `/`), or click Search. Type to find a tool, a page
 
 The **Inbox** button on the right of the top bar holds everything that needs you, with a count:
 - tools waiting for your approval of what they need (a host, a key, another tool, a model)
+- a tool that can also use another tool you have, once you allow it (it's optional: the tool runs without it)
 - an agent's change to a tool, waiting for [your approval](building-tools.md#your-approval) (opening the tool shows it too)
 - agents waiting to be approved
 - schedules an agent proposed
@@ -108,7 +109,7 @@ The **Inbox** button on the right of the top bar holds everything that needs you
 - model spend at 80% of your [budget](models.md#spending), or calls refused over it
 - tools Hewn suspended because they kept it from responding ([Troubleshooting](troubleshooting.md#tools))
 
-After Hewn is updated, the Inbox also has a notice that names the new version: **Hewn is updated to 0.4.14 · What's new ›**. It asks for nothing, so it sits below the rest. Opening it shows the [changelog](https://hewn.tools/changelog) in a new tab. It counts on the Inbox's badge until you've seen it: once the Inbox has shown it, it's gone when you close the Inbox, until the next update. If Hewn is updated again while the Inbox is open, the newer notice still shows. A new Hewn doesn't get one, but if it's updated before you ever open the Inbox, you get the notice for that update.
+After Hewn is updated, the Inbox also has a notice that names the new version: **Hewn is updated to 0.4.14 · What's new ›**. It asks for nothing, so it sits below the rest. Opening it shows the [changelog](https://hewn.tools/changelog) in a new tab. It counts on the Inbox's badge until you've seen it: once the Inbox has shown it, it's gone when you close the Inbox, until the next update. If Hewn is updated again while the Inbox is open, the newer notice still shows. A new Hewn doesn't get one, but if it's updated before you ever open the Inbox, you get the notice for that update. On an update from a version before 0.5.0, a row under the notice names [Get started](quickstart.md), the first screen on a new Hewn: open the row to install it from Official Tools.
 
 Each row has one action. **Activity** in the Inbox shows what just happened, and builds in progress pulse.
 
@@ -121,7 +122,7 @@ One thing doesn't wait in the Inbox: an agent's call to a *destructive* operatio
 **Info** (in the tool's menu) is one page about the tool: what it's for, its status, and each part of it as a section you act on right there:
 - **Operations:** each with **Run**, which opens it as a form and shows the result; the first five, then **Show all**
 - **Allowed to:** the hosts, keys, other tools and model it may use: its [grants](concepts.md#grants).
-  - **Authorize** or **Deny** a host, another tool or the model it asks for. A no is kept until its next version, and through a quick change such as another [tier](models.md#tiers); it can't run without it, so Info offers **Ask builder to work without it**. A tool it only works with (marked "Optional") is different: a no there holds nothing back. The Inbox names what the tool needs first (a setting, a model, an ask it can't run without), and its row shows an optional ask only once nothing else is left.
+  - **Authorize** or **Deny** a host, another tool or the model it asks for. A no is kept until its next version, and through a quick change such as another [tier](models.md#tiers); it can't run without it, so Info offers **Ask builder to work without it**. A tool it only works with (marked "Optional") is different: a no there holds nothing back. The Inbox names what the tool needs first (a setting, a model, an ask it can't run without), and its row shows an optional ask only once nothing else is left, as information, not a warning, since the tool runs without it.
   - **Set…** a key it asks for, **Revoke** what it has.
   - A site the tool tried to reach but wasn't built for shows here too, marked **blocked**: its name, then "Tried to reach it · 3 times today". **Allow…** saves a new version of the tool that declares the site, so its next call can reach it. The version is in its [versions](building-tools.md#versions), and going back to the one before undoes it. **Revoke** on the site's row stops the tool, as for any host it declares, so go back a version instead. Later versions keep the site like any host the tool declares. **Ignore** puts the row away (a tool keeps at most 20 of these rows, so an old ignored one can come back once all are ignored). Allow never takes a pattern, a bare `*`, an address or a name on your own network. If the tool should reach sites you pick, a setting for the site is the better fix: **Change it** and ask for one.
   - The model's row has its tier (or **A specific model…**) in a menu, what it spent this month, and its own monthly cap ([Models](models.md))
@@ -145,7 +146,7 @@ Type into the **Change it** box to ask for a change ([Building tools](building-t
 
 A schedule runs a read or write operation hourly, daily, weekly or on a custom cadence, in your time zone (Settings › General). Info › Schedules lists them, with a switch each and when they run next. **+ Add schedule** adds one. A schedule that one of the Official Tools suggests, left on when you installed the tool, is listed here too ([Official Tools](sharing.md#official-tools)).
 
-Agents can propose a schedule, but nothing runs until you enable it from the Inbox. A schedule that fails three times in a row pauses itself and says why. Resume it when it's fixed. While a tool waits for you to authorize what it reaches (just installed, say), its schedule's runs are skipped: they don't show as failed and don't count toward pausing it, and it runs at its next time once you've authorized it.
+Agents can propose a schedule, but nothing runs until you enable it from the Inbox. A schedule that fails three times in a row pauses itself and says why. Resume it when it's fixed. While a tool waits for you to authorize what it reaches (just installed, or after an update that asks for more), its schedule's runs are skipped: they don't show as failed and don't count toward pausing it, and it runs at its next time once you've authorized it. Meanwhile **Info › Schedules** says it waits for your approval: press **View** there to allow what it reaches. Until then, an earlier failed run isn't shown, and **Try again** isn't offered.
 
 While the machine Hewn runs on sleeps, nothing runs. When it wakes, what came due runs once, and later schedules run on time.
 
@@ -204,7 +205,7 @@ In Settings › AI, the choices for **Reading code** and **Second look for new t
 
 ## Hewn's mark
 
-Behind the first run, a new tool, a build and the sign-in page is Hewn's mark, drawn in dots: the thirteen pixels of the H run together into one pixel and part again, every 26 seconds. On a phone, before you start talking, a new tool's page has it below the small **New tool** and **Or install** lines. It pauses while the tab is hidden. With your system's reduce motion setting on, it rests on the H. A browser without WebGL 2 shows the H standing still.
+Behind a new tool, a build and the sign-in page is Hewn's mark, drawn in dots: the thirteen pixels of the H run together into one pixel and part again, every 26 seconds. On a phone, before you start talking, a new tool's page has it below the small **New tool** and **Or install** lines. It pauses while the tab is hidden. With your system's reduce motion setting on, it rests on the H. A browser without WebGL 2 shows the H standing still.
 
 Hewn's H moves where Hewn waits and has nothing else to show, once the wait has lasted about a third of a second:
 

@@ -187,9 +187,12 @@ The panel is the tool's thread: one per tool, kept in this Hewn. In it are what 
 - Each day starts with its date. A version shows as one line, **v3 · live** on the one in use, with **Details**.
 - A build runs in the thread, then says **v4 is ready** there, with **Reload** and **Undo**. The box stays under it: a message you send while it builds asks for a change after it.
 - A message goes on from the conversation since the last build. The conversation that made the last version goes with it, so you don't explain the tool again.
+- **Start over** sets the conversation aside, once you confirm: it stays in the thread, and your next message starts a new one.
 - Text you type and don't send stays in that tab.
 - One reply at a time: while a reply you asked for in another tab is on its way, a second message is refused until it comes.
-- The thread stays in this Hewn: a tool you [share](sharing.md), as a file or a link, carries none of it. **Delete forever** deletes it with the tool, and a deleted tool you restore has it back.
+- A reply on its way goes on if you reload or close the tab, and shows in the thread when it comes. **Stop** stops it, and your message goes back in the box.
+- The thread keeps its newest 1,000 entries: past that, the oldest go.
+- The thread stays in this Hewn: a tool you [share](sharing.md), as a file or a link, carries none of it. **Delete** keeps it, so a tool you restore has its thread back. **Delete forever** deletes it with the tool.
 - Opened on a Polish, new widgets, held work or a failed build (**Ask builder to fix**), only that conversation is in the panel. Once you build from it, that conversation and its build go into the thread, where they happened.
 - A change an [agent](agents.md) asked for goes into the thread too: **Claude Code asked**, with what it asked, then its build. A **Polish** and an **Ask builder to fix** show the same way, with what you sent.
 - Retrying a build adds nothing: the build's line says how the retry went. Official Tools updates, quick changes (a rename, a new icon) and going back to an earlier version stay out of the thread; the tool's [versions](#versions) list them.
