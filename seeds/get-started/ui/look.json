@@ -1,17 +1,17 @@
 {
-  "hue": 130,
+  "hue": 75,
   "palette": {
-    "leaf": "#3f9b2f / dark #8fd96b (accent: the step here, the doors' art)",
-    "leaf-ink": "#2b6e1f / dark #a9e88c",
-    "leaf-soft": "rgb(63 155 47 / 0.12) / dark rgb(143 217 107 / 0.14)",
-    "neutrals": "platform --bg / --surface-solid"
+    "amber": "oklch(0.80 0.15 75): the step here, the primary button, the chosen card's border, the lesson's highlighted label",
+    "amber-ink": "oklch(0.55 0.14 65) / dark oklch(0.84 0.14 78): the eyebrow and highlighted labels",
+    "teal": "oklch(0.62 0.09 195): steps done, Live",
+    "neutrals": "platform --bg / --surface / --surface-2"
   },
   "type": {
-    "display": "system font, 700, 30-40px, tight",
-    "body": "system font stack (platform --font), 15-17px",
-    "small": "system 13px, sentence case"
+    "display": "system font, 650-700, 30-44px, tight",
+    "body": "system font stack (platform --font), 13-17px",
+    "mono": "platform --mono for the eyebrow, tags and footers"
   },
-  "layout": "One question per screen in a centred column: a row of blocks for the steps of the path taken, with Back and Later; a heading; a lesson drawn as boxes and arrows (what happens, who does it); then the one thing to choose or do. The first screen shows what Hewn is above the three ways in.",
-  "signature": "The lesson strip: each screen teaches with a row of nodes joined by arrows before it asks anything.",
-  "mood": "Calm and clear: a guide for someone who knows nothing about Hewn yet."
+  "layout": "One question per screen in a centred column (wider for the first screen and the choices): Back, a 7-block progress bar and Later on top; a heading; a lesson strip of glyphs, nodes and arrows; then the one thing to choose or do, with the amber button bottom right. The first screen shows what Hewn is above three big cards, the three ways in.",
+  "signature": "The lesson strip: each screen teaches with a row of glyphs and nodes joined by arrows before it asks anything.",
+  "mood": "Warm and clear: amber and deep teal on a neutral page, a guide for someone who knows nothing about Hewn yet."
 }

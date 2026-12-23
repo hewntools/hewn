@@ -1,10 +1,10 @@
 {
   "id": "get-started",
   "name": "Get started",
-  "purpose": "Show a new owner what Hewn is and get them set up, one question per screen: start with one of the Official Tools, build a first tool, or connect something they already use. It keeps where the owner is, so they can leave and pick up again. Agents can't call it.",
+  "purpose": "Show a new owner what Hewn is and get them set up. It keeps where the owner is, so they can leave and pick up again. Agents can't call it.",
   "abi": "2.9",
   "license": "Apache-2.0",
-  "hue": 130,
+  "hue": 75,
   "tags": [
     "hewn",
     "setup"
