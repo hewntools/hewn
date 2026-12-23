@@ -143,8 +143,16 @@ fieldset.job legend .sub { color: var(--text-2); }
 .inbox-recent > li { min-height: 36px; padding: 4px 0; }
 .inbox-recent > li::after, .inbox-recent .pill { display: none; }
 .inbox-recent .row.wrap { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
-/* On one line, a tool's name is what gives way: it ends in an ellipsis, not cut mid-letter beside the time. */
-.inbox-recent .row.wrap > .cap-ref { display: flex; align-items: center; min-width: 0; }
+/* On one line, one part gives way first: it ends in an ellipsis, not cut mid-letter beside the time. That's the row's
+   main text where it's marked (.gives: a failed build's reason, so its notes stay), else its last part (a tool's
+   name, an address). A tool's name gives way next, then the rest, each with an ellipsis. */
+.inbox-recent .row.wrap > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A tool's name keeps its icon and a letter or two; as a flex row, its icon is centred, with no lift. */
+.inbox-recent .row.wrap > .cap-ref { display: flex; align-items: center; min-width: 3em; overflow: visible; --cap-lift: 0px; flex-shrink: 100000; }
+/* Each step so much larger than the next (a tool's name's above) that the others' share is under a layout unit
+   (1/64 px): they don't shrink, and show no ellipsis, until this part is at its least. A main text keeps its first words. */
+.inbox-recent .row.wrap:not(:has(> .gives)) > :last-child, .inbox-recent .row.wrap > .gives { flex-shrink: 10000000000; }
+.inbox-recent .row.wrap > .gives { min-width: 6em; }
 .inbox-recent .row.wrap > .cap-ref > .app-icon { flex: none; }
 .inbox-recent .row.wrap > .cap-ref > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .inbox-building { position: absolute; bottom: 6px; right: 6px; width: 5px; height: 5px; border-radius: 1px; background: var(--accent); box-shadow: var(--glow); animation: ws-pulse 1.4s var(--ease) infinite; }
