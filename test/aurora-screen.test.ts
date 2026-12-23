@@ -4,8 +4,8 @@
 // update stays on screen and says so; a fresh one is left alone.
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
-import { after, afterEach, before, beforeEach, describe, test } from "node:test";
-import { type Browser, findBrowser, launchBrowser, serveCandidate } from "@hewntools/cli/visual.ts";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import { findBrowser, launchBrowser, serveCandidate } from "@hewntools/cli/visual.ts";
 import { USER } from "@hewntools/core/auth.ts";
 import { installFrom, setup } from "./helpers.ts";
 
@@ -18,11 +18,10 @@ describe("aurora watch's screen: opening it updates a stale forecast", () => {
   let t: ReturnType<typeof setup>;
   beforeEach(() => void (t = setup()));
   afterEach(() => t.cleanup());
-  // One browser for all three, started once. Its start may take a while on a busy machine (the suite starts other
-  // browsers at the same time): it's given that time, where each test once had 30 s for a start of its own.
-  let b: Browser | undefined;
-  before(async () => void (b = browser ? await launchBrowser(browser, { startTimeoutMs: 120_000 }) : undefined), { timeout: 150_000 });
-  after(() => b?.close());
+  // Its start may take a while on a busy machine (the suite starts other browsers at the same time): it's given that
+  // time, and each test with it, where a start once had 30 s.
+  const START_MS = 90_000;
+  const TEST_MS = START_MS + 60_000;
   const call = async (operation: string, input: Record<string, unknown> = {}) => (await t.platform.invoke(USER, { capabilityId: "aurora-watch", operation, input })).result as any;
 
   /**
@@ -59,8 +58,9 @@ describe("aurora watch's screen: opening it updates a stale forecast", () => {
         }
       },
     });
-    const page = await b!.page({ name: "desk", width: 1000, height: 900, mobile: false, scale: 1 });
+    const b = await launchBrowser(browser!, { startTimeoutMs: START_MS });
     try {
+      const page = await b.page({ name: "desk", width: 1000, height: 900, mobile: false, scale: 1 });
       await page.goto(site.url, 800);
       const shown = () => page.eval<{ word: string; fetched: string; reason: string }>(`(() => ({ word: document.querySelector(".verdict .word")?.textContent ?? "", fetched: document.querySelector(".verdict .fetched")?.textContent ?? "", reason: document.querySelector(".verdict .reason")?.textContent ?? "" }))()`);
       // Settled: tonight is drawn, and not updating. The screen decides to fetch as it first draws tonight (a stale one
@@ -73,12 +73,12 @@ describe("aurora watch's screen: opening it updates a stale forecast", () => {
       }
       return { fetched, seen, errors: page.errors };
     } finally {
-      await page.close();
+      await b.close();
       await site.close();
     }
   };
 
-  test("fetched over half an hour ago: fetch_tonight runs quietly on open, and the new forecast is shown", { skip, timeout: 60_000 }, async () => {
+  test("fetched over half an hour ago: fetch_tonight runs quietly on open, and the new forecast is shown", { skip, timeout: TEST_MS }, async () => {
     const r = await open(120, "ok");
     assert.deepEqual(r.fetched.map((i: any) => i.quiet), [true], "one quiet fetch");
     assert.equal(r.seen.word, "Good");
@@ -87,14 +87,14 @@ describe("aurora watch's screen: opening it updates a stale forecast", () => {
     assert.deepEqual(r.errors, []);
   });
 
-  test("an update that fails keeps the forecast on screen and says it couldn't update", { skip, timeout: 60_000 }, async () => {
+  test("an update that fails keeps the forecast on screen and says it couldn't update", { skip, timeout: TEST_MS }, async () => {
     const r = await open(120, "fails");
     assert.equal(r.fetched.length, 1);
     assert.equal(r.seen.word, "Good", "the stored forecast stays");
     assert.match(r.seen.fetched, /^Fetched .+ · couldn't update just now$/);
   });
 
-  test("fetched a few minutes ago: nothing is fetched on open", { skip, timeout: 60_000 }, async () => {
+  test("fetched a few minutes ago: nothing is fetched on open", { skip, timeout: TEST_MS }, async () => {
     const r = await open(5, "ok");
     assert.deepEqual(r.fetched, []);
     assert.doesNotMatch(r.seen.fetched, /couldn't|updating/);
