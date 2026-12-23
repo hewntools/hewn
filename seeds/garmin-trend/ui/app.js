@@ -49,13 +49,14 @@
   }
 
   /**
-   * A measure's 28 days as its trend: each day the 7 days up to it (training added up, the others averaged, from the
-   * days there are), the 21 before in grey, the last 7 in its colour, the 3 weeks' average dashed.
+   * A measure's trend: each day the 7 days up to it (training added up, the others averaged, from the days there are),
+   * from the first day with 7 days before it (a shorter window would add up less, and the line would climb from
+   * nothing), the days before the last 7 in grey, the last 7 in its colour, the 3 weeks' average dashed.
    */
   function spark(m) {
     const raw = data.days.map((d) => d[FIELD[m.id]]);
-    const ys = raw.map((_, i) => {
-      const w = raw.slice(Math.max(0, i - 6), i + 1).filter((v) => v !== null);
+    const ys = raw.slice(6).map((_, j) => {
+      const w = raw.slice(j, j + 7).filter((v) => v !== null);
       if (!w.length) return null;
       const total = w.reduce((a, b) => a + b, 0);
       return m.id === "training" ? total : total / w.length;

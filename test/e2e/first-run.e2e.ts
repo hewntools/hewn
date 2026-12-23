@@ -664,6 +664,61 @@ try {
       await row.waitFor({ state: "detached", timeout: 10_000 });
     } finally {
       await page.unroute("**/api/status");
+      }
+    });
+
+  await step("Get started: Start with something ready opens Official Tools under its card, tools with a screen only; the tool installed there opens, Home has it beside Get started, and Get started offers the rest without forcing any; it's left on its last screen (#488)", async () => {
+    try {
+      // Back to Get started's first screen.
+      await page.goto(`${web}/#/app/get-started`);
+      await getStarted().locator("h1").first().waitFor();
+      const gsFrame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+      await gsFrame.evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "start" }));
+      await page.reload();
+      await getStarted().getByRole("button", { name: /Start with something ready/ }).click();
+      await page.waitForURL(/#\/new\/tools\?guide=get-started$/);
+      const card = page.locator(".guide-card");
+      await card.getByRole("heading", { name: "Start with something ready" }).waitFor();
+      for (const part of ["A screen", "A widget", "Things your agents can do", "Its own data"]) await card.getByText(part, { exact: true }).waitFor();
+      if ((await card.getByRole("link", { name: "Back to Get started" }).getAttribute("href")) !== "#/app/get-started") throw new Error("Back to Get started doesn't lead there");
+      // Below the card: Official Tools as ever, without Get started itself (it's the card).
+      await page.getByRole("heading", { name: "Official Tools" }).waitFor();
+      await page.locator(".hub-card", { hasText: "Idea Tracker" }).waitFor();
+      if (await page.locator(".hub-card", { hasText: "What Hewn is" }).count()) throw new Error("Get started is in the grid under its own card");
+      // Nor a connection: each tool under the card has a screen.
+      const names = await page.locator(".hub-card .strong").allTextContents();
+      if (names.some((n: string) => ["GitHub", "Todoist", "Garmin", "Notion", "Telegram"].includes(n.trim()))) throw new Error(`a connection under Get started's card: ${names.join(", ")}`);
+      await page.screenshot({ path: shot("get-started-install") });
+      // A tool's page keeps the way: its Back goes to Official Tools with the card.
+      await page.locator(".hub-card", { hasText: "Idea Tracker" }).click();
+      await page.waitForURL(/#\/new\/tools\/idea-tracker\?guide=get-started$/);
+      await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
+      const sheet = page.locator("dialog[open]", { hasText: "Install Idea Tracker" });
+      await sheet.getByRole("button", { name: "Install", exact: true }).click();
+      // Installed, it opens: its screen, not its build's page.
+      await page.waitForURL(/#\/app\/idea-tracker$/, { timeout: 60_000 });
+      await page.frameLocator(".app-frame").locator("body").waitFor();
+      // Home has it beside Get started, and stays Home: Get started opens by itself only while it's the only tool.
+      await page.goto(`${web}/#/`);
+      await page.locator(".tile-label", { hasText: "Idea Tracker" }).waitFor();
+      await page.locator(".tile-label", { hasText: "Get started" }).waitFor();
+      await page.waitForTimeout(800);
+      if (!/#\/$/.test(page.url())) throw new Error(`Home went on to ${page.url()}`);
+      // Back in Get started: the steps after a path, from the first, none forced (Next goes on, Later leaves).
+      await page.goto(`${web}/#/app/get-started`);
+      await getStarted().getByRole("heading", { name: "Let your agents use it" }).waitFor();
+      await getStarted().getByRole("button", { name: "Next", exact: true }).waitFor();
+      await getStarted().getByRole("link", { name: "Later" }).waitFor();
+      await page.screenshot({ path: shot("get-started-next") });
+    } finally {
+      // The tool this step installed goes, for the steps after.
+      await page.evaluate(async () => {
+        const headers = { "x-hewn-ui": "1", "content-type": "application/json" };
+        await fetch("/api/capabilities/idea-tracker", { method: "DELETE", headers, body: JSON.stringify({ confirm: "idea-tracker" }) });
+        await fetch("/api/capabilities/idea-tracker/purge", { method: "POST", headers, body: JSON.stringify({ confirm: "idea-tracker" }) });
+        // Get started back on its last screen, where the steps after this one start.
+        await fetch("/api/capabilities/get-started/invoke", { method: "POST", headers, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "done" } }) });
+      });
     }
   });
 

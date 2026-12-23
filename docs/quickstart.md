@@ -69,7 +69,10 @@ No problems.
 ```
 
 A new Hewn opens **Get started**, a tool from [Official Tools](using-hewn.md#official-tools) that shows what Hewn is and asks what you want first:
-- **Start with something ready**: one of the Official Tools.
+- **Start with something ready**:
+  - Official Tools, with Get started's card on top: the four parts a tool can have, the ones you build too;
+  - the tool you install opens right after, so you can record something real;
+  - back in Get started, the screens that come after any way in, below.
 - **Build something**:
   - choose who [builds your tools](concepts.md#hewns-two-jobs): the agent on this machine that talks each request through with you and builds it;
   - then describe your first tool in Hewn's box beside it.

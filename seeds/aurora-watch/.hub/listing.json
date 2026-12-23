@@ -13,7 +13,7 @@
     }
   ],
   "summary": {
-    "message": "See each evening whether it's worth looking for the aurora from the place you choose: NOAA's Kp forecast and MET Norway's cloud cover, with the darkness and the moon worked out inside the tool. Its screen has tonight and the recent nights, and the widget has tonight's sky. Tonight's forecast is fetched when you open the screen.",
+    "message": "See each evening whether it's worth looking for the aurora where you are, from the Kp forecast and the cloud cover.",
     "keeps": "Your place (a name, coordinates and its time zone), one rated forecast per night and the last answers from NOAA and MET Norway are kept in the tool.",
     "reaches": "Requests go to NOAA for the Kp forecast, with nothing about you in them, and to MET Norway with your place's coordinates rounded to two decimals (about a kilometre).",
     "findings": [

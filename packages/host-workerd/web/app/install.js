@@ -6,12 +6,14 @@
 // each), Name, Start with sample data; R4 the
 // build page; R7 one reason and one way forward when it can't be installed.
 import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, pixelGlyph, postStream, satOf, sheetActions, sheetHead } from "../kit.js";
-import { browserZone, goAfter, put, settings } from "./frame.js";
+import { browserZone, go, goAfter, put, routeAgain, settings } from "./frame.js";
 import { codeBrowser } from "./files.js";
 import { reachText } from "./grants.js";
+import { afterWait, OPEN_WAIT_MS, settled } from "./install-wait.js";
 import { titleCase } from "./models.js";
 import { cadenceText } from "./schedules.js";
 import { licenseWords } from "./share.js";
+import { openCapability } from "./tool-actions.js";
 
 export { bundleTile, firstNotice, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolNames, toolRef };
 
@@ -291,13 +293,21 @@ function firstNotice(ids, close, { subject = "This tool", cls = "notice warn ins
   return box;
 }
 
-/** R3 the install sheet. `from`: the line under the title ("From a file · plant-log.hewn.zip"). */
-async function installSheet(p, { from }) {
+/** Get started, the tool whose way in waits for an install (its progress moves on once the tool is live). */
+const GET_STARTED = "get-started";
+
+/**
+ * R3 the install sheet. `from`: the line under the title ("From a file · plant-log.hewn.zip"). `open`: the tool opens
+ * once it's installed (Get started's way in), with Install waiting meanwhile, as opening it from Home does (its sheets
+ * first: what it asks for, a connection's sign-in; a tool without a screen opens its forms); else, and if it doesn't
+ * install, its build's page.
+ */
+async function installSheet(p, { from, open = false }) {
   const names = await toolNames(p.asks.tools.map((x) => x.id));
   let installed = false;
   let checking = false;
   return modal(
-    (close) => {
+    (close, dlg) => {
       const name = h("input", { type: "text", value: p.suggestedName, "aria-label": "Name", maxLength: 60 });
       const sample = h("input", { type: "checkbox", checked: !!p.sample });
       // The schedules one of the Official Tools suggests: a switch each, on until the owner turns it off.
@@ -320,9 +330,25 @@ async function installSheet(p, { from }) {
         try {
           const b = await api(`/bundles/${enc(p.token)}/install`, { method: "POST", body: { name: name.value.trim(), sample: sample.checked, schedules: suggested.filter((x) => x.on.checked).map((x) => x.operation) } });
           installed = true;
+          if (!open) {
+            waited(false);
+            close();
+            return goOn(`#/b/${enc(b.buildId)}`);
+          }
+          // Get started's way in: Install waits, and the tool opens only if the sheet is still open and the owner is still
+          // on the page where they pressed Install. Either way, a tool that went live takes Get started on past its door.
+          let here = false;
+          const stayed = routeAgain({ once: true, ignoreQuery: true, draw: () => (here = true) });
+          const done = await settled(() => api(`/builds/${enc(b.buildId)}`), OPEN_WAIT_MS);
+          if (done?.status === "promoted") api(`/capabilities/${GET_STARTED}/invoke`, { method: "POST", body: { operation: "save_progress", operationVersion: 1, input: { path: "ready", screen: "agents" } } }).catch(() => {});
+          const sheetOpen = dlg.open;
+          stayed();
           waited(false);
-          close();
-          goOn(`#/b/${enc(b.buildId)}`);
+          if (sheetOpen) close();
+          const next = afterWait(done, { sheetOpen, stillHere: here });
+          const live = next === "tool" ? (await caps(true)).get(done.capabilityId) : null;
+          if (live) openCapability(live).catch(fail);
+          else if (next) go(`#/b/${enc(b.buildId)}`);
         } catch (e) {
           // A deleted tool has this name: where to bring it back, or a new name here.
           const archived = e.data?.details?.archived;
@@ -363,8 +389,8 @@ async function installSheet(p, { from }) {
   ).then(async () => {
     if (checking) {
       const read = await readingSheet(p, { from });
-      if (read && read !== "anyway") return installSheet(read, { from });
-      if (read === "anyway") return installSheet(p, { from });
+      if (read && read !== "anyway") return installSheet(read, { from, open });
+      if (read === "anyway") return installSheet(p, { from, open });
     } else if (installed) return;
     // Cancelled: the staged file goes (it would anyway, after a day).
     api(`/bundles/${enc(p.token)}`, { method: "DELETE" }).catch(() => {});
