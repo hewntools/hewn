@@ -12,7 +12,7 @@ const AT = { start: 0, builder: 1, describe: 1, sent: 1, agents: 2, approve: 3, 
 /** After the path, the same screens for everyone: each one Hewn has a step for (hewn.setup), in this order. */
 const AFTER = ["agents", "approve", "reach", "backups", "done"];
 const NEEDS = { reach: "publicAddress", backups: "backupFolder" };
-let progress = { path: null, screen: "start", done: [], skipped: [], style: null };
+let progress = { path: null, screen: "start", done: [], style: null };
 /** What Hewn says is set up: each step true or false ("refused" when it can't be read). Read again on coming back. */
 let setup = {};
 const readSetup = async () => {

@@ -7,18 +7,16 @@ type Ctx = { db: Db };
 type Path = "ready" | "build" | "connect" | null;
 /** How agents work, as the owner answered it here: the style picked, its answers as changed, and whether Allow set them. */
 type Style = { style: string; approvalMode: "wait" | "live"; codeReading: "always" | "asked"; secondLook: "both" | "critique" | "off"; set: boolean };
-type Progress = { path: Path; screen: string; done: string[]; skipped: string[]; style: Style | null; updated_at: string | null };
-/** The areas of Set up that can be skipped. */
-const AREAS = ["builds", "agents", "reach", "data"];
+type Progress = { path: Path; screen: string; done: string[]; style: Style | null; updated_at: string | null };
 /** The styles a change can follow (their names are placeholders until the owner names them). */
 const STYLES = ["look-first", "balanced", "hands-off"];
 
 const FIRST = "start";
 
 function read(db: Db): Progress {
-  const row = db.prepare("SELECT path, screen, done, skipped, style, updated_at FROM progress WHERE id = 1").get();
-  if (!row) return { path: null, screen: FIRST, done: [], skipped: [], style: null, updated_at: null };
-  return { path: row.path ?? null, screen: row.screen, done: JSON.parse(row.done), skipped: JSON.parse(row.skipped), style: row.style ? JSON.parse(row.style) : null, updated_at: row.updated_at };
+  const row = db.prepare("SELECT path, screen, done, style, updated_at FROM progress WHERE id = 1").get();
+  if (!row) return { path: null, screen: FIRST, done: [], style: null, updated_at: null };
+  return { path: row.path ?? null, screen: row.screen, done: JSON.parse(row.done), style: row.style ? JSON.parse(row.style) : null, updated_at: row.updated_at };
 }
 
 export const operations = {
@@ -36,18 +34,6 @@ export const operations = {
     return { ...now, path, screen: input.screen, done, updated_at: at };
   },
 
-  /** An area of Set up skipped, or brought back (Undo). Nothing in Hewn changes: it's where the owner is, kept. */
-  "skip_area@1": (input: { area: string; skipped: boolean }, ctx: Ctx): Progress => {
-    if (!AREAS.includes(input.area)) throw new Error(`No area ${input.area}: it's one of ${AREAS.join(", ")}.`);
-    const now = read(ctx.db);
-    const skipped = input.skipped ? [...new Set([...now.skipped, input.area])] : now.skipped.filter((a) => a !== input.area);
-    const at = new Date().toISOString();
-    ctx.db
-      .prepare("INSERT INTO progress (id, path, screen, done, skipped, updated_at) VALUES (1, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET skipped = excluded.skipped, updated_at = excluded.updated_at")
-      .run(now.path, now.screen, JSON.stringify(now.done), JSON.stringify(skipped), at);
-    return { ...now, skipped, updated_at: at };
-  },
-
   /** How agents work: the style picked and its answers, kept as the owner leaves them; set once Hewn's Allow set them. */
   "save_style@1": (input: Style, ctx: Ctx): Progress => {
     if (!STYLES.includes(input.style)) throw new Error(`No style ${input.style}: it's one of ${STYLES.join(", ")}.`);
@@ -55,8 +41,8 @@ export const operations = {
     const style: Style = { style: input.style, approvalMode: input.approvalMode, codeReading: input.codeReading, secondLook: input.secondLook, set: input.set };
     const at = new Date().toISOString();
     ctx.db
-      .prepare("INSERT INTO progress (id, path, screen, done, skipped, style, updated_at) VALUES (1, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET style = excluded.style, updated_at = excluded.updated_at")
-      .run(now.path, now.screen, JSON.stringify(now.done), JSON.stringify(now.skipped), JSON.stringify(style), at);
+      .prepare("INSERT INTO progress (id, path, screen, done, style, updated_at) VALUES (1, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET style = excluded.style, updated_at = excluded.updated_at")
+      .run(now.path, now.screen, JSON.stringify(now.done), JSON.stringify(style), at);
     return { ...now, style, updated_at: at };
   },
 };
