@@ -132,8 +132,9 @@ async function hubPage(q) {
   if (!here()) return;
   const guide = guided(q, all);
   // Under Get started's card, the grid holds tools to try, each with a screen: not Get started itself (it's the card
-  // above it), and not a connection (it holds a service's sign-in, and opens from Connections).
-  const listed = guide ? tools.filter((t) => t.id !== GET_STARTED && t.kind !== "connection") : tools;
+  // above it), not a connection (it holds a service's sign-in, and opens from Connections), and not one that needs a
+  // tool you don't have yet (Issue Tracker without GitHub's connection): its Install would wait.
+  const listed = guide ? tools.filter((t) => t.id !== GET_STARTED && t.kind !== "connection" && !t.missing.length) : tools;
   let filter = q?.get("tag") ?? "all";
   let text = "";
   let at = 0;

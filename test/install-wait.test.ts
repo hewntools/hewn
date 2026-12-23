@@ -6,7 +6,8 @@ import { test } from "node:test";
 
 type Build = { status: string; capabilityId?: string };
 type Clock = { now: () => number; sleep: (ms: number) => Promise<void>; every?: number };
-const { settled, OPEN_WAIT_MS } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/install-wait.js"))) as {
+const { afterWait, settled, OPEN_WAIT_MS } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/install-wait.js"))) as {
+  afterWait: (done: Build | null, at: { sheetOpen: boolean; stillHere: boolean }) => "tool" | "build" | null;
   settled: (look: () => Promise<Build | null>, ms: number, clock?: Clock) => Promise<Build | null>;
   OPEN_WAIT_MS: number;
 };
@@ -48,4 +49,25 @@ test("a look that fails counts as not read, and the next one tries again", async
   const r = run([new Error("offline"), "open", "promoted"]);
   assert.equal((await settled(r.look, OPEN_WAIT_MS, r.clock))?.status, "promoted");
   assert.equal(r.looks(), 3);
+});
+
+test("the sheet closed while Install waits (Cancel, Esc, the backdrop): once the build ends, nothing opens and nothing moves (hewn #346)", async () => {
+  // The owner presses Install, then closes the sheet at 2 s; the build goes live at 5 s.
+  const r = run([...Array(12).fill("building"), "promoted"]);
+  let sheetOpen = true;
+  const closing = r.clock.sleep;
+  r.clock.sleep = async (ms) => {
+    await closing(ms);
+    if (r.at() >= 2000) sheetOpen = false;
+  };
+  const done = await settled(r.look, OPEN_WAIT_MS, r.clock);
+  assert.equal(done?.status, "promoted");
+  assert.equal(afterWait(done, { sheetOpen, stillHere: true }), null);
+  // Gone on to another page, with the sheet open there or not: nothing either.
+  assert.equal(afterWait(done, { sheetOpen: true, stillHere: false }), null);
+  // Still there with the sheet open: the tool opens; a build that didn't go live, or still on its way, opens its page.
+  assert.equal(afterWait(done, { sheetOpen: true, stillHere: true }), "tool");
+  assert.equal(afterWait({ status: "failed" }, { sheetOpen: true, stillHere: true }), "build");
+  assert.equal(afterWait(null, { sheetOpen: true, stillHere: true }), "build");
+  assert.equal(afterWait(null, { sheetOpen: false, stillHere: true }), null);
 });
