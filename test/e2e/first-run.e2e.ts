@@ -618,8 +618,12 @@ try {
     await page.screenshot({ path: shot("get-started-terminal-step") });
     // Done in the terminal: the row turns done while the screen stays as it is (it looks again every 3 s).
     await page.route("**/api/status", async (route: any) => {
-      const r = await route.fetch();
-      await route.fulfill({ response: r, json: { ...(await r.json()), background: true } });
+      // Sent on by loopback (sendOn: not every machine can look hewn.localhost up); one still on its way when the
+      // step unroutes is the page's own: let it go.
+      try {
+        const r = await sendOn(route);
+        await route.fulfill({ response: r, json: { ...(await r.json()), background: true } });
+      } catch {}
     });
     try {
       await row.and(getStarted().locator(".done")).waitFor({ timeout: 10_000 });
