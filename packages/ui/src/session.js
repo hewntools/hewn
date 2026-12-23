@@ -176,8 +176,10 @@
 
   /**
    * Ask Hewn to open one of its own sheets over this screen (since Hewn 0.5.0; Get started as shipped with Hewn only):
-   * "builder" (who builds tools) or "new" (the box where the owner describes a new tool and sends it). Called from a
-   * click. Resolves "done" or "not-now"; never a value. Hewn refuses it for any other tool: "refused".
+   * "builder" (who builds tools), "new" (the box where the owner describes a new tool and sends it), "agent" (connect
+   * an agent), "modelKey" (a model provider's key), "publicAddress", "passkey" or "backupFolder". Called from a click.
+   * Resolves "done" or "not-now"; never a value (no address, key or folder). Hewn refuses it for any other tool, and
+   * while one of its sheets is open: "refused".
    */
   const asks = new Map();
   let asked = 0;
@@ -201,7 +203,7 @@
    * How far Hewn is set up (since Hewn 0.5.0; Get started as shipped with Hewn only): each step true (done) or false,
    * never a value. "refused" for any other tool, and outside the web client.
    */
-  const SETUP_STEPS = ["builder", "agents", "publicAddress", "passkey", "backupFolder", "usageCounts"];
+  const SETUP_STEPS = ["builder", "modelKey", "agents", "publicAddress", "passkey", "backupFolder", "usageCounts"];
   const setups = new Map();
   let setupAsked = 0;
   const setup = () =>

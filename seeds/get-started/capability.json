@@ -5,24 +5,69 @@
   "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 130,
-  "tags": ["hewn", "setup"],
-  "ui": { "available": true },
+  "tags": [
+    "hewn",
+    "setup"
+  ],
+  "ui": {
+    "available": true
+  },
   "operations": [
     {
       "name": "get_progress",
       "version": 1,
       "description": "Where the owner is in Get started: the path they chose (null before they choose), the screen they were on, and the steps done.",
       "sideEffect": "read",
-      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
       "outputSchema": {
         "type": "object",
         "properties": {
-          "path": { "type": ["string", "null"], "enum": ["ready", "build", "connect", null] },
-          "screen": { "type": "string" },
-          "done": { "type": "array", "items": { "type": "string" } },
-          "updated_at": { "type": ["string", "null"] }
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "ready",
+              "build",
+              "connect",
+              null
+            ]
+          },
+          "screen": {
+            "type": "string"
+          },
+          "done": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The areas of Set up skipped: builds, reach, data."
+          }
         },
-        "required": ["path", "screen", "done", "updated_at"]
+        "required": [
+          "path",
+          "screen",
+          "done",
+          "updated_at",
+          "skipped"
+        ]
       }
     },
     {
@@ -33,22 +78,152 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "path": { "type": ["string", "null"], "enum": ["ready", "build", "connect", null] },
-          "screen": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-z0-9-]+$" },
-          "done": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-z0-9-]+$" }, "maxItems": 20 }
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "ready",
+              "build",
+              "connect",
+              null
+            ]
+          },
+          "screen": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "done": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "pattern": "^[a-z0-9-]+$"
+            },
+            "maxItems": 20
+          }
         },
-        "required": ["screen"],
+        "required": [
+          "screen"
+        ],
         "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
         "properties": {
-          "path": { "type": ["string", "null"] },
-          "screen": { "type": "string" },
-          "done": { "type": "array", "items": { "type": "string" } },
-          "updated_at": { "type": ["string", "null"] }
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "screen": {
+            "type": "string"
+          },
+          "done": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The areas of Set up skipped: builds, reach, data."
+          }
         },
-        "required": ["path", "screen", "done", "updated_at"]
+        "required": [
+          "path",
+          "screen",
+          "done",
+          "updated_at",
+          "skipped"
+        ]
+      }
+    },
+    {
+      "name": "skip_area",
+      "version": 1,
+      "sideEffect": "write",
+      "description": "Skip an area of Set up (builds: who builds and thinks; reach: reachable from outside; data: how data is kept), or bring it back with skipped false. Nothing in Hewn changes. Returns the progress as get_progress does.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "area": {
+            "type": "string",
+            "enum": [
+              "builds",
+              "reach",
+              "data"
+            ]
+          },
+          "skipped": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "area",
+          "skipped"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "ready",
+              "build",
+              "connect",
+              null
+            ]
+          },
+          "screen": {
+            "type": "string"
+          },
+          "done": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The areas of Set up skipped: builds, reach, data."
+          }
+        },
+        "required": [
+          "path",
+          "screen",
+          "done",
+          "updated_at",
+          "skipped"
+        ]
       }
     }
   ]
