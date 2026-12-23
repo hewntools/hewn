@@ -1051,7 +1051,9 @@ export class Registry {
 
   /**
    * Once, on a Hewn updated from a version before threads: each tool's thread starts with what its builds kept, in
-   * the order they were made: the conversation that led to each (if one was kept), then the build.
+   * the order they were made: the conversation that led to each (if one was kept), then the build. Once per
+   * conversation in a tool: a build chained after the same tool's, with its conversation (a new tool's widgets), adds
+   * only its build.
    */
   private threadsFromBuilds() {
     const rows = this.db
