@@ -138,11 +138,12 @@ const unreadNote = (unread) =>
 
 /**
  * What it does: the reading's message, then what it keeps and where data goes (or the tool's own description, unread).
- * One of the Official Tools with a short line shows that, and the rest folded under it.
+ * One of the Official Tools with a short line shows that, and the rest folded under it: its `more` (the message without
+ * what the short line says), or the whole message. The tool's page and the CLI keep the whole message.
  */
 const whatItDoes = (p, summary) => {
   if (!summary) return h("div", { class: "pretty" }, p.description ?? p.purpose);
-  const rest = [h("div", { class: "pretty" }, summary.message), summary.keeps && h("div", { class: "small muted" }, summary.keeps), summary.reaches && h("div", { class: "small muted" }, summary.reaches)];
+  const rest = [h("div", { class: "pretty" }, (summary.short && summary.more) || summary.message), summary.keeps && h("div", { class: "small muted" }, summary.keeps), summary.reaches && h("div", { class: "small muted" }, summary.reaches)];
   return summary.short ? [h("div", { class: "pretty" }, summary.short), h("details", { class: "what-more" }, h("summary", { class: "small" }, "More about it"), h("div", { class: "stack-sm" }, rest))] : rest;
 };
 

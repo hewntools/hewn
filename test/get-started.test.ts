@@ -131,8 +131,12 @@ describe("Get started (#478)", () => {
       const short = t.listing.summary.short;
       assert.ok(short && short.length <= 200 && (short.match(/[.!?](\s|$)/g) ?? []).length <= 2, `${t.id}: a short line of a sentence or two`);
       assert.equal(readSummary(t.listing.summary, { shelf: true })?.short, short);
+      // What the fold shows: the message after its first sentence, which the short line says.
+      const more = t.listing.summary.more ?? "";
+      assert.ok(t.listing.summary.message.endsWith(more.slice(more.indexOf(". ") + 2)) && more.length < t.listing.summary.message.length + 10, `${t.id}: more is the rest of the message`);
     }
     // A builder's reading (or a file's) can't add one.
-    assert.equal(readSummary({ message: "What it does.", short: "Trust me." })?.short, undefined);
+    assert.equal(readSummary({ message: "What it does.", short: "Trust me.", more: "And more." })?.short, undefined);
+    assert.equal(readSummary({ message: "What it does.", short: "Trust me.", more: "And more." })?.more, undefined);
   });
 });
