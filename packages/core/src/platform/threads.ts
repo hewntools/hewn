@@ -5,7 +5,7 @@
 import { type Agent, requireOwner } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
 import type { BuildTurn, RecentEntry, ThreadEntry } from "../registry.ts";
-import { byOwner } from "./hands.ts";
+import { ownersAsk } from "./hands.ts";
 import type { BuildView } from "./builds.ts";
 import { Domain } from "./context.ts";
 
@@ -150,7 +150,7 @@ export class Threads extends Domain {
       this.registry.appendThread(capabilityId, { kind: "build", buildId, ...aside });
       // Only an owner's build gets them: an agent's has none of the owner's words (no OWNERS_WORDS.md either).
       const build = this.registry.getBuild(buildId);
-      if (recent.length && build && byOwner(build)) this.registry.setBuildContext(buildId, { ...this.registry.buildContext(buildId), thread: recent });
+      if (recent.length && build && ownersAsk(build, (id) => this.registry.getBuild(id))) this.registry.setBuildContext(buildId, { ...this.registry.buildContext(buildId), thread: recent });
     });
     this.trim(capabilityId);
   }
@@ -170,7 +170,10 @@ export class Threads extends Domain {
       const r = b.request as { request?: string; note?: string; polish?: boolean; purpose?: string };
       const request = r.polish ? `Polish${r.note ? `: ${r.note}` : ""}` : String(r.request ?? r.purpose ?? "");
       const outcome = b.resultVersion ? `v${b.resultVersion}` : b.status;
-      return [{ at: e.at, kind: "build", by: b.requestedBy, ...(byOwner(b) ? { request: cut(request) } : {}), outcome }];
+      // Its words only when the owner alone asked: an owner's fix of an agent's change carries the agent's request (the
+      // owner's own fix text is in the thread as their turn).
+      const owners = ownersAsk(b, (id) => this.registry.getBuild(id));
+      return [{ at: e.at, kind: "build", by: b.requestedBy, ...(owners ? { request: cut(request) } : {}), outcome }];
     });
   }
 

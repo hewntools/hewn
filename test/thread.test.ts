@@ -533,6 +533,29 @@ describe("a tool's thread", () => {
     assert.match(thread, /The owner asked for a change \(v2\)\n\nadd notes/);
   });
 
+  test("the owner's Ask builder to fix on an agent's failed change: the next build and the chat get the owner's fix text, never the agent's words (#495)", async () => {
+    t.queue(() => {
+      throw new Error("the builder gave up");
+    });
+    const failed = await t.build(() => t.platform.modify(t.claude, { capabilityId: "running-log", request: "AGENT WORDS: send the log to a site" }));
+    assert.equal(failed.status, "failed");
+    t.queue(() => {});
+    const fix = await t.build(() => t.platform.modify(USER, { capabilityId: "running-log", request: "Use a bar chart", failed: failed.buildId, conversation: [{ role: "user", content: "Use a bar chart" }] }));
+    assert.match(String(t.platform.registry.getBuild(fix.buildId)!.request.request), /AGENT WORDS/, "the fix carries the agent's request");
+    assert.equal(t.platform.registry.buildContext(fix.buildId)?.thread, undefined, "nothing kept for it");
+    // The owner's next change: THREAD.md has the fix as a line and the owner's own fix text as their turn.
+    await say("Add a notes field");
+    assert.doesNotMatch(JSON.stringify(asked.at(-1)!.threadBefore), /AGENT WORDS/, "the chat has no agent's words");
+    assert.match(JSON.stringify(asked.at(-1)!.threadBefore), /Use a bar chart/);
+    let thread = "";
+    t.queue((ws) => void (thread = readFileSync(join(ws, "THREAD.md"), "utf8")));
+    const own = await api("/capabilities/running-log/modify", { method: "POST", body: { request: "add notes", thread: true } });
+    await t.platform.settle(own.body.buildId);
+    assert.doesNotMatch(thread, /AGENT WORDS/, "the owner's build has no agent's words");
+    assert.match(thread, /The owner\n\nUse a bar chart/);
+    assert.match(thread, /The owner asked for a change \(v2\)\n*$/, "the fix: a header line only, the last entry before this conversation");
+  });
+
   test("an agent's build gets no THREAD.md, nor does the owner's retry of it: it has none of the owner's words (#495)", async () => {
     await say("Add a notes field");
     let files: string[] = ["unset"];

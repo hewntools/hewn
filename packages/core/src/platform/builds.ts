@@ -26,6 +26,7 @@ import { ownerInstructionFiles, ownerInstructionsNote } from "./instructions.ts"
 import type { ApprovedSchedule } from "./schedules.ts";
 import { Domain, type Shared } from "./context.ts";
 import { byOwner, type Candidate, reviewShotKey, SCRATCH_KINDS, warningText } from "./validation.ts";
+import { ownersAsk } from "./hands.ts";
 import { candidateFiles } from "./submissions.ts";
 import { placed, readable, type SummaryInput } from "./sharing.ts";
 import { skillText } from "../skill.ts";
@@ -1267,7 +1268,7 @@ export class Builds extends Domain {
     // versionFiles: versions stored before builder configuration was dropped may still carry it. A Polish's
     // request says where its owner's words are (BUILDER.md's own note on them is for a single conversation).
     // THREAD.md only for the owner's own ask (an owner's retry of an agent's build counts as the agent's).
-    const recent = this.ownersAsk(b) ? this.recentThread(b) : "";
+    const recent = ownersAsk(b, (id) => this.registry.getBuild(id)) ? this.recentThread(b) : "";
     const readFiles: Files = { "BUILDER.md": bytes(this.builderText(b.kind, cap.id, `${ask}${recent ? THREAD_NOTE : ""}`, polish && context ? { ...context, conversation: undefined } : context)), ...this.briefFile(), ...(recent ? { "THREAD.md": bytes(recent) } : {}), ...(polish ? (words ? { "OWNERS_WORDS.md": bytes(words) } : {}) : this.ownersWordsFile(buildId)), ...ownerInstructionFiles(context?.ownerInstructions), ...this.contractFiles(cap.id), ...(isConnection(this.activeManifest(cap.id)) ? {} : await this.looksFile(cap.id, b.kind)), ...attached.files, ...this.agentsFile(buildId), ...(await this.designSystemFile()) };
     const carried = await this.openWorkspace(b, readFiles, versionFiles(base.files), cap.activeVersion);
     if (this.cancelledWhileOpening(buildId)) return;
@@ -2183,26 +2184,6 @@ export class Builds extends Domain {
     }
     const truncated = todo.some((b) => !seen.has(b.id));
     return { agents, foreign: foreign || truncated, truncated };
-  }
-
-  /**
-   * Whether a build is the owner's own ask: it and every build it retries or fixes asked for by the owner (an owner's
-   * retry of an agent's build is the agent's). Who made the version it's built on doesn't count here (`behind` does).
-   */
-  private ownersAsk(build: BuildRow): boolean {
-    const seen = new Set<string>();
-    for (const todo = [build]; todo.length; ) {
-      const b = todo.shift()!;
-      if (seen.has(b.id)) continue;
-      seen.add(b.id);
-      if (!byOwner(b)) return false;
-      const r = b.request as RetryMarks & { autoRetryOf?: string };
-      for (const from of [r.retryOf, r.fixOf, r.autoRetryOf]) {
-        const x = from ? this.registry.getBuild(from) : undefined;
-        if (x) todo.push(x);
-      }
-    }
-    return true;
   }
 
   /** The agents locked out, by id (`lockForKey`). */
