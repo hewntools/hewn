@@ -160,8 +160,8 @@ test("a glyph an Official tool's screen draws for another tool (window.hewnCapRe
     } catch {
       continue;
     }
-    // hewnCapRef("Name", CONST) with `const CONST = { glyph: "…", hue: N }` in the same file.
-    for (const [, name, ref] of code.matchAll(/hewnCapRef\("([^"]+)", (\w+)\)/g)) {
+    // hewnCapRef("Name", CONST) or hewnCapRef("Name", { ...CONST, size }), with `const CONST = { glyph: "…", hue: N }` in the same file.
+    for (const [, name, ref] of code.matchAll(/hewnCapRef\("([^"]+)", (?:\{ \.\.\.)?(\w+)/g)) {
       const def = new RegExp(`const ${ref} = \\{ glyph: "([.#/]+)", hue: (\\d+) \\}`).exec(code);
       const tool = byName.get(name);
       assert.ok(def && tool, `${id}: ${name}'s glyph is a const in the file, and ${name} is an Official tool`);

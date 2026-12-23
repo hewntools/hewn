@@ -453,6 +453,8 @@ input[type=checkbox].switch.danger:not(:checked) { background: var(--danger); }
 @property --cap-lift { syntax: "<length>"; inherits: true; initial-value: 0px; }
 .cap-ref { display: inline-block; font-weight: 600; white-space: nowrap; --cap-lift: calc((1cap - 1ex) / 2); }
 .cap-ref > .app-icon { --size: 20px; margin-right: 6px; vertical-align: middle; top: calc(-1 * var(--cap-lift)); }
+/* In a button, a tool's name takes the button's own size and weight. */
+.btn .cap-ref, button .cap-ref, .btn .cap-ref > span, button .cap-ref > span { font: inherit; }
 
 /* ======================= additions after the v2 drop-in (see design/hewn/DESIGN-SYSTEM.md) ======================= */
 /* App icon contents: owner image, builder glyph as a mask (takes the glyph colour), or the monogram. */

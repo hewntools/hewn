@@ -36,11 +36,11 @@ async function toolNames(ids) {
 }
 
 /** A tool another one names, by its name with its glyph: yours, else the one in Official Tools, else its id. */
-function toolRef(id, { all, shelf } = {}) {
+function toolRef(id, { all, shelf } = {}, { size = 20 } = {}) {
   const mine = all?.get(id);
-  if (mine) return capRef(mine, id);
+  if (mine) return capRef(mine, id, { size });
   const card = shelf?.find((t) => t.id === id);
-  return card ? h("span", { class: "cap-ref" }, bundleTile(card, 20), h("span", {}, card.name)) : capRef(null, id);
+  return card ? h("span", { class: "cap-ref" }, bundleTile(card, size), h("span", {}, card.name)) : capRef(null, id, { size });
 }
 
 /**

@@ -30,7 +30,7 @@
   }
   /** The GitHub connection, named with its glyph (its icon.svg and hue: test/seeds.test.ts holds them to it). */
   const GITHUB = { glyph: ".###./#...#/#.#.#/#...#/.###.", hue: 215 };
-  const githubConnection = () => ["the ", window.hewnCapRef("GitHub", GITHUB), " connection"];
+  const githubConnection = (size = 20) => ["the ", window.hewnCapRef("GitHub", { ...GITHUB, size }), " connection"];
   const mark = (kind, label) => h("span", { class: `mk ${kind}`, role: label ? "img" : null, "aria-label": label ?? null, "aria-hidden": label ? null : "true" });
 
   const state = {
@@ -234,7 +234,7 @@
     const box = $("github");
     box.className = "notice info";
     if (github.status === "missing") {
-      box.replaceChildren(h("p", {}, "Following your issues needs ", githubConnection(), ". Writing and posting work without it."), h("a", { class: "btn sm", href: "/#/new/tools/github" }, "Add ", githubConnection()));
+      box.replaceChildren(h("p", {}, "Following your issues needs ", githubConnection(), ". Writing and posting work without it."), h("a", { class: "btn sm", href: "/#/new/tools/github" }, h("span", {}, "Add ", githubConnection(16))));
     } else if (github.status === "not_ready") {
       box.replaceChildren(h("p", {}, "The ", window.hewnCapRef("GitHub", GITHUB), " connection needs its token before your issues can be followed."), h("a", { class: "btn sm", href: "/#/connections" }, "Open Connections"));
     } else if (github.status === "failed") {

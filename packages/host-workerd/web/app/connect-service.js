@@ -114,8 +114,9 @@ async function connectService(service) {
   const conn = tools.find((t) => t.id === service && t.kind === "connection");
   if (!conn) return "refused";
   const tool = readyMadeFor(tools, service);
-  const ref = (id) => toolRef(id, { shelf: tools });
-  const labels = [() => ["The ", ref(conn.id), " connection"], "Its key", tool && (() => ref(tool.id))].filter(Boolean);
+  // In a pill: the glyph small, no "The" (the design steward, #642).
+  const ref = (id) => toolRef(id, { shelf: tools }, { size: 14 });
+  const labels = [() => [ref(conn.id), " connection"], "Its key", tool && (() => ref(tool.id))].filter(Boolean);
   const connId = await fromShelf(conn.id, sheetSteps(labels, 0));
   if (!connId) return "not-now";
   if (!(await setUp(connId, sheetSteps(labels, 1)))) return "not-now";
