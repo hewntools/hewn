@@ -50,26 +50,27 @@ async function changesOf({ set }) {
   return rows;
 }
 
-/** Set each row: Hewn's own settings in one change, then each agent. What was set and what wasn't, with why. */
-async function setRows(rows) {
+/**
+ * Allow: Hewn sets what it recorded for the ask (`rec`, its id and the frame's load), once: its own settings in one
+ * change, then each agent the confirm listed. What was set and what wasn't, with why.
+ */
+async function setRows(rows, rec) {
   const set = [];
   const failed = [];
   const settingRows = rows.filter((r) => r.setting);
-  if (settingRows.length) {
-    try {
-      setSettings(await api("/settings", { method: "PUT", body: Object.assign({}, ...settingRows.map((r) => r.setting)) }));
-      set.push(...settingRows);
-    } catch (e) {
-      failed.push(...settingRows.map((r) => [r, e]));
-    }
+  const agentRows = rows.filter((x) => x.agent);
+  let out;
+  try {
+    out = await api(`/allow/${enc(rec.id)}/confirm`, { method: "POST", body: { load: rec.load, agents: agentRows.map((r) => r.agent) } });
+  } catch (e) {
+    return { set, failed: rows.map((r) => [r, e]) };
   }
-  for (const r of rows.filter((x) => x.agent)) {
-    try {
-      await api(`/agents/${enc(r.agent)}`, { method: "PUT", body: { approvalMode: r.approvalMode } });
-      set.push(r);
-    } catch (e) {
-      failed.push([r, e]);
-    }
+  if (out.settings) setSettings(out.settings);
+  if (settingRows.length) (out.settingsError ? failed.push(...settingRows.map((r) => [r, out.settingsError])) : set.push(...settingRows));
+  for (const r of agentRows) {
+    const a = out.agents?.find((x) => x.id === r.agent);
+    if (a?.ok) set.push(r);
+    else failed.push([r, a ? { status: a.status, message: a.message } : { message: "It wasn't set" }]);
   }
   return { set, failed };
 }
@@ -104,7 +105,7 @@ let open = false;
  * some can't be set, Hewn says which were set and which weren't (nothing is tried again by itself). Resolves "done"
  * once all are set (or nothing needed to change), else "not-now".
  */
-async function allowSheet(c, ask) {
+async function allowSheet(c, ask, rec) {
   if (open) return "refused";
   open = true;
   try {
@@ -120,7 +121,7 @@ async function allowSheet(c, ask) {
       { width: 460, cls: "allow-sheet" },
     );
     if (allowed !== true) return "not-now";
-    const { set, failed } = await setRows(rows);
+    const { set, failed } = await setRows(rows, rec);
     if (!failed.length) {
       toast(rows.length === 1 ? `${rowLine(rows[0])} is set` : `${rows.length} changes are set`);
       return "done";

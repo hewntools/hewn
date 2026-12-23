@@ -95,7 +95,10 @@ async function openNeed(n) {
   closeInbox();
   try {
     if (n.kind === "grant") await grantsSheet(n.capabilityId);
-    else if (n.kind === "connection") await (n.action === "Sign in" ? signInDialog(n.capabilityId) : grantsSheet(n.capabilityId));
+    else if (n.kind === "connection" && n.action === "Sign in") await signInDialog(n.capabilityId);
+    // What a connection's health check says (its key refused, its service not answering): Connections, at its row.
+    else if (n.kind === "connection" && n.health) go(`#/connections?c=${enc(n.capabilityId)}`);
+    else if (n.kind === "connection") await grantsSheet(n.capabilityId);
     else if (n.kind === "build" || n.kind === "review") go(`#/b/${enc(n.buildId)}`);
     else if (n.kind === "agent") {
       const p = (await api("/agents/pending")).find((x) => x.id === n.id);

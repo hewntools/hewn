@@ -5,7 +5,10 @@ import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
 import { buildPanel } from "./build.js";
-import { bar, glassBack, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
+import { connectService } from "./connect-service.js";
+import { bar, glassBack, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, setSettings, stillHere, view } from "./frame.js";
+import { connectDialog } from "./connect.js";
+import { addressSheet, backupFolderSheet, modelKeySheet, passkeySheet } from "./setup-sheets.js";
 import { grantsSheet } from "./grants.js";
 import { askFeedbackOnOpen, inThread, intakeView } from "./intake.js";
 import { runFailure } from "./schedules.js";
@@ -295,28 +298,50 @@ function openFromTool(m, frame) {
  * not, never a value (no key, address or name). Only Get started as shipped with Hewn may ask; anything else is refused.
  * A step that has nothing to do here (a hosted Hewn's address, backups and usage counts) is left out.
  */
-async function answerSetup(m, frame, c) {
+async function answerSetup(m, frame, shipped) {
   const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "setup", id: m.id, result }, "*");
-  if (!c.getStarted) return answer("refused");
+  if (!(await shipped())) return answer("refused");
   answer(await setupState().catch(() => "refused"));
 }
 
 /** Each setup step, done or not: read from what Hewn's own pages read (Settings, Agents, Remote access). */
 async function setupState() {
-  const [s, status, remote, jobs] = await Promise.all([api("/settings"), api("/status").catch(() => ({})), api("/remote").catch(() => ({})), buildJobs().catch(() => null)]);
+  const [s, status, remote, jobs, models] = await Promise.all([api("/settings"), api("/status").catch(() => ({})), api("/remote").catch(() => ({})), buildJobs().catch(() => null), api("/models").catch(() => null)]);
   const hosted = !!s.hosted;
   const chosen = hosted || (["builder", "intake"].every((k) => s.jobsChosen?.includes(k)) || s.firstRunDone === true);
   const builder = jobs?.tools.find((t) => t.name === s.builder);
   const state = { builder: hosted || (chosen && !!jobs?.ready(builder)), agents: (status.agents ?? 0) > 0, passkey: (remote.passkeys?.length ?? 0) > 0 };
+  // Hosted: models, the address and backups are the host's.
   if (!hosted) {
     const docker = status.docker === true;
     // What's left of the builder is Claude Code's sign-in, which only a terminal does: Get started prints the command.
     // Not when Hewn's home isn't the usual one (its command then names it): Settings shows that one in full.
     const signIn = chosen && !state.builder && builder?.name === "claude" && builder.found && builder.loggedIn === false && (docker || builder.command === "hewn builder sign-in claude");
-    Object.assign(state, { background: status.background === true, builderSignIn: !!signIn, docker, publicAddress: !!remote.url, backupFolder: !!s.backupDir, usageCounts: typeof s.usageCounts === "boolean", usageAsked: s.usageAsked === true });
+    Object.assign(state, { background: status.background === true, builderSignIn: !!signIn, docker, modelKey: !!models?.providers?.some((p) => p.keySet), publicAddress: !!remote.url, backupFolder: !!s.backupDir, usageCounts: typeof s.usageCounts === "boolean", usageAsked: s.usageAsked === true });
   }
   return state;
 }
+
+/**
+ * The steps whose sheet Get started may ask for (hewn.ask), each with the setup step it finishes and how it opens:
+ * the sheets Settings, Agents and Models open. What the owner sets there never reaches the tool.
+ */
+const STEP_SHEETS = {
+  agent: ["agents", () => connectDialog()],
+  modelKey: ["modelKey", () => modelKeySheet()],
+  publicAddress: ["publicAddress", async () => addressSheet(await api("/remote").catch(() => null))],
+  passkey: ["passkey", () => passkeySheet()],
+  backupFolder: [
+    "backupFolder",
+    async () => {
+      const [s, backups] = await Promise.all([api("/settings"), api("/backups").catch(() => null)]);
+      const change = await backupFolderSheet(s, backups);
+      if (change) setSettings(await api("/settings", { method: "PUT", body: change }));
+    },
+  ],
+};
+/** One of Hewn's sheets open at Get started's ask: a second ask meanwhile is refused. */
+let sheetOpen = false;
 
 /**
  * One of Hewn's own sheets over a tool's screen, at its ask (session.js `hewn.ask`, since Hewn 0.5.0): "builder" (who builds
@@ -324,9 +349,9 @@ async function setupState() {
  * owner's click in its frame; anything else is refused. The tool hears "done" or "not-now", never a value: what's set
  * is set in Hewn's sheet, by the owner.
  */
-async function answerAsk(m, frame, c, drawerApi) {
+async function answerAsk(m, frame, shipped, drawerApi) {
   const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "answer", id: m.id, result }, "*");
-  if (!c.getStarted || document.activeElement !== frame || navigator.userActivation?.isActive === false) return answer("refused");
+  if (document.activeElement !== frame || navigator.userActivation?.isActive === false || !(await shipped())) return answer("refused");
   // A hosted Hewn's builder is its own: nothing to choose.
   if (m.sheet === "builder") return answer((await loadSettings().catch(() => null))?.hosted ? "done" : (await jobPicker().catch(() => null)) ? "done" : "not-now");
   if (m.sheet === "new") return answer(await drawerApi.openNew());
@@ -334,7 +359,34 @@ async function answerAsk(m, frame, c, drawerApi) {
   // "done" once it's asked, whatever the answer (the screen learns nothing of it); "refused" when a yes couldn't be saved,
   // so the question is still to ask.
   if (m.sheet === "usage-counts") return answer((await loadSettings().catch(() => null))?.hosted ? "done" : await usageQuestion().then(() => "done", (e) => (fail(e), "refused")));
-  answer("refused");
+  // A service's connection, its key and the tool made for it (#489): `service` names one of the Official connections.
+  if (m.sheet === "connect" && typeof m.service === "string") {
+    if (sheetOpen) return answer("refused");
+    sheetOpen = true;
+    try {
+      return answer(await connectService(m.service).catch((e) => (fail(e), "not-now")));
+    } finally {
+      sheetOpen = false;
+    }
+  }
+  const sheet = Object.hasOwn(STEP_SHEETS, m.sheet) ? STEP_SHEETS[m.sheet] : null;
+  if (!sheet || sheetOpen) return answer("refused");
+  const [step, open] = sheet;
+  sheetOpen = true;
+  try {
+    const before = await setupState();
+    // A step with nothing to do on this Hewn (hosted: the address, backups, models) has no sheet here.
+    if (!(step in before)) return answer("refused");
+    await open();
+    // Done only when the step is done now and wasn't before: closed, or a key that didn't pass, is not now.
+    const after = await setupState().catch(() => before);
+    answer(after[step] === true && before[step] !== true ? "done" : "not-now");
+  } catch (e) {
+    fail(e);
+    answer("not-now");
+  } finally {
+    sheetOpen = false;
+  }
 }
 
 /**
@@ -343,11 +395,16 @@ async function answerAsk(m, frame, c, drawerApi) {
  * from the owner's click in its frame, and only for what Hewn knows; anything else is refused. The tool hears "done"
  * or "not-now", never a value.
  */
-async function answerAllow(m, frame, c) {
+async function answerAllow(m, frame, c, shipped, loadNow) {
   const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "allowed", id: m.id, result }, "*");
-  const ask = readAllowAsk(m.change);
-  if (!c.getStarted || !ask || document.activeElement !== frame || navigator.userActivation?.isActive === false) return answer("refused");
-  answer(await allowSheet(c, ask).catch((e) => (fail(e), "not-now")));
+  if (typeof m.ask !== "string" || document.activeElement !== frame || navigator.userActivation?.isActive === false || !(await shipped())) return answer("refused");
+  // What was asked is what was recorded on the server for the screen's load (Get started as shipped only), never what
+  // the message says: an ask another screen or an earlier load had recorded isn't found.
+  const load = loadNow();
+  const recorded = load ? await api(`/allow/${enc(m.ask)}?load=${enc(load)}`).catch(() => null) : null;
+  const ask = recorded?.capabilityId === c.id ? readAllowAsk(recorded.change) : null;
+  if (!ask) return answer("refused");
+  answer(await allowSheet(c, ask, { id: m.ask, load }).catch((e) => (fail(e), "not-now")));
 }
 
 /** The least time between two renewals of a tool screen's session (one page, one frame). */
@@ -364,8 +421,30 @@ async function appPage(id, q) {
   document.body.classList.add("app-mode");
   // ?at=<section>: a widget's tap opens the UI there ("open": "ui#today").
   const at = q?.get("at");
-  const openUrl = async () => (await api(`/capabilities/${enc(id)}/open`, { method: "POST", ...(at ? { body: { section: at } } : {}) })).url;
-  const [all, url] = await Promise.all([caps(true), openUrl()]);
+  // Each way in says the version the frame opens at and whether it's Get started as shipped. What the screen in the
+  // frame is (`opened`) changes only when that load's own page is there (the frame's second load, below): until then
+  // the screen that was there stays what it was, and its asks are answered as that one's. A way in that failed changes
+  // nothing. The first screen's asks wait for it. Its `load` is what an ask from it is read back with (allow-asks.ts).
+  let opened = null;
+  let pending = null;
+  let firstOpened;
+  const first = new Promise((r) => (firstOpened = r));
+  const openUrl = async () => {
+    const o = await api(`/capabilities/${enc(id)}/open`, { method: "POST", ...(at ? { body: { section: at } } : {}) });
+    return { url: o.url, next: { version: o.version ?? null, getStarted: o.getStarted === true, load: typeof o.load === "string" ? o.load : null } };
+  };
+  // Get started as shipped, for its asks: the screen's load said so, and the tool, read again now, still is at that
+  // version (a change gone live since, or a screen that reloaded itself on to one, is refused).
+  const shipped = async () => {
+    const was = opened ?? (await Promise.race([first, new Promise((r) => setTimeout(() => r(null), TOOL_PAGE_MS))]));
+    if (!was?.getStarted) return false;
+    invalidateCaps();
+    const now = (await caps(true).catch(() => new Map())).get(id);
+    return now?.getStarted === true && now.version === was.version;
+  };
+  const [all, way] = await Promise.all([caps(true), openUrl()]);
+  const url = way.url;
+  pending = way.next;
   if (!here()) return;
   const c = all.get(id) ?? { id, name: id };
   // Sandboxed without allow-same-origin (the server's CSP says the same): the app runs on an
@@ -389,6 +468,11 @@ async function appPage(id, q) {
     waited = on ? loaderAfter((el) => frame.parentNode?.appendChild(h("div", { class: "wait-center" }, el)) ?? false, { size: 44 }) : null;
     if (on) loads = 0;
   };
+  // The way in's page, then the tool's: on the second load of a way in, the screen is that load's.
+  let wayLoads = 0;
+  frame.addEventListener("load", () => {
+    if (pending && ++wayLoads === 2) (opened = pending), (pending = null), firstOpened(opened);
+  });
   frame.addEventListener("load", () => {
     if (!waited) return;
     if (++loads === 2) return loading(false);
@@ -400,7 +484,9 @@ async function appPage(id, q) {
     invalidateCaps();
     loading(true);
     try {
-      frame.src = withTheme(await openUrl());
+      const next = await openUrl();
+      (pending = next.next), (wayLoads = 0);
+      frame.src = withTheme(next.url);
     } catch (e) {
       // No new way in (Hewn can't be reached, the tool is gone): the screen that is there stays, without the loader.
       loading(false);
@@ -433,7 +519,7 @@ async function appPage(id, q) {
     else if (isOutdated()) offerReload();
     else if (Date.now() - renewedAt >= RENEW_GAP_MS) {
       renewedAt = Date.now();
-      renewal = fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1" }, signal: AbortSignal.timeout(10_000) })
+      renewal = fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1", "content-type": "application/json" }, body: JSON.stringify({ load: opened?.load ?? null }), signal: AbortSignal.timeout(10_000) })
         .then(async (r) => (r.ok ? (await r.json()).ticket ?? null : null))
         .catch(() => null);
       try {
@@ -462,11 +548,11 @@ async function appPage(id, q) {
     // A link in the tool to one of Hewn's own pages (session.js): opened here, where the session cookie goes with it.
     if (m.type === "open") openFromTool(m, frame);
     // Get started asks Hewn to open one of its own sheets over it (session.js hewn.ask).
-    if (m.type === "ask") answerAsk(m, frame, c, drawerApi);
+    if (m.type === "ask") answerAsk(m, frame, shipped, drawerApi);
     // Get started reads how far Hewn is set up (session.js hewn.setup).
-    if (m.type === "setup") answerSetup(m, frame, c);
+    if (m.type === "setup") answerSetup(m, frame, shipped);
     // Get started asks Hewn to change some of its settings: Hewn's own confirm, and only its Allow sets them (session.js hewn.allow).
-    if (m.type === "allow") answerAllow(m, frame, c);
+    if (m.type === "allow") answerAllow(m, frame, c, shipped, () => opened?.load ?? null);
     // Its session ran out (session.js asks, on a call): a new ticket for the page that's open.
     if (m.type === "session") renewSession();
     if (m.type === "ready") {
