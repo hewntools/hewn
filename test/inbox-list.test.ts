@@ -249,12 +249,13 @@ describe("inbox_list for an agent limited to some tools, and its etag", () => {
 
   test("a call with the last etag gets unchanged and no rows; after a change, the rows and a new etag", async () => {
     const first = (await call(runsOnly)).answer;
-    assert.match(first.etag, /^"[0-9a-f]{24}"$/);
+    // Bare hex: no quotes inside, nothing to escape.
+    assert.match(first.etag, /^[0-9a-f]{24}$/);
     assert.equal(first.unchanged, false);
     const again = (await call(runsOnly, { etag: first.etag })).answer;
     assert.deepEqual(again, { unchanged: true, etag: first.etag }, "no rows");
     // An old etag, or one that was never given: the whole answer.
-    assert.deepEqual((await call(runsOnly, { etag: '"0"' })).answer, first);
+    assert.deepEqual((await call(runsOnly, { etag: "0" })).answer, first);
     // A change to its own tool's rows: the rows, and a new etag.
     t.platform.registry.insertBuild({ id: "b-runs-2", capabilityId: "running-log", kind: "modify", request: { request: "y" }, requestedBy: "user", baseVersion: 1, builder: "script" });
     t.platform.registry.updateBuild("b-runs-2", { status: "failed", log: ["FAILED: it broke"] });
@@ -279,6 +280,25 @@ describe("inbox_list for an agent limited to some tools, and its etag", () => {
     assert.equal(moved.unchanged, false);
     assert.equal(moved.counts.build, first.counts.build + 1);
     assert.doesNotMatch(JSON.stringify(moved), /ui-counter|UI Counter/);
+  });
+
+  test("for a limited agent, two rows it doesn't get swapping places leave its etag alone", async () => {
+    // Two hidden "warn" rows of different kinds, in time order: the agent asking to connect, and a schedule UI Counter
+    // was asked to run. Moving the schedule's time from long before the other to long after swaps their places.
+    const s = t.platform.proposeSchedule(t.codex, { capabilityId: "ui-counter", operation: "get", cadence: "daily 08:00", note: "swap" });
+    const at = (when: string) => t.platform.registry.db.prepare("UPDATE schedules SET created_at = ? WHERE id = ?").run(when, s.id);
+    try {
+      at("2000-01-01T00:00:00.000Z");
+      const before = (await call(runsOnly)).answer;
+      const order = async () => (await call(everything)).answer.items.filter((n) => n.kind === "agent" || (n.kind === "schedule" && n.title === "UI Counter")).map((n) => n.kind);
+      const was = await order();
+      at("2999-01-01T00:00:00.000Z");
+      assert.notDeepEqual(await order(), was, "the two rows did swap in the owner's Inbox");
+      const after = (await call(runsOnly, { etag: before.etag })).answer;
+      assert.deepEqual(after, { unchanged: true, etag: before.etag });
+    } finally {
+      t.platform.deleteSchedule(USER, s.id);
+    }
   });
 
   test("an etag that isn't one is refused: too long, or not a string", async () => {

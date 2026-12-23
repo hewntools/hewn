@@ -1349,8 +1349,10 @@ export async function inboxList(platform: Platform, host: SurfaceHost, origin?: 
   let at = 0;
   rest.forEach((n, i) => n.severity === "danger" && (at = i + 1));
   rest.splice(at, 0, ...locks);
-  const counts: Record<string, number> = {};
-  for (const n of rest) counts[n.kind] = (counts[n.kind] ?? 0) + 1;
+  // Kinds in name order, not the rows' order: rows an agent doesn't get changing places move no count, so its etag stays.
+  const tally: Record<string, number> = {};
+  for (const n of rest) tally[n.kind] = (tally[n.kind] ?? 0) + 1;
+  const counts = Object.fromEntries(Object.entries(tally).sort(([a], [b]) => (a < b ? -1 : 1)));
   // An agent limited to some tools (hewn #496): rows about its tools; the rest, a row about another tool or about none
   // (an agent waiting to connect, a setting, the spend), only in the counts. Nothing of another tool's: no title, no
   // detail, no link. An agent that may see every tool gets every row. A cut key-lock row is decided without its tool,
@@ -1371,10 +1373,10 @@ export async function inboxList(platform: Platform, host: SurfaceHost, origin?: 
   return etag === tag ? { unchanged: true, etag: tag } : { ...answer, unchanged: false, etag: tag };
 }
 
-/** An `inbox_list` answer's etag: a short hash of what it says. */
+/** An `inbox_list` answer's etag: a short hash of what it says, as bare hex (24 characters, no quotes). */
 async function inboxEtag(answer: unknown): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(answer))));
-  return `"${[...digest.slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join("")}"`;
+  return [...digest.slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /** The Inbox's "Needs you": everything that waits for the owner, most urgent first. */
