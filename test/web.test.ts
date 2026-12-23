@@ -1324,15 +1324,35 @@ describe("web client (owner surface)", () => {
       }
     });
 
+    test("an optional tool (ABI 2.9): an optional ask left on a tool that doesn't run for another reason warns", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-optional-unready-"));
+      try {
+        // A connection that needs a model: its model row gives way to its set-up, so the optional ask takes the row.
+        cpSync(resolve(FIX, "secret-echo"), dir, { recursive: true });
+        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-unready", name: "Maybe Unready", abi: "2.9", requires: { ...m.requires, model: { tier: "light" }, capabilities: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
+        await installFrom(platform, dir);
+        const rows = async () => (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "maybe-unready");
+        for (const grant of platform.readiness("maybe-unready").pendingGrants.filter((g) => !g.startsWith("capability:"))) await api("/capabilities/maybe-unready/grants/approve", { method: "POST", body: { grant } });
+        assert.equal((await api("/capabilities/maybe-unready/secrets/API_TOKEN", { method: "PUT", body: { value: "s3cret" } })).status, 200);
+        const st = platform.readiness("maybe-unready");
+        assert.deepEqual([st.pendingGrants, !!st.missingModel, st.ready], [["capability:running-log/list_runs@1"], true, false]);
+        // Left: the optional ask, on a tool that doesn't run without a model. Warned, not told.
+        assert.deepEqual((await rows()).map((n: any) => [n.detail.endsWith("· optional"), n.severity]), [[true, "warn"]]);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
     test("the Inbox: what needs the owner in one list, what builds, and recent Activity on request", async () => {
       const r = (await api("/inbox")).json;
       assert.ok(Array.isArray(r.needs) && Array.isArray(r.building));
       assert.equal(r.recent, undefined, "recent only when asked for");
       for (const n of r.needs) {
-        // What needs the owner is a warning or worse; only the notice after an upgrade and an optional ask (it runs
-        // without it) just tell (info).
+        // What needs the owner is a warning or worse; only the notice after an upgrade and an optional ask just tell
+        // (info). An optional ask warns only when its tool doesn't run for another reason (below).
         const tells = n.kind === "release" || / · optional$/.test(n.detail);
-        assert.ok(tells ? n.severity === "info" : ["warn", "danger"].includes(n.severity), JSON.stringify(n));
+        const may = n.kind === "release" ? ["info"] : tells ? ["info", "warn"] : ["warn", "danger"];
+        assert.ok(may.includes(n.severity), JSON.stringify(n));
         assert.ok(n.title && n.detail && n.action && n.kind && n.id, JSON.stringify(n));
       }
       // Secret Echo is a connection waiting for its secret: one row, to set it up.
