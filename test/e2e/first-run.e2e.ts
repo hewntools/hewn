@@ -1009,6 +1009,9 @@ try {
     const q = new URLSearchParams({ client_id: reg.client_id, response_type: "code", redirect_uri: redirect, code_challenge: pkceChallenge(verifier), code_challenge_method: "S256", scope: "discover invoke create modify", state: "s" });
     await (await fetch(`${base}/authorize?${q}`)).text();
     try {
+      // Home, not Get started: while it's the only tool, Home opens it by itself once a visit, and a step before
+      // this one may have started a new visit.
+      await page.evaluate(() => sessionStorage.setItem("hewn.getStarted.opened", "1"));
       await page.goto(`${web}/#/`);
       await page.reload();
       await page.locator(".inbox-count:not([hidden])").waitFor({ timeout: 20_000 });
