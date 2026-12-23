@@ -151,6 +151,7 @@ jobs:
           SHOTS_DIR: ${{ runner.temp }}/e2e-shots
           # This job's part; without it (macOS, `npm run e2e` at home) every step runs.
           E2E_PART: ${{ matrix.part }}/4
+          E2E_BARE_NAMES: report # TEMP: the list of bare names, before the fixes
         run: PLAYWRIGHT_NODE_MODULES="$RUNNER_TEMP/pw/node_modules/" npm run e2e
       - name: E2E screenshots
         if: always()
