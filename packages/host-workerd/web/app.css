@@ -624,7 +624,12 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 
 /* I1 Accounts rows, L1 Agents rows, O5 choices */
 .account-row { min-height: 64px; }
+/* The one the Inbox opened Connections at (?c=): a rounded inset, as a side list's current item, its text where it was.
+   No separator lines on its edges, so the ground's corners show. */
+.account-row[aria-current="true"] { background: var(--surface-3); border-radius: var(--radius); margin-inline: -8px; padding-inline: 8px; }
+.account-row[aria-current="true"], .account-row[aria-current="true"] + li { border-top-color: transparent; }
 .account-row .health-detail { min-width: 0; max-width: 100%; }
+.account-row .sep-part { min-width: 0; max-width: 100%; flex-wrap: nowrap; }
 .agent-row { min-height: 72px; }
 .add-choice { min-height: 72px; }
 .settings-save { padding: 10px 0 12px; }

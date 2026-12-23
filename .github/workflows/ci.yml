@@ -4,7 +4,7 @@ name: CI
 # Once per commit. A pull request's commits run as `pull_request`; `push` runs only what has landed: main, a release
 # branch, a tag. So a branch with no pull request gets no CI. A newer push to a pull request cancels its older run;
 # a commit that has landed always keeps its own. (Only a release branch's own pull request to main runs both ways.)
-# Linux in parallel jobs: typecheck, the tests in shards, the browser E2E. `ci` reports them as one check, the one a
+# Linux in parallel jobs: typecheck, the tests in shards, the browser E2E in parts. `ci` reports them as one check, the one a
 # branch rule requires (with `docs` and `dco`, each a workflow of its own).
 # A tree runs that suite once. When CI already passed on a push of the very same tree to main or a release branch
 # (the release's pull request to main, the merge to main and the tag, when nothing else came in), `gate` says so and
@@ -110,12 +110,23 @@ jobs:
         run: npm test
 
   # macos.yml runs the same steps on macOS: keep the two in step (Node's version, the browser and playwright-core's
-  # version, the E2E and its screenshots).
+  # version, the E2E and its screenshots). macOS runs the whole E2E in one go; here it runs in parts, side by side,
+  # each on a fresh Hewn (test/e2e/first-run.e2e.ts says which steps go together). Each part's timeout is about 1.5
+  # times its job's time, so a part that grows slow fails and gets seen: split it or speed it up, don't raise it.
   e2e:
     needs: gate
     if: needs.gate.outputs.full == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: 1, minutes: 11 }
+          - { part: 2, minutes: 9 }
+          - { part: 3, minutes: 10 }
+          - { part: 4, minutes: 10 }
+    name: e2e (${{ matrix.part }}/4)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: ${{ matrix.minutes }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -138,12 +149,14 @@ jobs:
         env:
           # Where the E2E writes its screenshots; without it they go to the temp folder, which differs per runner.
           SHOTS_DIR: ${{ runner.temp }}/e2e-shots
+          # This job's part; without it (macOS, `npm run e2e` at home) every step runs.
+          E2E_PART: ${{ matrix.part }}/4
         run: PLAYWRIGHT_NODE_MODULES="$RUNNER_TEMP/pw/node_modules/" npm run e2e
       - name: E2E screenshots
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-screenshots
+          name: e2e-screenshots-${{ matrix.part }}
           path: ${{ runner.temp }}/e2e-shots/
           if-no-files-found: ignore
 
