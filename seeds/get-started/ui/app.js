@@ -354,8 +354,8 @@ const SCREENS = {
     });
     return [
       stepsBar({ screen: before("usage") }),
-      el("h1", {}, "Send a few counts?"),
-      el("p", { class: "lede" }, "With your yes, a few numbers go to hewn.tools once a day: how many tools, builds, agents and calls. They show whether people keep using Hewn."),
+      el("h1", {}, "Send anonymous usage counts?"),
+      el("p", { class: "lede" }, "With your yes, anonymous usage counts go to hewn.tools once a day: how many tools, builds, agents and calls. They help guide Hewn's development."),
       el(
         "section",
         { class: "card usage-card", "aria-label": "Usage counts" },
@@ -394,7 +394,7 @@ const SETUP = [
   ["publicAddress", "Reach Hewn from anywhere", "For your phone, claude.ai and ChatGPT: an address of your own.", "/#/settings/remote"],
   ["passkey", "A passkey", "Signs you in from your phone and other devices.", "/#/settings/remote"],
   ["backupFolder", "A backup folder", "A copy of your data every night, best on another disk.", "/#/settings/data"],
-  ["usageCounts", "Usage counts: your answer", "Whether this Hewn sends a few counts. Your data stays here.", "/#/settings/about"],
+  ["usageCounts", "Usage counts: your answer", "Whether anonymous usage counts are sent. Your data stays here.", "/#/settings/about"],
 ];
 
 /** What's left: only the steps still open. Read again whenever this screen is shown again. */
