@@ -913,6 +913,58 @@ try {
     }
   });
 
+  await step("Get started changed while its screen is open: after Reload in place, its setup can't be read, and its asks and its Allow are refused", async () => {
+    const ui = { "x-hewn-ui": "1", "content-type": "application/json" };
+    // Open as shipped, on its last screen: the list there is Hewn's setup, read.
+    const done = await page.evaluate((h: Record<string, string>) => fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: h, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "done" } }) }).then((r) => r.status), ui);
+    if (done !== 200) throw new Error(`save_progress: ${done}`);
+    await page.goto(`${web}/#/`);
+    await page.goto(`${web}/#/app/get-started`);
+    await getStarted().locator("h1").first().waitFor();
+    // The tool's own page in the frame (not its way in), looked up again for each call: a load can swap the frame.
+    const inFrame = async <T,>(fn: () => T): Promise<T> => {
+      for (let i = 0; ; i++) {
+        const f = page.frames().find((x: any) => /\/tools\/get-started\//.test(x.url()) && !/\/auth\?/.test(x.url()));
+        try {
+          if (!f) throw new Error("detached: no frame yet");
+          return await f.evaluate(fn);
+        } catch (e) {
+          if (i >= 20 || !/detached|destroyed|navigat/i.test(String(e))) throw e;
+          await page.waitForTimeout(250);
+        }
+      }
+    };
+    const before = await inFrame(() => (window as any).hewn.setup());
+    if (before === "refused" || typeof before !== "object") throw new Error(`the shipped copy's setup: ${JSON.stringify(before)}`);
+    // Changed while it's open (its sample data), then Reload from the note, in place: no new page.
+    const r = await page.evaluate((h: Record<string, string>) =>
+      fetch("/api/capabilities/get-started/sample", { method: "POST", headers: h, body: JSON.stringify({ text: JSON.stringify([{ operation: "save_progress", input: { screen: "start" } }]) }) }).then((x) => x.json()),
+    ui);
+    for (let i = 0; i < 120; i++) {
+      const b = await page.evaluate((id: string) => fetch(`/api/builds/${id}`, { headers: { "x-hewn-ui": "1" } }).then((x) => x.json()), r.buildId);
+      if (b.status === "promoted") break;
+      if (b.status === "failed") throw new Error(`the change failed: ${JSON.stringify(b.log?.slice(-3))}`);
+      await page.waitForTimeout(500);
+    }
+    await page.evaluate((h: Record<string, string>) => fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: h, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "done" } }) }), ui);
+    // A look at the tab again reads the tool's version: the note says the change is live.
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    const note = page.locator(".toast", { hasText: /v\d+ is ready/ });
+    await note.waitFor({ timeout: 20_000 });
+    // Marked: a reload of the page would lose the mark.
+    await page.locator(".with-drawer").evaluate((e: Element) => e.setAttribute("data-e2e", "same"));
+    await note.getByRole("button", { name: "Reload" }).click();
+    await getStarted().getByText("Hewn's setup can't be read here.").waitFor({ timeout: 30_000 });
+    if (!(await page.locator(".with-drawer[data-e2e='same']").count())) throw new Error("the page itself reloaded");
+    if ((await inFrame(() => (window as any).hewn.setup())) !== "refused") throw new Error("a changed copy's setup was read after Reload");
+    if ((await inFrame(() => (window as any).hewn.ask("builder"))) !== "refused") throw new Error("a changed copy's ask was answered after Reload");
+    if ((await inFrame(() => (window as any).hewn.allow({ area: "agents", set: { approvalMode: "live" } }))) !== "refused") throw new Error("a changed copy's Allow ask was answered after Reload");
+    if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened for a changed copy");
+    // Away from the tool's screen, for the step after (not Home: while Get started is the only tool, Home can open it).
+    await page.goto(`${web}/#/settings/about`);
+    await page.locator(".app-frame").waitFor({ state: "detached" });
+  });
+
   await step("Get started changed by the owner is an ordinary tool: Hewn's setup can't be read there, and its asks are refused, its Allow too (#490, #497)", async () => {
     // A quick change (its sample data): no longer as shipped.
     const r = await page.evaluate(() =>
