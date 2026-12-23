@@ -198,7 +198,7 @@ The database schema is `migrations/NNN_name.sql` (`001_init.sql`, `002_add_notes
 ]
 ```
 
-Each entry has `operation`, an optional `version` (default the highest) and `input` (default `{}`). Between 1 and 200 calls. They run through the contract before anything is granted: no secrets, config values, network, other tools or model. Prefer local writes with made-up names and places, never the owner's own. A tool with no data of its own (it reads other tools or the network) can use a local read returning an honest empty or unavailable result, without duplicating their data for a preview. A version whose sample data doesn't replay without errors isn't promoted.
+Each entry has `operation`, an optional `version` (default the highest) and `input` (default `{}`). Between 1 and 200 calls. They run through the contract before anything is granted: no secrets, config values, network, other tools or model. A call to another tool fails with `code` `"not_allowed"`, as a call does before the owner allows it, so the tool can keep what it would fetch as not there yet rather than as an error. Prefer local writes with made-up names and places, never the owner's own. A tool with no data of its own (it reads other tools or the network) can use a local read returning an honest empty or unavailable result, without duplicating their data for a preview. A version whose sample data doesn't replay without errors isn't promoted.
 
 ## Tests and promotion
 

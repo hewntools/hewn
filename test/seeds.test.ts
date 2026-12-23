@@ -413,6 +413,16 @@ describe("seeds", () => {
         t.platform.approveGrants(USER, "issue-tracker");
       };
 
+      test("with its sample data, its follows wait for the first refresh, with no fetch error (#533)", async () => {
+        await connect();
+        await tracker();
+        await t.platform.startOver(USER, "issue-tracker", { confirm: "issue-tracker", sample: true });
+        const { follows } = await call("issue-tracker", "list_follows");
+        assert.equal(follows.length, 3, JSON.stringify(follows));
+        assert.deepEqual(follows.map((f: { error: string | null; refreshed_at: string | null }) => [f.error, f.refreshed_at]), [[null, null], [null, null], [null, null]]);
+        assert.equal((await call("issue-tracker", "widget_attention")).text, "Issue Tracker: nothing needs your attention.", "the widget has nothing that couldn't be fetched");
+      });
+
       test("follows a repository: its issues aren't new at first; a refresh tells new, closed, comments and labels apart, keeps your note, and only reads", async () => {
         await connect();
         await tracker();
