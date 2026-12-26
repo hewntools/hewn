@@ -588,8 +588,9 @@ async function connectionPage(c, cap, all, agents, calls) {
   const name = h("span", {}, cap.name);
   const ops = runnableOps(cap);
   const signIn = cap.operations.some((o) => o.name === "connect");
-  const healthLine = h("div", { class: "muted row" }, skeleton("40%"));
-  const healthRow = h("li", {}, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, "Checking…")));
+  const healthLine = h("div", { class: "muted row tight" }, skeleton("40%"));
+  // Its health check among the operations only when it fails: connected, the line under its name says it all (#673).
+  const healthRow = h("li", { hidden: true });
   const config = cap.authorization?.config ?? [];
   // Named as the Allow sheet names it (its description without its example), never by the variable; the example is the placeholder.
   const inputs = config.map((x) => ({ x, input: h("input", { type: "text", value: x.value ?? "", placeholder: settingExample(x.description), "aria-label": settingLabel(x.description, x.name), autocomplete: "off" }) }));
@@ -606,7 +607,8 @@ async function connectionPage(c, cap, all, agents, calls) {
     }
   });
   // A boolean: a count of 0 would be drawn as the text "0" (h() skips only false, null, undefined and "").
-  const needsSetup = !cap.status.ready && (requiredGrants(cap.status).length > 0 || cap.status.missingConfig.length > 0);
+  // A key it needs and hasn't got (removed, or a version rolled back to) is set up here too, unless a sign-in brings it.
+  const needsSetup = !cap.status.ready && (requiredGrants(cap.status).length > 0 || cap.status.missingConfig.length > 0 || (!signIn && cap.status.missingSecrets.length > 0));
   view(
     backBar("Connections", "#/connections", toolActions(c, { rename: () => inlineRename(c, name), extra: shareButton(c) })),
     sandboxNotice(),
@@ -661,9 +663,14 @@ async function connectionPage(c, cap, all, agents, calls) {
   api(`/capabilities/${enc(id)}/health`)
     .then((hl) => {
       const [dot, word] = HEALTH[hl.status] ?? ["warn", hl.status];
-      // The detail is its own span after a gap: on a narrow screen it wraps to its own line, with nothing leading it.
-      put(healthLine, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), `${word}, checked ${ago(hl.checkedAt)}`), hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
-      put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, `Checked ${ago(hl.checkedAt)}.${hl.detail ? ` ${hl.detail}` : ""}`)), h("span", { class: `pill ${dot}` }, hl.status === "connected" ? "ok" : word.toLowerCase()));
+      // Connected: the word and what it reaches (its detail), nothing more (#673). One that fails says when it was
+      // checked too, for the owner to tell an old failure from a new one.
+      const ok = hl.status === "connected";
+      put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
+      if (!ok) {
+        put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, `Checked ${ago(hl.checkedAt)}${hl.detail ? `, ${hl.detail}` : ""}`)), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
+        healthRow.hidden = false;
+      }
     })
     .catch((e) => put(healthLine, h("span", { class: "dot danger" }), e.message));
 }

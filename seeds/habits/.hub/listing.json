@@ -1,5 +1,5 @@
 {
-  "line": "Check in daily, see streaks",
+  "line": "Check off a few daily habits and keep your streaks going.",
   "tags": [
     "Health",
     "Daily"
@@ -13,7 +13,7 @@
     },
     {
       "version": 2,
-      "line": "A screen: today's habits, one tap each, and their chains over five weeks",
+      "line": "A page: today's habits, one tap each, and their chains over five weeks",
       "date": "2026-11-06"
     },
     {
@@ -23,14 +23,14 @@
     }
   ],
   "summary": {
-    "message": "Check off a few daily habits once a day, and see your streaks grow.",
-    "keeps": "Your habits, when each was added and the days you checked each one off are kept in the tool.",
+    "message": "Check off a few daily habits and keep your streaks going.",
+    "keeps": "Your habits, when each was added and the days you checked each one off are kept in the app.",
     "reaches": "",
     "findings": [
       {
         "kind": "ok",
-        "title": "No requests go out from the tool itself",
-        "detail": "Your agents read your habits through its operations. With Daily Brief allowed to read Habits, your habit lines go into the brief and on to your Telegram chat."
+        "title": "No requests go out from the app",
+        "detail": "Your agents can read your habits. With Daily Brief allowed to read Habits, your habit lines go into the brief and on to your Telegram chat."
       },
       {
         "kind": "ok",

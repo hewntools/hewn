@@ -1,5 +1,5 @@
 {
-  "line": "Training and recovery over four weeks, from Garmin",
+  "line": "See how your training and recovery are trending over four weeks, from Garmin.",
   "tags": [
     "Health",
     "Training"
@@ -13,8 +13,8 @@
     }
   ],
   "summary": {
-    "message": "See how your training, sleep and recovery are trending over four weeks, from your Garmin data.",
-    "keeps": "The last 28 days read from Garmin, a row a day: sleep and its stages, steps, overnight HRV, Body Battery charged and drained, and each day's activities added up by kind. Garmin's identifiers are not kept. Your data stays in Garmin.",
+    "message": "See how your training and recovery are trending over four weeks, from Garmin.",
+    "keeps": "The last 28 days read from Garmin, a row a day: sleep and its stages, steps, overnight HRV, Body Battery charged and drained, and each day's activities added up by kind.",
     "reaches": "",
     "findings": [
       {
@@ -26,8 +26,8 @@
       },
       {
         "kind": "ok",
-        "title": "No requests go out from the tool itself",
-        "detail": "Everything from Garmin comes through the connection, which holds the key."
+        "title": "No requests go out from the app",
+        "detail": "Everything from Garmin comes through the connection, which holds the secret."
       }
     ]
   },
@@ -35,7 +35,7 @@
     {
       "operation": "refresh",
       "cadence": "daily 07:00",
-      "why": "so last night is on Home in the morning without opening the tool"
+      "why": "so last night is on Home in the morning without opening the app"
     }
   ]
 }

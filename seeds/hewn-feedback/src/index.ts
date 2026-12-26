@@ -187,7 +187,7 @@ function match(db: DatabaseSync): number {
   return matched;
 }
 
-/** Why a call to the GitHub connection failed, as a status: not there, there without its token, or failed. */
+/** Why a call to the GitHub connection failed, as a status: not there, there without its secret, or failed. */
 function failure(e: unknown): { status: "missing" | "not_ready" | "failed"; error: string | null } {
   const code = (e as { code?: unknown })?.code;
   if (code === "not_allowed" || code === "not_installed") return { status: "missing", error: null };
@@ -195,15 +195,16 @@ function failure(e: unknown): { status: "missing" | "not_ready" | "failed"; erro
   if (code === "not_ready" || /^github is not ready/.test(message)) return { status: "not_ready", error: null };
   // What the owner reads: one plain line; the connection's own words go to the log.
   console.log(`GitHub couldn't be read: ${message}`);
-  // The GitHub connection's own words: "GitHub refused the token…" (401), "…rate limit for this token is used up…",
-  // "GitHub answered 403 for …" (the token may not read the repository).
-  const said = /refused the token|\b401\b|bad credentials/i.test(message)
-    ? "GitHub didn't accept the connection's secret. Check its secret in Connections."
+  // The GitHub connection's own words: "GitHub refused the secret…" (401), "…rate limit for this secret is used up…",
+  // "GitHub answered 403 for …" (the secret may not read the repository). A status is matched only in those words: an
+  // issue's own number (#401 in hewntools/hewn) is in the message too.
+  const said = /refused the secret|bad credentials/i.test(message)
+    ? "GitHub refused the secret. Replace it in Connections."
     : /rate limit/i.test(message)
       ? "GitHub is asking to wait a while before it's read again."
-      : /\b403\b|can't read it/i.test(message)
-        ? "GitHub didn't let the connection read your issues. Check its secret in Connections."
-        : /timed? ?out|fetch failed|network|ENOTFOUND|ECONNRE|didn't send the request/i.test(message)
+      : /GitHub answered 403\b|can't read it/i.test(message)
+        ? "GitHub didn't let the secret read your issues. Check it in Connections."
+        : /timed? ?out|fetch failed|network|ENOTFOUND|ECONNRE|didn't send the request|request wasn't sent/i.test(message)
           ? "GitHub couldn't be reached."
           : "GitHub couldn't be read.";
   return { status: "failed", error: said };
@@ -346,9 +347,9 @@ export const operations = {
     const missing = g.status === "missing" || g.status === "not_ready";
     const draftWords = c.drafts ? `${plural(c.drafts, "draft")} to post` : "";
     const text = none
-      ? `Hewn Feedback: no issues on ${REPO} yet${c.drafts ? `; ${draftWords}` : ""}.${missing ? " Following issues needs the GitHub connection." : ""}`
+      ? `Hewn Feedback: no issues on ${REPO} yet.${c.drafts ? ` ${plural(c.drafts, "draft")} to post.` : ""}${missing ? " Following issues needs the GitHub connection." : ""}`
       : `Hewn Feedback: ${plural(c.open, "issue")} open on ${REPO}, ${c.closed} closed${c.drafts ? `, ${draftWords}` : ""}. ${
-          changed.length ? `What changed: ${changed.slice(0, 6).map((i) => `#${i.number} ${i.title} (${i.changes.map((x) => x.text).join(", ")})`).join("; ")}.` : "Nothing changed since you last looked."
+          changed.length ? `What changed: ${changed.slice(0, 6).map((i) => `#${i.number} ${i.title} (${i.changes.map((x) => x.text).join(", ")}).`).join(" ")}` : "Nothing changed since you last looked."
         }`;
     return {
       open: c.open,

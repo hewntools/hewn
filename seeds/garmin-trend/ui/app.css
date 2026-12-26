@@ -26,7 +26,8 @@
 .k { margin: 0 0 var(--s2); font: 700 12.5px/1.2 system-ui, sans-serif; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-2); }
 section { margin-top: var(--s6); }
 
-.hero .range { margin: 0 0 6px; color: var(--text-2); font-size: 14px; }
+.hero .range { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0 0 6px; color: var(--text-2); font-size: 14px; }
+.hero .range-dates { color: var(--text-3); font-variant-numeric: tabular-nums; }
 .hero h1 { margin: 0; font: 760 30px/1.15 var(--round); letter-spacing: -0.015em; text-wrap: balance; }
 .unread { margin-top: var(--s5); color: var(--text-2); }
 

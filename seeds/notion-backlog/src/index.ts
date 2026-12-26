@@ -83,7 +83,7 @@ const notionUrl = (id: string) => `https://www.notion.so/${encodeURIComponent(id
 const now = () => new Date().toISOString();
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const message = (e: unknown) => {
-  if ((e as { code?: unknown })?.code === "not_ready") return "Set up the Notion connection in Connections.";
+  if ((e as { code?: unknown })?.code === "not_ready") return "Set up Notion in Connections.";
   return String((e as { message?: unknown })?.message ?? e).slice(0, 500);
 };
 const sameId = (a: string, b: string) => a.replace(/-/g, "").toLowerCase() === b.replace(/-/g, "").toLowerCase();
@@ -205,7 +205,7 @@ export const operations = {
   "choose@1": async (input: { database_id: string; done_property: string; tag_property?: string | null }, ctx: Ctx) => {
     const { databases } = await listDatabases(ctx);
     const d = databases.find((x) => sameId(x.id, input.database_id));
-    if (!d) throw new Error("That database isn't one the Notion connection can see. In Notion, share it with the connection (••• › Connections), then pick it again.");
+    if (!d) throw new Error("That database can't be read. In Notion, open it, then ••• › Connections, and add the connection. Then pick it again.");
     const done = d.properties.find((p) => p.name === input.done_property);
     if (!done || !DONE_TYPES.includes(done.type)) throw new Error(`"${input.done_property}" isn't a checkbox or a status in ${d.title || "that database"}: an item is marked done by one of those.`);
     const tag = input.tag_property ? d.properties.find((p) => p.name === input.tag_property) : undefined;
@@ -341,7 +341,7 @@ export const operations = {
       l: rows.slice(0, 7),
       lMore: v.count > 7 ? `+${v.count - 7} more` : "",
       text: unpicked
-        ? "Notion Backlog has no database picked yet."
+        ? "No Notion database is picked yet."
         : `${v.database!.title}${v.saved ? ", saved here, not read from Notion" : ""}: ${v.count ? `${plural(v.count, "item")} open` : "nothing open"}.`,
     };
   },

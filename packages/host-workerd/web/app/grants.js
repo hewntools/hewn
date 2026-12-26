@@ -372,7 +372,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
       check();
       return [
         // Who asked, when it wasn't the owner: an agent, or another tool.
-        sheetHead(appIcon(c, { size: 48 }), `Allow ${c.name} to`, requestedBy && actorLabel(requestedBy, all) !== "You" && `Requested by ${actorLabel(requestedBy, all)}`),
+        sheetHead(appIcon(c, { size: 48 }), `Allow ${c.name}`, requestedBy && actorLabel(requestedBy, all) !== "You" && `Requested by ${actorLabel(requestedBy, all)}`),
         requests[0]?.note && h("div", { class: "small quote" }, `“${requests[0].note}”`),
         cap.status.missingDependencies?.length > 0 && h("div", { class: "notice danger" }, h("span", {}, "Depends on operations that no longer exist. ", h("a", { href: changeHref(c) }, "Change it"))),
         cap.status.unsupportedAbi && h("div", { class: "notice danger" }, h("span", {}, `This version ${cap.status.unsupportedAbi}. Upgrade Hewn, or roll it back.`)),

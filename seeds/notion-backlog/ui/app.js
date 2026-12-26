@@ -71,7 +71,7 @@
     const { databases, hint } = r.result;
     if (!databases.length) {
       $("pick-hint").hidden = false;
-      $("pick-hint").textContent = hint || "No database is shared with the Notion connection yet. In Notion, open a database, then ••• › Connections, and add the connection.";
+      $("pick-hint").textContent = hint || "No database is shared yet. In Notion, open a database, then ••• › Connections, and add the connection.";
       return;
     }
     $("dbs").innerHTML = databases
@@ -176,16 +176,18 @@
 
   async function add(ev) {
     ev.preventDefault();
-    const title = $("add-title").value.trim();
-    if (!title) return;
-    $("add-go").disabled = true;
+    // One box, Enter adds (#666).
+    const box = $("add-title");
+    const title = box.value.trim();
+    if (!title || box.readOnly) return;
+    box.readOnly = true;
     const r = await call("add", { title });
-    $("add-go").disabled = false;
+    box.readOnly = false;
     if (r.error) return toast(r.error);
     const { added, ...rest } = r.result;
     data = rest;
     showList();
-    $("add-title").value = "";
+    box.value = "";
     toast(`“${added.title}” is in ${data.database.title} in Notion.`);
   }
 
