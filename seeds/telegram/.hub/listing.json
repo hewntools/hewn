@@ -8,7 +8,7 @@
   "versions": [
     {
       "version": 1,
-      "line": "Sends to your own chat",
+      "line": "Sends to your own chat, with setup steps for its token",
       "date": "2026-12-22"
     }
   ],
