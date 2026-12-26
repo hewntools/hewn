@@ -1913,7 +1913,7 @@ async function activity(platform: Platform, owner: Agent, q: { capability?: stri
       buildId: b.buildId,
       buildKind: b.kind,
       builder: b.builder,
-      // An install: "from a file", "from <host>", "from Official Tools" (Activity says "Installed from a file, version 1").
+      // An install: "from a file", "from <host>", "from Official Apps" (Activity says "Installed from Official Apps, version 3").
       ...(b.builder === "bundle" && b.request?.source ? { installed: sourceWords(b.request.source as ToolSource) } : {}),
       // A client's submission: "submitted by Claude Code".
       ...(b.submittedBy ? { submittedBy: b.submittedBy } : {}),

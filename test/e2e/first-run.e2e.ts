@@ -4092,7 +4092,7 @@ export const operations = {
     await page.goto(`${web}/#/activity`);
     await page.getByText("Connected Claude Code").waitFor();
     await page.getByText(/Let Claude Code run/).first().waitFor();
-    await page.getByText("Installed from a file, version 1").waitFor();
+    await page.locator("li", { hasText: "Installed from a file" }).locator(".pill.ver", { hasText: "v1" }).first().waitFor();
     await page.screenshot({ path: shot("activity"), fullPage: true });
   });
 

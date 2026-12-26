@@ -48,6 +48,14 @@ const modelName = (id) => {
   const c = /^claude-([a-z]+)-(\d+)-(\d+)/.exec(m);
   return c ? `Claude ${c[1][0].toUpperCase()}${c[1].slice(1)} ${c[2]}.${c[3]}` : m;
 };
+/**
+ * An install or an update from Official Apps, a file or a link, as Versions says it: Official Apps' number in words
+ * ("Installed from Official Apps, version 3"), any other with its chip ("Installed from a file" v1).
+ */
+const installedWords = (g, c) => {
+  const verb = g.buildKind === "modify" ? "Updated" : "Installed";
+  return g.installed === "from Official Apps" ? `${verb} from Official Apps, version ${verOf(c, g.version)}` : [`${verb} ${g.installed}`, verChip(g.version, { of: c })];
+};
 const rowDetail = (items) => h("div", { class: "row-detail", hidden: true }, items);
 
 /** A time inside an opened row, only where it isn't the row's own (another minute or day). */
@@ -124,7 +132,7 @@ function activityRow(g, all, showCap) {
     // With Runs on set to the key (Settings › AI): what it ran on, the owner's Anthropic key, else the builder's sign-in.
     const account = g.buildModel?.ranOn === "key" ? "on your Anthropic secret" : g.buildModel?.ranOn === "sign-in" ? "on your sign-in" : "";
     const ran = [buildModelWords({ model: g.buildModel }), account, chargeWords(g.charge)].filter(Boolean).join(", ");
-    if (g.outcome === "promoted") text = on(g.installed ? `Installed ${g.installed}, version ${verOf(all.get(g.capabilityId), g.version)}` : [what, verChip(g.version, { of: all.get(g.capabilityId) })], ref, g.submittedBy ? h("span", { class: "faint" }, `submitted by ${actorLabel(g.submittedBy)}`) : ran && h("span", { class: "faint" }, ran));
+    if (g.outcome === "promoted") text = on(g.installed ? installedWords(g, all.get(g.capabilityId)) : [what, verChip(g.version, { of: all.get(g.capabilityId) })], ref, g.submittedBy ? h("span", { class: "faint" }, `submitted by ${actorLabel(g.submittedBy)}`) : ran && h("span", { class: "faint" }, ran));
     else if (g.outcome === "review") (dot = "warn"), (text = on(g.submittedBy ? `Submitted by ${actorLabel(g.submittedBy)}: waits for you` : "Waits for your approval", ref));
     else if (g.outcome === "failed" && g.failure?.paused) (dot = "warn"), (text = on("Build paused", ref, g.charge && h("span", { class: "faint" }, chargeWords(g.charge))));
     else if (g.outcome === "failed") (dot = g.discarded ? "" : "danger"), (text = on(h("span", { class: "gives" }, `Build failed: ${g.reason || g.failure?.title || "see log"}`), ref, g.discarded && h("span", { class: "faint" }, "discarded"), g.charge && h("span", { class: "faint" }, chargeWords(g.charge))));
