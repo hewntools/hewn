@@ -286,6 +286,8 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
     stops.push(() => (fn(), off()));
   };
   const retire = () => ((gone = true), stops.splice(0).forEach((fn) => fn()));
+  // Left, the card is gone too: what it was waiting for, once it comes, draws nothing and opens nothing (hewn #657).
+  leave(() => (gone = true));
   /** A new card in this one's place, with what this one had open. */
   const redraw = (nextId = id, keep = false) => {
     const next = keep ? { specOpen: !!card.querySelector(".spec-step.spec-agreed[open]"), convoOpen: !!card.querySelector(".spec-step.conversation[open]"), follow, logScroll } : undefined;
@@ -397,10 +399,13 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
 
     // Allowed on its card in this page (one Allow did it all): the Authorize sheet doesn't open after.
     let allowedHere = false;
+    // Each step goes on only while the card is still there: an owner who has gone on gets no sheet over the next page.
     const ready = async () => {
       const detail = await api(`/capabilities/${enc(b.capabilityId)}`).catch(() => null);
+      if (gone) return;
       invalidateCaps();
       const fresh = await caps(true).catch(() => all);
+      if (gone) return;
       for (const [k, v] of fresh) all.set(k, v);
       const c = all.get(b.capabilityId) ?? cap();
       const tests = b.tests ? `${b.tests.passed} of ${b.tests.total} tests passed` : "";
@@ -411,7 +416,9 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
         step = { ...step, step: "auth" };
         live();
         // Allowed on its card: that was the one step, and nothing else opens (the card below says what's left, if anything).
-        if (allowedHere || !(await grantsSheet(b.capabilityId))) {
+        const stillWaits = allowedHere || !(await grantsSheet(b.capabilityId, { here: () => !gone }));
+        if (gone) return;
+        if (stillWaits) {
           // Live but not ready: what won't work, said plainly in the warning style, and Authorize… to fix it.
           const st = detail.status;
           const items = detail.authorization?.items ?? [];
