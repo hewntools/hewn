@@ -472,7 +472,7 @@ export function providerError(provider: ModelProvider, status: number, body: str
     message = body.slice(0, 200);
   }
   const retryable = status === 429 || status === 529 || status >= 500;
-  const what = status === 401 || status === 403 ? "the API key was refused (Settings › AI › Models)" : status === 429 ? "rate limited" : status === 529 ? "overloaded" : `HTTP ${status}`;
+  const what = status === 401 || status === 403 ? "the secret was refused (Settings › AI › Models)" : status === 429 ? "rate limited" : status === 529 ? "overloaded" : `HTTP ${status}`;
   return new PlatformError("operation_failed", `model provider ${provider}: ${what}${message ? `: ${message.slice(0, 300)}` : ""}`, { model: { provider, status, retryable } });
 }
 

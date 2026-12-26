@@ -73,9 +73,9 @@ function checkAbove(p: string, uid: number | undefined) {
   for (; ; p = dirname(p)) {
     const st = statSync(p);
     if (uid !== undefined && st.uid !== uid && st.uid !== 0)
-      throw new Error(`${p} (above Hewn's folder for workerd's secret files) belongs to another user: choose a folder of your own (HEWN_SECRETS_DIR)`);
+      throw new Error(`${p} (above the folder for workerd's secret files) belongs to another user: choose a folder of your own (HEWN_SECRETS_DIR)`);
     if (st.mode & 0o022 && !(st.mode & 0o1000))
-      throw new Error(`${p} (above Hewn's folder for workerd's secret files) can be written by others: chmod go-w it, or choose another folder (HEWN_SECRETS_DIR)`);
+      throw new Error(`${p} (above the folder for workerd's secret files) can be written by others: chmod go-w it, or choose another folder (HEWN_SECRETS_DIR)`);
     if (p === dirname(p)) return;
   }
 }
