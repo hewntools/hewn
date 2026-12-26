@@ -4,6 +4,7 @@
 import {
   actorLabel,
   ago,
+  andList,
   api,
   appIcon,
   capRef,
@@ -72,18 +73,20 @@ const APPROVAL = [
   ["wait", "Checking required", ["Everything waits for your approval."]],
   ["live", "Full auto", ["Goes live once the automated checks pass.", "New access and new settings still wait for you."]],
 ];
-/** "a, b and c". */
-const andList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : (xs[0] ?? ""));
-/** What an agent may do, as a sentence: "Sees, uses, makes and changes apps.", "Sees and uses only Running Log." */
+/**
+ * What an agent may do, as a sentence: "Sees, uses and changes apps, and makes new ones.", "Sees and uses only Running
+ * Log." Making new apps isn't held to the apps it sees, so it's said apart.
+ */
 const scopeWords = (a, all) => {
   const s = new Set(a.scopes);
-  const verbs = [s.has("discover") && "sees", s.has("invoke") && "uses", s.has("create") && "makes", s.has("modify") && "changes"].filter(Boolean);
-  const said = verbs.length ? andList(verbs) : "";
-  const apps = toolWords(a, all) || "apps";
-  const first = said ? `${said.charAt(0).toUpperCase()}${said.slice(1)} ${apps}${s.has("inbox") ? ", and reads your inbox" : ""}.` : s.has("inbox") ? "Reads your inbox." : "No access.";
-  return first;
+  const verbs = [s.has("discover") && "sees", s.has("invoke") && "uses", s.has("modify") && "changes"].filter(Boolean);
+  const onApps = verbs.length ? `${andList(verbs)} ${toolWords(a, all) || "apps"}` : "";
+  const parts = [onApps, s.has("create") && (onApps ? "makes new ones" : "makes new apps"), s.has("inbox") && "reads your inbox"].filter(Boolean);
+  if (!parts.length) return "No access.";
+  const said = parts.length > 2 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts.join(", and ");
+  return `${said.charAt(0).toUpperCase()}${said.slice(1)}.`;
 };
-/** Its tools in words: "every tool except Aurora Watch, Gift Ideas", "only Running Log", or "" for every tool. Deleted tools aren't named. */
+/** Its apps in words: "every app except Aurora Watch and Gift Ideas", "only Running Log", or "" for every tool. Deleted tools aren't named. */
 const toolWords = (a, all) => {
   const names = andList((a.capabilities === "*" ? a.except ?? [] : a.capabilities).map((id) => all.get(id)).filter((c) => c?.version).map((c) => c.name));
   if (a.capabilities === "*") return names && `every app except ${names}`;

@@ -345,7 +345,7 @@ async function remoteSection() {
       "div",
       { class: "card settings-card" },
       h("div", { class: "eyebrow card-eyebrow" }, "Signed-in browsers"),
-      sessions.map((x) => setting(deviceName(x.userAgent), `${x.current ? "This browser, last used" : "Last used"} ${x.lastSeenAt ? ago(x.lastSeenAt) : "never"}, signed in ${x.createdAt ? ago(x.createdAt) : "earlier"}`, x.current ? h("button", { class: "sm ghost danger", onclick: signOut }, "Sign out") : h("button", { class: "sm ghost danger", onclick: revoke(x) }, "Sign out"))),
+      sessions.map((x) => setting(deviceName(x.userAgent), `${x.current ? "This browser, last used" : "Last used"} ${x.lastSeenAt ? ago(x.lastSeenAt) : "never"}, signed in ${x.createdAt ? ago(x.createdAt) : "earlier"}`, h("button", { class: "sm ghost danger", onclick: x.current ? signOut : revoke(x) }, "Sign out"))),
     ),
   );
 }

@@ -60,7 +60,7 @@ A link's code is 192 random bits, so it can't be guessed, and search engines are
 
 Sample data (`sample/calls.json`) is a list of calls to an app's operations that fill an empty app with made-up entries. Whoever installs your app can start with it instead of an empty page, and screenshots show it (each build's, and Official Apps' cards).
 
-Builders write it with a new app and keep it working through changes. For an older app, **Ask builder** in Share… adds some, or **Write it yourself** opens an editor with each operation's inputs beside it. Saving makes a new version, live only if every call runs without error on an empty app, with no keys, settings, network, other apps or model. The format is in [the app spec](../spec/tools.md#sample-data-since-25).
+Builders write it with a new app and keep it working through changes. For an older app, **Ask builder** in Share… adds some, or **Write it yourself** opens an editor with each operation's inputs beside it. Saving makes a new version, live only if every call runs without error on an empty app, with no secrets, settings, network, other apps or model. The format is in [the app spec](../spec/tools.md#sample-data-since-25).
 
 <a id="installing-a-tool-someone-shared"></a>
 

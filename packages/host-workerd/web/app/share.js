@@ -313,7 +313,7 @@ async function samplePage(id) {
       const b = await api(`/capabilities/${enc(id)}/sample`, { method: "POST", body: { text: text.value } });
       goOn(`#/b/${enc(b.buildId)}`);
     } catch (e) {
-      status.textContent = `It goes live only if every call replays without an error. ${e.message}`;
+      status.textContent = e.message;
       save.disabled = false;
     }
   });

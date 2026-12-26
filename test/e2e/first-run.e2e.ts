@@ -4076,7 +4076,7 @@ export const operations = {
     await sheet.getByRole("button", { name: "Done" }).click();
     await page.getByRole("button", { name: "Share…" }).click();
     const again = page.locator("dialog[open]", { hasText: "Share Shared Log" });
-    const row = again.locator("li", { hasText: "until you revoke it · 1 download" });
+    const row = again.locator("li", { hasText: "until you revoke it, 1 download" });
     await row.waitFor();
     await page.screenshot({ path: shot("links") });
     await row.getByRole("button", { name: "Revoke" }).click();

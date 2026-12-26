@@ -294,7 +294,7 @@ async function modelsPage() {
         h("span", { class: "sub row tight wrap" }, [price ? `${perM(price)} per M` : id ? "no price known" : TIER_TEXT[tier], users.length ? `used by ${users.length}` : null].filter(Boolean).join(", "), users.length > 0 && users.slice(0, 3).map((u) => capRef(all.get(u.id), u.id, { size: 16 }))),
         id && !price && h("button", { class: "link sm self-start", onclick: () => priceDialog(m, `${prov.id}/${id}`).then(reload) }, "Set price…"),
       ),
-      prov && h("button", { class: "ghost sm", onclick: () => tierPicker(m, tier).then(reload) }, "Change"),
+      prov && h("button", { class: "ghost sm", onclick: () => tierPicker(m, tier).then(reload) }, "Change…"),
     );
   };
   const differs = prov && Object.keys(prov.suggested.tiers).length && m.tierNames.some((t) => (prov.tiers[t] ?? null) !== (prov.suggested.tiers[t] ?? null));
@@ -330,7 +330,7 @@ async function modelsPage() {
         "div",
         { class: "card settings-card" },
         h("div", { class: "eyebrow card-eyebrow" }, "Pinned models"),
-        m.pinned.map((c) => h("div", { class: "setting" }, appIcon(all.get(c.id) ?? c, { size: 28 }), h("div", { class: "grow" }, h("span", {}, c.name), h("span", { class: `sub ${c.retired ? "danger-text" : ""}` }, c.retired ? `${c.model} is no longer available` : `${c.model}${c.problem ? `, ${c.problem}` : ""}`)), h("button", { class: c.retired ? "sm primary" : "sm", onclick: () => toolModelSheet(all.get(c.id) ?? c, { replace: !!c.retired }) }, c.retired ? "Replace…" : "Change"))),
+        m.pinned.map((c) => h("div", { class: "setting" }, appIcon(all.get(c.id) ?? c, { size: 28 }), h("div", { class: "grow" }, h("span", {}, c.name), h("span", { class: `sub ${c.retired ? "danger-text" : ""}` }, c.retired ? `${c.model} is no longer available` : `${c.model}${c.problem ? `, ${c.problem}` : ""}`)), h("button", { class: c.retired ? "sm primary" : "sm", onclick: () => toolModelSheet(all.get(c.id) ?? c, { replace: !!c.retired }) }, c.retired ? "Replace…" : "Change…"))),
       ),
     h("div", { class: "small faint row tight" }, h("span", {}, m.catalog.error ?? (m.catalog.fetchedAt ? "" : "Prices not loaded yet")), refreshBtn),
   );
