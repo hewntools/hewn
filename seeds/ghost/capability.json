@@ -26,7 +26,7 @@
     "secrets": [
       {
         "name": "GHOST_ADMIN_API_KEY",
-        "description": "The Admin API key of a custom integration in Ghost Admin"
+        "description": "Copy the Admin API key of a custom integration in Ghost Admin."
       }
     ]
   },

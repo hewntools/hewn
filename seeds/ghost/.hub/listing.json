@@ -38,7 +38,7 @@
     ]
   },
   "secret": {
-    "title": "Your Ghost Admin API key",
+    "title": "Ghost secret",
     "kind": "Made in Ghost Admin as a custom integration",
     "can": [
       {

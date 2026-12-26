@@ -8,7 +8,7 @@ import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { grantRow, grantsSheet, grantText, hostOf, inSentence, keyName, kindPill, setUpText, perCall, providerKeyBlock, reachText, settingExample, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
+export { grantRow, grantsSheet, grantText, hostOf, inSentence, keyName, kindPill, secretLabel, setUpText, perCall, providerKeyBlock, reachText, settingExample, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
@@ -24,24 +24,29 @@ function grantText(i, all, { inSentence = false, tool = "" } = {}) {
   if (i.kind === "host" && i.grant.startsWith("host:config:")) return h("span", {}, `${w("Reach")} ${siteWords(i.description, i.grant.slice(12))}`, i.host && [" (", hostName(hostWords(i.host)), ")"]);
   if (i.kind === "host") return h("span", {}, `${w("Reach")} `, hostName(reachText(i.grant.slice(5), i.host)));
   if (i.kind === "model") return h("span", {}, w("Use a model"));
-  return h("span", {}, keyName(i.grant.slice(7), tool, i.description));
+  return h("span", {}, secretLabel(i.grant.slice(7), tool));
 }
+
+/**
+ * A connection's secret as Hewn names it: "Ghost secret", whatever the service calls it (the owner's ruling: secrets
+ * everywhere). The service's own words ("Admin API key") are for the steps. Without the app's name, its name in words.
+ */
+const secretLabel = (name, tool = "") => (tool ? `${tool} secret` : keyName(name));
 
 const ACRONYMS = new Set(["API", "ID", "URL", "SSH", "AWS", "IMAP", "SMTP", "HTTP", "HTTPS", "PAT", "OAUTH"]);
 /**
  * A key by the person's words, not its variable's: GITHUB_TOKEN of GitHub is "GitHub token", API_TOKEN "API token".
  * A word that is the tool's name (`tool`) is written as the tool writes it; an acronym stays upper case.
  */
-function keyName(name, tool = "", description = "") {
-  // A word the tool's name or the key's description writes with a capital is written that way ("Ghost Admin API key").
-  const own = new Map([...(description ?? "").split(/[^\p{L}\p{N}]+/u).filter((w) => /^\p{Lu}\p{Ll}/u.test(w)), ...tool.split(/\s+/).filter(Boolean)].map((w) => [w.toUpperCase(), w]));
+function keyName(name, tool = "") {
+  const own = new Map(tool.split(/\s+/).filter(Boolean).map((w) => [w.toUpperCase(), w]));
   const whole = tool.replace(/\s+/g, "").toUpperCase();
   const words = name.split(/[_\s]+/).filter(Boolean);
   const said = [];
   for (let k = 0; k < words.length; k++) {
     const w = words[k].toUpperCase();
     if (whole && k === 0 && w === whole) said.push(tool);
-    else if (own.has(w) && (k > 0 || !ACRONYMS.has(w))) said.push(own.get(w));
+    else if (own.has(w)) said.push(own.get(w));
     else if (ACRONYMS.has(w)) said.push(w === "OAUTH" ? "OAuth" : w);
     else said.push(k === 0 ? w[0] + w.slice(1).toLowerCase() : w.toLowerCase());
   }
@@ -58,7 +63,7 @@ function setUpText(name, { wants = [], secrets = [], settings = [], model = fals
   const others = wants.filter((i) => i.kind !== "host").map((i) => (i.kind === "capability" ? `${i.sideEffect === "read" ? "reading" : "writing to"} ${all.get(i.target)?.name ?? i.target}` : i.kind === "model" ? "using a model" : null)).filter(Boolean);
   const parts = [
     (hosts.length || others.length) && `allow ${andList([...hosts, ...others])}`,
-    secrets.length && `add the ${andList(secrets.map((s) => keyName(s, name)))}`,
+    secrets.length && `add the ${andList([...new Set(secrets.map((s) => secretLabel(s, name)))])}`,
     settings.length && `fill in ${andList(settings)}`,
     model && "set up a model in Settings › AI › Models",
   ].filter(Boolean);
