@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ideas</title>
 <link rel="stylesheet" href="/_platform/ui.css">
+<link rel="stylesheet" href="/_platform/parts.css">
 <style>
   /* ---------- Look: "Bulb board". Hue 48 ember leads; stages warm up as an idea moves along. ---------- */
   :root {
@@ -229,16 +230,33 @@
   #detail h2#d-heading { font: 700 var(--fs-xl)/1.15 var(--display); letter-spacing: -0.015em; margin: 0; }
   .d-sub { display: flex; flex-wrap: wrap; gap: 4px var(--s4); font-size: var(--fs-sm); color: var(--text-2); }
   .track { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-top: var(--s2); }
-  .track > span { display: flex; flex-direction: column; gap: 5px; font-size: var(--fs-xs); color: var(--text-3); min-width: 0; }
-  .track > span::before { content: ""; height: 6px; border-radius: 3px; background: var(--surface-3); }
-  .track > span.done::before { background: color-mix(in oklch, var(--st) 55%, transparent); }
-  .track > span.now { color: var(--text); font-weight: 650; }
-  .track > span.now::before { background: var(--st); }
+  .track > button { display: flex; flex-direction: column; align-items: stretch; gap: 5px; min-height: 0; padding: 2px 0; border: 0; border-radius: 4px; background: none; font-size: var(--fs-xs); font-weight: 450; color: var(--text-3); min-width: 0; text-align: left; }
+  .track > button:hover { background: none; color: var(--text); }
+  .track > button::before { content: ""; height: 6px; border-radius: 3px; background: var(--surface-3); }
+  .track > button.done::before { background: color-mix(in oklch, var(--st) 55%, transparent); }
+  .track > button.now { color: var(--text); font-weight: 650; }
+  .track > button.now::before { background: var(--st); }
+  .track > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
+  @media (max-width: 600px) { .track > button { font-size: var(--fs-2xs); } }
+  .more-wrap { position: relative; flex: none; }
+  .more-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .more-menu[hidden] { display: none; }
+  #detail .form-grid { margin-top: var(--s2); }
+  #detail .label-row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); }
+  #detail .label-row .field-label { margin-bottom: 4px; }
+  .open-link { font-size: var(--fs-xs); }
+  #detail .stars { min-height: 40px; }
+  #detail .boxed .chip { min-height: 26px; }
+  #detail .notes { margin: 0; }
+  #detail textarea.add-line { min-height: 40px; resize: none; field-sizing: content; }
   .d-section { padding-top: var(--s4); border-top: 1px solid var(--rule); }
   .d-section h3 { margin: 0 0 var(--s2); font: 700 var(--fs)/1.2 var(--display); display: flex; gap: var(--s2); align-items: baseline; }
   .d-section h3 .n { font: 600 var(--fs-sm)/1 var(--num); color: var(--text-2); }
   .note-when { display: flex; flex-wrap: wrap; gap: 2px var(--s3); font-size: var(--fs-xs); color: var(--text-3); margin-top: 4px; }
-</style>
+
+    /* Toasts sit over an open sheet: the region is a popover, raised again with each toast. */
+    #toasts[popover] { inset: auto auto var(--s5) 50%; margin: 0; border: 0; padding: 0; background: none; color: inherit; overflow: visible; }
+  </style>
 </head>
 <body>
 <main class="page">
@@ -326,7 +344,7 @@
 </dialog>
 
 <datalist id="tag-options"></datalist>
-<div class="toast-region" id="toasts" role="status" aria-live="polite"></div>
+<div class="toast-region" id="toasts" popover="manual" role="status" aria-live="polite"></div>
 
 <script type="module" src="./app.js"></script>
 </body>
