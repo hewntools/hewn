@@ -683,7 +683,13 @@ describe("visual validation: widgets", () => {
     const bad = await sheet(["small", "large"]);
     assert.ok(bad.errors.some((e) => /word · small: the content doesn't fit/.test(e)), bad.errors.join("\n"));
     assert.ok(!bad.errors.some((e) => /· large/.test(e)), bad.errors.join("\n"));
-    assert.deepEqual((await sheet(["large"])).errors, []);
+    const one = await sheet(["large"]);
+    assert.deepEqual(one.errors, []);
+    // The picture fits the widget with the sheet's margin, not the screen (#684): a large one is 338 × 354.
+    const px = (png: Uint8Array) => ({ width: Buffer.from(png).readUInt32BE(16), height: Buffer.from(png).readUInt32BE(20) });
+    const { width, height } = px(one.screenshot!);
+    assert.ok(width >= 338 && width < 500 && height >= 354 && height < 520, `${width} × ${height}`);
+    assert.deepEqual(px(one.screenshotDark!), { width, height }, "dark the same size");
   });
 
   // On every machine with a browser: #323 is about Linux, where CI runs with the Liberation fonts.
