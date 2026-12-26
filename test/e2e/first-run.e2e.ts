@@ -912,6 +912,7 @@ try {
       await getStarted().getByRole("button", { name: /Start with something ready/ }).click();
       await getStarted().getByRole("heading", { name: "Start with something ready" }).waitFor();
       const picks = getStarted().getByRole("list", { name: "Official Apps" });
+      await picks.locator("li").nth(2).waitFor();
       if ((await picks.locator("li").count()) !== 3) throw new Error("Start with something ready doesn't list three apps");
       // One tap: Installing on its row, no sheet over the step (Habits asks for nothing), then Installed and Open.
       const habits = picks.locator('li[data-app="habits"]');
