@@ -93,6 +93,7 @@ try {
     }
     const r = await sv.admin("install", { name: m.name, purpose: m.purpose, dir, wait: true });
     if (r.error || r.status === "failed") throw new Error(`installing ${id}: ${JSON.stringify(r.error ?? r)}`);
+    await sv.admin("approve", { capabilityId: id }); // hosts a tool reaches (Reading List's covers, #689)
     // The sample data, as Official Tools under + New replay it.
     const calls = JSON.parse(readFileSync(join(SEEDS, id, "sample/calls.json"), "utf8")) as { operation: string; input: unknown }[];
     for (const c of calls) await invoke(id, c.operation, c.input);

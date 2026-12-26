@@ -2,7 +2,7 @@
 // The code browser (U4, Q5): the one place code is shown, wherever it comes in (a version's
 // Files, Source code on one of the Official Tools, the install sheet, updates). Files on the left; on the right
 // the file, as Changes (a git-style unified diff against the version before) or as Source.
-import { api, enc, h, skeleton } from "../kit.js";
+import { api, enc, h, skeleton, verChip } from "../kit.js";
 import { put } from "./frame.js";
 import { highlighter } from "./highlight.js";
 import { segmented } from "./widgets.js";
@@ -10,8 +10,9 @@ import { segmented } from "./widgets.js";
 export { codeBrowser, versionSource };
 
 /** Where a tool's version's code comes from: `list()` the files, `file(path)` one of them. */
-const versionSource = (id, version) => ({
-  label: `v${version}`,
+const versionSource = (id, version, of = null) => ({
+  // The app, for the number its versions show (#672's verOf): "Changed since v3", not its own v1.
+  of,
   list: () => api(`/capabilities/${enc(id)}/code?version=${version}`),
   file: (path) => api(`/capabilities/${enc(id)}/code?version=${version}&path=${enc(path)}`),
 });
@@ -103,7 +104,7 @@ function codeBrowser(src, { at } = {}) {
   const drawSide = () =>
     put(
       side,
-      h("div", { class: "eyebrow" }, mode === "changes" ? `Changed since v${data.base}` : `${src.label} · ${shown().length} files`),
+      h("div", { class: "eyebrow" }, mode === "changes" ? ["Changed since ", verChip(data.base, { of: src.of })] : src.label ? `${shown().length} files in ${src.label}` : `${shown().length} files`),
       shown().map((f) =>
         h(
           "button",

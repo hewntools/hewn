@@ -190,7 +190,7 @@ Within a week of a build, the app asks once: **Got what you asked for?** **Not q
 
 The panel is the app's thread: one per app, kept in this Hewn. In it are what you said, what the intake answered, and each build with the version it made, in order. It's the same in every tab and on every device you sign in on, and after Hewn restarts.
 
-- Each day starts with its date. A version shows as one line, **v3 · live** on the one in use, with **Details**.
+- Each day starts with its date. A version shows as one line: its number (green, with a square dot, on the one in use), what it changed, and **Details**.
 - A build runs in the thread, then says **v4 is ready** there, with **Reload** and **Undo**. The box stays under it: a message you send while it builds asks for a change after it.
 - The intake knows the changes still on their way to the app, so it builds on them: yours by what you asked, an agent's only by the agent's name, never its words.
 - A message goes on from the conversation since the last build. The chat also reads the thread's last 20 entries before that conversation, the same ones a build of yours gets, so you don't explain the app again.
