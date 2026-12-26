@@ -268,38 +268,52 @@
     );
   }
 
-  /** A book without an ISBN: "Add ISBN…" opens a box for one; it's saved when you leave it, and its cover is fetched. */
+  /** A book without an ISBN: "Add ISBN…" opens a box for one, with a Save like the Page row's and a Cancel; its cover follows. */
   function isbnLine(b) {
     const wrap = el("div", { class: "isbn-line" });
     const open = el("button", { type: "button", class: "link sm", onclick: () => {
-      const err = el("p", { class: "field-error", role: "alert", hidden: true });
-      const input = el("input", { type: "text", maxlength: 20, inputmode: "text", autocomplete: "off", spellcheck: "false", id: `isbn-${b.bookId}` });
+      const id = `isbn-${b.bookId}`;
+      const err = el("p", { class: "field-error", role: "alert", hidden: true, id: `${id}-err` });
+      const input = el("input", { type: "text", maxlength: 20, inputmode: "text", autocomplete: "off", spellcheck: "false", id, "aria-describedby": `${id}-err` });
+      const save = el("button", { type: "submit" }, "Save");
+      const close = () => { wrap.replaceChildren(open); open.focus(); };
+      const form = el("form", { class: "page-form isbn-form", novalidate: true },
+        el("label", { for: id, text: "ISBN" }),
+        input,
+        save,
+        el("button", { type: "button", class: "link sm", onclick: close }, "Cancel"),
+      );
       let saving = false;
-      // Enter keeps you in the box on a typo; leaving it (Tab, a click elsewhere) only says what's wrong.
-      const save = async (stay) => {
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
         const isbn = input.value.trim();
-        if (!isbn || saving) return;
-        if (!isbnOk(isbn)) {
+        if (saving) return;
+        if (!isbn || !isbnOk(isbn)) {
           input.setAttribute("aria-invalid", "true");
-          showErr(err, ISBN_BAD);
-          if (stay) input.focus();
+          showErr(err, isbn ? ISBN_BAD : "Enter an ISBN.");
+          input.focus();
           return;
         }
         saving = true;
+        showErr(err, "");
+        save.disabled = true;
+        save.textContent = "Saving…";
         const r = await api("set_isbn", { bookId: b.bookId, isbn });
-        if (r.error) { saving = false; showErr(err, r.error); return; }
+        if (r.error) {
+          saving = false;
+          save.disabled = false;
+          save.textContent = "Save";
+          showErr(err, r.error);
+          return;
+        }
         b.isbn = r.result.isbn;
         // The page fetches a cover it doesn't have yet once it loads; focus goes to the card's Finished it.
         await load();
         $(`#page-${CSS.escape(b.bookId)}`)?.closest(".now-card")?.querySelector(".controls > button:not(.del-x)")?.focus();
-      };
-      input.addEventListener("change", () => save(false));
-      input.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") { e.preventDefault(); save(true); }
-        if (e.key === "Escape") { wrap.replaceChildren(open); open.focus(); }
       });
+      form.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
       input.addEventListener("input", () => { input.removeAttribute("aria-invalid"); showErr(err, ""); });
-      wrap.replaceChildren(el("label", { class: "field", for: `isbn-${b.bookId}` }, el("span", { class: "label", text: "ISBN" }), input), err);
+      wrap.replaceChildren(form, err);
       input.focus();
     } }, "Add ISBN…");
     wrap.append(open);
