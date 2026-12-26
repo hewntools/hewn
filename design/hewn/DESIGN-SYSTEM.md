@@ -397,6 +397,12 @@ Right-click on Home gives three lines, each with its glyph beside its word: Add 
 - **Subject and body.** An editor for something posted elsewhere has a Subject box and a Body box, as GitHub has. What you type is kept as a draft. (Hewn Feedback, #683)
 - **Sample data.** An app that reads a service ships sample data, and its pictures show it, never an error.
 
+### Get started (#679)
+- The first view shows who uses the apps: you (the face glyph) and your agents on either side of a box for Hewn, both wired to the same apps inside it.
+- The steps are one progress bar in segments, each with its name under it. Done segments are leaf, and the current one is half filled with its name in bold. Each segment opens its step at any time. Back, Later and Next sit at the foot of every step.
+- An install from the guide waits on the app's own row, and its Allow sheet opens over the guide. After an install from Official Apps, the ready page has a Get started strip with Back to Get started.
+- "or try" is an app with its glyph, linking to its Info page.
+
 ### Widget pictures (#684)
 On the page shown when a build is ready and on the shelf, the widget picture's frame fits the tallest widget with a little room. On the shelf it sits in the middle of the card's picture area.
 
