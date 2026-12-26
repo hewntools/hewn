@@ -133,7 +133,7 @@
 
   function detail(i) {
     const facts = [
-      i.state === "closed" ? (i.state_reason === "not_planned" ? "Closed as not planned" : "Closed") : "Open",
+      i.state === "closed" ? (i.state_reason === "not_planned" ? "Closed as not planned" : i.state_reason === "merged" ? "Merged" : "Closed") : "Open",
       i.author && `by ${esc(i.author)}`,
       i.milestone && `milestone ${esc(i.milestone)}`,
       plural(i.comments, "comment"),
@@ -174,7 +174,7 @@
       : unfetched()
         ? "<strong>Not fetched yet</strong><p>What you follow hasn't been fetched from GitHub yet. Press Refresh to fetch it, and its open issues show here.</p>"
         : state.tab === "attention"
-          ? "<strong>All caught up</strong><p>Nothing changed since you last looked, and nothing open is marked urgent or high.</p>"
+          ? "<strong>All caught up</strong><p>Nothing changed since you last looked.</p>"
           : "<strong>No open issues</strong><p>None of what you follow has an open issue just now.</p>";
   }
 

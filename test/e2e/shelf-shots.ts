@@ -84,7 +84,7 @@ const LIVED: Record<string, () => Promise<void>> = {
     for (const [i, days] of done.entries()) for (const n of days) if (habits[i]) await call("habits", "check_in", { habitId: habits[i].habitId, date: day(n) });
   },
   // Its follows (.hub/shots.json) are fetched on its first Refresh, once it may call the GitHub connection; then one issue gets a
-  // priority, as an owner would, so something needs you.
+  // priority, as an owner would, so its pill shows. (A priority alone doesn't make an issue need you: #670.)
   "issue-tracker": async () => {
     await call("issue-tracker", "refresh", {});
     const [first] = (await call("issue-tracker", "list_issues", { repo: "hewntools/hewn" })).issues;
