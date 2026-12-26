@@ -601,7 +601,7 @@ test("sharing refuses a key shape, naming its file and line, as it refuses the o
     const check = await t.platform.shareCheck(USER, "running-log", 2);
     assert.deepEqual(check.blocked, { kind: "key", file: "tests/notes.txt", line: 2, label: "Looks like a GitHub token" });
     assert.ok(check.findings.find((f) => f.file === "tests/notes.txt")?.blocks);
-    await assert.rejects(t.platform.shareBundle(USER, "running-log", 2), /tests\/notes\.txt:2 looks like a GitHub token\. Remove it, then share again \(a tool with a key in it doesn't install anywhere\)/);
+    await assert.rejects(t.platform.shareBundle(USER, "running-log", 2), /tests\/notes\.txt:2 looks like a GitHub token\. Remove it, then share again \(an app with a key in it doesn't install anywhere\)/);
     await assert.rejects(t.platform.createShareLink(USER, "running-log", { version: 2 }), /looks like a GitHub token/);
   } finally {
     t.cleanup();

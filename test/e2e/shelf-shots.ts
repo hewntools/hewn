@@ -103,6 +103,8 @@ const day = (n: number) => {
  */
 /** The tab its screen is shown on, when not the first. */
 const TAB: Record<string, RegExp> = {};
+/** A draft opened into the editor before its page is shot, so the editor shows something written (Hewn Feedback). */
+const OPEN_DRAFT: Record<string, string> = { "hewn-feedback": "Let me pin an app to the top of Search" };
 const LIVED: Record<string, () => Promise<void>> = {
   habits: async () => {
     const { habits } = await call("habits", "get_day", {});
@@ -131,11 +133,11 @@ const LIVED: Record<string, () => Promise<void>> = {
     await call("garmin-trend", "refresh", {});
   },
   // Hewn Feedback has no sample data (its issues are the owner's own on GitHub): the picture is a few weeks of use,
-  // read from the stand-in GitHub (BEFORE). Two drafts; a first look, then a second after GitHub changed (comments, a
-  // label and a milestone, one closed), so What changed has something in it.
+  // read from the stand-in GitHub (BEFORE). Two drafts; a first look, then a second after GitHub changed (a new comment
+  // on #712, #655 closed), so Changes has something in it. Its page is shot with a draft open in the editor.
   "hewn-feedback": async () => {
-    await call("hewn-feedback", "add_draft", { title: "Let a widget show two apps side by side", body: "On the phone, two small widgets would fit where one medium does." });
-    await call("hewn-feedback", "add_draft", { title: "Search could find an app by what it keeps", body: "" });
+    await call("hewn-feedback", "add_draft", { title: "Show when a schedule last ran", body: "Info › Schedules says when it runs next, not when it last ran or how that went." });
+    await call("hewn-feedback", "add_draft", { title: "Let me pin an app to the top of Search", body: "I open Habits ten times a day, and Search lists it under apps I rarely use.\n\nA pinned app could sit first in Search, before what I type matches anything." });
     await call("hewn-feedback", "refresh", {});
     FEEDBACK.change();
     await call("hewn-feedback", "refresh", {});
@@ -171,20 +173,20 @@ const FEEDBACK = (() => {
     created_at: at(days), updated_at: at(days), closed_at: null, html_url: `https://github.com/hewntools/hewn/issues/${number}`, ...extra,
   });
   const issues: Record<string, any>[] = [
-    issue(9060, "Schedules could skip a run on holidays", 2),
-    issue(9041, "A widget's Refresh could say when it last fetched", 9, { labels: [{ name: "idea" }], comments: 1 }),
-    issue(9017, "The install sheet scrolls under the keyboard on a phone", 16, { labels: [{ name: "bug" }] }),
-    issue(8990, "Export an app's data as CSV from its Info page", 25, { comments: 2 }),
-    issue(8950, "Dark mode: the code browser's line numbers are hard to read", 37, { labels: [{ name: "bug" }], comments: 3 }),
+    issue(733, "A schedule that runs on the last day of the month", 2),
+    issue(712, "Widgets jump when Home loads on a phone", 6, { labels: [{ name: "bug" }], comments: 1 }),
+    issue(698, "Dark mode: the Install button is hard to read", 11, { labels: [{ name: "bug" }] }),
+    issue(655, "Agents page shows a raw error after a restart", 19, { labels: [{ name: "bug" }], comments: 2 }),
+    issue(641, "Sort Official Apps by name", 27, { state: "closed", state_reason: "completed", closed_at: at(20), comments: 1 }),
   ];
   const comments = (n: number) => Array.from({ length: n }, (_, i) => ({ user: { login: i === n - 1 ? "maintainer" : "you" }, body: "", created_at: at(1), html_url: "https://github.com/hewntools/hewn" }));
   const find = (n: number) => issues.find((i) => i.number === n)!;
   return {
     issues,
     change() {
-      Object.assign(find(8990), { comments: 4, updated_at: at(0.2) });
-      Object.assign(find(9017), { labels: [{ name: "bug" }, { name: "confirmed" }], milestone: { number: 5, title: "0.5.0", state: "open", due_on: null }, updated_at: at(0.3) });
-      Object.assign(find(8950), { state: "closed", state_reason: "completed", closed_at: at(0.5), comments: 4, updated_at: at(0.5) });
+      // A new comment on #712, from the maintainer; #655 closed as done.
+      Object.assign(find(712), { comments: 2, updated_at: at(0.2) });
+      Object.assign(find(655), { state: "closed", state_reason: "completed", closed_at: at(0.5), comments: 3, updated_at: at(0.5) });
     },
     answer(url: URL): Response | null {
       const path = url.pathname;
@@ -378,6 +380,10 @@ try {
         // A tab that shows more than the first one does, after a first fetch (Issue Tracker: its open issues).
         if (TAB[id]) {
           await page.frameLocator(".app-frame").getByRole("tab", { name: TAB[id] }).click();
+          await page.waitForTimeout(800);
+        }
+        if (OPEN_DRAFT[id]) {
+          await page.frameLocator(".app-frame").locator("#drafts").getByRole("button", { name: OPEN_DRAFT[id], exact: true }).click();
           await page.waitForTimeout(800);
         }
         const top = (await frame.boundingBox())!.y + 1;

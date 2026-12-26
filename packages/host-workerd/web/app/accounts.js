@@ -126,7 +126,7 @@ function addConnectionSheet() {
         { class: "stack-md", onsubmit: submit },
         h("label", { class: "field" }, h("span", { class: "label" }, "Service"), input),
         h("div", { class: "row tight wrap" }, SERVICES.map((s) => h("button", { type: "button", class: "chip plain", onclick: () => ((input.value = s), (next.disabled = false), input.focus()) }, s))),
-        h("div", { class: "small faint" }, "It's built like a tool. You approve what it needs."),
+        h("div", { class: "small faint" }, "It's built like an app. You approve what it needs."),
         sheetActions(h("button", { type: "button", onclick: () => close() }, "Cancel"), next),
       );
     },
