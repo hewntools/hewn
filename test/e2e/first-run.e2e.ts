@@ -2322,6 +2322,52 @@ try {
     await page.locator(".start-options").waitFor();
   });
 
+  await step("an install's ready page ends with its widgets, each once: named alone while the app has no data, live once it has; Add to Home… opens the add sheet, and once it's added the widget says On Home, which stays; the card says only where it went; the tool doesn't ask \"got what you asked for?\" (#676)", async () => {
+    await page.goto(`${web}/#/new/tools/habits`);
+    await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
+    await page.locator("dialog[open]", { hasText: "Install Habits" }).getByRole("button", { name: "Install", exact: true }).click();
+    await page.waitForURL(/#\/b\//);
+    const build = page.url();
+    try {
+      const card = page.locator(".card", { hasText: "Habits is ready" });
+      await card.getByRole("button", { name: "Open", exact: true }).waitFor({ timeout: 120_000 });
+      await card.getByText("Added to Home", { exact: true }).waitFor();
+      const widgets = card.getByRole("region", { name: "Widgets" });
+      const add = widgets.getByRole("button", { name: "Add to Home…", exact: true });
+      await add.waitFor();
+      // No data of its own yet: the widget is named alone, with no empty live one and no picture of it.
+      await widgets.getByText("Today", { exact: true }).waitFor();
+      if (await widgets.locator(".widget-preview").count()) throw new Error("a live widget shows with no data");
+      if (await card.locator('img[alt^="Its widgets"]').count()) throw new Error("the picture of its widgets is still there");
+      await page.screenshot({ path: shot("ready-widgets") });
+      // Its size is picked in the add sheet.
+      await add.click();
+      const sheet = page.locator("dialog[open]", { hasText: "Add a widget" });
+      await sheet.getByRole("group", { name: "Today, size" }).getByRole("button", { name: /^Medium/ }).click();
+      await sheet.getByRole("button", { name: "Add to Home", exact: true }).click();
+      await sheet.waitFor({ state: "detached" });
+      await widgets.locator(".pill.ok", { hasText: "On Home" }).waitFor();
+      if (await add.count()) throw new Error("Add to Home… is still there");
+      const layout = (await (await page.request.get(`${web}/api/home`)).json()).layout as any[];
+      if (!layout.some((e) => e.type === "widget" && e.id === "habits" && e.widget === "today" && e.size === "medium")) throw new Error(`Home: ${JSON.stringify(layout)}`);
+      // With data of its own: live, at its size on Home, and still On Home.
+      await sv.admin("invoke", { capabilityId: "habits", operation: "add_habit", input: { name: "Walk" } });
+      await page.goto(`${web}/#/`);
+      await page.goto(build);
+      await widgets.locator(".widget-preview.w-medium").waitFor();
+      await widgets.locator(".pill.ok", { hasText: "On Home" }).waitFor();
+      await card.getByRole("button", { name: "Open", exact: true }).click();
+      await page.waitForURL(/#\/app\/habits/);
+      await page.waitForTimeout(2_000);
+      if (await page.locator(".feedback-strip").count()) throw new Error("an installed tool asks \"got what you asked for?\"");
+    } finally {
+      await sv.admin("call", { method: "archive", args: ["habits"] }).catch(() => {});
+      await sv.admin("call", { method: "purge", args: ["habits", "habits"] }).catch(() => {});
+    }
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").waitFor();
+  });
+
   await step("a connection from Official Tools ends on its build page as a tool does: its sheet opens, with its key; Not now leaves a card that says in one line what it still needs, and Set up… opens the sheet again (#658)", async () => {
     await page.goto(`${web}/#/new/tools/github`);
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
