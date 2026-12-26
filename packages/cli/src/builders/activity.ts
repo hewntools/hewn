@@ -58,7 +58,7 @@ export function codexActivity(e: any, cwd: string): string | null {
         ? null
         : `✎ ${(item.changes ?? []).map((c: any) => `${c.kind ?? "edit"} ${rel(c.path ?? "", cwd)}`).join(", ")}`;
     case "todo_list":
-      return started ? null : `☐ plan: ${clip((item.items ?? []).map((i: any) => i.text).join(" · "))}`;
+      return started ? null : `☐ plan: ${clip((item.items ?? []).map((i: any) => i.text).join(", "))}`;
     default:
       return null;
   }

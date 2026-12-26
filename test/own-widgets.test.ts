@@ -461,9 +461,9 @@ describe("a tool's own widget: the check's sheet", () => {
     assert.ok(Object.values(notes).every((v) => v.template === "own" && /class="n/.test(v.html) && /\.n \{/.test(v.css)), JSON.stringify(notes).slice(0, 300));
     assert.equal((sheet[2].view as { template: string }).template, "stat");
     // What the sheet says is the build's failure, in the sheet's words.
-    found = ["widget notes · strip: the text \"2\" is under the tool's icon. Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there."];
+    found = ["widget Notes, strip: the text \"2\" is under the tool's icon. Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there."];
     const copy = fixtureCopy((_dir, m) => ((m.id = "own-widget-two"), (m.name = "Own Widget Two")));
-    await assert.rejects(installFrom(t.platform, copy.dir), /widgets didn't render cleanly:\s+- widget notes · strip: the text "2" is under the tool's icon\. Keep the top right 36 × 36 px free at this size/).finally(copy.remove);
+    await assert.rejects(installFrom(t.platform, copy.dir), /widgets didn't render cleanly:\s+- widget Notes, strip: the text "2" is under the tool's icon\. Keep the top right 36 × 36 px free at this size/).finally(copy.remove);
   });
 
   test("a changed layout file alone is a changed widget: the sheet is drawn again; on Full auto it goes live without waiting, on Checking required it waits", async () => {
@@ -519,7 +519,7 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
     return r;
   };
   /** The sheet's findings about one widget, without the console's prefix. */
-  const about = (errors: string[], name: string) => errors.filter((e) => e.includes(`widget ${name} · `)).map((e) => e.replace(/^console\.error: widget /, ""));
+  const about = (errors: string[], name: string) => errors.filter((e) => e.includes(`widget ${name}, `)).map((e) => e.replace(/^console\.error: widget /, ""));
 
   test("it is drawn at every size it offers, light and dark, beside a card, and passes", { skip }, async () => {
     const r = await sheet([
@@ -539,10 +539,10 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
       { name: "raw", title: "Raw", sizes: ["small"], view: raw, layout: "ui/widgets/raw.html" },
     ]);
     assert.equal(r.errors.length, 2, r.errors.join("\n"));
-    const [said] = about(r.errors, "hostile");
-    assert.match(said, /^hostile · small: a widget runs no script, takes no link, form or frame, and loads nothing from outside\. Take out of ui\/widgets\/hostile\.html: /);
+    const [said] = about(r.errors, "Hostile");
+    assert.match(said, /^Hostile, small: a widget runs no script, takes no link, form or frame, and loads nothing from outside\. Take out of ui\/widgets\/hostile\.html: /);
     for (const part of ["the CSS: it names an outside address", "onclick on <div>", "src on <img>", "onerror on <img>", "<a>", "<link>", "<meta>", "<form>", "<image>"]) assert.ok(said.includes(part), `${part}: ${said}`);
-    assert.deepEqual(about(r.errors, "raw"), ["raw · small: a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of ui/widgets/raw.html: <script>, <iframe>, <button>"]);
+    assert.deepEqual(about(r.errors, "Raw"), ["Raw, small: a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of ui/widgets/raw.html: <script>, <iframe>, <button>"]);
   });
 
   test("CSS that names the page around the layout (html, body, :root) fails, named, whether it styles it or starts from it; a rule that names nothing of it passes", { skip }, async () => {
@@ -553,14 +553,14 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
       own("from", `html[data-theme="dark"] .c { color: #eee; } :root .c p { font-weight: 600; } ${box}`, html),
       own("fine", `* { box-sizing: border-box; } .c { color: light-dark(#333, #eee); } .body, #html { margin: 0; } ${box}`, html),
     ]);
-    assert.deepEqual(about(r.errors, "root"), [`root · small: a widget's CSS styles the layout's own elements, not html, body or :root. Take out of ui/widgets/root.html: the CSS's rule for ":root", the CSS's rule for "html, body", the CSS's rule for "body .c", the CSS's rule for "body"`], r.errors.join("\n"));
-    assert.deepEqual(about(r.errors, "from"), [`from · small: a widget's CSS styles the layout's own elements, not html, body or :root. Take out of ui/widgets/from.html: the CSS's rule for "html[data-theme=\"dark\"] .c", the CSS's rule for ":root .c p"`], r.errors.join("\n"));
+    assert.deepEqual(about(r.errors, "root"), [`root, small: a widget's CSS styles the layout's own elements, not html, body or :root. Take out of ui/widgets/root.html: the CSS's rule for ":root", the CSS's rule for "html, body", the CSS's rule for "body .c", the CSS's rule for "body"`], r.errors.join("\n"));
+    assert.deepEqual(about(r.errors, "from"), [`from, small: a widget's CSS styles the layout's own elements, not html, body or :root. Take out of ui/widgets/from.html: the CSS's rule for "html[data-theme=\"dark\"] .c", the CSS's rule for ":root .c p"`], r.errors.join("\n"));
     assert.deepEqual(about(r.errors, "fine"), [], r.errors.join("\n"));
   });
 
   test("content cut off at an offered size fails that size; where it fits, it passes", { skip }, async () => {
     const r = await sheet([own("tall", ".t { padding: 10px 40px 10px 12px; font-size: 15px; } .t p { margin: 0 0 8px; }", `<div class="t">{{#notes}}<p>{{text}}</p>{{/notes}}</div>`, ["small", "large"])]);
-    assert.deepEqual(about(r.errors, "tall"), ["tall · small: the content doesn't fit. Show less at this size, or don't offer it."], r.errors.join("\n"));
+    assert.deepEqual(about(r.errors, "tall"), ["tall, small: the content doesn't fit. Show less at this size, or don't offer it."], r.errors.join("\n"));
   });
 
   test("the fit is measured in the fit's own fonts, whatever the CSS says of fonts and however it says it", { skip }, async () => {
@@ -600,7 +600,7 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
     ];
     const r = await sheet(cases.map(([name, css, html]) => own(name, css, html)));
     // What light and dark both show is said once, as light said it; what only dark shows says where.
-    for (const [name, , , found, where = ""] of cases) assert.deepEqual(about(r.errors, name), found ? [`${name} · small${where}: ${found} under the tool's icon. ${keep}`] : [], name);
+    for (const [name, , , found, where = ""] of cases) assert.deepEqual(about(r.errors, name), found ? [`${name}, small${where}: ${found} under the tool's icon. ${keep}`] : [], name);
   });
 
   test("Habits' own widget keeps the icon corner free on every day: the longest weekday with the widest dates, and long names", { skip }, async () => {
@@ -647,7 +647,7 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
   });
 
   test("a real build: the fixture's hostile widget fails it; without it the tool goes live with its sheet kept; Reading List's own widget passes", { skip }, async () => {
-    await assert.rejects(installFrom(t.platform, join(FIXTURES, "own-widget")), /widgets didn't render cleanly:\s+- console\.error: widget hostile · small: a widget runs no script[^\n]*Take out of ui\/widgets\/hostile\.html/);
+    await assert.rejects(installFrom(t.platform, join(FIXTURES, "own-widget")), /widgets didn't render cleanly:\s+- console\.error: widget Hostile, small: a widget runs no script[^\n]*Take out of ui\/widgets\/hostile\.html/);
     const copy = fixtureCopy((dir, m) => {
       m.widgets = m.widgets.filter((w: { name: string }) => w.name !== "hostile");
       rmSync(join(dir, "ui/widgets/hostile.html"));

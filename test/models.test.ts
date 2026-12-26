@@ -217,6 +217,12 @@ describe("model port: the platform", () => {
     assert.equal(net.calls.length, 0);
     t.platform.setModelSettings(USER, { monthlyCapUsd: 5, capabilityCapsUsd: { "word-explainer": 0 } });
     await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "word-explainer", operation: "explain", input: { word: "x" } }), /word-explainer has spent/);
+    // Activity's row: the provider and the cap in words, each tier's model on its own line behind the fold.
+    const set = t.platform.registry.authorityEvents().filter((e) => e.action === "models_set").at(-1)!;
+    const [first, ...tiers] = set.detail!.split("\n");
+    assert.equal(first, "Anthropic, a $5.00 monthly cap");
+    assert.ok(tiers.length > 0 && tiers.every((l) => /^[A-Z][a-z]+: \S/.test(l)), tiers.join(" | "));
+    assert.doesNotMatch(set.detail!, /[=;]/);
   });
 
   test("a reply cut off at maxTokens fails the call, says how to fix it, and is still paid for", async () => {
