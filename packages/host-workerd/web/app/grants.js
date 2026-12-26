@@ -2,7 +2,7 @@
 // The grants sheet (what a tool may do, to authorize or revoke), and signing in to a connection.
 import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, enc, fail, h, invalidateCaps, kindTag, modal, requestRows, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
-import { put } from "./frame.js";
+import { put, settings } from "./frame.js";
 import { hostOf, privateHost } from "./hosts.js";
 import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
@@ -41,10 +41,10 @@ const botUsername = () => {
  * link and no [words] is a link as a whole.
  */
 const stepText = (s) => {
-  if (!s.link) return h("span", {}, s.text.replace(/\[([^\]]+)\]/g, "$1"));
-  const m = /^(.*?)\[([^\]]+)\](.*)$/s.exec(s.text) ?? [null, "", s.text, ""];
+  if (!s.link) return h("span", {}, s.text.replace(/[[\]]/g, ""));
+  const m = /^(.*?)\[([^\[\]]+)\](.*)$/s.exec(s.text) ?? [null, "", s.text.replace(/[[\]]/g, ""), ""];
   const a = h("a", { class: "link", href: s.link, target: "_blank", rel: "noopener noreferrer" }, `${m[2]} ↗`);
-  return h("span", {}, m[1], a, m[3].replace(/\[([^\]]+)\]/g, "$1"));
+  return h("span", {}, m[1], a, m[3].replace(/[[\]]/g, ""));
 };
 
 /**
@@ -208,8 +208,10 @@ function settingRow(x, onInput) {
  * `keyField(name)`: a key's field, or null (a connection that signs in, a key already stored); `model`: what it asks
  * for, with `m` (/models) its tier's cost; `tierSelect`: the model row's control instead of a switch.
  */
-function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, model = null, m = null, tierSelect = null, modelSwitch = false, tool = "" }) {
+function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, keyMissing = () => true, model = null, m = null, tierSelect = null, modelSwitch = false, tool = "" }) {
   const secretName = i.kind === "secret" ? i.grant.slice(7) : null;
+  const field = secretName ? keyField(secretName) : null;
+  const withSteps = !!(field && i.steps?.length && keyMissing(secretName));
   const switchable = !secretName && !i.approved && (i.kind !== "model" || modelSwitch);
   let sw = null;
   if (switchable) {
@@ -225,17 +227,18 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
     pill: kindPill(i),
     main: grantText(i, all, { tool }),
     // An optional tool's operation (one it works with but doesn't need) says so, as on its page and in the install sheet.
-    // A key with its own steps says nothing more above them: the steps are how to make it.
-    sub: i.kind === "capability" ? `${i.grant.split("/").at(-1).split("@")[0]}${i.optional ? " · optional" : ""}` : i.kind === "secret" && !i.steps?.length ? i.description : null,
+    // A secret with its own steps says nothing more above them: the steps are how to make it. They show while it's
+    // missing and has a field (one stored, or a sign-in, has its description instead).
+    sub: i.kind === "capability" ? `${i.grant.split("/").at(-1).split("@")[0]}${i.optional ? " · optional" : ""}` : i.kind === "secret" && !withSteps ? i.description : null,
     mono: i.kind === "capability",
-    extra: secretName ? keyStepsAnd(i.steps, keyField(secretName), secretName) : null,
+    extra: secretName ? (withSteps ? keyStepsAnd(i.steps, field, secretName) : field) : null,
     control: sw,
   };
 }
 
-/** A key's field, with its steps (ABI 2.9) numbered above it and "Paste the token here." as the last; just the field without. */
+/** A secret's field with its steps (ABI 2.9) numbered above it, and "Paste the token here." as the last. */
 const keyStepsAnd = (steps, field, name) =>
-  field && steps?.length ? h("ol", { class: "numbered-steps key-numbered" }, secretStepItems(steps), h("li", {}, h("div", {}, h("span", {}, pasteStep(name)), field))) : field;
+  h("ol", { class: "numbered-steps key-numbered" }, secretStepItems(steps), h("li", {}, h("div", {}, h("span", {}, pasteStep(name)), field)));
 
 /**
  * What a tool may do: pending (a Request, "wants to", one Authorize) or approved ("is allowed to",
@@ -350,13 +353,13 @@ async function grantsSheet(capId, { here = () => true } = {}) {
       };
       const keyField = (name) => {
         if (signIn) return null;
-        const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Set · paste to replace", "aria-label": keyName(name, c.name), oninput: check });
+        const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Set · paste to replace", "aria-label": `${c.name} secret`, oninput: check });
         secrets.set(name, input);
         return input;
       };
       const tierSelect =
         modelReq?.tier && h("select", { class: "tier-select", "aria-label": "Tier", onchange: (e) => (tier = e.target.value) }, TIERS.map((t) => h("option", { value: t, selected: t === tier }, `${titleCase(t)} tier`)));
-      const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, model: modelReq, m, tierSelect, tool: c.name });
+      const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, keyMissing: (n) => missingSecrets.has(n), model: modelReq, m, tierSelect, tool: c.name });
       // The rows first: their fields (a suggested value already in one) decide whether Authorize starts enabled.
       const rows = requestRows([...missingConfig.map(configRow), ...pending.map(row)]);
       check();
@@ -371,7 +374,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         h(
           "div",
           { class: "small faint" },
-          signIn ? "Next, you sign in to the service here in Hewn. Agents never see your password or tokens." : pending.some((i) => i.kind === "secret") ? "Secrets go to your Keychain." : null,
+          signIn ? "Next, you sign in to the service here in Hewn. Agents never see your password or tokens." : pending.some((i) => i.kind === "secret") && !settings?.hosted ? "Secrets go to your Keychain." : null,
         ),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), authorize),
         unsetNote,

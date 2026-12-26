@@ -158,6 +158,7 @@
                     },
                     "link": {
                       "type": "string",
+                      "maxLength": 2000,
                       "pattern": "^https://[^\\s]+$"
                     },
                     "suggest": {

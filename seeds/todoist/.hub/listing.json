@@ -13,7 +13,7 @@
     },
     {
       "version": 2,
-      "line": "Reopen a task ticked off, and setup steps for its token",
+      "line": "Reopen a task ticked off, and setup steps for its secret",
       "date": "2026-12-26"
     }
   ],
@@ -46,7 +46,7 @@
     ]
   },
   "secret": {
-    "title": "Your Todoist API token",
+    "title": "Todoist secret",
     "kind": "One per account · you copy it in Todoist",
     "can": [
       {

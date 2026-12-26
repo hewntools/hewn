@@ -67,7 +67,7 @@ export const MANIFEST_SCHEMA: JSONSchema = {
                   additionalProperties: false,
                   properties: {
                     text: { type: "string", minLength: 1, maxLength: 300 },
-                    link: { type: "string", pattern: "^https://[^\\s]+$" },
+                    link: { type: "string", maxLength: 2000, pattern: "^https://[^\\s]+$" },
                     suggest: { enum: [...SECRET_SUGGESTIONS] },
                   },
                 },

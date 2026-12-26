@@ -13,7 +13,7 @@
     },
     {
       "version": 2,
-      "line": "Mark an item not done again, and setup steps for its token",
+      "line": "Mark an item not done again, and setup steps for its secret",
       "date": "2026-12-26"
     }
   ],
@@ -41,7 +41,7 @@
     ]
   },
   "secret": {
-    "title": "A Notion token",
+    "title": "Notion secret",
     "kind": "An internal connection token (recommended) or a personal access token",
     "can": [
       {

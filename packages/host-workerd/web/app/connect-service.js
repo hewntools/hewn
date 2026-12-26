@@ -3,7 +3,8 @@
 // for it, each in Hewn's own sheet over Get started. The key goes into Hewn's sheet only: Get started hears "done" or
 // "not-now", never a value.
 import { api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
-import { grantsSheet, keyLink, keyName, pasteStep, secretStepItems } from "./grants.js";
+import { grantsSheet, keyLink, pasteStep, secretStepItems } from "./grants.js";
+import { settings } from "./frame.js";
 import { installSheet, toolRef } from "./install.js";
 
 export { connectService, readyMadeFor };
@@ -44,8 +45,9 @@ function keySheet(cap, { steps, tile } = {}) {
   const href = linkIn(secret.description);
   return modal(
     (close) => {
-      // Headed and boxed as the Allow sheet does it: the secret by its name, "Paste value" in its box, no label.
-      const label = keyName(secret.name, cap.name);
+      // Headed and boxed as the Allow sheet does it: "Todoist secret" (the service's own word is in the steps), "Paste
+      // value" in its box, no label.
+      const label = `${cap.name} secret`;
       const input = h("input", { type: "password", autocomplete: "off", spellcheck: false, placeholder: "Paste value", "aria-label": label });
       const said = h("div", { class: "small error", role: "alert" });
       const save = h("button", { class: "primary", disabled: true }, "Save");
@@ -88,7 +90,7 @@ function keySheet(cap, { steps, tile } = {}) {
           secret.steps?.length ? secretStepItems(secret.steps) : h("li", {}, h("div", {}, h("span", {}, secret.description || `Make a ${word} on ${cap.name}.`), href && keyLink(href))),
           h("li", {}, h("div", {}, h("span", {}, pasteStep(secret.name)), input, said)),
         ),
-        h("div", { class: "small faint" }, "Secrets go to your Keychain."),
+        !settings?.hosted && h("div", { class: "small faint" }, "Secrets go to your Keychain."),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), save),
       ];
     },

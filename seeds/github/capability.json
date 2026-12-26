@@ -14,7 +14,7 @@
     "secrets": [
       {
         "name": "GITHUB_TOKEN",
-        "description": "A fine-grained token that can only read public repositories",
+        "description": "A fine-grained token that can only read public repositories.",
         "steps": [
           {"text": "Open [GitHub's page for a new fine-grained token], and sign in if it asks.", "link": "https://github.com/settings/personal-access-tokens/new"},
           {"text": "Name it Hewn, and choose when it expires."},

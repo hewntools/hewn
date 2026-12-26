@@ -135,7 +135,7 @@ describe("seeds", () => {
     // Its card no longer shows it (#675): the page and the install sheet do.
     assert.ok(!("secret" in t.platform.hubCards(USER, shelf).find((c) => c.id === "github")!));
     const page = t.platform.hubDetail(USER, shelf, "github");
-    assert.equal(page.secretCard?.title, "A GitHub token");
+    assert.equal(page.secretCard?.title, "GitHub secret");
     assert.ok(page.secretCard?.can.some((r) => r.what === "Write anything" && r.word === "none" && r.tone === "no"));
     assert.equal(t.platform.hubDetail(USER, shelf, "habits").secretCard, null);
   });

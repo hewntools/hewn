@@ -989,12 +989,12 @@ try {
       // Installed: its token sheet, Hewn's own, with where to make one and no field in Get started's screen.
       await getStarted().getByRole("button", { name: "Connect GitHub…" }).click();
       await install.getByRole("button", { name: "Install", exact: true }).click();
-      const key = page.locator("dialog[open]", { hasText: "GitHub token" });
+      const key = page.locator("dialog[open]", { hasText: "GitHub secret" });
       await key.waitFor({ timeout: 60_000 });
       // Its steps, the link on their own words, headed by the key's name; its box without a label, as on the Allow sheet; the Keychain line.
       if ((await key.getByRole("link", { name: "GitHub's page for a new fine-grained token ↗" }).getAttribute("href")) !== "https://github.com/settings/personal-access-tokens/new") throw new Error("the token sheet doesn't link where to make one");
       await key.getByText("Paste the token here.", { exact: true }).waitFor();
-      await key.getByRole("textbox", { name: "GitHub token" }).or(key.getByPlaceholder("Paste value")).first().waitFor();
+      await key.getByLabel("GitHub secret").waitFor();
       if (await key.locator("label.field").count()) throw new Error("the token's box has a label");
       await key.getByText("Secrets go to your Keychain.", { exact: true }).waitFor();
       if (await key.locator(".notice").count()) throw new Error("the token sheet still has its notice");
@@ -1954,7 +1954,7 @@ try {
     // Source code ›, with the code glyph before its words (#675).
     await page.locator(".hub-what .install-source", { hasText: "Source code ›" }).locator(".btn-glyph").waitFor();
     const key = page.locator(".secret-card");
-    await key.getByText("A GitHub token", { exact: true }).waitFor();
+    await key.getByText("GitHub secret", { exact: true }).waitFor();
     await key.getByText("Paste it under Connections › GitHub › Set up once it's installed. Only this connection can use it.", { exact: true }).waitFor();
     const where = await key.getByRole("link", { name: "Where to make one ›" }).getAttribute("href");
     if (where !== "https://github.com/settings/personal-access-tokens/new") throw new Error(`Where to make one: ${where}`);
