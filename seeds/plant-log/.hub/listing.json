@@ -3,7 +3,7 @@
   "tags": [
     "Home"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
@@ -14,24 +14,28 @@
       "version": 2,
       "line": "Polished: what needs water today, the next two weeks and the windowsill",
       "date": "2026-11-06"
+    },
+    {
+      "version": 3,
+      "line": "A plant identified from a photo keeps that photo as its picture",
+      "date": "2026-12-26"
     }
   ],
   "summary": {
-    "message": "Keep track of when each houseplant was last watered and fed, and see which ones need water today.",
-    "keeps": "Your plants, where they stand and how often they need water, and a log of watering, feeding and notes are kept in the tool.",
+    "message": "Keep track of when your houseplants were watered and fed, and see which ones need water today.",
+    "keeps": "Your plants, where they stand and how often they need water, a log of watering, feeding and notes, and the photo each plant was identified from are kept in the app.",
     "reaches": "When you ask for a plant's name, the photo you choose goes to the model.",
     "findings": [
       {
         "kind": "warn",
         "title": "A photo goes to the model when you ask for a plant's name",
-        "detail": "Only that photo, and only then.",
         "file": "src/index.ts",
-        "line": 586
+        "line": 618
       },
       {
         "kind": "ok",
-        "title": "No requests go out from the tool itself",
-        "detail": "Your agents read your plants and their log through its operations. A photo goes to the model only when you ask for a plant's name."
+        "title": "No requests go out from the app itself",
+        "detail": "Your agents read your plants and their log."
       }
     ]
   }

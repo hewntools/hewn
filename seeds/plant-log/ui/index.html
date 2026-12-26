@@ -5,16 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Plant Log</title>
   <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="/_platform/parts.css">
   <style>
     /* ---------- tokens: leaf green leads, water blue second, feed amber, shelf wood ---------- */
     :root, [data-theme] {
-      --leaf: light-dark(oklch(0.52 0.13 140), oklch(0.78 0.14 140));
-      --leaf-2: light-dark(oklch(0.63 0.14 132), oklch(0.66 0.13 148));
-      --leaf-stem: light-dark(oklch(0.45 0.09 135), oklch(0.6 0.1 138));
+      --leaf: light-dark(oklch(0.52 0.13 160), oklch(0.78 0.14 160));
+      --leaf-2: light-dark(oklch(0.63 0.14 152), oklch(0.66 0.13 168));
+      --leaf-stem: light-dark(oklch(0.45 0.09 155), oklch(0.6 0.1 158));
       --leaf-dry: light-dark(oklch(0.68 0.11 105), oklch(0.72 0.1 102));
       --leaf-dry-2: light-dark(oklch(0.75 0.1 95), oklch(0.62 0.09 98));
       --leaf-parched: light-dark(oklch(0.64 0.1 72), oklch(0.68 0.09 70));
-      --leaf-soft: light-dark(oklch(0.52 0.13 140 / 0.12), oklch(0.78 0.14 140 / 0.16));
+      --leaf-soft: light-dark(oklch(0.52 0.13 160 / 0.12), oklch(0.78 0.14 160 / 0.16));
       --water: light-dark(oklch(0.56 0.13 245), oklch(0.76 0.11 240));
       --water-soft: light-dark(oklch(0.56 0.13 245 / 0.1), oklch(0.76 0.11 240 / 0.13));
       --feed: light-dark(oklch(0.62 0.13 70), oklch(0.82 0.12 78));
@@ -27,8 +28,8 @@
       --wood-edge: light-dark(oklch(0.72 0.045 68), oklch(0.29 0.025 65));
 
       --accent: var(--leaf);
-      --accent-text: light-dark(oklch(1 0 0), oklch(0.2 0.04 140));
-      --accent-ink: light-dark(oklch(0.46 0.12 140), oklch(0.8 0.13 140));
+      --accent-text: light-dark(oklch(1 0 0), oklch(0.2 0.04 160));
+      --accent-ink: light-dark(oklch(0.46 0.12 160), oklch(0.8 0.13 160));
       --accent-soft: var(--leaf-soft);
 
       --display: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
@@ -185,10 +186,18 @@
     .back { margin-left: calc(-1 * var(--s3)); }
     .plant-layout { display: grid; gap: var(--s4); grid-template-columns: minmax(0, 1fr); align-items: start; }
     .plant-layout > * { min-width: 0; margin: 0 !important; }
-    .plant-hero { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s5); align-items: center; padding: var(--s5); }
+    .plant-hero { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s5); align-items: center; padding: var(--s5); }
     .hero-pot { line-height: 0; }
     .hero-pot svg { width: 116px; height: 145px; }
+    .hero-photo { width: 116px; height: 145px; border-radius: var(--radius); overflow: hidden; background: var(--ceramic); box-shadow: inset 0 0 0 1px var(--ceramic-edge); }
+    .hero-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .photo-kept { display: flex; align-items: center; gap: var(--s3); margin: var(--s3) 0; }
+    .photo-kept img { flex: none; width: 56px; height: 56px; border-radius: var(--radius-sm); object-fit: cover; }
     .hero-text { min-width: 0; }
+    .hero-more { position: absolute; top: var(--s3); right: var(--s3); }
+    .more-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; max-width: min(300px, 80vw); background: var(--surface-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    .menu-item.named { display: flex; gap: 0; justify-content: flex-start; }
+    .menu-item.named .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .hero-text h1 { margin: 0; font-size: 38px; font-weight: 750; letter-spacing: -0.03em; overflow-wrap: anywhere; }
     .species { margin: 2px 0 0; font: italic 16px/1.35 var(--botanical); color: var(--text-2); overflow-wrap: anywhere; }
     .where { margin: 4px 0 0; color: var(--text-2); font-size: var(--fs-sm); display: inline-flex; align-items: center; gap: 6px; }
@@ -235,7 +244,12 @@
     .log-card h2 { margin: 0 0 var(--s3); font-size: var(--fs-lg); }
     .date-field { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s3); }
     .date-field .label { font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); }
-    .date-field input { width: auto; flex: 1; max-width: 200px; }
+    .date-field .date-box { flex: 1; max-width: 200px; }
+    /* A date box: the native picker stays (its box, icon and focus ring), its ISO-ordered text hidden under the date in the owner's locale. */
+    .date-box { position: relative; display: block; }
+    .date-box input { color: transparent; }
+    .date-box input::-webkit-datetime-edit { opacity: 0; }
+    .date-box .date-text { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--text); font-size: max(var(--fs-field-min), var(--fs)); white-space: nowrap; }
     .log-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); }
     .log-actions > button { min-height: 48px; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
     .log-actions > button svg { width: 16px; height: 16px; }
@@ -260,8 +274,7 @@
     .ev-when { font-size: var(--fs-sm); color: var(--text-2); }
     .ev-when .rel { color: var(--text-2); margin-left: 8px; }
     .history-text { margin-top: 3px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font-size: var(--fs-sm); }
-    .history .del { color: var(--text-3); }
-    .history .del:hover { color: var(--danger); }
+    .history .del-x { align-self: center; }
     .history-empty { color: var(--text-2); margin: var(--s2) 0 0; }
 
     details.edit { padding: 0; }
@@ -304,7 +317,9 @@
       .pot-tile { --w: 104px; }
       .pot-stage svg { width: 66px; height: 83px; }
       .hero-pot svg { width: 84px; height: 105px; }
+      .hero-photo { width: 84px; height: 105px; }
       .hero-text h1 { font-size: 30px; }
+      .hero-text { padding-right: 36px; }
       .hero-status { font-size: 18px; }
       .two { grid-template-columns: 1fr; }
     }
