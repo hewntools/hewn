@@ -92,19 +92,16 @@ body { font-family: var(--body); }
 .habit.at-risk .streak svg { stroke: var(--amber); }
 
 .first { display: flex; align-items: center; gap: var(--s4); margin-top: var(--s5); padding: var(--s5); border: 1.5px dashed var(--violet-ring); border-radius: 18px; color: var(--text-2); }
-.first strong { display: block; color: var(--text); font-size: 17px; margin-bottom: 4px; }
-.first p { margin: 0; }
-.first-glyph { flex: none; width: 44px; height: 44px; fill: var(--violet); shape-rendering: crispEdges; }
+.first strong { display: block; color: var(--text); font-size: 17px; }
+.first-glyph { flex: none; width: 44px; height: 44px; fill: var(--violet); }
 
 /* The add row stays quiet until there's something to add. */
-.add { display: flex; align-items: center; gap: var(--s2); margin-top: 10px; padding: 5px 5px 5px 16px; border-radius: 18px; border: 1.5px dashed var(--border-strong); background: transparent; transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), background var(--dur) var(--ease); }
+.add { display: flex; align-items: center; gap: var(--s2); margin-top: 10px; padding: 5px 16px; border-radius: 18px; border: 1.5px dashed var(--border-strong); background: transparent; transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), background var(--dur) var(--ease); }
 .add:hover { border-color: var(--violet-ring); }
 .add:focus-within { border-style: solid; border-color: var(--violet); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--surface-solid); }
 .add-plus svg { display: block; width: 16px; height: 16px; fill: none; stroke: var(--violet-ink); stroke-width: 2; stroke-linecap: round; }
 .add input[type=text], .add input[type=text]:focus { flex: 1; min-width: 0; min-height: 44px; padding: 8px 6px; border: 0; background: transparent; box-shadow: none; font-size: 16px; }
 .add input::placeholder { color: var(--text-2); }
-.add button { min-height: 40px; padding: 0 18px; border-radius: 13px; font-size: var(--fs); transition: background var(--dur) var(--ease), color var(--dur) var(--ease), opacity var(--dur) var(--ease); }
-.add input:placeholder-shown ~ button { background: var(--violet-soft); color: var(--violet-ink); border-color: transparent; box-shadow: none; }
 #add-error, #load-error { margin-top: var(--s3); align-items: center; }
 #add-error > *, #load-error p { margin: 0; }
 #load-error { margin-bottom: var(--s3); }

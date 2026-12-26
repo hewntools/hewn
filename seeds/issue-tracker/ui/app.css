@@ -90,12 +90,11 @@ body { font-family: var(--body); }
 .detail .changes { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--fs-sm); }
 .detail .changes li { display: inline-flex; align-items: center; gap: 6px; }
 .detail .changes i { width: 4px; height: 14px; border-radius: 2px; background: var(--f); }
-.detail .facts { margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
-.detail .field { display: grid; gap: 6px; }
-.detail .field > span { font-size: var(--fs-sm); color: var(--text-2); }
+.detail .facts { margin: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: var(--fs-sm); color: var(--text-2); }
+.detail .field { display: grid; gap: 6px; margin: 0; }
+.detail .field > span { font-size: var(--fs-sm); font-weight: 600; }
 .detail textarea { min-height: 72px; resize: vertical; width: 100%; }
 .detail .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.detail .acts .saved { font-size: var(--fs-sm); color: var(--teal); }
 .segmented.prio-set { flex-wrap: wrap; }
 .segmented.prio-set button[aria-pressed="true"][data-p="urgent"] { color: var(--urgent); }
 .segmented.prio-set button[aria-pressed="true"][data-p="high"] { color: var(--high); }
@@ -114,11 +113,18 @@ body { font-family: var(--body); }
 .follows { list-style: none; margin: var(--s5) 0 0; padding: 0; border-top: 1px solid var(--border); }
 .follows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); }
 .follows .what { font-family: var(--mono); font-size: 14px; overflow-wrap: anywhere; }
-.follows .state { grid-column: 1; font-size: var(--fs-sm); color: var(--text-2); }
+.follows .state { grid-column: 1; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: var(--fs-sm); color: var(--text-2); }
 .follows .state.bad { color: var(--urgent); }
 .follows .state button.link { padding: 0; font-size: inherit; }
-.follows button { grid-column: 2; grid-row: 1 / span 2; }
-.about { margin-top: var(--s5); }
+.follows .more-wrap { grid-column: 2; grid-row: 1 / span 2; position: relative; }
+/* The ⋯ menu and its confirm, as in Gift Ideas. */
+.more-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; max-width: min(300px, 80vw); background: var(--surface-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.menu-item.named { display: flex; gap: 0; justify-content: flex-start; }
+.menu-item.named .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog.confirm { width: min(440px, calc(100vw - 24px)); }
+dialog.confirm h2 { margin: 0 0 var(--s2); font: 650 var(--fs-lg)/1.25 var(--round); overflow-wrap: anywhere; }
+dialog.confirm p { margin: 0; }
+dialog.confirm .actions { justify-content: flex-end; margin-top: var(--s5); }
 
 .issue .meta .prio-inline { display: none; }
 
