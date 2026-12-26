@@ -10,7 +10,7 @@ const { step, backTo, pageOf, tabTrail } = (await import(join(import.meta.dirnam
   step: (trail: Entry[], hash: string) => Entry[];
   backTo: (trail: Entry[], label: string, href: string) => { label: string; href: string };
   pageOf: (hash: string) => string;
-  tabTrail: (store: Store) => { read: () => Entry[]; moved: (hash: string) => void };
+  tabTrail: (store: () => Store) => { read: () => Entry[]; moved: (hash: string) => void };
 };
 
 const memory = (): Store & { data: Map<string, string> } => {
@@ -53,18 +53,49 @@ test("the query a page rewrites as it's used is the same page; Back returns with
 
 test("the tab's trail survives a reload, stays bounded, and a broken one reads as empty", () => {
   const store = memory();
-  const tab = tabTrail(store);
+  const tab = tabTrail(() => store);
   tab.moved("#/");
   tab.moved("#/c/habits");
   // A reload: the same address again changes nothing.
-  tabTrail(store).moved("#/c/habits");
-  assert.deepEqual(tabTrail(store).read().map((x) => x.page), ["#/", "#/c/habits"]);
+  tabTrail(() => store).moved("#/c/habits");
+  assert.deepEqual(tabTrail(() => store).read().map((x) => x.page), ["#/", "#/c/habits"]);
   for (let i = 0; i < 80; i++) tab.moved(`#/c/tool-${i}`);
   assert.equal(tab.read().length, 50);
   store.setItem("hewn.trail", "{ not json");
   assert.deepEqual(tab.read(), []);
   // Storage that refuses: nothing breaks, Back goes to the parent.
-  const refusing = tabTrail({ getItem: () => null, setItem: () => { throw new Error("quota"); } });
+  const refusing = tabTrail(() => ({ getItem: () => null, setItem: () => { throw new Error("quota"); } }));
   refusing.moved("#/");
   assert.deepEqual(refusing.read(), []);
+  // Storage turned off: reading sessionStorage itself throws. Nothing breaks.
+  const off = tabTrail(() => {
+    throw new Error("SecurityError");
+  });
+  off.moved("#/");
+  assert.deepEqual(off.read(), []);
+  assert.deepEqual(backTo(off.read(), "Home", "#/"), { label: "Home", href: "#/" });
+});
+
+test("Hewn opened at / (after sign-in, no hash) is Home: Back to it is #/, never an empty link that reloads the page", () => {
+  const trail = walk("", "#/c/habits");
+  assert.deepEqual(trail, [{ page: "#/", hash: "#/" }, { page: "#/c/habits", hash: "#/c/habits" }]);
+  assert.deepEqual(backTo(trail, "Home", "#/"), { label: "Home", href: "#/" });
+});
+
+test("a page already in the trail cuts it back to there: Info, Versions, a version, Restore… back on Info, then Back goes Home", () => {
+  let trail = walk("#/", "#/c/habits", "#/c/habits/versions", "#/c/habits/v/1");
+  trail = step(trail, "#/c/habits");
+  assert.deepEqual(trail.map((x) => x.page), ["#/", "#/c/habits"]);
+  assert.deepEqual(backTo(trail, "Home", "#/"), { label: "Home", href: "#/" });
+});
+
+test("a page that rewrites its own query (replaceState, no hashchange) tells the trail, and Back returns with that query", () => {
+  const store = memory();
+  const tab = tabTrail(() => store);
+  tab.moved("#/");
+  tab.moved("#/settings");
+  // Settings › AI's tab, written by the page itself (frame.js rewriter).
+  tab.moved("#/settings?tab=ai");
+  tab.moved("#/c/habits");
+  assert.deepEqual(backTo(tab.read(), "Home", "#/"), { label: "Back", href: "#/settings?tab=ai" });
 });

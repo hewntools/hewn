@@ -61,7 +61,6 @@ async function versionsPage(id) {
     h(
       "main",
       { class: "column info", style: { "--w": "760px" } },
-      backRef(c, id, "self-start"),
       h("h1", { class: "title-lg" }, "Versions"),
       h("div", { class: "card info-section" }, h("ul", { class: "list" }, cap.versions.map((v) => versionRow(c, v, active, all)))),
     ),

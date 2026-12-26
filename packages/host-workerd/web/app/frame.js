@@ -158,6 +158,8 @@ const rewriter = () => {
     if (visits !== visit || location.hash !== shown) return;
     history.replaceState(null, "", hash);
     shown = location.hash;
+    // The trail keeps the address as the page left it, so Back returns to it with its query (?tab=, ?op=).
+    pageTrail.moved(location.hash);
   };
 };
 /**
@@ -293,7 +295,7 @@ const NAV = [
 const bar = ({ left, center, right } = {}) =>
   h("header", { class: "topbar" }, h("div", { class: "topbar-left" }, left), h("div", { class: "topbar-center" }, center), h("div", { class: "topbar-right" }, right));
 /** The pages this tab has gone through (trail.js): the router writes it, Back reads it. */
-const pageTrail = tabTrail(sessionStorage);
+const pageTrail = tabTrail(() => sessionStorage);
 /**
  * Back: to the page the owner came from, or, on a page with nothing before it (opened from a link), to its parent
  * (`label`, `href`). Under the parent's name when that's where it goes, else "Back" (hewn #661). `label` is words, or a

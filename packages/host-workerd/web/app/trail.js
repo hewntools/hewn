@@ -10,14 +10,16 @@ const MAX = 50;
 export const pageOf = (hash) => (hash || "#/").split("?")[0] || "#/";
 
 /**
- * The trail once the address is `hash`: the same page again keeps it (with the query as it is now); the page before
- * the one on screen is a step back (Back, or the browser's); anything else is one page more.
+ * The trail once the address is `hash`: a page already in it cuts it back to there (the same page again, with the query
+ * as it is now; the page before, a step back; one further back, as an action that ends on a page the owner passed
+ * through), and anything else is one page more. Hewn opened at "/" (no hash) is Home, "#/".
  */
 export function step(trail, hash) {
-  const at = pageOf(hash);
-  if (trail.at(-1)?.page === at) return [...trail.slice(0, -1), { page: at, hash }];
-  if (trail.length > 1 && trail.at(-2).page === at) return [...trail.slice(0, -2), { page: at, hash }];
-  return [...trail, { page: at, hash }].slice(-MAX);
+  const to = hash || "#/";
+  const at = pageOf(to);
+  const i = trail.findLastIndex((x) => x.page === at);
+  if (i >= 0) return [...trail.slice(0, i), { page: at, hash: to }];
+  return [...trail, { page: at, hash: to }].slice(-MAX);
 }
 
 /**
@@ -30,11 +32,21 @@ export function backTo(trail, label, href) {
   return { label: before.page === pageOf(href) ? label : "Back", href: before.hash };
 }
 
-/** The tab's trail, read from and written to `store` (sessionStorage in the browser). */
-export function tabTrail(store) {
+/**
+ * The tab's trail, read from and written to `store`: sessionStorage in the browser, given as a function, since reading
+ * it can throw (storage turned off). With no store, the trail stays empty and Back goes to the parent.
+ */
+export function tabTrail(storeOf) {
+  const store = () => {
+    try {
+      return storeOf();
+    } catch {
+      return null;
+    }
+  };
   const read = () => {
     try {
-      const t = JSON.parse(store.getItem(KEY) ?? "[]");
+      const t = JSON.parse(store()?.getItem(KEY) ?? "[]");
       return Array.isArray(t) ? t.filter((x) => typeof x?.page === "string" && typeof x?.hash === "string") : [];
     } catch {
       return [];
@@ -45,7 +57,7 @@ export function tabTrail(store) {
     /** The address is `hash` now (a hashchange, or the first page drawn). */
     moved(hash) {
       try {
-        store.setItem(KEY, JSON.stringify(step(read(), hash)));
+        store()?.setItem(KEY, JSON.stringify(step(read(), hash)));
       } catch {
         // Storage refused (private mode, full): Back goes to the parent.
       }
