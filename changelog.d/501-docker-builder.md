@@ -1,3 +1,3 @@
 ### New
 
-- **In Docker, the builder you pick is downloaded.** Pick Claude Code, Codex or OpenCode in Settings › AI: it's downloaded from its publisher into the `builders` volume and kept current, and its row shows the one command that signs it in. A download that fails says why, with Try again, and an update that fails leaves the builder as it was. A build that needs a builder still downloading or updating waits for it, and says which; a build for another builder goes ahead. See [Its builder](docs/docker.md#its-builder).
+- **In Docker, the builder you pick is downloaded.** Pick Claude Code, Codex or OpenCode in Settings › AI, and it's downloaded from its publisher into the `builders` volume and kept current. Its row shows the one command that signs it in, and a download that fails says why, with **Try again**. A build waits while its builder is still downloading or updating, and says which. See [Its builder](docs/docker.md#its-builder).

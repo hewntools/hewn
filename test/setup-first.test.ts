@@ -37,7 +37,7 @@ test("with a terminal: Hewn in the background, the agents, the builder's sign-in
   assert.deepEqual(f.did, ["background", "agents", "builder", "open"]);
   assert.equal(f.asked.length, 3);
   assert.match(f.asked[0], /^Run Hewn in the background\?.*\[Y\/n\] $/);
-  assert.match(f.asked[1], /^Sign Claude Code in for Hewn's builds\?/);
+  assert.match(f.asked[1], /^Sign Claude Code in for builds\?/);
   assert.match(f.asked[2], /^Open Get started in your browser\?/);
 });
 

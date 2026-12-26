@@ -26,7 +26,7 @@
   <a href="https://glama.ai/mcp/servers/hewntools/hewn"><img alt="Hewn MCP server on Glama" src="https://glama.ai/mcp/servers/hewntools/hewn/badges/score.svg"></a>
 </p>
 
-Hewn keeps small [apps](docs/concepts.md#tools) of your own (a running log, a reading list, a word quiz) on a machine of yours, each with its own data. Describe an app, and your coding agent builds it in a sandbox; Hewn tests it on a copy of your data before it goes live. Claude, ChatGPT, Codex, OpenCode and any MCP client can then use it, once you've approved them: what you record in one, you can read in another.
+Small [apps](docs/concepts.md#tools) of your own (a running log, a reading list, a word quiz) live in Hewn, on a machine of yours. Describe an app, and your coding agent builds it in a sandbox. It's tested on a copy of your data before it goes live. Claude, ChatGPT, Codex, OpenCode and any MCP client can then use it, once you've approved them: what you record in one, you can read in another.
 
 <p align="center">
   <picture>
@@ -47,13 +47,13 @@ hewn open              # connect an agent, build your first tool
 
 You need Node.js 24 and Claude Code, Codex or OpenCode, signed in. macOS, Linux and Windows (WSL). See the [quickstart](docs/quickstart.md).
 
-Your laptop is the place to try it. For agents in the cloud, Hewn needs a machine that stays on: they call when you're not there, and schedules run on Hewn's clock. See [Which box](docs/which-box.md), and [Hewn in Docker](docs/docker.md) for a server or a NAS.
+Your laptop is the place to try it. Agents in the cloud need Hewn on a machine that stays on: they call when you're not there, and schedules run on time only while it's on. See [Which box](docs/which-box.md), and [Hewn in Docker](docs/docker.md) for a server or a NAS.
 
 Rather not install it, or keep a machine running? [Hewn Cloud](https://hewn.tools/?source=readme#cloud), the hosted version, is an invite-only alpha. Invites go out in small waves, to people on the waitlist. The price isn't set yet.
 
 An agent can also write an app itself and hand it to Hewn to check: `npx skills add hewntools/hewn` installs the Skill that shows it how, for any agent that reads Agent Skills. See [Apps an agent writes itself](docs/building-tools.md#tools-an-agent-writes-itself).
 
-**What Hewn sends:** nothing, unless you turn on anonymous usage counts. On its own, Hewn only checks for a newer release, at most twice a day: it asks npm (or a git checkout's remote) which versions are out, and reads the changelog on GitHub once a newer one is. You can turn that off in Settings › About. If you turn on **Send anonymous usage counts** there, it also sends a few usage counts once a day, numbers only; every field is listed in [What Hewn sends](docs/what-hewn-sends.md). Builds and model calls go to the providers you set up.
+**What Hewn sends:** the release check, and anonymous usage counts if you turn them on. For the release check, npm (or a git checkout's remote) is asked which versions are out, at most twice a day, and the changelog is read on GitHub once a newer one is. **Check for new versions** in Settings › About turns that off. With **Send anonymous usage counts** on there, a few counts go to hewn.tools once a day, numbers only, to help guide development. Every field is listed in [What Hewn sends](docs/what-hewn-sends.md). Builds and model calls go to the providers you set up.
 
 ### Documentation
 
