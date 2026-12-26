@@ -155,7 +155,7 @@ async function installReady(id) {
     const needs = p.asks.tools.some((x) => !x.installed && !x.optional);
     const b = needs ? null : await api(`/bundles/${enc(p.token)}/install`, { method: "POST", body: { name: p.suggestedName, sample: false, schedules: (p.schedules ?? []).map((x) => x.operation) } }).catch((e) => (e.status === 409 ? null : Promise.reject(e)));
     if (!b) {
-      capId = (await installSheet(p, { from: "From Official Tools", stay: true }))?.capabilityId ?? null;
+      capId = (await installSheet(p, { from: "From Official Apps", stay: true }))?.capabilityId ?? null;
     } else {
       const done = await settled(() => api(`/builds/${enc(b.buildId)}`), OPEN_WAIT_MS);
       if (done?.status !== "promoted") toast([toolRef(id, { shelf: [t] }), " wasn't installed"], { dot: "warn", ms: Infinity, action: ["See why", () => go(`#/b/${enc(b.buildId)}`)] });
