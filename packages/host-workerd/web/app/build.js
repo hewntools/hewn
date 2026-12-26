@@ -425,6 +425,18 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
           );
         }
       }
+      // A new tool that runs, with asks it can do without (optional: a tool it works with) not answered yet: the sheet
+      // opens for them too, once, as the install ends. Not now opens the tool, and they wait in the Inbox.
+      const declined = detail?.status.declinedGrants ?? [];
+      const optional = (detail?.authorization?.items ?? []).filter((i) => i.optional && !i.approved && !declined.includes(i.grant));
+      const asked = `hewn:optional-asked:${id}`;
+      const justEnded = Date.now() - Date.parse(b.updatedAt) < 10 * 60_000;
+      if (detail?.status.ready && !connection && b.kind === "create" && !compact && !allowedHere && optional.length && justEnded && !localStorage.getItem(asked)) {
+        localStorage.setItem(asked, "1");
+        step = { ...step, step: "auth" };
+        live();
+        if (!(await grantsSheet(b.capabilityId))) return void openCapability({ ...c, ready: true }).catch(fail);
+      }
       if (compact && onPromoted) {
         const built = head(appIcon(c, { size: 36 }), `${c.name} · v${b.resultVersion ?? ""}`, [kindWord(b), tests].filter(Boolean).join(" · "));
         // In a tool's thread: one card, the version and its tests over the line that it's ready (Reload, Undo).
