@@ -99,6 +99,7 @@
     "name": "a refresh: a new issue, new comments and a label, and one gone from the open ones read again as closed",
     "operation": "refresh",
     "calls": {
+      "github/get_account@1": { "login": "me-dev", "name": null, "url": "https://github.com/me-dev", "expires": null },
       "github/list_issues@1": {
         "repo": "o/r",
         "issues": [

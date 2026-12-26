@@ -72,14 +72,12 @@
     $("count").textContent = unfetched() ? "–" : String(n);
     $("count-word").textContent = n === 1 ? "needs you" : "need you";
     $("hero").classList.toggle("calm", n === 0);
-    const times = state.follows.map((x) => x.refreshed_at).filter(Boolean).sort();
     const failed = state.follows.filter((x) => x.error).length;
     $("fetched").hidden = state.follows.length === 0;
     $("fetched").innerHTML = [
-      times.length ? `Fetched from GitHub ${esc(fmtWhen.format(new Date(times[0])))}.` : "Not fetched from GitHub yet.",
-      failed ? `${esc(plural(failed, "follow"))} couldn't be fetched: see Following.` : "",
+      failed ? `<span class="bad">${esc(plural(failed, "follow"))} couldn't be fetched: see Following.</span>` : "",
       '<button type="button" class="link" id="refresh">Refresh</button>',
-    ].filter(Boolean).join(" ");
+    ].join("");
   }
 
   const bars = (p) => `<span class="pri" title="${p ? `${WORD[p]} priority` : ""}" aria-label="${p ? `${WORD[p]} priority` : ""}">${LEVELS.map((_, k) => `<i class="${k <= LEVELS.indexOf(p) ? "on" : ""}"></i>`).join("")}</span>`;
@@ -108,17 +106,17 @@
     const at = LEVELS.indexOf(i.priority);
     const facts = [
       i.state === "closed" ? (i.state_reason === "not_planned" ? "Closed as not planned" : i.state_reason === "merged" ? "Merged" : "Closed") : "Open",
-      i.author && `by ${esc(i.author)}`,
-      i.milestone && `milestone ${esc(i.milestone)}`,
+      i.author && `By ${esc(i.author)}`,
+      i.milestone && `Milestone ${esc(i.milestone)}`,
       plural(i.comments, "comment"),
-    ].filter(Boolean);
+    ].filter(Boolean).map((f) => `<span>${f}</span>`);
     return `<div class="opened" data-for="${i.key}">
-      <p class="facts">${facts.join(" · ")}</p>
+      <p class="facts">${facts.join("")}</p>
       <div class="pri-set"><span class="field-label" id="p-${i.key}">Priority</span>
         <span class="bars" role="group" aria-labelledby="p-${i.key}">${LEVELS.map((p, k) => `<button type="button" data-p="${p}" class="${k <= at ? "on" : ""}" aria-pressed="${i.priority === p}" aria-label="${WORD[p]}" title="${WORD[p]}"></button>`).join("")}</span>
         <span class="word">${i.priority ? WORD[i.priority] : "None"}</span>
       </div>
-      <label class="field"><span class="field-label">Your note</span><textarea maxlength="2000" data-note placeholder="Only you see it here">${esc(i.note)}</textarea></label>
+      <label class="field"><span class="field-label">Your note</span><textarea maxlength="2000" data-note>${esc(i.note)}</textarea></label>
     </div>`;
   }
 
@@ -159,10 +157,10 @@
       .map((f) => {
         const what = f.number ? `${f.repo}#${f.number}` : f.repo;
         const how = f.error
-          ? `<span class="state bad">Couldn't fetch: ${esc(f.error)}</span>`
+          ? `<span class="state bad">${esc(f.error)}</span>`
           : !f.refreshed_at
             ? '<span class="state">Not fetched yet</span>'
-            : `<span class="state">${f.number ? "One issue" : plural(f.issues, "open issue")} · fetched ${esc(fmtWhen.format(new Date(f.refreshed_at)))}</span>`;
+            : `<span class="state"><span>${f.number ? "One issue" : plural(f.issues, "open issue")}</span><span>Fetched ${esc(fmtWhen.format(new Date(f.refreshed_at)))}</span></span>`;
         return `<li><div class="row"><span class="what"><b>${esc(what)}</b>${how}</span><button type="button" class="sm" data-unfollow="${esc(f.repo)}"${f.number ? ` data-number="${f.number}"` : ""}>Unfollow</button></div></li>`;
       })
       .join("")}</ul>`;
@@ -197,6 +195,10 @@
     };
     area.addEventListener("blur", save);
   }
+  // A note being written when the page goes away is saved too.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") document.activeElement?.matches?.("[data-note]") && document.activeElement.blur();
+  });
 
   // ---------- Actions ----------
   $("lists").addEventListener("click", async (ev) => {

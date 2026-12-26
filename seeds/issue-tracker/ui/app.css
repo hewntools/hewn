@@ -33,7 +33,8 @@
 .follow { display: flex; gap: 8px; }
 .follow input { flex: 1; min-width: 0; }
 #follow-error { margin-top: var(--s2); }
-.fetched { margin: var(--s2) 0 0; font-size: var(--fs-xs); color: var(--text-3); }
+.fetched { margin: var(--s2) 0 0; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: var(--fs-xs); color: var(--text-3); }
+.fetched .bad { color: var(--danger); }
 .fetched button.link { font-size: inherit; }
 #load-error { margin-top: var(--s4); }
 
@@ -41,20 +42,20 @@
 h2.sec { font-size: var(--fs-sm); font-weight: 650; color: var(--text-2); margin: var(--s5) 0 var(--s2); }
 h2.sec span { color: var(--text-3); font-weight: 450; }
 .list { list-style: none; margin: 0; padding: 0 14px; background: var(--surface-solid); border: 1px solid var(--border); border-radius: 16px; }
-.list > li { position: relative; border-bottom: 1px solid var(--border); }
-.list > li:last-child { border-bottom: 0; }
+/* ui.css's rows are flex lines: here a row and what opens under it stack. */
+.list > li { position: relative; display: block; padding: 0; min-height: 0; }
 .list > li.sk { padding: 14px 0; }
 .row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 0; }
 .flag { position: absolute; left: -14px; top: 10px; height: 36px; width: 3px; border-radius: 0 2px 2px 0; background: transparent; }
 li.needs .flag { background: var(--need); }
 /* The row's text opens its priority and note under it. */
 .open-btn {
-  flex: 1; min-width: 0; display: grid; gap: 4px; justify-items: start; text-align: left; white-space: normal;
+  flex: 1; min-width: 0; display: grid; gap: 4px; justify-content: stretch; justify-items: start; align-content: start; text-align: left; white-space: normal;
   padding: 0; min-height: 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; cursor: pointer;
 }
 .open-btn:hover, .open-btn:active { background: none; transform: none; }
 .t { font-weight: 600; font-size: var(--fs-sm); line-height: 1.3; }
-.m { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; max-width: 100%; font-size: var(--fs-xs); }
+.m { display: flex; gap: 4px 8px; align-items: center; flex-wrap: wrap; min-width: 0; max-width: 100%; font-size: var(--fs-xs); }
 .ref { font-family: var(--mono); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%; }
 .lb { padding: 1px 6px; border-radius: 5px; background: var(--surface-2); color: var(--text-2); }
 .kind { color: var(--teal); font-weight: 600; }
@@ -80,7 +81,7 @@ li.closed .t { color: var(--text-2); }
 
 /* ---------- Opened: priority and note, under the row from the text edge ---------- */
 .opened { display: grid; gap: var(--s3); padding: 0 0 14px; }
-.opened .facts { margin: 0; font-size: var(--fs-xs); color: var(--text-2); }
+.opened .facts { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fs-xs); color: var(--text-2); }
 .pri-set { display: flex; align-items: center; gap: 10px; }
 .pri-set .field-label { margin: 0; }
 .pri-set .bars { display: flex; gap: 3px; }
@@ -101,7 +102,7 @@ li.closed .t { color: var(--text-2); }
 .follows .row { gap: 10px; }
 .follows .what { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .follows .what b { font-family: var(--mono); font-size: var(--fs-sm); font-weight: 500; overflow-wrap: anywhere; }
-.follows .state { font-size: var(--fs-xs); color: var(--text-3); }
+.follows .state { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: var(--fs-xs); color: var(--text-3); }
 .follows .state.bad { color: var(--danger); }
 .empty-line { margin: 0; padding: 16px 0; color: var(--text-2); font-size: var(--fs-sm); }
 .first-run { margin-top: var(--s5); color: var(--text-2); }

@@ -450,7 +450,7 @@ describe("seeds", () => {
         const w = await call("issue-tracker", "widget_attention");
         assert.deepEqual([w.unfetched, w.none, w.failed], [true, false, false], "the widget says nothing is fetched yet, not all caught up, and nothing failed");
         assert.equal(w.shown, "–", "no number before anything is fetched");
-        assert.equal(w.text, "Issue Tracker: nothing is fetched from GitHub yet. Press Refresh on its screen to fetch what it follows.");
+        assert.equal(w.text, "Issue Tracker: nothing is fetched from GitHub yet. Press Refresh on its page to fetch what it follows.");
         assert.equal((await call("issue-tracker", "brief_lines")).lines[0].text, "Issues: not fetched from GitHub yet.", "Daily Brief's line too");
       });
 
@@ -528,6 +528,27 @@ describe("seeds", () => {
         }
       });
 
+      test("one issue followed: what was said before doesn't need you; a mention after it does", async () => {
+        await connect();
+        await tracker();
+        let talk: unknown[] = [];
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/user") return Response.json({ login: "me-dev", html_url: "https://github.com/me-dev" });
+          if (url.pathname === "/repos/o/r/issues/5") return Response.json(issue(5, { user: { login: "octo" }, body: "@me-dev an old question", comments: talk.length }));
+          if (url.pathname === "/repos/o/r/issues/5/comments") return Response.json(talk);
+          return new Response("[]", { status: 404 });
+        });
+        try {
+          await call("issue-tracker", "follow_issue", { repo: "o/r", number: 5 });
+          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues, [], "the mention in its body came before it was followed");
+          talk = [{ user: { login: "octo" }, body: "@me-dev still there?", created_at: new Date(Date.now() + 60_000).toISOString(), html_url: "https://github.com/o/r/issues/5#c" }];
+          await call("issue-tracker", "refresh");
+          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues.map((i: { number: number; why: string }) => [i.number, i.why]), [[5, "octo mentioned you"]]);
+        } finally {
+          fake.restore();
+        }
+      });
+
       test("a deleted issue goes without failing its repository; a list cut off reads nothing past it; the longest-unfetched comes first; a saved link isn't linked to", async () => {
         await connect();
         await tracker();
@@ -537,6 +558,7 @@ describe("seeds", () => {
         const full = (url: URL, from: number) =>
           Response.json(Array.from({ length: 100 }, (_, k) => issue(from + (page(url) - 1) * 100 + k)), { headers: { link: `<https://api.github.com${url.pathname}?page=${page(url) + 1}>; rel="next"` } });
         const fake = fakeGitHub((url) => {
+          if (url.pathname === "/user") return Response.json({ login: "me-dev", html_url: "https://github.com/me-dev" });
           if (url.pathname === "/repos/p/q/issues") return Response.json(round === 1 ? [issue(7), issue(8)] : [issue(7)]);
           if (url.pathname === "/repos/p/q/issues/8") return Response.json({ message: "This issue was deleted" }, { status: 410 });
           if (url.pathname === "/repos/c/d/issues") return full(url, round === 1 ? 1 : 101);
@@ -551,7 +573,8 @@ describe("seeds", () => {
           assert.equal(fake.seen[0].url.pathname, "/repos/p/q/issues", "p/q was fetched longest ago, so first (not c/d, first by name)");
           assert.deepEqual([r.follows, r.left], [[{ repo: "p/q", number: null, issues: 1, error: null }, { repo: "c/d", number: null, issues: 300, error: null }], 0]);
           assert.deepEqual((await call("issue-tracker", "list_issues", { repo: "p/q", state: "all" })).issues.map((i: { number: number }) => i.number), [7], "#8, deleted on GitHub, is gone");
-          assert.deepEqual(fake.seen.filter((x) => /^\/repos\/c\/d\/issues\/\d+$/.test(x.url.pathname)), [], "c/d's list was cut: none of the ones past it are read again");
+          // (#101 on are in the list: their comments may be read. #1–#100 dropped out of it.)
+          assert.deepEqual(fake.seen.filter((x) => Number(/^\/repos\/c\/d\/issues\/(\d+)$/.exec(x.url.pathname)?.[1] ?? 999) <= 100), [], "c/d's list was cut: none of the ones past it are read again");
 
           await call("issue-tracker", "save_issues", { repo: "o/r", issues: [{ number: 9, title: "Saved by an agent", state: "open", url: "javascript:alert(1)" }] });
           assert.equal((await call("issue-tracker", "get_issue", { repo: "o/r", number: 9 })).url, "https://github.com/o/r/issues/9");

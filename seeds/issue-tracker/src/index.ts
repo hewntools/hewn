@@ -135,6 +135,7 @@ async function login(ctx: Ctx): Promise<string | null> {
     return null;
   }
 }
+const LOGIN_UNKNOWN = "Which GitHub account is yours isn't known, so mentions and replies weren't read. The GitHub connection's account couldn't be read: check its token under Connections.";
 const setLogin = (db: DatabaseSync, me: string) =>
   db.prepare("INSERT INTO settings (key, value) VALUES ('me', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(me.toLowerCase());
 
@@ -149,16 +150,18 @@ function readTalk(db: DatabaseSync, repo: string, i: GitHubIssue, talk: Comment[
   const row = db.prepare("SELECT cleared_at FROM issues WHERE repo = ? AND number = ?").get(repo, i.number) as { cleared_at: string | null } | undefined;
   const mine = (a?: string | null) => !!a && a.toLowerCase() === me;
   const bot = (a?: string | null) => !a || /\[bot\]$/i.test(a);
-  const said = [{ author: i.author ?? null, body: i.body ?? "", created_at: i.created_at ?? "" }, ...talk].map((c) => ({ author: c.author ?? null, body: c.body ?? "", at: c.created_at ?? "" }));
-  let last = "";
-  for (const c of said) if (mine(c.author) && c.at > last) last = c.at;
-  const after = [last, row?.cleared_at ?? ""].sort().at(-1) ?? "";
-  const others = said.filter((c) => !mine(c.author) && !bot(c.author) && c.at > after).sort((a, b) => a.at.localeCompare(b.at));
+  // Times as GitHub and now() write them differ in their milliseconds: compared as times, not as text.
+  const ms = (t?: string | null) => (t ? Date.parse(t) || 0 : 0);
+  const said = [{ author: i.author ?? null, body: i.body ?? "", created_at: i.created_at ?? "" }, ...talk].map((c) => ({ author: c.author ?? null, body: c.body ?? "", at: c.created_at ?? "", t: ms(c.created_at) }));
+  let last = 0;
+  for (const c of said) if (mine(c.author) && c.t > last) last = c.t;
+  const after = Math.max(last, ms(row?.cleared_at));
+  const others = said.filter((c) => !mine(c.author) && !bot(c.author) && c.t > after).sort((a, b) => a.t - b.t);
   const at = new RegExp(`(^|[^\\w.-])@${escapeRe(me)}(?![\\w-])`, "i");
   const mention = others.filter((c) => at.test(c.body)).at(-1);
   const why = mention ? `${mention.author} mentioned you` : last && others.length ? "Replied after you" : null;
   const when = mention ? mention.at : why ? others.at(-1)!.at : null;
-  db.prepare("UPDATE issues SET talk_read = ?, needs_why = ?, needs_at = ? WHERE repo = ? AND number = ?").run(talk.length, why, when, repo, i.number);
+  db.prepare("UPDATE issues SET talk_read = ?, needs_why = ?, needs_at = ? WHERE repo = ? AND number = ?").run(i.comment_count ?? talk.length, why, when, repo, i.number);
 }
 
 /**
@@ -217,9 +220,17 @@ async function fetchFollow(ctx: Ctx, repo: string, number: number, deadline = Da
   const baseline = firstFetch(db, repo, number);
   try {
     let count = 0;
+    let me: string | null = null;
     if (number) {
       const i = (await ctx.call(GITHUB, "get_issue@1", { repo, number })) as GitHubIssue;
-      upsert(db, repo, i, baseline, await login(ctx));
+      if (baseline) {
+        // What was said before it was followed doesn't count, as for a repository.
+        keep(db, repo, i, true);
+        db.prepare("UPDATE issues SET talk_read = comments, cleared_at = ? WHERE repo = ? AND number = ?").run(now(), repo, number);
+      } else {
+        me = await login(ctx);
+        upsert(db, repo, i, false, me);
+      }
       count = 1;
     } else {
       const seen = new Set<number>();
@@ -235,7 +246,7 @@ async function fetchFollow(ctx: Ctx, repo: string, number: number, deadline = Da
       // Kept as open but no longer among the open ones: closed, moved or deleted. Read again, a few at a time; only
       // when the list was whole, or every refresh would read the same old ones past its end.
       const gone = cut ? [] : (db.prepare("SELECT number FROM issues WHERE repo = ? AND state = 'open' ORDER BY updated_at DESC").all(repo) as { number: number }[]).filter((x) => !seen.has(x.number)).slice(0, RECHECK);
-      const me = baseline ? null : await login(ctx);
+      me = baseline ? null : await login(ctx);
       for (const { number: n } of gone) {
         try {
           upsert(db, repo, (await ctx.call(GITHUB, "get_issue@1", { repo, number: n })) as GitHubIssue, false, me);
@@ -261,8 +272,10 @@ async function fetchFollow(ctx: Ctx, repo: string, number: number, deadline = Da
         }
       }
     }
-    db.prepare("UPDATE follows SET refreshed_at = ?, error = NULL WHERE repo = ? AND number = ?").run(now(), repo, number);
-    return { repo, number: number || null, issues: count, error: null };
+    // Without the account's login, mentions and replies can't be told: the issues are kept, and the follow says why.
+    const unknown = !baseline && !me ? LOGIN_UNKNOWN : null;
+    db.prepare("UPDATE follows SET refreshed_at = ?, error = ? WHERE repo = ? AND number = ?").run(now(), unknown, repo, number);
+    return { repo, number: number || null, issues: count, error: unknown };
   } catch (e) {
     // Not allowed: GitHub is a dependency, so only its sample data (replayed before anything is allowed) gets this.
     // The follow stays as not fetched yet, with no error to show; the first refresh fetches it.
@@ -489,7 +502,7 @@ export const operations = {
       following === 0
         ? "Issue Tracker follows nothing yet."
         : waiting
-          ? "Issue Tracker: nothing is fetched from GitHub yet. Press Refresh on its screen to fetch what it follows."
+          ? "Issue Tracker: nothing is fetched from GitHub yet. Press Refresh on its page to fetch what it follows."
           : count === 0
             ? `Issue Tracker: nothing needs you${failed ? `. ${plural(failed, "follow")} couldn't be fetched` : ""}.`
             : `Issue Tracker: ${plural(count, "needs you", "need you")}. ${all
