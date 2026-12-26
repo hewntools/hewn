@@ -86,11 +86,6 @@ button.linkish:hover { background: transparent; text-decoration: underline; text
 .ch.new { color: var(--draft); }
 button.tick { width: 32px; height: 32px; padding: 0; border-radius: 50%; border-color: transparent; background: transparent; color: var(--text-3); font-size: 15px; line-height: 1; }
 button.tick:hover { color: var(--open); background: var(--surface-2); }
-/* A row's delete: the quiet pixel ✕ of the web client's parts (.del-x), red under the pointer. */
-.del-x { flex: none; display: inline-grid; place-items: center; width: 28px; min-height: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-3); cursor: pointer; }
-.del-x::before { content: ""; width: 10px; height: 10px; background: currentColor; -webkit-mask: var(--px-x) center / contain no-repeat; mask: var(--px-x) center / contain no-repeat; }
-.del-x:hover, .del-x:focus-visible { color: var(--danger); background: var(--danger-soft); }
-:root { --px-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 5' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h1v1H0zM4 0h1v1H4zM1 1h1v1H1zM3 1h1v1H3zM2 2h1v1H2zM1 3h1v1H1zM3 3h1v1H3zM0 4h1v1H0zM4 4h1v1H4z'/%3E%3C/svg%3E"); }
 .empty { margin: 0; padding: var(--s4); text-align: center; color: var(--text-2); font-size: var(--fs-sm); border: 1px dashed var(--border-strong); border-radius: 14px; }
 /* Closed issues, folded under one line (#669): opened by a click. */
 .closed-fold { margin-top: 10px; }
