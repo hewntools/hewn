@@ -246,7 +246,10 @@ a.spec-name:hover { text-decoration: underline; }
 
 /* B3 / B4 build */
 .build-center { flex: 1; display: flex; align-items: center; justify-content: center; padding: 0 var(--s4) 60px; }
-.build-card { width: min(580px, 100%); border-radius: var(--radius-xl); padding: 28px; display: flex; flex-direction: column; gap: 22px; }
+/* Solid over Home's grid: tiles don't show through its edge (#658). */
+.build-card { width: min(580px, 100%); border-radius: var(--radius-xl); padding: 28px; display: flex; flex-direction: column; gap: 22px; background: var(--sheen), var(--surface-solid); }
+/* A Request row's tag sits at the top of its row, beside its first line, however tall the row grows. */
+.request-rows > li > .pill { align-self: flex-start; margin-top: 3px; }
 .build-head { gap: var(--s4); flex-wrap: nowrap; }
 .build-title { font-size: var(--fs-xl); font-weight: 650; letter-spacing: var(--track-tight); line-height: var(--lh-tight); }
 
@@ -345,7 +348,8 @@ body.app-mode #app { height: 100vh; }
 .share-ways.off { opacity: .45; }
 .share-version { width: 90px; }
 .license-select { width: 190px; flex: none; }
-.install-source { padding: 0; }
+/* Source code ›, with its code glyph before the words (#675). */
+.install-source { padding: 0; display: inline-flex; align-items: center; gap: 6px; }
 dialog.wide-sheet .code-body { max-height: 56vh; }
 .sample-cols { display: flex; gap: var(--s4); align-items: flex-start; }
 .sample-guide { width: 360px; flex: none; }
@@ -454,8 +458,7 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .hub-card-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
 .hub-needs { min-height: 1.5em; color: var(--text-2); }
 .hub-needs.warn-text { color: var(--warn); }
-/* A connection's secret: its chip on the card, its card on the page (Secret). */
-.secret-chip { display: inline-flex; align-items: center; gap: var(--s2); align-self: flex-start; padding: 3px 10px 3px 4px; border-radius: var(--radius-pill); background: var(--warn-soft); font-size: var(--fs-xs); color: var(--text); }
+/* A connection's secret: its card on the page (Secret). */
 .secret-card > * + * { margin-top: var(--s3); }
 .secret-grid { display: grid; grid-template-columns: 1fr auto; gap: var(--s2) var(--s4); font-size: var(--fs-sm); }
 .secret-card .secret-grid { margin-top: var(--s4); }
@@ -573,7 +576,8 @@ dialog .sheet-steps { flex-wrap: wrap; }
 .card.size-stage { padding: 0; }
 .size-stage > .scroll-bar { margin: 0 var(--s4) var(--s2); }
 /* A folder, open (#271): its tools on Home's own tiles, up to four in a row (three on a phone), centred in the panel. */
-.folder-grid { --cols: 4; --gap-y: 28px; justify-content: center; padding-bottom: 20px; }
+/* Its tools stand at Home's spacing (its d- class, #675), four to a row. */
+.folder-grid { --cols: 4; justify-content: center; padding-bottom: 20px; }
 @media (max-width: 640px) { .folder-grid { --cols: 3; } }
 /* A name on two lines in the last row: one line more at the bottom (home.js says when). */
 .folder-grid.long-names { padding-bottom: calc(20px + var(--fs-2xs) * 1.3); }

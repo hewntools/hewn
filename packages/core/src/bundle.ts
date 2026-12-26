@@ -105,12 +105,10 @@ export function suggestedSchedules(schedules: unknown, m: Pick<CapabilityManifes
 }
 
 /**
- * The secret an Official connection asks for, as its card and its page show it: what it is, what it lets the
+ * The secret an Official connection asks for, as its page and its install sheet show it (not its card, #675): what it is, what it lets the
  * connection do (and not), and where the owner makes one. The owner pastes the secret in Hewn, not in a tool.
  */
 export interface ListingSecret {
-  /** The card's chip: "Your GitHub token · read-only". */
-  chip: string;
   /** The page's card: "A GitHub token", then a line on what kind it is and who makes it. */
   title: string;
   kind: string;
@@ -128,7 +126,7 @@ export function listingSecretProblems(secret: unknown, m: Pick<CapabilityManifes
   if (secret === undefined) return asks ? ["a connection that asks for a secret has no secret in its listing"] : [];
   if (!asks) return ["secret: only a connection that asks for a secret has one"];
   const k = (secret && typeof secret === "object" ? secret : {}) as Record<string, unknown>;
-  const problems = (["chip", "title", "kind", "where"] as const).filter((f) => typeof k[f] !== "string" || !(k[f] as string).trim()).map((f) => `secret.${f}: words`);
+  const problems = (["title", "kind", "where"] as const).filter((f) => typeof k[f] !== "string" || !(k[f] as string).trim()).map((f) => `secret.${f}: words`);
   if (typeof k.where === "string" && !/^https:\/\//.test(k.where)) problems.push("secret.where: an https link");
   if (k.note !== undefined && (typeof k.note !== "string" || !k.note.trim())) problems.push("secret.note: words, or none");
   if (!Array.isArray(k.can) || !k.can.length) problems.push("secret.can: what it may do, a row each");

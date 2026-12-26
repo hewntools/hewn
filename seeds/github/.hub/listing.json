@@ -36,7 +36,6 @@
     ]
   },
   "secret": {
-    "chip": "Your GitHub token · read-only",
     "title": "A GitHub token",
     "kind": "Fine-grained · you make it on GitHub",
     "can": [
