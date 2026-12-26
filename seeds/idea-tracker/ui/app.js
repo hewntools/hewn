@@ -3,6 +3,7 @@ import { emptyStateMessage, hiddenClosedFooter } from "./empty-state.js";
 import { STATUSES, LIVE, OPEN, CLOSED, LABEL, groupIdeas } from "./statuses.js";
 import { LIMITS, checkTitle, checkPitch, checkUrl, checkNote, splitTags, checkTag, checkTags } from "./validate.js";
 import { createFakeBackend } from "./fake.js";
+import { leaveSaver, tagList } from "./sheet.js";
 
 // ---- talking to the capability ----
 // Latest contract versions, pinned so a later version can't change what the screen sees.
@@ -71,6 +72,22 @@ function ago(iso) {
 }
 
 const fullDate = (iso) => dateTime.format(new Date(iso));
+const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+const dayMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
+const dayMonthYear = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
+
+// A note's date, the same in every Official App: relative while recent (this week), else a short date ("26 Dec"),
+// with the year only when it isn't this year's.
+function noteDate(iso) {
+  const t = new Date(iso);
+  const s = (Date.now() - t.getTime()) / 1000;
+  if (s < 60) return "Just now";
+  if (s < 3600) return cap(rtf.format(-Math.floor(s / 60), "minute"));
+  if (s < 86400) return cap(rtf.format(-Math.floor(s / 3600), "hour"));
+  const days = Math.floor(s / 86400);
+  if (days < 7) return cap(rtf.format(-days, "day"));
+  return (t.getFullYear() === new Date().getFullYear() ? dayMonth : dayMonthYear).format(t);
+}
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const short = (text, n = 60) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
 
@@ -84,10 +101,27 @@ function linkLabel(url) {
 }
 
 // ---- feedback ----
-function toast(text) {
-  const t = h("div", { class: "toast" }, text);
+// An open sheet is in the top layer, and the page outside it takes no clicks. The toasts' region
+// moves into the open sheet and is a popover, shown again with each toast so it comes above
+// the sheet: Undo stays in reach.
+function raiseToasts(region) {
+  const host = document.querySelector("dialog[open]:modal") ?? document.body;
+  if (region.parentElement !== host) {
+    host.append(region);
+    // Back to the page when the sheet closes, so a toast still showing (an Undo) stays in view.
+    if (host !== document.body) host.addEventListener("close", () => { document.body.append(region); if (region.children.length) raiseToasts(region); }, { once: true });
+  }
+  if (!region.showPopover) return;
+  if (region.matches(":popover-open")) region.hidePopover();
+  region.showPopover();
+}
+
+function toast(text, action) {
+  const t = h("div", { class: "toast" }, h("span", {}, text));
+  if (action) t.append(h("button", { type: "button", class: "sm", onclick: () => { t.remove(); action.run(); } }, action.label));
   $("#toasts").append(t);
-  setTimeout(() => t.remove(), 3000);
+  raiseToasts($("#toasts"));
+  setTimeout(() => t.remove(), action ? 7000 : 3000);
 }
 
 const errorNotice = (res) => h("div", { class: "notice danger" }, res.message || "Something went wrong. Try again.");
@@ -769,14 +803,14 @@ async function openIdea(id) {
   renderDetail(res.result);
 }
 
-// Esc and Close ask first when there are unsaved edits.
+// Esc and Close: a field being edited is left first, so it saves (#666: every field saves when it's left).
 async function requestClose() {
-  if (detail.form?.dirty() && !(await askConfirm({ title: "Discard your changes?", text: "Edits you haven't saved will be lost.", ok: "Discard" }))) return;
+  if (dlg.contains(document.activeElement)) document.activeElement.blur();
   closeDetail();
 }
 
-dlg.addEventListener("cancel", (ev) => {
-  if (detail.form?.dirty()) { ev.preventDefault(); requestClose(); }
+dlg.addEventListener("cancel", () => {
+  if (dlg.contains(document.activeElement)) document.activeElement.blur();
 });
 
 function closeDetail(fromNav = false) {
@@ -796,198 +830,275 @@ function closeDetail(fromNav = false) {
 
 dlg.addEventListener("close", () => { if (!detail.closing && detail.id) closeDetail(); });
 
+// Hewn's pixel ⋯: three pixels across the middle of a 5×5 cell.
+function moreGlyph() {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 5 5");
+  svg.setAttribute("class", "btn-glyph");
+  svg.setAttribute("shape-rendering", "crispEdges");
+  svg.setAttribute("aria-hidden", "true");
+  for (const x of [0, 2, 4]) {
+    const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    for (const [k, v] of Object.entries({ x, y: 2, width: 1, height: 1 })) r.setAttribute(k, String(v));
+    svg.append(r);
+  }
+  return svg;
+}
+
+// A field that saves when it's left (#666): no Save button, nothing says it saved. One that couldn't save turns red,
+// with why, and Try again when trying again could help. Saves go one after another.
+const saving = { tail: Promise.resolve() };
+function saveOnLeave(field, { read, save, now = false }) {
+  const line = h("div", { class: "field-error", "aria-live": "polite" });
+  const run = leaveSaver({
+    read, save, queue: saving,
+    show: {
+      clear: () => { field.classList.remove("failed"); line.remove(); },
+      fail: (message, retry) => {
+        field.classList.add("failed");
+        line.replaceChildren(h("span", {}, message), retry ? h("button", { type: "button", onclick: () => retry() }, "Try again") : "");
+        field.append(line);
+      },
+      // The sheet closed (Esc, Close) or moved on before the save came back.
+      gone: () => !field.isConnected || !field.closest("dialog[open]"),
+      lost: () => toast("A change didn't save. Open the idea and try again."),
+    },
+  });
+  if (!now) field.addEventListener("focusout", (e) => { if (!field.contains(e.relatedTarget)) run(); });
+  return run;
+}
+
+// Tags in one box: a chip each (its × takes it off), then the input that adds one. Enter or a comma adds;
+// Backspace in the empty input takes off the last.
+function boxedTags(initial, onError) {
+  const list = tagList(initial);
+  const input = h("input", { type: "text", list: "tag-options", placeholder: "Add a tag", "aria-label": "Add a tag", enterkeyhint: "enter", autocomplete: "off" });
+  const box = h("div", { class: "tag-box" });
+  const render = () => box.replaceChildren(...list.tags.map((t) => h("button", {
+    type: "button", class: "chip plain", "aria-label": `Remove tag ${t}`,
+    onclick: () => { list.remove(t); render(); input.focus(); },
+  }, t, h("span", { class: "x", "aria-hidden": "true" }, "×"))), input);
+  // What's typed is added, and the input empties, only when every tag in it is good. Returns the error.
+  const add = () => {
+    const err = list.add(input.value);
+    if (!err) { input.value = ""; render(); input.focus(); }
+    return err;
+  };
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && !ev.isComposing && input.value.trim()) { ev.preventDefault(); onError(add()); }
+    else if (ev.key === "Backspace" && !input.value && list.tags.length) { list.pop(); render(); input.focus(); }
+  });
+  input.addEventListener("input", (ev) => { if (input.value.includes(",") || ev.inputType === "insertReplacementText") onError(add()); });
+  render();
+  return { box, input, value: () => { const err = input.value.trim() ? add() : null; if (err) throw new Error(err); return list.tags; }, reset: (l) => { list.reset(l); render(); } };
+}
+
 function renderDetail(d) {
   detail.data = d;
   const head = h("div", { class: "stack" });
   const heading = h("h2", { id: "d-heading", class: "long" }, d.title);
-  // Where the idea is on its way from raw to shipped; parked and killed sit off the path.
+  // Where the idea is on its way from raw to shipped: a tap on a stage moves it there. Parked and killed sit off the
+  // path (the ⋯ menu moves it there), and show as a pill.
   const FLOW = ["raw", "exploring", "validating", "active", "shipped"];
+  const setStatus = async (status) => {
+    const res = await call("update_idea", { id: d.id, status });
+    if (res.error) { toast("Couldn't move it. Try again."); return; }
+    refresh();
+    if (detail.id !== d.id) return;
+    detail.data = res.result;
+    renderHead();
+    renderMenu();
+  };
   const renderHead = () => {
     const cur = detail.data.status;
     const at = FLOW.indexOf(cur);
     head.replaceChildren(
-      at >= 0
-        ? h("div", { class: `track st-${cur}`, role: "img", "aria-label": `Stage ${at + 1} of ${FLOW.length}: ${LABEL[cur]}` },
-            ...FLOW.map((s, i) => h("span", { class: i < at ? "done" : i === at ? "now" : "", "aria-hidden": "true" }, LABEL[s])))
-        : h("div", {}, statusPill(cur)),
+      h("div", { class: `track st-${cur}`, role: "group", "aria-label": "Stage" },
+        ...FLOW.map((s, i) => h("button", { type: "button", class: at >= 0 && i < at ? "done" : i === at ? "now" : "", "aria-pressed": String(i === at), onclick: () => { if (s !== detail.data.status) setStatus(s); } }, h("span", {}, LABEL[s])))),
       h("div", { class: "d-sub" },
-        h("span", { title: fullDate(detail.data.status_changed_at) }, `${LABEL[cur]} since ${ago(detail.data.status_changed_at)}`),
-        h("span", { title: fullDate(detail.data.created_at) }, `Added ${ago(detail.data.created_at)}`),
+        at < 0 ? statusPill(cur) : "",
+        h("span", { title: `Since ${fullDate(detail.data.status_changed_at)}. Added ${fullDate(detail.data.created_at)}.` },
+          `${LABEL[cur]} since ${ago(detail.data.status_changed_at)}. Added ${ago(detail.data.created_at)}.`),
       ),
     );
   };
   renderHead();
 
-  // Edit form
-  const fTitle = makeField("Title", textInput({ value: d.title, required: true }), { check: checkTitle, hint: `Up to ${LIMITS.title} characters` });
-  const fPitch = makeField("Pitch", textArea({ rows: 3 }), { check: checkPitch, hint: `Up to ${LIMITS.pitch} characters` });
-  fPitch.control.value = d.pitch || "";
-  const fUrl = makeField("Link", textInput({ type: "url", inputmode: "url", value: d.url || "", placeholder: "https://" }), { check: checkUrl, hint: "Optional, http or https" });
-  const openLink = h("div", { class: "long" });
+  // The fields: each saves when it's left.
+  const save = async (patch) => {
+    const res = await call("update_idea", { id: d.id, ...patch });
+    if (res.error) return res;
+    // The list refreshes even when the sheet closed meanwhile: Esc or Close starts the save, then closes.
+    refresh();
+    if (detail.id === d.id) {
+      detail.data = res.result;
+      heading.textContent = res.result.title;
+      renderHead();
+      renderMenu();
+      renderLink();
+    }
+    return res;
+  };
+  const checked = (check, raw) => { const err = check(raw); if (err) throw new Error(err); return raw.trim(); };
+  const field = (label, control, cls = "") => h("label", { class: `field ${cls}`.trim() }, h("span", { class: "label" }, label), control);
+  const title = h("input", { type: "text", value: d.title, required: true, maxlength: String(LIMITS.title), autocomplete: "off" });
+  const pitch = h("textarea", { rows: 2, maxlength: String(LIMITS.pitch) });
+  pitch.value = d.pitch || "";
+  const url = h("input", { type: "url", inputmode: "url", value: d.url || "", placeholder: "https://", autocomplete: "off" });
+  const openLink = h("span", { class: "open-link" });
   const renderLink = () => openLink.replaceChildren(detail.data.url
     ? h("a", { href: detail.data.url, target: "_blank", rel: "noopener noreferrer" }, `Open ${linkLabel(detail.data.url)}`)
     : "");
   renderLink();
-  const fTags = tagEditor("Tags", d.tags);
-  const fStatus = makeField("Status", statusSelect(d.status));
-  const fRating = starInput("Rating", d.rating);
-  const formMsg = h("div", { "aria-live": "polite" });
-  const saveBtn = h("button", { type: "submit", class: "primary" }, "Save changes");
-
-  const patch = () => {
-    const cur = detail.data;
-    const p = {};
-    const title = fTitle.control.value.replace(/[\r\n]+/g, " ").trim();
-    const pitch = fPitch.control.value.trim();
-    const url = fUrl.control.value.trim();
-    if (title !== cur.title) p.title = title;
-    if (pitch !== (cur.pitch || "")) p.pitch = pitch;
-    if (url !== (cur.url || "")) p.url = url;
-    if (fTags.value.join(",") !== cur.tags.join(",")) p.tags = fTags.value;
-    if (fStatus.control.value !== cur.status) p.status = fStatus.control.value;
-    if ((fRating.value ?? null) !== cur.rating) p.rating = fRating.value;
-    return p;
+  const fTitle = field("Title", title, "full");
+  const fPitch = field("Pitch", pitch, "full");
+  const fUrl = h("div", { class: "field" }, h("label", { class: "label-row" }, h("span", { class: "field-label" }, "Link"), openLink), url);
+  url.setAttribute("aria-label", "Link");
+  // One error line at a time; a good add takes it away.
+  const tagErr = (err) => {
+    fTags.querySelector(".field-error")?.remove();
+    fTags.classList.toggle("failed", !!err);
+    if (err) fTags.append(h("div", { class: "field-error" }, err));
   };
+  const tags = boxedTags(d.tags, tagErr);
+  const fTags = h("div", { class: "field full" }, h("span", { class: "field-label" }, "Tags"), tags.box);
+  const fRating = h("div", { class: "field" });
+  let saveRating = () => {};
+  const rating = starInput("Rating", d.rating, () => saveRating());
+  saveRating = saveOnLeave(fRating, { read: () => rating.value ?? null, save: (r) => save({ rating: r }), now: true });
+  rating.el.querySelector(".row > button.ghost.sm")?.remove(); // tapping the same star again clears it
+  fRating.append(...rating.el.childNodes);
 
-  const form = h("form", { class: "stack", novalidate: true, autocomplete: "off", "aria-label": "Edit idea" },
-    fTitle.el, fPitch.el, fUrl.el, openLink, fTags.el,
-    h("div", { class: "row start" }, fStatus.el, fRating.el),
-    formMsg,
-    h("div", { class: "actions" }, saveBtn),
-  );
-  form.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const errors = [
-      [fTitle.validate(true), fTitle.control],
-      [fPitch.validate(true), fPitch.control],
-      [fUrl.validate(true), fUrl.control],
-      [fTags.commit(), fTags.input],
-    ].filter(([e]) => e);
-    if (errors.length) { errors[0][1].focus(); return; }
-    const p = patch();
-    if (!Object.keys(p).length) { toast("Nothing to save"); return; }
-    saveBtn.disabled = true;
-    saveBtn.textContent = "Saving…";
-    const res = await call("update_idea", { id: d.id, ...p });
-    saveBtn.disabled = false;
-    saveBtn.textContent = "Save changes";
-    if (detail.id !== d.id) return;
-    if (res.error) { formMsg.replaceChildren(errorNotice(res)); return; }
-    formMsg.replaceChildren();
-    const r = res.result;
-    detail.data = r;
-    // Show what the server stored (trimmed text, normalized tags).
-    fTitle.control.value = r.title;
-    fPitch.control.value = r.pitch || "";
-    fUrl.control.value = r.url || "";
-    fTags.reset(r.tags);
-    heading.textContent = r.title;
-    renderHead();
-    renderLink();
-    toast("Saved");
-    refresh();
+  saveOnLeave(fTitle, { read: () => checked(checkTitle, title.value.replace(/[\r\n]+/g, " ")), save: (v) => save({ title: v }) });
+  saveOnLeave(fPitch, { read: () => checked(checkPitch, pitch.value), save: (v) => save({ pitch: v }) });
+  saveOnLeave(fUrl, { read: () => checked(checkUrl, url.value), save: (v) => save({ url: v }) });
+  saveOnLeave(fTags, {
+    read: () => { tagErr(null); const v = tags.value(); const err = checkTags(v); if (err) throw new Error(err); return v; },
+    save: (v) => save({ tags: v }),
   });
 
-  // Notes
+  const form = h("form", { class: "form-grid", novalidate: true, autocomplete: "off", "aria-label": "Idea", onsubmit: (ev) => ev.preventDefault() },
+    fTitle, fPitch, fUrl, fRating, fTags);
+
+  // Notes: a row each, newest first, its ✕ deletes it at once (Undo in the toast). The box above them adds one with Enter.
   const notesWrap = h("div", { class: "stack d-section" });
-  const fNote = makeField("New note", textArea({ rows: 3 }, { multiline: true }), { check: checkNote, hint: "Ctrl+Enter adds it" });
-  const noteMsg = h("div", { "aria-live": "polite" });
-  const noteBtn = h("button", { type: "submit" }, "Add note");
-  const noteForm = h("form", { class: "stack", novalidate: true, "aria-label": "Add a note" },
-    fNote.el, noteMsg, h("div", { class: "row" }, noteBtn));
-  noteForm.addEventListener("submit", async (ev) => {
+  const noteBox = h("textarea", { rows: 1, class: "add-line", placeholder: "Add a note", "aria-label": "Add a note", maxlength: String(LIMITS.note), enterkeyhint: "done" });
+  const fNote = h("div", { class: "field" }, noteBox);
+  const addNote = async (body) => {
+    const res = await call("add_note", { id: d.id, body });
+    if (!res.error) refresh();
+    if (detail.id !== d.id) return res;
+    if (!res.error) {
+      detail.data = { ...detail.data, notes: res.result.notes, note_count: res.result.note_count, updated_at: res.result.updated_at };
+      renderNotes();
+    }
+    return res;
+  };
+  noteBox.addEventListener("keydown", async (ev) => {
+    if (ev.key !== "Enter" || ev.shiftKey || ev.isComposing) return;
     ev.preventDefault();
-    if (fNote.validate(true)) { fNote.control.focus(); return; }
-    noteBtn.disabled = true;
-    noteBtn.textContent = "Adding…";
-    const res = await call("add_note", { id: d.id, body: fNote.control.value.trim() });
-    noteBtn.disabled = false;
-    noteBtn.textContent = "Add note";
-    if (detail.id !== d.id) return;
-    if (res.error) { noteMsg.replaceChildren(errorNotice(res)); return; }
-    noteMsg.replaceChildren();
-    fNote.control.value = "";
-    fNote.reset();
-    detail.data = { ...detail.data, notes: res.result.notes, note_count: res.result.note_count, updated_at: res.result.updated_at };
-    renderNotes();
-    fNote.control.focus();
-    toast("Note added");
-    refresh();
+    const body = noteBox.value.trim();
+    if (!body || noteBox.disabled) return;
+    fNote.classList.remove("failed");
+    fNote.querySelector(".field-error")?.remove();
+    const err = checkNote(body);
+    if (err) { fNote.classList.add("failed"); fNote.append(h("div", { class: "field-error" }, err)); return; }
+    noteBox.disabled = true;
+    const res = await addNote(body);
+    noteBox.disabled = false;
+    if (res.error) {
+      fNote.classList.add("failed");
+      fNote.append(h("div", { class: "field-error" }, h("span", {}, "Couldn't add it."), h("button", { type: "button", onclick: () => noteBox.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })) }, "Try again")));
+    } else noteBox.value = "";
+    noteBox.focus();
   });
 
   function renderNotes() {
     const notes = detail.data.notes;
     notesWrap.replaceChildren(
       h("h3", {}, "Notes", notes.length ? h("span", { class: "n" }, String(notes.length)) : null),
-      noteForm,
+      // Newest first, so the box that adds one is on top (sketch B).
+      fNote,
       notes.length
-        ? h("ul", { class: "list" }, ...notes.map((n, ix) => h("li", {},
+        ? h("ul", { class: "list notes" }, ...notes.map((n, ix) => h("li", {},
             h("div", { class: "grow long" },
               h("div", { class: "pre" }, n.body),
-              h("div", { class: "note-when" }, h("span", {}, fullDate(n.created_at)), h("span", {}, ago(n.created_at))),
+              h("div", { class: "note-when" }, h("span", { title: fullDate(n.created_at) }, noteDate(n.created_at))),
             ),
-            h("button", { type: "button", class: "ghost sm danger", "aria-label": `Delete note from ${fullDate(n.created_at)}`, onclick: () => deleteNote(n, ix) }, "Delete"),
+            h("button", { type: "button", class: "del-x", "aria-label": `Delete the note from ${fullDate(n.created_at)}`, onclick: () => deleteNote(n, ix) }),
           )))
-        : h("p", { class: "muted" }, "No notes yet. Jot down what you learn as the idea develops."),
+        : "",
     );
   }
 
   async function deleteNote(n, ix) {
-    const ok = await askConfirm({ title: "Delete this note?", text: `The note from ${fullDate(n.created_at)} will be gone for good.`, ok: "Delete note" });
-    if (!ok) return;
     const res = await call("delete_note", { id: d.id, note_id: n.id });
     if (detail.id !== d.id) return;
-    if (res.error) { noteMsg.replaceChildren(errorNotice(res)); return; }
+    if (res.error) { toast("Couldn't delete the note. Try again."); return; }
     const notes = detail.data.notes.filter((x) => x.id !== n.id);
     detail.data = { ...detail.data, notes, note_count: notes.length };
     renderNotes();
-    const buttons = notesWrap.querySelectorAll("ul.list button");
-    (buttons[Math.min(ix, buttons.length - 1)] || fNote.control).focus();
-    toast("Note deleted");
+    const buttons = notesWrap.querySelectorAll("ul.list .del-x");
+    (buttons[Math.min(ix, buttons.length - 1)] || noteBox).focus();
+    // Undo puts its words back, as a note of now.
+    toast("Note deleted", { label: "Undo", run: async () => { if (detail.id === d.id) await addNote(n.body); else await call("add_note", { id: d.id, body: n.body }); } });
     refresh();
   }
 
-  // Delete idea
-  const delMsg = h("div", { "aria-live": "polite" });
-  const delBtn = h("button", { type: "button", class: "danger", onclick: deleteIdea }, "Delete idea");
+  // The ⋯ menu: back to its stage when it's parked or killed, off the path (Parked, Killed), and the idea's delete,
+  // named and asking first.
+  const menu = h("div", { class: "menu more-menu", role: "menu", hidden: true });
+  const moreBtn = h("button", { type: "button", class: "ghost sm icon-only", id: "d-more", "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": "More" }, moreGlyph());
+  const showMenu = (on) => { menu.hidden = !on; moreBtn.setAttribute("aria-expanded", String(on)); };
+  const moveItem = (s, words) => h("button", { type: "button", class: "menu-item", role: "menuitem", onclick: () => { showMenu(false); setStatus(s); } }, words);
+  const renderMenu = () => {
+    const back = detail.data.stage_before;
+    menu.replaceChildren(
+      back && (detail.data.status === "parked" || detail.data.status === "killed") ? moveItem(back, `Move back to ${LABEL[back]}`) : "",
+      ...["parked", "killed"].filter((s) => s !== detail.data.status).map((s) => moveItem(s, `Move to ${LABEL[s]}`)),
+      h("hr"),
+      h("button", { type: "button", class: "menu-item danger named", role: "menuitem", onclick: () => { showMenu(false); deleteIdea(); } },
+        h("span", {}, "Delete\u00a0"), h("span", { class: "cut" }, detail.data.title), h("span", {}, "…")),
+    );
+  };
+  renderMenu();
+  moreBtn.addEventListener("click", (ev) => { ev.stopPropagation(); showMenu(menu.hidden); if (!menu.hidden) menu.querySelector("button")?.focus(); });
+  menu.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); showMenu(false); moreBtn.focus(); } });
+  // One listener for the sheet, whichever idea it shows.
+  if (detail.closeMenu) body.removeEventListener("click", detail.closeMenu);
+  detail.closeMenu = (ev) => { if (!menu.contains(ev.target) && ev.target !== moreBtn) showMenu(false); };
+  body.addEventListener("click", detail.closeMenu);
+
   async function deleteIdea() {
     const n = detail.data.notes.length;
     const ok = await askConfirm({
-      title: "Delete this idea?",
-      text: `“${short(detail.data.title, 120)}”${n ? ` and its ${plural(n, "note")}` : ""} will be gone for good. To keep it on record, set its status to Killed instead.`,
-      ok: "Delete idea",
+      title: `Delete “${short(detail.data.title, 80)}”?`,
+      text: n ? `Its ${plural(n, "note")} ${n === 1 ? "is" : "are"} deleted too.` : "",
+      ok: "Delete",
     });
     if (!ok) return;
-    delBtn.disabled = true;
     const res = await call("delete_idea", { id: d.id });
-    delBtn.disabled = false;
     if (detail.id !== d.id) return;
-    if (res.error) { delMsg.replaceChildren(errorNotice(res)); return; }
-    const title = detail.data.title;
-    detail.form = null;
+    if (res.error) { toast("Couldn't delete the idea. Try again."); return; }
+    const t = detail.data.title;
     closeDetail();
-    toast(`Deleted “${short(title)}”`);
+    toast(`“${short(t)}” deleted`);
     refresh();
   }
 
-  detail.form = {
-    dirty: () => Object.keys(patch()).length > 0 || !!fNote.control.value.trim() || !!fTags.input.value.trim(),
-  };
+  detail.form = { dirty: () => false };
 
   renderNotes();
   body.replaceChildren(
-    h("div", { class: "row between start" }, h("div", { class: "stack long grow" }, heading, head), closeButton()),
+    h("div", { class: "row between start" },
+      h("div", { class: "long grow" }, heading),
+      h("span", { class: "more-wrap" }, moreBtn, menu),
+      closeButton()),
+    head,
     form,
     notesWrap,
-    h("div", { class: "stack d-section" },
-      h("div", { class: "row between" },
-        h("span", { class: "muted" }, "Removes the idea, its tags and notes for good."),
-        delBtn,
-      ),
-      delMsg,
-    ),
   );
-  fTitle.control.focus();
+  title.focus();
 }
 
 // ---- start ----

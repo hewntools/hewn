@@ -8,7 +8,7 @@ import { morph, settled } from "./motion.js";
 import { askFixLatest, fixButton, openCapability, openChange } from "./tool-actions.js";
 import { field } from "./tool.js";
 
-export { addWidgetSheet, boxPx, placeMarkTips, renderer as widgetRenderer, segmented, SIZE_BOX, sizeList, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
+export { addWidgetSheet, boxPx, readyWidgets, placeMarkTips, renderer as widgetRenderer, segmented, SIZE_BOX, sizeList, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
 
 // ---------- widgets on Home ----------
 
@@ -629,6 +629,49 @@ function scrollBar(row) {
     for (const kind of ["pointerup", "pointercancel"]) bar.addEventListener(kind, end);
   });
   return bar;
+}
+
+/**
+ * #676 A tool's widgets at the foot of the page shown when its install is ready: each once, with Add to Home…, which
+ * opens the add sheet for it (its size is picked there) and turns into an On Home pill once it's added. While the tool
+ * has data of its own, each shows live at its size on Home, else the size the add sheet starts at; until then a live
+ * widget would only say it's empty, so the widget is named alone. It takes `slot`'s place; a tool without widgets
+ * leaves nothing there.
+ */
+async function readyWidgets(c, slot) {
+  const [{ gallery, layout }, data] = await Promise.all([api("/home"), api(`/capabilities/${enc(c.id)}/data`).catch(() => null)]);
+  const offered = gallery.find((g) => g.capabilityId === c.id)?.widgets ?? [];
+  if (!offered.length) return void slot.remove();
+  const live = (data?.rows ?? 0) > 0;
+  const placed = (w, on) => on.find((e) => e.type === "widget" && e.id === c.id && e.widget === w.name);
+  const rows = offered.map((w) => {
+    const home = placed(w, layout);
+    const stage = h("div", {});
+    const show = (size) => live && put(stage, widgetPreview(c, c.id, w, { size }).el);
+    show(home?.size ?? (w.sizes.includes("medium") ? "medium" : sizesOf(w.sizes)[0]));
+    const right = h("span", { class: "row tight" });
+    const onHome = (e) => {
+      put(right, h("span", { class: "pill ok" }, "On Home"));
+      show(e.size);
+    };
+    const add = h("button", { class: "sm primary" }, "Add to Home…");
+    add.addEventListener("click", async () => {
+      add.disabled = true;
+      try {
+        await addWidgetSheet({ capabilityId: c.id, widget: w.name, onAdded: () => {} });
+        const now = placed(w, (await api("/home")).layout);
+        if (now) onHome(now);
+      } catch (err) {
+        fail(err);
+      } finally {
+        add.disabled = false;
+      }
+    });
+    if (home) onHome(home);
+    else put(right, add);
+    return h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("span", {}, w.title), right), live && stage);
+  });
+  slot.replaceWith(h("section", { class: "ready-widgets stack-md", "aria-label": "Widgets" }, h("div", { class: "strong" }, "Widgets"), rows));
 }
 
 /**
