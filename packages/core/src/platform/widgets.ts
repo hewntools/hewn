@@ -300,7 +300,7 @@ export class Widgets extends Domain {
   showOnHome(owner: Agent, id: string, shown: boolean): void {
     requireOwner(owner);
     const icons = this.iconsInOrder(owner);
-    if (!icons.some((i) => i.id === id)) throw new PlatformError("not_found", `no tool ${id} on Home`);
+    if (!icons.some((i) => i.id === id)) throw new PlatformError("not_found", `no app ${id} on Home`);
     const stored = this.storedToSave(owner) ?? [];
     const named = new Set(stored.flatMap((e) => (e.type === "icon" ? [e.id] : e.type === "folder" ? e.ids : [])));
     if (stored.some((e) => e.type === "folder" && e.ids.includes(id))) throw new PlatformError("invalid_request", "an app in a folder stays on Home");

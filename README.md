@@ -9,7 +9,7 @@
 </p>
 <h1 align="center">Your agents build software for you.<br>Give them somewhere to run it.</h1>
 
-<p align="center"><img src="docs/images/home.png" alt="Hewn's Home: your tools and widgets" width="840"></p>
+<p align="center"><img src="docs/images/home.png" alt="Hewn's Home: your apps and widgets" width="840"></p>
 
 <p align="center">Hewn is a runtime for agent-built apps, reachable from all your agents.<br><a href="https://hewn.tools"><b>hewn.tools</b></a></p>
 
@@ -32,7 +32,7 @@ Hewn keeps small [apps](docs/concepts.md#tools) of your own (a running log, a re
   <picture>
     <source srcset="docs/images/agents-share-dark.png" media="(prefers-color-scheme: dark)">
     <source srcset="docs/images/agents-share-light.png" media="(prefers-color-scheme: light)">
-    <img src="docs/images/agents-share-light.png" alt="Claude Code records a run with a Hewn tool; ChatGPT, asked how the running is going, shows the same tool's weekly chart" width="600">
+    <img src="docs/images/agents-share-light.png" alt="Claude Code records a run with a Hewn app; ChatGPT, asked how the running is going, shows the same app's weekly chart" width="600">
   </picture>
 </p>
 

@@ -4,7 +4,7 @@ Hewn is a personal capability platform that runs on the owner's own machine. A *
 
 Source: GitHub `hewntools/hewn` (main). See `packages/ui/src/ui.css` (the stylesheet), `packages/host-workerd/web/app/` and `web/app.css` (the web client), `packages/host-workerd/web/logos/`.
 
-**Jobs.** Hewn has two: **Builds tools** (talks the request through and builds it; one agent, one model and effort) and **Thinks inside tools** (a model provider's API, with your key).
+**Jobs.** Hewn has two: **Builds apps** (talks the request through and builds it; one agent, one model and effort) and **Thinks inside apps** (a model provider's API, with your key).
 
 **Direction:** dark smoked glass, a leaf-green signal accent, pixel glyphs, and a mono typeface for machine output. It should feel like a phone home screen for your own software: calm by default, alive only when something is being made.
 
@@ -248,8 +248,8 @@ Every Change… opens the tool with `.with-drawer > .drawer-main + .drawer` (400
 | Job (owner-facing) | Internal | Runs on | Paid by |
 |---|---|---|---|
 | Writes the spec | intake | an agent CLI on this machine | your subscription |
-| Builds tools | builder | an agent CLI on this machine | your subscription |
-| Thinks inside tools | model port | provider API | your API key, metered |
+| Builds apps | builder | an agent CLI on this machine | your subscription |
+| Thinks inside apps | model port | provider API | your API key, metered |
 
 Agents (inbound MCP) show one row per identity with `.role-chips` ("uses your tools" accent; "builds tools", "writes the spec" link to Settings › AI). "Add…" offers the three ways in. A model is a grant row with a tier select; with no provider, the key goes in the same sheet.
 

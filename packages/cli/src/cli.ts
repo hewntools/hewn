@@ -1109,7 +1109,7 @@ async function agentsCommand(c: PlatformClient) {
       return console.log(`✔ ${target} revoked: its next call fails. Connect it again to restore access.`);
     }
     default:
-      throw new Error("usage: hewn agents [list | pending | approve <code> | deny <code> | scopes <agent> <scopes> | tool <agent> <app> on|off | revoke <agent>]");
+      throw new Error("usage: hewn agents [list | pending | approve <code> | deny <code> | scopes <agent> <scopes> | app <agent> <app> on|off | revoke <agent>]");
   }
 }
 
