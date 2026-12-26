@@ -225,7 +225,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
       const inside = members.map((c) => addTile(c, f).el);
       f.inside = inside;
       // Open, in Edit Home too: there a tool in it is dragged, never opened, and past the panel's edge it is on Home.
-      const open = () => noMenus(openFolder(f, inside, { editing: () => grid.classList.contains("editing"), out: (el) => takeOut(f, el), byTouch, moved: (els) => reordered(f, els) }));
+      const open = () => noMenus(openFolder(f, inside, { density, editing: () => grid.classList.contains("editing"), out: (el) => takeOut(f, el), byTouch, moved: (els) => reordered(f, els) }));
       f.el = folderTile(f, members, {
         tools: inside,
         open,
@@ -660,7 +660,10 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   );
   // Home's own menu, on its empty space: a right-click there, or a finger held there (Safari on an iPhone sends no
   // contextmenu for a long press, and selected text instead: smoke round 3 of 0.4.17). None in Edit Home.
-  const homeMenu = (x, y) => !grid.classList.contains("editing") && openMenu([["Edit Home", enterEdit]], x, y);
+  // Three lines, each glyph beside its word, Edit Home apart below a line (#677, the maintainer's pick).
+  const homeMenu = (x, y) =>
+    !grid.classList.contains("editing") &&
+    openMenu([["Add widget", () => addWidgetSheet(), { icon: "widgets" }], ["New…", () => go("#/new"), { icon: "new" }], "-", ["Edit Home", enterEdit, { icon: "change" }]], x, y);
   grid.addEventListener("contextmenu", (e) => {
     if (e.target.closest(".tile, .tile-widget") || grid.classList.contains("editing")) return;
     e.preventDefault();
@@ -1444,10 +1447,10 @@ function folderTile(f, members, { tools = [], open, items, renamed }) {
  * A folder, open: a glass panel over Home with its name and its tools on Home's own tiles. A tap outside it, or Esc,
  * closes it. `editing()`: Edit Home is open, where a tool in it is dragged and never opened. A tool dragged past the
  * panel's edge is on Home from there on: `out(el)` puts its tile there, and the panel closes. `byTouch`: Home's move
- * by touch, which the panel's tools join.
+ * by touch, which the panel's tools join. `density`: Home's spacing, which its tools stand at too (#675).
  */
-function openFolder(f, tiles, { editing = () => false, out, byTouch, moved } = {}) {
-  const inner = h("div", { class: "home-grid folder-grid", style: { "--n": Math.min(tiles.length, 4) } }, tiles);
+function openFolder(f, tiles, { density = "between", editing = () => false, out, byTouch, moved } = {}) {
+  const inner = h("div", { class: `home-grid folder-grid d-${density}`, style: { "--n": Math.min(tiles.length, 4) } }, tiles);
   const dlg = h("dialog", { class: "folder", "aria-label": f.name }, h("h2", {}, f.name), inner);
   const past = (e) => {
     const r = dlg.getBoundingClientRect();

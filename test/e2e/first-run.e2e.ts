@@ -1933,14 +1933,16 @@ try {
     await page.keyboard.press("Escape");
   });
 
-  await step("a connection that asks for a secret shows it: a chip on its card, and on its page \"Secret\" above \"What it needs\", with what the secret may do, where to paste it and where to make one (follow-up to #392)", async () => {
+  await step("a connection that asks for a secret shows it on its page: \"Secret\" above \"What it needs\", with what the secret may do, where to paste it and where to make one (follow-up to #392); its card in Official Tools names neither the secret nor the hosts it reaches (#675)", async () => {
     await page.goto(`${web}/#/new/tools`);
     await page.locator(".hub-card", { hasText: "Habits" }).waitFor();
-    if (await page.locator(".hub-card", { hasText: "Habits" }).locator(".secret-chip").count()) throw new Error("Habits asks for no secret, yet its card has a chip");
-    // GitHub's card, on whichever page of Official Tools it is: found by its name.
+    // GitHub's card, on whichever page of Official Tools it is: found by its name. Its secret and hosts are on its
+    // install sheet and its page.
     await page.getByRole("searchbox", { name: "Search Official Tools" }).fill("GitHub");
-    const card = page.locator(".hub-card", { hasText: "GitHub" }).filter({ has: page.locator(".secret-chip") });
-    await card.locator(".secret-chip", { hasText: "Your GitHub token · read-only" }).waitFor();
+    const card = page.locator(".hub-card", { hasText: "GitHub" }).first();
+    await card.waitFor();
+    const said = (await card.innerText()).replace(/\s+/g, " ");
+    if (/reaches|Your GitHub token/.test(said)) throw new Error(`GitHub's card in Official Tools: "${said}" (no hosts, no secret)`);
     await page.goto(`${web}/#/new/tools/github`);
     const key = page.locator(".secret-card");
     await key.getByText("A GitHub token", { exact: true }).waitFor();
@@ -1959,7 +1961,7 @@ try {
           const p = await ctx.newPage();
           await p.goto(`${web}/#/new/tools`);
           await p.getByRole("searchbox", { name: "Search Official Tools" }).fill("GitHub");
-          await p.locator(".secret-chip").first().evaluate((e: Element) => e.closest(".hub-card")!.scrollIntoView({ block: "center" }));
+          await p.locator(".hub-card", { hasText: "GitHub" }).first().evaluate((e: Element) => e.scrollIntoView({ block: "center" }));
           await p.screenshot({ path: shot(`secret-card-${form}-${scheme}`) });
           await p.goto(`${web}/#/new/tools/github`);
           await p.locator(".secret-card").evaluate((e: Element, block: string) => e.scrollIntoView({ block: block as ScrollLogicalPosition }), form === "phone" ? "start" : "center");
@@ -8229,7 +8231,10 @@ export const operations = {
       const bg = await menu(p);
       await away();
       if (!refusedEarly || !refusedLate) throw new Error(`${browserName}: a finger held on Home's empty space lets text be selected: ${said([refusedEarly, refusedLate])} (before the menu, after it)`);
-      if (bg.open !== 1 || said(bg.lines) !== said(["Edit Home"]) || !bg.focused || bg.ring) throw new Error(`${browserName}: a long press on Home's empty space: ${said(bg)} (Edit Home, focused without a ring)`);
+      if (bg.open !== 1 || said(bg.lines) !== said(["Add widget", "New…", "Edit Home"]) || !bg.focused || bg.ring) throw new Error(`${browserName}: a long press on Home's empty space: ${said(bg)} (Add widget, New… and Edit Home, focused without a ring)`);
+      // Each line with its glyph beside its word, Edit Home apart below a line (#677).
+      const lined = await p.locator(".menu.context").evaluate((m: Element) => ({ glyphs: m.querySelectorAll("[role=menuitem] .menu-glyph").length, apart: m.querySelector("hr")?.nextElementSibling?.textContent?.trim() }));
+      if (lined.glyphs !== 3 || lined.apart !== "Edit Home") throw new Error(`${browserName}: Home's own menu: ${said(lined)} (three glyphs, Edit Home below the line)`);
       await closeMenu(p);
       await p.mouse.click(empty.x, empty.y, { button: "right" });
       const right = await menu(p);
