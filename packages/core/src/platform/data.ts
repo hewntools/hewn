@@ -9,6 +9,7 @@ import { sampleOrNull } from "../bundle.ts";
 import { type CapabilityManifest, opKey } from "../manifest.ts";
 import { migrationsOf, rollbackProblems } from "../migrations.ts";
 import { Domain, type Domains } from "./context.ts";
+import { freeName, nameTaken, slugify } from "./builds.ts";
 import { REVIEW_SHOTS, reviewShotKey } from "./validation.ts";
 
 /** How many of a capability's latest calls Info › Data looks through for its last write. */
@@ -124,6 +125,7 @@ export class Data extends Domain {
     this.schedules.deleteFor(capabilityId);
     this.registry.dropWidgetCache(capabilityId);
     this.d.widgets.forget(capabilityId);
+    this.d.widgets.dropFromHome(capabilityId);
     for (const name of await this.runtime.listStates(capabilityId, "")) await this.runtime.dropState({ capabilityId, scratch: name });
     await this.runtime.dropState({ capabilityId });
     // Others' grants to call it go too: a new capability under the same id starts with none.
@@ -291,9 +293,14 @@ export class Data extends Domain {
     requireOwner(owner);
     if (!this.registry.getCapability(capabilityId)?.archivedAt) throw new PlatformError("not_found", `${capabilityId} is not archived`);
     this.notPromoting(capabilityId);
-    this.registry.setOwnerPrefs(capabilityId, { archivedAt: null });
+    // Its name taken meanwhile (it was installed again): it comes back beside that one under a free name ("Notion 2"),
+    // so the two can be told apart. Rename can give it back its name once the other is gone.
+    const row = this.registry.getCapability(capabilityId)!;
+    const name = row.displayName ?? row.name;
+    const renamed = nameTaken(this.registry, slugify(name)) ? freeName(this.registry, name) : null;
+    this.registry.setOwnerPrefs(capabilityId, { archivedAt: null, ...(renamed ? { displayName: renamed } : {}) });
     this.d.schedules.resumeFor(capabilityId);
-    this.registry.addLifecycleEvent(capabilityId, "restore", "", owner.id);
+    this.registry.addLifecycleEvent(capabilityId, "restore", renamed ? `as ${renamed}` : "", owner.id);
     this.logger(`${capabilityId} restored by ${owner.id}`);
   }
 }

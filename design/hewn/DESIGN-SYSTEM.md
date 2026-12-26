@@ -336,6 +336,7 @@ For an Official App's forms, and the pattern for any app's page.
 - Nothing shows while it saves, and there is no "Saved" line. A field that couldn't save gets a red border and a line under it: "Couldn't save" and a Try again link.
 - A list you add to (notes, ideas) ends in one box, "Add a note". Enter adds it, with no button and no hint.
 - A limit shows when it is hit, never beforehand.
+- A date whose year may be unknown (a birthday) is three boxes on one row: month, day, and an optional year.
 
 ### Delete (#666)
 One look across the Official Apps.
@@ -382,8 +383,9 @@ Its sections come in the same order as an app's Info page.
 - A folder spaces its apps with Home's spacing class.
 
 ### After an install (#676)
-The page shown when an install is ready ends with a Widgets section: each widget with its sizes live and its own Add to Home.
-- Tap a size, then Add to Home. The button turns into an "On Home" pill, and that size keeps its ring.
+The page shown when an install is ready ends with a Widgets section: each widget once, by name, with its own Add to Home….
+- Add to Home… opens the add-widget sheet, where the size is picked. After that the button turns into an "On Home" pill.
+- The page shows no sizes of its own. One place picks a widget's size: the add-widget sheet.
 - Open stays at the top. No "Got what you wanted?" after an install. An app with no widgets has no Widgets section.
 
 ### Home's menu (#677)
@@ -449,8 +451,9 @@ The classes not named above, by part. With the rest of this doc, every class sel
 - **Forms that save as you edit, and delete** (#666, the maintainer's picks: forms B, delete 1; the Official Apps use them, Gift Ideas and Idea Tracker first). Card: [Forms that save as you edit](cards/components/forms/save-as-you-edit.card.html).
   - *Fields:* `.form-grid`, labelled boxes in two columns (one under 600 px), `.full` for one that takes the row; no hints and no Save button. Each change saves when the field is left, and nothing says it saved.
   - *A failed save:* `.field.failed` turns the box red, and `.field-error` under it says why, with **Try again** where trying again could help.
-  - *Tags:* `.boxed`, one box around the chips and the input that adds one. A tag's × stays as the chip has it.
-  - *Adding to a list:* `.add-line`, the input at the end of the list ("Add a note", "Add an idea"); Enter adds what's typed.
+  - *Tags:* `.tag-box`, one box around the chips and the input that adds one. A tag's × stays as the chip has it.
+  - *Adding to a list:* `.add-line`, one box with the list ("Add a note", "Add an idea"). Enter adds what's typed. It sits at the end of a list in order (Gift Ideas), and above one that is newest first (Idea Tracker's notes).
   - *Delete:* `.del-x`, a quiet pixel ✕ at a row's end, red under the pointer. A row goes at once, with Undo in a toast. A record (a person, an idea) is deleted from its ⋯ menu and asks first, in the app's own sheet, saying what goes with it.
+  - *Known limit:* these classes live in `parts.css`, and a builder's workspace has `PLATFORM_UI.css` only. A builder that changes Gift Ideas or Idea Tracker meets them with no definition, and a tool a builder makes can't use them. Moving them into `ui.css` would take about 2 KB of its 48 KB budget, which is full: other rules would have to move out first.
 - **Home's widgets and Edit Home** ([Pass 3](#pass-3-home-and-widgets-ruled-2026-12-hewn-250)): `.size-shape` (`.lg`), `.size-shapes`, `.size-strip`, `.size-pick`, `.size-preview`, `.scroll-bar`, `.resize-grip`, `.resize-outline`, `.home-edit`, `.tile-lifted`, `.tile-gap`, `.jw-own(.loading|.busy|.stale)`, `.tile-mark`, `.app-icon.folder-tile`, `dialog.folder`.
 - **Raw values they keep** (no token matches them; tokens took the rest; the drift test's `PARTS_DRIFT` list, which only shrinks): radii 14px (`.look`, `.inset-block`), 22px (`.composer.boxed`), 10px (`.palette-item`), 7px (`.palette-dot`), 6px (`.palette-btn kbd`, `.attachment img`, the tile's ×), 4px (`.attachment-name`), 1px (`.inbox-building`, the meter's bars), 50% (the ×); font sizes 20px (`.check-mark`), 16px (the palette button's ⌕ on a phone), 13px (the ×, `.attachment-ext`), 12.5px (`.code-edit`), 10px (`.meta-label`), 9px (`.attachment-name`); the family `ui-monospace, monospace` (`.user-code`, `.pointer`).

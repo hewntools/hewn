@@ -2,6 +2,7 @@
 import { STATUSES, LABEL } from "./statuses.js";
 import { LIMITS, checkTitle, checkPitch, checkUrl, checkNote, splitTags, checkTag, checkTags } from "./validate.js";
 import { createFakeBackend } from "./fake.js";
+import { leaveSaver, tagList } from "./sheet.js";
 
 // ---- talking to the capability ----
 // Latest contract versions, pinned so a later version can't change what the screen sees.
@@ -104,7 +105,11 @@ function linkLabel(url) {
 // the sheet: Undo stays in reach.
 function raiseToasts(region) {
   const host = document.querySelector("dialog[open]:modal") ?? document.body;
-  if (region.parentElement !== host) host.append(region);
+  if (region.parentElement !== host) {
+    host.append(region);
+    // Back to the page when the sheet closes, so a toast still showing (an Undo) stays in view.
+    if (host !== document.body) host.addEventListener("close", () => { document.body.append(region); if (region.children.length) raiseToasts(region); }, { once: true });
+  }
   if (!region.showPopover) return;
   if (region.matches(":popover-open")) region.hidePopover();
   region.showPopover();
@@ -638,27 +643,23 @@ function moreGlyph() {
 
 // A field that saves when it's left (#666): no Save button, nothing says it saved. One that couldn't save turns red,
 // with why, and Try again when trying again could help. Saves go one after another.
-let saving = Promise.resolve();
+const saving = { tail: Promise.resolve() };
 function saveOnLeave(field, { read, save, now = false }) {
-  let saved = JSON.stringify(read());
   const line = h("div", { class: "field-error", "aria-live": "polite" });
-  const clear = () => { field.classList.remove("failed"); line.remove(); };
-  const fail = (message, retry) => {
-    field.classList.add("failed");
-    line.replaceChildren(h("span", {}, message), retry ? h("button", { type: "button", onclick: () => run() }, "Try again") : "");
-    field.append(line);
-  };
-  async function run() {
-    let value;
-    try { value = read(); } catch (err) { fail(err.message, false); return; }
-    if (JSON.stringify(value) === saved) { clear(); return; }
-    clear();
-    const done = saving.then(() => save(value));
-    saving = done.catch(() => {});
-    const res = await done;
-    if (res?.error) { fail("Couldn't save.", true); return; }
-    saved = JSON.stringify(value);
-  }
+  const run = leaveSaver({
+    read, save, queue: saving,
+    show: {
+      clear: () => { field.classList.remove("failed"); line.remove(); },
+      fail: (message, retry) => {
+        field.classList.add("failed");
+        line.replaceChildren(h("span", {}, message), retry ? h("button", { type: "button", onclick: () => retry() }, "Try again") : "");
+        field.append(line);
+      },
+      // The sheet closed (Esc, Close) or moved on before the save came back.
+      gone: () => !field.isConnected || !field.closest("dialog[open]"),
+      lost: () => toast("A change didn't save. Open the idea and try again."),
+    },
+  });
   if (!now) field.addEventListener("focusout", (e) => { if (!field.contains(e.relatedTarget)) run(); });
   return run;
 }
@@ -666,31 +667,26 @@ function saveOnLeave(field, { read, save, now = false }) {
 // Tags in one box: a chip each (its × takes it off), then the input that adds one. Enter or a comma adds;
 // Backspace in the empty input takes off the last.
 function boxedTags(initial, onError) {
-  let tags = [...initial];
+  const list = tagList(initial);
   const input = h("input", { type: "text", list: "tag-options", placeholder: "Add a tag", "aria-label": "Add a tag", enterkeyhint: "enter", autocomplete: "off" });
-  const box = h("div", { class: "boxed" });
-  const render = () => box.replaceChildren(...tags.map((t) => h("button", {
+  const box = h("div", { class: "tag-box" });
+  const render = () => box.replaceChildren(...list.tags.map((t) => h("button", {
     type: "button", class: "chip plain", "aria-label": `Remove tag ${t}`,
-    onclick: () => { tags = tags.filter((x) => x !== t); render(); input.focus(); },
+    onclick: () => { list.remove(t); render(); input.focus(); },
   }, t, h("span", { class: "x", "aria-hidden": "true" }, "×"))), input);
-  const add = (text) => {
-    for (const t of splitTags(text)) {
-      if (tags.includes(t)) continue;
-      const err = checkTag(t) || (tags.length >= LIMITS.tags ? `Up to ${LIMITS.tags} tags per idea.` : null);
-      if (err) { onError(err); return; }
-      tags.push(t);
-    }
-    input.value = "";
-    render();
-    input.focus();
+  // What's typed is added, and the input empties, only when every tag in it is good. Returns the error.
+  const add = () => {
+    const err = list.add(input.value);
+    if (!err) { input.value = ""; render(); input.focus(); }
+    return err;
   };
   input.addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter" && !ev.isComposing && input.value.trim()) { ev.preventDefault(); add(input.value); }
-    else if (ev.key === "Backspace" && !input.value && tags.length) { tags.pop(); render(); input.focus(); }
+    if (ev.key === "Enter" && !ev.isComposing && input.value.trim()) { ev.preventDefault(); onError(add()); }
+    else if (ev.key === "Backspace" && !input.value && list.tags.length) { list.pop(); render(); input.focus(); }
   });
-  input.addEventListener("input", (ev) => { if (input.value.includes(",") || ev.inputType === "insertReplacementText") add(input.value); });
+  input.addEventListener("input", (ev) => { if (input.value.includes(",") || ev.inputType === "insertReplacementText") onError(add()); });
   render();
-  return { box, input, value: () => { if (input.value.trim()) { const t = input.value; input.value = ""; add(t); } return [...tags]; }, reset: (list) => { tags = [...list]; render(); } };
+  return { box, input, value: () => { const err = input.value.trim() ? add() : null; if (err) throw new Error(err); return list.tags; }, reset: (l) => { list.reset(l); render(); } };
 }
 
 function renderDetail(d) {
@@ -702,12 +698,12 @@ function renderDetail(d) {
   const FLOW = ["raw", "exploring", "validating", "active", "shipped"];
   const setStatus = async (status) => {
     const res = await call("update_idea", { id: d.id, status });
-    if (detail.id !== d.id) return;
     if (res.error) { toast("Couldn't move it. Try again."); return; }
+    refresh();
+    if (detail.id !== d.id) return;
     detail.data = res.result;
     renderHead();
     renderMenu();
-    refresh();
   };
   const renderHead = () => {
     const cur = detail.data.status;
@@ -717,7 +713,7 @@ function renderDetail(d) {
         ...FLOW.map((s, i) => h("button", { type: "button", class: at >= 0 && i < at ? "done" : i === at ? "now" : "", "aria-pressed": String(i === at), onclick: () => { if (s !== detail.data.status) setStatus(s); } }, h("span", {}, LABEL[s])))),
       h("div", { class: "d-sub" },
         at < 0 ? statusPill(cur) : "",
-        h("span", { title: `Since ${fullDate(detail.data.status_changed_at)}; added ${fullDate(detail.data.created_at)}` },
+        h("span", { title: `Since ${fullDate(detail.data.status_changed_at)}. Added ${fullDate(detail.data.created_at)}.` },
           `${LABEL[cur]} since ${ago(detail.data.status_changed_at)}. Added ${ago(detail.data.created_at)}.`),
       ),
     );
@@ -727,13 +723,15 @@ function renderDetail(d) {
   // The fields: each saves when it's left.
   const save = async (patch) => {
     const res = await call("update_idea", { id: d.id, ...patch });
-    if (!res.error && detail.id === d.id) {
+    if (res.error) return res;
+    // The list refreshes even when the sheet closed meanwhile: Esc or Close starts the save, then closes.
+    refresh();
+    if (detail.id === d.id) {
       detail.data = res.result;
       heading.textContent = res.result.title;
       renderHead();
       renderMenu();
       renderLink();
-      refresh();
     }
     return res;
   };
@@ -752,7 +750,12 @@ function renderDetail(d) {
   const fPitch = field("Pitch", pitch, "full");
   const fUrl = h("div", { class: "field" }, h("label", { class: "label-row" }, h("span", { class: "field-label" }, "Link"), openLink), url);
   url.setAttribute("aria-label", "Link");
-  const tagErr = (err) => { fTags.classList.add("failed"); fTags.append(h("div", { class: "field-error" }, err)); };
+  // One error line at a time; a good add takes it away.
+  const tagErr = (err) => {
+    fTags.querySelector(".field-error")?.remove();
+    fTags.classList.toggle("failed", !!err);
+    if (err) fTags.append(h("div", { class: "field-error" }, err));
+  };
   const tags = boxedTags(d.tags, tagErr);
   const fTags = h("div", { class: "field full" }, h("span", { class: "field-label" }, "Tags"), tags.box);
   const fRating = h("div", { class: "field" });
@@ -766,24 +769,24 @@ function renderDetail(d) {
   saveOnLeave(fPitch, { read: () => checked(checkPitch, pitch.value), save: (v) => save({ pitch: v }) });
   saveOnLeave(fUrl, { read: () => checked(checkUrl, url.value), save: (v) => save({ url: v }) });
   saveOnLeave(fTags, {
-    read: () => { fTags.querySelectorAll(".field-error").forEach((e) => e.remove()); const v = tags.value(); const err = checkTags(v); if (err) throw new Error(err); return v; },
+    read: () => { tagErr(null); const v = tags.value(); const err = checkTags(v); if (err) throw new Error(err); return v; },
     save: (v) => save({ tags: v }),
   });
 
   const form = h("form", { class: "form-grid", novalidate: true, autocomplete: "off", "aria-label": "Idea", onsubmit: (ev) => ev.preventDefault() },
     fTitle, fPitch, fUrl, fRating, fTags);
 
-  // Notes: a row each, its ✕ deletes it at once (Undo in the toast); the line at the end adds one with Enter.
+  // Notes: a row each, newest first, its ✕ deletes it at once (Undo in the toast). The box above them adds one with Enter.
   const notesWrap = h("div", { class: "stack d-section" });
   const noteBox = h("textarea", { rows: 1, class: "add-line", placeholder: "Add a note", "aria-label": "Add a note", maxlength: String(LIMITS.note), enterkeyhint: "done" });
   const fNote = h("div", { class: "field" }, noteBox);
   const addNote = async (body) => {
     const res = await call("add_note", { id: d.id, body });
+    if (!res.error) refresh();
     if (detail.id !== d.id) return res;
     if (!res.error) {
       detail.data = { ...detail.data, notes: res.result.notes, note_count: res.result.note_count, updated_at: res.result.updated_at };
       renderNotes();
-      refresh();
     }
     return res;
   };

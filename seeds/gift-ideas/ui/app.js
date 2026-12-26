@@ -50,7 +50,8 @@ function noteDate(iso) {
   return (iso.slice(0, 4) === localToday().slice(0, 4) ? noteDayMonth : noteDayMonthYear).format(new Date(utcOf(iso)));
 }
 
-// A price in the currency of the reader's region; a plain number where the region's currency isn't known.
+// A price in the currency of the region the browser's language names (en-GB, sv-SE). A plain number when it names
+// none (a bare "en"), or one whose currency isn't known here: prices are kept without a currency.
 const CURRENCY = {
   SE: "SEK", NO: "NOK", DK: "DKK", IS: "ISK", GB: "GBP", US: "USD", CA: "CAD", AU: "AUD", NZ: "NZD", CH: "CHF",
   JP: "JPY", CN: "CNY", IN: "INR", PL: "PLN", CZ: "CZK", HU: "HUF", MX: "MXN", BR: "BRL", ZA: "ZAR", KR: "KRW", SG: "SGD",
@@ -58,7 +59,7 @@ const CURRENCY = {
 };
 const moneyFmt = (() => {
   let region = "";
-  try { region = new Intl.Locale(navigator.language).maximize().region ?? ""; } catch {}
+  try { region = new Intl.Locale(navigator.language).region ?? ""; } catch {}
   const currency = CURRENCY[region];
   return currency
     ? new Intl.NumberFormat(undefined, { style: "currency", currency, minimumFractionDigits: 0, maximumFractionDigits: 2 })
@@ -127,7 +128,11 @@ function statusText(u) {
 // the sheet: Undo stays in reach.
 function raiseToasts(region) {
   const host = document.querySelector("dialog[open]:modal") ?? document.body;
-  if (region.parentElement !== host) host.append(region);
+  if (region.parentElement !== host) {
+    host.append(region);
+    // Back to the page when the sheet closes, so a toast still showing (an Undo) stays in view.
+    if (host !== document.body) host.addEventListener("close", () => { document.body.append(region); if (region.children.length) raiseToasts(region); }, { once: true });
+  }
   if (!region.showPopover) return;
   if (region.matches(":popover-open")) region.hidePopover();
   region.showPopover();
@@ -751,6 +756,7 @@ function saveOnLeave(field, { read, save }) {
   line.setAttribute("aria-live", "polite");
   const clear = () => { field.classList.remove("failed"); line.remove(); };
   const fail = (message, retry) => {
+    if ((!field.isConnected || !field.closest("dialog[open]"))) { toast("A change didn't save. Open it again and try again."); return; }
     field.classList.add("failed");
     line.replaceChildren(Object.assign(document.createElement("span"), { textContent: message }));
     if (retry) {
@@ -842,7 +848,7 @@ function bindMore(p, data) {
     show(false);
     const gifts = data.ideas.length + data.bought.length + data.given_by_year.reduce((s, y) => s + y.gifts.length, 0);
     const notes = data.notes_log.length;
-    const what = [gifts && plural(gifts, "gift idea", "gift ideas"), notes && plural(notes, "note", "notes")].filter(Boolean);
+    const what = [gifts && plural(gifts, "gift", "gifts"), notes && plural(notes, "note", "notes")].filter(Boolean);
     const ok = await askConfirm({
       title: `Delete ${p.name}?`,
       text: what.length ? `${p.name}'s ${what.join(" and ")} ${gifts + notes === 1 ? "is" : "are"} deleted too.` : "",
