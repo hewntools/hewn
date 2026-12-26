@@ -5,7 +5,7 @@
   "description": "Books with a status (want, reading, finished), page progress and a 1–5 rating when finished. The nightstand widget shows what's being read.",
   "abi": "2.8",
   "license": "Apache-2.0",
-  "hue": 20,
+  "hue": 15,
   "tags": ["books", "reading"],
   "ui": { "available": true },
   "operations": [

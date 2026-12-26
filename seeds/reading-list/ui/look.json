@@ -1,8 +1,8 @@
 {
-  "hue": 20,
+  "hue": 15,
   "palette": {
-    "binding": "#a22731",
-    "binding-dark": "#ec8f8c",
+    "binding": "#a1263b",
+    "binding-dark": "#ec8e93",
     "gilt": "#ab7f22",
     "gilt-dark": "#e8c164",
     "paper-edge": "#f3ecdc",

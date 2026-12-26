@@ -1,18 +1,18 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Reading list: cloth bindings, gilt details, wooden shelves, a calm neutral page. */
 :root {
-  --binding: light-dark(oklch(0.48 0.16 20), oklch(0.76 0.12 20));
-  --binding-soft: light-dark(oklch(0.48 0.16 20 / 0.1), oklch(0.76 0.12 20 / 0.15));
+  --binding: light-dark(oklch(0.48 0.16 15), oklch(0.76 0.12 15));
+  --binding-soft: light-dark(oklch(0.48 0.16 15 / 0.1), oklch(0.76 0.12 15 / 0.15));
   --gilt: light-dark(oklch(0.62 0.12 80), oklch(0.84 0.12 85));
   --gilt-dim: light-dark(oklch(0.62 0.12 80 / 0.22), oklch(0.84 0.12 85 / 0.22));
   --edge: light-dark(oklch(0.95 0.02 85), oklch(0.3 0.015 85));
   --edge-line: light-dark(oklch(0.86 0.03 85), oklch(0.36 0.02 85));
   --plank: light-dark(oklch(0.64 0.07 60), oklch(0.46 0.06 60));
-  --plank-lip: light-dark(oklch(0.52 0.07 60), oklch(0.36 0.05 60));
-  --plank-shade: light-dark(oklch(0.3 0.04 60 / 0.16), oklch(0 0 0 / 0.4));
+  --plank-lip: light-dark(oklch(0.52 0.07 55), oklch(0.36 0.05 55));
+  --plank-shade: light-dark(oklch(0.3 0.04 55 / 0.16), oklch(0 0 0 / 0.4));
 
   /* cloth bindings: deep in light, still deep (not pastel) in dark so they read as cloth */
-  --cloth-1: light-dark(oklch(0.48 0.16 20), oklch(0.54 0.15 20));
+  --cloth-1: light-dark(oklch(0.48 0.16 15), oklch(0.54 0.15 15));
   --cloth-2: light-dark(oklch(0.42 0.1 258), oklch(0.5 0.11 258));
   --cloth-3: light-dark(oklch(0.46 0.08 160), oklch(0.52 0.09 160));
   --cloth-4: light-dark(oklch(0.42 0.1 320), oklch(0.5 0.11 320));
@@ -20,8 +20,8 @@
   --cloth-6: light-dark(oklch(0.45 0.03 250), oklch(0.52 0.03 250));
   --on-cloth: oklch(0.98 0.01 85);
 
-  --accent: light-dark(oklch(0.48 0.16 20), oklch(0.74 0.13 20));
-  --accent-text: light-dark(oklch(0.99 0.005 15), oklch(0.18 0.03 20));
+  --accent: light-dark(oklch(0.48 0.16 15), oklch(0.74 0.13 15));
+  --accent-text: light-dark(oklch(0.99 0.005 15), oklch(0.18 0.03 15));
   --accent-ink: var(--binding);
   --accent-soft: var(--binding-soft);
 

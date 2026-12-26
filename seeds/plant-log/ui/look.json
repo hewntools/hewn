@@ -1,10 +1,10 @@
 {
-  "hue": 160,
+  "hue": 130,
   "palette": {
-    "leaf": "#097c68",
-    "leafDark": "#60d4b4",
-    "leafDry": "#74a466",
-    "leafDryDark": "#94b87e",
+    "leaf": "#3a7b41",
+    "leafDark": "#8fcf8a",
+    "leafDry": "#9a9a4a",
+    "leafDryDark": "#b4ae6a",
     "water": "#3a78c0",
     "waterDark": "#7fb8ea",
     "feed": "#b5802a",

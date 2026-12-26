@@ -4,7 +4,7 @@
   "purpose": "Keep track of your houseplants: when each one was last watered, fed and repotted, and which ones need water today, so nothing dries out or gets drowned.",
   "abi": "2.8",
   "license": "Apache-2.0",
-  "hue": 160,
+  "hue": 130,
   "tags": ["plants", "home", "care"],
   "ui": { "available": true },
   "requires": { "model": { "tier": "light", "input": ["image"] } },

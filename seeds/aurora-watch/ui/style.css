@@ -2,8 +2,8 @@
 /* Aurora Watch: a calm night-watch instrument. The page stays neutral; colour lives in the sky. */
 
 :root {
-  --aurora: light-dark(#097c77, #1edfd8);
-  --aurora-ink: light-dark(#016b66, #1edfd8);
+  --aurora: light-dark(#13804f, #5fe0a0);
+  --aurora-ink: light-dark(#0f6e44, #5fe0a0);
   --violet: light-dark(#6d4bc2, #b9a1ff);
   --night: light-dark(#2d3a80, #6f7cff);
   --teal: light-dark(#0f7a86, #63d3dc);
@@ -20,7 +20,7 @@
   --dusk-low: light-dark(#a9bedf, #5a76a6);
   --sky-ridge: light-dark(#0b1030, #03050d);
   --sky-ridge-2: light-dark(#1a2353, #0b1029);
-  --sky-aurora: light-dark(#1fede6, #1edfd8);
+  --sky-aurora: light-dark(#66eeaa, #5fe0a0);
   --sky-violet: light-dark(#c6b0ff, #b9a1ff);
   --sky-moon: light-dark(#f7edcb, #f1e4b6);
   --sky-moon-dark: light-dark(#2a325c, #1c2244);
@@ -29,9 +29,9 @@
   --sky-window: light-dark(#ffd27a, #f5c562);
   --sky-text: light-dark(#ffffff, #f2f4ff);
 
-  --accent: light-dark(#097c77, #1edfd8);
-  --accent-text: light-dark(#ffffff, #012927);
-  --accent-ink: light-dark(#016b66, #1edfd8);
+  --accent: light-dark(#13804f, #5fe0a0);
+  --accent-text: light-dark(#ffffff, #052a19);
+  --accent-ink: light-dark(#0f6e44, #5fe0a0);
   --accent-soft: color-mix(in oklch, var(--aurora) 18%, transparent);
 
   --display: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
