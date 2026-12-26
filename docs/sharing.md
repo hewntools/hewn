@@ -14,7 +14,7 @@ A shared app is one file, `<tool>.hewn.zip` (a link serves the same file), with 
 
 **Share…** on an app (in the top bar of Info and of the open app, or the app's menu) shows what the file would hold before you download it or make a link to it:
 
-- **What's in it:** anything that looks personal (an email address, coordinates), a long random string a key might be, or a match for one of your settings, with file and line, partly hidden (**Show** reveals it). These are warnings: test data often trips them, so read them and decide.
+- **Contents:** anything that looks personal (an email address, coordinates), a long random string a key might be, or a match for one of your settings, with file and line, partly hidden (**Show** reveals it). These are warnings: test data often trips them, so read them and decide.
 - **Sample data:** how many calls it holds. Sharing needs it (below).
 - **License:** what others may do with it ([below](#license)).
 - **Download:** the file. Pick any version, not only the live one.
@@ -27,7 +27,7 @@ Two things stop a share (a file and a link alike):
 
 From the terminal: `hewn share <id> [--version N] [--out file]` prints the same findings and writes the file unless something stops it.
 
-![Share Running Log: a version picker, what's in it (its sample data, always included), what's never in it, its license (MIT, with the copyright line and a field for your name), Download and Link, and one link that works for 7 more days with Revoke](images/share.png)
+![Share Running Log: a version picker, its contents (its sample data, always included), its license (MIT, with the copyright line and a field for your name), Download and Link, and one link that works for 7 more days with Revoke](images/share.png)
 
 ## License
 
@@ -60,7 +60,7 @@ A link's code is 192 random bits, so it can't be guessed, and search engines are
 
 Sample data (`sample/calls.json`) is a list of calls to an app's operations that fill an empty app with made-up entries. Whoever installs your app can start with it instead of an empty page, and screenshots show it (each build's, and Official Apps' cards).
 
-Builders write it with a new app and keep it working through changes. For an older app, **Ask builder** in Share… adds some, or **Write it yourself** opens an editor with each operation's inputs beside it. Saving makes a new version, live only if every call runs without error on an empty app, with no keys, settings, network, other apps or model. The format is in [the app spec](../spec/tools.md#sample-data-since-25).
+Builders write it with a new app and keep it working through changes. For an older app, **Ask builder** in Share… adds some, or **Write it yourself** opens an editor with each operation's inputs beside it. Saving makes a new version, live only if every call runs without error on an empty app, with no secrets, settings, network, other apps or model. The format is in [the app spec](../spec/tools.md#sample-data-since-25).
 
 <a id="installing-a-tool-someone-shared"></a>
 
