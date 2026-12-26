@@ -1934,7 +1934,7 @@ try {
     await page.keyboard.press("Escape");
   });
 
-  await step("a connection that asks for a secret shows it on its page: \"Secret\" above \"What it needs\", with what the secret may do, where to paste it and where to make one (follow-up to #392); its card in Official Tools names neither the secret nor the hosts it reaches (#675)", async () => {
+  await step("a connection that asks for a secret shows it on its page: \"Secret\" above \"What it needs\", with what the secret may do and where to make one (follow-up to #392); its card in Official Tools names neither the secret nor the hosts it reaches (#675)", async () => {
     await page.goto(`${web}/#/new/tools`);
     await page.locator(".hub-card", { hasText: "Habits" }).waitFor();
     // GitHub's card, on whichever page of Official Tools it is: found by its name. Its secret and hosts are on its
@@ -1949,7 +1949,8 @@ try {
     await page.locator(".hub-what .install-source", { hasText: "Source code ›" }).locator(".btn-glyph").waitFor();
     const key = page.locator(".secret-card");
     await key.getByText("A GitHub token", { exact: true }).waitFor();
-    await key.getByText("Paste it under Connections › GitHub › Set up once it's installed. Only this connection can use it.", { exact: true }).waitFor();
+    // Where to paste it is the Set up sheet's to say, not this card's (#730).
+    if (await key.getByText(/Paste it under|Only this connection/).count()) throw new Error(`the secret card: "${await key.innerText()}"`);
     const where = await key.getByRole("link", { name: "Where to make one ›" }).getAttribute("href");
     if (where !== "https://github.com/settings/personal-access-tokens/new") throw new Error(`Where to make one: ${where}`);
     // Above What it needs, in the same column.
@@ -2651,11 +2652,11 @@ try {
     await field.waitFor();
     if ((await field.inputValue()) !== "hewntools/hewn") throw new Error(`the field opened with "${await field.inputValue()}"`);
     if ((await sv.admin("readiness", { capabilityId: "repo-counter" })).ready) throw new Error("ready while the form is open");
-    // Only settings to give: Save takes what's filled (the suggested one counts), and the line under it names the rest.
+    // Only settings to give: Save takes what's filled (the suggested one counts), and the toast names the rest by its label.
     const save = page.getByRole("button", { name: "Save" });
-    await page.locator("dialog").getByText("Set REVIEWER before it runs.").waitFor();
+    await page.locator("dialog").getByText("Who reviews", { exact: true }).waitFor();
     await save.click();
-    await page.getByText("Saved. Set REVIEWER before it runs.").waitFor();
+    await page.getByText("Saved. Set Who reviews before it runs.").waitFor();
     const half = await sv.admin("readiness", { capabilityId: "repo-counter" });
     if (half.ready || half.missingConfig.join() !== "REVIEWER") throw new Error(`after a Save with REVIEWER empty: ${JSON.stringify(half)}`);
     const need = await inboxNeed("repo-counter");

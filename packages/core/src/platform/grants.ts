@@ -239,7 +239,8 @@ export class Grants extends Domain {
       const derived = h.startsWith("config:") ? h.slice(7) : undefined;
       const host = derived ? (hostOf(values[derived] ?? "") ?? null) : h;
       const label = derived ? `connect to the host in ${derived} (${host ?? "not set yet"})` : `connect to ${hostWords(h)}`;
-      items.push({ grant: `host:${h}`, kind: "host", approved: granted.has(`host:${h}`), label, host });
+      const about = derived ? manifest.config?.find((c) => c.name === derived)?.description : undefined;
+      items.push({ grant: `host:${h}`, kind: "host", approved: granted.has(`host:${h}`), label, host, ...(about ? { description: about } : {}) });
     }
     for (const s of req.secrets ?? []) {
       items.push({ grant: `secret:${s.name}`, kind: "secret", approved: granted.has(`secret:${s.name}`), label: `use secret ${s.name}`, description: s.description });

@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Ghost, an Official connection (#685): a site's Admin API key and API URL; it lists posts, reads one and writes drafts,
+// never publishing. A tool that uses it installs against it.
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, test } from "node:test";
+import { readShelf } from "@hewntools/cli/shelf.ts";
+import { USER } from "@hewntools/core/auth.ts";
+import { adminToken, siteUrl } from "../seeds/ghost/src/index.ts";
+import { installFrom, setup } from "./helpers.ts";
+
+const SITE = "https://blog.example.com";
+// A made-up key in Ghost's shape: an id, then a 32-byte secret in hex.
+const KEY_ID = "6650aa0000000000000000aa";
+const KEY_SECRET = "0123456789abcdef".repeat(4);
+const KEY = `${KEY_ID}:${KEY_SECRET}`;
+
+const POST = {
+  id: "6650bb0000000000000000bb",
+  uuid: "u-1",
+  title: "Winter notes",
+  slug: "winter-notes",
+  status: "published",
+  url: `${SITE}/winter-notes/`,
+  custom_excerpt: null,
+  excerpt: "It snowed.",
+  html: "<p>It snowed.</p>",
+  feature_image: null,
+  tags: [{ name: "Notes" }],
+  updated_at: "2026-12-20T10:00:00.000Z",
+  published_at: "2026-12-20T10:00:00.000Z",
+};
+
+/** The token's signature, checked as Ghost does: HS256 over header.payload with the secret's bytes; its claims back. */
+function verify(auth: string | null) {
+  const m = /^Ghost (.+)\.(.+)\.(.+)$/.exec(auth ?? "");
+  if (!m) return null;
+  const sig = createHmac("sha256", Buffer.from(KEY_SECRET, "hex")).update(`${m[1]}.${m[2]}`).digest("base64url");
+  if (sig !== m[3]) return null;
+  return { head: JSON.parse(Buffer.from(m[1], "base64url").toString()), claims: JSON.parse(Buffer.from(m[2], "base64url").toString()) };
+}
+
+describe("Ghost connection (#685)", () => {
+  let t: ReturnType<typeof setup>;
+  let tool: string;
+  const realFetch = globalThis.fetch;
+  const seen: { method: string; url: string; body?: any; jwt: ReturnType<typeof verify> }[] = [];
+  const invoke = async (capabilityId: string, operation: string, input: Record<string, unknown> = {}) => (await t.platform.invoke(USER, { capabilityId, operation, input })).result as any;
+
+  before(async () => {
+    t = setup();
+    // A fake Ghost: the Admin API under /ghost/api/admin, refusing any token not signed with the key.
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input instanceof Request ? input.url : input));
+      if (url.origin !== SITE) return realFetch(input, init);
+      const method = init?.method ?? "GET";
+      const jwt = verify(new Headers(init?.headers).get("authorization"));
+      seen.push({ method, url: url.pathname + url.search, body: init?.body ? JSON.parse(String(init.body)) : undefined, jwt });
+      if (!jwt) return Response.json({ errors: [{ message: "Invalid token" }] }, { status: 401 });
+      const path = url.pathname.replace("/ghost/api/admin", "");
+      if (path === "/site/") return Response.json({ site: { title: "Snow Blog" } });
+      if (path === "/posts/" && method === "GET") return Response.json({ posts: [POST], meta: { pagination: { page: 1, pages: 3, total: 31 } } });
+      if (path === `/posts/${POST.id}/`) return Response.json({ posts: [POST] });
+      if (path === "/posts/" && method === "POST") {
+        const p = JSON.parse(String(init!.body)).posts[0];
+        return Response.json({ posts: [{ ...p, id: "6650cc0000000000000000cc", slug: "a-draft", url: `${SITE}/p/u-2/`, tags: p.tags ?? [], updated_at: "2026-12-26T10:00:00.000Z", published_at: null }] }, { status: 201 });
+      }
+      return Response.json({ errors: [{ message: "Not found" }] }, { status: 404 });
+    }) as typeof fetch;
+    await installFrom(t.platform, join(import.meta.dirname, "..", "seeds", "ghost"));
+    t.platform.setConfig(USER, "ghost", "GHOST_API_URL", SITE);
+    t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", KEY);
+    t.platform.approveGrants(USER, "ghost");
+  });
+  after(() => {
+    globalThis.fetch = realFetch;
+    t.cleanup();
+    if (tool) rmSync(tool, { recursive: true, force: true });
+  });
+
+  test("its card in Official Tools says it reaches the host the owner sets", () => {
+    const card = t.platform.hubCards(USER, readShelf(join(import.meta.dirname, "..", "seeds")).tools).find((c) => c.id === "ghost")!;
+    assert.equal(card.kind, "connection");
+    assert.deepEqual(card.needs, { hosts: [], settingHosts: [{ name: "GHOST_API_URL", description: "Your Ghost site's API URL, e.g. https://example.ghost.io" }], model: null, tools: [] });
+  });
+
+  test("the Allow sheet's site row carries its setting's description, to name the site by", () => {
+    const host = (t.platform.authorization("ghost").items as { grant: string; description?: string }[]).find((i) => i.grant === "host:config:GHOST_API_URL");
+    assert.equal(host?.description, "Your Ghost site's API URL, e.g. https://example.ghost.io");
+  });
+
+  test("its host is the site the owner sets, and health names the site", async () => {
+    assert.deepEqual(await invoke("ghost", "health"), { status: "connected", detail: "Snow Blog (blog.example.com)" });
+    // Signed as Ghost wants it: the key's id, the admin audience, five minutes.
+    const { head, claims } = seen[0].jwt!;
+    assert.deepEqual(head, { alg: "HS256", typ: "JWT", kid: KEY_ID });
+    assert.equal(claims.aud, "/admin/");
+    assert.equal(claims.exp - claims.iat, 300);
+  });
+
+  test("lists posts with filters, newest change first, without their bodies", async () => {
+    seen.length = 0;
+    const r = await invoke("ghost", "list_posts", { status: "published", search: "it's winter", tag: "notes", limit: 5 });
+    assert.equal(r.total, 31);
+    assert.equal(r.pages, 3);
+    assert.deepEqual(r.posts[0], {
+      id: POST.id, title: "Winter notes", slug: "winter-notes", status: "published", url: `${SITE}/winter-notes/`,
+      edit_url: `${SITE}/ghost/#/editor/post/${POST.id}`, excerpt: "It snowed.", tags: ["Notes"], updated_at: POST.updated_at, published_at: POST.published_at,
+    });
+    const q = new URL(seen[0].url, SITE).searchParams;
+    assert.equal(q.get("filter"), "status:published+title:~'it\\'s winter'+tag:'notes'");
+    assert.equal(q.get("limit"), "5");
+    assert.equal(q.get("order"), "updated_at desc");
+  });
+
+  test("reads one post with its body", async () => {
+    const p = await invoke("ghost", "get_post", { id: POST.id });
+    assert.equal(p.html, "<p>It snowed.</p>");
+    assert.equal(p.feature_image, null);
+  });
+
+  test("a draft is always a draft: no status, publish date or anything else of the caller's goes out", async () => {
+    seen.length = 0;
+    const d = await invoke("ghost", "create_draft", { title: "A draft", html: "<p>Soon.</p>", excerpt: " Short. ", tags: ["Notes", " "] });
+    assert.equal(d.status, "draft");
+    assert.equal(d.edit_url, `${SITE}/ghost/#/editor/post/6650cc0000000000000000cc`);
+    assert.equal(seen[0].method, "POST");
+    assert.equal(seen[0].url, "/ghost/api/admin/posts/?source=html");
+    assert.deepEqual(seen[0].body, { posts: [{ title: "A draft", status: "draft", html: "<p>Soon.</p>", custom_excerpt: "Short.", tags: [{ name: "Notes" }] }] });
+    // The schema takes nothing else: a status can't be slipped in.
+    await assert.rejects(invoke("ghost", "create_draft", { title: "Now", status: "published" }), /inputSchema/);
+  });
+
+  test("a key Ghost refuses is expired, saying where to make another", async () => {
+    t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", `${KEY_ID}:${"ff".repeat(32)}`);
+    const h = await invoke("ghost", "health");
+    assert.equal(h.status, "expired");
+    assert.match(h.detail, /Ghost refused the key.*Settings › Integrations/);
+    t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", KEY);
+  });
+
+  test("a tool that uses Ghost installs against it and reads through it", async () => {
+    tool = mkdtempSync(join(tmpdir(), "ghost-reader-"));
+    mkdirSync(join(tool, "src"));
+    mkdirSync(join(tool, "tests"));
+    const obj = { type: "object", additionalProperties: false, properties: {} };
+    writeFileSync(join(tool, "capability.json"), JSON.stringify({
+      id: "post-counter", name: "Post Counter", purpose: "Test: counts the site's drafts through Ghost.", abi: "2.8",
+      requires: { capabilities: [{ id: "ghost", operations: ["list_posts@1"] }] },
+      operations: [{ name: "drafts", description: "Count drafts", version: 1, sideEffect: "read", inputSchema: obj, outputSchema: { type: "object", required: ["total"], properties: { total: { type: "integer" } } } }],
+    }));
+    writeFileSync(join(tool, "src", "index.ts"), `// SPDX-License-Identifier: Apache-2.0
+type Ctx = { call: (id: string, op: string, input?: unknown) => Promise<any> };
+export const operations = {
+  async "drafts@1"(_: unknown, ctx: Ctx) {
+    return { total: (await ctx.call("ghost", "list_posts@1", { status: "draft", limit: 1 })).total };
+  },
+};
+`);
+    writeFileSync(join(tool, "tests", "cases.json"), JSON.stringify([{ name: "counts", operation: "drafts", calls: { "ghost/list_posts@1": { posts: [], page: 1, pages: 1, total: 4 } }, expect: { total: 4 } }]));
+    await installFrom(t.platform, tool);
+    assert.deepEqual(t.platform.readiness("post-counter").missingDependencies, []);
+    t.platform.approveGrants(USER, "post-counter");
+    assert.deepEqual(await invoke("post-counter", "drafts"), { total: 31 });
+  });
+
+  test("a site's address and a key are checked before anything is sent", async () => {
+    assert.equal(siteUrl("https://blog.example.com/"), "https://blog.example.com");
+    assert.throws(() => siteUrl("blog.example.com"), /isn't a web address/);
+    await assert.rejects(adminToken("not-a-key"), /isn't an Admin API key/);
+  });
+});

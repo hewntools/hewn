@@ -585,7 +585,7 @@ async function connectionPage(c, cap, all, agents, calls) {
   const name = h("span", {}, cap.name);
   const ops = runnableOps(cap);
   const signIn = cap.operations.some((o) => o.name === "connect");
-  const healthLine = h("div", { class: "muted row tight" }, skeleton("40%"));
+  const healthLine = h("div", { class: "muted row" }, skeleton("40%"));
   const healthRow = h("li", {}, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, "Checking…")));
   const config = cap.authorization?.config ?? [];
   const inputs = config.map((x) => ({ x, input: h("input", { type: "text", value: x.value ?? "", placeholder: x.description, autocomplete: "off" }) }));
@@ -657,7 +657,8 @@ async function connectionPage(c, cap, all, agents, calls) {
   api(`/capabilities/${enc(id)}/health`)
     .then((hl) => {
       const [dot, word] = HEALTH[hl.status] ?? ["warn", hl.status];
-      put(healthLine, h("span", { class: `dot ${dot}` }), `${word} · checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, ` · ${hl.detail}`));
+      // The detail is its own span after a gap: on a narrow screen it wraps to its own line, with nothing leading it.
+      put(healthLine, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), `${word} · checked ${ago(hl.checkedAt)}`), hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
       put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, `Checked ${ago(hl.checkedAt)}${hl.detail ? ` · ${hl.detail}` : ""}`)), h("span", { class: `pill ${dot}` }, hl.status === "connected" ? "ok" : word.toLowerCase()));
     })
     .catch((e) => put(healthLine, h("span", { class: "dot danger" }), e.message));
