@@ -9,7 +9,7 @@ import type { JSONSchema } from "@hewntools/core/manifest.ts";
 import type { CapabilitySummary, ClientCheck, Platform } from "@hewntools/core/platform.ts";
 import { toBase64 } from "@hewntools/core/files.ts";
 import { isOwnOutput, type OwnTap, type OwnWidgetView, viewFor, viewText } from "@hewntools/core/widgets.ts";
-import { SKILL_PATH } from "@hewntools/core/skill.ts";
+import { OLD_SKILL_PATHS, SKILL_PATH } from "@hewntools/core/skill.ts";
 import { AGENT_TOOLS, type AgentTool, SERVER_INSTRUCTIONS, WIDGET_META } from "@hewntools/spec/agents.ts";
 import { WIDGET_APP_MIME, WIDGET_APP_URI } from "./surface/widget-app.ts";
 
@@ -227,7 +227,9 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
         // Made from the brief only when it's read: a search never needs it.
         let text: string | undefined;
         const skill = { name: SKILL_PATH, get text() { return (text ??= platform.skill()); } };
-        return docsText(a.query && !a.page ? pages : [...pages, ...(pages.length ? [skill] : [])], { query: a.query, page: a.page });
+        // The Skill's old page name (build-a-hewn-tool, until 0.5.x ends) reads the same page.
+        const page = a.page && OLD_SKILL_PATHS.includes(a.page) ? SKILL_PATH : a.page;
+        return docsText(a.query && !page ? pages : [...pages, ...(pages.length ? [skill] : [])], { query: a.query, page });
       },
       format: (text: string) => ({ content: [{ type: "text", text }] }),
     },

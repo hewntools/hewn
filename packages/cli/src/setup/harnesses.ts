@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { OLD_SKILL_NAMES, SKILL_NAME } from "@hewntools/core/skill.ts";
 import type { HarnessStatus } from "@hewntools/host-workerd/surface/host.ts";
 import { readSkill } from "../app-dir.ts";
@@ -234,10 +234,13 @@ function skillSteps(home: string, at: SkillsAt): Step[] {
   if (!text) return [];
   const dir = skillDir(home, at);
   const file = join(dir, "SKILL.md");
-  return [
-    { describe: `write the Skill ${SKILL_NAME} to ${file}`, kind: "skill", file, run: () => (mkdirSync(dir, { recursive: true }), writeFileSync(file, text)) },
-    ...oldSkillDirs(home, at).map((old): Step => ({ describe: `remove the Skill's old folder ${old}`, kind: "skill", file: old, run: () => rmSync(old, { recursive: true, force: true }) })),
-  ];
+  // One step: the Skill written, then its old-named folder for this agent removed, if Hewn wrote one.
+  const run = () => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, text);
+    for (const old of oldSkillDirs(home, at)) rmSync(old, { recursive: true, force: true });
+  };
+  return [{ describe: `write the Skill ${SKILL_NAME} to ${file}`, kind: "skill", file, run }];
 }
 
 /**
@@ -263,13 +266,32 @@ export function refreshSkill(home: string, list: Harness[], text: string | undef
 
 /**
  * On upgrade: the pointer block, as this Hewn now writes it, where setup put one (Claude Code's CLAUDE.md, Codex's
- * and OpenCode's AGENTS.md), so it never names a Skill that's gone. Only the block changes. The files it rewrote.
+ * and OpenCode's AGENTS.md), so it never names a Skill that's gone. Only the block changes. The files it changed.
  */
 export function refreshPointers(home: string): string[] {
   const files = [join(home, ".claude", "CLAUDE.md"), join(home, ".codex", "AGENTS.md"), join(opencodeConfigDir(home), "AGENTS.md")];
-  const there = files.filter((f) => existsSync(f) && readFileSync(f, "utf8").includes(MARKDOWN.begin));
-  for (const f of there) writeBlock(f, AGENT_POINTER, MARKDOWN);
-  return there;
+  const changed: string[] = [];
+  for (const f of files) {
+    const before = existsSync(f) ? readFileSync(f, "utf8") : "";
+    if (!before.includes(MARKDOWN.begin)) continue;
+    writeBlock(f, AGENT_POINTER, MARKDOWN);
+    if (readFileSync(f, "utf8") !== before) changed.push(f);
+  }
+  return changed;
+}
+
+/**
+ * Once per version, as Hewn starts: the Skill and the pointer blocks as this version writes them (refreshSkill,
+ * refreshPointers). An upgrade runs its own refresh from the process that was running before it, the old code, which
+ * knows the Skill only by its old name and path; this runs from the new code, on every way a Hewn gets new code (hewn
+ * upgrade, npm, a hosted Hewn's own update). `marker` (in Hewn's home) holds the version it last ran for.
+ */
+export function refreshAgentFilesOnce(home: string, list: Harness[], marker: string, version: string, text: string | undefined = readSkill()): { skill: string[]; pointers: string[] } | null {
+  if (existsSync(marker) && readFileSync(marker, "utf8").trim() === version) return null;
+  const done = { skill: refreshSkill(home, list, text), pointers: refreshPointers(home) };
+  mkdirSync(dirname(marker), { recursive: true });
+  writeFileSync(marker, `${version}\n`);
+  return done;
 }
 
 /** OpenCode's global config directory: `$XDG_CONFIG_HOME/opencode` for your own home, else `<home>/.config/opencode`. */

@@ -9,7 +9,7 @@ import { after, before, describe, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { ABI } from "@hewntools/core/manifest.ts";
-import { SKILL_PATH, SKILL_URL, skillText } from "@hewntools/core/skill.ts";
+import { OLD_SKILL_PATHS, OLD_SKILL_URLS, SKILL_PATH, SKILL_URL, skillText } from "@hewntools/core/skill.ts";
 import { AGENT_TOOLS, SERVER_INSTRUCTIONS } from "@hewntools/spec/agents.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
 import { serve, setup, TOKENS } from "./helpers.ts";
@@ -74,6 +74,11 @@ describe("a Hewn serves the Skill", () => {
     assert.match(res.headers.get("content-type") ?? "", /^text\/markdown/);
     assert.equal(res.headers.get("access-control-allow-origin"), "*");
     assert.equal(await res.text(), t.platform.skill());
+    // Its old address (build-a-hewn-tool) answers the same through 0.5.x (#739).
+    assert.deepEqual(OLD_SKILL_URLS, ["/_platform/skills/build-a-hewn-tool/SKILL.md"]);
+    const old = await fetch(`${base}${OLD_SKILL_URLS[0]}`);
+    assert.equal(old.status, 200);
+    assert.equal(await old.text(), t.platform.skill());
   });
 
   test("through hewn_docs: listed, read by name, out of the search", async () => {
@@ -82,6 +87,8 @@ describe("a Hewn serves the Skill", () => {
     const text = async (args: Record<string, string>) => ((await client.callTool({ name: "hewn_docs", arguments: args })).content as { text: string }[])[0].text;
     assert.ok((await text({})).includes(SKILL_PATH));
     assert.ok((await text({ page: SKILL_PATH })).includes("capabilities_submit"));
+    // Its old page name reads the same page (#739).
+    assert.ok((await text({ page: OLD_SKILL_PATHS[0] })).includes("capabilities_submit"));
     const found = await text({ query: "write an app yourself and submit it" });
     assert.ok(!found.includes(`--- ${SKILL_PATH}`), "no section of the Skill in a search");
     assert.match(found, /--- docs\/building-tools\.md#apps-an-agent-writes-itself/, "the docs' section on it is");

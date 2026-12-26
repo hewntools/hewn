@@ -15,6 +15,11 @@ export const OLD_SKILL_NAMES = ["build-a-hewn-tool"];
 export const SKILL_PATH = `skills/${SKILL_NAME}/SKILL.md`;
 /** Where a Hewn serves it (public, like the design system). */
 export const SKILL_URL = `/_platform/${SKILL_PATH}`;
+/** The old names' page and address, still served through 0.5.x (as a renamed thing keeps its old name working): the same Skill. */
+export const OLD_SKILL_PATHS = OLD_SKILL_NAMES.map((name) => `skills/${name}/SKILL.md`);
+export const OLD_SKILL_URLS = OLD_SKILL_PATHS.map((path) => `/_platform/${path}`);
+/** Whether `pathname` is where a Hewn serves the Skill, under its name or an old one. */
+export const isSkillUrl = (pathname: string) => pathname === SKILL_URL || OLD_SKILL_URLS.includes(pathname);
 
 const HEAD = `---
 name: ${SKILL_NAME}

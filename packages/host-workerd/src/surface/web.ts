@@ -15,7 +15,7 @@ import type { HubCard } from "@hewntools/core/platform/sharing.ts";
 import type { Schedule } from "@hewntools/core/schedules.ts";
 import { failureOf, MAX_TURN_CHARS } from "@hewntools/core/platform/builds.ts";
 import { type BuildTurn, type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
-import { SKILL_URL } from "@hewntools/core/skill.ts";
+import { isSkillUrl } from "@hewntools/core/skill.ts";
 import type { IntakeProgress, IntakeReply, IntakeRequest } from "./intake-types.ts";
 import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type Hosted, type SurfaceHost, type TunnelStatus } from "./host.ts";
 import { loadOfTicket, passesOf, readAsk, rememberRenewal } from "./allow-asks.ts";
@@ -184,7 +184,7 @@ export async function handleWeb(platform: Platform, host: SurfaceHost, site: Sit
   if (asset) return asset;
   // The frame a tool's own widget is drawn in: no data in it, so no session is asked for.
   if (path === "/widget-frame" && req.method === "GET") return widgetFrame(site.web, req);
-  if (path === SKILL_URL && req.method === "GET") return skillResponse(platform);
+  if (isSkillUrl(path) && req.method === "GET") return skillResponse(platform);
   const command = site.kind === "public" ? "hewn open --print" : "hewn open";
   /** Signed out: the command to run, or (hosted) the host's sign-in, after `hostedLead`. */
   const signIn = (status: number, title: string, line: string, cmd: string, hostedLead = "") =>
