@@ -118,8 +118,10 @@ export const operations = {
       const base = siteUrl(ctx.config.GHOST_API_URL);
       await request<Posts>(ctx, "GET", "/posts/?limit=1&fields=id", "The site's posts");
       const site = await request<{ site?: { title?: string } }>(ctx, "GET", "/site/", "The site").catch(() => null);
-      const name = site?.site?.title || new URL(base).host;
-      return { status: "connected", detail: `Connected to ${name}.` };
+      // The page already says Connected: the detail is which site.
+      const host = new URL(base).host;
+      const title = site?.site?.title?.trim();
+      return { status: "connected", detail: title && title !== host ? `${title} (${host})` : host };
     } catch (e) {
       const err = e as GhostError;
       if (err.status === 401 || err.status === 403) return { status: err.message.startsWith("The request wasn't sent") ? "broken" : "expired", detail: err.message };

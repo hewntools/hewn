@@ -22,7 +22,7 @@
         "title": "Nothing is published, changed or deleted",
         "detail": "A draft is always sent as a draft, and no request changes or deletes a post.",
         "file": "src/index.ts",
-        "line": 164
+        "line": 166
       },
       {
         "kind": "warn",

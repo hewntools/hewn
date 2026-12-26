@@ -88,7 +88,7 @@ describe("Ghost connection (#685)", () => {
   });
 
   test("its host is the site the owner sets, and health names the site", async () => {
-    assert.deepEqual(await invoke("ghost", "health"), { status: "connected", detail: "Connected to Snow Blog." });
+    assert.deepEqual(await invoke("ghost", "health"), { status: "connected", detail: "Snow Blog (blog.example.com)" });
     // Signed as Ghost wants it: the key's id, the admin audience, five minutes.
     const { head, claims } = seen[0].jwt!;
     assert.deepEqual(head, { alg: "HS256", typ: "JWT", kid: KEY_ID });
