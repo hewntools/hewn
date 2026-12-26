@@ -158,7 +158,9 @@ async function installReady(id) {
       capId = (await installSheet(p, { from: "From Official Apps", stay: true }))?.capabilityId ?? null;
     } else {
       const done = await settled(() => api(`/builds/${enc(b.buildId)}`), OPEN_WAIT_MS);
-      if (done?.status !== "promoted") toast([toolRef(id, { shelf: [t] }), " wasn't installed"], { dot: "warn", ms: Infinity, action: ["See why", () => go(`#/b/${enc(b.buildId)}`)] });
+      // Still going after the wait: it may yet go live, so it isn't called a failure (#679).
+      if (!done) toast([toolRef(id, { shelf: [t] }), " is still installing"], { dot: "warn", action: ["See it", () => go(`#/b/${enc(b.buildId)}`)] });
+      else if (done.status !== "promoted") toast([toolRef(id, { shelf: [t] }), " wasn't installed"], { dot: "warn", ms: Infinity, action: ["See why", () => go(`#/b/${enc(b.buildId)}`)] });
       capId = done?.status === "promoted" ? done.capabilityId : null;
     }
   }
