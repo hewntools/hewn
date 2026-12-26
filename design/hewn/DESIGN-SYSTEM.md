@@ -44,7 +44,7 @@ What a change to anything built on `ui.css` is judged by. The design system stew
 - **Say less.** One line beats a paragraph. No onboarding prose, no "Welcome to…". The owner hates bloated AI interfaces.
   - A description is one sentence; details go behind a fold or a tooltip, on every screen ("fold them", 2026-12-23).
   - No line says what the title, the line above or a link already says ("Just say Read your inbox with no subtitle", 2026-12-22; "remove 'open its page to install it', its a […] link, and the line right above says to install it").
-- **The fact first, then what to do:** "This tool depends on the GitHub connection. Install it first." (2026-12-22: "this reads backwards").
+- **The fact first, then what to do:** "Depends on ◎ GitHub connection, install it first." (2026-12-22: "this reads backwards").
 - Sentence case everywhere. Buttons are plain verbs: *Allow*, *Build it*, *Try again*, *Not now*, *View* (not "Give it what it needs", 2026-12-23). The word is Allow, never Authorize (2026-12-10).
 - Address the owner as "you". The platform doesn't speak as "I" or "we". Intake is the only conversational surface.
 - **The owner acts; things happen.** Say what happens to the owner's things and what the owner can do; Hewn, a page or a setting is never the actor. The thing that runs is the subject ("Schedules that are on run at their time once the tool is installed"), a control is an instruction ("Change them later in Info › Schedules"). Write a whole sentence when a fragment would hide what happens, when, or how to undo it.
@@ -58,6 +58,30 @@ What a change to anything built on `ui.css` is judged by. The design system stew
 - Status is a word, not a sentence: *needs you*, *failed*, *live*, *v3*.
 - No emoji. No exclamation marks.
 
+### The 0.5.0 smoke test's rules (2026-12-26)
+Ruled after the owner's 0.5.0 smoke test ("Copy Rules OK, go."). Where one of these and an older line disagree, this one wins, approved lines included.
+- **Say what the person can do.**
+  - An Official Tool's description says what you can do with it, not what it does ("describe what a person can do with them, not what they do"): not "Read issues on GitHub, with a token that only reads", but "Follow issues and pull requests in your repositories". It is one description, the same on the shelf card, the install sheet and Info ("the description should be the same on the shelf card and install card").
+  - A button names the action you want: not "Check it yourself", but "Run a scan" ("'Check it yourself' seems to trigger a read? How about 'Run a scan'").
+- **Cut.**
+  - Plain fields and buttons get no helper text ("People understand what a Notes [field] and Delete button do without having to read explanations for them"). Not "Up to 500 characters", "Optional, http or https", "Ctrl+Enter adds it". A limit shows when it is hit. A hint stays only where people would get it wrong without it. What a delete removes goes in its confirm, not beside the button.
+  - No reassurance ("Check other places for similar 'oh we're so safe look at us' copy"). Not "only", "nothing else", "nothing is changed", "stays here", "nothing is posted from here", "shown as it is": "Secrets go to your Keychain only." becomes "Secrets go to your Keychain." A safety fact is said once, where you decide: the install sheet and the Allow sheet.
+  - No narrating the flow: not "It opens right after, so you can record one real thing." An empty state is one short line, or nothing.
+  - A status line shows only when it needs you: not "Notion read just now. Marks done: check." or "checked just now". An expiry shows when it is close, or has failed.
+- **Sentence shapes.**
+  - No definition followed by an elaboration, in two sentences or behind a comma ("This is very off-putting"): not "Small apps whose data stays in your Hewn. You use them, and so do your AI agents.", not "A map of 16.7 million measured stars, each placed by its own parallax." One plain sentence, or none.
+  - No semicolons ("don't use semi colons in copy").
+  - No dot separators (·), anywhere ("remove dot separators everywhere"). Layout separates instead: a line break, a gap, a column or a chip. Not "Added to Home · 21 of 21 tests passed", "Done today · 2", "Your GitHub token · read-only".
+- **Names people read.**
+  - People see words, never ids, nulls or raw errors ("These IDs are unreadable for a user, say what it is instead"): "schedule:sch-ac8d6aa2" becomes "Schedule, daily at 09:30". A field that is null is left out ("I don't know which field this is that's says null"). A raw error becomes one plain line. Operation names stay in mono, in the operations list and in logs only.
+  - In Info, an operation shows the first sentence of its description. The rest (defaults, units, paging) is for agents, behind a fold ("The operations text is super long, please clean it up"). Builders write that first sentence for people.
+  - A tool or connection named anywhere shows its glyph and its capitalized name, notices included ("The dependant tool name should also be capitalized, and in the yellow notice it should use the glyph+tool component"): not "This tool depends on `ghost`.", but "Depends on ◎ Ghost connection, install it first." A line doesn't repeat the tool's own name when the card or page already shows it ("drop the tool name, it's already there two rows up", #642).
+  - A section's title is one plain noun ("'what's kept and sent' […] why not say 'Data'?").
+  - Dates and times follow your locale and your time zone ("Birthday format should be based on users location"). No UTC and no ISO dates. A birthday is MM/DD in the US and DD/MM in Europe.
+- **Words.**
+  - Tools are **apps** in every word the owner reads ("It's what people naturally will call them"): "Official Apps", "New app", "This app depends on …". Code identifiers, the ABI, MCP operation names and URL paths keep "tool" and "capability".
+  - "Screen" is gone ("i don't like the word 'screen' as used today"). A tool's own UI is **the app**: "Open the app", not "its screen".
+
 ## Tool screens (Official Tools and Hewn's own)
 Check a screen against this list before its pictures go to the design steward. The copy rules are in [Content fundamentals](#content-fundamentals).
 - **A sketch is the look to port**, with its CSS, not only a layout.
@@ -68,8 +92,15 @@ Check a screen against this list before its pictures go to the design steward. T
 - **One flow where two steps could be one.** For example, one box that keeps a draft by itself and one Post button, not Save draft and then a separate Post card.
 - **No Hewn, tool or page as actor or owner**, possessive included: not "Hewn's GitHub".
 - **Tool names with their glyph** and name, never a bare name.
-- **No sample data for a tool whose data is the owner's own.** The install sheet ticks "Start with sample data" by default.
+- **No sample data for a tool whose data is the owner's own.** "Start with sample data" on the install sheet is unchecked by default ("Start with sample data should be unchecked by default", 2026-12-26).
 - **Hosted never shows "this Mac" or the Keychain.**
+- **The 0.5.0 smoke test's rules** (2026-12-26, [above](#the-050-smoke-tests-rules-2026-12-26)), on every screen:
+  - The description says what you can do, the same on the card, the install sheet and Info.
+  - No helper text under plain fields, no reassurance, no narrating, and a status line only when it needs you.
+  - No semicolons and no dot separators: layout separates.
+  - Words, never ids, nulls or raw errors, and an operation's first sentence in Info.
+  - One plain noun per section title, and dates in the owner's locale and time zone.
+  - The app, never "screen", and apps, never "tools", in what the owner reads.
 
 ## Visual foundations
 - **Colour.** Ink background (`--bg` oklch 0.17, cool). Surfaces are translucent white over it (glass), with three text levels. A single accent, leaf green `--accent`, used as a **fill** (primary button, live dot, progress). Accent-coloured text uses `--accent-ink`, which darkens in light mode. Status: ok/warn/danger/info, each with a `-soft` fill. Charts: `--c1…--c8`, ordered for stacking, with leaf green first.
