@@ -2279,6 +2279,41 @@ try {
     await page.locator(".start-options").waitFor();
   });
 
+  await step("a tool with only an optional ask opens its sheet as the install ends: Not now opens the tool, the ask waits in the Inbox, and the sheet doesn't open again on its build's page (#656)", async () => {
+    // GitHub, for Hewn Feedback to ask for: a tool it works with but doesn't need.
+    const install = async (id: string, name: string) => {
+      await page.goto(`${web}/#/new/tools/${id}`);
+      await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
+      await page.locator("dialog[open]", { hasText: `Install ${name}` }).getByRole("button", { name: "Install", exact: true }).click();
+      await page.waitForURL(/#\/b\//);
+      return page.url();
+    };
+    await install("github", "GitHub");
+    const until = Date.now() + 120_000;
+    while (Date.now() < until && !(await sv.admin("status", {})).capabilities.find((c: any) => c.id === "github")?.version) await new Promise((r) => setTimeout(r, 500));
+    try {
+      const build = await install("hewn-feedback", "Hewn Feedback");
+      const sheet = page.locator("dialog[open]", { hasText: "Hewn Feedback wants to" });
+      await sheet.getByText("· optional").first().waitFor({ timeout: 120_000 });
+      await sheet.getByRole("button", { name: "Not now", exact: true }).click();
+      await page.waitForURL(/#\/app\/hewn-feedback$/);
+      await page.frameLocator(".app-frame").getByLabel("Your feedback").waitFor();
+      const ask = await okJson("the inbox", ownerApi("/inbox"));
+      if (!ask.needs.some((n: { capabilityId?: string }) => n.capabilityId === "hewn-feedback")) throw new Error(`the ask isn't in the Inbox: ${JSON.stringify(ask.needs)}`);
+      // Its build's page again: the ready card, and no sheet.
+      await page.goto(build);
+      await page.locator(".card", { hasText: "Hewn Feedback is ready" }).getByRole("button", { name: "Open", exact: true }).waitFor();
+      if (await page.locator("dialog[open]").count()) throw new Error("the sheet opened again on the build's page");
+    } finally {
+      for (const id of ["hewn-feedback", "github"]) {
+        await sv.admin("call", { method: "archive", args: [id] }).catch(() => {});
+        await sv.admin("call", { method: "purge", args: [id, id] }).catch(() => {});
+      }
+    }
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").waitFor();
+  });
+
   await step("a tool's page in Official Tools and its install sheet keep what's kept and sent behind one fold, closed until it's opened, by keyboard too", async () => {
     const keeps = "What you write, until it's posted, and your issues on hewntools/hewn.";
     await page.goto(`${web}/#/new/tools/hewn-feedback`);
