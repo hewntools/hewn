@@ -1,3 +1,4 @@
 ### Fixes
 
-- **A deleted tool no longer keeps its name.** Install it again, and the new one takes its name instead of "Todoist 2" or "Ghost 2". A tool installed from Official Tools under another name, an earlier "Todoist 2" included, is the one the tools that need it find: Todoist Today, Garmin Trend, Daily Brief and the rest no longer say to install it first. They ask you again before they call it, since it may be signed in to another account. **Rename** takes a "Todoist 2" back to "Todoist". A tool from a file or a link isn't found this way. See [Deleting a tool](docs/building-tools.md#deleting-a-tool).
+- **A deleted tool no longer keeps its name.** Install it again, and the new one takes its name, not "Todoist 2". One from Official Tools is found by the tools that need it, which ask you again first. Restored, the old one comes back as "Todoist 2" beside it. See [Deleting a tool](docs/building-tools.md#deleting-a-tool).
+- **Delete forever takes a tool off Home.** Installed again, it starts with nothing on Home.

@@ -61,7 +61,7 @@
 
 <template data-size="small">
   <div class="tt s">
-    {{#unread}}<p class="count">–</p><p class="word">left today</p><p class="hint">Open the tool once Todoist is set up.</p>{{/unread}}
+    {{#unread}}<p class="count">–</p><p class="word">left today</p><p class="hint">Set up the Todoist connection, then open the app.</p>{{/unread}}
     {{#none}}<p class="count">0</p><p class="word">tasks left</p>{{#failed}}<p class="warn">Todoist couldn't be read.</p>{{/failed}}<p class="calm">All done for today</p>{{/none}}
     {{#count}}
     <div class="head"><p class="count">{{count}}</p><p class="word">{{word}}</p>{{#overdueWord}}<p class="late">{{overdueWord}}</p>{{/overdueWord}}{{#failed}}<p class="warn">Todoist couldn't be read.</p>{{/failed}}</div>
@@ -72,10 +72,10 @@
 
 <template data-size="medium">
   <div class="tt m">
-    {{#unread}}<p class="not-read">Not read yet</p><p class="hint">Set up the Todoist connection, then open the tool.</p>{{/unread}}
+    {{#unread}}<p class="not-read">Not read yet</p><p class="hint">Set up the Todoist connection, then open the app.</p>{{/unread}}
     {{^unread}}<div class="head"><p class="count">{{shown}}</p><p class="word">{{word}}</p>{{#overdueWord}}<span class="late">{{overdueWord}}</span>{{/overdueWord}}</div>{{/unread}}
-    {{#failed}}<p class="warn">Todoist couldn't be read: see the tool.</p>{{/failed}}
-    {{#none}}<p class="calm">All done for today{{#doneWord}} · {{doneWord}}{{/doneWord}}</p>{{/none}}
+    {{#failed}}<p class="warn">Todoist couldn't be read. Open the app to see why.</p>{{/failed}}
+    {{#none}}<p class="calm">All done for today</p>{{#doneWord}}<p class="hint">{{doneWord}}</p>{{/doneWord}}{{/none}}
     <div class="rows">
       {{#m}}<div class="row {{p}}{{#late}} is-late{{/late}}"><span class="tick" data-run="complete@1" data-input='{"id": {{id}}}' aria-label="Tick off {{content}}"></span><p class="content">{{content}}</p><span class="when">{{when}}</span></div>{{/m}}
     </div>
@@ -84,10 +84,10 @@
 
 <template data-size="large">
   <div class="tt l">
-    {{#unread}}<p class="not-read">Not read yet</p><p class="hint">Set up the Todoist connection, then open the tool.</p>{{/unread}}
+    {{#unread}}<p class="not-read">Not read yet</p><p class="hint">Set up the Todoist connection, then open the app.</p>{{/unread}}
     {{^unread}}<div class="head"><p class="count">{{shown}}</p><p class="word">{{word}}</p>{{#overdueWord}}<span class="late">{{overdueWord}}</span>{{/overdueWord}}</div>{{/unread}}
-    {{#failed}}<p class="warn">Todoist couldn't be read: see the tool.</p>{{/failed}}
-    {{#none}}<p class="calm">All done for today</p><p class="hint">Nothing is due today or overdue in Todoist{{#doneWord}}; {{doneWord}}{{/doneWord}}.</p>{{/none}}
+    {{#failed}}<p class="warn">Todoist couldn't be read. Open the app to see why.</p>{{/failed}}
+    {{#none}}<p class="calm">All done for today</p>{{#doneWord}}<p class="hint">{{doneWord}}</p>{{/doneWord}}{{/none}}
     {{#count}}<div class="rows">
       {{#l}}<div class="row {{p}}{{#late}} is-late{{/late}}"><span class="tick" data-run="complete@1" data-input='{"id": {{id}}}' aria-label="Tick off {{content}}"></span><p class="content">{{content}}</p><span class="when">{{when}}</span></div>{{/l}}
     </div>{{/count}}

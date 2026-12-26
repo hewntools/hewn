@@ -56,7 +56,11 @@ export function createFakeBackend(mode, now = Date.now()) {
       const i = find(input.id);
       if (!i) return fail("No such idea");
       for (const k of ["title", "pitch", "url", "tags", "rating"]) if (k in input) i[k] = input[k] === "" ? null : input[k];
-      if (input.status && input.status !== i.status) { i.status = input.status; i.status_changed_at = new Date().toISOString(); }
+      if (input.status && input.status !== i.status) {
+        const off = (st) => st === "parked" || st === "killed";
+        i.stage_before = off(input.status) ? (off(i.status) || i.status === "shipped" ? i.stage_before ?? null : i.status) : null;
+        i.status = input.status; i.status_changed_at = new Date().toISOString();
+      }
       touch(i);
       return full(i);
     },

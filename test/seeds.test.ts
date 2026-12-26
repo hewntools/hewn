@@ -991,7 +991,7 @@ describe("seeds", () => {
       assert.equal(m.kind, "connection");
       assert.deepEqual(m.requires.hosts, ["api.todoist.com"]);
       const ops = m.operations.map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`).sort();
-      assert.deepEqual(ops, ["add_task:write", "complete_task:write", "get_task:read", "health:read", "list_projects:read", "list_tasks:read"]);
+      assert.deepEqual(ops, ["add_task:write", "complete_task:write", "get_task:read", "health:read", "list_projects:read", "list_tasks:read", "reopen_task:write"]);
     });
 
     test("lists today's and overdue tasks by a filter, a page at a time; reads one task and the projects; completes one and adds one", async () => {
@@ -1001,6 +1001,7 @@ describe("seeds", () => {
         if (method === "GET" && url.pathname === "/api/v1/tasks/a1") return Response.json(task("a1", { checked: true, description: "Two litres" }));
         if (method === "GET" && url.pathname === "/api/v1/projects") return Response.json({ results: [{ id: "p1", name: "Inbox", parent_id: null, inbox_project: true, is_favorite: false }, { id: "p2", name: "Home", parent_id: "p1", is_favorite: true }], next_cursor: null });
         if (method === "POST" && url.pathname === "/api/v1/tasks/a1/close") return new Response(null, { status: 204 });
+        if (method === "POST" && url.pathname === "/api/v1/tasks/a1/reopen") return new Response(null, { status: 204 });
         if (method === "POST" && url.pathname === "/api/v1/tasks") return Response.json(task("n3", { content: "Buy milk", priority: 4, labels: [] }));
         return Response.json({ error: "Not found" }, { status: 404 });
       });
@@ -1030,6 +1031,7 @@ describe("seeds", () => {
         });
 
         assert.deepEqual(await call("todoist", "complete_task", { id: "a1" }), { id: "a1", completed: true });
+        assert.deepEqual(await call("todoist", "reopen_task", { id: "a1" }), { id: "a1", completed: false });
         const added = await call("todoist", "add_task", { content: "Buy milk", due_string: "tomorrow", priority: 4 });
         assert.deepEqual([added.id, added.content, added.priority], ["n3", "Buy milk", 4]);
         assert.deepEqual(fake.seen.find((s) => s.method === "POST" && s.url.pathname === "/api/v1/tasks")!.body, { content: "Buy milk", due_string: "tomorrow", priority: 4 }, "only what was given is sent");
@@ -1037,7 +1039,7 @@ describe("seeds", () => {
 
         // Every request to api.todoist.com with the token; the only POSTs close a task or add one.
         for (const s of fake.seen) assert.deepEqual([s.url.host, s.auth], ["api.todoist.com", `Bearer ${TOKEN}`]);
-        assert.deepEqual(fake.seen.filter((s) => s.method !== "GET").map((s) => `${s.method} ${s.url.pathname}`), ["POST /api/v1/tasks/a1/close", "POST /api/v1/tasks"]);
+        assert.deepEqual(fake.seen.filter((s) => s.method !== "GET").map((s) => `${s.method} ${s.url.pathname}`), ["POST /api/v1/tasks/a1/close", "POST /api/v1/tasks/a1/reopen", "POST /api/v1/tasks"]);
       } finally {
         fake.restore();
       }
@@ -1189,7 +1191,7 @@ describe("seeds", () => {
         try {
           const r = await call("todoist-today", "refresh");
           assert.equal(r.refreshed_at, null);
-          assert.equal(r.error, "The Todoist connection isn't set up yet: add your Todoist token under Connections.");
+          assert.equal(r.error, "Set up the Todoist connection in Connections.");
           assert.deepEqual(await call("todoist-today", "brief_lines"), { lines: [] });
           assert.equal(fake.seen.length, 0);
         } finally {
@@ -1780,7 +1782,7 @@ describe("seeds", () => {
       const m = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["capability.json"]));
       assert.equal(m.kind, "connection");
       assert.deepEqual(m.requires.hosts, ["api.notion.com"]);
-      assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect !== "read").map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`), ["mark_done:write", "add_item:write"]);
+      assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect !== "read").map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`), ["mark_done:write", "mark_undone:write", "add_item:write"]);
       const src = text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["src/index.ts"]);
       assert.doesNotMatch(src, /"DELETE"|archived:|in_trash:/);
     });
@@ -1907,6 +1909,14 @@ describe("seeds", () => {
         assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM }), { id: ITEM, property: "Status", value: "Skipped" });
         assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM, property: "Done" }), { id: ITEM, property: "Done", value: true });
         assert.equal(patches().length, 3);
+        // Not done again (#682): the status to the first To-do option, or the checkbox cleared; one not done is left.
+        current = { ...page, properties: { ...page.properties, Status: { id: "st", type: "status", status: { id: "o3", name: "Bought" } }, Done: { id: "dn", type: "checkbox", checkbox: true } } };
+        assert.deepEqual(await call("notion", "mark_undone", { item_id: ITEM, property: "Status" }), { id: ITEM, property: "Status", value: "Not started" });
+        assert.deepEqual(await call("notion", "mark_undone", { item_id: ITEM, property: "Done" }), { id: ITEM, property: "Done", value: false });
+        assert.deepEqual(patches().slice(3), [{ properties: { st: { status: { name: "Not started" } } } }, { properties: { dn: { checkbox: false } } }]);
+        current = page;
+        assert.deepEqual(await call("notion", "mark_undone", { item_id: ITEM, property: "Status" }), { id: ITEM, property: "Status", value: "Not started" });
+        assert.equal(patches().length, 5);
         for (const s of fake.seen) assert.ok(!JSON.stringify(s.body ?? {}).match(/archived|in_trash/), "nothing archives");
       } finally {
         fake.restore();
@@ -2001,7 +2011,7 @@ describe("seeds", () => {
         await connect();
         assert.deepEqual(card().missing, []);
         const m = JSON.parse(text(shelf.find((x) => x.id === "notion-backlog")!.files["capability.json"]));
-        assert.deepEqual(m.requires.capabilities, [{ id: "notion", operations: ["list_databases@1", "list_items@1", "mark_done@1", "add_item@1"] }]);
+        assert.deepEqual(m.requires.capabilities, [{ id: "notion", operations: ["list_databases@1", "list_items@1", "mark_done@1", "mark_undone@1", "add_item@1"] }]);
         const brief = JSON.parse(text(shelf.find((x) => x.id === "daily-brief")!.files["capability.json"]));
         assert.deepEqual(brief.requires.capabilities.find((c: { id: string }) => c.id === "notion-backlog"), { id: "notion-backlog", operations: ["brief_lines@1"], optional: true });
       });
@@ -2163,7 +2173,7 @@ describe("seeds", () => {
           await call("notion-backlog", "choose", { database_id: DB, done_property: "Status" });
           // A page in another database (or none): not in the backlog, even after the backlog is read again.
           const OTHER = "99999999-9999-4999-8999-999999999999";
-          await assert.rejects(call("notion-backlog", "tick", { id: OTHER }), /That isn't an open item of “Groceries”: only its open items can be ticked off here\./);
+          await assert.rejects(call("notion-backlog", "tick", { id: OTHER }), /That item is no longer open in “Groceries”\./);
           assert.deepEqual(patched(), [], "nothing was marked done in Notion");
           // An item added in Notion since the last read is one: the backlog is read again, and it's ticked off.
           open.list.push(item(ITEM3, "Butter"));
