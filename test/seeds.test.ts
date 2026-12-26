@@ -688,6 +688,35 @@ describe("seeds", () => {
         }
       });
 
+      test("the widget's marks tell a closed issue from one closed as not planned, as the page does (#683)", async () => {
+        await installFrom(t.platform, join(SEEDS, "github"));
+        t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
+        t.platform.approveGrants(USER, "github");
+        await feedback();
+        let issues = [issue(3), issue(2), issue(1)];
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/user") return Response.json({ login: "octo", name: "Octo Cat", html_url: "https://github.com/octo" });
+          if (url.pathname === "/repos/hewntools/hewn/issues") return Response.json(issues);
+          // One just closed is read by itself: that's where why it closed comes from.
+          const one = url.pathname.match(/^\/repos\/hewntools\/hewn\/issues\/(\d+)$/);
+          const found = one && issues.find((i) => i.number === Number(one[1]));
+          return found ? Response.json(found) : new Response("[]", { status: 404 });
+        });
+        try {
+          await call("hewn-feedback", "refresh");
+          issues = [
+            issue(3),
+            issue(2, { state: "closed", state_reason: "completed", closed_at: "2026-12-04T10:00:00Z", updated_at: "2026-12-04T10:00:00Z" }),
+            issue(1, { state: "closed", state_reason: "not_planned", closed_at: "2026-12-03T10:00:00Z", updated_at: "2026-12-03T10:00:00Z" }),
+          ];
+          await call("hewn-feedback", "refresh");
+          const w = await call("hewn-feedback", "widget_feedback");
+          assert.deepEqual(w.dots.map((d: { k: string }) => d.k), ["open", "closed", "closed np"]);
+        } finally {
+          fake.restore();
+        }
+      });
+
       test("a draft written again (Undo) keeps when it was first written, never a time to come", async () => {
         await feedback();
         const back = await call("hewn-feedback", "add_draft", { title: "Pin an app", body: "", created_at: "2026-12-20T09:00:00.000Z" });

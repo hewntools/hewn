@@ -139,6 +139,31 @@ export function h(tag, props = {}, ...children) {
   return fill(el, props, children);
 }
 
+/**
+ * #672 The number version `n` of app `c` shows: for an app from Official Apps, Official Apps' number ("3"), and each
+ * change after it counts on from that ("3.1"), as the list gives it (`labels`). A version still to come is a change of
+ * the live one, as the server counts it (versionLabels): it counts on from the live version's Official number, after
+ * the changes of it there are already. Any other app's, or one before it came from Official Apps: its own number.
+ */
+export function verOf(c, n) {
+  const labels = c?.labels;
+  if (!labels || !Number.isFinite(Number(n))) return n;
+  if (labels[n]) return labels[n];
+  const top = Math.max(...Object.keys(labels).map(Number));
+  const live = labels[c.version];
+  if (Number(n) <= top || !live) return n;
+  const base = String(live).split(".")[0];
+  const since = Math.max(0, ...Object.values(labels).map(String).filter((l) => l.split(".")[0] === base).map((l) => Number(l.split(".")[1] ?? 0)));
+  return `${base}.${since + Number(n) - top}`;
+}
+
+/**
+ * #672 A version, one look everywhere: "v3" in an outline chip, inline after a word with no dot between. `live`: the
+ * version in use, green with a square dot (and "live" for a screen reader, as the dot says it to the eye). `of`: the
+ * tool, for the number it shows (verOf).
+ */
+export const verChip = (n, { live = false, of = null } = {}) => h("span", { class: live ? "pill ver live with-dot" : "pill ver" }, live && h("span", { class: "ver-said" }, "live "), `v${of ? verOf(of, n) : n}`);
+
 const SVG = "http://www.w3.org/2000/svg";
 export function svg(tag, attrs = {}, ...children) {
   const el = document.createElementNS(SVG, tag);

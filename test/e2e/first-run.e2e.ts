@@ -1664,7 +1664,7 @@ try {
     await page.evaluate((h: Record<string, string>) => fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: h, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "done" } }) }), ui);
     // A look at the tab again reads the tool's version: the note says the change is live.
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-    const note = page.locator(".toast", { hasText: /v\d+ is ready/ });
+    const note = page.locator(".toast", { hasText: /v[\d.]+ is ready/ });
     await note.waitFor({ timeout: 20_000 });
     // Marked: a reload of the page would lose the mark.
     await page.locator(".with-drawer").evaluate((e: Element) => e.setAttribute("data-e2e", "same"));
@@ -1830,7 +1830,7 @@ try {
     // A double tap opens one sheet.
     await install.dblclick();
     const sheet = page.locator("dialog[open]", { hasText: "Install Plant Log" });
-    await sheet.getByText(/From Official Apps/).waitFor();
+    await sheet.getByText(/^Official App/).waitFor();
     await page.waitForTimeout(500);
     if ((await page.locator("dialog[open]").count()) !== 1) throw new Error(`a double tap on Install opened ${await page.locator("dialog[open]").count()} sheets`);
     if (!(await sheet.getByRole("button", { name: "Install", exact: true }).locator("svg.btn-glyph").count())) throw new Error("the sheet's Install has no glyph");
@@ -1934,8 +1934,9 @@ try {
     await page.locator(".hub-what").getByText("What's kept and sent", { exact: true }).click();
     await page.locator(".hub-what").getByText(/^Your plants/).waitFor();
     await page.locator(".hub-what").getByRole("button", { name: "Source code ›" }).click();
-    const code = page.locator("dialog[open]", { hasText: "Source code · v" });
-    await code.getByText("Plant Log · Official · read-only").waitFor();
+    const code = page.locator("dialog[open]", { hasText: "Source code v" });
+    // Its head: "Source code", the chip and the app's name; no dot and no "read-only" (#672).
+    await code.locator(".sheet-head").getByText("Plant Log", { exact: true }).waitFor();
     await code.locator(".code-line").first().waitFor();
     await code.getByRole("button", { name: "Done" }).click();
     await code.waitFor({ state: "detached" });
@@ -1943,7 +1944,7 @@ try {
     const sheet = page.locator("dialog[open]", { hasText: "Install Plant Log" });
     // Official Tools are Apache-2.0: the sheet says so.
     await sheet.getByText("License: Apache 2.0").waitFor();
-    await sheet.getByText(/From Official Apps/).waitFor();
+    await sheet.getByText(/^Official App/).waitFor();
     await page.screenshot({ path: shot("hub-install") });
     await sheet.getByRole("button", { name: "Cancel" }).click();
     await sheet.waitFor({ state: "detached" });
@@ -2115,12 +2116,12 @@ try {
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/c/kid-quotes`);
       const band = page.locator(".upd-band");
-      await band.getByText("v2 is available").waitFor();
+      await band.getByText("v3 is available").waitFor();
       await band.getByText("Says who said it").waitFor();
-      // What changed: this update in the Updates sheet, in the tool's own numbers (the band's), with what it brings.
+      // What changed: this update in the Updates sheet, in Official Apps' numbers (the band's, #672), with what it brings.
       await band.getByRole("button", { name: "What changed ›" }).click();
       const one = page.locator("dialog.upd-sheet");
-      await one.getByText("Kid Quotes · v1 → v2").waitFor();
+      await one.getByText("Kid Quotes v2 → v3").waitFor();
       await one.getByText("Says who said it").waitFor();
       if (await one.getByRole("button", { name: "Turn off updates for this app" }).count()) throw new Error("the sheet from the tool's page offers turning updates off");
       await one.getByRole("button", { name: "Close" }).click();
@@ -2129,9 +2130,9 @@ try {
       offered = { ...offer, missing: ["running-log"] };
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/c/kid-quotes`);
-      await band.getByText("v2 depends on", { exact: false }).waitFor();
+      await band.getByText("v3 depends on", { exact: false }).waitFor();
       await band.getByRole("link", { name: "Install it first" }).waitFor();
-      if (await band.getByRole("button", { name: "Update", exact: true }).count()) throw new Error("Update offered while v2 needs a tool the owner doesn't have");
+      if (await band.getByRole("button", { name: "Update", exact: true }).count()) throw new Error("Update offered while v3 needs a tool the owner doesn't have");
       offered = offer;
       await page.goto(`${web}/#/`);
       await page.locator(".inbox-btn").click();
@@ -2139,7 +2140,7 @@ try {
       await updRow.getByRole("button", { name: "Not now" }).waitFor();
       await updRow.click();
       const sheet = page.locator("dialog.upd-sheet");
-      await sheet.getByText("Kid Quotes · v1 → v2").waitFor();
+      await sheet.getByText("Kid Quotes v2 → v3").waitFor();
       await sheet.getByText("Says who said it").waitFor();
       await sheet.getByText("Data, secrets, settings and schedules stay as they are.").waitFor();
       await itselfAgain(sheet.getByRole("button", { name: "Turn off updates for this app" }), "Turn off updates for this app");
@@ -2269,7 +2270,7 @@ try {
     await page.locator(".start-options").waitFor();
   });
 
-  await step("Hewn Feedback from Official Tools installs without GitHub, empty, and says following needs it; what's typed in its one box is kept as a draft, and Post on GitHub opens GitHub's New issue page in a new tab, filled in; a text too long for it goes on the clipboard, and the screen says so (#394)", async () => {
+  await step("Hewn Feedback from Official Tools installs without GitHub, empty, and says following needs it; what's typed in its Subject and Body is kept as a draft, and Post on GitHub opens GitHub's New issue page in a new tab, filled in; a text too long for it goes on the clipboard, and the screen says so (#394)", async () => {
     await page.goto(`${web}/#/new/tools/hewn-feedback`);
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
     const sheet = page.locator("dialog[open]", { hasText: "Install Hewn Feedback" });
@@ -2291,13 +2292,24 @@ try {
       await fb.getByText("Following your issues needs the GitHub connection.", { exact: true }).waitFor();
       await fb.getByRole("link", { name: "Add the GitHub connection" }).waitFor();
       if ((await drafts()).length) throw new Error("a fresh install isn't empty");
-      await fb.getByLabel("Your feedback").fill("Pin a tool to the top of Home\n\nI open Habits every morning.");
+      // A body with no subject yet is kept too, titled by its first line; Post asks for a subject and opens nothing.
+      await fb.getByLabel("Body").fill("I open Habits every morning.");
+      const until0 = Date.now() + 10_000;
+      while (Date.now() < until0 && (await drafts())[0]?.title !== "I open Habits every morning.") await new Promise((r) => setTimeout(r, 200));
+      if ((await drafts())[0]?.title !== "I open Habits every morning.") throw new Error(`a body alone: ${JSON.stringify(await drafts())}`);
+      const tabs0 = page.context().pages().length;
+      // Dimmed (aria-disabled) while there's no subject, but a press still reaches it: force, as Playwright waits for enabled.
+      await fb.getByRole("link", { name: "Post on GitHub ↗" }).click({ force: true });
+      await fb.getByText("Write a subject to post.", { exact: true }).waitFor();
+      if (page.context().pages().length !== tabs0) throw new Error("Post with no subject opened a tab");
+      await fb.getByLabel("Subject").fill("Pin a tool to the top of Home");
+      if (await fb.getByText("Write a subject to post.", { exact: true }).isVisible()) throw new Error("the subject's error stays once one is typed");
       // Kept as a draft as it's typed: the page says nothing of it, so the draft is looked for.
       const until1 = Date.now() + 10_000;
-      while (Date.now() < until1 && (await drafts())[0]?.body !== "I open Habits every morning.") await new Promise((r) => setTimeout(r, 200));
+      while (Date.now() < until1 && (await drafts())[0]?.title !== "Pin a tool to the top of Home") await new Promise((r) => setTimeout(r, 200));
       const kept = await drafts();
       if (kept.length !== 1 || kept[0].title !== "Pin a tool to the top of Home" || kept[0].body !== "I open Habits every morning.") throw new Error(`kept: ${JSON.stringify(kept)}`);
-      await fb.getByText("Issues on GitHub are public: anyone can read what you post.", { exact: true }).waitFor();
+      await fb.getByText("Public on GitHub", { exact: true }).waitFor();
       const [tab] = await Promise.all([page.context().waitForEvent("page"), fb.getByRole("link", { name: "Post on GitHub ↗" }).click()]);
       await tab.waitForLoadState();
       if (tab.url() !== "https://github.com/hewntools/hewn/issues/new?title=Pin%20a%20tool%20to%20the%20top%20of%20Home&body=I%20open%20Habits%20every%20morning.") throw new Error(`the new tab: ${tab.url()}`);
@@ -2310,7 +2322,8 @@ try {
       // Too long for an address: a new draft; the screen says so, and the press itself puts the text on the clipboard.
       await fb.getByRole("button", { name: "New", exact: true }).click();
       const long = `Steps:\n${"A step that happened. ".repeat(400)}`;
-      await fb.getByLabel("Your feedback").fill(`A long one\n${long}`);
+      await fb.getByLabel("Subject").fill("A long one");
+      await fb.getByLabel("Body").fill(long);
       await fb.getByText("The text is too long to fill in on GitHub's page. Pressing Post puts it on your clipboard, to paste there.", { exact: true }).waitFor();
       const [tab2] = await Promise.all([page.context().waitForEvent("page"), fb.getByRole("link", { name: "Post on GitHub ↗" }).click()]);
       await tab2.waitForLoadState();
@@ -2322,7 +2335,7 @@ try {
       if (clip !== long.trim()) throw new Error(`the clipboard holds ${clip.length} characters, not the text's ${long.trim().length}`);
       // The first draft is in the list, and opens into the box again.
       await fb.locator("#drafts").getByRole("button", { name: "Pin a tool to the top of Home", exact: true }).click();
-      if ((await fb.getByLabel("Your feedback").inputValue()) !== "Pin a tool to the top of Home\n\nI open Habits every morning.") throw new Error("the draft didn't open into the box");
+      if ((await fb.getByLabel("Subject").inputValue()) !== "Pin a tool to the top of Home" || (await fb.getByLabel("Body").inputValue()) !== "I open Habits every morning.") throw new Error("the draft didn't open into the boxes");
       if (toGitHub.some((r) => r.method !== "GET")) throw new Error(`something was sent to GitHub: ${JSON.stringify(toGitHub)}`);
     } finally {
       await page.context().unroute("https://github.com/**");
@@ -2352,7 +2365,7 @@ try {
       await sheet.getByText("· optional").first().waitFor({ timeout: 120_000 });
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
       await page.waitForURL(/#\/app\/hewn-feedback$/);
-      await page.frameLocator(".app-frame").getByLabel("Your feedback").waitFor();
+      await page.frameLocator(".app-frame").getByLabel("Subject").waitFor();
       const ask = await okJson("the inbox", ownerApi("/inbox"));
       if (!ask.needs.some((n: { capabilityId?: string }) => n.capabilityId === "hewn-feedback")) throw new Error(`the ask isn't in the Inbox: ${JSON.stringify(ask.needs)}`);
       // Its build's page again: the ready card, and no sheet.
@@ -2435,6 +2448,72 @@ try {
     } finally {
       await sv.admin("call", { method: "archive", args: ["github"] }).catch(() => {});
       await sv.admin("call", { method: "purge", args: ["github", "github"] }).catch(() => {});
+    }
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").waitFor();
+  });
+
+  await step("a version has one look everywhere, an outline chip with the live one green; an Official App shows Official Apps' number on its page, its install, Info and its top bar, and says it in words in Versions, newest first; a change of the owner's counts on from it (v3.1); no dot stands between a word and the chip (#672)", async () => {
+    const official = `v${(await (await page.request.get(`${web}/api/hub/habits`)).json()).version}`;
+    await page.goto(`${web}/#/new/tools/habits`);
+    const head = page.locator(".info-head");
+    await head.locator(".pill.ver", { hasText: official }).waitFor();
+    // The shelf page's versions, newest first.
+    const listed = (await page.locator(".info-section", { hasText: "Versions" }).locator(".pill.ver").allTextContents()).map((v: string) => Number(v.slice(1)));
+    if (listed.join() !== [...listed].sort((a, b) => b - a).join()) throw new Error(`the shelf's versions aren't newest first: ${listed}`);
+    await head.getByRole("button", { name: "Install", exact: true }).click();
+    const sheet = page.locator("dialog[open]", { hasText: "Install Habits" });
+    await sheet.locator(".sheet-head", { hasText: `Official App ${official}` }).waitFor();
+    // Its Source code: "Source code" and the chip, the tool's name under it, and the files counted after the chip.
+    await sheet.getByRole("button", { name: /Source code/ }).click();
+    const code = page.locator("dialog[open]", { hasText: `Source code ${official}` });
+    await code.locator("button.mono").first().waitFor();
+    const said = `${await code.locator(".sheet-head").innerText()}\n${await code.locator(".eyebrow").first().innerText()}`;
+    if (said.includes("·")) throw new Error(`a dot in the Source code sheet: ${said}`);
+    if (!/^\d+ files$/i.test((await code.locator(".eyebrow").first().innerText()).trim())) throw new Error(`the files line: ${await code.locator(".eyebrow").first().innerText()}`);
+    await code.getByRole("button", { name: "Done", exact: true }).click();
+    await code.waitFor({ state: "detached" });
+    await sheet.getByRole("button", { name: "Install", exact: true }).click();
+    await page.waitForURL(/#\/b\//);
+    try {
+      await page.locator(".card", { hasText: "Habits is ready" }).getByRole("button", { name: "Open", exact: true }).waitFor({ timeout: 120_000 });
+      // Info: Official, and Official Apps' number for it; where it came from isn't said a second time.
+      await page.goto(`${web}/#/c/habits`);
+      const pills = page.locator(".info-page .row.tight.wrap", { has: page.locator(".pill.accent", { hasText: "Official" }) });
+      await pills.locator(".pill.ver", { hasText: official }).waitFor();
+      if (await page.locator(".info-page .pill", { hasText: /from Official/ }).count()) throw new Error("Info says where it came from again");
+      // Versions: Official Apps' number, live, and said in words (the owner's ruling: their numbers everywhere).
+      await page.goto(`${web}/#/c/habits/versions`);
+      const row = page.locator("main li").first();
+      await row.locator(".pill.ver.live", { hasText: official }).waitFor();
+      await row.getByText(`Installed from Official Apps, version ${official.slice(1)}`).waitFor();
+      // The app's own top bar: the outline chip, with Official Apps' number as on Info.
+      await page.goto(`${web}/#/app/habits`);
+      await page.locator(".topbar .pill.ver", { hasText: new RegExp(`^${official}$`) }).waitFor();
+      // Changed by the owner (its widget taken off, a quick change): its number counts on from Official Apps' (the
+      // owner's ruling), in the top bar and in Versions, which says what it was changed from.
+      const quick = await (await page.request.delete(`${web}/api/capabilities/habits/widgets/today`, { headers: { "x-hewn-ui": "1" } })).json();
+      for (let i = 0; i < 120 && (await sv.admin("call", { method: "getBuild", args: [quick.buildId] })).result?.status !== "promoted"; i++) await page.waitForTimeout(500);
+      await page.goto(`${web}/#/`);
+      await page.goto(`${web}/#/app/habits`);
+      await page.locator(".topbar .pill.ver", { hasText: new RegExp(`^${official}\\.1$`) }).waitFor();
+      await page.goto(`${web}/#/c/habits/versions`);
+      const changed = page.locator("main li").first();
+      await changed.locator(".pill.ver.live", { hasText: `${official}.1` }).waitFor();
+      // Said in a line of its own, whole and in sentence case, with when at the right: no dot (the steward, #731).
+      await changed.getByText(`Changed from Official App version ${official.slice(1)}`, { exact: true }).waitFor();
+      await changed.locator(".version-when").waitFor();
+      if ((await changed.innerText()).includes("·")) throw new Error(`a changed Official App's row has a dot: ${await changed.innerText()}`);
+      await page.locator("main li").nth(1).getByText(`Installed from Official Apps, version ${official.slice(1)}`).waitFor();
+      // Info: the changed number, and no Official pill (the owner changed it).
+      await page.goto(`${web}/#/c/habits`);
+      await page.locator(".info-page .pill.ver", { hasText: `${official}.1` }).first().waitFor();
+      if (await page.locator(".info-page .pill.accent", { hasText: /^Official$/ }).count()) throw new Error("a changed app is still marked Official");
+      // Nor where it came from: Versions says it.
+      if (await page.locator(".info-page .pill", { hasText: /from Official/ }).count()) throw new Error("a changed app's Info says where it came from");
+    } finally {
+      await sv.admin("call", { method: "archive", args: ["habits"] }).catch(() => {});
+      await sv.admin("call", { method: "purge", args: ["habits", "habits"] }).catch(() => {});
     }
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").waitFor();
@@ -2916,8 +2995,10 @@ try {
       if ((await first.locator(".no").count()) !== 1) throw new Error("Source has more than one gutter");
       await page.goto(`${web}/#/c/reading-list/v/1?tab=files`);
       await files.locator(".code-body.source .code-line").first().waitFor();
-      await files.getByText(/^v1 · \d+ files$/).waitFor();
-      if (await files.getByRole("button", { name: "Changes" }).count()) throw new Error("v1 offers Changes");
+      // v1's page (its heading's chip), whose files have no version before them to compare with: no Changes.
+      await page.locator("main h1 .pill.ver", { hasText: /^(live )?v1$/ }).waitFor();
+      await files.getByRole("button", { name: "Changes" }).waitFor({ state: "detached" });
+      await files.locator(".eyebrow").getByText(/^\d+ files$/).waitFor();
     });
 
   // Parts 2 and 4 lean on this one too: Activity shows the call allowed here, and UI Counter stays for a phone's
@@ -3732,10 +3813,11 @@ export const operations = {
     const live = async () => (await sv.admin("invoke", { capabilityId: "ui-counter", operation: "get", input: {} })).result.count as number;
     const before = await live();
     await page.goto(`${web}/#/b/${held.buildId}`);
-    // Try it opens a preview in a tab of its own, under the tool's header marked "v<N> PREVIEW".
+    // Try it opens a preview in a tab of its own, under the tool's header marked PREVIEW, beside the version to be.
     const [tab] = await Promise.all([page.context().waitForEvent("page"), page.getByRole("link", { name: "Try it", exact: true }).click()]);
     await tab.waitForURL(new RegExp(`#/b/${held.buildId}/try$`));
-    await tab.locator(".topbar .pill", { hasText: /^v\d+ PREVIEW$/ }).waitFor();
+    await tab.locator(".topbar .pill.info", { hasText: /^PREVIEW$/ }).waitFor();
+    await tab.locator(".topbar .pill.ver", { hasText: /^v\d+$/ }).waitFor();
     await tab.locator(".try-strip", { hasText: /^THIS IS A PREVIEW of v\d+\. Nothing you do here is kept\./ }).waitFor();
     const app = tab.frameLocator("iframe.app-frame");
     // Its sample data is three taps (the owner's count is whatever earlier steps left).
@@ -3862,7 +3944,7 @@ export const operations = {
       const tabs = page.context().pages().length;
       const [more] = await Promise.all([page.context().waitForEvent("page"), opener.click()]);
       await more.waitForURL(new RegExp(`#/b/${held.buildId}/try$`));
-      await more.locator(".topbar .pill", { hasText: /^v\d+ PREVIEW$/ }).waitFor();
+      await more.locator(".topbar .pill.info", { hasText: /^PREVIEW$/ }).waitFor();
       await more.frameLocator("iframe.app-frame").locator("#n", { hasText: /^5$/ }).waitFor({ timeout: 10_000 });
       if (page.context().pages().length !== tabs + 1) throw new Error(`${page.context().pages().length - tabs} tabs opened, not 1`);
       await more.close();
@@ -4028,7 +4110,7 @@ export const operations = {
     await page.goto(`${web}/#/activity`);
     await page.getByText("Connected Claude Code").waitFor();
     await page.getByText(/Let Claude Code run/).first().waitFor();
-    await page.getByText("Installed from a file · v1").waitFor();
+    await page.getByText("Installed v1 from a file").waitFor();
     await page.screenshot({ path: shot("activity"), fullPage: true });
   });
 
@@ -10480,7 +10562,7 @@ export const operations = {
           ["the owner's turn", d.locator(".bubble.me", { hasText: "Track the films I watch" })],
           ["the reply", d.locator(".bubble.them", { hasText: "A diary of the films you watch" })],
           ["its day", d.locator(".thr-day", { hasText: "Today" })],
-          ["the version it made, live", d.locator(".thr-ver", { hasText: "v1 · live" })],
+          ["the version it made, live", d.locator(".thr-ver", { hasText: "live v1" })],
         ] as const)
           await l.waitFor({ timeout: 10_000 }).catch(() => {
             throw new Error(`${where}: no ${what} in the thread`);
