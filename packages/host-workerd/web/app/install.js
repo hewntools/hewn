@@ -5,14 +5,14 @@
 // ask for (a preview: grants still happen after install), the schedules one of the Official Tools suggests (a switch
 // each), Name, Start with sample data; R4 the
 // build page; R7 one reason and one way forward when it can't be installed.
-import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, pixelGlyph, postStream, satOf, sheetActions, sheetHead, verChip } from "../kit.js";
+import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, opWords, pixelGlyph, postStream, satOf, sheetActions, sheetHead, verChip } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
 import { browserZone, go, goAfter, put, routeAgain, settings } from "./frame.js";
 import { codeBrowser } from "./files.js";
 import { reachText } from "./grants.js";
 import { afterWait, OPEN_WAIT_MS, settled } from "./install-wait.js";
 import { titleCase } from "./models.js";
-import { cadenceText, opWords } from "./schedules.js";
+import { cadenceText } from "./schedules.js";
 import { licenseWords } from "./share.js";
 import { openCapability } from "./tool-actions.js";
 
@@ -52,7 +52,7 @@ async function installFromFileOrLink() {
     (close) => {
       const input = h("input", { type: "file", accept: ".zip,application/zip", hidden: true, "aria-label": "An app's file" });
       input.addEventListener("change", () => input.files[0] && close(input.files[0]));
-      const zone = h("button", { type: "button", class: "drop-zone", onclick: () => input.click() }, h("span", { class: "strong" }, "Drop an app's file here"), h("span", { class: "small muted" }, "or choose one"));
+      const zone = h("button", { type: "button", class: "drop-zone", onclick: () => input.click() }, h("span", { class: "strong" }, "Drop an app's file here"), h("span", { class: "small muted" }, "Or choose a .hewn.zip someone shared, up to 5 MB."));
       const link = h("input", { type: "url", class: "mono grow", placeholder: "https://…/share/…", "aria-label": "A link to an app's file", spellcheck: false, autocomplete: "off" });
       const fetchIt = h("button", { type: "submit" }, "Fetch");
       const status = h("div", { class: "small error" });
@@ -83,7 +83,7 @@ async function installFromFileOrLink() {
         // One link at a time: a link dropped while another is fetched is left out, and the box keeps the one that is.
         else if (dropped && !fetchIt.disabled) ((link.value = dropped.trim()), tryLink(link.value));
       });
-      return [sheetHead(null, "Install from a file or link", "It's read before anything is installed."), zone, input, h("div", { class: "stack-sm" }, h("div", { class: "eyebrow" }, "Link"), form, status), sheetActions(h("button", { onclick: () => close(null) }, "Cancel"))];
+      return [sheetHead(null, "Install from a file or link"), zone, input, h("div", { class: "stack-sm" }, h("div", { class: "eyebrow" }, "Link"), form, status), sheetActions(h("button", { onclick: () => close(null) }, "Cancel"))];
     },
     { width: 520 },
   );
@@ -111,10 +111,10 @@ async function installFromFileOrLink() {
 
 /**
  * Files and links get read by your builder before the sheet (R2); a tool that ships with Hewn's own
- * reading (one of the Official Tools) goes straight to the sheet, where Check it yourself reads it again.
+ * reading (one of the Official Tools) goes straight to the sheet, where Run a scan reads it again.
  */
 async function readThenInstall(p, { from }) {
-  // Hewn's own reading, or code read only when you ask (Settings › AI): the sheet, where Check it yourself reads it.
+  // Hewn's own reading, or code read only when you ask (Settings › AI): the sheet, where Run a scan reads it.
   if (p.summaryBy === "hewn" || settings?.codeReading === "asked") return installSheet(p, { from });
   const read = await readingSheet(p, { from });
   // Cancelled (Cancel, Escape, a click outside): the staged file goes (it would anyway, after a day).
@@ -198,7 +198,7 @@ function readingSheet(p, { from }) {
         .catch((e) => {
           ended = true;
           if (stop.signal.aborted) return;
-          put(body, h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, /no builder/i.test(e.message) ? "No summary: no builder set up." : "No summary.")), sourceLink(p));
+          put(body, h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, /no builder/i.test(e.message) ? "No summary: no builder set up." : /sign(ed)? in/i.test(e.message) ? "No summary: your builder isn't signed in." : /limit|credit/i.test(e.message) ? "No summary: your builder hit its usage limit." : "No summary: the reading didn't finish.")), sourceLink(p));
         });
       return [installHead(p, from), body, actions];
     },
@@ -231,7 +231,7 @@ function asksRows(a, names) {
     ...a.hosts.map((x) => row("host", `Reach ${reachText(x)}`)),
     a.model && row("model", "Use a model", [a.model.tier ? `${titleCase(a.model.tier)} tier` : a.model.model, a.model.images && "with images", "asked on first use"].filter(Boolean).join(", ")),
     // Its pill says what the calls do, from the tool you have: read, or write when any of them writes; use until you have it.
-    ...a.tools.map((x) => (x.optional ? row(x.effect ?? "use", ["Works with ", toolRef(x.id, names)], `Optional: ${x.operations.join(", ")}`) : row(x.effect ?? "use", ["Use ", toolRef(x.id, names)], x.operations.join(", ")))),
+    ...a.tools.map((x) => (x.optional ? row(x.effect ?? "use", ["Works with ", toolRef(x.id, names)], `Optional: ${x.operations.map(opWords).join(", ")}`) : row(x.effect ?? "use", ["Use ", toolRef(x.id, names)], x.operations.map(opWords).join(", ")))),
     ...a.secrets.map((x) => row("secret", x)),
     ...a.config.map((x) => row("setting", x)),
   ].filter(Boolean);
@@ -384,9 +384,9 @@ async function installSheet(p, { from, open = false, stay = false, steps = null 
         }
       });
       const flags = (p.summary?.findings ?? []).filter((f) => f.kind === "warn");
-      // Hewn's own reading ships with one of the Official Tools; Check it yourself has your builder read it too, as it does
+      // Hewn's own reading ships with one of the Official Tools; Run a scan has your builder read it too, as it does
       // a file or a link nobody read (code is read only when you ask).
-      const check = (p.summaryBy === "hewn" || !p.summary) && h("button", { class: "link sm", onclick: () => ((checking = true), close()) }, "Read the code");
+      const check = (p.summaryBy === "hewn" || !p.summary) && h("button", { class: "link sm", onclick: () => ((checking = true), close()) }, "Run a scan");
       return [
         steps,
         installHead(p, from),

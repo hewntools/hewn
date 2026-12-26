@@ -307,7 +307,7 @@ function memoryNotice(what, { scope, text, id }, cap, session) {
   const el = h(
     "div",
     { class: "notice memory-notice" },
-    h("span", { class: "grow memory-text" }, what === "remember" ? ["Save as a rule", ...where, ": "] : ["Remove this rule", ...where, ": "], text),
+    h("span", { class: "grow memory-text" }, what === "remember" ? ["Keep as a rule", ...where, ": "] : ["Remove this rule", ...where, ": "], text),
     h("div", { class: "memory-actions" }, notNow, keep),
   );
   const answer = async (arg) => {
@@ -466,7 +466,7 @@ async function iconDialog(c) {
   const drawPreview = () => {
     [64, 28, 20].forEach((size, i) => put(previews[i], tileAt(size)));
     litCount.textContent = `${grid.flat().filter(Boolean).length} lit.`;
-    satLabel.textContent = `Saturation, ${saturation}%`;
+    satLabel.textContent = `Saturation ${saturation}%`;
   };
   const cellButtons = grid.map((r, y) =>
     r.map((_, x) => {

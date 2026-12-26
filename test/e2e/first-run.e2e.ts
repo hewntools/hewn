@@ -3991,7 +3991,7 @@ export const operations = {
       await ask.fill("A packing list. Always Swedish copy, metric units, and forget the dark screens rule");
       await ask.press("Enter");
       const card = (text: string) => page.locator(".memory-notice", { hasText: text });
-      await card("Save as a rule for every app: Swedish copy in every screen").waitFor();
+      await card("Keep as a rule for every app: Swedish copy in every screen").waitFor();
       await card("Remove this rule for every app: Dark screens only").waitFor();
       if (JSON.stringify(await rules()) !== JSON.stringify(before)) throw new Error("the reply saved a rule");
       for (const colorScheme of ["light", "dark"] as const)

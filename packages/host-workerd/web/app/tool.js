@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, loaderAfter, offerReload, requiredGrants, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
+import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, loaderAfter, offerReload, opWords, requiredGrants, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
@@ -11,7 +11,7 @@ import { connectDialog } from "./connect.js";
 import { addressSheet, backupFolderSheet, modelKeySheet, passkeySheet } from "./setup-sheets.js";
 import { grantsSheet } from "./grants.js";
 import { askFeedbackOnOpen, inThread, intakeView } from "./intake.js";
-import { opWords, runFailure } from "./schedules.js";
+import { runFailure } from "./schedules.js";
 import { screenGate } from "./screen-gate.js";
 import { usageQuestion } from "./settings.js";
 import { shareButton } from "./share.js";

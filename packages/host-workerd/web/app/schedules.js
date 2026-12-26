@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Schedules: a tool's, and the one an agent proposes.
-import { actorLabel, ago, api, appIcon, buttonWaits, capRef, caps, enc, fail, h, kindTag, modal, requestSheet, sheetActions, sheetHead, toast } from "../kit.js";
+import { actorLabel, ago, api, appIcon, buttonWaits, capRef, caps, enc, fail, h, inputWords, kindTag, modal, opWords, requestSheet, sheetActions, sheetHead, toast } from "../kit.js";
 import { browserZone, put, settings } from "./frame.js";
 import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
@@ -8,20 +8,12 @@ import { askFixLatest } from "./tool-actions.js";
 import { sidePill } from "./tool.js";
 import { segmented } from "./widgets.js";
 
-export { addScheduleSheet, cadenceText, opWords, proposalSheet, runFailure, scheduleRow, schedulesSheet };
+export { addScheduleSheet, cadenceText, proposalSheet, runFailure, scheduleRow, schedulesSheet };
 
 // ---------- K: schedules ----------
 
 /** "daily 07:00" → "Daily 07:00", "weekly mon 07:00" → "Weekly Mon 07:00"; cron stays as it is. */
 const cadenceText = (c = "") => c.replace(/^(hourly|daily|weekly)\b/, (w) => titleCase(w)).replace(/\b(mon|tue|wed|thu|fri|sat|sun)\b/, (d) => titleCase(d));
-/** An operation in words, for the owner: "fetch_tonight@1" → "Fetch tonight". */
-const opWords = (op = "") => {
-  const w = String(op).split("@")[0].replace(/_/g, " ");
-  return w.charAt(0).toUpperCase() + w.slice(1);
-};
-/** The input a schedule runs with, in words: "place: Kiruna, days: 3" ("" for none). */
-const inputWords = (input) =>
-  input && typeof input === "object" ? Object.entries(input).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v && typeof v === "object" ? JSON.stringify(v) : v}`).join(", ") : "";
 /** "in 3 h", "in 12 min", "tomorrow": how far off a run is. */
 const inFuture = (iso) => {
   const s = Math.round((new Date(iso).getTime() - Date.now()) / 1000);
@@ -103,7 +95,7 @@ function scheduleRow(c, x, after, leave = () => {}, { allow } = {}) {
         try {
           const r = await api(`/schedules/${enc(x.id)}/run`, { method: "POST" });
           waited(false);
-          toast(r.ok ? "It ran without an error" : `Failed again: ${runFailure(r.outcome, x.operation)}`, r.ok ? {} : { dot: "danger" });
+          toast(r.ok ? `${opWords(x.operation)} ran without an error` : `Failed again: ${runFailure(r.outcome, x.operation)}`, r.ok ? {} : { dot: "danger" });
           after();
         } catch (err) {
           waited();
