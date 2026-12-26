@@ -514,7 +514,7 @@ try {
     await sheet.locator("label.job-option").filter({ has: page.getByText("Fable", { exact: true }) }).locator("input").check();
     await sheet.getByLabel("Effort").selectOption("high");
     await sheet.getByRole("button", { name: "Save" }).click();
-    await row.getByText(/Fable · high effort/).waitFor();
+    await row.getByText(/Fable, high effort/).waitFor();
     await page.locator(".setting", { hasText: "Agents may ask for" }).getByText(/Default, Fable, Opus/).waitFor();
     await page.screenshot({ path: shot("ai") });
     // Change… closed and straight on to Home: Settings draws itself again only while it's shown, so Home is drawn once,
@@ -5874,7 +5874,7 @@ export const operations = {
           fixed: getComputedStyle(b).position,
         };
       });
-      if (way.name !== "Edit Home" || way.title !== null || way.tip !== "Edit Home E" || way.shows !== "hidden" || way.fixed !== "fixed" || way.size !== 36 || way.right > 24 || way.bottom > 24) throw new Error(`the way into Edit Home: ${JSON.stringify(way)}`);
+      if (way.name !== "Edit Home" || way.title !== null || way.tip !== "Edit Home (E)" || way.shows !== "hidden" || way.fixed !== "fixed" || way.size !== 36 || way.right > 24 || way.bottom > 24) throw new Error(`the way into Edit Home: ${JSON.stringify(way)}`);
       // Under the pointer the tooltip shows after a moment, over the button and inside the window. Escape puts it
       // away until the pointer has left the button; then it is ready again, not showing.
       const tipNow = () =>
@@ -5935,7 +5935,7 @@ export const operations = {
       if (!reached) throw new Error("Tab doesn't reach the way into Edit Home");
       await page.waitForFunction(() => getComputedStyle(document.querySelector(".home-edit + .tip")!).opacity === "1", undefined, { timeout: 5000 }).catch(() => {});
       tip = await tipNow();
-      if (!tip.shows || !tip.over || tip.words !== "Edit Home E") throw new Error(`the way in's tooltip on the keyboard's focus: ${JSON.stringify(tip)}`);
+      if (!tip.shows || !tip.over || tip.words !== "Edit Home (E)") throw new Error(`the way in's tooltip on the keyboard's focus: ${JSON.stringify(tip)}`);
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       // Edit Home's tiles wiggle, and a click waits for a target that stands still: no motion from here on.
       await page.emulateMedia({ reducedMotion: "reduce" });

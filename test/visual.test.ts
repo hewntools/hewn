@@ -594,7 +594,7 @@ describe("visual validation: widgets", () => {
     const platform = platformWith(t.home, () => widgetCounter, { attempts: 1, visualCheck: async (req) => ((seen = req.widgets), { errors: [], screenshot: Buffer.from("png") }) });
     const done = await build(platform);
     assert.equal(done.status, "promoted", done.log.join("\n"));
-    assert.deepEqual(seen, [{ name: "count", title: "Count", sizes: ["small", "medium"], view: { template: "stat", value: 1, caption: "taps", buttons: [{ label: "Add one", operation: "increment@1" }] } }]);
+    assert.deepEqual(seen, [{ name: "count", title: "Count", label: "Count", sizes: ["small", "medium"], view: { template: "stat", value: 1, caption: "taps", buttons: [{ label: "Add one", operation: "increment@1" }] } }]);
     assert.ok(done.log.some((l) => /widgets render in every size/.test(l)));
     assert.equal(done.screenshot, true);
     platform.close();
@@ -682,7 +682,7 @@ describe("visual validation: widgets", () => {
     const sheet = (sizes: string[]) => check({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets: [{ name: "word", title: "Word", sizes: sizes as any, view: long }] });
     const bad = await sheet(["small", "large"]);
     assert.ok(bad.errors.some((e) => /Word, small: the content doesn't fit/.test(e)), bad.errors.join("\n"));
-    assert.ok(!bad.errors.some((e) => /· large/.test(e)), bad.errors.join("\n"));
+    assert.ok(!bad.errors.some((e) => /Word, large/.test(e)), bad.errors.join("\n"));
     const one = await sheet(["large"]);
     assert.deepEqual(one.errors, []);
     // The picture fits the widget with the sheet's margin, not the screen (#684): a large one is 338 × 354.

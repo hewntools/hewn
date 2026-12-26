@@ -692,7 +692,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   // under the pointer or the keyboard's focus, where its tooltip names it and its key. Gone while Edit Home is open:
   // Done is the way out.
   const editBtn = h("button", { type: "button", class: "home-edit", "aria-label": "Edit Home", onclick: () => enterEdit() }, editGlyph());
-  const editTip = tipFor(editBtn, "home-edit-tip", ["Edit Home ", h("kbd", {}, "E")]);
+  const editTip = tipFor(editBtn, "home-edit-tip", "Edit Home (E)");
   onKey("e", enterEdit);
   // Esc closes the drawer first, then Edit Home.
   onKey("Escape", () => (!drawer.hidden ? closeDrawer(true) : grid.classList.contains("editing") && exitEdit()));

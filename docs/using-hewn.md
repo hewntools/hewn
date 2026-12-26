@@ -80,7 +80,7 @@ Home keeps itself up to date while it's open: an app being built fills in as it 
 
 ## Official Apps
 
-**New** offers, under its box, **Or install**: **Official Apps**, or **A file or a link someone shared** ([Sharing apps](sharing.md#installing-a-tool-someone-shared)).
+**New** offers, under its box, **Install**: **Official Apps**, or **A file or a link someone shared** ([Sharing apps](sharing.md#installing-a-tool-someone-shared)).
 
 **Official Apps** ship with Hewn, so they work offline. Each card shows what the app is for, the apps it needs ("uses GitHub"), the apps it works with but doesn't need ("works with Reading List") and whether you have it. A card for one you don't have has **Install** at its bottom right, which opens the install sheet at once; it's off while an app it needs isn't installed yet, and pointing at it or tapping it says why, with a link to the app to install first. The rest of the card opens the app's page, with its screenshots, light or dark as the page is (a connection has no page: its card shows its icon), Hewn's reading of its code, its operations, the hosts it reaches and **Source code**; the install sheet lists the hosts too. **Install** opens the install sheet ([Sharing apps](sharing.md#official-tools)); one you have already offers **Open** and **Install a copy**.
 
@@ -102,7 +102,7 @@ A newer Hewn can bring a later version of an Official App you have. When you ins
 
 Press `⌘K` (or `Ctrl K`, or `/`), or click Search. Type to find an app, a page (Activity, Models, Backups…) or an action (New app, Edit Home, Back up now…); Enter opens it. Official Apps you don't have yet come last.
 
-![The command palette with "run" typed: Running Log, Change Running Log… and Running Log · Info](images/command-palette.png)
+![The command palette with "run" typed: Running Log, Change Running Log… and Info for Running Log](images/command-palette.png)
 
 ## The Inbox
 
@@ -180,9 +180,9 @@ A build's page lists its steps while it runs. So does the change panel while a c
 - **Writing code:** the builder at work, with its log below, where each check it runs on its own work shows ("Checking its work (1 of 10)", "Check: 2 problems to fix").
 - **Running tests:** how many have passed so far.
 - **Reviewing the design** and **Fixing details:** a new app's second look ([The build](building-tools.md#the-build)).
-- **Your authorization:** anything new it asks for (a host, a key, another app, a model), once it's built.
+- **Your approval:** anything new it asks for (a host, a key, another app, a model), once it's built.
 
-![A new app's build page, Bike Care: the builder, its model and effort, Conversation, then the steps, with Spec agreed, Writing code and Running tests done and timed, Reviewing the design running, Fixing details and Your authorization to come, and the log below](images/build-second-look.png)
+![A new app's build page, Bike Care: the builder, its model and effort, Conversation, then the steps, with Spec agreed, Writing code and Running tests done and timed, Reviewing the design running, Fixing details and Your approval to come, and the log below](images/build-second-look.png)
 
 Each step shows how long it took. You can leave: it keeps building. A failed build says why, with its log, **Ask builder to fix** and **Retry**; a paused one has **Continue** and **Stop** ([When a build fails](building-tools.md#when-a-build-fails)).
 
@@ -215,7 +215,7 @@ In Settings › AI, the choices for **Reading code** and **Second look for new a
 
 ## Hewn's mark
 
-Behind a new app, a build and the sign-in page is Hewn's mark, drawn in dots: the thirteen pixels of the H run together into one pixel and part again, every 26 seconds. On a phone, before you start talking, a new app's page has it below the small **New app** and **Or install** lines. It pauses while the tab is hidden. With your system's reduce motion setting on, it rests on the H. A browser without WebGL 2 shows the H standing still.
+Behind a new app, a build and the sign-in page is Hewn's mark, drawn in dots: the thirteen pixels of the H run together into one pixel and part again, every 26 seconds. On a phone, before you start talking, a new app's page has it below the small **New app** and **Install** lines. It pauses while the tab is hidden. With your system's reduce motion setting on, it rests on the H. A browser without WebGL 2 shows the H standing still.
 
 Hewn's H moves where Hewn waits and has nothing else to show, once the wait has lasted about a third of a second:
 

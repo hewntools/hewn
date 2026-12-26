@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A build: its page, or the panel in the change drawer.
-import { actorLabel, api, appIcon, builderLabel, buttonWaits, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, requiredGrants, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, withCommand } from "../kit.js";
+import { actorLabel, api, appIcon, builderLabel, buttonWaits, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, requiredGrants, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, withCommand } from "../kit.js";
 import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
 import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -209,10 +209,10 @@ function buildMeta(b) {
   );
 }
 
-/** "Codex asked, " when an agent asked for the build (it runs on the owner's builder account all the same). */
+/** "Codex asked" when an agent asked for the build (it runs on the owner's builder account all the same). */
 const askedBy = (b) => {
   const who = actorLabel(b.requestedBy);
-  return who && who !== "You" ? `${who} asked, ` : "";
+  return who && who !== "You" ? `${who} asked` : "";
 };
 
 /** "Built with Claude Code, claude-fable-5-5, high effort", and why it wasn't the model asked for. */
@@ -462,7 +462,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
         const w = (detail?.widgets ?? []).filter((x) => !b.request?.request || String(b.request.request).includes(x.title));
         return put(
           card,
-          head(appIcon(c, { size: 56 }), "New widgets", null, kindTag("done", "ok")),
+          head(appIcon(c, { size: 56 }), "New widgets", capRef(c, c.id), kindTag("done", "ok")),
           h(
             "div",
             { class: "stack-md" },

@@ -870,12 +870,12 @@ function modelChip() {
     return ctx;
   };
   const labelOf = (cat, id) => cat?.models.find((m) => m.id === (id ?? "default"))?.label ?? id ?? "Default";
-  // V2: "Claude Code, Fable, high": who builds, on what, how hard.
+  // V2: "Claude Code, Fable" and "high": who builds, on what, how hard.
   const paint = () => {
     const m = jobModelOf(ctx.s, "builder");
     // Hosted builds on one builder: its name goes without saying.
     name.textContent = [ctx.s.builder !== "remote" && builderLabel(ctx.s.builder), labelOf(ctx.bCat, m.model)].filter(Boolean).join(", ");
-    effortEl.textContent = m.effort ? `, ${m.effort}` : "";
+    effortEl.textContent = m.effort ?? "";
   };
   load().then(paint).catch(() => (chip.hidden = true));
   // The setting may have changed in another tab: when this one is looked at again, the chip reads it again.
@@ -939,7 +939,7 @@ function modelChip() {
     const other = !cat.other ? null : h("input", { type: "text", class: "mono sm", placeholder: cat.otherHint ? `Another: ${cat.otherHint}` : "Another model, by name", "aria-label": "Another model, by name" });
     other?.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), other.value.trim() && pick(other.value.trim())));
     // A model that failed lately says so (the list can't tell on its own).
-    const sub = (m) => [m.description, m.failed && `didn't run ${ago(m.failed.at)}: ${m.failed.reason}`].filter(Boolean).join(" · ");
+    const sub = (m) => [m.description?.replace(/\.$/, ""), m.failed && `didn't run ${ago(m.failed.at)}: ${m.failed.reason}`].filter(Boolean).join(". ");
     return [
       row(curModel.label, sub(curModel), { checked: true }),
       efforts.length > 0 && h("label", { class: "mm-effort" }, h("span", { class: "row between" }, h("span", {}, "Effort"), value), slider),
@@ -1222,7 +1222,9 @@ function newToolNote(d, readOnly = false, kept = true) {
 /** Suggested schedules, ticked: leaving one ticked is the owner's approval. */
 function scheduleTicks(list = []) {
   const rows = list.map((x) => ({ x, box: h("input", { type: "checkbox", checked: true }) }));
-  const el = rows.length > 0 && h("div", { class: "schedule-ticks col" }, rows.map(({ x, box }) => h("label", { class: "check small" }, box, h("span", { class: "grow" }, h("span", {}, h("span", { class: "mono" }, x.operation), " ", cadenceText(x.cadence)), x.why && h("span", { class: "sub" }, x.why)))));
+  // An operation in words: "fetch_tonight@1" reads "Fetch tonight".
+  const opWords = (op) => { const w = op.split("@")[0].replaceAll("_", " "); return w.charAt(0).toUpperCase() + w.slice(1); };
+  const el = rows.length > 0 && h("div", { class: "schedule-ticks col" }, rows.map(({ x, box }) => h("label", { class: "check small" }, box, h("span", { class: "grow" }, h("span", {}, `${opWords(x.operation)}, ${cadenceText(x.cadence)}`), x.why && h("span", { class: "sub" }, x.why)))));
   return { el, chosen: () => rows.filter((r) => r.box.checked).map(({ x }) => ({ operation: x.operation, cadence: x.cadence })), set: (on) => rows.forEach((r) => (r.box.disabled = !on)) };
 }
 

@@ -29,4 +29,4 @@ function briefParts(text) {
 }
 
 /** What a request asks for, in one line: a change's brief by what it changes, anything else by its first line. */
-const changeLine = (text) => briefParts(text).CHANGES?.replaceAll("\n", " ") || (text ?? "").split("\n")[0].trim();
+const changeLine = (text) => briefParts(text).CHANGES?.split("\n").map((l) => (/[.!?:]$/.test(l) ? l : `${l}.`)).join(" ") || (text ?? "").split("\n")[0].trim();

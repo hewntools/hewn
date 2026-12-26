@@ -830,7 +830,7 @@ async function toolWidgetsSheet(c) {
   const onHome = (w) => layout.filter((e) => e.type === "widget" && e.id === c.id && e.widget === w.name).length;
   return modal(
     (close) => [
-      sheetHead(appIcon(c, { size: 44 }), "Widgets"),
+      sheetHead(appIcon(c, { size: 44 }), "Widgets", capRef(c, c.id)),
       offered.length
         ? h(
             "ul",
