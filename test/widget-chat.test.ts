@@ -74,6 +74,7 @@ describe("a tool's own widget in an agent's chat", () => {
     assert.notEqual(large._meta[WIDGET_META].html, (await show({ size: "small" }))._meta[WIDGET_META].html, "each size is its own template");
     // Reading List offers every size: large it is, and a strip when the agent asks for one.
     await installFrom(t.platform, join(FIXTURES, "../../seeds/reading-list"));
+    t.platform.approveGrants(USER, "reading-list"); // its hosts, for covers (#689)
     const night = (size?: string) => client.callTool({ name: "widgets_show", arguments: { capabilityId: "reading-list", widget: "nightstand", ...(size ? { size } : {}) } }) as Promise<any>;
     assert.equal((await night()).structuredContent.size, "large");
     assert.equal((await night("strip")).structuredContent.size, "strip");

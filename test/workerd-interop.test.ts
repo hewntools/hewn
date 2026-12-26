@@ -193,6 +193,7 @@ describe("composition on the workerd host", () => {
     assert.deepEqual(shown((await call(codex, "run-reader", "summary")).result), { books: null, code: "not_allowed" });
     const books = await h.sv.admin("install", { name: "Reading List", purpose: "books", dir: join(import.meta.dirname, "..", "seeds", "reading-list"), wait: true });
     assert.equal(books.status, "promoted", books.log.join("\n"));
+    await h.sv.admin("approve", { capabilityId: "reading-list" }); // its hosts, for covers (#689)
     await h.sv.admin("approve", { capabilityId: "run-reader" });
     assert.equal((await call(codex, "run-reader", "summary")).result.books, 0, "allowed: the call goes through");
     // Allowed, then gone: not_installed.

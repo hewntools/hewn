@@ -168,6 +168,7 @@ describe("seeds", () => {
 
   test("reading list: progress, finishing, the nightstand", async () => {
     await installFrom(t.platform, join(SEEDS, "reading-list"));
+    t.platform.approveGrants(USER, "reading-list"); // its hosts, for covers (#689)
     const { bookId } = await call("reading-list", "add_book", { title: "Middlemarch", author: "George Eliot", pages: 880 });
     assert.deepEqual(await call("reading-list", "set_progress", { bookId, page: 440 }), { bookId, page: 440, percent: 50 });
     assert.equal((await call("reading-list", "list_books", { status: "reading" })).books.length, 1, "progress moves it to reading");
