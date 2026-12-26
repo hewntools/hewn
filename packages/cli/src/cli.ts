@@ -664,9 +664,10 @@ async function main() {
       const body = link ? { url: given, ...shared } : zip ? { bundle: readFileSync(dir).toString("base64"), ...shared } : { name: manifest.name, purpose: manifest.purpose, dir, wait: true };
       const res = await tokenFetch(`${info.url}/_admin/install`, "x-hewn-admin", info.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const result = (await res.json()) as any;
-      // A deleted tool has that id: how to bring it back, or to install this one beside it.
+      // A directory's capability.json names a deleted tool's id: how to bring it back, or to install this one beside it.
+      // (A file or a link takes its name; a deleted tool's name is free.)
       const archived = result.details?.archived;
-      if (!res.ok && archived) throw new Error(`${archived.name} (${archived.id}) was deleted and is kept with its data: hewn restore ${archived.id} brings it back, hewn purge ${archived.id} deletes it for good, or install this one under another name (${zip ? "--name <name>" : "another id in its capability.json"})`);
+      if (!res.ok && archived) throw new Error(`${archived.name} (${archived.id}) was deleted and is kept with its data: hewn restore ${archived.id} brings it back, hewn purge ${archived.id} deletes it for good, or install this one under another name (another id in its capability.json)`);
       if (!res.ok) throw new Error(result.message ?? result.error);
       console.log(result.status === "promoted" ? `✔ ${result.capabilityId} v${result.resultVersion}` : `✖ ${result.failure?.title ?? result.status}\n${result.log.join("\n")}`);
       process.exitCode = result.status === "promoted" ? 0 : 1;

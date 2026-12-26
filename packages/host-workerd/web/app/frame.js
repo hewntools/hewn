@@ -5,8 +5,11 @@ import { api, BRAND, caps, h, menuFrom, modal, pixelGlyph, rememberAgents, rowCe
 import { closeInbox, inboxBtn, inboxPanel, toggleInbox } from "./inbox.js";
 import { commandPalette } from "./palette.js";
 import { route } from "./router.js";
+import { backTo, tabTrail } from "./trail.js";
 
 export {
+  backLink,
+  pageTrail,
   arrange,
   backBar,
   bar,
@@ -155,6 +158,8 @@ const rewriter = () => {
     if (visits !== visit || location.hash !== shown) return;
     history.replaceState(null, "", hash);
     shown = location.hash;
+    // The trail keeps the address as the page left it, so Back returns to it with its query (?tab=, ?op=).
+    pageTrail.moved(location.hash);
   };
 };
 /**
@@ -289,7 +294,18 @@ const NAV = [
  */
 const bar = ({ left, center, right } = {}) =>
   h("header", { class: "topbar" }, h("div", { class: "topbar-left" }, left), h("div", { class: "topbar-center" }, center), h("div", { class: "topbar-right" }, right));
-const glassBack = (label, href) => h("div", { class: "glass-bar" }, h("a", { href }, `‹ ${label}`));
+/** The pages this tab has gone through (trail.js): the router writes it, Back reads it. */
+const pageTrail = tabTrail(() => sessionStorage);
+/**
+ * Back: to the page the owner came from, or, on a page with nothing before it (opened from a link), to its parent
+ * (`label`, `href`). Under the parent's name when that's where it goes, else "Back" (hewn #661). `label` is words, or a
+ * tool named with its glyph (capRef).
+ */
+const backLink = (label, href, attrs = {}) => {
+  const to = backTo(pageTrail.read(), label, href);
+  return h("a", { ...attrs, href: to.href }, "‹ ", to.label);
+};
+const glassBack = (label, href) => h("div", { class: "glass-bar" }, backLink(label, href));
 
 /**
  * Main pages: brand left; the tabs and the Inbox right. On a phone the tabs fold into a ☰ menu

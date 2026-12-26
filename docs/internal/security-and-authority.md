@@ -343,6 +343,14 @@ If the user later reconnects an account, previous Capability grants should not a
 
 Default should be conservative.
 
+### A grant names an id, and is tied to the tool it was approved for
+
+A grant to call another tool names the id the caller's manifest names (`capability:notion/list_items@1`). Since 0.5.0 that id may be answered by another tool: when no live tool has it, the owner's live tool installed from Official Tools as that tool under another id answers for it (`Grants.standIn`: "Notion" on `notion-2`, from when a deleted Notion kept its id). Only Official Tools count, since a tool's file or link can say it is any tool. So a grant is tied to the tool it was approved for (`grants.answered_by`, null when that's the id it names), and the rules above follow that tool, not the id:
+
+- A grant counts only while the tool it was approved for answers (`Grants.granted`, `answerFor`). One approved for the Notion the owner deleted doesn't carry over to the Notion installed since, which may be signed in to another account: the owner is asked again, on rows that name the new one.
+- A caller's calls go to the tool its grants were last approved for while that tool is live, so bringing the deleted original back doesn't take them back unasked.
+- Disconnecting a connection revokes the grants approved for it, under whichever id (`grantsTo` reads `answered_by`), so signing it in again, maybe to another account, asks the owner again. Deleting a tool for good revokes only those approved for it: the grants a dependent holds for the tool that answers that id now stay.
+
 ## Audit
 
 Meaningful authority changes should eventually produce durable audit records.

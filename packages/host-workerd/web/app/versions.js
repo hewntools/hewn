@@ -43,8 +43,8 @@ async function load(id) {
   return { cap, all, c, active: c.version ?? cap.versions[0]?.version };
 }
 
-/** Info's top bar, the same on a tool's version pages (where Share… opens on the version on screen). */
-const toolBar = (c, version) => backBar("Home", "#/", toolActions(c, { extra: shareButton(c, { version }) }));
+/** Info's actions in the top bar, on a tool's version pages (where Share… opens on the version on screen). Their parent is Info. */
+const toolBar = (c, version) => backBar(capRef(c, c.id), `#/c/${enc(c.id)}`, toolActions(c, { extra: shareButton(c, { version }) }));
 /** Back to the tool's Info: the tool itself, at the top left of the page. In the side list, where a long name ends in
  *  …, its title is the whole name. */
 const backRef = (c, id, cls = "") => h("a", { class: `back-ref ${cls}`.trim(), href: `#/c/${enc(id)}`, title: cls === "side-back" ? (c?.name ?? id) : undefined }, "‹", capRef(c, id, { size: 28 }));
@@ -52,7 +52,7 @@ const backRef = (c, id, cls = "") => h("a", { class: `back-ref ${cls}`.trim(), h
 /** U3 Every version of a tool, newest first. */
 async function versionsPage(id) {
   const here = stillHere();
-  view(backBar("Home", "#/"), h("main", { class: "column", style: { "--w": "760px" } }, skeleton("40%", "90%", "90%")));
+  view(backBar("Info", `#/c/${enc(id)}`), h("main", { class: "column", style: { "--w": "760px" } }, skeleton("40%", "90%", "90%")));
   const { cap, all, c, active } = await load(id);
   if (!here()) return;
   view(
@@ -61,7 +61,6 @@ async function versionsPage(id) {
     h(
       "main",
       { class: "column info", style: { "--w": "760px" } },
-      backRef(c, id, "self-start"),
       h("h1", { class: "title-lg" }, "Versions"),
       h("div", { class: "card info-section" }, h("ul", { class: "list" }, cap.versions.map((v) => versionRow(c, v, active, all)))),
     ),
@@ -85,7 +84,7 @@ async function versionPage(id, n, q) {
   const here = stillHere();
   const rewrite = rewriter();
   const frame = (top, side, ...content) => view(top, sandboxNotice(), h("main", { class: "settings-layout version-layout" }, side, h("div", { class: "settings-main" }, content)));
-  frame(backBar("Home", "#/"), h("nav", { class: "side-list" }), skeleton("40%", "30%", "90%", "70%"));
+  frame(backBar("Info", `#/c/${enc(id)}`), h("nav", { class: "side-list" }), skeleton("40%", "30%", "90%", "70%"));
   const { cap, all, c, active } = await load(id);
   const v = cap.versions.find((x) => x.version === n);
   if (!v) throw new Error(`${cap.name} has no version ${n}`);
