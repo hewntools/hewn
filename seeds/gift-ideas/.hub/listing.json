@@ -3,7 +3,7 @@
   "tags": [
     "Family"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
@@ -14,6 +14,11 @@
       "version": 2,
       "line": "Polished: the year's occasions as a ring, and a clearer list of what's coming up",
       "date": "2026-11-06"
+    },
+    {
+      "version": 3,
+      "line": "A person's sheet saves as you edit, and a row is deleted with its ✕, with Undo",
+      "date": "2026-12-26"
     }
   ],
   "summary": {

@@ -38,8 +38,33 @@ const monthDayFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: 
 const shortMonthDayFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
 const monthShortFmt = new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" });
 const weekdayFmt = new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone: "UTC" });
-const noteDateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-const numFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+const noteRtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+const noteDayMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+const noteDayMonthYear = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+// A note's date, the same in every Official App: relative while recent (this week), else a short date ("26 Dec"),
+// with the year only when it isn't this year's.
+function noteDate(iso) {
+  const days = Math.round((utcOf(localToday()) - utcOf(iso)) / 86400000);
+  if (days >= 0 && days < 7) { const w = noteRtf.format(-days, "day"); return w.charAt(0).toUpperCase() + w.slice(1); }
+  return (iso.slice(0, 4) === localToday().slice(0, 4) ? noteDayMonth : noteDayMonthYear).format(new Date(utcOf(iso)));
+}
+
+// A price in the currency of the region the browser's language names (en-GB, sv-SE). A plain number when it names
+// none (a bare "en"), or one whose currency isn't known here: prices are kept without a currency.
+const CURRENCY = {
+  SE: "SEK", NO: "NOK", DK: "DKK", IS: "ISK", GB: "GBP", US: "USD", CA: "CAD", AU: "AUD", NZ: "NZD", CH: "CHF",
+  JP: "JPY", CN: "CNY", IN: "INR", PL: "PLN", CZ: "CZK", HU: "HUF", MX: "MXN", BR: "BRL", ZA: "ZAR", KR: "KRW", SG: "SGD",
+  ...Object.fromEntries(["AT", "BE", "CY", "DE", "EE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PT", "SI", "SK"].map((r) => [r, "EUR"])),
+};
+const moneyFmt = (() => {
+  let region = "";
+  try { region = new Intl.Locale(navigator.language).region ?? ""; } catch {}
+  const currency = CURRENCY[region];
+  return currency
+    ? new Intl.NumberFormat(undefined, { style: "currency", currency, minimumFractionDigits: 0, maximumFractionDigits: 2 })
+    : new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+})();
 const MONTHS = Array.from({ length: 12 }, (_, i) =>
   new Intl.DateTimeFormat(undefined, { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2000, i, 1))));
 
@@ -98,6 +123,21 @@ function statusText(u) {
 
 // ---------------------------------------------------------------- small helpers
 
+// An open sheet is in the top layer, and the page outside it takes no clicks. The toasts' region
+// moves into the open sheet and is a popover, shown again with each toast so it comes above
+// the sheet: Undo stays in reach.
+function raiseToasts(region) {
+  const host = document.querySelector("dialog[open]:modal") ?? document.body;
+  if (region.parentElement !== host) {
+    host.append(region);
+    // Back to the page when the sheet closes, so a toast still showing (an Undo) stays in view.
+    if (host !== document.body) host.addEventListener("close", () => { document.body.append(region); if (region.children.length) raiseToasts(region); }, { once: true });
+  }
+  if (!region.showPopover) return;
+  if (region.matches(":popover-open")) region.hidePopover();
+  region.showPopover();
+}
+
 function toast(message, action) {
   const region = $("#toasts");
   const el = document.createElement("div");
@@ -111,6 +151,7 @@ function toast(message, action) {
     el.append(b);
   }
   region.append(el);
+  raiseToasts(region);
   setTimeout(() => el.remove(), action ? 7000 : 3500);
 }
 
@@ -581,9 +622,11 @@ async function openPerson(id) {
 
 const occasionLabel = (o) => (o === "birthday" ? "Birthday" : o === "christmas" ? "Christmas Eve" : "Other");
 
-async function renderPerson(id, keep = {}) {
+async function renderPerson(id) {
   let data;
   try {
+    // A field still saving is waited for, so the sheet shows what it saved.
+    await saving;
     data = await call("get_person", { id, today: localToday() }, 2);
     data.prepared = (await call("get_prepared", { person_id: id })).prepared;
   } catch (err) {
@@ -594,13 +637,6 @@ async function renderPerson(id, keep = {}) {
   }
   if (openId !== id) return;
   const p = data.person;
-  const next = data.next_occasion;
-  const nb = data.next_birthday;
-
-  const facts = [];
-  if (p.relation) facts.push(`<div><dt>Relation</dt><dd>${esc(p.relation)}</dd></div>`);
-  if (p.birthday) facts.push(`<div><dt>Birthday</dt><dd>${esc(formatBirthday(p.birthday))}${nb && nb.turning ? `<small>turns ${nb.turning}</small>` : ""}</dd></div>`);
-  if (next) facts.push(`<div><dt>Next up</dt><dd>${esc(next.name)}<small>${daysText(next.days_until)}</small></dd></div>`);
 
   const giftRow = (g, buttons) => {
     const sub = [];
@@ -611,17 +647,18 @@ async function renderPerson(id, keep = {}) {
     return `<li>
       ${box(state)}
       <div class="grow"><span>${esc(g.idea)}${link}</span>${sub.length ? `<span class="sub">${esc(sub.join(" "))}</span>` : ""}</div>
-      ${g.price !== null && g.price !== undefined ? `<span class="price">${numFmt.format(g.price)}</span>` : ""}
+      ${g.price !== null && g.price !== undefined ? `<span class="price">${moneyFmt.format(g.price)}</span>` : ""}
       <div class="actions-inline">${buttons}</div>
     </li>`;
   };
-  const delBtn = (g) => `<button type="button" class="ghost sm danger" data-del="${g.id}" aria-label="Delete ${esc(g.idea)}">Delete</button>`;
+  const delBtn = (g) => `<button type="button" class="del-x" data-del="${g.id}" aria-label="Delete ${esc(g.idea)}"></button>`;
+  const count = (n) => (n ? `<span class="n">${n}</span>` : "");
 
   const ideas = data.ideas.length
     ? `<ul class="gifts">${data.ideas.map((g) => giftRow(g, `<button type="button" class="sm" data-status="bought" data-gift="${g.id}">Bought</button>${delBtn(g)}`)).join("")}</ul>`
-    : `<p class="empty-line">No ideas yet. Ask for suggestions, or jot one down on the main page.</p>`;
+    : "";
   const bought = data.bought.length
-    ? `<section><h3>Bought</h3><ul class="gifts">${data.bought.map((g) => giftRow(g, `<button type="button" class="sm" data-status="given" data-gift="${g.id}">Given</button>${delBtn(g)}`)).join("")}</ul></section>`
+    ? `<section><h3>Bought ${count(data.bought.length)}</h3><ul class="gifts">${data.bought.map((g) => giftRow(g, `<button type="button" class="sm" data-status="given" data-gift="${g.id}">Given</button>${delBtn(g)}`)).join("")}</ul></section>`
     : "";
   const given = data.given_by_year.length
     ? `<section><h3>Given before</h3>${data.given_by_year.map((y) => `
@@ -629,138 +666,217 @@ async function renderPerson(id, keep = {}) {
         <ul class="gifts">${y.gifts.map((g) => giftRow(g, delBtn(g))).join("")}</ul>`).join("")}</section>`
     : "";
   const prepared = data.prepared.flatMap((r) => r.suggestions);
+  const notes = data.notes_log;
 
   $("#pd-body").innerHTML = `
     <div class="dialog-head">
-      <span class="avatar" aria-hidden="true">${esc([...p.name.trim()][0]?.toUpperCase() ?? "?")}</span>
+      <span class="avatar" aria-hidden="true" id="pd-avatar">${esc(initial(p.name))}</span>
       <h2 id="pd-name">${esc(p.name)}</h2>
+      <span class="more-wrap">
+        <button type="button" class="ghost sm icon-only" id="pd-more" aria-haspopup="menu" aria-expanded="false" aria-label="More">${MORE_GLYPH}</button>
+        <div class="menu more-menu hidden" role="menu" id="pd-menu"><button type="button" class="menu-item danger named" role="menuitem" id="delete-person"><span>Delete&nbsp;</span><span class="cut">${esc(p.name)}</span><span>…</span></button></div>
+      </span>
       <button type="button" class="ghost sm" data-close>Close</button>
     </div>
-    ${facts.length ? `<dl class="facts">${facts.join("")}</dl>` : ""}
-    <div class="form-actions"><button type="button" class="sm" data-edit>Edit details</button></div>
-    <form id="details-form" class="hidden" novalidate>
-      <div class="two">
-        <label class="field"><span class="label">Name</span><input type="text" name="name" required maxlength="100" value="${esc(p.name)}"></label>
-        <label class="field"><span class="label">Relation</span><input type="text" name="relation" maxlength="100" value="${esc(p.relation ?? "")}"></label>
-      </div>
-      <div class="field-label" style="margin-top: var(--s3)">Birthday</div>
-      <div class="birthday" data-birthday></div>
-      <div class="notice danger hidden" data-error style="margin-top: var(--s3)"></div>
-      <div class="form-actions"><button type="submit" class="sm primary">Save</button><button type="button" class="ghost sm" data-cancel>Cancel</button></div>
+    <form id="details-form" class="form-grid" novalidate autocomplete="off">
+      <label class="field" data-save="name"><span class="label">Name</span><input type="text" name="name" required maxlength="100" value="${esc(p.name)}"></label>
+      <label class="field" data-save="relation"><span class="label">Relation</span><input type="text" name="relation" maxlength="100" value="${esc(p.relation ?? "")}"></label>
+      <div class="field" data-save="birthday"><span class="field-label" id="pd-bday">Birthday</span><div class="birthday" data-birthday role="group" aria-labelledby="pd-bday"></div></div>
+      <label class="field full" data-save="notes"><span class="label">About</span><textarea name="notes" rows="2" maxlength="5000">${esc(p.notes)}</textarea></label>
     </form>
 
-    <section>
-      <div class="sec-head"><h3>Ideas</h3>
+    <section class="ruled">
+      <div class="sec-head"><h3>Ideas ${count(data.ideas.length)}</h3>
         <button type="button" class="sm primary" id="suggest">Suggest ideas</button></div>
       ${ideas}
+      <div class="field" id="add-idea-field"><input type="text" class="add-line" id="add-idea" maxlength="200" placeholder="Add an idea" aria-label="Add an idea" enterkeyhint="done"></div>
       <div id="prepared">${prepared.length ? `<ul class="gifts suggest">${prepared.map((s, i) => `<li class="suggestion">${box("g-none")}<div class="grow"><span>${esc(s.idea)}</span><span class="sub">${esc(s.why)}</span></div><div class="actions-inline"><button type="button" class="sm" data-save-prepared="${i}">Save idea</button></div></li>`).join("")}</ul>` : ""}</div>
       <div id="suggestions"></div>
     </section>
     ${bought}
     ${given}
 
-    <section>
-      <h3>Notes</h3>
-      <form id="wish-form">
-        <div class="two">
-          <label class="field"><span class="label">Something they said or wished for</span><input name="text" required maxlength="1000" placeholder="e.g. Wants a new rain jacket"></label>
-          <label class="field"><span class="label">Date</span><input name="date" type="date" required value="${localToday()}"></label>
-        </div>
-        <div class="notice danger hidden" data-error></div>
-        <button type="submit" class="sm">Add note</button>
-      </form>
-      ${data.notes_log.length ? `<ul class="gifts">${data.notes_log.map((n) => `<li><div class="grow"><span>${esc(n.text)}</span><span class="sub">${esc(noteDateFmt.format(new Date(n.date + "T12:00:00")))}</span></div><div class="actions-inline"><button type="button" class="ghost sm danger" data-delete-note="${n.id}">Delete</button></div></li>`).join("")}</ul>` : ""}
-      <div id="note-error" class="notice danger hidden"></div>
-      <form id="notes-form" novalidate>
-        <label class="field"><span class="label">Interests, sizes, wishes</span>
-          <textarea name="notes" maxlength="5000" placeholder="Loves hiking, shoe size 39">${esc(keep.notes ?? p.notes)}</textarea>
-        </label>
-        <div class="notice danger hidden" data-error></div>
-        <div class="form-actions"><button type="submit" class="sm">Save notes</button></div>
-      </form>
-    </section>
-
-    <section class="danger-zone">
-      <div id="delete-zone"><button type="button" class="ghost danger sm" id="delete-person">Delete ${esc(p.name)}</button></div>
+    <section class="ruled">
+      <h3>Notes ${count(notes.length)}</h3>
+      ${notes.length ? `<ul class="gifts">${notes.map((n) => `<li><div class="grow"><span>${esc(n.text)}</span><span class="sub">${esc(noteDate(n.date))}</span></div><button type="button" class="del-x" data-delete-note="${n.id}" aria-label="Delete the note ${esc(short(n.text))}"></button></li>`).join("")}</ul>` : ""}
+      <div class="field" id="add-note-field"><input type="text" class="add-line" id="add-note" maxlength="1000" placeholder="Add a note" aria-label="Add a note" enterkeyhint="done"></div>
     </section>`;
 
   $("[data-close]", dialog).addEventListener("click", () => dialog.close());
-  bindNotes(p);
-  const wish = $("#wish-form");
-  wish.addEventListener("submit", async (e) => {
-    e.preventDefault(); clearError(wish);
-    const b = $("button", wish); b.disabled = true;
-    try {
-      await call("add_note", { person_id: p.id, text: wish.elements.text.value, date: wish.elements.date.value });
-      await renderPerson(p.id, { notes: $("#notes-form").elements.notes.value });
-      $("#wish-form").elements.text.focus();
-    } catch (err) { showError(wish, err.message); b.disabled = false; }
+  birthdayFields($("[data-birthday]", dialog), p.birthday ?? "");
+  bindDetails(p);
+  bindAddLine($("#add-idea"), async (idea) => {
+    await call("add_gift", { person_id: p.id, idea, today: localToday() });
+    await Promise.all([renderPerson(p.id), refresh()]);
+    $("#add-idea")?.focus();
+  });
+  bindAddLine($("#add-note"), async (text) => {
+    await call("add_note", { person_id: p.id, text, date: localToday() });
+    await renderPerson(p.id);
+    $("#add-note")?.focus();
   });
   dialog.querySelectorAll("[data-delete-note]").forEach((b) => b.addEventListener("click", async () => {
-    if (!confirm("Delete this dated note permanently?")) return;
+    const note = notes.find((n) => n.id === Number(b.dataset.deleteNote));
     b.disabled = true;
-    try { await call("delete_note", { id: Number(b.dataset.deleteNote) }); await renderPerson(p.id, { notes: $("#notes-form").elements.notes.value }); }
-    catch (err) { b.disabled = false; const box = $("#note-error"); box.textContent = err.message; box.classList.remove("hidden"); }
+    try {
+      await call("delete_note", { id: note.id });
+      await renderPerson(p.id);
+      // Undo puts it back as it was: its words and its date.
+      toast("Note deleted", { label: "Undo", run: async () => {
+        try { await call("add_note", { person_id: p.id, text: note.text, date: note.date }); if (openId === p.id) await renderPerson(p.id); }
+        catch (err) { toast(err.message); }
+      } });
+    } catch (err) { b.disabled = false; toast(err.message); }
   }));
   dialog.querySelectorAll("[data-save-prepared]").forEach((b) => b.addEventListener("click", async () => {
     b.disabled = true;
     try {
       await call("save_suggestion", { person_id: p.id, ...prepared[Number(b.dataset.savePrepared)] });
-      await Promise.all([renderPerson(p.id, { notes: $("#notes-form").elements.notes.value }), refresh()]);
+      await Promise.all([renderPerson(p.id), refresh()]);
       toast("Idea saved");
     } catch (err) { b.disabled = false; toast(err.message); }
   }));
-  bindDetails(p);
   currentPerson = p;
   bindSuggest(p);
-  bindDeletePerson(p, data);
+  bindMore(p, data);
 }
 
-function bindNotes(p) {
-  const form = $("#notes-form");
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    clearError(form);
-    const button = $("button[type=submit]", form);
-    button.disabled = true;
-    try {
-      await call("update_person", { id: p.id, notes: form.elements.notes.value });
-      toast("Notes saved");
-    } catch (err) {
-      showError(form, err.message);
-    } finally {
-      button.disabled = false;
+const initial = (name) => [...name.trim()][0]?.toUpperCase() ?? "?";
+const short = (s, n = 40) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+// Hewn's pixel ⋯: three pixels across the middle of a 5×5 cell.
+const MORE_GLYPH = `<svg class="btn-glyph" viewBox="0 0 5 5" shape-rendering="crispEdges" aria-hidden="true"><rect x="0" y="2" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="4" y="2" width="1" height="1"/></svg>`;
+
+// Each field saves when it's left (#666): no Save button, and nothing says it saved. One that couldn't save turns red,
+// with why, and Try again when trying again could help. Saves go one after another; renderPerson waits for them.
+let saving = Promise.resolve();
+function saveOnLeave(field, { read, save }) {
+  let saved = read();
+  const line = document.createElement("div");
+  line.className = "field-error";
+  line.setAttribute("aria-live", "polite");
+  const clear = () => { field.classList.remove("failed"); line.remove(); };
+  const fail = (message, retry) => {
+    if ((!field.isConnected || !field.closest("dialog[open]"))) { toast("A change didn't save. Open it again and try again."); return; }
+    field.classList.add("failed");
+    line.replaceChildren(Object.assign(document.createElement("span"), { textContent: message }));
+    if (retry) {
+      const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Try again" });
+      b.addEventListener("click", run);
+      line.append(b);
     }
-  });
-  $("[data-edit]", dialog).addEventListener("click", () => {
-    const details = $("#details-form");
-    birthdayFields($("[data-birthday]", details), p.birthday ?? "");
-    details.classList.remove("hidden");
-    details.elements.name.focus();
-  });
+    field.append(line);
+  };
+  async function run() {
+    let value;
+    try { value = read(); } catch (err) { fail(err.message, false); return; }
+    if (value === saved) { clear(); return; }
+    clear();
+    const done = saving.then(() => save(value));
+    saving = done.catch(() => {});
+    try { await done; saved = value; } catch { fail("Couldn't save.", true); }
+  }
+  field.addEventListener("focusout", (e) => { if (!field.contains(e.relatedTarget)) run(); });
 }
 
 function bindDetails(p) {
   const form = $("#details-form");
-  $("[data-cancel]", form).addEventListener("click", () => { clearError(form); form.classList.add("hidden"); });
-  form.addEventListener("submit", async (e) => {
+  const el = form.elements;
+  const at = (name) => $(`[data-save="${name}"]`, form);
+  form.addEventListener("submit", (e) => e.preventDefault());
+  saveOnLeave(at("name"), {
+    read: () => { const v = el.name.value.trim(); if (!v) throw new Error("Write a name."); return v; },
+    save: async (name) => {
+      await call("update_person", { id: p.id, name });
+      $("#pd-name").textContent = name;
+      $("#pd-avatar").textContent = initial(name);
+      $("#delete-person .cut").textContent = name;
+      p.name = name;
+      refresh().catch(() => {});
+    },
+  });
+  saveOnLeave(at("relation"), {
+    read: () => el.relation.value.trim(),
+    save: async (relation) => { await call("update_person", { id: p.id, relation: relation || null }); refresh().catch(() => {}); },
+  });
+  saveOnLeave(at("birthday"), {
+    read: () => readBirthday(form),
+    save: async (birthday) => { await call("update_person", { id: p.id, birthday: birthday || null }); refresh().catch(() => {}); },
+  });
+  saveOnLeave(at("notes"), {
+    read: () => el.notes.value,
+    save: (notes) => call("update_person", { id: p.id, notes }),
+  });
+}
+
+// The line at the end of a list: Enter adds what's typed. One that couldn't be added stays, red, with Try again.
+function bindAddLine(input, add) {
+  const field = input.closest(".field");
+  const line = document.createElement("div");
+  line.className = "field-error";
+  input.addEventListener("keydown", async (e) => {
+    if (e.key !== "Enter" || e.isComposing) return;
     e.preventDefault();
-    clearError(form);
-    const name = form.elements.name.value.trim();
-    if (!name) { showError(form, "Write a name."); return; }
-    let birthday;
-    try { birthday = readBirthday(form); } catch (err) { showError(form, err.message); return; }
-    const button = $("button[type=submit]", form);
-    button.disabled = true;
-    try {
-      await call("update_person", { id: p.id, name, relation: form.elements.relation.value.trim() || null, birthday: birthday || null });
-      toast("Saved");
-      await Promise.all([renderPerson(p.id, { notes: $("#notes-form").elements.notes.value }), refresh()]);
-    } catch (err) {
-      showError(form, err.message);
-      button.disabled = false;
+    const text = input.value.trim();
+    if (!text || input.disabled) return;
+    input.disabled = true;
+    field.classList.remove("failed"); line.remove();
+    try { await add(text); }
+    catch {
+      input.disabled = false;
+      field.classList.add("failed");
+      const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Try again" });
+      b.addEventListener("click", () => { input.focus(); input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })); });
+      line.replaceChildren(Object.assign(document.createElement("span"), { textContent: "Couldn't add it." }), b);
+      field.append(line);
     }
   });
+}
+
+// The ⋯ menu: the person's delete, which asks first and says what goes with them.
+let closeMenu = null;
+function bindMore(p, data) {
+  const btn = $("#pd-more");
+  const menu = $("#pd-menu");
+  const show = (on) => { menu.classList.toggle("hidden", !on); btn.setAttribute("aria-expanded", String(on)); };
+  btn.addEventListener("click", (e) => { e.stopPropagation(); show(menu.classList.contains("hidden")); if (!menu.classList.contains("hidden")) $("#delete-person").focus(); });
+  // One listener for the sheet, whichever person it shows.
+  if (closeMenu) dialog.removeEventListener("click", closeMenu);
+  closeMenu = (e) => { if (!menu.contains(e.target)) show(false); };
+  dialog.addEventListener("click", closeMenu);
+  menu.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); show(false); btn.focus(); } });
+  $("#delete-person").addEventListener("click", async () => {
+    show(false);
+    const gifts = data.ideas.length + data.bought.length + data.given_by_year.reduce((s, y) => s + y.gifts.length, 0);
+    const notes = data.notes_log.length;
+    const what = [gifts && plural(gifts, "gift", "gifts"), notes && plural(notes, "note", "notes")].filter(Boolean);
+    const ok = await askConfirm({
+      title: `Delete ${p.name}?`,
+      text: what.length ? `${p.name}'s ${what.join(" and ")} ${gifts + notes === 1 ? "is" : "are"} deleted too.` : "",
+      ok: "Delete",
+    });
+    if (!ok) return;
+    try {
+      await call("delete_person", { id: p.id });
+      dialog.close();
+      toast(`${p.name} deleted`);
+      await refresh();
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+}
+
+// A record's delete asks first, in Hewn's own sheet (not the browser's confirm()).
+function askConfirm({ title, text, ok }) {
+  const d = $("#confirm-dialog");
+  $("#cd-title").textContent = title;
+  $("#cd-text").textContent = text;
+  $("#cd-text").hidden = !text;
+  $("#cd-ok").textContent = ok;
+  d.returnValue = "";
+  d.showModal();
+  $("#cd-cancel").focus();
+  return new Promise((resolve) => d.addEventListener("close", () => resolve(d.returnValue === "ok"), { once: true }));
 }
 
 let currentPerson = null;
@@ -778,7 +894,7 @@ function bindGiftButtons() {
       try {
         await call("update_gift", { id: Number(statusBtn.dataset.gift), status });
         toast(status === "bought" ? "Marked as bought" : "Marked as given");
-        await Promise.all([renderPerson(p.id, { notes: $("#notes-form").elements.notes.value }), refresh()]);
+        await Promise.all([renderPerson(p.id), refresh()]);
       } catch (err) {
         statusBtn.disabled = false;
         toast(err.message);
@@ -789,7 +905,7 @@ function bindGiftButtons() {
       try {
         const before = await findGift(p.id, id);
         await call("delete_gift", { id });
-        await Promise.all([renderPerson(p.id, { notes: $("#notes-form").elements.notes.value }), refresh()]);
+        await Promise.all([renderPerson(p.id), refresh()]);
         toast(`Deleted "${before?.idea ?? "gift"}"`, before ? {
           label: "Undo",
           run: async () => {
@@ -867,37 +983,6 @@ function bindSuggest(p) {
 
 // `box` is shadowed by local variables in some handlers; this alias keeps the glyph reachable.
 const boxSvg = box;
-
-function bindDeletePerson(p, data) {
-  const zone = $("#delete-zone");
-  $("#delete-person").addEventListener("click", () => {
-    const n = data.ideas.length + data.bought.length + data.given_by_year.reduce((s, y) => s + y.gifts.length, 0);
-    zone.innerHTML = `<div class="notice danger">
-        <div class="stack" style="flex: 1">
-          <span>Delete ${esc(p.name)}${n ? ` and ${n} ${n === 1 ? "gift" : "gifts"} (ideas and history)` : ""}? This can't be undone.</span>
-          <div class="row"><button type="button" class="danger solid sm" id="confirm-delete">Delete</button>
-          <button type="button" class="ghost sm" id="cancel-delete">Cancel</button></div>
-        </div>
-      </div>`;
-    $("#cancel-delete").addEventListener("click", () => {
-      zone.innerHTML = `<button type="button" class="ghost danger sm" id="delete-person">Delete ${esc(p.name)}</button>`;
-      bindDeletePerson(p, data);
-    });
-    const confirmBtn = $("#confirm-delete");
-    confirmBtn.addEventListener("click", async () => {
-      confirmBtn.disabled = true;
-      try {
-        await call("delete_person", { id: p.id });
-        dialog.close();
-        toast(`Deleted ${p.name}`);
-        await refresh();
-      } catch (err) {
-        confirmBtn.disabled = false;
-        toast(err.message);
-      }
-    });
-  });
-}
 
 // ---------------------------------------------------------------- start
 

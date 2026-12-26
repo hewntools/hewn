@@ -4,12 +4,17 @@
     "Connection",
     "Tasks"
   ],
-  "version": 1,
+  "version": 2,
   "versions": [
     {
       "version": 1,
       "line": "Reads databases, marks items done, adds items",
       "date": "2026-12-22"
+    },
+    {
+      "version": 2,
+      "line": "Mark an item not done again",
+      "date": "2026-12-26"
     }
   ],
   "summary": {

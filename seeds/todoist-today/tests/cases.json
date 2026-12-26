@@ -180,7 +180,7 @@
   "expectError": true
  },
  {
-  "name": "ticking off a task of a saved list stays here: Todoist isn't asked",
+  "name": "ticking off a task of a saved list stays here: Todoist isn't asked; it stays in Today, done, in its place (#682)",
   "operation": "complete",
   "input": {
    "id": "b"
@@ -192,6 +192,71 @@
     {
      "id": "b",
      "content": "Call the bank"
+    }
+   ],
+   "today_list": [
+    {
+     "id": "d",
+     "done": false
+    },
+    {
+     "id": "e",
+     "done": false
+    },
+    {
+     "id": "c",
+     "done": false
+    },
+    {
+     "id": "b",
+     "content": "Call the bank",
+     "done": true,
+     "overdue": false
+    }
+   ]
+  }
+ },
+ {
+  "name": "a repeating task ticked off can't be unticked: it has moved on to its next date",
+  "operation": "complete",
+  "input": {
+   "id": "e"
+  },
+  "calls": {},
+  "expect": {
+   "saved": true
+  }
+ },
+ {
+  "name": "unticking a repeating task is refused",
+  "operation": "untick",
+  "input": {
+   "id": "e"
+  },
+  "calls": {},
+  "expectError": true
+ },
+ {
+  "name": "unticking a task of a saved list puts it back here: Todoist isn't asked (#682)",
+  "operation": "untick",
+  "input": {
+   "id": "b"
+  },
+  "calls": {},
+  "expect": {
+   "saved": true,
+   "overdue": [
+    {
+     "id": "a"
+    },
+    {
+     "id": "b",
+     "overdue": true
+    }
+   ],
+   "done_today": [
+    {
+     "id": "e"
     }
    ]
   }
@@ -456,6 +521,22 @@
    "unread": false,
    "none": false,
    "shown": "$any"
+  }
+ },
+ {
+  "name": "unticking one reopens it in Todoist and puts it back in the list (#682)",
+  "operation": "untick",
+  "input": {
+   "id": "x2"
+  },
+  "calls": {
+   "todoist/reopen_task@1": {
+    "id": "x2",
+    "completed": false
+   }
+  },
+  "expect": {
+   "done_today": []
   }
  },
  {
