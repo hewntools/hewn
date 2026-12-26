@@ -20,14 +20,40 @@ const server = await serve(t.platform, t.home);
 // GitHub, read without anyone's token: Issue Tracker's pictures follow three real public repositories, and its picture
 // shows their real open issues. The connection's placeholder token never leaves this process (the request goes without
 // it, as an anonymous one: public repositories only, 60 an hour); only "who is this token" is answered here.
+// After Issue Tracker's first look, TALK is on: two of hewntools/hewn's open issues get a made-up conversation here, as a
+// few days of use would bring, so something needs "you": one mentions you, one answers your comment. Nothing is sent.
 const realFetch = globalThis.fetch;
+const TALK = { on: false, at: "", picked: [] as number[] };
+const talkOf = (n: number) =>
+  n === TALK.picked[0]
+    ? [
+        { user: { login: "you" }, body: "I can take this one.", created_at: new Date(Date.now() - 2 * 86_400_000).toISOString(), html_url: "https://github.com/hewntools/hewn" },
+        { user: { login: "maintainer" }, body: "Thanks. A first take is up for a look.", created_at: TALK.at, html_url: "https://github.com/hewntools/hewn" },
+      ]
+    : [{ user: { login: "maintainer" }, body: "@you could you check this on your Mac?", created_at: TALK.at, html_url: "https://github.com/hewntools/hewn" }];
+async function talk(url: URL, headers: Record<string, string>): Promise<Response | null> {
+  const bump = (i: any) => (TALK.picked.includes(i.number) ? { ...i, comments: talkOf(i.number).length, updated_at: TALK.at } : i);
+  if (url.pathname === "/repos/hewntools/hewn/issues") {
+    const list = (await (await realFetch(url, { headers })).json()) as any[];
+    if (!TALK.picked.length) TALK.picked = list.filter((i) => !i.pull_request && i.state === "open").slice(0, 2).map((i) => i.number);
+    return Response.json(list.map(bump));
+  }
+  const one = /^\/repos\/hewntools\/hewn\/issues\/(\d+)(\/comments)?$/.exec(url.pathname);
+  if (!one || !TALK.picked.includes(Number(one[1]))) return null;
+  if (one[2]) return Response.json(url.searchParams.get("page") === "1" || !url.searchParams.get("page") ? talkOf(Number(one[1])) : []);
+  return Response.json(bump(await (await realFetch(url, { headers })).json()));
+}
 globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
   const req = new Request(input, init);
   const url = new URL(req.url);
   if (url.host !== "api.github.com") return realFetch(input, init);
-  if (url.pathname === "/user") return Response.json({ login: "you" });
+  if (url.pathname === "/user") return Response.json({ login: "you", html_url: "https://github.com/you" });
   if (req.method !== "GET") return new Response("[]", { status: 405 });
   const headers = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "hewn-shelf-shots" };
+  if (TALK.on) {
+    const made = await talk(url, headers);
+    if (made) return made;
+  }
   return realFetch(url, { headers });
 }) as typeof fetch;
 const web = `http://hewn.localhost:${(server.address() as AddressInfo).port}`;
@@ -76,16 +102,20 @@ const day = (n: number) => {
  * the id it gets when it's added, and Plant Log's waterings are days before today, whichever day the shots are taken.
  */
 /** The tab its screen is shown on, when not the first. */
-const TAB: Record<string, RegExp> = { "issue-tracker": /^Open/ };
+const TAB: Record<string, RegExp> = {};
 const LIVED: Record<string, () => Promise<void>> = {
   habits: async () => {
     const { habits } = await call("habits", "get_day", {});
     const done = [[-9, -8, -7, -6, -5, -4, -3, -2, -1, 0], [-6, -5, -3, -2, -1], [-4, -3, -2, -1, 0], [-8, -2]];
     for (const [i, days] of done.entries()) for (const n of days) if (habits[i]) await call("habits", "check_in", { habitId: habits[i].habitId, date: day(n) });
   },
-  // Its follows (.hub/shots.json) are fetched on its first Refresh, once it may call the GitHub connection; then one issue gets a
-  // priority, as an owner would, so its pill shows. (A priority alone doesn't make an issue need you: #670.)
+  // Its follows (.hub/shots.json) are fetched on its first Refresh, once it may call the GitHub connection. Then GitHub
+  // has news (TALK, above), read on a second Refresh, and one issue gets a priority, as an owner would, so its bars show.
+  // (A priority alone doesn't make an issue need you: #670.)
   "issue-tracker": async () => {
+    await call("issue-tracker", "refresh", {});
+    TALK.on = true;
+    TALK.at = new Date(Date.now() + 1000).toISOString();
     await call("issue-tracker", "refresh", {});
     const [first] = (await call("issue-tracker", "list_issues", { repo: "hewntools/hewn" })).issues;
     if (first) await call("issue-tracker", "set_note", { repo: "hewntools/hewn", number: first.number, priority: "high" });
@@ -185,6 +215,10 @@ async function installShelf(id: string) {
  * has one to show.
  */
 const BEFORE: Record<string, () => Promise<void>> = {
+  // Issue Tracker reads through the GitHub connection: installed first, as an owner would.
+  "issue-tracker": async () => {
+    await installShelf("github");
+  },
   "daily-brief": async () => {
     const real = globalThis.fetch;
     let code = "";

@@ -65,11 +65,11 @@ describe("seeds", () => {
     const card = (id: string) => t.platform.hubCards(USER, shelf).find((c) => c.id === id)!;
     assert.deepEqual([card("issue-tracker").kind, card("issue-tracker").missing, card("github").kind, card("habits").missing], ["capability", ["github"], "connection", []]);
     assert.deepEqual(t.platform.hubDetail(USER, shelf, "issue-tracker").missing, ["github"]);
-    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools, [{ id: "github", operations: ["list_issues@1", "get_issue@1"], installed: false, effect: null }]);
+    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools, [{ id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@1"], installed: false, effect: null }]);
     await installFrom(t.platform, join(SEEDS, "github"));
     assert.deepEqual(card("issue-tracker").missing, []);
     // Once you have GitHub, its pill says what the calls do: both only read.
-    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools[0], { id: "github", operations: ["list_issues@1", "get_issue@1"], installed: true, effect: "read" });
+    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools[0], { id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@1"], installed: true, effect: "read" });
   });
 
   test("the Official shelf: a listing's suggested schedules pass the shelf's own check", () => {
@@ -454,14 +454,24 @@ describe("seeds", () => {
         assert.equal((await call("issue-tracker", "brief_lines")).lines[0].text, "Issues: not fetched from GitHub yet.", "Daily Brief's line too");
       });
 
-      test("follows a repository: its issues aren't new at first; a refresh tells new, closed, comments and labels apart, keeps your note, and only reads", async () => {
+      test("follows a repository: its issues aren't new at first; a refresh tells new, closed, comments and labels apart, finds a mention and a reply after you, keeps your note, and only reads", async () => {
         await connect();
         await tracker();
         let round = 1;
+        const later = new Date(Date.now() + 60_000).toISOString();
         const fake = fakeGitHub((url) => {
           if (url.pathname === "/repos/o/r/issues") return Response.json(round === 1 ? [issue(3, { comments: 1 }), issue(2), issue(1)] : [issue(4, { updated_at: "2026-12-06T10:00:00Z" }), issue(3, { comments: 4, labels: [{ name: "bug" }, { name: "confirmed" }], updated_at: "2026-12-05T10:00:00Z" }), issue(2, { pull_request: {} })]);
           if (url.pathname === "/repos/o/r/issues/1") return Response.json(issue(1, { state: "closed", state_reason: "not_planned", closed_at: "2026-12-04T10:00:00Z", updated_at: "2026-12-04T10:00:00Z" }));
           if (url.pathname === "/repos/o/r/issues/2") return Response.json(issue(2));
+          // Needs you (#681): whose comments count, and the comments of the ones that changed.
+          if (url.pathname === "/user") return Response.json({ login: "me-dev", html_url: "https://github.com/me-dev" });
+          if (url.pathname === "/repos/o/r/issues/3") return Response.json(issue(3, { comments: 4, labels: [{ name: "bug" }, { name: "confirmed" }], updated_at: "2026-12-05T10:00:00Z" }));
+          if (url.pathname === "/repos/o/r/issues/3/comments") {
+            const c = (login: string, body: string, at: string) => ({ user: { login }, body, created_at: at, html_url: "https://github.com/o/r/issues/3#c" });
+            // What came before the repository was followed doesn't count: Mira's reply comes after it.
+            return Response.json([c("octo", "Seen it too.", "2026-12-02T10:00:00Z"), c("me-dev", "On it.", "2026-12-03T10:00:00Z"), c("github-actions[bot]", "Labelled.", later), c("mira", "Thanks!", later)]);
+          }
+          if (url.pathname === "/repos/o/r/issues/4") return Response.json(issue(4, { body: "@me-dev can you look?", created_at: later, updated_at: "2026-12-06T10:00:00Z" }));
           return new Response("[]", { status: 404 });
         });
         try {
@@ -481,9 +491,10 @@ describe("seeds", () => {
           assert.deepEqual([by(2).changes, by(2).priority, by(2).note], [[], "high", "Mine."]);
 
           const attention = await call("issue-tracker", "needs_attention");
-          // #2 is marked high but nothing changed on it: a priority alone doesn't make it need you.
-          assert.deepEqual(attention.issues.map((i: { number: number; reasons: string[] }) => [i.number, i.reasons]), [[4, ["New"]], [3, ["3 new comments", "Labelled confirmed"]], [1, ["Closed as not planned"]]]);
-          assert.equal((await call("issue-tracker", "widget_attention")).count, 3);
+          // #3: Mira replied after your comment (the bot doesn't count). #4: Octo mentioned you. #2 is marked high, and #1
+          // closed: neither needs you.
+          assert.deepEqual(attention.issues.map((i: { number: number; why: string }) => [i.number, i.why]), [[3, "Replied after you"], [4, "octo mentioned you"]]);
+          assert.equal((await call("issue-tracker", "widget_attention")).count, 2);
           await call("issue-tracker", "mark_seen", { repo: "o/r" });
           assert.deepEqual((await call("issue-tracker", "needs_attention")).issues, []);
 
@@ -510,7 +521,8 @@ describe("seeds", () => {
           await call("issue-tracker", "refresh");
           const one = await call("issue-tracker", "get_issue", { repo: "o/r", number: 9 });
           assert.deepEqual([one.state, one.state_reason, one.changes], ["closed", "merged", [{ kind: "closed", text: "Merged" }]]);
-          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues.map((i: { number: number; reasons: string[] }) => [i.number, i.reasons]), [[9, ["Merged"]]]);
+          assert.equal(one.pull_request, true);
+          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues, [], "merged, and nobody mentioned you: it doesn't need you");
         } finally {
           fake.restore();
         }
@@ -548,7 +560,7 @@ describe("seeds", () => {
         }
       });
 
-      test("its pictures follow three real public repositories; Refresh fetches them like any follow, and what is there at first isn't new", async () => {
+      test("its pictures follow three real public repositories; Refresh fetches them like any follow, and what is there at first doesn't need you", async () => {
         await connect();
         await tracker();
         const open = new Map<string, unknown[]>([
@@ -556,13 +568,17 @@ describe("seeds", () => {
           ["/repos/cloudflare/workerd/issues", [issue(2, { title: "Second" })]],
           ["/repos/modelcontextprotocol/modelcontextprotocol/issues", []],
         ]);
-        const fake = fakeGitHub((url) => (open.has(url.pathname) ? Response.json(open.get(url.pathname)) : new Response("[]", { status: 404 })));
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/user") return Response.json({ login: "me-dev", html_url: "https://github.com/me-dev" });
+          if (url.pathname === "/repos/hewntools/hewn/issues/3") return Response.json(issue(3, { title: "Since", body: "@me-dev a question" }));
+          return open.has(url.pathname) ? Response.json(open.get(url.pathname)) : new Response("[]", { status: 404 });
+        });
         try {
           await shots("issue-tracker");
           const follows = (await call("issue-tracker", "list_follows")).follows;
           assert.deepEqual(follows.map((f: { repo: string; error: string | null }) => [f.repo, f.error]), [["cloudflare/workerd", null], ["hewntools/hewn", null], ["modelcontextprotocol/modelcontextprotocol", null]]);
-          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues, [], "what is there when they're followed isn't new");
-          // Refresh fetches them like any follow: what came since is new.
+          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues, [], "what is there when they're followed doesn't need you");
+          // Refresh fetches them like any follow: a new issue that mentions you needs you.
           open.set("/repos/hewntools/hewn/issues", [issue(1, { title: "First" }), issue(3, { title: "Since" })]);
           const r = await call("issue-tracker", "refresh");
           assert.deepEqual([r.follows.length, r.changed], [3, 1]);
@@ -908,9 +924,9 @@ describe("seeds", () => {
           await installFrom(t.platform, join(SEEDS, "github"));
           await installFrom(t.platform, join(SEEDS, "issue-tracker"));
           t.platform.approveGrants(USER, "issue-tracker");
-          // The first save is what was there when following started; #7 comes after it, so it's new.
+          // #7 mentions you, so it needs you.
           await call("issue-tracker", "save_issues", { repo: "o/r", issues: [{ number: 6, title: "Old", state: "closed", labels: [] }] });
-          await call("issue-tracker", "save_issues", { repo: "o/r", issues: [{ number: 7, title: "Crash on start", state: "open", labels: [] }] });
+          await call("issue-tracker", "save_issues", { repo: "o/r", me: "me-dev", issues: [{ number: 7, title: "Crash on start", state: "open", labels: [], author: "ada", body: "@me-dev it crashes", created_at: "2026-12-20T10:00:00Z", comments: [] }] });
           await call("issue-tracker", "set_note", { repo: "o/r", number: 7, priority: "urgent" });
           t.platform.approveGrants(USER, "daily-brief");
 
@@ -920,13 +936,13 @@ describe("seeds", () => {
             [
               ["habits", "yesterday", "Habits yesterday: 1 of 2 done. Missed: Walk.", true],
               ["habits", "streaks", "Streaks: Read, 3 days.", true],
-              ["issue-tracker", "attention", "Issues: 1 needs you. First: r#7 Crash on start (new).", true],
+              ["issue-tracker", "attention", "Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).", true],
             ],
           );
           await call("daily-brief", "set_line", { tool: "habits", line: "streaks", on: false });
           const sent = await call("daily-brief", "send_brief");
           assert.equal(sent.lines, 2);
-          assert.equal(briefs()[0].text, `${heading()}\n\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n• Issues: 1 needs you. First: r#7 Crash on start (new).`);
+          assert.equal(briefs()[0].text, `${heading()}\n\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n• Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).`);
           assert.equal((await call("daily-brief", "preview")).lines[1].on, false, "still listed, marked off");
         } finally {
           fake.restore();
