@@ -40,7 +40,7 @@ Hewn's own GitHub connection reads issues and writes nothing to GitHub:
 
 It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in the connection's **Set up** on Connections. A token GitHub refuses (wrong, expired or revoked) shows as **expired** there, with where to make a new one.
 
-On a new Hewn, Get started's **Connect something you already use** walks through it in Hewn's own sheets: the connection, its token (checked with GitHub before the sheet closes) and Issue Tracker ([Quickstart](quickstart.md)).
+On a new Hewn, Get started's **Connect something you use** walks through it in Hewn's own sheets: the connection, its token (checked with GitHub before the sheet closes) and Issue Tracker ([Quickstart](quickstart.md)).
 
 On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), ask for an app that uses it ("Show the open issues of hewntools/hewn on Home"), or let an agent call it.
 

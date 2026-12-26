@@ -178,6 +178,11 @@ dialog.palette[open] { display: flex; flex-direction: column; }
 
 /* ---------- A tool's thread in the Change drawer: a day's line, a build's line (a version, or how it ended), a note ---------- */
 .thr-day { font: 500 var(--fs-2xs)/1.4 var(--mono); letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--text-3); margin-top: var(--s3); }
+/* #672 A version: one outline chip everywhere (the web client's verChip), a .pill with no fill, in mono 12 px; the
+   live one green, with .pill.with-dot's square dot. `.ver-said` is its "live" for a screen reader alone. */
+.pill.ver { flex: none; background: none; box-shadow: inset 0 0 0 1px var(--border-strong); font-size: var(--fs-xs); font-weight: 550; letter-spacing: normal; text-transform: none; vertical-align: 0.1em; }
+.pill.ver.live { color: var(--ok); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ok) 60%, transparent); }
+.ver-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .thr-ver { display: flex; align-items: center; gap: var(--s2); padding: 6px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
 .thr-ver + .thr-ver { border-top: 0; }
 .thr-ver > .grow { min-width: 0; }
