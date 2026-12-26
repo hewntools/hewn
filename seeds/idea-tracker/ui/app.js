@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { STATUSES, LABEL } from "./statuses.js";
-import { LIMITS, checkTitle, checkPitch, checkUrl, checkNote, splitTags, checkTag, checkTags } from "./validate.js";
+import { LIMITS, checkTitle, checkPitch, checkUrl, checkNote, checkTags } from "./validate.js";
 import { createFakeBackend } from "./fake.js";
 import { leaveSaver, tagList } from "./sheet.js";
 
