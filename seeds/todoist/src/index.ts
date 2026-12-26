@@ -119,10 +119,16 @@ export const operations = {
     return { projects, next_cursor: r.next_cursor ?? null };
   },
 
-  // The two writes: a POST to close one task, and a POST to add one. Nothing edits or deletes.
+  // The writes: a POST to close one task, one to reopen it, and one to add a task. Nothing edits or deletes.
   async "complete_task@1"(input: { id: string }, ctx: Ctx) {
     await request(ctx, "POST", `/tasks/${encodeURIComponent(input.id)}/close`, `the task ${input.id}`);
     return { id: input.id, completed: true };
+  },
+
+  /** The undo of complete_task (#682). */
+  async "reopen_task@1"(input: { id: string }, ctx: Ctx) {
+    await request(ctx, "POST", `/tasks/${encodeURIComponent(input.id)}/reopen`, `the task ${input.id}`);
+    return { id: input.id, completed: false };
   },
 
   async "add_task@1"(input: { content: string; description?: string; project_id?: string; due_string?: string; priority?: number; labels?: string[] }, ctx: Ctx) {

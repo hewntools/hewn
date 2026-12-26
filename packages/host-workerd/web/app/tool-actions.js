@@ -134,6 +134,8 @@ function moreMenu(btn, c, opts) {
   delete state.checked;
   state.disabled = true;
   const menu = menuFrom(btn, items, { title });
+  // Pressed again while open: menuFrom closed it.
+  if (!menu) return;
   void homeSwitch(c).then((onHome) => {
     const drawn = [...menu.querySelectorAll(".menu-item")].find((b) => b.querySelector("span")?.textContent === "Show on Home");
     // No switch for it (a tool in a folder, or Home not read): the line says why, and goes on doing nothing.

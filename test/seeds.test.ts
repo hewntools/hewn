@@ -657,6 +657,89 @@ describe("seeds", () => {
           fake.restore();
         }
       });
+
+      test("a draft never opened from here says nothing of GitHub, yet once posted it's picked up as its issue; an issue older than the draft isn't it (#669)", async () => {
+        await installFrom(t.platform, join(SEEDS, "github"));
+        t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
+        t.platform.approveGrants(USER, "github");
+        await feedback();
+        let issues: unknown[] = [];
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/user") return Response.json({ login: "octo", name: "Octo Cat", html_url: "https://github.com/octo" });
+          if (url.pathname === "/repos/hewntools/hewn/issues") return Response.json(issues);
+          return new Response("[]", { status: 404 });
+        });
+        try {
+          // An issue with the same title, opened long before the draft: not the one it was posted as.
+          issues = [issue(30, { title: "Pin a tool", created_at: "2026-01-01T10:00:00Z" })];
+          const d = await call("hewn-feedback", "add_draft", { title: "Pin a tool", body: "First on Home." });
+          assert.equal(d.opened_at, null, "written, not opened");
+          assert.equal((await call("hewn-feedback", "refresh")).matched, 0);
+          assert.deepEqual((await call("hewn-feedback", "list_feedback")).drafts.map((x: { id: number; opened_at: string | null }) => [x.id, x.opened_at]), [[d.id, null]]);
+          // Posted from somewhere else (its GitHub page never opened from here): picked up on the next read.
+          issues = [issue(42, { title: "Pin a tool", created_at: new Date(Date.now() + 1000).toISOString() }), ...issues];
+          assert.equal((await call("hewn-feedback", "refresh")).matched, 1);
+          const all = await call("hewn-feedback", "list_feedback");
+          assert.deepEqual(all.drafts, [], "the posted draft is its issue now");
+          assert.deepEqual(all.issues.map((i: { number: number; draft: number | null }) => [i.number, i.draft]), [[42, d.id], [30, null]]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a draft written again (Undo) keeps when it was first written, never a time to come", async () => {
+        await feedback();
+        const back = await call("hewn-feedback", "add_draft", { title: "Pin an app", body: "", created_at: "2026-12-20T09:00:00.000Z" });
+        assert.equal(back.created_at, "2026-12-20T09:00:00.000Z");
+        const ahead = await call("hewn-feedback", "add_draft", { title: "Later", body: "", created_at: "2099-01-01T00:00:00.000Z" });
+        assert.ok(Date.parse(ahead.created_at) <= Date.now(), "a time to come is now");
+      });
+
+      test("GitHub saying no is one plain line: a token refused (401) asks to check the secret, a 403 isn't a wait, a used-up rate limit is", async () => {
+        await installFrom(t.platform, join(SEEDS, "github"));
+        t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
+        t.platform.approveGrants(USER, "github");
+        await feedback();
+        let answer = (): Response => new Response("{}");
+        const fake = fakeGitHub((url) => (url.pathname === "/user" ? Response.json({ login: "octo", name: "Octo Cat", html_url: "https://github.com/octo" }) : answer()));
+        const said = async () => {
+          const r = await call("hewn-feedback", "refresh");
+          return [r.github.status, r.github.error];
+        };
+        try {
+          answer = () => Response.json({ message: "Bad credentials" }, { status: 401 });
+          assert.deepEqual(await said(), ["failed", "GitHub didn't accept the connection's secret. Check its secret in Connections."]);
+          answer = () => Response.json({ message: "Resource not accessible by personal access token" }, { status: 403 });
+          assert.deepEqual(await said(), ["failed", "GitHub didn't let the connection read your issues. Check its secret in Connections."]);
+          answer = () => Response.json({ message: "API rate limit exceeded" }, { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "2000000000" } });
+          assert.deepEqual(await said(), ["failed", "GitHub is asking to wait a while before it's read again."]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a label added and one taken off are two changes, each its own", async () => {
+        await installFrom(t.platform, join(SEEDS, "github"));
+        t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
+        t.platform.approveGrants(USER, "github");
+        await feedback();
+        let labels = [{ name: "idea" }];
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/user") return Response.json({ login: "octo", name: "Octo Cat", html_url: "https://github.com/octo" });
+          if (url.pathname === "/repos/hewntools/hewn/issues") return Response.json([issue(7, { labels })]);
+          return new Response("[]", { status: 404 });
+        });
+        try {
+          await call("hewn-feedback", "refresh");
+          await call("hewn-feedback", "mark_seen", {});
+          labels = [{ name: "bug" }];
+          await call("hewn-feedback", "refresh");
+          const [i] = (await call("hewn-feedback", "list_feedback")).issues;
+          assert.deepEqual(i.changes.filter((c: { kind: string }) => c.kind === "labels"), [{ kind: "labels", text: "Labelled bug" }, { kind: "labels", text: "Unlabelled idea" }]);
+        } finally {
+          fake.restore();
+        }
+      });
     });
   });
   describe("telegram", () => {
@@ -990,7 +1073,7 @@ describe("seeds", () => {
       assert.equal(m.kind, "connection");
       assert.deepEqual(m.requires.hosts, ["api.todoist.com"]);
       const ops = m.operations.map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`).sort();
-      assert.deepEqual(ops, ["add_task:write", "complete_task:write", "get_task:read", "health:read", "list_projects:read", "list_tasks:read"]);
+      assert.deepEqual(ops, ["add_task:write", "complete_task:write", "get_task:read", "health:read", "list_projects:read", "list_tasks:read", "reopen_task:write"]);
     });
 
     test("lists today's and overdue tasks by a filter, a page at a time; reads one task and the projects; completes one and adds one", async () => {
@@ -1000,6 +1083,7 @@ describe("seeds", () => {
         if (method === "GET" && url.pathname === "/api/v1/tasks/a1") return Response.json(task("a1", { checked: true, description: "Two litres" }));
         if (method === "GET" && url.pathname === "/api/v1/projects") return Response.json({ results: [{ id: "p1", name: "Inbox", parent_id: null, inbox_project: true, is_favorite: false }, { id: "p2", name: "Home", parent_id: "p1", is_favorite: true }], next_cursor: null });
         if (method === "POST" && url.pathname === "/api/v1/tasks/a1/close") return new Response(null, { status: 204 });
+        if (method === "POST" && url.pathname === "/api/v1/tasks/a1/reopen") return new Response(null, { status: 204 });
         if (method === "POST" && url.pathname === "/api/v1/tasks") return Response.json(task("n3", { content: "Buy milk", priority: 4, labels: [] }));
         return Response.json({ error: "Not found" }, { status: 404 });
       });
@@ -1029,6 +1113,7 @@ describe("seeds", () => {
         });
 
         assert.deepEqual(await call("todoist", "complete_task", { id: "a1" }), { id: "a1", completed: true });
+        assert.deepEqual(await call("todoist", "reopen_task", { id: "a1" }), { id: "a1", completed: false });
         const added = await call("todoist", "add_task", { content: "Buy milk", due_string: "tomorrow", priority: 4 });
         assert.deepEqual([added.id, added.content, added.priority], ["n3", "Buy milk", 4]);
         assert.deepEqual(fake.seen.find((s) => s.method === "POST" && s.url.pathname === "/api/v1/tasks")!.body, { content: "Buy milk", due_string: "tomorrow", priority: 4 }, "only what was given is sent");
@@ -1036,7 +1121,7 @@ describe("seeds", () => {
 
         // Every request to api.todoist.com with the token; the only POSTs close a task or add one.
         for (const s of fake.seen) assert.deepEqual([s.url.host, s.auth], ["api.todoist.com", `Bearer ${TOKEN}`]);
-        assert.deepEqual(fake.seen.filter((s) => s.method !== "GET").map((s) => `${s.method} ${s.url.pathname}`), ["POST /api/v1/tasks/a1/close", "POST /api/v1/tasks"]);
+        assert.deepEqual(fake.seen.filter((s) => s.method !== "GET").map((s) => `${s.method} ${s.url.pathname}`), ["POST /api/v1/tasks/a1/close", "POST /api/v1/tasks/a1/reopen", "POST /api/v1/tasks"]);
       } finally {
         fake.restore();
       }
@@ -1188,7 +1273,7 @@ describe("seeds", () => {
         try {
           const r = await call("todoist-today", "refresh");
           assert.equal(r.refreshed_at, null);
-          assert.equal(r.error, "The Todoist connection isn't set up yet: add your Todoist token under Connections.");
+          assert.equal(r.error, "Set up the Todoist connection in Connections.");
           assert.deepEqual(await call("todoist-today", "brief_lines"), { lines: [] });
           assert.equal(fake.seen.length, 0);
         } finally {
@@ -1779,7 +1864,7 @@ describe("seeds", () => {
       const m = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["capability.json"]));
       assert.equal(m.kind, "connection");
       assert.deepEqual(m.requires.hosts, ["api.notion.com"]);
-      assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect !== "read").map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`), ["mark_done:write", "add_item:write"]);
+      assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect !== "read").map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`), ["mark_done:write", "mark_undone:write", "add_item:write"]);
       const src = text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["src/index.ts"]);
       assert.doesNotMatch(src, /"DELETE"|archived:|in_trash:/);
     });
@@ -1906,6 +1991,14 @@ describe("seeds", () => {
         assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM }), { id: ITEM, property: "Status", value: "Skipped" });
         assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM, property: "Done" }), { id: ITEM, property: "Done", value: true });
         assert.equal(patches().length, 3);
+        // Not done again (#682): the status to the first To-do option, or the checkbox cleared; one not done is left.
+        current = { ...page, properties: { ...page.properties, Status: { id: "st", type: "status", status: { id: "o3", name: "Bought" } }, Done: { id: "dn", type: "checkbox", checkbox: true } } };
+        assert.deepEqual(await call("notion", "mark_undone", { item_id: ITEM, property: "Status" }), { id: ITEM, property: "Status", value: "Not started" });
+        assert.deepEqual(await call("notion", "mark_undone", { item_id: ITEM, property: "Done" }), { id: ITEM, property: "Done", value: false });
+        assert.deepEqual(patches().slice(3), [{ properties: { st: { status: { name: "Not started" } } } }, { properties: { dn: { checkbox: false } } }]);
+        current = page;
+        assert.deepEqual(await call("notion", "mark_undone", { item_id: ITEM, property: "Status" }), { id: ITEM, property: "Status", value: "Not started" });
+        assert.equal(patches().length, 5);
         for (const s of fake.seen) assert.ok(!JSON.stringify(s.body ?? {}).match(/archived|in_trash/), "nothing archives");
       } finally {
         fake.restore();
@@ -2000,7 +2093,7 @@ describe("seeds", () => {
         await connect();
         assert.deepEqual(card().missing, []);
         const m = JSON.parse(text(shelf.find((x) => x.id === "notion-backlog")!.files["capability.json"]));
-        assert.deepEqual(m.requires.capabilities, [{ id: "notion", operations: ["list_databases@1", "list_items@1", "mark_done@1", "add_item@1"] }]);
+        assert.deepEqual(m.requires.capabilities, [{ id: "notion", operations: ["list_databases@1", "list_items@1", "mark_done@1", "mark_undone@1", "add_item@1"] }]);
         const brief = JSON.parse(text(shelf.find((x) => x.id === "daily-brief")!.files["capability.json"]));
         assert.deepEqual(brief.requires.capabilities.find((c: { id: string }) => c.id === "notion-backlog"), { id: "notion-backlog", operations: ["brief_lines@1"], optional: true });
       });
@@ -2162,7 +2255,7 @@ describe("seeds", () => {
           await call("notion-backlog", "choose", { database_id: DB, done_property: "Status" });
           // A page in another database (or none): not in the backlog, even after the backlog is read again.
           const OTHER = "99999999-9999-4999-8999-999999999999";
-          await assert.rejects(call("notion-backlog", "tick", { id: OTHER }), /That isn't an open item of “Groceries”: only its open items can be ticked off here\./);
+          await assert.rejects(call("notion-backlog", "tick", { id: OTHER }), /That item is no longer open in “Groceries”\./);
           assert.deepEqual(patched(), [], "nothing was marked done in Notion");
           // An item added in Notion since the last read is one: the backlog is read again, and it's ticked off.
           open.list.push(item(ITEM3, "Butter"));

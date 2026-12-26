@@ -67,7 +67,8 @@ describe("aurora watch's screen: opening it updates a stale forecast", () => {
       // is drawn updating), so a drawn tonight that isn't updating is the end: one fetched, failed, or left alone.
       // Waited for as long as the test may take, not a count of tries.
       let seen = await shown();
-      while (!seen.fetched || seen.fetched.includes("updating")) {
+      // The line reads "Fetched …", then "Updating…" or "Couldn't update" on a line of its own (textContent runs them together).
+      while (!seen.fetched || /updating/i.test(seen.fetched)) {
         await new Promise((r) => setTimeout(r, 100));
         seen = await shown();
       }
@@ -83,7 +84,7 @@ describe("aurora watch's screen: opening it updates a stale forecast", () => {
     assert.deepEqual(r.fetched.map((i: any) => i.quiet), [true], "one quiet fetch");
     assert.equal(r.seen.word, "Good");
     assert.equal(r.seen.reason, "Fetched again on open.");
-    assert.doesNotMatch(r.seen.fetched, /couldn't|updating/);
+    assert.doesNotMatch(r.seen.fetched, /couldn't|updating/i);
     assert.deepEqual(r.errors, []);
   });
 
@@ -91,12 +92,12 @@ describe("aurora watch's screen: opening it updates a stale forecast", () => {
     const r = await open(120, "fails");
     assert.equal(r.fetched.length, 1);
     assert.equal(r.seen.word, "Good", "the stored forecast stays");
-    assert.match(r.seen.fetched, /^Fetched .+ · couldn't update just now$/);
+    assert.match(r.seen.fetched, /^Fetched .+Couldn't update$/);
   });
 
   test("fetched a few minutes ago: nothing is fetched on open", { skip, timeout: TEST_MS }, async () => {
     const r = await open(5, "ok");
     assert.deepEqual(r.fetched, []);
-    assert.doesNotMatch(r.seen.fetched, /couldn't|updating/);
+    assert.doesNotMatch(r.seen.fetched, /couldn't|updating/i);
   });
 });

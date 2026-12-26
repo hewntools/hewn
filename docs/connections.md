@@ -57,11 +57,11 @@ It writes nothing to GitHub.
 
 ### Hewn Feedback
 
-Hewn Feedback, in Official Tools, is for feedback on Hewn itself: you write it, post it as an issue on hewntools/hewn on GitHub, and follow it. It works with this connection but doesn't need it: without it, writing and posting work, and its screen says that following needs the GitHub connection, with a link to add it. A fresh install starts empty.
+Hewn Feedback, in Official Apps, is for feedback on Hewn itself: you write it, post it as an issue on hewntools/hewn on GitHub, and follow it. It works with this connection but doesn't need it. Without it, the app says that following needs the GitHub connection, with a link to add it. A fresh install starts empty.
 - **Write:** one box. Its first line becomes the title. What you type is kept as a draft until you post it, and a draft opens again into the box. An agent can write one for you (`add_draft`).
 - **Post:** **Post on GitHub** opens GitHub's own page for a new issue in a new tab, with the title and text filled in, and you press **Submit** there. Issues on GitHub are public: anyone can read what you post. A text too long to fill in on that page goes on your clipboard when you press the button, and the page asks you to paste it.
-- **Follow:** the tool reads which GitHub account the connection's token belongs to, then the issues that account opened on hewntools/hewn: open or closed, labels, milestone, and who wrote the last new comment. A draft you posted is matched to its issue by its title; if you changed the title on GitHub, match it by hand. It looks when its screen opens (at most every 15 minutes) and when you press **Refresh**. Its page in Official Tools suggests an hourly schedule for `refresh`, so its widget shows what changed.
-- **Since you last looked:** each issue says what changed, and the widget shows how many of your issues are open and what changed last. The tick on a row, or opening the issue, clears it; **All looked at** clears all.
+- **Follow:** the app reads which GitHub account the connection's token belongs to, then the issues that account opened on hewntools/hewn: open or closed, labels, milestone, and who wrote the last new comment. A draft you posted becomes its issue. It's matched by its title to an issue opened after it was written, wherever you posted it from. If you changed the title on GitHub, match it by hand. It reads GitHub when you open it, at most every 15 minutes, and each time you come back in the half hour after you post. **Refresh** reads it at any time. Its page in Official Apps suggests an hourly schedule for `refresh`, so its widget shows what changed.
+- **Since you last looked:** each issue says what changed, and the widget shows how many of your issues are open and what changed last. The tick on a row, or opening the issue, clears it. **Mark all as seen** clears all. Closed issues are folded under one line, "3 closed": click it to see them.
 
 It posts nothing to GitHub: no agent can post through it.
 
@@ -133,6 +133,7 @@ Hewn's own Todoist connection reads your tasks, and changes them only by complet
 - **get_task:** one task with its description, project, labels, priority and due date
 - **list_projects:** your projects, the Inbox among them
 - **complete_task:** ticks a task off (a recurring one moves on to its next date)
+- **reopen_task:** reopens a task ticked off; a recurring one stays on its next date
 - **add_task:** adds a task, with a due date in words (`tomorrow`, `every friday`), a project, a priority and labels if you like
 
 It has no operation that edits or deletes a task or a project. It asks to reach `api.todoist.com` and for your API token: in Todoist, **Settings › Integrations › Developer**, then **Copy API token**. Todoist's token can do anything in your account, so the connection's operations are what limit it. Paste it in the connection's **Set up** on Connections. A token Todoist refuses later (wrong, or reset) shows as **expired** there, with where to find it: paste the new one with **Replace** on the connection's page.
@@ -143,7 +144,7 @@ On its own it shows nothing on Home. Install [Todoist Today](#todoist-today), as
 
 Todoist Today, in Official Tools, shows today's and overdue tasks from Todoist through this connection. Install the connection first: Todoist Today's page in Official Tools says so, with a link to it, and its **Install** waits until you have it.
 - **The list:** overdue tasks first, oldest first, then today's; within a day, p1 first, then by time. Each shows its project, its time or the day it was due, and a link to the task in Todoist.
-- **Tick off and add:** a tick closes the task in Todoist (a recurring one moves on to its next date there). **Add** adds a task in Todoist, due today unless you write another day (`tomorrow`, `every friday`).
+- **Tick off and add:** a tick closes the task in Todoist (a recurring one moves on to its next date there). A task ticked off today stays in **Today**, in its place, in green, until the next day. Tap its tick to put it back, unless it repeats (it has moved on to its next date in Todoist). **Add** adds a task in Todoist, due today unless you write another day (`tomorrow`, `every friday`).
 - **On Home:** its widget shows how many tasks are left for today, overdue ones counted apart, with a tick on each row.
 - **Refresh:** the screen reads Todoist again when you open it. Its install sheet suggests an hourly schedule for `refresh`, so the widget keeps up without the screen being opened. The last list read stays in the tool, with when it was read; when Todoist can't be read, the screen and the widget say so and show that list. Daily Brief uses that list only if it was read the same day; otherwise its line says Todoist couldn't be read, and when the last list is from.
 - **Your agents and Daily Brief:** `list_today`, `complete` and `add` for agents you allow, and two lines for [Daily Brief](#daily-brief): overdue tasks, and what's due today.
@@ -157,6 +158,7 @@ Hewn's own Notion connection reads your databases, ticks items off and adds item
 - **list_databases:** the databases it can see, with their properties; a status has its groups too (To-do, In progress, Complete)
 - **list_items:** a database's items, with their properties as plain values and whether each is done, by the same rule as **mark_done**; it can list only the items not done, or only those done
 - **mark_done:** marks an item done, by its checkbox or its status (the first option in the status's **Complete** group), and changes nothing else on it; an item already done is left as it is
+- **mark_undone:** the undo of **mark_done**: clears the checkbox, or sets the status to the first option in its **To-do** group
 - **add_item:** adds an item with its title and, if you give them, other properties; a select takes one of its options, and adds none
 
 It has no operation that deletes or archives, and none that changes an item's other properties.
@@ -173,7 +175,7 @@ On its own it shows nothing on Home. Install [Notion Backlog](#notion-backlog), 
 
 Notion Backlog, in Official Tools, keeps one Notion database as a backlog, through this connection. Install the connection first: Notion Backlog's page in Official Tools says so, with a link to it, and its **Install** waits until you have it.
 - **Pick a database:** its screen lists the databases the connection can see. For the one you pick, choose the checkbox or status that marks an item done, and, if you like, one property to show beside each item (a select, a status, a date, a person, text or a number). A database with no checkbox or status says so. **Change database** picks another; its list starts afresh.
-- **The backlog:** its open items, in Notion's order, each with a link to it in Notion. Tick one off, and its checkbox is ticked or its status set to the first option in **Complete**, in Notion; nothing else on it changes. Add one with its title, and it's added to the database in Notion. Items ticked off today stay folded under **Done today**.
+- **The backlog:** its open items, in Notion's order, each with a link to it in Notion. Tick one off, and its checkbox is ticked or its status set to the first option in **Complete**, in Notion; nothing else on it changes. Add one with its title, and it's added to the database in Notion. An item ticked off today keeps its card and its place in the list, in green, until the next day. Tap its tick to put it back.
 - **On Home:** its widget shows how many items are open and the first ones, each with a box that ticks it off.
 - **Refresh:** the screen reads Notion again when you open it. Its install sheet suggests a schedule for `refresh` every hour, so the widget keeps up with what changed in Notion. The last list read stays in the tool (titles, links and the property shown); when Notion can't be read, the list stays and the screen says why.
 - **Your agents and Daily Brief:** `backlog`, `tick` and `add` give agents you allow the same list and the same two actions. `tick` takes only an open item of the backlog's database; any other page is refused and left as it is. [Daily Brief](#daily-brief) gets a line: how many items are open, and the next three.

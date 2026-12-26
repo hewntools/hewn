@@ -2,9 +2,9 @@
   "id": "idea-tracker",
   "name": "Idea Tracker",
   "purpose": "Capture business and product ideas quickly and see the best ones first. Each idea has a one-line pitch, an optional link, tags, a status (raw, exploring, validating, active, parked, shipped, killed), a 1–5 star gut rating and dated notes as it develops.",
-  "abi": "2.7",
+  "abi": "2.8",
   "license": "Apache-2.0",
-  "hue": 48,
+  "hue": 90,
   "tags": ["ideas", "business", "notes"],
   "ui": { "available": true },
   "operations": [
@@ -134,6 +134,7 @@
           "created_at": { "type": "string" },
           "updated_at": { "type": "string" },
           "status_changed_at": { "type": "string" },
+          "stage_before": { "type": ["string", "null"], "enum": ["raw", "exploring", "validating", "active", null], "description": "The stage a parked or killed idea was in before, so it can move back there; null when unknown or when the idea is on its way." },
           "notes": {
             "type": "array",
             "items": {
@@ -269,6 +270,7 @@
           "created_at": { "type": "string" },
           "updated_at": { "type": "string" },
           "status_changed_at": { "type": "string" },
+          "stage_before": { "type": ["string", "null"], "enum": ["raw", "exploring", "validating", "active", null], "description": "The stage a parked or killed idea was in before, so it can move back there; null when unknown or when the idea is on its way." },
           "notes": {
             "type": "array",
             "items": {
@@ -389,6 +391,7 @@
           "created_at": { "type": "string" },
           "updated_at": { "type": "string" },
           "status_changed_at": { "type": "string" },
+          "stage_before": { "type": ["string", "null"], "enum": ["raw", "exploring", "validating", "active", null], "description": "The stage a parked or killed idea was in before, so it can move back there; null when unknown or when the idea is on its way." },
           "notes": {
             "type": "array",
             "items": {
@@ -520,6 +523,7 @@
           "created_at": { "type": "string" },
           "updated_at": { "type": "string" },
           "status_changed_at": { "type": "string" },
+          "stage_before": { "type": ["string", "null"], "enum": ["raw", "exploring", "validating", "active", null], "description": "The stage a parked or killed idea was in before, so it can move back there; null when unknown or when the idea is on its way." },
           "notes": {
             "type": "array",
             "items": {
@@ -710,6 +714,25 @@
         "properties": { "deleted": { "const": true } },
         "required": ["deleted"]
       }
+    },
+    {
+      "name": "widget_ideas",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "Widget: the best bet (the highest-rated idea still on its way, with its stage) and how many ideas stand at each stage, in Idea Tracker's own look. Returns what its layout (ui/widgets/ideas.html) is filled with, and its plain words as text.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "outputSchema": { "type": "object" }
+    }
+  ],
+  "widgets": [
+    {
+      "name": "ideas",
+      "version": 1,
+      "title": "Ideas",
+      "operation": "widget_ideas@1",
+      "layout": "ui/widgets/ideas.html",
+      "sizes": ["small", "medium"],
+      "refresh": { "every": "1h" }
     }
   ]
 }

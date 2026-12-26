@@ -2243,11 +2243,13 @@ try {
     try {
       await page.goto(`${web}/#/app/hewn-feedback`);
       const fb = page.frameLocator(".app-frame");
-      await fb.getByText("Following your issues needs the GitHub connection. Writing and posting work without it.", { exact: true }).waitFor();
+      await fb.getByText("Following your issues needs the GitHub connection.", { exact: true }).waitFor();
       await fb.getByRole("link", { name: "Add the GitHub connection" }).waitFor();
       if ((await drafts()).length) throw new Error("a fresh install isn't empty");
       await fb.getByLabel("Your feedback").fill("Pin a tool to the top of Home\n\nI open Habits every morning.");
-      await fb.getByText("Kept as a draft", { exact: true }).waitFor();
+      // Kept as a draft as it's typed: the page says nothing of it, so the draft is looked for.
+      const until1 = Date.now() + 10_000;
+      while (Date.now() < until1 && (await drafts())[0]?.body !== "I open Habits every morning.") await new Promise((r) => setTimeout(r, 200));
       const kept = await drafts();
       if (kept.length !== 1 || kept[0].title !== "Pin a tool to the top of Home" || kept[0].body !== "I open Habits every morning.") throw new Error(`kept: ${JSON.stringify(kept)}`);
       await fb.getByText("Issues on GitHub are public: anyone can read what you post.", { exact: true }).waitFor();
@@ -2255,7 +2257,7 @@ try {
       await tab.waitForLoadState();
       if (tab.url() !== "https://github.com/hewntools/hewn/issues/new?title=Pin%20a%20tool%20to%20the%20top%20of%20Home&body=I%20open%20Habits%20every%20morning.") throw new Error(`the new tab: ${tab.url()}`);
       await tab.close();
-      await fb.getByText("GitHub's page is open in a new tab, with the title and text filled in. Press Submit there.", { exact: true }).waitFor();
+      await fb.getByText("Press Submit on GitHub's page to post it.", { exact: true }).waitFor();
       const until2 = Date.now() + 10_000;
       while (Date.now() < until2 && !(await drafts())[0]?.opened_at) await new Promise((r) => setTimeout(r, 200));
       if (!(await drafts())[0]?.opened_at) throw new Error("opening GitHub's page wasn't noted on the draft");
@@ -2317,6 +2319,52 @@ try {
         await sv.admin("call", { method: "archive", args: [id] }).catch(() => {});
         await sv.admin("call", { method: "purge", args: [id, id] }).catch(() => {});
       }
+    }
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").waitFor();
+  });
+
+  await step("an install's ready page ends with its widgets, each once: named alone while the app has no data, live once it has; Add to Home… opens the add sheet, and once it's added the widget says On Home, which stays; the card says only where it went; the tool doesn't ask \"got what you asked for?\" (#676)", async () => {
+    await page.goto(`${web}/#/new/tools/habits`);
+    await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
+    await page.locator("dialog[open]", { hasText: "Install Habits" }).getByRole("button", { name: "Install", exact: true }).click();
+    await page.waitForURL(/#\/b\//);
+    const build = page.url();
+    try {
+      const card = page.locator(".card", { hasText: "Habits is ready" });
+      await card.getByRole("button", { name: "Open", exact: true }).waitFor({ timeout: 120_000 });
+      await card.getByText("Added to Home", { exact: true }).waitFor();
+      const widgets = card.getByRole("region", { name: "Widgets" });
+      const add = widgets.getByRole("button", { name: "Add to Home…", exact: true });
+      await add.waitFor();
+      // No data of its own yet: the widget is named alone, with no empty live one and no picture of it.
+      await widgets.getByText("Today", { exact: true }).waitFor();
+      if (await widgets.locator(".widget-preview").count()) throw new Error("a live widget shows with no data");
+      if (await card.locator('img[alt^="Its widgets"]').count()) throw new Error("the picture of its widgets is still there");
+      await page.screenshot({ path: shot("ready-widgets") });
+      // Its size is picked in the add sheet.
+      await add.click();
+      const sheet = page.locator("dialog[open]", { hasText: "Add a widget" });
+      await sheet.getByRole("group", { name: "Today, size" }).getByRole("button", { name: /^Medium/ }).click();
+      await sheet.getByRole("button", { name: "Add to Home", exact: true }).click();
+      await sheet.waitFor({ state: "detached" });
+      await widgets.locator(".pill.ok", { hasText: "On Home" }).waitFor();
+      if (await add.count()) throw new Error("Add to Home… is still there");
+      const layout = (await (await page.request.get(`${web}/api/home`)).json()).layout as any[];
+      if (!layout.some((e) => e.type === "widget" && e.id === "habits" && e.widget === "today" && e.size === "medium")) throw new Error(`Home: ${JSON.stringify(layout)}`);
+      // With data of its own: live, at its size on Home, and still On Home.
+      await sv.admin("invoke", { capabilityId: "habits", operation: "add_habit", input: { name: "Walk" } });
+      await page.goto(`${web}/#/`);
+      await page.goto(build);
+      await widgets.locator(".widget-preview.w-medium").waitFor();
+      await widgets.locator(".pill.ok", { hasText: "On Home" }).waitFor();
+      await card.getByRole("button", { name: "Open", exact: true }).click();
+      await page.waitForURL(/#\/app\/habits/);
+      await page.waitForTimeout(2_000);
+      if (await page.locator(".feedback-strip").count()) throw new Error("an installed tool asks \"got what you asked for?\"");
+    } finally {
+      await sv.admin("call", { method: "archive", args: ["habits"] }).catch(() => {});
+      await sv.admin("call", { method: "purge", args: ["habits", "habits"] }).catch(() => {});
     }
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").waitFor();
@@ -2495,6 +2543,98 @@ try {
     }
     await sv.admin("call", { method: "archive", args: ["long-host-counter"] });
     await sv.admin("call", { method: "purge", args: ["long-host-counter", "long-host-counter"] });
+  });
+
+  await step("on a phone (390 px): ☰ closes its menu when tapped again; the upload area's line wraps inside it; a page in Official Tools opened from far down the list opens at its top, its head stacked, and Back returns to where the list was; a new query keeps the scroll; Source code scrolls down to the code, never the page behind, and a file picked brings its code up (#662)", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: "reduce" });
+    try {
+      await ctx.addCookies(await page.context().cookies());
+      const p = await ctx.newPage();
+      await p.goto(`${web}/#/activity`);
+      // ☰: its own tap came before the one that closes a menu from outside, so a second tap opened it again.
+      const burger = p.getByRole("button", { name: "Menu" });
+      await burger.tap();
+      await p.locator(".menu.context").waitFor();
+      await burger.tap();
+      await p.locator(".menu.context").waitFor({ state: "detached", timeout: 2000 }).catch(() => {
+        throw new Error("☰ tapped again left its menu open");
+      });
+      // The upload area: its second line ran past both edges of it.
+      await p.goto(`${web}/#/new/tools`);
+      const cards = p.locator("a.hub-card-link");
+      await cards.nth(6).waitFor();
+      await p.locator(".hub-head").getByRole("button").last().tap();
+      const zone = p.locator("dialog[open] .drop-zone");
+      await zone.waitFor();
+      const over = await zone.evaluate((z: Element) => {
+        const box = z.getBoundingClientRect();
+        return [...z.querySelectorAll("span")].filter((s) => s.getBoundingClientRect().left < box.left || s.getBoundingClientRect().right > box.right).map((s) => s.textContent);
+      });
+      if (over.length) throw new Error(`the upload area's words run past its edges: ${over.join(" | ")}`);
+      await p.keyboard.press("Escape");
+      // A tool far down the list: its page opened where the list was scrolled to, at its bottom.
+      const far = cards.nth(6);
+      await far.scrollIntoViewIfNeeded();
+      const listY = await p.evaluate(() => scrollY);
+      if (listY < 400) throw new Error(`the list wasn't scrolled far enough to tell (${listY} px)`);
+      // The same page with a new query is no new page: it stays where it was scrolled.
+      await p.evaluate(() => (location.hash = "#/new/tools?keep=1"));
+      await p.waitForTimeout(600);
+      const keptY = await p.evaluate(() => scrollY);
+      if (Math.abs(keptY - listY) > 2) throw new Error(`a new query on the same page moved it from ${listY} to ${keptY} px`);
+      await far.tap();
+      await p.waitForURL(/#\/new\/tools\/[a-z-]+/);
+      const head = p.locator(".hub-page > .info-head");
+      await head.waitFor();
+      await p.waitForTimeout(300);
+      const y = await p.evaluate(() => scrollY);
+      if (y !== 0) throw new Error(`the tool's page opened ${y} px down (the list was at ${listY}), not at its top`);
+      // Its head on a phone: the pills in one row, under the name, and the button(s) under them, none on top of another.
+      type Part = { t: string; pill: boolean; left: number; right: number; top: number; bottom: number };
+      const parts: Part[] = await head.evaluate((el: Element) =>
+        [...el.querySelectorAll("h1, .pill, button")].map((e) => {
+          const r = e.getBoundingClientRect();
+          return { t: e.textContent?.trim() ?? "", pill: e.matches(".pill"), left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+        }),
+      );
+      for (const a of parts)
+        for (const b of parts)
+          if (a !== b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) throw new Error(`in the tool's head "${a.t}" overlaps "${b.t}"`);
+      const lines = new Set(parts.filter((x) => x.pill).map((x) => Math.round(x.top))).size;
+      if (lines > 1) throw new Error(`the tool's pills stand on ${lines} lines`);
+      // Source code: the files came first and the code was squeezed under them; a drag moved the page behind instead.
+      await p.getByRole("button", { name: /Source code/ }).first().tap();
+      const sheet = p.locator("dialog[open]");
+      await sheet.locator(".code-body .code-line").first().waitFor();
+      const before = await p.evaluate(() => scrollY);
+      const cdp = await ctx.newCDPSession(p);
+      await cdp.send("Input.synthesizeScrollGesture", { x: 195, y: 600, yDistance: -500, speed: 1200, gestureSource: "touch" });
+      await p.waitForTimeout(400);
+      const moved = await sheet.evaluate((d: Element) => ({ page: scrollY, sheet: d.scrollTop, code: d.querySelector(".code-body")!.getBoundingClientRect().height }));
+      if (moved.page !== before) throw new Error(`a drag over Source code scrolled the page behind it (${before} → ${moved.page})`);
+      if (moved.sheet < 100) throw new Error(`a drag over Source code didn't scroll the sheet down to the code (${moved.sheet} px)`);
+      if (moved.code < 300) throw new Error(`the code has ${Math.round(moved.code)} px under the files`);
+      // A file picked from the list, far above the code, brings its code into view.
+      await sheet.evaluate((d: Element) => (d.scrollTop = 0));
+      await sheet.locator(".code-files > button", { hasText: "capability.json" }).tap();
+      await sheet.locator(".code-head", { hasText: "capability.json" }).waitFor();
+      await p.waitForTimeout(700);
+      const inView = await sheet.evaluate((d: Element) => {
+        const [box, pane] = [d.getBoundingClientRect(), d.querySelector(".code-pane")!.getBoundingClientRect()];
+        return pane.top >= box.top - 1 && pane.top < box.bottom - 100;
+      });
+      if (!inView) throw new Error("a file picked in Source code didn't bring its code into view");
+      await p.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached" });
+      // Back to Official Tools: where the list was, not its top.
+      await p.locator(".glass-bar a", { hasText: "Official Tools" }).first().tap();
+      await cards.nth(6).waitFor();
+      await p.waitForTimeout(400);
+      const backY = await p.evaluate(() => scrollY);
+      if (Math.abs(backY - listY) > 2) throw new Error(`Back to Official Tools landed at ${backY} px, not where the list was (${listY})`);
+    } finally {
+      await ctx.close();
+    }
   });
 
   await step("a setting with a suggested value: the form opens with it in the field, and the tool is ready only after Save", async () => {
@@ -4831,6 +4971,30 @@ export const operations = {
         } finally {
           await ctx.close();
         }
+      }
+
+      // Between on a phone (3 columns): a widget there is shorter than the rows it spans, so the rows fit it instead, and
+      // two widgets stacked are one row gap apart, as two rows of apps are (#662).
+      await okJson("Home at Between", compactly("between"));
+      const between = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+      try {
+        await between.addCookies(await page.context().cookies());
+        const p = await between.newPage();
+        await p.goto(`${web}/#/`);
+        await p.locator('.tile-widget.w-large[aria-label="Count, Size Counter widget"]').waitFor();
+        const stacked = await p.evaluate(() => {
+          const grid = document.querySelector(".home-grid")!;
+          const box = (size: string) => document.querySelector(`.tile-widget.w-${size}[aria-label="Count, Size Counter widget"]`)!.getBoundingClientRect();
+          const [medium, large] = [box("medium"), box("large")];
+          const [upper, lower] = medium.top < large.top ? [medium, large] : [large, medium];
+          return { columns: getComputedStyle(grid).gridTemplateColumns.split(" ").length, rowGap: parseFloat(getComputedStyle(grid).rowGap), gap: Math.round(lower.top - upper.bottom) };
+        });
+        if (stacked.columns !== 3) throw new Error(`Between on a 390 px phone has ${stacked.columns} columns, not 3`);
+        if (Math.abs(stacked.gap - stacked.rowGap) > 1) throw new Error(`two stacked widgets at Between on a phone are ${stacked.gap} px apart, not one row gap (${stacked.rowGap} px)`);
+        await p.screenshot({ path: shot("sizes-between-390"), fullPage: true });
+      } finally {
+        await between.close();
+        await okJson("Home at Compact", compactly("compact"));
       }
 
       // A widgets build's page on two phones: each size's preview keeps its box, a stage narrower than its preview

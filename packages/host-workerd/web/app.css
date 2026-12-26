@@ -52,6 +52,11 @@ body > .wallpaper { position: fixed; }
 .link.review-files { padding: 0; }
 /* On a phone the code browser stacks: its pane takes the width (sized to its lines, it ran past the sheet's edge). */
 @media (max-width: 760px) { .code-browser > .code-pane { align-self: stretch; } }
+/* In a sheet on a phone the files and the code stand at full height and the sheet scrolls, down to the code (squeezed to
+   fit, the code had a sliver left under the files, #662). */
+@media (max-width: 760px) { dialog .code-browser { flex: none; } }
+/* While a sheet is open on a phone, a drag over it never scrolls the page behind it (#662). */
+@media (max-width: 760px) { html:has(dialog[open]:modal) { overflow: hidden; } }
 /* ---- the preview page ---- */
 /* A: a full-width strip under the tool's own header (the notice, square and flush). */
 .try-strip { border-radius: 0; padding: 10px var(--s6); align-items: center; flex-wrap: wrap; }
@@ -139,6 +144,11 @@ code.token { overflow-wrap: anywhere; }
 /* A medium or large widget in a row of 3 columns covers the row, from its first icon's edge to its last one's. */
 @container home (max-width: 427px) { .home-grid:is(.d-between, .d-spacious) > .tile-widget:is(.w-medium, .w-large) { --k: 3; } }
 @container home (max-width: 473px) { .home-grid.d-spacious > .tile-widget:is(.w-medium, .w-large) { --k: 3; } }
+/* In a row of 3 a widget never shrinks under its own box, so it's shorter than the rows it spans (a large one by
+   100 px): the rows fit what's in them instead, a widget's its own height and a row of tools a tile's. Between two
+   widgets there is then the gap between two rows of tools, not that and the rows' rest (#662). */
+@container home (max-width: 427px) { .home-grid:is(.d-between, .d-spacious) { grid-auto-rows: auto; } }
+@container home (max-width: 473px) { .home-grid.d-spacious { grid-auto-rows: auto; } }
 /* A tool's tile: its 60 px icon fills the cell; its name hangs 6 px under it, in the row gap. */
 .home-grid .tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; height: var(--cell-h); color: var(--text); text-decoration: none; cursor: pointer; border-radius: var(--radius); touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .home-grid .tile:hover { color: var(--text); }
@@ -277,12 +287,15 @@ body.app-mode #app { height: 100vh; }
 @media (max-width: 760px) { .info-head { flex-wrap: wrap; } }
 /* On a phone, Info's own head (a tool's and a connection's) stacks: the icon and the name on one row, then the
    purpose and the button at full width. Beside the icon and the button, a long name and its purpose had half the
-   screen (the name wrapped to five lines). The heads of a shelf tool, a version and the sample data keep the wrap. */
+   screen (the name wrapped to five lines). A shelf tool's head stacks the same way, its pills in one row and its
+   buttons sharing the width under them (squeezed beside them, the pills stood one per line under the buttons, #662).
+   The heads of a version and the sample data keep the wrap. */
 @media (max-width: 760px) {
-  .info-page > .info-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3) var(--s4); }
-  .info-page > .info-head > .col { display: contents; }
-  .info-page > .info-head > .col > :not(h1), .info-page > .info-head > button { grid-column: 1 / -1; }
-  .info-page > .info-head > button { width: 100%; }
+  :is(.info-page, .hub-page) > .info-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3) var(--s4); }
+  :is(.info-page, .hub-page) > .info-head > .col { display: contents; }
+  :is(.info-page, .hub-page) > .info-head > .col > :not(h1), :is(.info-page, .hub-page) > .info-head > :is(button, .row) { grid-column: 1 / -1; }
+  :is(.info-page, .hub-page) > .info-head > button { width: 100%; }
+  .hub-page > .info-head > .row > button { flex: 1; }
 }
 .info-notice { align-items: center; }
 /* Info's one-tap ask: one sentence (its "Read <tool>" inline, the operation unbroken); its actions wrap below when narrow. */
@@ -390,7 +403,10 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 @media (max-width: 760px) { .settings-layout > .settings-main { align-self: stretch; } .settings-card .sub.mono { overflow-wrap: anywhere; } }
 .backup-dir { flex-wrap: nowrap; }
 .backup-dir input { flex: 1; min-height: 32px; }
+/* A picture of the build in a frame (#684): a screen's fills it; the widget sheet, cut to its widgets, sits in the middle at its own size. */
 .build-shot { display: block; width: 100%; border-radius: var(--radius); border: 1px solid var(--border); }
+.build-frame { display: flex; justify-content: center; align-items: center; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg); overflow: hidden; }
+.build-frame > .build-shot { width: auto; max-width: 100%; height: auto; border: 0; border-radius: 0; }
 /* A held build's four renders (1280 and 390 px, light and dark): side by side, the top of each, the whole image a click away. */
 .review-shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .review-shots img { max-height: 360px; object-fit: cover; object-position: top; }
@@ -577,6 +593,10 @@ dialog .sheet-steps { flex-wrap: wrap; }
 /* The add sheet's sizes, side by side (.size-strip), on a card with no padding of its own; the small bar under them
    (.scroll-bar, a part) stands in from the card's sides. */
 .card.size-stage { padding: 0; }
+/* #676 An install's widgets at the foot of its ready page, under a line. */
+.ready-widgets { border-top: 1px solid var(--border); padding-top: var(--s4); }
+/* Its On Home pill in the UI's font, as a state in words (not a mono tag). */
+.ready-widgets .pill { font-family: var(--font); letter-spacing: normal; }
 .size-stage > .scroll-bar { margin: 0 var(--s4) var(--s2); }
 /* A folder, open (#271): its tools on Home's own tiles, up to four in a row (three on a phone), centred in the panel. */
 /* Its tools stand at Home's spacing (its d- class, #675), four to a row. */
