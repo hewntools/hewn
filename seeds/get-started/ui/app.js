@@ -145,8 +145,8 @@ const HEWN = "##..#/.#..#/.####/.#..#/.#..#";
  * them to their icon.svg and manifest). Habits is also "or try".
  */
 const READY = [
-  { id: "habits", name: "Habits", glyph: "....#/...##/#.##./###../.#...", hue: 280 },
-  { id: "plant-log", name: "Plant Log", glyph: "#...#/.#.#./..#../#####/.###.", hue: 130 },
+  { id: "habits", name: "Habits", glyph: "....#/...##/#.##./###../.#...", hue: 296 },
+  { id: "plant-log", name: "Plant Log", glyph: "#...#/.#.#./..#../#####/.###.", hue: 160 },
   { id: "reading-list", name: "Reading List", glyph: "#####/...../####./...../###..", hue: 15 },
 ];
 /** Build an app's picture: a builder's spark, in leaf. */
