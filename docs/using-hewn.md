@@ -93,6 +93,16 @@ There, **Install** opens the install sheet ([Sharing apps](sharing.md#official-t
 
 ![Official Apps: search, Install from a file or link, the Official and tag filters, and eight Official Apps, each with a screenshot, what it needs and the Official mark (Running Log is Installed)](images/hewns-tools.png)
 
+### Deleting what an app holds
+
+Everything an Official App keeps for you can be deleted, on its page and by an agent through its operations.
+
+- A row, such as a run, a quote or a gift, has its ✕. It goes at once, and **Undo** in the message that follows puts it back.
+- Something that holds more, such as a plant with its history or a kid with their quotes, has **Delete…** in its ⋯ menu. It asks first and says what goes with it.
+  - Kid Quotes' kids are listed in **Add a kid**.
+  - In Gift Ideas, an occasion of your own has its ✕ in **Coming up**, and in its person's sheet. One that isn't anyone's, such as an anniversary, is under **Shared occasions**, below People.
+- To empty an app, sample data and all, use [Start over](sharing.md#start-over).
+
 ### Updates
 
 A newer Hewn can bring a later version of an Official App you have. When you installed it from Official Apps and haven't changed it since, its page shows "v2 is available", with what the new version brings, and **Update**. **What changed** there lists what each Official version since yours brings. The Inbox has one **Updates** row for every app that has one. That row opens a list of them, each with **Update**, and one button that updates them all.

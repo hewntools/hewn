@@ -233,7 +233,18 @@ async function refresh() {
   }));
   renderYear();
   renderPeople();
+  renderShared();
   renderPersonPicker();
+}
+
+// Occasions of your own with no person (an anniversary), under People: each with its ✕, whenever it falls. A person's
+// own are in their sheet.
+function renderShared() {
+  const seen = new Set();
+  const shared = lastYear.filter((u) => u.occasion_id && !u.person_id && !seen.has(u.occasion_id) && seen.add(u.occasion_id));
+  $("#shared-occasions").innerHTML = shared.length ? `
+    <h3 class="later-head">Shared occasions</h3>
+    <ul class="gifts">${shared.map((u) => `<li><div class="grow"><span>${esc(u.name)}</span><span class="sub">${esc(shortMonthDayFmt.format(new Date(utcOf(u.date))))}</span></div><button type="button" class="del-x" data-delete-occasion="${u.occasion_id}" aria-label="Delete ${esc(u.name)}"></button></li>`).join("")}</ul>` : "";
 }
 
 function birthdayFieldsOnce(form) {
@@ -607,7 +618,7 @@ async function deleteOccasions(btn, ids) {
     if (openId !== null) await renderPerson(openId);
     await refresh();
     const was = gone.filter(Boolean);
-    toast(was.length === 1 ? `Deleted ${was[0].name}` : "Occasion deleted", was.length ? {
+    toast(was.length === 1 ? `${was[0].name} deleted` : "Occasion deleted", was.length ? {
       label: "Undo",
       run: async () => {
         try {
@@ -643,10 +654,12 @@ function bindLists() {
       if ((e.key === "Enter" || e.key === " ") && e.target.closest("[data-person]")) { e.preventDefault(); openFrom(e); }
     });
   }
-  $("#upcoming").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-delete-occasion]");
-    if (b) deleteOccasions(b, b.dataset.deleteOccasion.split(",").map(Number));
-  });
+  for (const id of ["#upcoming", "#shared-occasions"]) {
+    $(id).addEventListener("click", (e) => {
+      const b = e.target.closest("[data-delete-occasion]");
+      if (b) deleteOccasions(b, b.dataset.deleteOccasion.split(",").map(Number));
+    });
+  }
   dialog.addEventListener("close", () => {
     openId = null;
     currentPerson = null;

@@ -291,6 +291,7 @@ function confirmDelete(title, text) {
   const dialog = $("confirm");
   $("confirm-title").textContent = title;
   $("confirm-text").textContent = text;
+  $("confirm-text").hidden = !text;
   return new Promise((resolve) => {
     const done = (answer) => {
       dialog.removeEventListener("close", onClose);
@@ -312,7 +313,7 @@ function confirmDelete(title, text) {
 // A kid goes with their quotes, after asking. There's no Undo: it would have to write every quote back.
 async function deleteKid(k, more) {
   const n = k.quote_count ?? 0;
-  const ok = await confirmDelete(n ? `Delete ${k.name} and ${quotesWord(n)}?` : `Delete ${k.name}?`, "It can't be undone.");
+  const ok = await confirmDelete(`Delete “${k.name}”?`, n === 1 ? `${k.name}'s 1 quote is deleted too.` : n ? `${k.name}'s ${n} quotes are deleted too.` : "");
   if (!ok) return more.focus();
   const r = await call("delete_kid", { kid: k.id });
   if (r.error) return toast(r.message);
