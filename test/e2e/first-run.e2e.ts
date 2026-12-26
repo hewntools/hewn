@@ -966,12 +966,17 @@ try {
       await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
       const sheet = page.locator("dialog[open]", { hasText: "Install Idea Tracker" });
       await sheet.getByRole("button", { name: "Install", exact: true }).click();
-      // Installed, it opens: its page, not its build's page.
-      await page.waitForURL(/#\/app\/idea-tracker\?guide=get-started$/, { timeout: 60_000 });
+      // Installed, it ends on its ready page under Get started's strip (#679, 679-return): Open opens it with its way
+      // back, and the strip's Back to Get started goes there, past Official Apps, at the steps after a way in.
+      await page.waitForURL(/#\/b\/[^?]+\?guide=get-started$/, { timeout: 60_000 });
+      const strip = page.locator(".guide-strip");
+      await page.getByText("Idea Tracker is ready").waitFor({ timeout: 60_000 });
+      await strip.getByRole("link", { name: "Back to Get started ›" }).waitFor();
+      await page.locator(".build-head").getByRole("button", { name: "Open" }).click();
+      await page.waitForURL(/#\/app\/idea-tracker\?guide=get-started$/);
       await page.frameLocator(".app-frame").locator("body").waitFor();
-      // An install from the guide returns to it (#679): the app's back goes to Get started, past Official Apps, at the
-      // steps after a way in.
-      await page.locator(".topbar-left a", { hasText: "Get started" }).first().click();
+      await page.goBack();
+      await strip.getByRole("link", { name: "Back to Get started ›" }).click();
       await page.waitForURL(/#\/app\/get-started$/);
       await getStarted().getByRole("heading", { name: "Let an agent use your apps" }).waitFor();
       // Home has it beside Get started, and stays Home: Get started opens by itself only while it's the only tool.

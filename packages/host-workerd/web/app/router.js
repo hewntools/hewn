@@ -81,7 +81,7 @@ async function route(back = null) {
     if (p === "new" && id === "tools") return await hubPage(q);
     if (p === "new") return await intakePage(q);
     if (p === "b" && sub === "try") return await tryPage(id, q);
-    if (p === "b") return await buildPage(id);
+    if (p === "b") return await buildPage(id, q);
     if (p === "activity") return await activityPage(q);
     if (p === "agents") return await agentsPage();
     if (p === "connections") return await accountsPage({ focus: q.get("c") ?? "" });
