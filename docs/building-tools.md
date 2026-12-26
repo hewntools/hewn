@@ -252,7 +252,7 @@ Operations are versioned too (`list_runs@1`). A breaking change adds `list_runs@
 
 ## Deleting a tool
 
-**Delete…** removes a tool from Hewn and your agents but keeps its data. Its schedules stop until you restore it, with no notices about them meanwhile. Settings › Data › Deleted tools can **Restore** it (its schedules run again), or **Delete forever** (code, versions, data, logs and secrets; only a [backup](data.md#backups) brings it back). Its name is free meanwhile: install it again, and the new one takes its name. One installed from Official Tools is found by the tools that need it, which ask you again before they call it. Restore puts the deleted tool back beside it, with the same name, and the tools that call the new one stay with it.
+**Delete…** removes a tool from Hewn and your agents but keeps its data. Its schedules stop until you restore it, with no notices about them meanwhile. Settings › Data › Deleted tools can **Restore** it (its schedules run again), or **Delete forever** (code, versions, data, logs and secrets; only a [backup](data.md#backups) brings it back). Its name is free meanwhile: install it again, and the new one takes its name. One installed from Official Tools is found by the tools that need it, which ask you again before they call it. A folder whose `capability.json` names the deleted tool's id is refused by `hewn install <dir>` until you restore it or delete it forever. Restore puts the deleted tool back beside the new one under a free name ("Notion 2"), and the tools that call the new one stay with it. **Delete forever** also takes it off Home, so one installed again under its id starts with nothing there.
 
 ## From the terminal
 
