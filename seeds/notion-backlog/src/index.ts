@@ -83,7 +83,7 @@ const notionUrl = (id: string) => `https://www.notion.so/${encodeURIComponent(id
 const now = () => new Date().toISOString();
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const message = (e: unknown) => {
-  if ((e as { code?: unknown })?.code === "not_ready") return "The Notion connection isn't set up yet: add your Notion token under Connections.";
+  if ((e as { code?: unknown })?.code === "not_ready") return "Set up the Notion connection in Connections.";
   return String((e as { message?: unknown })?.message ?? e).slice(0, 500);
 };
 const sameId = (a: string, b: string) => a.replace(/-/g, "").toLowerCase() === b.replace(/-/g, "").toLowerCase();
@@ -241,7 +241,7 @@ export const operations = {
       r = needsDatabase(ctx.db);
       if (!kept(r)) {
         if (tickedToday(r)) return view(ctx.db);
-        throw new Error(`That isn't an open item of ${r.database_title ? `“${r.database_title}”` : "the backlog"}: only its open items can be ticked off here.`);
+        throw new Error(`That item is no longer open in ${r.database_title ? `“${r.database_title}”` : "the backlog"}.`);
       }
     }
     // An item of the sample's backlog isn't Notion's: ticked off here only.
@@ -263,7 +263,7 @@ export const operations = {
     const r = needsDatabase(ctx.db);
     const title = input.title.trim();
     if (!title) throw new Error("An item needs a title.");
-    if (r.database_id === SAMPLE) throw new Error("These items were saved here, not read from Notion: pick a database to add to it.");
+    if (r.database_id === SAMPLE) throw new Error("These are sample items. Pick a Notion database to add items.");
     const added = (await ctx.call(NOTION, "add_item@1", { database_id: r.database_id, title })) as { id: string };
     await refresh(ctx);
     // Notion may take a moment to list a new item: it's kept at the end until it does.

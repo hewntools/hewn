@@ -53,8 +53,8 @@
 <template data-size="small">
   <div class="nb s">
     <p class="name">{{name}}</p>
-    {{#unpicked}}<p class="count">–</p><p class="hint">Open the tool to pick a Notion database.</p>{{/unpicked}}
-    {{#unread}}<p class="count">–</p><p class="hint">Open the tool once Notion is set up.</p>{{/unread}}
+    {{#unpicked}}<p class="count">–</p><p class="hint">Open the app to pick a Notion database.</p>{{/unpicked}}
+    {{#unread}}<p class="count">–</p><p class="hint">Open the app once Notion is set up.</p>{{/unread}}
     {{#none}}<p class="count">0</p><p class="calm">Nothing open</p>{{/none}}
     {{#count}}
     <p class="count">{{count}}</p><p class="word">{{word}}</p>
@@ -66,10 +66,10 @@
 <template data-size="medium">
   <div class="nb m">
     <div class="head"><p class="count">{{#count}}{{count}}{{/count}}{{^count}}–{{/count}}</p><p class="name">{{name}}</p></div>
-    {{#unpicked}}<p class="hint">Open the tool to pick a Notion database as your backlog.</p>{{/unpicked}}
-    {{#unread}}<p class="hint">Its open items show here once Notion has been read: open the tool.</p>{{/unread}}
-    {{#none}}<p class="calm">Nothing open{{#doneWord}} · {{doneWord}}{{/doneWord}}</p>{{/none}}
-    {{#failed}}<p class="warn">Notion couldn't be read: see the tool.</p>{{/failed}}
+    {{#unpicked}}<p class="hint">Open the app to pick a Notion database as your backlog.</p>{{/unpicked}}
+    {{#unread}}<p class="hint">Open the app to read Notion.</p>{{/unread}}
+    {{#none}}<p class="calm">Nothing open</p>{{#doneWord}}<p class="hint">{{doneWord}}</p>{{/doneWord}}{{/none}}
+    {{#failed}}<p class="warn">Notion couldn't be read. Open the app.</p>{{/failed}}
     <div class="rows">
       {{#m}}<div class="row"><span class="box" data-run="tick@1" data-input='{"id": {{id}}}' aria-label="Tick off {{title}}"></span><p class="title">{{title}}</p><span class="tag">{{tag}}</span></div>{{/m}}
     </div>
@@ -78,11 +78,11 @@
 
 <template data-size="large">
   <div class="nb l">
-    <div class="head"><p class="count">{{#count}}{{count}}{{/count}}{{^count}}–{{/count}}</p><p class="name">{{name}}{{#count}} · {{word}}{{/count}}</p></div>
-    {{#unpicked}}<p class="lead">No database yet</p><p class="hint">Open the tool and pick a Notion database: its open items show here, with a box to tick each off.</p>{{/unpicked}}
-    {{#unread}}<p class="lead">Not read yet</p><p class="hint">Open the tool: its open items show here once Notion has been read.</p>{{/unread}}
-    {{#none}}<p class="calm">Nothing open</p><p class="hint">Every item in {{name}} is done{{#doneWord}}; {{doneWord}}{{/doneWord}}.</p>{{/none}}
-    {{#failed}}<p class="warn">Notion couldn't be read: see the tool.</p>{{/failed}}
+    <div class="head"><p class="count">{{#count}}{{count}}{{/count}}{{^count}}–{{/count}}</p><p class="name">{{#count}}open in {{/count}}{{name}}</p></div>
+    {{#unpicked}}<p class="lead">No database yet</p><p class="hint">Open the app to pick a Notion database.</p>{{/unpicked}}
+    {{#unread}}<p class="lead">Not read yet</p><p class="hint">Open the app to read Notion.</p>{{/unread}}
+    {{#none}}<p class="calm">Nothing open</p>{{#doneWord}}<p class="hint">{{doneWord}}</p>{{/doneWord}}{{/none}}
+    {{#failed}}<p class="warn">Notion couldn't be read. Open the app.</p>{{/failed}}
     {{#count}}<div class="rows">
       {{#l}}<div class="row"><span class="box" data-run="tick@1" data-input='{"id": {{id}}}' aria-label="Tick off {{title}}"></span><p class="title">{{title}}</p><span class="tag">{{tag}}</span></div>{{/l}}
     </div>{{/count}}

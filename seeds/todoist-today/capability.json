@@ -1,11 +1,11 @@
 {
   "id": "todoist-today",
   "name": "Todoist Today",
-  "purpose": "See today's and overdue Todoist tasks, tick one off and add one, on its screen, on Home and for your agents. Todoist stays where your tasks live: a task ticked off or added here is ticked off or added in Todoist.",
+  "purpose": "See today's and overdue Todoist tasks, and tick them off or add one from the app or Home. Todoist stays where your tasks live: a task ticked off or added here is ticked off or added in Todoist.",
   "description": "Today's and overdue tasks come through the Todoist connection's list_tasks (the filter today | overdue), with project names from list_projects; the last list read is kept, and the widget draws from it. A task ticked off goes to complete_task; a task added goes to add_task, due today unless another day is given. No task is edited or deleted. brief_lines gives Daily Brief a line for overdue tasks and one for today's.",
   "abi": "2.9",
   "license": "Apache-2.0",
-  "hue": 8,
+  "hue": 0,
   "tags": [
     "todoist",
     "tasks",
@@ -355,7 +355,7 @@
     },
     {
       "name": "list_today",
-      "description": "Today's and overdue tasks as Todoist last gave them (refresh reads it again), the ones ticked off here today, and when Todoist was last read.",
+      "description": "Today's and overdue tasks, and the ones you ticked off today.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -1002,7 +1002,7 @@
     },
     {
       "name": "add",
-      "description": "Add a task in Todoist, due today unless due_string says another day, then read today's list again.",
+      "description": "Add a task in Todoist, due today unless you give another day.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -1371,7 +1371,7 @@
     },
     {
       "name": "save_tasks",
-      "description": "Keep a list of tasks read some other way as today's list, in place of the one kept. The next read from Todoist replaces it. Nothing goes to Todoist.",
+      "description": "Use a list of tasks from somewhere else as today's list.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -1817,7 +1817,7 @@
     },
     {
       "name": "widget_today",
-      "description": "What the Today widget shows, from the last list read: the count, the first tasks (overdue first), and the same in plain words (text).",
+      "description": "What the Today widget shows.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {

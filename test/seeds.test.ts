@@ -1188,7 +1188,7 @@ describe("seeds", () => {
         try {
           const r = await call("todoist-today", "refresh");
           assert.equal(r.refreshed_at, null);
-          assert.equal(r.error, "The Todoist connection isn't set up yet: add your Todoist token under Connections.");
+          assert.equal(r.error, "Set up the Todoist connection in Connections.");
           assert.deepEqual(await call("todoist-today", "brief_lines"), { lines: [] });
           assert.equal(fake.seen.length, 0);
         } finally {
@@ -2162,7 +2162,7 @@ describe("seeds", () => {
           await call("notion-backlog", "choose", { database_id: DB, done_property: "Status" });
           // A page in another database (or none): not in the backlog, even after the backlog is read again.
           const OTHER = "99999999-9999-4999-8999-999999999999";
-          await assert.rejects(call("notion-backlog", "tick", { id: OTHER }), /That isn't an open item of “Groceries”: only its open items can be ticked off here\./);
+          await assert.rejects(call("notion-backlog", "tick", { id: OTHER }), /That item is no longer open in “Groceries”\./);
           assert.deepEqual(patched(), [], "nothing was marked done in Notion");
           // An item added in Notion since the last read is one: the backlog is read again, and it's ticked off.
           open.list.push(item(ITEM3, "Butter"));

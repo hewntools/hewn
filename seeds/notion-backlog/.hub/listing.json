@@ -13,26 +13,26 @@
     }
   ],
   "summary": {
-    "message": "Keep one Notion database as a backlog, and tick items off or add one, on the screen or on Home.",
-    "keeps": "Which database you picked and its two properties, the last list of open items read from Notion (their titles, links and the property shown beside each), when it was read, and the items ticked off here today. The items stay in Notion.",
+    "message": "Keep a Notion database as your backlog and tick items off or add new ones from Home.",
+    "keeps": "Which database you picked and its two properties, the last list of open items read from Notion (their titles, links and the property shown beside each), when it was read, and the items ticked off here today.",
     "reaches": "",
     "findings": [
       {
         "kind": "ok",
         "title": "Nothing is deleted or archived in Notion",
-        "detail": "Only the Notion connection's list_databases, list_items, mark_done and add_item are called: an item is read, marked done or added, nothing else.",
+        "detail": "An item is read, marked done or added.",
         "file": "capability.json",
         "line": 17
       },
       {
         "kind": "ok",
-        "title": "No requests go out from the tool itself",
+        "title": "No requests go out from the app itself",
         "detail": "Everything from Notion comes through the connection, which holds the token."
       },
       {
         "kind": "warn",
         "title": "Your agents can tick items off and add them",
-        "detail": "Ticking off and adding are writes: an agent you allowed to use this tool does them without asking you first."
+        "detail": "Ticking off and adding are writes: an agent you allowed to use this app does them without asking you first."
       }
     ]
   },
@@ -40,7 +40,7 @@
     {
       "operation": "refresh",
       "cadence": "hourly",
-      "why": "so the widget on Home has the open items without opening the tool"
+      "why": "so the widget on Home shows the open items without opening the app"
     }
   ]
 }

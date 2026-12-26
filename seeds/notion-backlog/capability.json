@@ -1,11 +1,11 @@
 {
   "id": "notion-backlog",
   "name": "Notion Backlog",
-  "purpose": "Keep one Notion database as a backlog: see its open items, tick one off and add one, on its screen, on Home and for your agents. Notion stays where the items live: an item ticked off or added here is ticked off or added in Notion.",
+  "purpose": "Keep a Notion database as your backlog and tick items off or add new ones from Home. Notion stays where the items live: an item ticked off or added here is ticked off or added in Notion.",
   "description": "The owner picks one database the Notion connection can see (databases, from list_databases), the checkbox or status property that marks an item done, and, if they like, one property to show beside each item. The open items come through list_items, in Notion's order; the last list read is kept, and the widget draws from it. An item ticked off goes to mark_done (its checkbox ticked, or its status set to Complete); an item added goes to add_item with its title. Nothing else on an item changes, and nothing is deleted or archived. brief_lines gives Daily Brief a line for the backlog.",
   "abi": "2.9",
   "license": "Apache-2.0",
-  "hue": 30,
+  "hue": 64,
   "tags": [
     "notion",
     "backlog",
@@ -32,7 +32,7 @@
       "name": "databases",
       "version": 1,
       "sideEffect": "read",
-      "description": "The databases the Notion connection can see, to pick one from: each with its title property, the checkbox and status properties that can mark an item done, and the properties that can show beside each item. hint says how to share a database with the connection when it sees none.",
+      "description": "List the Notion databases you can pick as your backlog.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -125,7 +125,7 @@
       "name": "choose",
       "version": 1,
       "sideEffect": "write",
-      "description": "Pick the database to keep as the backlog, the checkbox or status property that marks an item done, and optionally one property to show beside each item; then read its open items. Picking another database starts its list afresh.",
+      "description": "Pick the Notion database to keep as your backlog.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -589,7 +589,7 @@
       "name": "backlog",
       "version": 1,
       "sideEffect": "read",
-      "description": "The database picked and its open items, as Notion last gave them (refresh reads it again), in Notion's order, with the items ticked off here today. `list` is the list as the screen shows it, each item ticked off today in its place.",
+      "description": "See the open items in your backlog and what you ticked off today.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -813,7 +813,7 @@
       "name": "tick",
       "version": 1,
       "sideEffect": "write",
-      "description": "Tick an item off in Notion: its checkbox ticked, or its status set to Complete. Nothing else on it changes. It leaves the open items, and stays in the list in its place, done, for the rest of the day.",
+      "description": "Tick an item off in Notion.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1290,7 +1290,7 @@
       "name": "save_backlog",
       "version": 1,
       "sideEffect": "write",
-      "description": "Keep a backlog read some other way, in place of what's kept (the sample data uses it). Nothing goes to Notion.",
+      "description": "Replace the backlog with items you give, such as sample data.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1570,7 +1570,7 @@
       "name": "brief_lines",
       "version": 1,
       "sideEffect": "read",
-      "description": "A line for the daily brief: how many items are open, and the next three, from the list kept. None before a database is picked and read.",
+      "description": "Get a line for Daily Brief with the open count and the next three items.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1618,7 +1618,7 @@
       "name": "widget_backlog",
       "version": 1,
       "sideEffect": "read",
-      "description": "What the Backlog widget shows, from the list kept: the count, the first items with a tick each, and the same in plain words (text).",
+      "description": "Get what the Backlog widget on Home shows.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

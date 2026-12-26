@@ -81,7 +81,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * starts with ("operation_failed: list_tasks@1 failed: ") is left out: the reason is what follows.
  */
 function message(e: unknown): string {
-  if ((e as { code?: unknown })?.code === "not_ready") return "The Todoist connection isn't set up yet: add your Todoist token under Connections.";
+  if ((e as { code?: unknown })?.code === "not_ready") return "Set up the Todoist connection in Connections.";
   const said = String((e as { message?: unknown })?.message ?? e)
     .replace(/^[a-z_]+: /, "")
     .replace(/^[a-z_]+@\d+ failed: /, "")
