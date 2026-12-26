@@ -1002,7 +1002,10 @@
       // so that asks first, as a picked place does.
       if (clears(lat, lon, place.timezone) && !clears(lat, lon, S.place?.timezone)) {
         pending = place;
-        warn.textContent = `${place.name || "This place"} is in another time zone, so saving it clears ${clears(lat, lon, place.timezone)}.`;
+        const what = clears(lat, lon, place.timezone);
+        warn.textContent = place.name.trim() && place.name.trim() !== S.place?.name
+          ? `Moving to ${place.name.trim()} clears ${what}.`
+          : `These coordinates are in another time zone, so saving them clears ${what}.`;
         confirmBox.hidden = false;
         confirmBox.querySelector("[data-act=move]").focus();
         return;

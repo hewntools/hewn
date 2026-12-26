@@ -109,7 +109,7 @@ describe("aurora watch's place form", () => {
       await ui.eval(type("longitude", "18.96"));
       await ui.eval(`document.querySelector("form.place-form button[type=submit]").click()`);
       await ui.until(`!document.querySelector(".move-confirm").hidden`);
-      assert.match(await ui.eval<string>(`document.querySelector(".move-warn").textContent`), /another time zone, so saving it clears the 1 night stored for Tromsø/);
+      assert.match(await ui.eval<string>(`document.querySelector(".move-warn").textContent`), /^These coordinates are in another time zone, so saving them clears the 1 night stored for Tromsø\.$/);
       await ui.eval(`document.querySelector("[data-act=move]").click()`);
       await ui.until(`!document.querySelector("form.place-form")`);
     });
