@@ -180,7 +180,7 @@ A build's page lists its steps while it runs. So does the change panel while a c
 - **Writing code:** the builder at work, with its log below, where each check it runs on its own work shows ("Checking its work (1 of 10)", "Check: 2 problems to fix").
 - **Running tests:** how many have passed so far.
 - **Reviewing the design** and **Fixing details:** a new app's second look ([The build](building-tools.md#the-build)).
-- **Your approval:** anything new it asks for (a host, a key, another app, a model), once it's built.
+- **Your approval:** anything new it asks for (a host, a secret, another app, a model), once it's built.
 
 ![A new app's build page, Bike Care: the builder, its model and effort, Conversation, then the steps, with Spec agreed, Writing code and Running tests done and timed, Reviewing the design running, Fixing details and Your approval to come, and the log below](images/build-second-look.png)
 
