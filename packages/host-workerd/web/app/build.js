@@ -480,10 +480,10 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
       }
       // An agent's own tool that went live: what your builder read in it, or why it wasn't read and Check it yourself.
       const reading = b.builder === "submitted" && readingBlock(id);
-      // An install's widgets, live, at the foot of the page (#676), in place of the picture of them.
+      // An install's widgets at the foot of the page (#676), in place of the picture of them.
       const installed = b.kind === "create" && b.builder === "bundle" && !connection;
       const widgets = installed ? h("div", {}) : null;
-      if (widgets) readyWidgets(c, widgets, { sheet: b.widgetSheet ? shotUrl(id, "widgets") : null }).catch(() => widgets.remove());
+      if (widgets) readyWidgets(c, widgets).catch(() => widgets.remove());
       put(
         card,
         // Where it went, alone; its tests only when some failed, on a line of their own.

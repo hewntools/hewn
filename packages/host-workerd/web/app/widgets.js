@@ -541,9 +541,9 @@ const boxPx = (size) => {
  * Every size a widget comes in, side by side and scaled down (.size-strip, #269): each is the widget live at its real
  * box, under an empty button that picks it. The pressed one is what gets added; nothing is written under them.
  * `on(size)` when one is picked; `load(input)` draws them again with other options; `press(size)` presses that one
- * (null: none, another widget's size is picked). `named`: each size's name under it ("Small"), as the ready page has it.
+ * (null: none, another widget's size is picked).
  */
-function sizeStrip(cap, capabilityId, w, { size, input = {}, on, named = false }) {
+function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
   let viewModel = null;
   let problem = null;
   const picks = sizesOf(w.sizes).map((s) => {
@@ -589,7 +589,7 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on, named = false }
   draw();
   load();
   // Named by its widget: the add sheet shows several strips at once.
-  const el = h("div", { class: `size-strip${named ? " named" : ""}`, role: "group", "aria-label": `${w.title}, size` }, picks.map((p) => (named ? h("div", { class: "size-named" }, p.el, h("span", { class: "size-name", "aria-hidden": "true" }, SIZE_LABEL[p.s] ?? p.s)) : p.el)));
+  const el = h("div", { class: "size-strip", role: "group", "aria-label": `${w.title}, size` }, picks.map((p) => p.el));
   const press = (s) => {
     size = s;
     for (const p of picks) p.btn.setAttribute("aria-pressed", String(p.s === s));
@@ -632,92 +632,46 @@ function scrollBar(row) {
 }
 
 /**
- * #676 A tool's widgets at the foot of the page shown when its install is ready: each with its sizes live, a size
- * picked by a tap, and Add to Home, which turns into an On Home pill once it's added (the size on Home keeps its ring).
- * A widget with options to fill in opens the add sheet for it. It takes `slot`'s place; a tool without widgets
- * leaves nothing there. While the tool has no data of its own (installed without its sample data), a live widget would
- * only say it's empty: then `sheet`, its widgets as drawn with the sample data while it was checked, stands above them
- * as a picture, and each widget's sizes are picked by name.
+ * #676 A tool's widgets at the foot of the page shown when its install is ready: each once, with Add to Home…, which
+ * opens the add sheet for it (its size is picked there) and turns into an On Home pill once it's added. While the tool
+ * has data of its own, each shows live at its size on Home, else the size the add sheet starts at; until then a live
+ * widget would only say it's empty, so the widget is named alone. It takes `slot`'s place; a tool without widgets
+ * leaves nothing there.
  */
-async function readyWidgets(c, slot, { sheet = null } = {}) {
-  const [{ gallery, layout }, data] = await Promise.all([api("/home"), sheet ? api(`/capabilities/${enc(c.id)}/data`).catch(() => null) : null]);
+async function readyWidgets(c, slot) {
+  const [{ gallery, layout }, data] = await Promise.all([api("/home"), api(`/capabilities/${enc(c.id)}/data`).catch(() => null)]);
   const offered = gallery.find((g) => g.capabilityId === c.id)?.widgets ?? [];
   if (!offered.length) return void slot.remove();
-  const still = !!sheet && data?.rows === 0;
-  // The picked size in view, where the sizes scroll sideways: left where it is when it's shown whole (the row opens at
-  // its start), else brought to the middle.
-  const inView = (strip) => {
-    const p = strip.el.querySelector('[aria-pressed="true"]')?.closest(".size-named");
-    if (!p) return;
-    const [a, b] = [strip.el.getBoundingClientRect(), p.getBoundingClientRect()];
-    if (b.left >= a.left && b.right <= a.right) return;
-    strip.el.scrollLeft += b.left - a.left - (a.width - b.width) / 2;
-  };
-  // A side the row runs on past fades out, rather than cutting a widget off.
-  const fades = (el) => {
-    const edges = () => {
-      el.classList.toggle("fade-start", el.scrollLeft > 1);
-      el.classList.toggle("fade-end", el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
-    };
-    el.addEventListener("scroll", edges, { passive: true });
-    new ResizeObserver(edges).observe(el);
-  };
-  const strips = [];
+  const live = (data?.rows ?? 0) > 0;
   const placed = (w, on) => on.find((e) => e.type === "widget" && e.id === c.id && e.widget === w.name);
   const rows = offered.map((w) => {
-    let home = placed(w, layout);
-    // Small picked to start with, where it comes in that size.
-    let size = home?.size ?? (w.sizes.includes("small") ? "small" : sizesOf(w.sizes)[0]);
-    // Once it's on Home, its ring stays on the size it went on in.
-    const pick = (s) => (home ? strip.press(home.size) : (size = s));
-    const strip = still ? namedSizes(w, size, pick) : sizeStrip(c, c.id, w, { size, named: true, on: pick });
-    const slot = h("span", { class: "row tight" });
-    if (!still) strips.push(strip), fades(strip.el);
+    const home = placed(w, layout);
+    const stage = h("div", {});
+    const show = (size) => live && put(stage, widgetPreview(c, c.id, w, { size }).el);
+    show(home?.size ?? (w.sizes.includes("medium") ? "medium" : sizesOf(w.sizes)[0]));
+    const right = h("span", { class: "row tight" });
     const onHome = (e) => {
-      home = e;
-      strip.press(e.size);
-      inView(strip);
-      put(slot, h("span", { class: "pill ok" }, "On Home"));
+      put(right, h("span", { class: "pill ok" }, "On Home"));
+      show(e.size);
     };
-    const add = h("button", { class: "sm primary" }, "Add to Home");
+    const add = h("button", { class: "sm primary" }, "Add to Home…");
     add.addEventListener("click", async () => {
       add.disabled = true;
       try {
-        if ((w.inputSchema?.required ?? []).length) {
-          // Its options first, in the add sheet; what it added is read back from Home.
-          await addWidgetSheet({ capabilityId: c.id, widget: w.name, onAdded: () => {} });
-          const now = placed(w, (await api("/home")).layout);
-          if (now) onHome(now);
-          else add.disabled = false;
-          return;
-        }
-        await api("/home/widgets", { method: "POST", body: { id: c.id, widget: w.name, size } });
-        onHome({ size });
+        await addWidgetSheet({ capabilityId: c.id, widget: w.name, onAdded: () => {} });
+        const now = placed(w, (await api("/home")).layout);
+        if (now) onHome(now);
       } catch (err) {
-        add.disabled = false;
         fail(err);
+      } finally {
+        add.disabled = false;
       }
     });
     if (home) onHome(home);
-    else put(slot, add);
-    return h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("span", {}, w.title), slot), still ? strip.el : h("div", { class: "size-stage" }, strip.el, strip.bar));
+    else put(right, add);
+    return h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("span", {}, w.title), right), live && stage);
   });
-  const picture = still && h("img", { class: "build-shot", src: sheet, alt: `${c.name}'s widgets in every size, drawn with its sample data` });
-  slot.replaceWith(h("section", { class: "ready-widgets stack-md", "aria-label": "Widgets" }, h("div", { class: "strong" }, "Widgets"), picture, rows));
-  requestAnimationFrame(() => strips.forEach(inView));
-}
-
-/** A widget's sizes by name, one picked (`size`): the ready page's picks while the picture above shows the widget. */
-function namedSizes(w, size, on) {
-  const press = (s) => {
-    for (const b of el.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.size === s));
-  };
-  const el = h(
-    "div",
-    { class: "segmented", role: "group", "aria-label": `${w.title}, size` },
-    sizesOf(w.sizes).map((s) => h("button", { type: "button", "data-size": s, "aria-pressed": String(s === size), "aria-label": sizeWords(s), onclick: () => (press(s), on(s)) }, SIZE_LABEL[s] ?? s)),
-  );
-  return { el, press };
+  slot.replaceWith(h("section", { class: "ready-widgets stack-md", "aria-label": "Widgets" }, h("div", { class: "strong" }, "Widgets"), rows));
 }
 
 /**
