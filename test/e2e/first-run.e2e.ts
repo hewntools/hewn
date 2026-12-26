@@ -1993,13 +1993,16 @@ try {
     }
   });
 
-  await step("one of the Official Tools installs from + New with its sample data", async () => {
+  await step("one of the Official Tools installs from + New with its sample data, once the owner ticks its box (unticked until then, #664)", async () => {
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").getByText("Official Tools", { exact: true }).click();
     await page.locator(".hub-card", { hasText: "Kid Quotes" }).click();
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
     const sheet = page.locator("dialog[open]", { hasText: "Install Kid Quotes" });
-    if (!(await sheet.getByRole("checkbox").isChecked())) throw new Error("Start with sample data isn't ticked");
+    // Unticked until the owner ticks it (#664): here they do.
+    const sample = sheet.getByRole("checkbox", { name: /Start with sample data/ });
+    if (await sample.isChecked()) throw new Error("Start with sample data is ticked before the owner ticks it");
+    await sample.check();
     await sheet.getByRole("button", { name: "Install", exact: true }).click();
     await page.waitForURL(/#\/b\//);
     const until = Date.now() + 120_000;
