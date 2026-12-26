@@ -61,7 +61,7 @@ const secretTile = (size) => bundleTile({ id: "secret", name: "secret", icon: { 
  * Secret, on a connection's page: what it is, what it lets the connection do and not, a line more when it needs one,
  * and where to make one.
  */
-function secretCard(k, name) {
+function secretCard(k) {
   return h(
     "div",
     { class: "card info-section secret-card" },
@@ -326,7 +326,7 @@ async function hubToolPage(id, q) {
         h(
           "div",
           { class: "stack-md" },
-          t.secretCard && secretCard(t.secretCard, t.name),
+          t.secretCard && secretCard(t.secretCard),
           h("div", { class: "card info-section" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "What it needs")), h("ul", { class: "list" }, needs.length ? needs : h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Nothing outside the app is needed.")))),
           // A version opens its code, as a version does in Info.
           h(

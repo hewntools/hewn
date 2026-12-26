@@ -8,7 +8,7 @@ import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { grantRow, grantsSheet, grantText, hostOf, keyName, kindPill, setUpText, perCall, providerKeyBlock, reachText, settingExample, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
+export { grantRow, grantsSheet, grantText, hostOf, inSentence, keyName, kindPill, setUpText, perCall, providerKeyBlock, reachText, settingExample, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
@@ -74,17 +74,37 @@ function setUpText(name, { wants = [], secrets = [], settings = [], model = fals
 const hostName = (text) => h("span", { class: "host-name" }, text.split(/(?<=\.)/).flatMap((part, n) => (n ? [h("wbr"), part] : [part])));
 /** A host as the owner reads it: on this machine or their own network (as Hewn refuses a link there), it says so. */
 const hostWords = (host) => (privateHost(host) ? `${host}, an address on your own network` : host);
-/** A declared host as the owner reads it: "api.example.com", "any site ending in .example.com", "the host in FEED (example.com)". */
+// setting words: from here to siteWords' end, test/ghost.test.ts reads these as they are.
+/**
+ * A setting's description in two: its words and its example. The example starts at "e.g." or "for example" (or "such as"
+ * after a comma or "("), and ends at its ")" when it opened with one, else at the sentence's end: "Your city (e.g. Umeå)
+ * to look it up" is "Your city to look it up" and "Umeå".
+ */
+const EXAMPLE = /(?:\s*\(\s*|\s*[,;]\s*|\s+|^)(?:e\.g\.|for example\b)|\s*[,(]\s*such as\b/i;
+const splitExample = (description) => {
+  const d = description ?? "";
+  const m = EXAMPLE.exec(d);
+  if (!m) return [d, ""];
+  const after = d.slice(m.index + m[0].length).replace(/^[\s:,]+/, "");
+  const end = m[0].includes("(") ? after.indexOf(")") : after.search(/\.(?:\s|$)/);
+  const example = (end < 0 ? after : after.slice(0, end)).trim();
+  const rest = end < 0 ? "" : after.slice(end + 1);
+  return [`${d.slice(0, m.index)}${m[0].includes("(") ? rest : ""}`.replace(/\s+/g, " ").trim(), example];
+};
 /**
  * A setting by the owner's words: its description without its example ("Your Ghost site's API URL, e.g. https://…" is
  * "Your Ghost site's API URL"), or its name in words when it has none. Never the variable's own name.
  */
-const EXAMPLE = /[,;(]?\s*(?:e\.g\.|for example\b|such as\b)/i;
-const settingLabel = (description, name = "") => (description ?? "").split(EXAMPLE)[0].replace(/[.\s]+$/, "") || keyName(name) || "A setting";
+const settingLabel = (description, name = "") => splitExample(description)[0].replace(/[.\s]+$/, "") || keyName(name) || "A setting";
 /** A setting's example, for its box's placeholder: "Your Ghost site's API URL, e.g. https://example.ghost.io" is "https://example.ghost.io"; none without one. */
-const settingExample = (description) => {
-  const parts = (description ?? "").split(EXAMPLE);
-  return parts.length > 1 ? parts.slice(1).join(" ").replace(/^[\s:,]+|[\s.)]+$/g, "") : "";
+const settingExample = (description) => splitExample(description)[1];
+/**
+ * A label inside a sentence: its first word lower case when it's a plain word ("Who reviews" is "who reviews", "Feed
+ * URL" "feed URL"), not a name ("GitHub", an acronym, or a word of the app's own name).
+ */
+const inSentence = (label, tool = "") => {
+  const first = label.split(/\s/)[0];
+  return /^\p{Lu}[\p{Ll}']*$/u.test(first) && !tool.split(/\s+/).includes(first) ? label[0].toLowerCase() + label.slice(1) : label;
 };
 /** The site a host setting points at, in a sentence: "Your Ghost site's API URL" is "your Ghost site". */
 const siteWords = (description, name) => {
@@ -93,6 +113,8 @@ const siteWords = (description, name) => {
   const lower = (s) => s[0].toLowerCase() + s.slice(1);
   return site ? lower(site) : `the site in ${lower(label)}`;
 };
+// end of setting words
+/** A declared host as the owner reads it: "api.example.com", "any site ending in .example.com", "the host in FEED (example.com)". */
 const reachText = (x, host) => (x.startsWith("config:") ? `the host in ${x.slice(7)} (${host ? hostWords(host) : "not set yet"})` : x.startsWith("*.") ? `any site ending in ${x.slice(1)}` : hostWords(x));
 /**
  * Why a tool won't run, in the words a held build's card, its build page after Allow and `hewn review` use: what it
@@ -118,11 +140,11 @@ function wontRun(name, { wants = [], unset = [], model = false, change = false }
     model && `${until} a model is set up (Settings › AI › Models).`,
   ].filter(Boolean);
 }
-// A row's kind tag, in sentence case: Site, Key, Read, Write, Model, Setting.
+// A row's kind tag, in sentence case: Site, Secret, Read, Write, Model, Setting.
 const kindPill = (i) =>
   i.kind === "capability"
     ? kindTag(i.sideEffect === "read" ? "Read" : i.sideEffect === "missing" ? "Missing" : "Write", i.sideEffect === "read" ? "" : i.sideEffect === "missing" ? "danger" : "accent")
-    : kindTag(i.kind === "host" ? "Site" : i.kind === "secret" ? "Key" : i.kind[0].toUpperCase() + i.kind.slice(1), i.kind === "model" ? "accent" : "");
+    : kindTag(i.kind === "host" ? "Site" : i.kind === "secret" ? "Secret" : i.kind[0].toUpperCase() + i.kind.slice(1), i.kind === "model" ? "accent" : "");
 
 const TIERS = ["light", "standard", "strong", "max"];
 /** Under a model's row: the tier asked for and about what a call costs ("Asked for Light · about $0.002 a call"). */
@@ -280,7 +302,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
       const authorize = h("button", { class: "primary", disabled: true }, "Allow");
       // Settings don't hold the grants back: Authorize approves them whatever is set, and the toast after names what's
       // still unset (the tool isn't ready until it is), by its label.
-      const labels = new Map(missingConfig.map((x) => [x.name, settingLabel(x.description, x.name).replace(/^(Your|The|A|An|Its|Who|What|Which|Where|When|How) /, (w) => w.toLowerCase())]));
+      const labels = new Map(missingConfig.map((x) => [x.name, inSentence(settingLabel(x.description, x.name), c.name)]));
       const unset = () => [...config].filter(([, input]) => !input.value.trim()).map(([name]) => labels.get(name) ?? name);
       check = () => {
         const settingsOnly = !pending.length;

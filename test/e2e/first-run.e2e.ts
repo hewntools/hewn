@@ -3425,22 +3425,22 @@ export const operations = {
     if (!(await yes.isDisabled())) throw new Error("Allow is on with CITY empty");
     // Why Allow is off, in the warning beside it.
     // A change: it waits for CITY, and the version live now keeps working.
-    const warning = card.locator(".notice.warn", { hasText: "once CITY is filled in" });
+    const warning = card.locator(".notice.warn", { hasText: "once your city is filled in" });
     // The tool is named with its glyph (an icon with no pixel glyph has its letters: the pattern lets them be).
-    await warning.getByText(/^This change goes live once CITY is filled in, so Allow waits until it is\. \S* ?UI Counter keeps working as it is\.$/).waitFor();
+    await warning.getByText(/^This change goes live once your city is filled in, so Allow waits until it is\. \S* ?UI Counter keeps working as it is\.$/).waitFor();
     await warning.locator(".cap-ref", { hasText: "UI Counter" }).waitFor();
     // Switched off, the warning names what won't work (and the row says so); back on, neither does.
     await hostRow.locator("input.switch").uncheck();
     // A change to a tool that works now: switched off, the whole tool stops (a tool not ready takes no calls).
     await card.locator(".notice.warn").getByText("Once it's live, UI Counter stops working until you allow it to reach api.example.com, on the Info page.").waitFor();
     // CITY is still empty: the change waits for it, and "keeps working" isn't said beside "stops working".
-    await card.locator(".notice.warn").getByText("This change goes live once CITY is filled in, so Allow waits until it is.", { exact: true }).waitFor();
+    await card.locator(".notice.warn").getByText("This change goes live once your city is filled in, so Allow waits until it is.", { exact: true }).waitFor();
     await hostRow.getByText("Switched off: UI Counter stops working without it.").waitFor();
     await hostRow.locator("input.switch").check();
     if (await card.getByText("allow it to reach api.example.com").count()) throw new Error("the switched-off warning stays after switching it back on");
     if (await hostRow.getByText("Switched off").isVisible()) throw new Error("the row still says it's switched off");
     await page.screenshot({ path: shot("one-allow") });
-    await card.getByLabel("CITY").fill("Umeå");
+    await card.getByLabel("Your city").fill("Umeå");
     if (await card.locator(".notice.warn").isVisible()) throw new Error("a warning stays with everything filled in and switched on");
     await yes.click();
     await page.locator(".card", { hasText: "UI Counter is ready" }).waitFor();
@@ -3522,12 +3522,12 @@ export const operations = {
       for (const sw of await sheet.locator("input.switch").all()) await sw.uncheck();
       const deny = sheet.getByRole("button", { name: "Deny" });
       await deny.waitFor();
-      await sheet.getByText("Set GREETING before it runs.").waitFor();
+      await sheet.getByText("What it says first", { exact: true }).waitFor();
       await deny.click();
       const said = page.locator(".toast", { hasText: "Said no to it." });
       await said.waitFor();
       const text = await said.innerText();
-      if (!text.includes("Set GREETING before it runs.") || text.includes("won't run")) throw new Error(`the toast says: ${text}`);
+      if (!text.includes("Set what it says first before it runs.") || text.includes("won't run")) throw new Error(`the toast says: ${text}`);
     } finally {
       await page.unroute(MODELS);
       // Gone again: later steps count Home's tiles and the Inbox's rows.

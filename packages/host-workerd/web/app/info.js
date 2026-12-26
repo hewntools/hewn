@@ -659,8 +659,8 @@ async function connectionPage(c, cap, all, agents, calls) {
     .then((hl) => {
       const [dot, word] = HEALTH[hl.status] ?? ["warn", hl.status];
       // The detail is its own span after a gap: on a narrow screen it wraps to its own line, with nothing leading it.
-      put(healthLine, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), `${word} · checked ${ago(hl.checkedAt)}`), hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
-      put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, `Checked ${ago(hl.checkedAt)}${hl.detail ? ` · ${hl.detail}` : ""}`)), h("span", { class: `pill ${dot}` }, hl.status === "connected" ? "ok" : word.toLowerCase()));
+      put(healthLine, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), `${word}, checked ${ago(hl.checkedAt)}`), hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
+      put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, `Checked ${ago(hl.checkedAt)}.${hl.detail ? ` ${hl.detail}` : ""}`)), h("span", { class: `pill ${dot}` }, hl.status === "connected" ? "ok" : word.toLowerCase()));
     })
     .catch((e) => put(healthLine, h("span", { class: "dot danger" }), e.message));
 }

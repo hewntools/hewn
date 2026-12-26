@@ -27,8 +27,12 @@ export function siteUrl(raw: string | undefined): string {
     throw new GhostError(0, `"${s}" isn't a web address. Use the API URL Ghost Admin shows, e.g. https://example.ghost.io.`);
   }
   if (u.protocol !== "https:") throw new GhostError(0, "The site's API URL needs https://.");
-  return `${u.origin}${u.pathname.replace(/\/+$/, "")}`;
+  // Ghost Admin's own address (".../ghost/") pasted for the API URL is the site it belongs to.
+  return `${u.origin}${u.pathname.replace(/\/+$/, "").replace(/\/ghost$/i, "")}`;
 }
+
+/** A 404 for the site's posts: no Ghost site's Admin API at that address. */
+const NO_SITE = "No Ghost site answers at this address. Check the API URL in the connection's settings.";
 
 const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const b64urlText = (s: string) => b64url(new TextEncoder().encode(s));
@@ -61,7 +65,8 @@ async function request<T>(ctx: Ctx, method: "GET" | "POST", path: string, what: 
   // Hewn's own refusal (a host not allowed, the network off) isn't Ghost's answer.
   if (r.status === 403 && said.startsWith("egress denied")) throw new GhostError(403, `The request wasn't sent: ${said.slice("egress denied: ".length)}.`);
   if (r.status === 401 || r.status === 403) throw new GhostError(r.status, `Ghost refused the key: it's wrong, or its integration was deleted. ${NEW_KEY}`);
-  if (r.status === 404) throw new GhostError(404, `${what} isn't there.`);
+  // `what` is a thing ("That post") or, ending in a full stop, the whole sentence.
+  if (r.status === 404) throw new GhostError(404, what.endsWith(".") ? what : `${what} isn't there.`);
   if (r.status === 429) throw new GhostError(429, "Ghost asks to slow down. Try again in a minute.");
   const message = (() => {
     try {
@@ -116,7 +121,7 @@ export const operations = {
   async "health@1"(_input: unknown, ctx: Ctx) {
     try {
       const base = siteUrl(ctx.config.GHOST_API_URL);
-      await request<Posts>(ctx, "GET", "/posts/?limit=1&fields=id", "The site's posts");
+      await request<Posts>(ctx, "GET", "/posts/?limit=1&fields=id", NO_SITE);
       const site = await request<{ site?: { title?: string } }>(ctx, "GET", "/site/", "The site").catch(() => null);
       // The page already says Connected: the detail is which site.
       const host = new URL(base).host;
@@ -143,7 +148,7 @@ export const operations = {
     const page = Math.max(1, Math.round(input.page ?? 1));
     const q = new URLSearchParams({ limit: String(limit), page: String(page), order: "updated_at desc", include: "tags" });
     if (filters.length) q.set("filter", filters.join("+"));
-    const r = await request<Posts>(ctx, "GET", `/posts/?${q}`, "The site's posts");
+    const r = await request<Posts>(ctx, "GET", `/posts/?${q}`, NO_SITE);
     const pg = r.meta?.pagination;
     return { posts: r.posts.map((p) => post(p, base)), page: pg?.page ?? page, pages: pg?.pages ?? 1, total: pg?.total ?? r.posts.length };
   },

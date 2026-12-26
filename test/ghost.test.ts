@@ -3,9 +3,9 @@
 // never publishing. A tool that uses it installs against it.
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { readShelf } from "@hewntools/cli/shelf.ts";
 import { USER } from "@hewntools/core/auth.ts";
@@ -169,7 +169,45 @@ export const operations = {
 
   test("a site's address and a key are checked before anything is sent", async () => {
     assert.equal(siteUrl("https://blog.example.com/"), "https://blog.example.com");
+    assert.equal(siteUrl("https://x.ghost.io/ghost/"), "https://x.ghost.io", "Ghost Admin's address is its site's");
     assert.throws(() => siteUrl("blog.example.com"), /isn't a web address/);
     await assert.rejects(adminToken("not-a-key"), /isn't an Admin API key/);
+  });
+});
+
+// The words the Allow sheet, a connection's Settings and the toasts name a setting by (web/app/grants.js), read as they are.
+describe("a setting by its words", () => {
+  const src = readFileSync(resolve(import.meta.dirname, "../packages/host-workerd/web/app/grants.js"), "utf8");
+  const body = src.slice(src.indexOf("// setting words:"), src.indexOf("// end of setting words"));
+  const w = new Function("keyName", `${body}; return { settingLabel, settingExample, siteWords, inSentence };`)((n: string) => n.toLowerCase()) as Record<
+    "settingLabel" | "settingExample" | "siteWords" | "inSentence",
+    (a: string, b?: string) => string
+  >;
+
+  test("its label is its description without the example, and the example is the box's placeholder", () => {
+    for (const [description, label, example] of [
+      ["Your Ghost site's API URL, e.g. https://example.ghost.io", "Your Ghost site's API URL", "https://example.ghost.io"],
+      ["Your city (e.g. Umeå) to look up weather", "Your city to look up weather", "Umeå"],
+      ["Your city, e.g. Stockholm. Used for the forecast", "Your city", "Stockholm"],
+      ["Labels such as bug to watch", "Labels such as bug to watch", ""],
+      ["Labels to watch, such as bug or help wanted", "Labels to watch", "bug or help wanted"],
+      ["Who reviews", "Who reviews", ""],
+      ["The feed, for example https://example.com/feed.xml.", "The feed", "https://example.com/feed.xml"],
+    ]) {
+      assert.equal(w.settingLabel(description, "X"), label, description);
+      assert.equal(w.settingExample(description), example, description);
+    }
+    assert.equal(w.settingLabel("e.g. 42", "MAX_ITEMS"), "max_items", "only an example: its name in words");
+    assert.equal(w.settingLabel("", ""), "A setting");
+  });
+
+  test("in a sentence: a plain first word in lower case, a name as it is; a site setting is the site", () => {
+    assert.equal(w.inSentence("Who reviews"), "who reviews");
+    assert.equal(w.inSentence("Feed URL"), "feed URL");
+    assert.equal(w.inSentence("GitHub repository"), "GitHub repository");
+    assert.equal(w.inSentence("API URL"), "API URL");
+    assert.equal(w.inSentence("Todoist project", "Todoist Today"), "Todoist project");
+    assert.equal(w.siteWords("Your Ghost site's API URL, e.g. https://example.ghost.io", "GHOST_API_URL"), "your Ghost site");
+    assert.equal(w.siteWords("The feed", "FEED"), "the site in the feed");
   });
 });
