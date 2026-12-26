@@ -352,6 +352,22 @@ Every model reaches for these, so they look generated. Lead with the subject; ju
 - **Copy and accessibility:** short, specific words from the owner's world ("Add a word", not "Invoke add_word"), sentence case, no API jargon. Real buttons and labels, visible focus, keyboard access, readable contrast. Truncate only where the full text is available elsewhere, and keep action labels meaningful.
 - **Errors:** show an operation's `{ error, message }` in the page and catch rejected requests, keeping the input and the page usable. No uncaught errors or `console.error`.
 
+#### Words (do all of these)
+
+The owner reads every word on the page. Fewer is better.
+
+- **Descriptions:** the manifest's `purpose` says what the owner can do with it ("Follow issues and pull requests in your repositories"), not what it does. The first sentence of each operation's `description` is written for people: the owner sees it, and the rest (defaults, units, paging) is for agents.
+- **No helper text** under plain fields and buttons ("Up to 500 characters", "Optional", "Ctrl+Enter adds it"). A limit shows when it is hit. What a delete removes goes in its confirm.
+- **No reassurance:** no "only", "nothing else", "nothing is changed", "stays here".
+- **No narrating:** no line that says what happens next or where things show up. An empty state is one short line, or nothing.
+- **Status only when it needs the owner:** no "checked just now" or "synced" when all is well.
+- **One plain sentence:** never a definition followed by an elaboration ("A map of stars. Each is placed by its parallax.", or the same behind a comma).
+- **No semicolons and no dot separators (·):** a line break, a gap, a column or a chip separates instead.
+- **Words, never ids, nulls or raw errors:** leave out a field that is null, and turn an error into one plain line. Operation names stay off the page.
+- **Another app or connection by name:** its capitalized name, never its id.
+- **Dates and times** in the owner's locale and time zone (`Intl.DateTimeFormat`), never UTC or ISO. A birthday is MM/DD in the US and DD/MM in Europe.
+- **App, not tool or screen:** in words the owner reads, a tool is an app, and its UI is the app ("Open the app"), or its page where it is one of the app's parts.
+
 Before you stop, answer these in a message (from your screenshots, when you have them) and fix what you find: Does the eye land on the answer first? Is the data drawn, or listed? What looks generated ("Looks to avoid")? Does dark mode hold up? Does the phone lead with the answer, action and visual?
 
 **The platform renders your UI before promotion** on empty and sample-filled databases, and the owner sees the screenshot. An uncaught error, `console.error` or failed request fails the build. These renders are offline: no network, other tools or model, and test cases' `calls` and `model` fakes don't apply. Operations the page calls on load must return a schema-valid empty or unavailable result when a source is out of reach, so no request fails. Show that state honestly; never hardcode fake results.

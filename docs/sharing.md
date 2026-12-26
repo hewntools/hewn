@@ -82,7 +82,7 @@ With **Reading code: When I ask** in Settings › AI ([models](models.md#buildin
 Then one sheet shows:
 
 - **What it does**, its warnings, and **Source code ›**: every file, as it is, before you install it.
-- **It will ask for:** the hosts it reaches, a model, other apps, keys or settings. This is a preview: nothing is granted by installing. The app asks once it's installed, as any new app does. An app it works with but doesn't need shows as "Works with … · optional": it's asked for only once you have that app. Each other app's tag says what the calls do: **read** when every call only reads, **write** when one writes or deletes. Until you have that app, the tag is **use**.
+- **It will ask for:** the hosts it reaches, a model, other apps, keys or settings. This is a preview: nothing is granted by installing. The app asks once it's installed, as any new app does. An app it works with but doesn't need shows as "Works with … · optional": it's asked for only once you have that app. Its ask opens a sheet as the install ends, as one it needs does: **Not now** opens the app, and the ask waits in the Inbox. Each other app's tag says what the calls do: **read** when every call only reads, **write** when one writes or deletes. Until you have that app, the tag is **use**.
 - **Name:** its own, or "Plant Log 2" if you already have a Plant Log. The app's id comes from the name.
 - **Start with sample data**, ticked when it has some.
 
