@@ -3,7 +3,7 @@
 // masked, each with Show; the sample data), the ways to share below as rows (a file, a link), then
 // the links that still work, each with Revoke. S3 a link: one version, an expiry, the link shown
 // once. Write it yourself: a tool's sample data, edited by hand.
-import { api, appIcon, confirmDialog, enc, fail, h, modal, setWallpaper, sheetActions, skeleton, svg, tintOf, toast, caps } from "../kit.js";
+import { api, appIcon, capRef, confirmDialog, enc, fail, h, modal, setWallpaper, sheetActions, skeleton, svg, tintOf, toast, caps } from "../kit.js";
 import { backBar, go, goAfter, hues, put, stillHere, view } from "./frame.js";
 import { plural } from "./intake.js";
 import { download, openChange } from "./tool-actions.js";
@@ -319,7 +319,7 @@ async function samplePage(id) {
     }
   });
   view(
-    backBar(cap.name, `#/c/${enc(id)}`),
+    backBar(capRef(all.get(id) ?? cap, id), `#/c/${enc(id)}`),
     h(
       "main",
       { class: "column info", style: { "--w": "1100px" } },

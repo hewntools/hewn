@@ -2578,6 +2578,39 @@ try {
     if (status.capabilities.find((c: any) => c.id === "reading-list")?.version !== 2) throw new Error("Cancel restored it");
   });
 
+  await step("Back goes to the page the owner came from: Home, Info, Versions, then Back to Info and Back to Home; a version page opened from a link goes back to its Info (#661)", async () => {
+    const back = (p: any) => p.locator(".topbar-left .glass-bar a");
+    await page.goto(`${web}/#/`);
+    await page.locator(".tile-label", { hasText: "Reading List" }).waitFor();
+    await page.goto(`${web}/#/c/reading-list`);
+    await page.locator(".info-section", { hasText: "Versions" }).waitFor();
+    await page.goto(`${web}/#/c/reading-list/versions`);
+    await page.getByRole("heading", { name: "Versions", exact: true }).waitFor();
+    // Versions' Back is Info, under the tool's name and glyph, and goes there; Info's is Home, where the owner came from.
+    await back(page).filter({ hasText: "Reading List" }).click();
+    await page.waitForURL(/#\/c\/reading-list$/);
+    await back(page).filter({ hasText: /^‹ Home$/ }).click();
+    await page.waitForURL(/#\/$/);
+    await page.locator(".tile-label", { hasText: "Reading List" }).waitFor();
+    // From Official Tools to a tool's Info: Back goes to Official Tools, as Back.
+    await page.goto(`${web}/#/new/tools`);
+    await page.goto(`${web}/#/c/reading-list`);
+    await page.locator(".info-section", { hasText: "Versions" }).waitFor();
+    await back(page).filter({ hasText: /^‹ Back$/ }).click();
+    await page.waitForURL(/#\/new\/tools$/);
+    // Opened from a link in a tab of its own, with nothing before it: a version page goes to its tool's Info.
+    const ctx = await browser.newContext();
+    try {
+      await ctx.addCookies(await page.context().cookies());
+      const p = await ctx.newPage();
+      await p.goto(`${web}/#/c/reading-list/v/1`);
+      await back(p).filter({ hasText: "Reading List" }).click();
+      await p.waitForURL(/#\/c\/reading-list$/);
+    } finally {
+      await ctx.close();
+    }
+  });
+
   await step("Versions › Restore…: gone on to Settings before the restore is done, the owner stays there, and so does the sheet they opened (hewn #346)", async () => {
     await page.goto(`${web}/#/c/reading-list/v/1`);
     // The restore is held at the network and answered here once the owner has gone on: the live version stays v2.

@@ -2,7 +2,7 @@
 // Settings › AI › Models: providers and keys, tiers, prices, this month's spend and its cap.
 import { ago, api, appIcon, capRef, caps, fail, formSheet, h, kindTag, modal, sheetActions, sheetHead, toast } from "../kit.js";
 import { providerTile } from "./agents.js";
-import { browserZone, put, routeAgain, settings, stillHere } from "./frame.js";
+import { backLink, browserZone, put, routeAgain, settings, stillHere } from "./frame.js";
 import { pollInbox } from "./inbox.js";
 import { settingsFrame } from "./settings.js";
 import { toolModelSheet } from "./tool-model.js";
@@ -193,7 +193,7 @@ const CHARGE_KINDS = { build: "builds", intake: "talking requests through", mode
 async function hostedModelsPage(m, all) {
   const here = stillHere();
   const catalog = await api(`/tools/remote/models`).catch(() => null);
-  const back = h("a", { class: "link back-inline", href: "#/settings/ai" }, "‹ AI");
+  const back = backLink("AI", "#/settings/ai", { class: "link back-inline" });
   const { totals, rows } = m.host.charges;
   const a = m.host.allowance;
   const on = a && renewsOn(a);
@@ -251,7 +251,7 @@ async function modelsPage() {
   if (!here()) return;
   if (m.host) return hostedModelsPage(m, all);
   const reload = (next) => next && again();
-  const back = h("a", { class: "link back-inline", href: "#/settings/ai" }, "‹ AI");
+  const back = backLink("AI", "#/settings/ai", { class: "link back-inline" });
   const spend = m.spend;
   const pct = spend.capUsd > 0 ? Math.min(1, spend.totalUsd / spend.capUsd) : 1;
   const prov = m.providers.find((p) => p.id === m.provider);
