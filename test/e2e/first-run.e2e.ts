@@ -8234,9 +8234,9 @@ export const operations = {
       await away();
       if (!refusedEarly || !refusedLate) throw new Error(`${browserName}: a finger held on Home's empty space lets text be selected: ${said([refusedEarly, refusedLate])} (before the menu, after it)`);
       if (bg.open !== 1 || said(bg.lines) !== said(["Add widget", "New…", "Edit Home"]) || !bg.focused || bg.ring) throw new Error(`${browserName}: a long press on Home's empty space: ${said(bg)} (Add widget, New… and Edit Home, focused without a ring)`);
-      // Each line with its glyph beside its word, Edit Home apart below a line (#677).
-      const lined = await p.locator(".menu.context").evaluate((m: Element) => ({ glyphs: m.querySelectorAll("[role=menuitem] .menu-glyph").length, apart: m.querySelector("hr")?.nextElementSibling?.textContent?.trim() }));
-      if (lined.glyphs !== 3 || lined.apart !== "Edit Home") throw new Error(`${browserName}: Home's own menu: ${said(lined)} (three glyphs, Edit Home below the line)`);
+      // Three equal lines, each with its glyph beside its word, no line between them (#677).
+      const lined = await p.locator(".menu.context").evaluate((m: Element) => ({ glyphs: m.querySelectorAll("[role=menuitem] .menu-glyph").length, lines: m.querySelectorAll("hr").length }));
+      if (lined.glyphs !== 3 || lined.lines !== 0) throw new Error(`${browserName}: Home's own menu: ${said(lined)} (three glyphs, no line between)`);
       await closeMenu(p);
       await p.mouse.click(empty.x, empty.y, { button: "right" });
       const right = await menu(p);

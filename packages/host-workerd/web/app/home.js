@@ -660,10 +660,10 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   );
   // Home's own menu, on its empty space: a right-click there, or a finger held there (Safari on an iPhone sends no
   // contextmenu for a long press, and selected text instead: smoke round 3 of 0.4.17). None in Edit Home.
-  // Three lines, each glyph beside its word, Edit Home apart below a line (#677, the maintainer's pick).
+  // Three equal lines, each glyph beside its word (#677, the maintainer's pick: three rows).
   const homeMenu = (x, y) =>
     !grid.classList.contains("editing") &&
-    openMenu([["Add widget", () => addWidgetSheet(), { icon: "widgets" }], ["New…", () => go("#/new"), { icon: "new" }], "-", ["Edit Home", enterEdit, { icon: "change" }]], x, y);
+    openMenu([["Add widget", () => addWidgetSheet(), { icon: "widgets" }], ["New…", () => go("#/new"), { icon: "new" }], ["Edit Home", enterEdit, { icon: "change" }]], x, y);
   grid.addEventListener("contextmenu", (e) => {
     if (e.target.closest(".tile, .tile-widget") || grid.classList.contains("editing")) return;
     e.preventDefault();
