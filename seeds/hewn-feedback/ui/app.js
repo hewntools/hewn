@@ -7,6 +7,8 @@
   const fmtDay = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
   /** The screen looks at GitHub when it opens, at most this often. */
   const LOOK_EVERY_MS = 15 * 60_000;
+  /** How long after a draft's GitHub page was opened from here the page looks for its issue each time it's looked at again. */
+  const POSTED_MS = 30 * 60_000;
   /** What's typed is kept as a draft this long after the last key. */
   const KEEP_MS = 700;
   /** Where posting goes, and the same address rule as the app's post_link: never a link from anywhere else. */
@@ -189,15 +191,16 @@
   }
 
   /**
-   * Whether GitHub should be read now: a draft's GitHub page was opened since GitHub was last read, so the issue may be
-   * there to pick up (#669), or the last read is older than LOOK_EVERY_MS.
+   * Whether GitHub should be read now: a draft whose GitHub page was opened from here in the last POSTED_MS isn't matched
+   * yet, so its issue may be there to pick up (#669), each time the page is looked at again (at most every few seconds);
+   * or the last read is older than LOOK_EVERY_MS.
    */
   function due() {
     const g = state.data?.github;
     if (!g || g.status === "missing") return false;
     const last = g.checked_at ? Date.parse(g.checked_at) : 0;
-    const posted = (state.data.drafts ?? []).some((d) => d.opened_at && Date.parse(d.opened_at) > last);
-    return posted || Date.now() - last > LOOK_EVERY_MS;
+    const posted = (state.data.drafts ?? []).some((d) => d.opened_at && Date.now() - Date.parse(d.opened_at) < POSTED_MS);
+    return (posted && Date.now() - last > 5_000) || Date.now() - last > LOOK_EVERY_MS;
   }
 
   async function refresh(quiet) {
@@ -269,9 +272,11 @@
   /** A draft in the box that was opened on GitHub, with a title changed there: matched to its issue by hand. */
   function renderMatch(drafts, issues) {
     const d = drafts.find((x) => x.id === boxDraft());
-    const free = issues.filter((i) => i.draft === null);
+    // Any draft, posted from here or not: the issues opened since it was written (a day's slack) and not matched yet.
+    const since = d ? Date.parse(d.created_at) - 86_400_000 : 0;
+    const free = issues.filter((i) => i.draft === null && (!i.created_at || Date.parse(i.created_at) >= since));
     const box = $("match");
-    box.hidden = !d?.opened_at || free.length === 0;
+    box.hidden = !d || free.length === 0;
     if (box.hidden) return void box.replaceChildren();
     const select = h("select", { "aria-label": "Your issue" }, h("option", { value: "" }, "Choose your issue"), free.map((i) => h("option", { value: String(i.number) }, `#${i.number} ${i.title}`)));
     box.replaceChildren(h("span", {}, "Posted, with another title on GitHub? Match it:"), select, h("button", { type: "button", class: "sm", onclick: () => select.value && linkIssue(d.id, Number(select.value)) }, "Match"));
@@ -347,7 +352,7 @@
     toast("Draft deleted", {
       label: "Undo",
       run: async () => {
-        const back = await call("add_draft", { title: d.title, body: d.body });
+        const back = await call("add_draft", { title: d.title, body: d.body, created_at: d.created_at });
         if (back.error) return void toast(back.error);
         for (const [box, id] of Object.entries(state.ids)) if (id === d.id) state.ids[box] = back.result.id;
         await load();

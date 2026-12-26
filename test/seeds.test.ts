@@ -687,6 +687,37 @@ describe("seeds", () => {
         }
       });
 
+      test("a draft written again (Undo) keeps when it was first written, never a time to come", async () => {
+        await feedback();
+        const back = await call("hewn-feedback", "add_draft", { title: "Pin an app", body: "", created_at: "2026-12-20T09:00:00.000Z" });
+        assert.equal(back.created_at, "2026-12-20T09:00:00.000Z");
+        const ahead = await call("hewn-feedback", "add_draft", { title: "Later", body: "", created_at: "2099-01-01T00:00:00.000Z" });
+        assert.ok(Date.parse(ahead.created_at) <= Date.now(), "a time to come is now");
+      });
+
+      test("GitHub saying no is one plain line: a token refused (401) asks to check the secret, a 403 isn't a wait, a used-up rate limit is", async () => {
+        await installFrom(t.platform, join(SEEDS, "github"));
+        t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
+        t.platform.approveGrants(USER, "github");
+        await feedback();
+        let answer = (): Response => new Response("{}");
+        const fake = fakeGitHub((url) => (url.pathname === "/user" ? Response.json({ login: "octo", name: "Octo Cat", html_url: "https://github.com/octo" }) : answer()));
+        const said = async () => {
+          const r = await call("hewn-feedback", "refresh");
+          return [r.github.status, r.github.error];
+        };
+        try {
+          answer = () => Response.json({ message: "Bad credentials" }, { status: 401 });
+          assert.deepEqual(await said(), ["failed", "GitHub didn't accept the connection's secret. Check its secret in Connections."]);
+          answer = () => Response.json({ message: "Resource not accessible by personal access token" }, { status: 403 });
+          assert.deepEqual(await said(), ["failed", "GitHub didn't let the connection read your issues. Check its secret in Connections."]);
+          answer = () => Response.json({ message: "API rate limit exceeded" }, { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "2000000000" } });
+          assert.deepEqual(await said(), ["failed", "GitHub is asking to wait a while before it's read again."]);
+        } finally {
+          fake.restore();
+        }
+      });
+
       test("a label added and one taken off are two changes, each its own", async () => {
         await installFrom(t.platform, join(SEEDS, "github"));
         t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);

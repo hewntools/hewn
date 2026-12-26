@@ -51,6 +51,11 @@
             "type": "string",
             "maxLength": 60000,
             "description": "What happened, or what you wish for: the issue's text, in Markdown, as it will show on GitHub."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was first written, for a draft written again (Undo after a delete); not later than now. Now when left out."
           }
         }
       },
@@ -437,7 +442,7 @@
     {
       "name": "refresh",
       "version": 1,
-      "description": "Read your issues on GitHub again, through the GitHub connection: which account its token belongs to, the issues that account opened on hewntools/hewn (open and closed, newest first, up to 300), and who commented where new comments came in. Reads only; nothing is posted. A draft is matched to an issue with its title opened after it was written. Without the connection it says what is missing and changes nothing else.",
+      "description": "Read your issues on GitHub again. It reads through the GitHub connection: which account its token belongs to, the issues that account opened on hewntools/hewn (open and closed, newest first, up to 300), and who commented where new comments came in. Reads only; nothing is posted. A draft is matched to an issue with its title opened after it was written. Without the connection it says what is missing and changes nothing else.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -535,7 +540,7 @@
     {
       "name": "list_feedback",
       "version": 1,
-      "description": "See your drafts, your issues and what changed, as the app shows them: drafts not yet matched to an issue (newest first), your issues on hewntools/hewn (what changed first, then newest), counts, and what the last look at GitHub found.",
+      "description": "See your drafts, your issues and what changed. They come as the app shows them: drafts not yet matched to an issue (newest first), your issues on hewntools/hewn (what changed first, then newest), counts, and what the last look at GitHub found.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",

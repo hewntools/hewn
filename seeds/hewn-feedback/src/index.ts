@@ -18,8 +18,13 @@ const PAGES = 3;
 const RECHECK = 10;
 /** A refresh reads no more issues one by one after this long: a call has 30 s in all. */
 const BUDGET_MS = 20_000;
-/** A draft matches an issue opened from this long before the draft was written (clocks differ a little). */
+/**
+ * A draft matches an issue opened from this long before the draft was written: GitHub's clock and this one differ a
+ * little, and a draft whose page was opened from here may have been written again since. One never opened from here
+ * gets only the clocks' difference.
+ */
 const SLACK_MS = 10 * 60_000;
+const SLACK_UNOPENED_MS = 60_000;
 
 type GitHubIssue = {
   number: number;
@@ -173,7 +178,7 @@ function match(db: DatabaseSync): number {
   let matched = 0;
   for (const d of waiting) {
     const free = db.prepare("SELECT number, title, created_at FROM issues WHERE number NOT IN (SELECT issue FROM drafts WHERE issue IS NOT NULL) ORDER BY created_at DESC, number DESC").all() as { number: number; title: string; created_at: string | null }[];
-    const since = Date.parse(d.created_at) - SLACK_MS;
+    const since = Date.parse(d.created_at) - (d.opened_at ? SLACK_MS : SLACK_UNOPENED_MS);
     const hit = free.find((i) => norm(i.title) === norm(d.title) && (!i.created_at || Date.parse(i.created_at) >= since));
     if (!hit) continue;
     db.prepare("UPDATE drafts SET issue = ? WHERE id = ?").run(hit.number, d.id);
@@ -190,13 +195,17 @@ function failure(e: unknown): { status: "missing" | "not_ready" | "failed"; erro
   if (code === "not_ready" || /^github is not ready/.test(message)) return { status: "not_ready", error: null };
   // What the owner reads: one plain line; the connection's own words go to the log.
   console.log(`GitHub couldn't be read: ${message}`);
-  const said = /401|bad credentials|unauthori[sz]ed/i.test(message)
-    ? "GitHub didn't accept the connection's secret."
-    : /403|rate limit/i.test(message)
+  // The GitHub connection's own words: "GitHub refused the token…" (401), "…rate limit for this token is used up…",
+  // "GitHub answered 403 for …" (the token may not read the repository).
+  const said = /refused the token|\b401\b|bad credentials/i.test(message)
+    ? "GitHub didn't accept the connection's secret. Check its secret in Connections."
+    : /rate limit/i.test(message)
       ? "GitHub is asking to wait a while before it's read again."
-      : /timed? ?out|fetch failed|network|ENOTFOUND|ECONNRE/i.test(message)
-        ? "GitHub couldn't be reached."
-        : "GitHub couldn't be read.";
+      : /\b403\b|can't read it/i.test(message)
+        ? "GitHub didn't let the connection read your issues. Check its secret in Connections."
+        : /timed? ?out|fetch failed|network|ENOTFOUND|ECONNRE|didn't send the request/i.test(message)
+          ? "GitHub couldn't be reached."
+          : "GitHub couldn't be read.";
   return { status: "failed", error: said };
 }
 
@@ -215,11 +224,13 @@ function counts(db: DatabaseSync, all: Issue[]) {
 const TONE: Record<Change["kind"], string> = { opened: "open", reopened: "open", closed: "closed", comments: "talk", labels: "label", milestone: "label", title: "label" };
 
 export const operations = {
-  "add_draft@1"(input: { title: string; body: string }, { db }: Ctx) {
+  "add_draft@1"(input: { title: string; body: string; created_at?: string }, { db }: Ctx) {
     const title = input.title.trim();
     if (!title) throw new Error("A draft needs a title.");
     const at = now();
-    const r = db.prepare("INSERT INTO drafts (title, body, created_at, updated_at) VALUES (?, ?, ?, ?)").run(title, input.body.trim(), at, at);
+    // A draft written again (Undo) keeps when it was first written, so it's matched to its issue as before; never later than now.
+    const first = input.created_at !== undefined && Number.isFinite(Date.parse(input.created_at)) && Date.parse(input.created_at) <= Date.now() ? new Date(input.created_at).toISOString() : at;
+    const r = db.prepare("INSERT INTO drafts (title, body, created_at, updated_at) VALUES (?, ?, ?, ?)").run(title, input.body.trim(), first, at);
     return draftOut(draftRow(db, Number(r.lastInsertRowid)));
   },
 
