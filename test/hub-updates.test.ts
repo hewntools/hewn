@@ -108,6 +108,24 @@ describe("updates from Official Tools (#472)", () => {
     assert.equal(u.line, "Ratings");
   });
 
+  test("Official v1 installed and Official Tools now at v3: one update offered, to your v2; a copy installed at the newest Official version, on its own v1, is offered none (#659)", async () => {
+    const n = SEEDS.find((x) => x.id === "habits")!.listing.version;
+    assert.ok(n >= 3, "Habits has had three Official versions");
+    // Official Tools as they were at Habits' v1: what this Hewn installed then.
+    const atOne = SEEDS.map((x) => (x.id !== "habits" ? x : { ...x, listing: { ...x.listing, version: 1, versions: x.listing.versions.filter((v) => v.version === 1) } }));
+    const id = await install(atOne, "habits", "Morning Habits");
+    assert.equal(t.platform.activeManifest(id).source?.version, 1);
+    const [u] = t.platform.hubUpdates(USER, SEEDS).filter((x) => x.capabilityId === id);
+    assert.deepEqual([u.from, u.to, u.official.from, u.official.to, u.notNow, u.offered], [1, 2, 1, n, false, true]);
+    assert.deepEqual(u.changes.map((c) => c.line), SEEDS.find((x) => x.id === "habits")!.listing.versions.filter((v) => v.version > 1).sort((a, b) => b.version - a.version).map((v) => v.line));
+    // What #659 saw: a copy under its own id, installed from Official Tools as they are now. Its own version is v1 and
+    // its Official version is the newest, so there's nothing to update.
+    const copy = await install(SEEDS, "habits", "Evening Habits");
+    assert.equal(t.platform.registry.getCapability(copy)!.activeVersion, 1);
+    assert.equal(t.platform.activeManifest(copy).source?.version, n);
+    assert.deepEqual(t.platform.hubUpdates(USER, SEEDS).filter((x) => x.capabilityId === copy), []);
+  });
+
   test("an update that needs a tool you don't have says which, and Update waits until it's installed", async () => {
     const id = await install(SEEDS, "kid-quotes", "Family Quotes");
     const shelf = later(SEEDS, "kid-quotes", "Runs too", withManifest((m) => (m.requires = { ...(m.requires ?? {}), capabilities: [...(m.requires?.capabilities ?? []), { id: "running-log", operations: ["list_runs@1"] }] })));
