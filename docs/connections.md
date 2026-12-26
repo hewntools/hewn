@@ -184,7 +184,7 @@ It deletes and archives nothing in Notion.
 
 ## Health
 
-Each connection reports its health: **connected**, **expired** (sign in again) or **broken**. The **Connections** page shows it for each, with the tools that use the connection. When one needs you, it's in the [Inbox](using-hewn.md#the-inbox) too: its row opens **Connections** with that connection marked, or signs you in again for one that uses a sign-in.
+Each connection reports its health: **connected**, **expired** (sign in again) or **broken**. The **Connections** page lists each connection on one line: its health only when it needs you, and the tools that use it as their glyphs at the right. Everything else is on the connection's page. When one needs you, it's in the [Inbox](using-hewn.md#the-inbox) too: its row opens **Connections** with that connection marked, or signs you in again for one that uses a sign-in.
 
 ![The Connections page with two connections: Photo Library, expired and used by nothing yet, and Todo Service, connected and used by Tasks Today](images/connections.png)
 

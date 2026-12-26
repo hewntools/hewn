@@ -3285,7 +3285,7 @@ export const operations = {
       await row.getByText("waits for your approval").waitFor();
       if (!(await row.locator(".app-icon").count())) throw new Error("the row has no icon");
       if (await row.getByRole("button").count()) throw new Error("the row has a button");
-      if (await row.getByText("used by").count()) throw new Error("the row says what uses it");
+      if (await row.locator(".account-user").count()) throw new Error("the row shows what uses it");
       await page.screenshot({ path: shot("accounts-held") });
       // Home shows no connection, and the Inbox lists it.
       await page.goto(`${web}/#/`);
@@ -3378,8 +3378,9 @@ export const operations = {
       } finally {
         await tab.close();
       }
-      await row.getByText("used by").waitFor({ timeout: 15_000 });
-      if (await row.getByText("waits for your approval").count()) throw new Error("an allowed connection still waits");
+      // Allowed and connected: its name alone, no state (#673); no app uses it yet, so nothing at the right.
+      await row.getByText("waits for your approval").waitFor({ state: "detached", timeout: 15_000 });
+      if (await row.locator(".pill").count()) throw new Error(`a connected connection shows a state: ${await row.locator(".pill").first().innerText()}`);
       await row.click();
       await page.waitForURL(/#\/c\/secret-echo$/);
     } finally {
