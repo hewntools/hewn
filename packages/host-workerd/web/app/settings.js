@@ -77,7 +77,7 @@ async function generalSection() {
     // Taken before the confirm: its answer comes a task after the dialog closes, when the owner may have gone on.
     const again = routeAgain({ once: true });
     if (sandbox.checked) return saveSettings({ sandbox: true }, "Sandbox is on", again);
-    const ok = await confirmDialog({ title: "Turn off the sandbox?", body: "Tool code and builders then run with your full access, network included, until you turn it back on.", confirm: "Turn off", danger: true });
+    const ok = await confirmDialog({ title: "Turn off the sandbox?", body: "App code and builders then run with your full access, network included, until you turn it back on.", confirm: "Turn off", danger: true });
     if (ok) saveSettings({ sandbox: false }, "Sandbox is off", again);
     else sandbox.checked = true;
   });
@@ -98,7 +98,7 @@ async function generalSection() {
       setting("Time zone", `${zone}${zone === browserZone() ? " · from this browser" : ""} · new schedules use it`, h("button", { class: "sm", onclick: () => timeZoneSheet(zone) }, "Change")),
       !s.hosted && setting("Home keeps updating", "How long an open Home nobody touches keeps showing changes", idle),
       // Hosted: the host runs the sandbox.
-      !s.hosted && setting("Sandbox", "Confines tool code and its network access", sandbox),
+      !s.hosted && setting("Sandbox", "Confines app code and its network access", sandbox),
     ),
   );
 }
@@ -168,7 +168,7 @@ async function aiSection() {
       h(
         "div",
         { class: "grow" },
-        h("span", { class: "strong" }, "Builds tools"),
+        h("span", { class: "strong" }, "Builds apps"),
         h("span", { class: "sub row tight" }, chosen && builder ? [tile(builder), `${agentWords(builder)} · ${modelWords(jobModelOf(s, "builder"), catalogs.get(builder.name))}`] : "Not chosen"),
       ),
       // Hewn's Docker image: download it (again) when it isn't there and isn't downloading.
@@ -223,7 +223,7 @@ async function aiSection() {
   const reading = h(
     "div",
     { class: "setting stack-narrow" },
-    h("div", { class: "grow" }, h("span", { class: "strong" }, "Reading code"), h("span", { class: "sub" }, "Your builder says what an agent's tool, or one from a file or a link, does with your data before you allow or install it")),
+    h("div", { class: "grow" }, h("span", { class: "strong" }, "Reading code"), h("span", { class: "sub" }, "Your builder says what an agent's app, or one from a file or a link, does with your data before you allow or install it")),
     segmented([["always", "Every time"], ["asked", "When I ask"]], s.codeReading ?? "always", (v) => saveSettings({ codeReading: v }, v === "asked" ? "Code is read when you ask" : "Code is read every time"), { label: "Reading code" }),
   );
   // The second look at a new tool's screen (the passes after its checks): each is another run of your builder.
@@ -233,12 +233,12 @@ async function aiSection() {
   const looking = h(
     "div",
     { class: "setting stack-narrow" },
-    h("div", { class: "grow" }, h("span", { class: "strong" }, "Second look for new tools"), h("span", { class: "sub" }, "Your builder looks at a new tool's screen once more before it's done: a critique of its design against what you asked for, then the craft, fixing its details. Each is another run")),
+    h("div", { class: "grow" }, h("span", { class: "strong" }, "Second look for new apps"), h("span", { class: "sub" }, "Your builder looks at a new app's page once more before it's done: a critique of its design against what you asked for, then the craft, fixing its details. Each is another run")),
     segmented(
       [["both", "Critique and craft"], ["critique", "Critique only"], ...(secondLook === "craft" ? [["craft", "Craft only"]] : []), ["off", "Off"]],
       secondLook,
-      (v) => saveSettings({ buildPasses: v === "both" ? ["critique", "craft"] : v === "critique" ? ["critique"] : v === "craft" ? ["craft"] : [] }, v === "both" ? "A new tool gets a critique and the craft" : v === "critique" ? "A new tool gets a critique" : v === "craft" ? "A new tool gets the craft" : "A new tool gets no second look"),
-      { label: "Second look for new tools" },
+      (v) => saveSettings({ buildPasses: v === "both" ? ["critique", "craft"] : v === "critique" ? ["critique"] : v === "craft" ? ["craft"] : [] }, v === "both" ? "A new app gets a critique and the craft" : v === "critique" ? "A new app gets a critique" : v === "craft" ? "A new app gets the craft" : "A new app gets no second look"),
+      { label: "Second look for new apps" },
     ),
   );
   if (!here()) return;
@@ -268,14 +268,14 @@ async function aiSection() {
           "div",
           { class: "grow" },
           // Hosted: one allowance covers building, the talks before it and tools that think.
-          h("span", { class: "strong" }, m?.host ? (m.host.allowance?.unit ?? m.host.charges.totals[0]?.unit ?? "Credits") : "Thinks inside tools"),
+          h("span", { class: "strong" }, m?.host ? (m.host.allowance?.unit ?? m.host.charges.totals[0]?.unit ?? "Credits") : "Thinks inside apps"),
           h(
             "span",
             { class: "sub row tight" },
             // Hosted: included; what was used this month (it's implied who runs them).
             m?.host
               ? m.host.allowance
-                ? `${allowanceWords(m.host.allowance)} · builds, talks and tools that think`
+                ? `${allowanceWords(m.host.allowance)} · builds, talks and apps that think`
                 : m.host.charges.totals.length ? `${m.host.charges.totals.map(creditWords).join(", ")} used this month` : "Included"
               : prov
                 ? [providerTile(prov.id, 20), `${PROVIDERS[prov.id].label} API · your key · ${usd(m.spend.totalUsd)} of ${usd(m.spend.capUsd)} this month`]
@@ -285,8 +285,8 @@ async function aiSection() {
         h("a", { class: "btn sm", href: "#/settings/ai/models" }, "Models ›"),
       ),
     ),
-    !builder?.remote && h("div", { class: "small faint" }, "Building runs on the agent's own account (a subscription, an API key or a cloud provider), including builds an agent asks for; Claude Code signs in once for this Hewn, or runs on your Anthropic key (Runs on). Thinking inside tools uses your model key, metered."),
-    h("div", { class: "small faint" }, "Agents that use your tools are on ", h("a", { href: "#/agents" }, "Agents"), "."),
+    !builder?.remote && h("div", { class: "small faint" }, "Building runs on the agent's own account (a subscription, an API key or a cloud provider), including builds an agent asks for; Claude Code signs in once for this Hewn, or runs on your Anthropic key (Runs on). Thinking inside apps uses your model key, metered."),
+    h("div", { class: "small faint" }, "Agents that use your apps are on ", h("a", { href: "#/agents" }, "Agents"), "."),
   );
 }
 
@@ -413,8 +413,8 @@ async function dataSection() {
   keep.addEventListener("change", () => saveSettings({ logRetentionDays: Number(keep.value) }, `Call logs: ${options.find(([v]) => v === Number(keep.value))[1].toLowerCase()}`));
   const sizes = [[50, "50 MB"], [100, "100 MB"], [250, "250 MB"], [500, "500 MB"], [1024, "1 GB"], [5120, "5 GB"]];
   if (!sizes.some(([v]) => v === s.toolDataLimitMB)) sizes.push([s.toolDataLimitMB, `${s.toolDataLimitMB} MB`]);
-  const limit = h("select", { class: "setting-select", "aria-label": "Each tool's data" }, sizes.map(([v, l]) => h("option", { value: v, selected: v === s.toolDataLimitMB }, l)));
-  limit.addEventListener("change", () => saveSettings({ toolDataLimitMB: Number(limit.value) }, `Each tool's data: up to ${sizes.find(([v]) => v === Number(limit.value))[1]}`));
+  const limit = h("select", { class: "setting-select", "aria-label": "Each app's data" }, sizes.map(([v, l]) => h("option", { value: v, selected: v === s.toolDataLimitMB }, l)));
+  limit.addEventListener("change", () => saveSettings({ toolDataLimitMB: Number(limit.value) }, `Each app's data: up to ${sizes.find(([v]) => v === Number(limit.value))[1]}`));
   const last = backups?.backups?.[0];
   if (!here()) return;
   settingsFrame(
@@ -426,14 +426,14 @@ async function dataSection() {
       backups && setting("Backups", last ? `Last ${ago(last.at)} · ${Math.round(last.bytes / 1024)} KB · nightly, 7 daily and 4 weekly kept` : "Nightly; 7 daily and 4 weekly kept. Never includes secrets.", backupBtn),
       !s.hosted && backups && h("div", { class: "setting" }, h("div", { class: "grow" }, h("span", {}, "Folder"), h("span", { class: "sub mono" }, backups.dir)), h("button", { class: "sm", onclick: folderSheet }, "Change")),
       setting("Keep call logs", "Builds, grants and access changes are always kept", keep),
-      setting("Each tool's data", "Up to this much each. A tool at its limit can't save more; reading still works", limit),
-      setting("Install from a file or link", "A tool someone shared with you (a .hewn.zip, or its link): you read it before it's installed", h("button", { class: "sm", onclick: () => installFromFileOrLink().catch(fail) }, btnGlyph("install"), h("span", {}, "Install…"))),
+      setting("Each app's data", "Up to this much each. An app at its limit can't save more; reading still works", limit),
+      setting("Install from a file or link", "An app someone shared with you (a .hewn.zip, or its link): you read it before it's installed", h("button", { class: "sm", onclick: () => installFromFileOrLink().catch(fail) }, btnGlyph("install"), h("span", {}, "Install…"))),
     ),
     deleted.length > 0 &&
       h(
         "div",
         { class: "card settings-card" },
-        h("div", { class: "eyebrow card-eyebrow" }, "Deleted tools"),
+        h("div", { class: "eyebrow card-eyebrow" }, "Deleted apps"),
         deleted.map((d) => h("div", { class: "setting" }, appIcon(d, { size: 32 }), h("div", { class: "grow" }, h("span", {}, d.name), h("span", { class: "sub" }, `Deleted ${ago(d.archivedAt)} · data kept`)), h("button", { class: "ghost sm danger", onclick: purge(d) }, "Delete forever…"), h("button", { class: "sm", onclick: restore(d) }, "Restore"))),
       ),
   );
@@ -499,8 +499,8 @@ async function aboutSection() {
         (status.notes ?? []).map((r) => releaseNotes(r, status.notes.length > 1)),
         // Hosted: the host moves this Hewn to new releases.
         settings?.hosted
-          ? h("div", { class: "small muted" }, "Upgrades happen for you. Your tools and data stay.")
-          : [h("div", { class: "small muted" }, "Upgrade from a terminal. A backup runs first, and your tools and data stay."), commandBlock(`${CLI} upgrade`)],
+          ? h("div", { class: "small muted" }, "Upgrades happen for you. Your apps and data stay.")
+          : [h("div", { class: "small muted" }, "Upgrade from a terminal. A backup runs first, and your apps and data stay."), commandBlock(`${CLI} upgrade`)],
         h("a", { class: "small", href: CHANGELOG_URL, target: "_blank", rel: "noopener" }, "What's new ›"),
       ),
     bigger &&
@@ -518,12 +518,12 @@ async function aboutSection() {
           { class: "numbered-steps" },
           h("li", {}, h("div", {}, h("span", { class: "strong" }, "See what changes"), h("a", { class: "small", href: changelogAt(bigger), target: "_blank", rel: "noopener" }, `What's new in ${bigger} ›`))),
           h("li", {}, h("div", {}, h("span", { class: "strong" }, "Run this in a terminal"), commandBlock(`${CLI} upgrade --to ${bigger}`))),
-          h("li", {}, h("div", {}, h("span", { class: "strong" }, "That's it"), h("span", { class: "small muted" }, "Hewn backs up your data, updates and restarts. Your tools and data stay."))),
+          h("li", {}, h("div", {}, h("span", { class: "strong" }, "That's it"), h("span", { class: "small muted" }, "Hewn backs up your data, updates and restarts. Your apps and data stay."))),
         ),
         h("div", { class: "small muted upgrade-foot" }, `Not now? Nothing changes, and you keep getting ${minor(status.version)} updates.`),
       ),
     settingsCard(
-      setting("Docs", "Getting started, building tools, agents, your data", h("a", { class: "btn sm", href: DOCS_URL, target: "_blank", rel: "noopener" }, "Open")),
+      setting("Docs", "Getting started, building apps, agents, your data", h("a", { class: "btn sm", href: DOCS_URL, target: "_blank", rel: "noopener" }, "Open")),
       setting("Keyboard shortcuts", null, h("button", { class: "sm", onclick: shortcutsDialog }, "Show")),
       // Hosted: the host moves this Hewn to new releases.
       !s.hosted && setting("Check for new versions", "Asks npm and GitHub at most twice a day.", releaseCheck),

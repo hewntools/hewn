@@ -34,7 +34,7 @@ function keySheet(m, providerId, { use = false } = {}) {
   const replace = !!prov?.keySet;
   return formSheet({
     title: `${replace ? "Replace the " : ""}${PROVIDERS[providerId].label} API key`,
-    sub: replace ? "The new key is checked first: if it doesn't work, the one you have stays." : "Tools call models with it, metered; they never see it.",
+    sub: replace ? "The new key is checked first: if it doesn't work, the one you have stays." : "Apps call models with it, metered; they never see it.",
     build: (close) => {
       const key = h("input", { type: "password", autocomplete: "off", placeholder: replace ? "Paste the new key" : "Paste API key", "aria-label": "API key" });
       const expires = h("input", { type: "date", value: prov?.expiresOn ?? "", "aria-label": "Expires on" });
@@ -184,7 +184,7 @@ const allowanceWords = (a) => {
   const on = renewsOn(a);
   return a.of === null ? `${a.used} ${a.unit} used · included` : `${a.used} of ${a.of} ${a.unit} used${on ? ` · they renew on ${on}` : ""}`;
 };
-const CHARGE_KINDS = { build: "builds", intake: "talking requests through", model: "tools that think" };
+const CHARGE_KINDS = { build: "builds", intake: "talking requests through", model: "apps that think" };
 
 /**
  * Hosted: tools' model calls run on the host's models and count in its unit (Credits). No

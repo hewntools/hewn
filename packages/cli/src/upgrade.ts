@@ -79,7 +79,7 @@ export function newerLineNote(newer: string, version: string): string {
     "When you're ready:",
     `  1. See what changes: https://hewn.tools/changelog#v${v.split("-")[0].replaceAll(".", "-")}`,
     `  2. Run: hewn upgrade --to ${v}`,
-    "     It backs up your data first. Your tools and data stay.",
+    "     It backs up your data first. Your apps and data stay.",
     "",
     `Not now? Nothing changes. \`hewn upgrade\` keeps installing ${lineOf(version)} updates.`,
   ].join("\n");

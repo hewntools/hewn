@@ -38,7 +38,7 @@ async function confirm(io: WizardIO, question: string, defaultYes: boolean, sign
   return a === "" ? defaultYes : a.startsWith("y");
 }
 
-const WORDS: Record<string, string> = { discover: "see your tools", invoke: "use them", create: "make new ones", modify: "change existing ones", inbox: "read your inbox", manage: "manage them", delete: "delete them" };
+const WORDS: Record<string, string> = { discover: "see your apps", invoke: "use them", create: "make new ones", modify: "change existing ones", inbox: "read your inbox", manage: "manage them", delete: "delete them" };
 
 /**
  * Sign the harness in: run its OAuth login (it opens the browser at Hewn's approval page) and

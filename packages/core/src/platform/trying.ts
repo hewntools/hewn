@@ -185,7 +185,7 @@ export class Trying extends Domain {
       await this.giveUp(buildId, t, "the build was decided while its state was made");
       throw new PlatformError("conflict", `build ${buildId} isn't waiting for your review`);
     }
-    this.logger(`build ${buildId}: Try it opened on ${sample?.length ? `its sample data (${sample.length} calls)` : "an empty tool (it has no sample data)"}, until ${new Date(ready.endsAt).toISOString()}`);
+    this.logger(`build ${buildId}: Try it opened on ${sample?.length ? `its sample data (${sample.length} calls)` : "an empty app (it has no sample data)"}, until ${new Date(ready.endsAt).toISOString()}`);
     this.onAlarm();
     return ready;
   }
@@ -352,8 +352,8 @@ export class Trying extends Domain {
   /** Its candidate's code held Hewn's tools (a stall): the Try it ends, and the review card's log says why. No strike on the tool. */
   stalled(buildId: string, line: string) {
     const b = this.registry.getBuild(buildId);
-    if (b) this.registry.updateBuild(buildId, { log: [...b.log, `Preview: ${line}, so Hewn's tools were restarted and the preview ended`] });
-    this.logger(`build ${buildId}: Try it stopped Hewn's tools: ${line}`);
-    void this.end(buildId, "its code held Hewn's tools").catch(() => {});
+    if (b) this.registry.updateBuild(buildId, { log: [...b.log, `Preview: ${line}, so Hewn's apps were restarted and the preview ended`] });
+    this.logger(`build ${buildId}: Try it stopped Hewn's apps: ${line}`);
+    void this.end(buildId, "its code held Hewn's apps").catch(() => {});
   }
 }

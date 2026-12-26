@@ -296,12 +296,12 @@ describe("the no-loss check, after review", () => {
 
 test("caught: what the copy stopped for the tool's data, and what it didn't", () => {
   const f = (msg: string) => explainFailure([`FAILED: ${msg}`]);
-  assert.deepEqual([f("the upgrade dry run failed: UNIQUE constraint failed: runs.date").detail, f("the upgrade dry run failed: x").caught], ["A migration didn't apply to the data the tool holds now: UNIQUE constraint failed: runs.date", true]);
+  assert.deepEqual([f("the upgrade dry run failed: UNIQUE constraint failed: runs.date").detail, f("the upgrade dry run failed: x").caught], ["A migration didn't apply to the data the app holds now: UNIQUE constraint failed: runs.date", true]);
   assert.equal(f(DRY_RUN_FAILED).caught, true);
   assert.equal(f(NO_LOSS_FAILED).caught, true);
   assert.equal(f("record_run@1 leaves runs with fewer rows and adds none: declare it destructive").caught, true);
   const sample = f("the upgrade dry run failed on its sample data in the version it replaces: UNIQUE constraint failed: runs.date");
-  assert.deepEqual([sample.title, sample.detail, sample.caught], ["A migration didn't apply", "To the tool's sample data: UNIQUE constraint failed: runs.date", undefined]);
+  assert.deepEqual([sample.title, sample.detail, sample.caught], ["A migration didn't apply", "To the app's sample data: UNIQUE constraint failed: runs.date", undefined]);
 });
 
 test("the migration lint reads past comments, and a '--' in a string doesn't hide what follows", () => {

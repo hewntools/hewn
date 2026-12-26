@@ -221,7 +221,7 @@ describe("widgets: running", () => {
     assert.deepEqual(icons(), ["running-log", "ui-counter (hidden)", "widget-counter"]);
     t.platform.setHomeLayout(USER, [{ type: "folder", key: "f1", name: "Logs", ids: ["running-log"] }]);
     assert.throws(() => t.platform.showOnHome(USER, "running-log", false), /in a folder stays on Home/);
-    assert.throws(() => t.platform.showOnHome(USER, "not-installed", false), /no tool not-installed/);
+    assert.throws(() => t.platform.showOnHome(USER, "not-installed", false), /no app not-installed/);
     assert.throws(() => t.platform.showOnHome(t.claude, "ui-counter", true), /owner/);
   });
 

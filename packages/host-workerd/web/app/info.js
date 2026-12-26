@@ -89,7 +89,7 @@ function startOverDialog(c, hasSample) {
       });
       return [
         sheetHead(appIcon(c, { size: 44 }), `Start ${c.name} over?`),
-        h("p", { class: "muted" }, "Its data is emptied and the tool stays. A copy of its data is kept aside first."),
+        h("p", { class: "muted" }, "Its data is emptied and the app stays. A copy of its data is kept aside first."),
         h("label", { class: "field flush" }, h("span", { class: "label" }, `Type ${c.id} to confirm`), typed),
         hasSample && h("label", { class: "check" }, replay, " And replay the sample data"),
         sheetActions(h("button", { onclick: () => close(false) }, "Cancel"), go),
@@ -117,7 +117,7 @@ function agentsSection(c, agents, order) {
   const row = (a) => {
     const sw = h("input", { type: "checkbox", class: "switch", checked: a.canUse, "aria-label": `${a.name} can use ${c.name}` });
     const sub = h("span", { class: "sub" });
-    const words = () => (sub.textContent = a.default === "some" ? "Only some tools" : a.canUse ? "Every tool" : "Every tool but this one");
+    const words = () => (sub.textContent = a.default === "some" ? "Only some apps" : a.canUse ? "Every app" : "Every app but this one");
     const set = async (canUse, undo) => {
       await api(`/capabilities/${enc(c.id)}/agents/${enc(a.id)}`, { method: "PUT", body: { canUse } });
       a.canUse = sw.checked = canUse;
@@ -376,7 +376,7 @@ async function infoPage(id) {
     return h(
       "li",
       { class: "model-cap-row" },
-      h("div", { class: "grow" }, h("span", {}, "Monthly cap"), h("span", { class: "sub" }, "Its own, besides the cap for all tools")),
+      h("div", { class: "grow" }, h("span", {}, "Monthly cap"), h("span", { class: "sub" }, "Its own, besides the cap for all apps")),
       h("span", { class: "row tight nowrap" }, !m.host && h("span", { class: "small faint" }, "$"), input, m.host && h("span", { class: "small faint" }, unit), save),
     );
   };
@@ -391,7 +391,7 @@ async function infoPage(id) {
         { class: "site-ask" },
         h("li", {}, `${cap.name} wasn't built to reach this site, so Hewn blocked it.`),
         h("li", {}, `Allow saves a new version of ${cap.name} that can reach it. It's in its versions, and going back to the one before undoes it.`),
-        h("li", {}, "Allow it only if you know why the tool needs it."),
+        h("li", {}, "Allow it only if you know why the app needs it."),
       ),
       confirm: "Allow",
     });
@@ -445,7 +445,7 @@ async function infoPage(id) {
       h(
         "li",
         {},
-        h("div", { class: "grow" }, h("span", {}, "Start over"), h("span", { class: "sub" }, "Empty it, keep the tool · a backup is kept")),
+        h("div", { class: "grow" }, h("span", {}, "Start over"), h("span", { class: "sub" }, "Empty it, keep the app · a backup is kept")),
         h("button", { class: "sm danger", onclick: () => startOverDialog(c, hasSample).then((ok) => ok && again()) }, "Start over…"),
       ),
     ),
@@ -488,7 +488,7 @@ async function infoPage(id) {
     drawRules();
     toast(message, undo ? { undo: () => saveRules(before, "Restored").catch(fail) } : {});
   };
-  const ruleInput = h("input", { type: "text", placeholder: "Add a rule for this tool…", "aria-label": "New rule" });
+  const ruleInput = h("input", { type: "text", placeholder: "Add a rule for this app…", "aria-label": "New rule" });
   const ruleForm = h(
     "form",
     { class: "row tight info-rule", onsubmit: (e) => (e.preventDefault(), ruleInput.value.trim() && saveRules([...rules, ruleInput.value.trim()], "Rule added").then(() => (ruleInput.value = ""), fail)) },
@@ -498,7 +498,7 @@ async function infoPage(id) {
   const ruleList = h("ul", { class: "list" });
   const drawRules = () => put(ruleList, rules.map((line, n) => h("li", {}, h("span", { class: "grow" }, line), h("button", { class: "sm ghost", onclick: () => saveRules(rules.filter((_, k) => k !== n), "Rule removed", true).catch(fail) }, "Remove"))));
   drawRules();
-  const instructions = section("Instructions", [ruleList, ruleForm, h("div", { class: "small faint info-rule-hint" }, "The builder reads these on every change. Rules for every tool are under ", h("a", { href: "#/settings/ai" }, "Settings › AI"), ".")], { order: 5 });
+  const instructions = section("Instructions", [ruleList, ruleForm, h("div", { class: "small faint info-rule-hint" }, "The builder reads these on every change. Rules for every app are under ", h("a", { href: "#/settings/ai" }, "Settings › AI"), ".")], { order: 5 });
 
   const versions = section("Versions", h("ul", { class: "list" }, cap.versions.slice(0, 2).map((v) => versionRow(c, v, version, all))), {
     order: 6,
@@ -548,7 +548,7 @@ function updateBand(u) {
   // Updates for this tool were turned off (the Updates sheet): the way back, after which the band shows.
   if (!u.offered) {
     const again = h("button", { class: "sm" }, "Turn updates on again");
-    const line = h("div", { class: "notice info info-notice upd-band upd-off-band" }, h("span", { class: "grow" }, "Updates from Official Tools are off for this tool."), again);
+    const line = h("div", { class: "notice info info-notice upd-band upd-off-band" }, h("span", { class: "grow" }, "Updates from Official Apps are off for this app."), again);
     again.addEventListener("click", async () => {
       const waited = buttonWaits(again);
       try {
