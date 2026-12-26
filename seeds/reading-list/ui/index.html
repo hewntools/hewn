@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Reading List</title>
   <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="/_platform/parts.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -91,18 +92,6 @@
       <div class="actions">
         <button type="button" class="ghost" data-close>Cancel</button>
         <button type="submit" class="primary" id="finishSubmit">Mark finished</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="removeDlg" aria-labelledby="removeH">
-    <form id="removeForm" novalidate>
-      <h2 id="removeH">Remove this book?</h2>
-      <p id="removeText"></p>
-      <p class="notice danger" id="removeError" role="alert" hidden></p>
-      <div class="actions">
-        <button type="button" class="ghost" data-close>Keep it</button>
-        <button type="submit" class="danger solid" id="removeSubmit">Remove</button>
       </div>
     </form>
   </dialog>

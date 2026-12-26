@@ -146,11 +146,39 @@ export const operations = {
   },
 
   "remove_book@1"(input: { bookId: string }, { db }: Ctx) {
-    const was = db.prepare("SELECT isbn FROM books WHERE id = ?").get(input.bookId) as { isbn: string | null } | undefined;
+    const was = db.prepare("SELECT * FROM books WHERE id = ?").get(input.bookId) as (BookRow & { added_at: string }) | undefined;
     const r = db.prepare("DELETE FROM books WHERE id = ?").run(input.bookId);
     // Its cover goes with it, unless another book on the list has the same ISBN.
     if (was?.isbn) db.prepare("DELETE FROM covers WHERE isbn = ? AND NOT EXISTS (SELECT 1 FROM books WHERE isbn = ?)").run(was.isbn, was.isbn);
-    return { removed: Number(r.changes) > 0 };
+    if (!was || Number(r.changes) === 0) return { removed: false };
+    // The book as it was, for restore_book (the page's Undo).
+    return {
+      removed: true,
+      book: {
+        bookId: was.id,
+        title: was.title,
+        status: was.status,
+        page: was.page,
+        addedAt: was.added_at,
+        ...(was.author !== null ? { author: was.author } : {}),
+        ...(was.pages !== null ? { pages: was.pages } : {}),
+        ...(was.rating !== null ? { rating: was.rating } : {}),
+        ...(was.finished_on !== null ? { finishedOn: was.finished_on } : {}),
+        ...(was.isbn !== null ? { isbn: was.isbn } : {}),
+      },
+    };
+  },
+
+  // Undo for remove_book: the book back as remove_book gave it, with its id, place, rating and dates.
+  "restore_book@1"(input: { book: { bookId: string; title: string; status: Status; page: number; addedAt: string; author?: string; pages?: number; rating?: number; finishedOn?: string; isbn?: string } }, { db }: Ctx) {
+    const b = input.book;
+    if (db.prepare("SELECT 1 FROM books WHERE id = ?").get(b.bookId)) throw new Error("That book is on the list already.");
+    if (!b.title.trim()) throw new Error("A book needs a title.");
+    if (b.pages !== undefined && b.page > b.pages) throw new Error("The page is past the book's last page.");
+    db.prepare("INSERT INTO books (id, title, author, status, pages, page, rating, finished_on, added_at, isbn) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+      b.bookId, b.title.trim(), b.author ?? null, b.status, b.pages ?? null, b.page, b.status === "finished" ? (b.rating ?? null) : null, b.status === "finished" ? (b.finishedOn ?? null) : null, b.addedAt, cleanIsbn(b.isbn ?? null),
+    );
+    return { bookId: b.bookId };
   },
 
   "set_isbn@1"(input: { bookId: string; isbn: string | null }, { db }: Ctx) {

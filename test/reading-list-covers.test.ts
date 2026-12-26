@@ -65,4 +65,18 @@ describe("Reading List: covers by ISBN (#689)", () => {
     await call("remove_book", { bookId: "middlemarch" });
     assert.equal(await covers(), 1);
   });
+
+  test("Undo: restore_book puts a removed book back as it was", async () => {
+    await call("add_book", { title: "Piranesi", author: "Susanna Clarke", pages: 272, status: "reading", isbn: "9781526622426" });
+    await call("set_progress", { bookId: "piranesi", page: 120 });
+    const before = (await call("list_books", {})).books.find((b: any) => b.bookId === "piranesi");
+    const { removed, book } = await call("remove_book", { bookId: "piranesi" });
+    assert.equal(removed, true);
+    assert.deepEqual(await call("restore_book", { book }), { bookId: "piranesi" });
+    const after = (await call("list_books", {})).books.find((b: any) => b.bookId === "piranesi");
+    // The same book in the same place; its cover was removed with it and is fetched again.
+    assert.deepEqual({ ...after, cover: undefined }, { ...before, cover: undefined });
+    await assert.rejects(call("restore_book", { book }), /on the list already/);
+    assert.deepEqual(await call("remove_book", { bookId: "not-there" }), { removed: false });
+  });
 });

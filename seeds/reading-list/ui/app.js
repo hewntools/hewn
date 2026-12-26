@@ -61,10 +61,11 @@
     }
   }
 
-  function toast(msg) {
-    const t = el("div", { class: "toast", role: "status" }, msg);
+  function toast(msg, action) {
+    const t = el("div", { class: "toast", role: "status" }, el("span", { text: msg }));
+    if (action) t.append(el("button", { type: "button", class: "sm", onclick: () => { t.remove(); action.run(); } }, action.label));
     $("#toasts").append(t);
-    setTimeout(() => t.remove(), 3200);
+    setTimeout(() => t.remove(), action ? 7000 : 3200);
   }
   function showErr(node, msg) { node.textContent = msg || ""; node.hidden = !msg; }
 
@@ -251,7 +252,7 @@
         form,
         el("span", { class: "spacer" }),
         el("button", { type: "button", class: atEnd ? "primary" : "", onclick: () => openFinish(b) }, "Finished it"),
-        el("button", { type: "button", class: "ghost icon-x", "aria-label": `Remove ${b.title}`, title: "Remove", onclick: () => openRemove(b) }, xIcon()),
+        delX(b),
       ),
       err,
     );
@@ -308,7 +309,7 @@
         ),
         el("div", { class: "pile-actions" },
           el("button", { type: "button", class: "sm start", "aria-label": `Start ${b.title}`, onclick: (e) => startBook(b, e.currentTarget) }, "Start"),
-          el("button", { type: "button", class: "ghost sm icon-x", "aria-label": `Remove ${b.title}`, title: "Remove", onclick: () => openRemove(b) }, xIcon()),
+          delX(b),
         ),
       ));
     }
@@ -319,9 +320,9 @@
     }
   }
 
-  function xIcon() {
-    return svg("svg", { width: 12, height: 12, viewBox: "0 0 12 12", "aria-hidden": "true" },
-      svg("path", { d: "M2 2l8 8M10 2l-8 8", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round" }));
+  // A row's pixel ✕ (#666): the book goes at once, with Undo in a toast.
+  function delX(b) {
+    return el("button", { type: "button", class: "del-x", "aria-label": `Remove ${b.title}`, onclick: (e) => removeBook(b, e.currentTarget) });
   }
 
   async function startBook(b, btn) {
@@ -463,7 +464,7 @@
           b.finishedOn ? el("span", { class: "abs", text: dateLabel(b.finishedOn) }) : null,
           b.finishedOn ? el("span", { class: "rel", text: relDay(b.finishedOn) }) : null,
         ),
-        el("button", { type: "button", class: "ghost sm icon-x", "aria-label": `Remove ${b.title}`, title: "Remove", onclick: () => openRemove(b) }, xIcon()),
+        delX(b),
       ));
     }
     wrap.append(ul);
@@ -590,34 +591,23 @@
     await load();
   });
 
-  let removing = null;
-  function openRemove(b) {
-    removing = b;
-    $("#removeH").textContent = `Remove ${b.title}?`;
-    const lost =
-      b.status === "reading" ? `Your place${b.page ? ` (page ${num.format(b.page)})` : ""} goes with it.`
-      : b.status === "finished" ? `Its ${b.rating ? `${b.rating}-star rating and ` : ""}finish date go with it.`
-      : "It leaves the pile.";
-    $("#removeText").textContent = `${lost} This can't be undone.`;
-    showErr($("#removeError"), "");
-    $("#removeSubmit").disabled = false;
-    $("#removeDlg").showModal();
-    $("#removeDlg [data-close]").focus();
-  }
-  $("#removeForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (!removing) return;
-    const btn = $("#removeSubmit");
+  async function removeBook(b, btn) {
     btn.disabled = true;
-    const r = await api("remove_book", { bookId: removing.bookId });
-    btn.disabled = false;
-    if (r.error) { showErr($("#removeError"), r.error); return; }
-    const t = removing.title;
-    $("#removeDlg").close();
-    removing = null;
-    toast(`Removed ${t}`);
+    const r = await api("remove_book", { bookId: b.bookId });
+    if (r.error) { btn.disabled = false; toast(r.error); return; }
+    const was = r.result.book;
+    toast(`${b.title} removed`, was && {
+      label: "Undo",
+      run: async () => {
+        const back = await api("restore_book", { book: was });
+        if (back.error) { toast(back.error); return; }
+        // Its cover went with it: fetched again, as a new book's is.
+        if (was.isbn) api("fetch_cover", { bookId: was.bookId }).then(() => load());
+        await load();
+      },
+    });
     await load();
-  });
+  }
 
   let fitTimer = 0;
   addEventListener("resize", () => { clearTimeout(fitTimer); fitTimer = setTimeout(() => fitCovers(document), 150); });

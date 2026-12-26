@@ -6,9 +6,20 @@
   "abi": "2.8",
   "license": "Apache-2.0",
   "hue": 20,
-  "tags": ["books", "reading"],
-  "ui": { "available": true },
-  "requires": { "hosts": ["covers.openlibrary.org", "archive.org", "*.archive.org"] },
+  "tags": [
+    "books",
+    "reading"
+  ],
+  "ui": {
+    "available": true
+  },
+  "requires": {
+    "hosts": [
+      "covers.openlibrary.org",
+      "archive.org",
+      "*.archive.org"
+    ]
+  },
   "operations": [
     {
       "name": "add_book",
@@ -18,19 +29,46 @@
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["title"],
+        "required": [
+          "title"
+        ],
         "properties": {
-          "title": { "type": "string", "minLength": 1, "maxLength": 200 },
-          "author": { "type": "string", "maxLength": 200 },
-          "pages": { "type": "integer", "minimum": 1 },
-          "status": { "enum": ["want", "reading"] },
-          "isbn": { "type": "string", "maxLength": 20, "description": "ISBN-10 or ISBN-13, hyphens and spaces allowed; its cover comes from Open Library" }
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "author": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "pages": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "enum": [
+              "want",
+              "reading"
+            ]
+          },
+          "isbn": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "ISBN-10 or ISBN-13, hyphens and spaces allowed; its cover comes from Open Library"
+          }
         }
       },
       "outputSchema": {
         "type": "object",
-        "required": ["bookId"],
-        "properties": { "bookId": { "type": "string" } }
+        "required": [
+          "bookId"
+        ],
+        "properties": {
+          "bookId": {
+            "type": "string"
+          }
+        }
       }
     },
     {
@@ -41,19 +79,40 @@
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["bookId", "page"],
+        "required": [
+          "bookId",
+          "page"
+        ],
         "properties": {
-          "bookId": { "type": "string" },
-          "page": { "type": "integer", "minimum": 0 }
+          "bookId": {
+            "type": "string"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          }
         }
       },
       "outputSchema": {
         "type": "object",
-        "required": ["bookId", "page", "percent"],
+        "required": [
+          "bookId",
+          "page",
+          "percent"
+        ],
         "properties": {
-          "bookId": { "type": "string" },
-          "page": { "type": "integer" },
-          "percent": { "type": ["integer", "null"] }
+          "bookId": {
+            "type": "string"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "percent": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
         }
       }
     },
@@ -65,17 +124,38 @@
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["bookId"],
+        "required": [
+          "bookId"
+        ],
         "properties": {
-          "bookId": { "type": "string" },
-          "rating": { "type": "integer", "minimum": 1, "maximum": 5 },
-          "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+          "bookId": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          }
         }
       },
       "outputSchema": {
         "type": "object",
-        "required": ["bookId", "finishedOn"],
-        "properties": { "bookId": { "type": "string" }, "finishedOn": { "type": "string" } }
+        "required": [
+          "bookId",
+          "finishedOn"
+        ],
+        "properties": {
+          "bookId": {
+            "type": "string"
+          },
+          "finishedOn": {
+            "type": "string"
+          }
+        }
       }
     },
     {
@@ -86,28 +166,71 @@
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": { "status": { "enum": ["want", "reading", "finished"] } }
+        "properties": {
+          "status": {
+            "enum": [
+              "want",
+              "reading",
+              "finished"
+            ]
+          }
+        }
       },
       "outputSchema": {
         "type": "object",
-        "required": ["books"],
+        "required": [
+          "books"
+        ],
         "properties": {
           "books": {
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["bookId", "title", "status", "page"],
+              "required": [
+                "bookId",
+                "title",
+                "status",
+                "page"
+              ],
               "properties": {
-                "bookId": { "type": "string" },
-                "title": { "type": "string" },
-                "author": { "type": "string" },
-                "status": { "enum": ["want", "reading", "finished"] },
-                "pages": { "type": "integer" },
-                "page": { "type": "integer" },
-                "rating": { "type": "integer" },
-                "finishedOn": { "type": "string" },
-                "isbn": { "type": "string" },
-                "cover": { "enum": ["found", "missing", "not_fetched"] }
+                "bookId": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "author": {
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "want",
+                    "reading",
+                    "finished"
+                  ]
+                },
+                "pages": {
+                  "type": "integer"
+                },
+                "page": {
+                  "type": "integer"
+                },
+                "rating": {
+                  "type": "integer"
+                },
+                "finishedOn": {
+                  "type": "string"
+                },
+                "isbn": {
+                  "type": "string"
+                },
+                "cover": {
+                  "enum": [
+                    "found",
+                    "missing",
+                    "not_fetched"
+                  ]
+                }
               }
             }
           }
@@ -116,19 +239,177 @@
     },
     {
       "name": "remove_book",
-      "description": "Remove a book from the list for good.",
+      "description": "Remove a book from the list. Returns the book as it was, which restore_book puts back.",
       "version": 1,
       "sideEffect": "destructive",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["bookId"],
-        "properties": { "bookId": { "type": "string" } }
+        "required": [
+          "bookId"
+        ],
+        "properties": {
+          "bookId": {
+            "type": "string"
+          }
+        }
       },
       "outputSchema": {
         "type": "object",
-        "required": ["removed"],
-        "properties": { "removed": { "type": "boolean" } }
+        "required": [
+          "removed"
+        ],
+        "properties": {
+          "removed": {
+            "type": "boolean"
+          },
+          "book": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "bookId",
+              "title",
+              "status",
+              "page",
+              "addedAt"
+            ],
+            "properties": {
+              "bookId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "want",
+                  "reading",
+                  "finished"
+                ]
+              },
+              "page": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "addedAt": {
+                "type": "string",
+                "maxLength": 40
+              },
+              "author": {
+                "type": "string",
+                "maxLength": 300
+              },
+              "pages": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "rating": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5
+              },
+              "finishedOn": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "isbn": {
+                "type": "string",
+                "maxLength": 20
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "restore_book",
+      "description": "Put a removed book back as it was, with its place, rating and dates: the book remove_book returned.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "book"
+        ],
+        "properties": {
+          "book": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "bookId",
+              "title",
+              "status",
+              "page",
+              "addedAt"
+            ],
+            "properties": {
+              "bookId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "want",
+                  "reading",
+                  "finished"
+                ]
+              },
+              "page": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "addedAt": {
+                "type": "string",
+                "maxLength": 40
+              },
+              "author": {
+                "type": "string",
+                "maxLength": 300
+              },
+              "pages": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "rating": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5
+              },
+              "finishedOn": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "isbn": {
+                "type": "string",
+                "maxLength": 20
+              }
+            }
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "bookId"
+        ],
+        "properties": {
+          "bookId": {
+            "type": "string"
+          }
+        }
       }
     },
     {
@@ -139,19 +420,49 @@
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["bookId", "isbn"],
+        "required": [
+          "bookId",
+          "isbn"
+        ],
         "properties": {
-          "bookId": { "type": "string" },
-          "isbn": { "type": ["string", "null"], "maxLength": 20, "description": "ISBN-10 or ISBN-13, hyphens and spaces allowed" }
+          "bookId": {
+            "type": "string"
+          },
+          "isbn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 20,
+            "description": "ISBN-10 or ISBN-13, hyphens and spaces allowed"
+          }
         }
       },
       "outputSchema": {
         "type": "object",
-        "required": ["bookId", "isbn", "cover"],
+        "required": [
+          "bookId",
+          "isbn",
+          "cover"
+        ],
         "properties": {
-          "bookId": { "type": "string" },
-          "isbn": { "type": ["string", "null"] },
-          "cover": { "enum": ["found", "missing", "not_fetched", null] }
+          "bookId": {
+            "type": "string"
+          },
+          "isbn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cover": {
+            "enum": [
+              "found",
+              "missing",
+              "not_fetched",
+              null
+            ]
+          }
         }
       }
     },
@@ -163,18 +474,43 @@
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["bookId"],
-        "properties": { "bookId": { "type": "string" } }
+        "required": [
+          "bookId"
+        ],
+        "properties": {
+          "bookId": {
+            "type": "string"
+          }
+        }
       },
       "outputSchema": {
         "type": "object",
-        "required": ["bookId", "cover"],
+        "required": [
+          "bookId",
+          "cover"
+        ],
         "properties": {
-          "bookId": { "type": "string" },
+          "bookId": {
+            "type": "string"
+          },
           "cover": {
-            "type": ["object", "null"],
-            "required": ["media_type", "image"],
-            "properties": { "media_type": { "type": "string" }, "image": { "type": "string", "description": "Base64 image data" } }
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "media_type",
+              "image"
+            ],
+            "properties": {
+              "media_type": {
+                "type": "string"
+              },
+              "image": {
+                "type": "string",
+                "description": "Base64 image data"
+              }
+            }
           }
         }
       }
@@ -187,19 +523,45 @@
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["bookIds"],
-        "properties": { "bookIds": { "type": "array", "items": { "type": "string" }, "maxItems": 100 } }
+        "required": [
+          "bookIds"
+        ],
+        "properties": {
+          "bookIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100
+          }
+        }
       },
       "outputSchema": {
         "type": "object",
-        "required": ["covers"],
+        "required": [
+          "covers"
+        ],
         "properties": {
           "covers": {
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["bookId", "media_type", "image"],
-              "properties": { "bookId": { "type": "string" }, "media_type": { "type": "string" }, "image": { "type": "string" } }
+              "required": [
+                "bookId",
+                "media_type",
+                "image"
+              ],
+              "properties": {
+                "bookId": {
+                  "type": "string"
+                },
+                "media_type": {
+                  "type": "string"
+                },
+                "image": {
+                  "type": "string"
+                }
+              }
             }
           }
         }
@@ -210,8 +572,14 @@
       "description": "Show the books you're reading and how far in you are.",
       "version": 1,
       "sideEffect": "read",
-      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
-      "outputSchema": { "type": "object" }
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object"
+      }
     }
   ],
   "widgets": [
@@ -221,8 +589,15 @@
       "title": "On the nightstand",
       "operation": "widget_nightstand@1",
       "layout": "ui/widgets/nightstand.html",
-      "sizes": ["strip", "small", "medium", "large"],
-      "refresh": { "every": "1h" },
+      "sizes": [
+        "strip",
+        "small",
+        "medium",
+        "large"
+      ],
+      "refresh": {
+        "every": "1h"
+      },
       "open": "ui#reading"
     }
   ]
