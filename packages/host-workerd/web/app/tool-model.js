@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's model: a tier or a pinned model, and its own cap.
-import { api, appIcon, enc, fail, h, modal, sheetActions, sheetHead, toast } from "../kit.js";
+import { api, appIcon, capRef, enc, fail, h, modal, sheetActions, sheetHead, toast } from "../kit.js";
 import { goAfter } from "./frame.js";
 import { perCall, tierModel, TIERS } from "./grants.js";
 import { pollInbox } from "./inbox.js";
@@ -42,7 +42,7 @@ async function quickBuild(start) {
     if (x && ["failed", "cancelled", "review"].includes(x.status)) throw new Error(x.status === "review" ? "The change waits for review in the Inbox" : (x.failure?.title ?? "The change didn't go through"));
     await new Promise((r) => setTimeout(r, 400));
   }
-  throw new Error("The change is taking longer than it should; Activity has it");
+  throw new Error("The change is taking longer than it should. See it in Activity.");
 }
 
 /** This month's spend on a tool's model calls: dollars, or (hosted) the host's unit; `text` says it. */
@@ -64,7 +64,7 @@ async function saveOwnCap(c, m, value) {
   if (v === "") delete next[c.id];
   else next[c.id] = Number(v);
   await api("/models", { method: "PUT", body: { [capsKey(m)]: next } });
-  toast(v === "" ? `${c.name}: no cap of its own` : m.host ? `${c.name}: at most ${Number(v)} ${modelSpend(m, c.id).unit} a month` : `${c.name}: at most $${Number(v)} a month`);
+  toast(v === "" ? "No cap for this app" : m.host ? `At most ${Number(v)} ${modelSpend(m, c.id).unit} a month` : `At most $${Number(v)} a month`);
   pollInbox();
 }
 
@@ -77,7 +77,7 @@ async function toolModelSheet(c, { replace = false } = {}) {
   // Hosted: the tiers are the host's (labels from its model list), and the cap is in its unit.
   const hostTiers = m.host ? (await api("/tools/remote/models").catch(() => null))?.tiers ?? {} : null;
   const req = cap.requires?.model;
-  if (!req) return fail(new Error(`${c.name} doesn't use a model`));
+  if (!req) return fail(new Error("This app doesn't use a model"));
   const prov = m.providers.find((p) => p.id === m.provider);
   let pinned = req.model ?? null;
   let tier = req.tier ?? null;
@@ -92,7 +92,7 @@ async function toolModelSheet(c, { replace = false } = {}) {
       // One Save for both: the cap (a setting) and the model (a quick change: a new version, no builder).
       const sync = () => {
         ok.disabled = !modelChanged() && !capChanged();
-        pickLine.textContent = pinned ? `${pinned}${retired && pinned === req.model ? " · no longer available" : ""}` : "Pin one model";
+        pickLine.textContent = pinned ? `${pinned}${retired && pinned === req.model ? ", no longer available" : ""}` : "Pin one model";
       };
       const radio = (checked, onChange) => {
         const r = h("input", { type: "radio", name: "cap-model", checked });
@@ -104,12 +104,12 @@ async function toolModelSheet(c, { replace = false } = {}) {
         const x = tierModel(m, t);
         tierRadios[t] = radio(!pinned && tier === t, () => ((tier = t), (pinned = null), sync()));
         if (hostTiers) return h("label", { class: "job-option" }, tierRadios[t], h("span", { class: "grow col" }, h("span", {}, `${titleCase(t)} tier`), h("span", { class: "sub" }, hostTiers[t] ?? TIER_TEXT[t])));
-        return h("label", { class: "job-option" }, tierRadios[t], h("span", { class: "grow col" }, h("span", {}, `${titleCase(t)} tier`), h("span", { class: "sub" }, x ? `${x.name}${x.price ? ` · about ${usd(perCall(x.price))} a call` : ""}` : "Not set up")));
+        return h("label", { class: "job-option" }, tierRadios[t], h("span", { class: "grow col" }, h("span", {}, `${titleCase(t)} tier`), h("span", { class: "sub" }, x ? `${x.name}${x.price ? `, about ${usd(perCall(x.price))} a call` : ""}` : "Not set up")));
       });
       const pickModel = async () => {
         const p = pinned ? m.providers.find((x) => pinned.startsWith(`${x.id}/`)) ?? prov : prov;
         const successor = retired?.successor?.slice((p?.id.length ?? 0) + 1);
-        const id = p ? await modelPicker({ title: replace ? `Replace ${req.model}` : "Pin a model", sub: `${c.name} always uses this model, whatever the tiers say.`, prov: p, current: pinned?.slice(p.id.length + 1), suggested: successor ?? null }) : null;
+        const id = p ? await modelPicker({ title: replace ? `Replace ${req.model}` : "Pin a model", sub: "Always uses this model, whatever the tiers say.", prov: p, current: pinned?.slice(p.id.length + 1), suggested: successor ?? null }) : null;
         if (id) pinned = `${p.id}/${id}`;
         else if (!pinned && tier) tierRadios[tier].checked = true;
         sync();
@@ -137,13 +137,13 @@ async function toolModelSheet(c, { replace = false } = {}) {
       sync();
       if (replace && retired) setTimeout(pickModel);
       return [
-        sheetHead(appIcon(c, { size: 44 }), `${c.name} · model`, retired ? `${retired.model} is no longer available` : null),
+        sheetHead(appIcon(c, { size: 44 }), ["Model for ", capRef(c, c.id)], retired ? `${retired.model} is no longer available` : null),
         // Hosted: tiers only (the host runs what each tier names).
         h("fieldset", { class: "job" }, tierRows, !m.host && specific),
         h(
           "div",
           { class: "inset-block row between" },
-          h("div", { class: "col" }, h("span", { class: "eyebrow" }, "This month"), h("span", {}, `${spentText} · ${calls ? `${calls} call${calls === 1 ? "" : "s"}` : "no calls yet"}`)),
+          h("div", { class: "col" }, h("span", { class: "eyebrow" }, "Spend"), h("span", {}, `${spentText} this month, ${calls ? `${calls} call${calls === 1 ? "" : "s"}` : "no calls yet"}`)),
           h("span", { class: "row tight nowrap" }, h("span", { class: "small faint" }, m.host ? "Cap" : "Cap $"), capInput, m.host && h("span", { class: "small faint" }, unit)),
         ),
         sheetActions(h("button", { onclick: () => close(false) }, "Cancel"), ok),

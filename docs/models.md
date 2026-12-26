@@ -94,7 +94,7 @@ Each call's cost is counted from the provider's prices, up to your **monthly bud
 
 A call the provider doesn't answer in time counts at the most it could have cost, since the provider may still bill it. This month's spend is in Settings › AI › Models, where you can change the budget. An app can have its own cap too (Info › Allowed to › **Monthly cap**).
 
-![Settings › AI › Models: $1.21 of the $5.00 monthly budget spent, Anthropic in use with its secret working, and the model and price for each tier](images/models.png)
+![Settings › AI › Models: $1.21 of the $5.00 monthly budget spent, Anthropic in use, and the model and price for each tier](images/models.png)
 
 A notice comes to the Inbox at 80% of the budget, and when calls were refused.
 
