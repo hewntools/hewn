@@ -147,7 +147,7 @@ const HEWN = "##..#/.#..#/.####/.#..#/.#..#";
 const READY = [
   { id: "habits", name: "Habits", glyph: "....#/...##/#.##./###../.#...", hue: 296 },
   { id: "plant-log", name: "Plant Log", glyph: "#...#/.#.#./..#../#####/.###.", hue: 160 },
-  { id: "reading-list", name: "Reading List", glyph: "#####/...../####./...../###..", hue: 15 },
+  { id: "reading-list", name: "Reading List", glyph: "#####/...../####./...../###..", hue: 20 },
 ];
 /** Build an app's picture: a builder's spark, in leaf. */
 const BUILD = "....#/...#./#.#../.#.../#.#..";
