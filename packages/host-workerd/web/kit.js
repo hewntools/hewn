@@ -546,7 +546,7 @@ export const sheetHead = (icon, title, sub) =>
 
 /** A Request's rows: a kind pill, what it is (and a sub-line), and an optional control. */
 export const requestRows = (rows) =>
-  h("ul", { class: "list" }, rows.filter(Boolean).map((r) => h("li", {}, r.pill, h("div", { class: "grow" }, r.main, r.sub && h("span", { class: `sub ${r.mono ? "mono" : ""}` }, r.sub), r.extra), r.control)));
+  h("ul", { class: "list request-rows" }, rows.filter(Boolean).map((r) => h("li", {}, r.pill, h("div", { class: "grow" }, r.main, r.sub && h("span", { class: `sub ${r.mono ? "mono" : ""}` }, r.sub), r.extra), r.control)));
 
 /** Pill for a Request row: `kind` ("model" and writes are accent, destructive is danger). */
 export const kindTag = (text, tone = "") => h("span", { class: `pill ${tone}` }, text);
