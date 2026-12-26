@@ -193,10 +193,11 @@ type IdeaRow = {
   created_at: string;
   updated_at: string;
   status_changed_at: string;
+  stage_before: Status | null;
   note_count: number;
 };
 
-const SUMMARY_COLS = `i.id, i.title, i.pitch, i.url, i.status, i.rating, i.created_at, i.updated_at, i.status_changed_at,
+const SUMMARY_COLS = `i.id, i.title, i.pitch, i.url, i.status, i.rating, i.created_at, i.updated_at, i.status_changed_at, i.stage_before,
   (SELECT COUNT(*) FROM notes n WHERE n.idea_id = i.id) AS note_count`;
 
 function tagsFor(db: DatabaseSync, id: string): string[] {
@@ -228,13 +229,15 @@ function requireRow(db: DatabaseSync, id: string): IdeaRow {
 }
 
 function loadIdea(db: DatabaseSync, id: string, v: Version) {
-  const summary = toSummary(db, requireRow(db, id), v);
+  const row = requireRow(db, id);
+  const summary = toSummary(db, row, v);
   const notes = (
     db
       .prepare("SELECT id, body, created_at FROM notes WHERE idea_id = ? ORDER BY created_at DESC, rowid DESC")
       .all(id) as { id: string; body: string; created_at: string }[]
   ).map((n) => ({ id: n.id, body: n.body, created_at: n.created_at }));
-  return { ...summary, notes };
+  // v3 also says where a parked or killed idea was before, so it can move back there.
+  return v >= 3 ? { ...summary, stage_before: row.stage_before ?? null, notes } : { ...summary, notes };
 }
 
 function setTags(db: DatabaseSync, id: string, tags: string[]) {
@@ -340,6 +343,11 @@ function updateIdea(input: UpdateIdeaInput, ctx: Ctx, v: Version) {
       statusChanged = true;
       sets.push("status = ?");
       params.push(status);
+      // Parked or killed from a stage on the way: that stage is kept, so the idea can move back there.
+      const off = status === "parked" || status === "killed";
+      const onWay = (s: Status) => s !== "parked" && s !== "killed" && s !== "shipped";
+      sets.push("stage_before = ?");
+      params.push(off ? (onWay(current.status) ? current.status : (current.stage_before ?? null)) : null);
     }
   }
   const tags = input.tags === undefined ? undefined : normalizeTags(input.tags);
