@@ -224,8 +224,8 @@ function readyNote(c, { setVersion, reload, drawerSays }) {
 }
 
 const GET_STARTED = "get-started";
-/** Get started, when the tool was opened from it (`?from=get-started`, #679) and it's installed: its back button goes there. */
-const fromGuide = (q, all, id) => (q?.get("from") === GET_STARTED && id !== GET_STARTED ? (all.get(GET_STARTED) ?? null) : null);
+/** Get started, when the tool was opened from it (`?guide=get-started`, #679) and it's installed: its back button goes there. */
+const fromGuide = (q, all, id) => (q?.get("guide") === GET_STARTED && id !== GET_STARTED && all.get(GET_STARTED)?.version ? all.get(GET_STARTED) : null);
 
 /** Opened tool or Run view with the drawer when ?change=1. Toggling it keeps the tool where it is. */
 function withDrawer(c, q, main, { reload, rewrite, noUi = false, api: drawerApi = {}, guide = null }) {

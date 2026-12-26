@@ -930,10 +930,18 @@ try {
       await page.reload();
       await habits.getByText("Installed").waitFor();
       await habits.getByRole("button", { name: "Open" }).click();
-      await page.waitForURL(/#\/app\/habits\?from=get-started$/);
+      await page.waitForURL(/#\/app\/habits\?guide=get-started$/);
       // Its bar's back goes to Get started, not Home (#679).
       if ((await page.locator(".topbar-left a", { hasText: "Get started" }).first().getAttribute("href")) !== "#/app/get-started") throw new Error("an app opened from Get started has no way back to it");
-      await page.goBack();
+      // Change… on it opens its own drawer: the guide's mark on the address isn't a build to continue from.
+      await page.getByRole("button", { name: "Change…" }).click();
+      await page.locator(".drawer").waitFor();
+      await page.waitForTimeout(500);
+      const said = await page.locator(".toast").allTextContents();
+      if (said.some((t: string) => /not found|couldn't|failed/i.test(t))) throw new Error(`Change… on an app opened from Get started: ${said.join(" | ")}`);
+      await page.locator(".drawer").getByRole("button", { name: "Close" }).click();
+      if ((await page.locator(".topbar-left a", { hasText: "Get started" }).first().getAttribute("href")) !== "#/app/get-started") throw new Error("closing Change… lost the way back to Get started");
+      await page.locator(".topbar-left a", { hasText: "Get started" }).first().click();
       await getStarted().getByRole("heading", { name: "Start with something ready" }).waitFor();
       // More in Official Apps: the shelf, under Get started's card.
       await getStarted().getByRole("link", { name: "More in Official Apps ›" }).click();
@@ -959,7 +967,7 @@ try {
       const sheet = page.locator("dialog[open]", { hasText: "Install Idea Tracker" });
       await sheet.getByRole("button", { name: "Install", exact: true }).click();
       // Installed, it opens: its page, not its build's page.
-      await page.waitForURL(/#\/app\/idea-tracker\?from=get-started$/, { timeout: 60_000 });
+      await page.waitForURL(/#\/app\/idea-tracker\?guide=get-started$/, { timeout: 60_000 });
       await page.frameLocator(".app-frame").locator("body").waitFor();
       // An install from the guide returns to it (#679): the app's back goes to Get started, past Official Apps, at the
       // steps after a way in.

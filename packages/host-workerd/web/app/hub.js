@@ -196,8 +196,9 @@ function guideCard(gs) {
       appIcon(gs, { size: 28 }),
       // bare-name: the eyebrow is Get started's label beside its own icon.
       h("span", { class: "eyebrow" }, "Get started"),
-      // Its steps, as Get started's bar draws them in six parts (#679): Start (done), First app (here), and the four after it.
-      h("span", { class: "guide-steps grow", role: "img", "aria-label": "Step 2 of 6" }, h("i", { class: "done" }), h("i", { class: "here" }), ...Array.from({ length: 4 }, () => h("i"))),
+      // Its steps, as Get started's bar draws them (#679): Start (done), First app (here), and the parts after it, four
+      // (three on a hosted Hewn, which has no Backups).
+      h("span", { class: "guide-steps grow", role: "img", "aria-label": `Step 2 of ${settings?.hosted ? 5 : 6}` }, h("i", { class: "done" }), h("i", { class: "here" }), ...Array.from({ length: settings?.hosted ? 3 : 4 }, () => h("i"))),
       h("a", { class: "btn link sm", href: `#/app/${GET_STARTED}` }, "Back to ", capRef(gs, GET_STARTED, { size: 16 })),
     ),
     h("h2", { class: "flush" }, "Start with something ready"),
