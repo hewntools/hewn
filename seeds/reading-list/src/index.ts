@@ -185,6 +185,8 @@ export const operations = {
     const b = book(db, input.bookId);
     const isbn = cleanIsbn(input.isbn);
     db.prepare("UPDATE books SET isbn = ? WHERE id = ?").run(isbn, b.id);
+    // The old ISBN's cover goes with it, unless another book still has that ISBN.
+    if (b.isbn && b.isbn !== isbn) db.prepare("DELETE FROM covers WHERE isbn = ? AND NOT EXISTS (SELECT 1 FROM books WHERE isbn = ?)").run(b.isbn, b.isbn);
     return { bookId: b.id, isbn, cover: coverState(db, isbn) };
   },
 
@@ -211,14 +213,17 @@ export const operations = {
       }
       const now = new Date().toISOString();
       if (res.status === 404) {
-        db.prepare("INSERT INTO covers (isbn, media_type, data, fetched_at) VALUES (?, NULL, NULL, ?)").run(b.isbn, now);
+        db.prepare("INSERT INTO covers (isbn, media_type, data, fetched_at) VALUES (?, NULL, NULL, ?) ON CONFLICT(isbn) DO NOTHING").run(b.isbn, now);
       } else if (!res.ok) {
         throw new Error("Couldn't get the cover from Open Library right now. Try again later.");
       } else {
         const type = (res.headers.get("content-type") ?? "").split(";")[0].trim();
-        const bytes = Buffer.from(await res.arrayBuffer());
+        // One that says it's too big isn't read at all; one that doesn't say is measured once read.
+        const said = Number(res.headers.get("content-length") ?? NaN);
+        const bytes = said > MAX_COVER_BYTES ? Buffer.alloc(0) : Buffer.from(await res.arrayBuffer());
         const image = /^image\/(jpeg|png|webp|gif)$/.test(type) && bytes.length > 0 && bytes.length <= MAX_COVER_BYTES;
-        db.prepare("INSERT INTO covers (isbn, media_type, data, fetched_at) VALUES (?, ?, ?, ?)").run(
+        // Two fetches of one cover at once: the first written stays.
+        db.prepare("INSERT INTO covers (isbn, media_type, data, fetched_at) VALUES (?, ?, ?, ?) ON CONFLICT(isbn) DO NOTHING").run(
           b.isbn,
           image ? type : null,
           image ? bytes.toString("base64") : null,

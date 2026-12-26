@@ -96,8 +96,12 @@
 .page-form label { font-size: var(--fs-sm); font-weight: 600; }
 .page-form input { width: 78px; min-height: 38px; padding-left: 8px; padding-right: 10px; font: 650 16px/1 var(--num); font-variant-numeric: tabular-nums; text-align: right; }
 .page-form .of { font-size: var(--fs-sm); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.page-form button, .controls > button { min-height: 38px; }
+.page-form button, .controls > button:not(.del-x) { min-height: 38px; }
 .now-card > .notice { margin: var(--s2) 0 0; font-size: var(--fs-sm); }
+/* A book without an ISBN: a quiet "Add ISBN…" under the card, a box for one once pressed. */
+.isbn-line { margin-top: var(--s2); }
+.isbn-line .field { max-width: 240px; }
+.isbn-line .link { padding: 0; }
 
 .now-empty { grid-column: 1 / -1; padding: var(--s6) var(--s4); }
 .now-empty .glyph { opacity: 1; }

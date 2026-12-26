@@ -28,7 +28,7 @@
           <label class="field f-pages"><span class="label">Pages</span>
             <input type="number" name="pages" min="1" step="1" inputmode="numeric"></label>
           <label class="field f-isbn"><span class="label">ISBN</span>
-            <input type="text" name="isbn" maxlength="20" inputmode="numeric" autocomplete="off" spellcheck="false"></label>
+            <input type="text" name="isbn" maxlength="20" inputmode="text" autocomplete="off" spellcheck="false"></label>
         </div>
         <div class="add-foot">
           <div class="segmented" role="group" aria-label="Where it goes">
@@ -88,6 +88,8 @@
       </fieldset>
       <label class="field"><span class="label">Finished on</span>
         <input type="date" name="date" id="finishDate" required></label>
+      <label class="field" id="finishIsbnField" hidden><span class="label">ISBN, for its cover</span>
+        <input type="text" name="isbn" id="finishIsbn" maxlength="20" inputmode="text" autocomplete="off" spellcheck="false"></label>
       <p class="notice danger" id="finishError" role="alert" hidden></p>
       <div class="actions">
         <button type="button" class="ghost" data-close>Cancel</button>

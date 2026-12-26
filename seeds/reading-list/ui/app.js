@@ -67,6 +67,15 @@
     $("#toasts").append(t);
     setTimeout(() => t.remove(), action ? 7000 : 3200);
   }
+  // An ISBN checked here before it's sent, as the app checks it (ISBN-10 or -13, its check digit): a typo is said under its
+  // box, not refused by the app.
+  const ISBN_BAD = "That ISBN doesn't look right. Check its digits.";
+  function isbnOk(raw) {
+    const s = String(raw).replace(/[\s-]/g, "").toUpperCase();
+    if (/^\d{9}[\dX]$/.test(s)) return [...s].reduce((n, c, i) => n + (c === "X" ? 10 : Number(c)) * (10 - i), 0) % 11 === 0;
+    if (/^\d{13}$/.test(s)) return [...s].reduce((n, c, i) => n + Number(c) * (i % 2 ? 3 : 1), 0) % 10 === 0;
+    return false;
+  }
   function showErr(node, msg) { node.textContent = msg || ""; node.hidden = !msg; }
 
   // ---------- state ----------
@@ -255,7 +264,42 @@
         delX(b),
       ),
       err,
+      b.isbn ? null : isbnLine(b),
     );
+  }
+
+  /** A book without an ISBN: "Add ISBN…" opens a box for one; it's saved when you leave it, and its cover is fetched. */
+  function isbnLine(b) {
+    const wrap = el("div", { class: "isbn-line" });
+    const open = el("button", { type: "button", class: "link sm", onclick: () => {
+      const err = el("p", { class: "field-error", role: "alert", hidden: true });
+      const input = el("input", { type: "text", maxlength: 20, inputmode: "text", autocomplete: "off", spellcheck: "false", id: `isbn-${b.bookId}` });
+      let saving = false;
+      const save = async () => {
+        const isbn = input.value.trim();
+        if (!isbn || saving) return;
+        if (!isbnOk(isbn)) {
+          input.setAttribute("aria-invalid", "true");
+          showErr(err, ISBN_BAD);
+          input.focus();
+          return;
+        }
+        saving = true;
+        const r = await api("set_isbn", { bookId: b.bookId, isbn });
+        saving = false;
+        if (r.error) { showErr(err, r.error); return; }
+        b.isbn = r.result.isbn;
+        await api("fetch_cover", { bookId: b.bookId });
+        await load();
+      };
+      input.addEventListener("change", save);
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } if (e.key === "Escape") wrap.replaceChildren(open); });
+      input.addEventListener("input", () => { input.removeAttribute("aria-invalid"); showErr(err, ""); });
+      wrap.replaceChildren(el("label", { class: "field", for: `isbn-${b.bookId}` }, el("span", { class: "label", text: "ISBN, for its cover" }), input), err);
+      input.focus();
+    } }, "Add ISBN…");
+    wrap.append(open);
+    return wrap;
   }
 
   // shrink a cover's title until its longest word fits whole instead of breaking mid-word
@@ -518,6 +562,13 @@
     const input = { title, status: addStatus };
     if (author) input.author = author;
     const isbn = f.isbn.value.trim();
+    if (isbn && !isbnOk(isbn)) {
+      f.isbn.setAttribute("aria-invalid", "true");
+      showErr($("#addError"), ISBN_BAD);
+      f.isbn.focus();
+      return;
+    }
+    f.isbn.removeAttribute("aria-invalid");
     if (isbn) input.isbn = isbn;
     if (pagesRaw) {
       const n = Number(pagesRaw);
@@ -568,6 +619,10 @@
     d.value = todayIso();
     d.max = todayIso();
     showErr($("#finishError"), "");
+    // A book without an ISBN can get one here, for its cover on the shelf.
+    $("#finishIsbnField").hidden = !!b.isbn;
+    $("#finishIsbn").value = "";
+    $("#finishIsbn").removeAttribute("aria-invalid");
     $("#finishSubmit").disabled = false;
     $("#finishDlg").showModal();
     $(".star-btn", starsIn).focus();
@@ -581,6 +636,19 @@
     if (rating) input.rating = rating;
     const btn = $("#finishSubmit");
     btn.disabled = true;
+    const isbn = $("#finishIsbnField").hidden ? "" : $("#finishIsbn").value.trim();
+    if (isbn && !isbnOk(isbn)) {
+      btn.disabled = false;
+      showErr($("#finishError"), ISBN_BAD);
+      $("#finishIsbn").setAttribute("aria-invalid", "true");
+      $("#finishIsbn").focus();
+      return;
+    }
+    if (isbn) {
+      const s = await api("set_isbn", { bookId: finishing.bookId, isbn });
+      if (s.error) { btn.disabled = false; showErr($("#finishError"), s.error); return; }
+      api("fetch_cover", { bookId: finishing.bookId }).then(() => loadCovers());
+    }
     const r = await api("finish_book", input);
     btn.disabled = false;
     if (r.error) { showErr($("#finishError"), r.error); return; }

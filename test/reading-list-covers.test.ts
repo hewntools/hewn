@@ -10,6 +10,8 @@ import { installFrom, setup } from "./helpers.ts";
 const JPEG = Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==", "base64");
 const FOUND = "9780141439549";
 const MISSING = "9780441478125";
+/** One Open Library says is too big: its body isn't read. */
+const BIG = "9780306406157";
 
 describe("Reading List: covers by ISBN (#689)", () => {
   let t: ReturnType<typeof setup>;
@@ -26,7 +28,10 @@ describe("Reading List: covers by ISBN (#689)", () => {
       const url = String(input instanceof Request ? input.url : input);
       if (!url.startsWith("https://covers.openlibrary.org/")) return realFetch(input, init);
       asked.push(url);
+      // A moment's wait, so two fetches at once both ask before either keeps what came.
+      await new Promise((r) => setTimeout(r, 20));
       if (url.includes(`/isbn/${FOUND}-M.jpg`)) return new Response(JPEG, { status: 200, headers: { "content-type": "image/jpeg" } });
+      if (url.includes(`/isbn/${BIG}-M.jpg`)) return new Response(JPEG, { status: 200, headers: { "content-type": "image/jpeg", "content-length": String(5 * 1024 * 1024) } });
       return new Response("", { status: 404 });
     }) as typeof fetch;
   });
@@ -78,5 +83,33 @@ describe("Reading List: covers by ISBN (#689)", () => {
     assert.deepEqual({ ...after, cover: undefined }, { ...before, cover: undefined });
     await assert.rejects(call("restore_book", { book }), /on the list already/);
     assert.deepEqual(await call("remove_book", { bookId: "not-there" }), { removed: false });
+  });
+
+  test("two fetches of one cover at once both answer with it, and it's kept once", async () => {
+    const covers = async () => (await t.platform.dataSummary(USER, "reading-list")).tables.covers;
+    const { bookId } = await call("add_book", { title: "Persuasion", isbn: FOUND });
+    const before = await covers();
+    const [a, b] = await Promise.all([call("fetch_cover", { bookId }), call("fetch_cover", { bookId })]);
+    assert.deepEqual(a.cover, { media_type: "image/jpeg", image: JPEG.toString("base64") });
+    assert.deepEqual(b.cover, a.cover);
+    assert.equal(await covers(), before + 1);
+  });
+
+  test("a new ISBN drops the old one's cover, unless another book has it", async () => {
+    const covers = async () => (await t.platform.dataSummary(USER, "reading-list")).tables.covers;
+    const { bookId } = await call("add_book", { title: "Emma", isbn: FOUND });
+    await call("fetch_cover", { bookId });
+    const kept = await covers();
+    const persuasion = (await call("list_books", {})).books.find((b: any) => b.title === "Persuasion").bookId;
+    await call("set_isbn", { bookId, isbn: MISSING });
+    assert.equal(await covers(), kept, "Persuasion still has that ISBN: its cover stays");
+    await call("set_isbn", { bookId: persuasion, isbn: null });
+    assert.equal(await covers(), kept - 1, "no book has it now: it goes");
+  });
+
+  test("a cover Open Library says is too big isn't read, and is kept as missing", async () => {
+    const { bookId } = await call("add_book", { title: "Big Book", isbn: BIG });
+    assert.equal((await call("fetch_cover", { bookId })).cover, null);
+    assert.equal((await call("list_books", {})).books.find((b: any) => b.bookId === bookId).cover, "missing");
   });
 });
