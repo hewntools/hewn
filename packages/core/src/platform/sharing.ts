@@ -99,8 +99,6 @@ export interface HubCard {
   needs: { hosts: string[]; model: string | null; tools: string[] };
   /** Other tools it works with but doesn't need (marked optional, ABI 2.9): it runs without them. */
   worksWith: string[];
-  /** A connection that asks for a secret: its chip ("Your GitHub token · read-only"); the page has the whole secret. */
-  secret: { chip: string } | null;
   /** The tools it needs (not those it works with) that you don't have yet, or not with the operations it calls: installed first, or its build fails. */
   missing: string[];
   installed: boolean;
@@ -794,7 +792,6 @@ export class Sharing extends Domain {
       official: true,
       needs: { hosts: (m.requires?.hosts ?? []).filter((x) => !x.startsWith("config:")), model: m.requires?.model ? (m.requires.model.tier ?? "model") : null, tools: (m.requires?.capabilities ?? []).filter((c) => !c.optional).map((c) => c.id) },
       worksWith: (m.requires?.capabilities ?? []).filter((c) => c.optional).map((c) => c.id),
-      secret: t.listing.secret ? { chip: t.listing.secret.chip } : null,
       missing: this.missingFor(m),
       installed: this.installedAs(t) !== null,
       icon: { hue: m.hue ?? null, saturation: m.saturation ?? null, glyph: t.files["ui/icon.svg"] ? (cellsFromSvg(text(t.files["ui/icon.svg"])) ?? null) : null },

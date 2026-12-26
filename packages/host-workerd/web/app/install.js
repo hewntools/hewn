@@ -130,7 +130,7 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const installHead = (p, from) => h("div", { class: "row sheet-head" }, bundleTile(p), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, `Install ${p.name}`), h("div", { class: "small faint" }, `${from} · v${p.version}`)));
 
 /** Source code ›: every file, before it's installed. */
-const sourceLink = (p) => h("button", { class: "link self-start install-source", onclick: () => sourceSheet(p).catch(fail) }, "Source code ›");
+const sourceLink = (p) => h("button", { class: "link self-start install-source", onclick: () => sourceSheet(p).catch(fail) }, btnGlyph("code"), h("span", {}, "Source code ›"));
 
 /** Where a finding is in the code ("src/index.ts:14"). */
 const findingAt = (f) => `${f.file}${f.line ? `:${f.line}` : ""}`;
@@ -319,7 +319,8 @@ async function installSheet(p, { from, open = false, stay = false, steps = null 
   return modal(
     (close, dlg) => {
       const name = h("input", { type: "text", value: p.suggestedName, "aria-label": "Name", maxLength: 60 });
-      const sample = h("input", { type: "checkbox", checked: !!p.sample });
+      // Unticked until the owner ticks it: a tool starts with their own data (hewn #664).
+      const sample = h("input", { type: "checkbox", checked: false });
       // The schedules one of the Official Tools suggests: a switch each, on until the owner turns it off.
       // Each runs in Hewn's time zone, named on its row as the Add schedule form names it.
       const zone = settings?.timeZone ?? browserZone();

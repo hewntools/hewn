@@ -328,7 +328,7 @@ Way D of the steward's second board, the maintainer's pick (2026-12-19: "D", the
 **Proposed with the rulings and not yet confirmed by the maintainer:** the corner a tool keeps free is 36 × 36 px; Home behind an open folder is dimmed a little and not blurred (the folder's own glass does the blurring), which is what `dialog.folder`'s backdrop draws; in a chat a widget is 4 × 2 unless the agent names a size; the ring on the tile a dragged tool would join is 2 px of `--accent-ink`, 3 px off the icon; a tooltip's details past its glass (12 px text, the small radius, no arrow, 6 px from its control, 280 px wide at most, a 400 ms wait under the pointer, Escape puts it away); on keyboard focus the page scrolls a mark's tooltip into view.
 
 ## Pass 4: the 0.5.0 smoke test (#665)
-The maintainer picked these from sketches drawn on the real CSS, light and dark, desktop and phone (2026-12-26). The picks are recorded on each issue. Each pick applies once its build lands (#666, #672, #678).
+The maintainer picked these from sketches drawn on the real CSS, light and dark, desktop and phone (2026-12-26). The picks are recorded on each issue. Each pick applies once its build lands.
 
 ### Forms that save as you edit (#666)
 For an Official App's forms, and the pattern for any app's page.
@@ -364,6 +364,48 @@ One component, the same everywhere: the top bar, Info, Versions, one version's p
 - **No two apps share a glyph.** Get started is a sprout (`##.../.#.##/..##./..#../#####`).
 - **"You" is a face** (`.###./#.#.#/#####/#...#/.###.`) on a grey tile. An agent is head and shoulders (`.###./.###./...../#####/#####`).
 - A new hue means a new palette inside the app's page too (its `look.json` and its CSS), not only the tile.
+
+### Connections (#673)
+One line per connection: its glyph and name, then the apps that use it as their glyphs on the right.
+- A state shows only when the connection needs you (a token close to expiring, or refused). Nothing shows for a healthy connection, or for one no app uses.
+
+### A connection's page (#674)
+Its sections come in the same order as an app's Info page.
+- Left: Operations, Allowed to, Agents, then Settings in Data's place. Right: Used by, then Recent calls.
+- Under the name, a link to the service (an optional manifest field, `link`).
+- Allowed to lists the key with when it was set and Replace…, which opens the key sheet, and each site it reaches.
+- Settings are #666's boxes.
+- Refused: a red Failed pill, the reason in words ("Refused by Telegram"), and Replace… as the primary button.
+
+### The shelf card, the code glyph and folders (#675)
+- A card on the Official Apps shelf shows the description and Install. What it reaches and the key it takes stay on the install sheet.
+- Source code's glyph is two short carets: `...../.#.#./#...#/.#.#./.....`.
+- A folder spaces its apps with Home's spacing class.
+
+### After an install (#676)
+The page shown when an install is ready ends with a Widgets section: each widget with its sizes live and its own Add to Home.
+- Tap a size, then Add to Home. The button turns into an "On Home" pill, and that size keeps its ring.
+- Open stays at the top. No "Got what you wanted?" after an install. An app with no widgets has no Widgets section.
+
+### Home's menu (#677)
+Right-click on Home gives three lines, each with its glyph beside its word: Add widget, New…, Edit Home.
+
+### Patterns for an app's page (#680–#683)
+- **A board.** An app whose items move through stages draws one column per stage, and a card is dragged to another column to move it. While dragging, the card fades in its old place and a dashed slot shows where it lands. Stages outside the flow (Parked, Killed) are chips below that take a dropped card and open their list. On a phone the columns scroll sideways, one at a time, with the small bar under them. (Idea Tracker, #680)
+- **One page, not tabs.** What needs you comes first, then the rest, and the less used lists are chips below that open them. A row that needs you says why in words ("Mira mentioned you"). (Issue Tracker, #681)
+- **Open on a service.** A row's link out is the service's own mark with the open-in-new icon, labelled "Open on GitHub" for screen readers. (#681)
+- **Done stays in place.** A ticked item keeps its card and its place in the list: the card is tinted leaf, its words stay readable in leaf with no strike, and its box fills leaf. Unticking puts it back. No "Done today" section. (Notion Backlog and Todoist Today, #682)
+- **Subject and body.** An editor for something posted elsewhere has a Subject box and a Body box, as GitHub has. What you type is kept as a draft. (Hewn Feedback, #683)
+- **Sample data.** An app that reads a service ships sample data, and its pictures show it, never an error.
+
+### Get started (#679)
+- The first view shows who uses the apps: you (the face glyph) and your agents on either side of a box for Hewn, both wired to the same apps inside it.
+- The steps are one progress bar in segments, each with its name under it. Done segments are leaf, and the current one is half filled with its name in bold. Each segment opens its step at any time. Back, Later and Next sit at the foot of every step.
+- An install from the guide waits on the app's own row, and its Allow sheet opens over the guide. After an install from Official Apps, the ready page has a Get started strip with Back to Get started.
+- "or try" is an app with its glyph, linking to its Info page.
+
+### Widget pictures (#684)
+On the page shown when a build is ready and on the shelf, the widget picture's frame fits the tallest widget with a little room. On the shelf it sits in the middle of the card's picture area.
 
 ## More classes in `ui.css`
 The classes not named above, by part. With the rest of this doc, every class selector in `ui.css` is named here.
