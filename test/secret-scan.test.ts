@@ -19,7 +19,6 @@ import { packBundle } from "@hewntools/core/bundle.ts";
 import type { FileEntry } from "@hewntools/core/platform.ts";
 import { OWN_KEY_FOUND } from "@hewntools/core/platform/validation.ts";
 import { KEY_LOCKED, OWNERS_WORK_LOCKED } from "@hewntools/core/platform/builds.ts";
-import type { VisualCheck } from "@hewntools/cli/visual.ts";
 import { answerProof, installFrom, installSeed, platformWith, SEED, serve, setup } from "./helpers.ts";
 
 const CLI = fileURLToPath(new URL("../packages/cli/src/cli.ts", import.meta.url));
@@ -295,16 +294,15 @@ describe("the owner's stored keys", () => {
     }
   });
 
-  test("locked out: the owner's own builds on its work are refused before anything runs (a change, widgets, sample data, Polish, deleting a widget, another model)", async () => {
-    for (const name of ["ui-counter", "widget-counter", "word-explainer"]) await installFrom(t.platform, fixture(name));
+  test("locked out: the owner's own builds on its work are refused before anything runs (a change, widgets, sample data, deleting a widget, another model)", async () => {
+    for (const name of ["widget-counter", "word-explainer"]) await installFrom(t.platform, fixture(name));
     await agentsVersion("running-log");
-    for (const name of ["ui-counter", "widget-counter", "word-explainer"]) await agentsVersion(name, fixture(name));
+    for (const name of ["widget-counter", "word-explainer"]) await agentsVersion(name, fixture(name));
     await lockAgent();
     const builds = t.platform.registry.recentBuilds(500).length;
     await assert.rejects(t.platform.modify(USER, { capabilityId: "running-log", request: "a change" }), ownersWorkLocked);
     await assert.rejects(t.platform.addWidgets(USER, { capabilityId: "running-log", request: "a widget" }), ownersWorkLocked);
     await assert.rejects(t.platform.setSample(USER, "running-log", readFileSync(join(SEED, "sample", "calls.json"), "utf8")), ownersWorkLocked);
-    await assert.rejects(t.platform.polish(USER, { capabilityId: "ui-counter" }), ownersWorkLocked);
     await assert.rejects(t.platform.removeWidget(USER, "widget-counter", "count"), ownersWorkLocked);
     await assert.rejects(t.platform.setCapabilityModel(USER, "word-explainer", { tier: "standard" }), ownersWorkLocked);
     assert.ok(!t.platform.registry.grants("word-explainer").has("model:standard"), "no grant approved for a version never made");
@@ -386,31 +384,6 @@ describe("the owner's stored keys", () => {
     assert.equal(refused.status, "failed");
     assert.match(refused.log.join("\n"), new RegExp(`FAILED: ${OWNERS_WORK_LOCKED}`));
     assert.equal(ran, 0, "its builder never ran");
-  });
-
-  test("the owner's Polish of its work when the lock comes during a pass: the pass ends it in the owner's words", async () => {
-    t.cleanup();
-    const visual: VisualCheck = async () => ({ errors: [], screenshot: Buffer.from("page"), shots: ["desktop-light", "desktop-dark", "mobile-light", "mobile-dark"].map((name) => ({ name, png: Buffer.from(name) })) });
-    t = setup({ visualCheck: visual, attempts: 2, buildPasses: () => [] });
-    await installFrom(t.platform, fixture("site-connection"));
-    await t.platform.setSecret(USER, "site-connection", "API_KEY", STORED);
-    await installFrom(t.platform, fixture("ui-counter"));
-    await agentsVersion("ui-counter", fixture("ui-counter"));
-    let started!: () => void;
-    const inPass = new Promise<void>((ok) => (started = ok));
-    let open!: () => void;
-    const opened = new Promise<void>((ok) => (open = ok));
-    let ran = 0;
-    t.queue((async () => (started(), await opened)) as never, () => void ran++, () => void ran++);
-    const polish = await t.platform.polish(USER, { capabilityId: "ui-counter" });
-    await inPass;
-    await lockAgent();
-    open();
-    const ended = await t.platform.settle(polish.buildId);
-    assert.equal(ended.status, "failed");
-    assert.match(ended.log.join("\n"), new RegExp(`FAILED: ${OWNERS_WORK_LOCKED}`));
-    assert.ok(!ended.log.join("\n").includes(KEY_LOCKED), ended.log.join("\n"));
-    assert.equal(ran, 0, "no further try or pass");
   });
 
   test("the owner's builds on its work when the lock comes: one whose builder was running ends in the owner's words; one queued behind it is refused before its builder runs", async () => {

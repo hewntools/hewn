@@ -318,7 +318,7 @@ For a **new UI or requested redesign**, read `OTHER_TOOLS.md` when present. Befo
 
 Record the result in `ui/look.json`: `{"hue": …, "palette": {"name": "#hex", …}, "type": {"display": "…", "body": "…"}, "layout": "…", "signature": "…", "mood": "…"}`. Other tools' builders see this record.
 
-**Changes:** keep the concept, icon, hue, palette, type and layout unless the request asks for a new look, but make a tinted page background neutral. Design additions to fit, and skip the three directions for routine changes. Keep `ui/look.json` accurate, or record the existing look if it's missing. A new hue brings a new palette: the page's colours follow it. A widgets or Polish build's narrower scope in `BUILDER.md` wins.
+**Changes:** keep the concept, icon, hue, palette, type and layout unless the request asks for a new look, but make a tinted page background neutral. Design additions to fit, and skip the three directions for routine changes. Keep `ui/look.json` accurate, or record the existing look if it's missing. A new hue brings a new palette: the page's colours follow it. A widgets build's narrower scope in `BUILDER.md` wins.
 
 #### The design system is your base, not your limit
 
@@ -413,7 +413,7 @@ Cases run on the real clock: give inputs fixed ISO dates (a month end, a DST cha
 
 ### sample/calls.json (ABI 2.5)
 
-Sample data shows the tool in use: on install, on Start over, when shared and in screenshots. A new tool with a UI and a Polish build require it; keep it valid when operations change.
+Sample data shows the tool in use: on install, on Start over, when shared and in screenshots. A new tool with a UI requires it; keep it valid when operations change.
 
 ```json
 [
