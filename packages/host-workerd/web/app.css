@@ -566,7 +566,8 @@ dialog .sheet-steps { flex-wrap: wrap; }
 .edit-bar > .topbar-left > .bar-break + .glass-bar { margin-left: var(--s2); }
 .hidden-btn { gap: 7px; }
 .hidden-btn .menu-glyph { width: 15px; height: 15px; fill: currentColor; }
-.hidden-btn > .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-pill); background: var(--surface-3); color: var(--text); font-size: var(--fs-2xs); font-weight: 650; line-height: 18px; text-align: center; }
+.hidden-btn > .count, .segmented .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-pill); background: var(--surface-3); color: var(--text); font-size: var(--fs-2xs); font-weight: 650; line-height: 18px; text-align: center; }
+.segmented .count { margin-left: 6px; display: inline-block; }
 .glass-bar > .hidden-btn[aria-expanded="true"] { background: var(--surface-3); }
 /* The drawer: glass, from Home's bottom, over the grid's lower part; Home's end leaves room for it (--drawer, its height). */
 .hidden-drawer { position: fixed; z-index: 20; left: var(--s3); right: var(--s3); bottom: var(--s3); max-height: 45dvh; overflow-y: auto; padding: 12px 16px 14px; border-radius: var(--radius-lg); background: var(--sheen), var(--surface-overlay); border: 1px solid var(--border); box-shadow: var(--hl), var(--shadow-lg); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
@@ -659,7 +660,7 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 .proposal-row > .grow { gap: 4px; }
 .proposal-pills { margin-top: 4px; }
 /* A brief on its card: what a new tool keeps (a change: what it changes) and what's decided, three lines each (the rest under Show brief). */
-.brief-part { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.brief-part { white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 .proposal-row .inset-block { margin-top: 6px; }
 .earlier-proposal { align-self: flex-start; padding: 0; color: var(--text-2); }
 .spec-card.superseded { opacity: .7; }
@@ -873,4 +874,5 @@ body.routing::before { content: ""; position: fixed; z-index: 1000; top: 0; left
 .upd-sheet .upd-changes { margin: 2px 0 0; padding-left: 1.1em; }
 .upd-sheet .upd-off { align-self: flex-start; padding: 0; margin-top: 4px; min-height: 0; font-size: var(--fs-sm); }
 .upd-off-band { align-items: center; gap: var(--s3); flex-wrap: wrap; color: var(--text-2); }
+.tip kbd { font: 500 var(--fs-2xs)/1 var(--mono); padding: 2px 5px; border-radius: var(--radius-xs); background: var(--surface-2); color: var(--text-3); }
 } /* @layer hewn */

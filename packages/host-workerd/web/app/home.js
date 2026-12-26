@@ -37,7 +37,7 @@ const saveBuildModel = async (s, agent, m) => {
 /** A model choice in words: "Default model", "Fable" (a family), or the full name. */
 const modelWords = (m = {}, catalog) => {
   const name = !m.model ? "Default model" : catalog?.models.find((x) => x.id === m.model)?.label ?? (/^[a-z]+$/.test(m.model) ? m.model[0].toUpperCase() + m.model.slice(1) : m.model);
-  return m.effort ? `${name} · ${m.effort} effort` : name;
+  return m.effort ? `${name}, ${m.effort} effort` : name;
 };
 
 /** `auto`: redrawn by Home's own poll (a build started or ended elsewhere), not by the owner: its requests are the page's own (see kit's api). */
@@ -176,7 +176,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
       if (grid.classList.contains("editing")) return;
       const again = homeAgain();
       save().then(
-        () => (invalidateCaps(), toast([capRef(c, c.id), " is off Home. You can still find it by searching, and your agents can still find it as normal."], { undo: unhide })),
+        () => (invalidateCaps(), toast([capRef(c, c.id), " is off Home."], { undo: unhide })),
         (e) => (hiddenIds.delete(c.id), (t.el.hidden = false), hiddenChanged(), fail(e), again()),
       );
     };
@@ -692,7 +692,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   // under the pointer or the keyboard's focus, where its tooltip names it and its key. Gone while Edit Home is open:
   // Done is the way out.
   const editBtn = h("button", { type: "button", class: "home-edit", "aria-label": "Edit Home", onclick: () => enterEdit() }, editGlyph());
-  const editTip = tipFor(editBtn, "home-edit-tip", "Edit Home · E");
+  const editTip = tipFor(editBtn, "home-edit-tip", ["Edit Home ", h("kbd", {}, "E")]);
   onKey("e", enterEdit);
   // Esc closes the drawer first, then Edit Home.
   onKey("Escape", () => (!drawer.hidden ? closeDrawer(true) : grid.classList.contains("editing") && exitEdit()));
@@ -1916,7 +1916,7 @@ function getStartedNotice(at, signal) {
         .then((d) => (d.getStarted?.state === "installing" ? setTimeout(look, 3000) : again()))
         .catch(() => setTimeout(look, 3000));
     setTimeout(look, 3000);
-    return h("div", { class: "notice get-started-notice", role: "status" }, h("span", { class: "grow" }, name, " is being installed. It opens here when it's ready."));
+    return h("div", { class: "notice get-started-notice", role: "status" }, h("span", { class: "grow" }, name, " is being installed."));
   }
   const retry = h("button", { class: "sm", type: "button" }, "Try again");
   retry.addEventListener("click", async () => {

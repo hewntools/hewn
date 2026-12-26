@@ -99,7 +99,7 @@ describe("the widget check on the widest date", () => {
         const latest = /class="latest">([^<]*)</.exec((notes?.view as Record<string, { html: string }> | undefined)?.small.html ?? "")?.[1] ?? "";
         // `also`: another defect of that size, on every drawing; `unmeasured`: the fit's fonts aren't here, nothing is measured.
         if (o.unmeasured) return { errors: [], screenshot: png, screenshotDark: png, notes: ["the widgets' fit, tap sizes and icon corner aren't measured"] };
-        const errors = [...(o.also ? [o.also] : []), ...(latest.length > room ? [`widget notes · small: the text "${latest}" is under the tool's icon. ${keep}`] : [])];
+        const errors = [...(o.also ? [o.also] : []), ...(latest.length > room ? [`widget notes, small: the text "${latest}" is under the tool's icon. ${keep}`] : [])];
         return { errors, screenshot: png, screenshotDark: png };
       },
     });
@@ -115,7 +115,7 @@ describe("the widget check on the widest date", () => {
     assert.equal(tuesday.ok, false, tuesday.log);
     assert.match(tuesday.log, /a widget doesn't fit with its dates at their widest/);
     assert.ok(
-      tuesday.log.includes(`widget notes · small, with its dates at their widest: the text "Wednesday 10 May" is under the tool's icon. ${keep} It fits on the day of the check, not with its dates at their widest: give the date room for its longest weekday, day and month, or show a short weekday at this size.`),
+      tuesday.log.includes(`widget notes, small, with its dates at their widest: the text "Wednesday 10 May" is under the tool's icon. ${keep} It fits on the day of the check, not with its dates at their widest: give the date room for its longest weekday, day and month, or show a short weekday at this size.`),
       tuesday.log,
     );
     assert.equal(tuesday.sheets.length, 2, "drawn as it is, then on the widest date");
@@ -126,12 +126,12 @@ describe("the widget check on the widest date", () => {
     // On a Wednesday it fails too, with the day's own line, said once: the widest drawing finds the same.
     const wednesday = await check("Wednesday 23 Dec", 14);
     assert.equal(wednesday.ok, false, wednesday.log);
-    assert.match(wednesday.log, /widgets didn't render cleanly:\s+- widget notes · small: the text "Wednesday 23 Dec" is under the tool's icon/);
+    assert.match(wednesday.log, /widgets didn't render cleanly:\s+- widget notes, small: the text "Wednesday 23 Dec" is under the tool's icon/);
     assert.doesNotMatch(wednesday.log, /doesn't fit with its dates at their widest/);
   });
 
   test("a size that already fails on the day of the check isn't said to fit then: what the widest drawing finds there isn't said again", async () => {
-    const tap = "widget notes · small: a tap target is 20 × 20 px; make it at least 36 × 36 px.";
+    const tap = "widget notes, small: a tap target is 20 × 20 px; make it at least 36 × 36 px.";
     const r = await check("Tuesday 1 Dec", 14, { also: tap });
     assert.equal(r.ok, false, r.log);
     assert.ok(r.log.includes(tap), r.log);
@@ -211,7 +211,7 @@ describe("the widest date, in a real browser", () => {
       assert.equal(r.notes, undefined, "the fit's fonts are here: it's measured");
       assert.deepEqual(
         r.errors.map((e) => e.replace(/^console\.error: /, "")),
-        [`widget widest · small: the text "Wednesday 10 May" is under the tool's icon. Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there.`],
+        [`widget widest, small: the text "Wednesday 10 May" is under the tool's icon. Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there.`],
       );
     } finally {
       t.cleanup();

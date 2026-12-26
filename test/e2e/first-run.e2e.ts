@@ -1565,7 +1565,7 @@ try {
     try {
       await page.evaluate(() => sessionStorage.setItem("hewn.getStarted.opened", "1"));
       await page.goto(`${web}/#/`);
-      await page.locator(".get-started-notice", { hasText: "Get started is being installed. It opens here when it's ready." }).waitFor({ timeout: 15_000 });
+      await page.locator(".get-started-notice", { hasText: "Get started is being installed." }).waitFor({ timeout: 15_000 });
       await shoot("home-get-started-installing");
       install = { state: "failed", reason: "Official Tools couldn't be read.", card };
       await page.reload();
@@ -1691,7 +1691,7 @@ try {
     await page.goto(`${web}/#/b/${b.buildId}`);
     await page.screenshot({ path: shot("building") });
     await page.getByText(/is ready|v1/).first().waitFor({ timeout: real ? 15 * 60_000 : 60_000 });
-    await page.getByText(/Built with Claude Code · /).waitFor();
+    await page.getByText(/Built with Claude Code, /).waitFor();
     await page.goto(`${web}/#/`);
     await page.locator(".tile-label", { hasText: "Reading List" }).waitFor();
     await page.screenshot({ path: shot("home") });
@@ -2340,7 +2340,7 @@ try {
       // No data of its own yet: the widget is named alone, with no empty live one and no picture of it.
       await widgets.getByText("Today", { exact: true }).waitFor();
       if (await widgets.locator(".widget-preview").count()) throw new Error("a live widget shows with no data");
-      if (await card.locator('img[alt^="Its widgets"]').count()) throw new Error("the picture of its widgets is still there");
+      if (await card.locator('img[alt^="The widgets"]').count()) throw new Error("the picture of its widgets is still there");
       await page.screenshot({ path: shot("ready-widgets") });
       // Its size is picked in the add sheet.
       await add.click();
@@ -3651,7 +3651,7 @@ export const operations = {
       await page.waitForFunction(() => /A long random string/.test((document.querySelector(".drawer textarea") as HTMLTextAreaElement | null)?.value ?? ""));
       const text = await page.locator(".drawer textarea").first().inputValue();
       if (!text.includes("(src/index.ts:3)") || !text.includes("Resets the count without asking")) throw new Error(text);
-      await page.locator(".drawer .held-context", { hasText: "waiting for you" }).waitFor();
+      await page.locator(".drawer .held-context", { hasText: "It waits for you." }).waitFor();
       await page.waitForTimeout(500);
       if (sent) throw new Error(`${sent} intake request(s) before Send`);
       // Closed unsent: the next Change is an ordinary one, not built on the held change.
@@ -4854,7 +4854,7 @@ export const operations = {
     if (!(await inInbox())) throw new Error("the failed build isn't in the Inbox");
     await page.goto(`${web}/#/b/${b.buildId}`);
     await page.getByRole("button", { name: "Discard" }).click();
-    await page.getByText("Discarded: it's out of the Inbox, and stays in Activity.").waitFor();
+    await page.getByText("Discarded.", { exact: true }).waitFor();
     if (await inInbox()) throw new Error("still in the Inbox after Discard");
     await page.goto(`${web}/#/activity`);
     // A create that never installed goes by its id.
@@ -5874,7 +5874,7 @@ export const operations = {
           fixed: getComputedStyle(b).position,
         };
       });
-      if (way.name !== "Edit Home" || way.title !== null || way.tip !== "Edit Home · E" || way.shows !== "hidden" || way.fixed !== "fixed" || way.size !== 36 || way.right > 24 || way.bottom > 24) throw new Error(`the way into Edit Home: ${JSON.stringify(way)}`);
+      if (way.name !== "Edit Home" || way.title !== null || way.tip !== "Edit Home E" || way.shows !== "hidden" || way.fixed !== "fixed" || way.size !== 36 || way.right > 24 || way.bottom > 24) throw new Error(`the way into Edit Home: ${JSON.stringify(way)}`);
       // Under the pointer the tooltip shows after a moment, over the button and inside the window. Escape puts it
       // away until the pointer has left the button; then it is ready again, not showing.
       const tipNow = () =>
@@ -5935,7 +5935,7 @@ export const operations = {
       if (!reached) throw new Error("Tab doesn't reach the way into Edit Home");
       await page.waitForFunction(() => getComputedStyle(document.querySelector(".home-edit + .tip")!).opacity === "1", undefined, { timeout: 5000 }).catch(() => {});
       tip = await tipNow();
-      if (!tip.shows || !tip.over || tip.words !== "Edit Home · E") throw new Error(`the way in's tooltip on the keyboard's focus: ${JSON.stringify(tip)}`);
+      if (!tip.shows || !tip.over || tip.words !== "Edit Home E") throw new Error(`the way in's tooltip on the keyboard's focus: ${JSON.stringify(tip)}`);
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       // Edit Home's tiles wiggle, and a click waits for a target that stands still: no motion from here on.
       await page.emulateMedia({ reducedMotion: "reduce" });
@@ -8707,7 +8707,7 @@ export const operations = {
       const onInfo = await switchIn();
       if (onInfo.checked !== "true" || !onInfo.on) throw new Error(`on Info, Show on Home: ${JSON.stringify(onInfo)}`);
       await page.locator('.menu.context [role="menuitemcheckbox"]', { hasText: "Show on Home" }).click();
-      await page.getByText("Back Counter is off Home. You can still find it by searching, and your agents can still find it as normal.").waitFor();
+      await page.getByText("Back Counter is off Home.").waitFor();
       await until(true);
       await more().click();
       if ((await switchIn()).checked !== "false") throw new Error("Info's switch didn't follow");
@@ -10156,7 +10156,7 @@ export const operations = {
     }
   });
 
-  await step("on a phone, New's small lines (New tool, Or install) stay off the H's dots, on a short phone and with six lines in the box", async () => {
+  await step("on a phone, New's small lines (New app, Install) stay off the H's dots, on a short phone and with six lines in the box", async () => {
     for (const [width, height] of [[390, 844], [375, 667]]) {
       const ctx = await browser.newContext({ viewport: { width, height } });
       await ctx.addCookies(await page.context().cookies());
@@ -10165,7 +10165,7 @@ export const operations = {
         await p.goto(`${web}/#/new`);
         const box = p.locator("textarea.composer-input");
         await box.waitFor();
-        await p.locator(".start-from .eyebrow", { hasText: "Or install" }).waitFor();
+        await p.locator(".start-from .eyebrow", { hasText: "Install" }).waitFor();
         for (const lines of [0, 6]) {
           await box.fill(Array.from({ length: lines }, (_, i) => `Line ${i + 1} of what it should do`).join("\n"));
           await p.waitForTimeout(300);

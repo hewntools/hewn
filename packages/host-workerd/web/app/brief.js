@@ -14,7 +14,7 @@ const MARKER = /^(?:[-*•]|\d+[.)])\s+/;
 
 /**
  * The brief by its parts, keyed by heading (FOR, KEEPS, CHANGES, STAYS, DECIDED, PLATFORM, UI INTENT):
- * each part's lines, list markers stripped, joined with " · ". Text without headings (a spec from
+ * each part's lines, list markers stripped, one per line. Text without headings (a spec from
  * before 0.4.10, a connection's): none.
  */
 function briefParts(text) {
@@ -25,8 +25,8 @@ function briefParts(text) {
     if (m) (at = /^ui/i.test(m[1]) ? "UI INTENT" : m[1].toUpperCase()), (parts[at] = m[2] ? [m[2]] : []);
     else if (at && line) parts[at].push(line);
   }
-  return Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.map((l) => l.replace(MARKER, "")).join(" · ")]));
+  return Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.map((l) => l.replace(MARKER, "")).join("\n")]));
 }
 
 /** What a request asks for, in one line: a change's brief by what it changes, anything else by its first line. */
-const changeLine = (text) => briefParts(text).CHANGES || (text ?? "").split("\n")[0].trim();
+const changeLine = (text) => briefParts(text).CHANGES?.replaceAll("\n", " ") || (text ?? "").split("\n")[0].trim();

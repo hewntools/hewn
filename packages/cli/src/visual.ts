@@ -101,18 +101,18 @@ for (const w of widgets) for (const size of w.sizes) {
     box.className = "jw-own";
     const frame = document.createElement("iframe");
     frame.setAttribute("sandbox", "allow-scripts");
-    frame.title = w.name + " · " + size;
+    frame.title = (w.title || w.name) + ", " + size;
     frame.src = "/widget-frame";
     box.append(frame);
     cell.append(box);
-    frames.push({ frame, view: viewFor(w.view, size), label: w.name + " · " + size, layout: w.layout || "its layout" });
+    frames.push({ frame, view: viewFor(w.view, size), label: (w.title || w.name) + ", " + size, layout: w.layout || "its layout" });
   } else renderWidget(cell, w.view, { size, title: w.title, onButton: () => {} });
   const fig = document.createElement("figure");
   const cap = document.createElement("figcaption");
   // In words (#684): the widget's title and its size, as the picture shows them to people.
   cap.textContent = (w.title || w.name) + ", " + size;
-  // The builder's lines name the widget by its id, as its manifest does.
-  fig.dataset.label = w.name + " · " + size;
+  // The builder's lines name it the same way: in words, never by its id or with a separator (#650).
+  fig.dataset.label = cap.textContent;
   fig.append(cell, cap);
   sheet.append(fig);
 }

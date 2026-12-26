@@ -681,7 +681,7 @@ describe("visual validation: widgets", () => {
     const check = chromiumCheck(browser);
     const sheet = (sizes: string[]) => check({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets: [{ name: "word", title: "Word", sizes: sizes as any, view: long }] });
     const bad = await sheet(["small", "large"]);
-    assert.ok(bad.errors.some((e) => /word · small: the content doesn't fit/.test(e)), bad.errors.join("\n"));
+    assert.ok(bad.errors.some((e) => /Word, small: the content doesn't fit/.test(e)), bad.errors.join("\n"));
     assert.ok(!bad.errors.some((e) => /· large/.test(e)), bad.errors.join("\n"));
     const one = await sheet(["large"]);
     assert.deepEqual(one.errors, []);

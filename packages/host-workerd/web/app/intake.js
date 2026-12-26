@@ -244,7 +244,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   composer.addEventListener("drop", (e) => (e.preventDefault(), composer.classList.remove("drop"), addFiles([...(e.dataTransfer?.files ?? [])])));
   // + New: a new conversation (this one goes, with anything typed), once the owner says so. In the page's heading (the drawer puts it in its head).
   const askNew = async () => {
-    if (await confirmDialog({ title: "Start a new conversation?", body: "This one goes, with anything you've typed. Nothing has been built from it.", confirm: "Start new", cancel: "Keep it" })) clearConversation();
+    if (await confirmDialog({ title: "Start a new conversation?", body: "This one goes, with anything you've typed.", confirm: "Start new", cancel: "Keep it" })) clearConversation();
   };
   // In the tool's thread, Start over: the conversation going on is set aside (it stays in the thread, as a note ends it),
   // and the next message starts a new one. Elsewhere, + New.
@@ -254,8 +254,8 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
         } }, "Start over")
     : h("button", { type: "button", class: "ghost sm", hidden: true, "aria-label": "New conversation", onclick: () => askNew().catch(fail) }, "+ New");
   const heading = embedded
-    ? h("div", { class: "drawer-title" }, widgetsMode ? "What should its widgets show?" : mode === "create" ? "What should it do?" : "What should change?")
-    : h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, connection ? "New connection" : held || fixing ? "New app · fix" : "New app"), startOver), h("div", { class: "display" }, connection ? `Connect ${connection}` : held || fixing ? "What should change?" : "What should it do?"));
+    ? h("div", { class: "drawer-title" }, widgetsMode ? "What should the widgets show?" : mode === "create" ? "What should it do?" : "What should change?")
+    : h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, connection ? "New connection" : held || fixing ? "Fix" : "New app"), startOver), h("div", { class: "display" }, connection ? `Connect ${connection}` : held || fixing ? "What should change?" : "What should it do?"));
   // Built on held work ("Ask builder to fix" on its card): what it continues, above the box, with the way back to its card.
   // Or on a failed build: the same row, saying so.
   const heldRow = (held || fixing) && h("div", { class: "notice info held-context", hidden: true });
@@ -269,7 +269,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
         const still = held ? b.status === "review" : b.status === "failed" && !b.retriedAs;
         heldRow.classList.toggle("warn", !still);
         heldRow.classList.toggle("info", still);
-        const state = held ? (still ? " · waiting for you" : " · no longer waiting for you") : still ? " · it failed" : " · fixed or retried since";
+        const state = held ? (still ? ". It waits for you." : ". It no longer waits for you.") : still ? ". It failed." : ". It was fixed or retried since.";
         put(heldRow, h("span", { class: "grow" }, held ? `Continues ${what}` : `Fixes ${what}`, capRef(c, b.capabilityId), state), h("a", { href: `#/b/${enc(held ?? fixing)}` }, "View ›"));
         heldRow.hidden = false;
       })
@@ -295,12 +295,12 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     h(
       "div",
       { class: "start-from" },
-      h("div", { class: "eyebrow" }, "Or install"),
+      h("div", { class: "eyebrow" }, "Install"),
       h(
         "div",
         { class: "start-options" },
         option(brandTile(32), "Official Apps", "Ready to install", { href: HEWNS_TOOLS }),
-        option(h("span", { class: "start-file", "aria-hidden": "true" }, ".zip"), "A file or a link someone shared", "A .hewn.zip or its https link, up to 5 MB", { type: "button", onclick: () => installFromFileOrLink().catch(fail) }),
+        option(h("span", { class: "start-file", "aria-hidden": "true" }, ".zip"), "A file or a link someone shared", "A .hewn.zip or its link", { type: "button", onclick: () => installFromFileOrLink().catch(fail) }),
       ),
     );
   // Continue the last conversation? sits above the box, not in it.
@@ -318,8 +318,8 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
       old.card.classList.add("superseded");
       old.card.querySelectorAll("button, input").forEach((b) => (b.disabled = true));
       old.card.hidden = true;
-      const line = h("button", { class: "earlier-proposal link small" }, `Earlier proposal · ${old.summary} · replaced ▸`);
-      line.addEventListener("click", () => ((old.card.hidden = !old.card.hidden), (line.textContent = `Earlier proposal · ${old.summary} · replaced ${old.card.hidden ? "▸" : "▾"}`)));
+      const line = h("button", { class: "earlier-proposal link small" }, `Replaced proposal: ${old.summary} ▸`);
+      line.addEventListener("click", () => ((old.card.hidden = !old.card.hidden), (line.textContent = `Replaced proposal: ${old.summary} ${old.card.hidden ? "▸" : "▾"}`)));
       old.card.before(line);
     }
     latest = { card, summary };
@@ -578,7 +578,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
       return h("div", { class: "thr-ver" }, h("span", { class: live ? "dot ok" : "dot" }), h("span", { class: "grow clip-1" }, h("b", {}, `v${version}`), live ? " · live" : "", what ? ` · ${what}` : ""), h("a", { class: "btn link sm", href: `#/c/${enc(capId)}/v/${version}` }, "Details"), time);
     }
     const [dot, words] = status === "review" ? ["dot warn", "Waits for your approval"] : status === "failed" ? ["dot danger", "The build failed"] : ["dot", "The build was stopped"];
-    return h("div", { class: "thr-ver" }, h("span", { class: dot }), h("span", { class: "grow clip-1" }, words, what ? ` · ${what}` : ""), h("a", { class: "btn link sm", href: `#/b/${enc(id)}` }, "View"), time);
+    return h("div", { class: "thr-ver" }, h("span", { class: dot }), h("span", { class: "grow clip-1" }, words, what ? `: ${what}` : ""), h("a", { class: "btn link sm", href: `#/b/${enc(id)}` }, "View"), time);
   };
   /** What the server puts before the owner's words in a fix's request (FIX_MARK in builds.ts). */
   const FIX_MARK = "--- Fix request ---";
@@ -594,8 +594,8 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     const text = String(b.request?.request ?? "");
     if (who && who !== "You") return h("div", { class: "thr-turn" }, head(agentTile(b.requestedBy, who, 20), who, " asked"), quote(text));
     // A fix (of a Polish too): the owner's words after the mark the server puts before them.
-    if (b.request?.retryOf || b.request?.fixOf) return h("div", { class: "thr-turn" }, head(menuGlyph("fix"), "Ask builder to fix", " · you sent"), quote(said ?? String(b.request.polish ? (b.request.note ?? "") : text).split(FIX_MARK)[1]?.trim() ?? ""));
-    if (b.request?.polish) return h("div", { class: "thr-turn" }, head(menuGlyph("polish"), "Polish", " · you sent"), quote(b.request.note ?? ""));
+    if (b.request?.retryOf || b.request?.fixOf) return h("div", { class: "thr-turn" }, head(menuGlyph("fix"), "Ask builder to fix", ""), quote(said ?? String(b.request.polish ? (b.request.note ?? "") : text).split(FIX_MARK)[1]?.trim() ?? ""));
+    if (b.request?.polish) return h("div", { class: "thr-turn" }, head(menuGlyph("polish"), "Polish", ""), quote(b.request.note ?? ""));
     return null;
   };
   /** A build started here: it joins the thread under the conversation it ends. */
@@ -870,12 +870,12 @@ function modelChip() {
     return ctx;
   };
   const labelOf = (cat, id) => cat?.models.find((m) => m.id === (id ?? "default"))?.label ?? id ?? "Default";
-  // V2: "Claude Code · Fable · high": who builds, on what, how hard.
+  // V2: "Claude Code, Fable, high": who builds, on what, how hard.
   const paint = () => {
     const m = jobModelOf(ctx.s, "builder");
     // Hosted builds on one builder: its name goes without saying.
-    name.textContent = [ctx.s.builder !== "remote" && builderLabel(ctx.s.builder), labelOf(ctx.bCat, m.model)].filter(Boolean).join(" · ");
-    effortEl.textContent = m.effort ? `· ${m.effort}` : "";
+    name.textContent = [ctx.s.builder !== "remote" && builderLabel(ctx.s.builder), labelOf(ctx.bCat, m.model)].filter(Boolean).join(", ");
+    effortEl.textContent = m.effort ? `, ${m.effort}` : "";
   };
   load().then(paint).catch(() => (chip.hidden = true));
   // The setting may have changed in another tab: when this one is looked at again, the chip reads it again.
@@ -1222,7 +1222,7 @@ function newToolNote(d, readOnly = false, kept = true) {
 /** Suggested schedules, ticked: leaving one ticked is the owner's approval. */
 function scheduleTicks(list = []) {
   const rows = list.map((x) => ({ x, box: h("input", { type: "checkbox", checked: true }) }));
-  const el = rows.length > 0 && h("div", { class: "schedule-ticks col" }, rows.map(({ x, box }) => h("label", { class: "check small" }, box, h("span", {}, `${x.operation} · ${cadenceText(x.cadence)}`, x.why && h("span", { class: "faint" }, ` · ${x.why}`)))));
+  const el = rows.length > 0 && h("div", { class: "schedule-ticks col" }, rows.map(({ x, box }) => h("label", { class: "check small" }, box, h("span", { class: "grow" }, h("span", {}, h("span", { class: "mono" }, x.operation), " ", cadenceText(x.cadence)), x.why && h("span", { class: "sub" }, x.why)))));
   return { el, chosen: () => rows.filter((r) => r.box.checked).map(({ x }) => ({ operation: x.operation, cadence: x.cadence })), set: (on) => rows.forEach((r) => (r.box.disabled = !on)) };
 }
 
@@ -1349,8 +1349,8 @@ function proposalCard(kind, list, ctx) {
   };
   const details = (r) => {
     const d = r.d;
-    if (kind === "widgets") return [h("div", { class: "small muted row tight" }, d.template && (TEMPLATE_LABEL[d.template] ?? d.template), sizeList(d.sizes)), d.replaces && h("div", { class: "small muted" }, `Replaces the current “${d.replaces}” widget`), h("div", { class: "small faint" }, "The app itself stays as it is.")];
-    if (kind === "schedules") return [h("div", { class: "small muted" }, d.why), h("div", { class: "small faint" }, "Nothing gets built. Pause or change it under Info › Schedules.")];
+    if (kind === "widgets") return [h("div", { class: "small muted row tight" }, d.template && (TEMPLATE_LABEL[d.template] ?? d.template), sizeList(d.sizes)), d.replaces && h("div", { class: "small muted" }, `Replaces the current “${d.replaces}” widget`)];
+    if (kind === "schedules") return [h("div", { class: "small muted" }, d.why), h("div", { class: "small faint" }, "Pause or change it in Info › Schedules.")];
     const spec = d.spec ?? { operations: [], uses: [], hosts: [], secrets: [] };
     const on = plan ? plan.needs(d) : [];
     const existing = spec.uses.filter((u) => !on.includes(u));
@@ -1418,7 +1418,7 @@ function proposalCard(kind, list, ctx) {
         }
         if (!n) return reenable();
         toast(n === 1 ? "Schedule set" : `${n} schedules set`);
-        return embedded ? done(n === 1 ? "Schedule set. It's under Info › Schedules." : `${n} schedules set. They're under Info › Schedules.`) : (finished?.(), goOn(`#/c/${enc(cap.id)}`));
+        return embedded ? done(n === 1 ? "Schedule set." : `${n} schedules set.`) : (finished?.(), goOn(`#/c/${enc(cap.id)}`));
       }
       if (connection) {
         // Only the connection: the intake may have drafted a tool around it.
@@ -1482,7 +1482,7 @@ function proposalCard(kind, list, ctx) {
     h("div", { class: "eyebrow" }, `Proposal: ${summary}`),
     h("ul", { class: "list" }, rows.map(row)),
     // Say what spends the owner's account before it happens (a schedule-only proposal builds nothing).
-    kind !== "schedules" && !readOnly && h("div", { class: "small faint", "data-until-built": "" }, settings?.builder === "remote" ? `${builderLabel("remote")} builds it.` : `${settings?.builder ? builderLabel(settings.builder) : "Your builder"} builds it, on its own account: your subscription, API key or cloud provider.`),
+    kind !== "schedules" && !readOnly && h("div", { class: "small faint", "data-until-built": "" }, settings?.builder === "remote" ? `${builderLabel("remote")} builds it.` : `${settings?.builder ? builderLabel(settings.builder) : "Your builder"} builds it.`),
     !readOnly && h("div", { class: "row end tight", "data-until-built": "" }, h("button", { onclick: () => ((talking = true), count(), keepTalking()) }, "Keep talking"), build),
   );
   return [card, summary];
@@ -1495,5 +1495,5 @@ const connectionLine = (conn, all) =>
     "div",
     { class: "small row tight wrap" },
     h("span", { class: "dot warn" }),
-    conn.mode === "create" ? h("span", { class: "grow row tight wrap" }, "First builds the connection", capRef({ id: slug(conn.name), name: conn.name }), "(it holds the sign-in; set up under Connections)") : ["First changes the connection ", capRef(all.get(conn.capabilityId), conn.capabilityId), `: ${conn.request}`],
+    conn.mode === "create" ? h("span", { class: "grow row tight wrap" }, "First builds the connection", capRef({ id: slug(conn.name), name: conn.name })) : ["First changes the connection ", capRef(all.get(conn.capabilityId), conn.capabilityId), `: ${conn.request}`],
   );
