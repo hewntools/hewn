@@ -246,7 +246,10 @@ a.spec-name:hover { text-decoration: underline; }
 
 /* B3 / B4 build */
 .build-center { flex: 1; display: flex; align-items: center; justify-content: center; padding: 0 var(--s4) 60px; }
-.build-card { width: min(580px, 100%); border-radius: var(--radius-xl); padding: 28px; display: flex; flex-direction: column; gap: 22px; }
+/* Solid over Home's grid: tiles don't show through its edge (#658). */
+.build-card { width: min(580px, 100%); border-radius: var(--radius-xl); padding: 28px; display: flex; flex-direction: column; gap: 22px; background: var(--sheen), var(--surface-solid); }
+/* A Request row's tag sits at the top of its row, beside its first line, however tall the row grows. */
+.request-rows > li > .pill { align-self: flex-start; margin-top: 3px; }
 .build-head { gap: var(--s4); flex-wrap: nowrap; }
 .build-title { font-size: var(--fs-xl); font-weight: 650; letter-spacing: var(--track-tight); line-height: var(--lh-tight); }
 
