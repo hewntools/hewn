@@ -1,5 +1,5 @@
 {
-  "line": "One message a day on Telegram, from your tools",
+  "line": "Get one short message a day on Telegram, with a line or two from each Official App you have.",
   "tags": [
     "Messages",
     "Daily"
@@ -28,32 +28,32 @@
     }
   ],
   "summary": {
-    "message": "Get one short message a day on Telegram, with a line or two from each Official Tool you have.",
-    "keeps": "Which lines you turned off, and every brief sent or tried (its text, when, and to whose chat) are kept in the tool. The lines themselves stay in the tools they come from.",
+    "message": "Get one short message a day on Telegram, with a line or two from each Official App you have.",
+    "keeps": "Which lines you turned off, and every brief sent or tried (its text, when, and to whose chat) are kept in the app.",
     "reaches": "",
     "findings": [
       {
         "kind": "ok",
         "title": "Briefs go only to your own chat",
-        "detail": "Briefs go through the Telegram connection's send_message, which takes no destination.",
+        "detail": "Briefs go through the Telegram connection, which sends to your own chat and takes no other.",
         "file": "capability.json",
         "line": 17
       },
       {
         "kind": "ok",
-        "title": "Only the brief lines of Official Tools are read",
-        "detail": "Habits, Issue Tracker, Todoist Today, Garmin Trend and Notion Backlog, each optional: one you don't have, haven't allowed the brief to read, or have from before Hewn 0.5 (no brief lines yet) is left out with no error. Tools you built yourself are not in the brief.",
+        "title": "Only the brief lines of Official Apps are read",
+        "detail": "Lines come from Habits, Issue Tracker, Todoist Today, Garmin Trend and Notion Backlog, when you have them and allow them. Apps you built yourself are not in the brief.",
         "file": "src/index.ts",
         "line": 17
       },
       {
         "kind": "ok",
-        "title": "No requests go out from the tool itself",
-        "detail": "Every brief goes through the connection, which holds the bot's token."
+        "title": "No requests go out from the app",
+        "detail": "Every brief goes through the connection, which holds the bot's secret."
       },
       {
         "kind": "warn",
-        "title": "Your tools' lines leave Hewn",
+        "title": "Your apps' lines leave Hewn",
         "detail": "What the brief says (habit names, issue titles) goes to Telegram's servers, as any message to your chat does."
       }
     ]
