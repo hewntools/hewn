@@ -183,6 +183,8 @@ An unknown page or section is `not_found`, naming the ones there are.
 
 One more page is listed and read by name, but left out of the search (its text is the builder brief's, which the search covers): `skills/build-a-hewn-app/SKILL.md`, the Agent Skill **build a Hewn app**. It is the brief Hewn's own builder reads, with the three calls of [an app the agent writes itself](#a-tool-the-agent-writes-itself) where the builder has its workspace, so the two never differ. The server instructions name it. A host also serves it as `text/markdown` to anyone at `/_platform/skills/build-a-hewn-app/SKILL.md`, on its web address and where agents reach `/mcp`, and the npm package carries it in `dist/skills/`.
 
+Until 0.5.x ends, a host also serves the Skill under its old name: `/_platform/skills/build-a-hewn-tool/SKILL.md`, and the page `skills/build-a-hewn-tool/SKILL.md` in `hewn_docs` (not listed).
+
 ## For host implementers
 
 A host that wants existing agents to work offers the same surface: one Streamable HTTP endpoint at `/mcp`, OAuth 2.1 with discovery metadata, dynamic client registration and PKCE, the five scopes, exactly the MCP tools in `AGENT_TOOLS` (names, scopes, descriptions, input schemas, and output schemas with the result as structured content), the catalog in the server instructions and in the descriptions of the tools marked `catalog`, `tools/list_changed` when an agent's tool list changes (a host with no standing stream, as a Hewn that may be suspended, announces `tools` without `listChanged` and sends nothing), and the `ui://hewn/widget` resource for tools marked `widgetApp`. How the owner approves agents, destructive calls and schedules is up to the host, as long as only the owner can.

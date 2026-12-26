@@ -281,6 +281,18 @@ export function refreshPointers(home: string): string[] {
 }
 
 /**
+ * Whether this `hewn serve` is the owner's own Hewn, whose agents' files (the Skill, the pointer blocks in the user's
+ * home) it may bring up to date as it starts: the one the installed service runs, or, with no service installed, one
+ * on the default home (`hewn serve` in the foreground). Never a hosted Hewn (it has no agents of its own), a copy
+ * (a restore drill: HEWN_SCHEDULES, HEWN_NETWORK) or a Hewn on another home beside it (a test's, HEWN_HOME).
+ */
+export function agentFilesAreOurs(o: { homeRoot: string; env: NodeJS.ProcessEnv; hosted: boolean; copy: boolean; serviceHomeRoot?: string }): boolean {
+  if (o.hosted || o.copy) return false;
+  if (o.serviceHomeRoot !== undefined) return o.serviceHomeRoot === o.homeRoot;
+  return !o.env.HEWN_HOME;
+}
+
+/**
  * Once per version, as Hewn starts: the Skill and the pointer blocks as this version writes them (refreshSkill,
  * refreshPointers). An upgrade runs its own refresh from the process that was running before it, the old code, which
  * knows the Skill only by its old name and path; this runs from the new code, on every way a Hewn gets new code (hewn

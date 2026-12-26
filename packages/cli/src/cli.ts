@@ -22,7 +22,7 @@ import { openUrl as openInBrowser } from "./open-url.ts";
 import { realSetupHooks } from "./setup/hooks.ts";
 import { remoteBuilder, remoteIntake, remoteJobsFromEnv } from "./builders/remote.ts";
 import * as service from "./service.ts";
-import { defaultHome, harnesses, realExec, refreshAgentFilesOnce, refreshPointers, refreshSkill } from "./setup/harnesses.ts";
+import { defaultHome, harnesses, realExec, agentFilesAreOurs, refreshAgentFilesOnce, refreshPointers, refreshSkill } from "./setup/harnesses.ts";
 import { runSetup, type WizardIO } from "./setup/wizard.ts";
 import { runFirstSetup } from "./setup/first.ts";
 import { onPath } from "./on-path.ts";
@@ -323,17 +323,6 @@ async function main() {
       // A host that runs this Hewn for its owner, who has no terminal (HEWN_HOSTED).
       const hosted = hostedFromEnv();
       if (hosted) log("hosted: the web client sends the owner to the host, not to a terminal");
-      // The agents' Skill and pointer blocks as this version writes them, once per version: the upgrade's own refresh ran
-      // in the old code. Only for the Hewn the service runs (or a hosted one), never a copy or a test's Hewn beside it.
-      if (hosted || service.installed()?.homeRoot === home.root) {
-        try {
-          const done = refreshAgentFilesOnce(defaultHome(), harnesses(), join(home.root, "agent-files-version"), upgrade.appVersion());
-          for (const dir of done?.skill ?? []) log(`the Skill ${SKILL_NAME} written to ${dir}`);
-          for (const file of done?.pointers ?? []) log(`the Hewn pointer in ${file} brought up to date`);
-        } catch (e) {
-          log(`the agents' Skill wasn't brought up to date: ${(e as Error).message}`);
-        }
-      }
       // A builder or intake in platform.json looks set but isn't: said at start, where the owner looks.
       const unread = unreadJobsLine(home, { hosted: !!hosted });
       if (unread) log(unread);
@@ -373,6 +362,18 @@ async function main() {
       // Off unless set: a host that scrapes Hewn turns it on.
       const metricsPort = Number(process.env.HEWN_METRICS_PORT ?? 0);
       if (metricsPort) startMetrics({ port: metricsPort, url: sv.url, adminToken: sv.adminToken, version: (await import("./upgrade.ts")).appVersion(), log, status: sv.status });
+      // The agents' Skill and pointer blocks as this version writes them, once per version, now that it has started: the
+      // upgrade's own refresh ran in the old code. Only for the owner's own Hewn (agentFilesAreOurs), never a copy or a
+      // test's Hewn beside it.
+      if (agentFilesAreOurs({ homeRoot: home.root, env: process.env, hosted: !!hosted, copy: Object.keys(copy).length > 0, serviceHomeRoot: service.installed()?.homeRoot })) {
+        try {
+          const done = refreshAgentFilesOnce(defaultHome(), harnesses(), join(home.root, "agent-files-version"), upgrade.appVersion());
+          for (const dir of done?.skill ?? []) log(`the Skill ${SKILL_NAME} written to ${dir}`);
+          for (const file of done?.pointers ?? []) log(`the Hewn pointer in ${file} brought up to date`);
+        } catch (e) {
+          log(`the agents' Skill wasn't brought up to date: ${(e as Error).message}`);
+        }
+      }
       log(`Hewn on ${webOrigin(port)} · MCP ${sv.url}/mcp · tunnels point at ${sv.publicUrl}${sv.publicNetwork ? ` · public listener also on ${sv.publicNetwork}` : ""} · home ${home.root}${flag("no-sandbox") ? " · workerd sandbox OFF" : ""}`);
       // Claude Code builds or talks requests through here and isn't signed in on this Hewn: said at once, not at its first build.
       if (!hosted)

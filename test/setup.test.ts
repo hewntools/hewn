@@ -8,7 +8,7 @@ import type { PendingRequest } from "@hewntools/core/agents.ts";
 import { openHome, type Home } from "@hewntools/cli/home.ts";
 import { MARKDOWN, removeBlock, SHELL, upsertBlock } from "@hewntools/cli/setup/blocks.ts";
 import { readSkill } from "@hewntools/cli/app-dir.ts";
-import { AGENT_POINTER, type Exec, harnesses, refreshAgentFilesOnce, refreshPointers, refreshSkill, skillDir, skillDirs } from "@hewntools/cli/setup/harnesses.ts";
+import { AGENT_POINTER, agentFilesAreOurs, type Exec, harnesses, refreshAgentFilesOnce, refreshPointers, refreshSkill, skillDir, skillDirs } from "@hewntools/cli/setup/harnesses.ts";
 import { authorizeUrl, connectHarness } from "@hewntools/cli/setup/connect.ts";
 import { runSetup } from "@hewntools/cli/setup/wizard.ts";
 
@@ -231,6 +231,17 @@ describe("hewn setup", () => {
     writeFileSync(join(skillDir(userHome, "claude"), "SKILL.md"), "the owner's edit");
     assert.equal(refreshAgentFilesOnce(userHome, harnesses(exec), marker, "0.5.0", "new skill"), null);
     assert.equal(readFileSync(join(skillDir(userHome, "claude"), "SKILL.md"), "utf8"), "the owner's edit");
+  });
+
+  test("whose agents' files a starting Hewn brings up to date: the service's Hewn, or the default home's with no service; never a hosted Hewn, a copy or a Hewn on another home (#739)", () => {
+    const at = (o: Partial<Parameters<typeof agentFilesAreOurs>[0]>) => agentFilesAreOurs({ homeRoot: "/u/.hewn", env: {}, hosted: false, copy: false, ...o });
+    assert.equal(at({ serviceHomeRoot: "/u/.hewn" }), true, "the service's own");
+    assert.equal(at({ serviceHomeRoot: "/u/.hewn", env: { HEWN_HOME: "/u/.hewn" } }), true, "the service's own, its home named");
+    assert.equal(at({ serviceHomeRoot: "/u/.hewn", homeRoot: "/tmp/hewn-test", env: { HEWN_HOME: "/tmp/hewn-test" } }), false, "a test's beside the service");
+    assert.equal(at({}), true, "hewn serve in the foreground, no service");
+    assert.equal(at({ homeRoot: "/tmp/hewn-test", env: { HEWN_HOME: "/tmp/hewn-test" } }), false, "a test's, no service");
+    assert.equal(at({ serviceHomeRoot: "/u/.hewn", copy: true }), false, "a restore drill's copy");
+    assert.equal(at({ hosted: true }), false, "a hosted Hewn: no agents of its own");
   });
 
   test("an upgrade brings the pointer blocks setup wrote up to date, so none names the Skill's old name; the rest of the file and a file without one stay (#739)", () => {
