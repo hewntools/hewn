@@ -58,7 +58,7 @@ describe("Get started on a hosted Hewn (#491)", () => {
   };
   const text = (p: Page) => p.eval<string>("document.body.innerText");
   const leftRows = (p: Page) => p.eval<string[]>(`[...document.querySelectorAll(".left li .col > span:first-child")].map((e) => e.textContent)`);
-  const blocks = (p: Page) => p.eval<number>(`document.querySelectorAll(".prog i").length`);
+  const blocks = (p: Page) => p.eval<number>(`document.querySelectorAll(".gsprog .sg").length`);
   const click = (p: Page, sel: string, hasText: string) =>
     p.eval(`[...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.textContent.includes(${JSON.stringify(hasText)})).click()`);
   const settle = () => new Promise((r) => setTimeout(r, 400));
@@ -67,11 +67,11 @@ describe("Get started on a hosted Hewn (#491)", () => {
   test("after the agents and how changes go live, Done for now: no address, backups or usage counts step; what's left lists only what applies; no word names a host", { skip }, async () => {
     const p = await open(HOSTED, { path: "connect", screen: "agents", done: [] });
     try {
-      assert.equal(await blocks(p), 5, "the start, the path, the agents, how changes go live, Done: the address, backups and usage counts aren't steps here");
+      assert.equal(await blocks(p), 5, "Start, First app, Agents, Approvals, Done: the address and the usage counts aren't steps here, and Backups isn't a segment");
       assert.doesNotMatch(await text(p), /\bhost/i);
       await click(p, "button", "Next");
       await settle();
-      assert.match(await text(p), /When an agent changes a tool/);
+      assert.match(await text(p), /When an agent changes an app/);
       await click(p, "button", "Next");
       await settle();
       assert.match(await text(p), /Done for now/);
@@ -82,16 +82,15 @@ describe("Get started on a hosted Hewn (#491)", () => {
       // Its Back goes to how changes go live, past the steps it doesn't have.
       await click(p, "button", "‹ Back");
       await settle();
-      assert.match(await text(p), /When an agent changes a tool/);
+      assert.match(await text(p), /When an agent changes an app/);
     } finally {
       await p.close();
     }
-    // Self-hosted, for comparison: every step, the address next, and every step open on the last screen.
+    // Self-hosted, for comparison: every segment, the address next, and every step open on the last screen.
     const own = await open(SELF, { path: "connect", screen: "agents", done: [] });
     try {
-      assert.equal(await blocks(own), 8);
-      await click(own, "button", "Next");
-      await settle();
+      assert.equal(await blocks(own), 6);
+      // The address is in Agents (#679): straight after the agents.
       await click(own, "button", "Next");
       await settle();
       assert.match(await text(own), /Reach Hewn from outside/);
@@ -110,10 +109,10 @@ describe("Get started on a hosted Hewn (#491)", () => {
   test("the agents step: a hosted Hewn isn't on this Mac, so only the agents in the cloud are there, and their Connect asks Hewn's sheet", { skip }, async () => {
     const p = await open(HOSTED, { path: "connect", screen: "agents", done: [] });
     try {
-      const rows = () => p.eval<string[]>(`[...document.querySelectorAll(".agent-row")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`);
+      const rows = () => p.eval<string[]>(`[...document.querySelectorAll(".gslist li")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`);
       assert.deepEqual(await rows(), ["claude.ai, ChatGPT Connect…"]);
       assert.doesNotMatch(await text(p), /On this Mac|reachable from outside|\bhost/i);
-      await click(p, ".agent-row button", "Connect…");
+      await click(p, ".gslist button", "Connect…");
       await settle();
       assert.deepEqual(await p.eval<string[]>("window.__asked"), ["agent"]);
     } finally {
@@ -122,27 +121,27 @@ describe("Get started on a hosted Hewn (#491)", () => {
     // Self-hosted on a Mac: Claude Code and Codex on this Mac, each with its Connect, and the ones in the cloud, which need an address.
     const own = await open({ ...SELF, mac: true }, { path: "connect", screen: "agents", done: [] });
     try {
-      const rows = await own.eval<string[]>(`[...document.querySelectorAll(".agent-row")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`);
-      assert.deepEqual(rows, ["Claude Code On this Mac Connect…", "Codex On this Mac Connect…", "claude.ai, ChatGPT In the cloud. They need Hewn reachable from outside, two screens on."]);
+      const rows = await own.eval<string[]>(`[...document.querySelectorAll(".gslist li")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`);
+      assert.deepEqual(rows, ["Claude Code On this Mac Connect…", "Codex On this Mac Connect…", "claude.ai, ChatGPT In the cloud, with an address of your own (the next step)"]);
     } finally {
       await own.close();
     }
   });
 
-  test("Build something goes straight to describing a tool, and Back to the start; Describe asks Hewn's box; no screen names a host", { skip }, async () => {
+  test("Build an app goes straight to describing an app, and Back to the start; Describe asks Hewn's box; no screen names a host", { skip }, async () => {
     const p = await open(HOSTED);
     try {
-      await click(p, "button.door", "Build something");
+      await click(p, "button.ch-go", "Build an app");
       await settle();
-      assert.match(await text(p), /Describe a tool/);
-      assert.doesNotMatch(await text(p), /Who builds your tools/);
+      assert.match(await text(p), /Describe an app/);
+      assert.doesNotMatch(await text(p), /Who builds your apps/);
       assert.doesNotMatch(await text(p), /\bhost/i);
       await click(p, "button", "‹ Back");
       await settle();
       assert.match(await text(p), /What first\?/);
-      await click(p, "button.door", "Build something");
+      await click(p, "button.ch-go", "Build an app");
       await settle();
-      await click(p, "button", "Describe a tool…");
+      await click(p, "button", "Describe an app…");
       await settle();
       assert.deepEqual(await p.eval<string[]>("window.__asked"), ["new"]);
       assert.match(await text(p), /It's building/);
@@ -152,11 +151,11 @@ describe("Get started on a hosted Hewn (#491)", () => {
     }
   });
 
-  test("left on the builder step (before it was hosted, or a link), it opens on describing a tool; self-hosted, Backups' Next asks the usage counts", { skip }, async () => {
+  test("left on the builder step (before it was hosted, or a link), it opens on describing an app; self-hosted, Backups' Next asks the usage counts", { skip }, async () => {
     const p = await open(HOSTED, { path: "build", screen: "builder", done: [] });
     try {
-      assert.match(await text(p), /Describe a tool/);
-      assert.doesNotMatch(await text(p), /Who builds your tools/);
+      assert.match(await text(p), /Describe an app/);
+      assert.doesNotMatch(await text(p), /Who builds your apps/);
     } finally {
       await p.close();
     }

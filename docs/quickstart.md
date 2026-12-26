@@ -68,29 +68,29 @@ On a healthy install, `hewn doctor` says:
 No problems.
 ```
 
-A new Hewn opens **Get started**, an app from [Official Apps](using-hewn.md#official-tools) that shows what Hewn is and asks what you want first:
+A new Hewn opens **Get started**, an app from [Official Apps](using-hewn.md#official-tools). Its first view shows you and your agents on either side of Hewn, using the same apps, and asks what you want first:
 - **Start with something ready**:
   - Official Apps, with Get started's card on top: the four parts an app can have, the ones you build too;
   - the app you install opens right after, so you can record something real;
   - back in Get started, the steps that come after any way in, below.
-- **Build something**:
+- **Build an app**:
   - choose who [builds your apps](concepts.md#hewns-two-jobs): the agent on this machine that talks each request through with you and builds it;
   - then describe your first app in Hewn's box beside it.
-- **Connect something you already use**:
+- **Connect something you use**:
   - pick a service: [GitHub](connections.md#hewns-github-connection), with its Issue Tracker, connects from here; Todoist, Garmin, Notion and Telegram open Connections;
   - Hewn's own sheets install the connection (showing what it asks for first), take its token and check it with the service, then install the app made for it;
   - a token the service refuses says why, and you paste another in the same place;
   - stop at any sheet, and what's done stays done; once it's all done, Get started goes on with the steps below.
 
-![Get started: Make your own apps. What Hewn is, drawn as you, your apps and your agents, then three ways in: Start with something ready, Build something, and Connect something you already use](images/get-started.png)
+![Get started: Apps for you and your agents. You and your agents on either side of Hewn, wired to the same apps, then three ways in: Start with something ready, Build an app, and Connect something you use](images/get-started.png)
 
-After the way you picked, the same steps come for everyone, one at a time:
-- **Let your agents use it**: what an agent does with your apps, and whether one is connected.
+A bar on top shows the steps in six parts: Start, First app, Agents, Approvals, Backups and Done (five on a Hewn run for you, which has no Backups). Pick a part to go back to it. After the first view, each step has **Back** and **Later** (to Home) at its foot, and **Next** until the last. After the way you picked, the same steps come for everyone, one at a time:
+- **Let an agent use your apps**: Claude Code and Codex on this computer, each with **Connect…**, and claude.ai and ChatGPT, which reach Hewn through the address in the next step.
+- **Reach Hewn from outside**: an address of your own, for your phone and agents in the cloud.
 - **When an agent changes an app**: the stops a change passes before it's live: its checks, a read of its code, a second look for a new app, and your approval.
   - Pick a style. **Set it up** shows what would change in a confirm from Hewn, and nothing changes until you press **Allow**.
   - Change them later in [Settings › AI](using-hewn.md#settings), and each agent in [Agents](agents.md#what-agents-can-do).
   - An agent that connects later starts from your answer on the sheet where you approve it.
-- **Reach Hewn from outside**: an address of your own, for your phone and agents in the cloud.
 - **Keep a copy of your data**: the nightly backup, and where it goes.
 - **Send anonymous usage counts?**: the question on usage counts, until it's been asked.
 - **Done for now**: where things are in Hewn, and what's left for later.

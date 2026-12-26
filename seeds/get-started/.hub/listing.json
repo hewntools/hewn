@@ -1,5 +1,5 @@
 {
-  "line": "What Hewn is, and your first tool",
+  "line": "Set up Hewn and start using your first app",
   "tags": [
     "Setup"
   ],
@@ -7,19 +7,19 @@
   "versions": [
     {
       "version": 1,
-      "line": "Three ways in: something ready, something you build, something you connect",
+      "line": "Set up Hewn and start using your first app, with you and your agents on the first view",
       "date": "2026-12-22"
     }
   ],
   "summary": {
-    "message": "Shows what Hewn is and gets you set up.",
+    "message": "Set up Hewn and start using your first app.",
     "keeps": "",
     "reaches": "",
     "findings": [
       {
         "kind": "ok",
         "title": "Sets nothing itself",
-        "detail": "Choosing a builder and sending a request happen in Hewn's own sheets, by you. Agents can't call it."
+        "detail": "You choose a builder and send a request yourself. Agents can't call it."
       }
     ]
   }
