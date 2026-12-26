@@ -8,7 +8,7 @@ import type { PendingRequest } from "@hewntools/core/agents.ts";
 import { openHome, type Home } from "@hewntools/cli/home.ts";
 import { MARKDOWN, removeBlock, SHELL, upsertBlock } from "@hewntools/cli/setup/blocks.ts";
 import { readSkill } from "@hewntools/cli/app-dir.ts";
-import { type Exec, harnesses, refreshSkill, skillDir, skillDirs } from "@hewntools/cli/setup/harnesses.ts";
+import { AGENT_POINTER, agentFilesAreOurs, type Exec, harnesses, refreshAgentFilesOnce, refreshPointers, refreshSkill, skillDir, skillDirs } from "@hewntools/cli/setup/harnesses.ts";
 import { authorizeUrl, connectHarness } from "@hewntools/cli/setup/connect.ts";
 import { runSetup } from "@hewntools/cli/setup/wizard.ts";
 
@@ -140,14 +140,14 @@ describe("hewn setup", () => {
     assert.equal(removeBlock(profile, SHELL), false, "gone");
   });
 
-  test("the Skill build-a-hewn-tool: into each agent's skills folder (Claude Code's own; ~/.agents for Codex and OpenCode), written again on every setup and on upgrade; nothing else there touched", async () => {
+  test("the Skill build-a-hewn-app: into each agent's skills folder (Claude Code's own; ~/.agents for Codex and OpenCode), written again on every setup and on upgrade; nothing else there touched", async () => {
     const mine = join(userHome, ".agents", "skills", "my-own", "SKILL.md");
     mkdirSync(join(userHome, ".agents", "skills", "my-own"), { recursive: true });
     writeFileSync(mine, "mine");
     assert.deepEqual(refreshSkill(userHome, harnesses(exec), "next"), [], "no agent set up with Hewn: nowhere");
     await run({ agents: ["claude-code", "codex"], yes: true, pointer: false });
     const skill = readSkill()!;
-    assert.match(skill, /^---\nname: build-a-hewn-tool\n/);
+    assert.match(skill, /^---\nname: build-a-hewn-app\n/);
     for (const dir of skillDirs(userHome)) assert.equal(readFileSync(join(dir, "SKILL.md"), "utf8"), skill, dir);
     writeFileSync(join(skillDir(userHome, "agents"), "SKILL.md"), "stale");
     await run({ agents: ["codex"], yes: true });
@@ -166,14 +166,97 @@ describe("hewn setup", () => {
     assert.ok(!existsSync(skillDir(userHome, "claude")), "not for an agent Hewn isn't set up with");
   });
 
-  test("connecting from the web (Agents → Add…) gives the agent the Skill too", async () => {
+  test("the Skill's old folder (build-a-hewn-tool) that Hewn wrote goes on setup and on upgrade, the new one in its place; one with anything else in it stays (#739)", async () => {
+    const old = (at: ".claude" | ".agents") => join(userHome, at, "skills", "build-a-hewn-tool");
+    const oldSkill = "---\nname: build-a-hewn-tool\ndescription: …\n---\n";
+    // Setup: Codex's old folder goes as its new one is written.
+    mkdirSync(old(".agents"), { recursive: true });
+    writeFileSync(join(old(".agents"), "SKILL.md"), oldSkill);
+    await run({ agents: ["codex"], yes: true, pointer: false });
+    assert.ok(!existsSync(old(".agents")), "setup removes it");
+    assert.equal(readFileSync(join(skillDir(userHome, "agents"), "SKILL.md"), "utf8"), readSkill());
+    // Upgrade: Claude Code's old folder, from setup before the rename, is moved to the new name.
+    mkdirSync(old(".claude"), { recursive: true });
+    writeFileSync(join(old(".claude"), "SKILL.md"), oldSkill);
+    assert.ok(refreshSkill(userHome, harnesses(exec), "next").includes(skillDir(userHome, "claude")));
+    assert.ok(!existsSync(old(".claude")), "the upgrade removes it");
+    assert.equal(readFileSync(join(skillDir(userHome, "claude"), "SKILL.md"), "utf8"), "next");
+    // Not Hewn's alone: the owner put a file of their own in it.
+    mkdirSync(old(".claude"), { recursive: true });
+    writeFileSync(join(old(".claude"), "SKILL.md"), oldSkill);
+    writeFileSync(join(old(".claude"), "notes.md"), "mine");
+    refreshSkill(userHome, harnesses(exec), "next");
+    assert.equal(readFileSync(join(old(".claude"), "notes.md"), "utf8"), "mine", "kept");
+    // A folder of that name that isn't Hewn's Skill stays too.
+    rmSync(old(".claude"), { recursive: true, force: true });
+    mkdirSync(old(".claude"), { recursive: true });
+    writeFileSync(join(old(".claude"), "SKILL.md"), "---\nname: something-else\n---\n");
+    refreshSkill(userHome, harnesses(exec), "next");
+    assert.ok(existsSync(join(old(".claude"), "SKILL.md")), "not Hewn's: kept");
+  });
+
+  test("connecting from the web (Agents → Add…) gives the agent the Skill too, in one step that also removes its old folder (#739)", async () => {
+    const old = join(userHome, ".agents", "skills", "build-a-hewn-tool");
+    mkdirSync(old, { recursive: true });
+    writeFileSync(join(old, "SKILL.md"), "---\nname: build-a-hewn-tool\n---\n");
     const h = harnesses(exec).find((x) => x.agentId === "codex")!;
     const events: [string, any][] = [];
     const ok = await connectHarness(h, { url: "http://127.0.0.1:7717/mcp", userHome }, (name, data) => void events.push([name, data]), { login: async () => 0 });
     assert.ok(ok, JSON.stringify(events));
     const plan = events.find(([n]) => n === "plan")![1].steps;
-    assert.ok(plan.some((s: { kind: string; file?: string }) => s.kind === "skill" && s.file === "~/.agents/skills/build-a-hewn-tool/SKILL.md"), JSON.stringify(plan));
+    assert.ok(plan.some((s: { kind: string; file?: string }) => s.kind === "skill" && s.file === "~/.agents/skills/build-a-hewn-app/SKILL.md"), JSON.stringify(plan));
     assert.equal(readFileSync(join(skillDir(userHome, "agents"), "SKILL.md"), "utf8"), readSkill());
+    assert.equal(plan.filter((s: { kind: string }) => s.kind === "skill").length, 1, "one line for the Skill in the sheet");
+    assert.ok(!existsSync(old), "its old folder is gone");
+  });
+
+  test("an upgrade run by the old code leaves the old Skill (it can't find its own); the new code's first start brings the Skill and the pointer up to date, once per version (#739)", () => {
+    const old = join(userHome, ".claude", "skills", "build-a-hewn-tool");
+    mkdirSync(old, { recursive: true });
+    writeFileSync(join(old, "SKILL.md"), "---\nname: build-a-hewn-tool\n---\n");
+    const claude = join(userHome, ".claude", "CLAUDE.md");
+    writeFileSync(claude, upsertBlock("# Mine\n", "## Hewn\nuse the Skill build-a-hewn-tool", MARKDOWN));
+    // The old process: its upgrade refresh reads the Skill at its old path, gone from the new code on disk.
+    assert.deepEqual(refreshSkill(userHome, harnesses(exec), ""), []);
+    assert.ok(existsSync(old), "nothing moved by the old code");
+    // The new code, as Hewn starts.
+    const marker = join(userHome, "hewn-home", "agent-files-version");
+    const done = refreshAgentFilesOnce(userHome, harnesses(exec), marker, "0.5.0", "new skill");
+    assert.deepEqual(done, { skill: [skillDir(userHome, "claude")], pointers: [claude] });
+    assert.ok(!existsSync(old));
+    assert.equal(readFileSync(join(skillDir(userHome, "claude"), "SKILL.md"), "utf8"), "new skill");
+    assert.ok(readFileSync(claude, "utf8").includes(AGENT_POINTER));
+    assert.equal(readFileSync(marker, "utf8"), "0.5.0\n");
+    // Again on the same version: nothing.
+    writeFileSync(join(skillDir(userHome, "claude"), "SKILL.md"), "the owner's edit");
+    assert.equal(refreshAgentFilesOnce(userHome, harnesses(exec), marker, "0.5.0", "new skill"), null);
+    assert.equal(readFileSync(join(skillDir(userHome, "claude"), "SKILL.md"), "utf8"), "the owner's edit");
+  });
+
+  test("whose agents' files a starting Hewn brings up to date: the service's Hewn, or the default home's with no service; never a hosted Hewn, a copy or a Hewn on another home (#739)", () => {
+    const at = (o: Partial<Parameters<typeof agentFilesAreOurs>[0]>) => agentFilesAreOurs({ homeRoot: "/u/.hewn", env: {}, hosted: false, copy: false, ...o });
+    assert.equal(at({ serviceHomeRoot: "/u/.hewn" }), true, "the service's own");
+    assert.equal(at({ serviceHomeRoot: "/u/.hewn", env: { HEWN_HOME: "/u/.hewn" } }), true, "the service's own, its home named");
+    assert.equal(at({ serviceHomeRoot: "/u/.hewn", homeRoot: "/tmp/hewn-test", env: { HEWN_HOME: "/tmp/hewn-test" } }), false, "a test's beside the service");
+    assert.equal(at({}), true, "hewn serve in the foreground, no service");
+    assert.equal(at({ homeRoot: "/tmp/hewn-test", env: { HEWN_HOME: "/tmp/hewn-test" } }), false, "a test's, no service");
+    assert.equal(at({ serviceHomeRoot: "/u/.hewn", copy: true }), false, "a restore drill's copy");
+    assert.equal(at({ hosted: true }), false, "a hosted Hewn: no agents of its own");
+  });
+
+  test("an upgrade brings the pointer blocks setup wrote up to date, so none names the Skill's old name; the rest of the file and a file without one stay (#739)", () => {
+    const claude = join(userHome, ".claude", "CLAUDE.md");
+    const codex = join(userHome, ".codex", "AGENTS.md");
+    mkdirSync(join(userHome, ".claude"), { recursive: true });
+    mkdirSync(join(userHome, ".codex"), { recursive: true });
+    const old = "## Hewn\nTo build or change a Hewn tool yourself, use the Skill build-a-hewn-tool (also in hewn_docs).";
+    writeFileSync(claude, upsertBlock("# Mine\n", old, MARKDOWN));
+    writeFileSync(codex, "# Codex rules, no Hewn block\n");
+    assert.deepEqual(refreshPointers(userHome), [claude]);
+    const now = readFileSync(claude, "utf8");
+    assert.ok(now.startsWith("# Mine\n") && now.includes(AGENT_POINTER) && !now.includes("build-a-hewn-tool"), now);
+    assert.equal(readFileSync(codex, "utf8"), "# Codex rules, no Hewn block\n");
+    assert.deepEqual(refreshPointers(userHome), [], "already up to date: none named");
   });
 
   test("re-running is idempotent and keeps user edits", async () => {
