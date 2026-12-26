@@ -362,6 +362,7 @@ One component, the same everywhere: the top bar, Info, Versions, one version's p
 - **Leaf (130) is for Hewn's own apps:** Get started and Hewn Feedback. Plum (320), leaf's complement, is their second colour inside their pages.
 - **A connection takes its service's colour.** A black-and-white brand is saturation 0: GitHub and Notion. The others: Garmin 245, Telegram 237, Todoist 30.
 - **No two apps share a glyph.** Get started is a sprout (`##.../.#.##/..##./..#../#####`).
+- **GitHub is a pixel octocat** (`#...#/#####/#####/.###./##.#.`): head with ears, body, a tentacle curling at the bottom left. The owner picked the octocat over a target (2026-12-26).
 - **"You" is a face** (`.###./#.#.#/#####/#...#/.###.`) on a grey tile. An agent is head and shoulders (`.###./.###./...../#####/#####`).
 - A new hue means a new palette inside the app's page too (its `look.json` and its CSS), not only the tile.
 

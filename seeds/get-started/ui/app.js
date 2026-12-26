@@ -120,10 +120,10 @@ const HEWN = "##..#/.#..#/.####/.#..#/.#..#";
 const SERVICES = [
   {
     id: "github",
-    connGlyph: ".###./#...#/#.#.#/#...#/.###.",
+    connGlyph: "#...#/#####/#####/.###./##.#.",
     connHue: 215,
     name: "GitHub",
-    glyph: ".###./#...#/#.#.#/#...#/.###.",
+    glyph: "#...#/#####/#####/.###./##.#.",
     hue: 0,
     s: 0,
     tool: "Issue Tracker",

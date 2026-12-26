@@ -4,7 +4,7 @@
 // passes the glyph it was made with (an Official tool's test holds that to the tool's icon.svg and hue).
 //
 //   <script src="/_platform/cap-ref.js"></script>
-//   el.append("Install the ", window.hewnCapRef("GitHub", { glyph: ".###./#...#/#.#.#/#...#/.###.", hue: 215 }), " connection");
+//   el.append("Install the ", window.hewnCapRef("GitHub", { glyph: "#...#/#####/#####/.###./##.#.", hue: 215 }), " connection");
 //
 // window.hewnCapRef(name, { glyph, hue, saturation = 1, size = 20 }) → <span class="cap-ref">
 //   glyph: five rows of five, # lit, joined by "/". Without one, the tile has the name's first letter.

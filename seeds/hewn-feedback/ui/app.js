@@ -29,7 +29,7 @@
     return el;
   }
   /** The GitHub connection, named with its glyph (its icon.svg and hue: test/seeds.test.ts holds them to it). */
-  const GITHUB = { glyph: ".###./#...#/#.#.#/#...#/.###.", hue: 215 };
+  const GITHUB = { glyph: "#...#/#####/#####/.###./##.#.", hue: 215 };
   const githubConnection = (size = 20) => ["the ", window.hewnCapRef("GitHub", { ...GITHUB, size }), " connection"];
   const mark = (kind, label) => h("span", { class: `mk ${kind}`, role: label ? "img" : null, "aria-label": label ?? null, "aria-hidden": label ? null : "true" });
 
