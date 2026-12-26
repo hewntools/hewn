@@ -672,6 +672,8 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 .account-row[aria-current="true"], .account-row[aria-current="true"] + li { border-top-color: transparent; }
 /* The apps that use a connection, as glyphs at the right of its one line (#673). */
 .account-users { flex: none; gap: 6px; }
+/* A state at a row's right, before its arrow, whole: a long name wraps first. */
+.account-row > .account-state { flex: none; }
 .account-user { display: inline-flex; }
 .agent-row { min-height: 72px; }
 .add-choice { min-height: 72px; }

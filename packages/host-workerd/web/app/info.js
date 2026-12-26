@@ -589,7 +589,8 @@ async function connectionPage(c, cap, all, agents, calls) {
   const ops = runnableOps(cap);
   const signIn = cap.operations.some((o) => o.name === "connect");
   const healthLine = h("div", { class: "muted row tight" }, skeleton("40%"));
-  const healthRow = h("li", {}, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, "Checking…")));
+  // Its health check among the operations only when it fails: connected, the line under its name says it all (#673).
+  const healthRow = h("li", { hidden: true });
   const config = cap.authorization?.config ?? [];
   const inputs = config.map((x) => ({ x, input: h("input", { type: "text", value: x.value ?? "", placeholder: x.description, autocomplete: "off" }) }));
   const save = h("button", { class: "primary sm" }, "Save");
@@ -665,7 +666,10 @@ async function connectionPage(c, cap, all, agents, calls) {
       // checked too, for the owner to tell an old failure from a new one.
       const ok = hl.status === "connected";
       put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
-      put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, `Checked ${ago(hl.checkedAt)}${hl.detail ? ` · ${hl.detail}` : ""}`)), h("span", { class: `pill ${dot}` }, hl.status === "connected" ? "ok" : word.toLowerCase()));
+      if (!ok) {
+        put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, `Checked ${ago(hl.checkedAt)}${hl.detail ? `, ${hl.detail}` : ""}`)), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
+        healthRow.hidden = false;
+      }
     })
     .catch((e) => put(healthLine, h("span", { class: "dot danger" }), e.message));
 }

@@ -46,9 +46,10 @@ async function accountsPage({ auto = false, focus = "" } = {}) {
       "li",
       { class: "link account-row", tabindex: 0, "data-id": x.id, ...(x.id === focus ? { "aria-current": "true" } : {}), onclick: () => go(href), onkeydown: (e) => e.key === "Enter" && go(href) },
       appIcon(c, { size: 32, progress: lit, waiting: b && !lit }),
-      // Its name, and under it its state, at the start of the row (the list's middle is a column).
-      h("span", { class: "grow" }, h("span", { class: "strong" }, x.name), word && h("span", { class: "row" }, h("span", { class: `pill ${tone} with-dot` }, word))),
-      !b && !held && users.length > 0 && h("span", { class: "row tight account-users", role: "group", "aria-label": "Used by" }, users),
+      // Its name, at the start of the row.
+      h("span", { class: "grow strong" }, x.name),
+      // At the right, before the row's arrow: its state when it needs you, else the apps that use it.
+      word ? h("span", { class: `pill ${tone} with-dot account-state` }, word) : users.length > 0 && h("span", { class: "row tight account-users", role: "group", "aria-label": "Used by" }, users),
     );
   };
   const newOnes = unbuilt.map((c) => ({ id: c.id, name: c.name, usedBy: [] }));
