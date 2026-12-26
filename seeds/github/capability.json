@@ -14,7 +14,7 @@
     "secrets": [
       {
         "name": "GITHUB_TOKEN",
-        "description": "A fine-grained token with Public repositories and no permissions."
+        "description": "A fine-grained token with Public repositories and no permissions. Make one at github.com/settings/personal-access-tokens/new."
       }
     ]
   },
