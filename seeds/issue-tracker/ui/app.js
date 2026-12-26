@@ -13,6 +13,8 @@
   const LEVELS = ["low", "normal", "high", "urgent"];
   const WORD = { low: "Low", normal: "Normal", high: "High", urgent: "Urgent" };
   const fmtWhen = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  // Hewn's pixel ⋯: three pixels across the middle of a 5×5 cell.
+  const MORE_GLYPH = `<svg class="btn-glyph" viewBox="0 0 5 5" shape-rendering="crispEdges" aria-hidden="true"><rect x="0" y="2" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="4" y="2" width="1" height="1"/></svg>`;
   const GH = `<svg class="ghm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg><span class="ne" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2H2.5v7.5H10V7M7 2h3v3M10 2 5.5 6.5"/></svg></span>`;
 
   const state = {
@@ -73,11 +75,9 @@
     $("count-word").textContent = n === 1 ? "needs you" : "need you";
     $("hero").classList.toggle("calm", n === 0);
     const failed = state.follows.filter((x) => x.error).length;
-    $("fetched").hidden = state.follows.length === 0;
-    $("fetched").innerHTML = [
-      failed ? `<span class="bad">${esc(plural(failed, "follow"))} couldn't be fetched: see Following.</span>` : "",
-      '<button type="button" class="link" id="refresh">Refresh</button>',
-    ].join("");
+    $("refresh").hidden = state.follows.length === 0;
+    $("fetched").hidden = !failed;
+    $("fetched").textContent = failed ? `${plural(failed, "follow")} couldn't be fetched: see Following.` : "";
   }
 
   const bars = (p) => `<span class="pri" title="${p ? `${WORD[p]} priority` : ""}" aria-label="${p ? `${WORD[p]} priority` : ""}">${LEVELS.map((_, k) => `<i class="${k <= LEVELS.indexOf(p) ? "on" : ""}"></i>`).join("")}</span>`;
@@ -89,17 +89,24 @@
       i.pull_request ? '<span class="kind">pull request</span>' : "",
       ...i.labels.slice(0, 3).map((l) => `<span class="lb">${esc(l)}</span>`),
       needs ? `<span class="why">${esc(i.why)}</span>` : "",
+      i.state === "closed" ? closedMark(i.state_reason) : "",
     ].join("");
     return `<li id="i-${i.key}" class="${needs ? "needs" : ""}${i.state === "closed" ? " closed" : ""}" data-key="${i.key}">
       <span class="flag" aria-hidden="true"></span>
       <div class="row">
         <button type="button" class="open-btn" data-open aria-expanded="${open}"><span class="t">${esc(i.title)}</span><span class="m">${meta}</span></button>
         ${i.priority ? bars(i.priority) : ""}
-        ${needs ? `<button type="button" class="seen" data-seen aria-label="Take it off Needs you" title="Take it off Needs you">✓</button>` : ""}
+        ${needs ? `<button type="button" class="seen" data-seen aria-label="Mark as seen" title="Mark as seen">✓</button>` : ""}
         <a class="gh" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open on GitHub" title="Open on GitHub">${GH}</a>
       </div>
       ${open ? opened(i) : ""}
     </li>`;
+  }
+
+  /** A closed one says so: in GitHub's purple, or grey when it wasn't done (not planned, a duplicate). */
+  function closedMark(reason) {
+    if (reason === "not_planned" || reason === "duplicate") return `<span class="not-done">${reason === "duplicate" ? "Duplicate" : "Not planned"}</span>`;
+    return `<span class="shut">${reason === "merged" ? "Merged" : "Closed"}</span>`;
   }
 
   function opened(i) {
@@ -161,7 +168,8 @@
           : !f.refreshed_at
             ? '<span class="state">Not fetched yet</span>'
             : `<span class="state"><span>${f.number ? "One issue" : plural(f.issues, "open issue")}</span><span>Fetched ${esc(fmtWhen.format(new Date(f.refreshed_at)))}</span></span>`;
-        return `<li><div class="row"><span class="what"><b>${esc(what)}</b>${how}</span><button type="button" class="sm" data-unfollow="${esc(f.repo)}"${f.number ? ` data-number="${f.number}"` : ""}>Unfollow</button></div></li>`;
+        // Unfollow is in the row's ⋯ menu, and asks first.
+        return `<li><div class="row"><span class="what"><b>${esc(what)}</b>${how}</span><span class="more-wrap"><button type="button" class="ghost sm icon-only" data-more aria-haspopup="menu" aria-expanded="false" aria-label="More for ${esc(what)}">${MORE_GLYPH}</button><span class="menu more-menu" role="menu" hidden><button type="button" class="menu-item danger" role="menuitem" data-unfollow="${esc(f.repo)}"${f.number ? ` data-number="${f.number}"` : ""}>Unfollow…</button></span></span></div></li>`;
       })
       .join("")}</ul>`;
   }
@@ -208,8 +216,29 @@
       state.panel = state.panel === panel.dataset.panel ? null : panel.dataset.panel;
       return render();
     }
+    const more = ev.target.closest("[data-more]");
+    if (more) {
+      const menu = more.nextElementSibling;
+      const open = menu.hidden;
+      closeMenus();
+      menu.hidden = !open;
+      more.setAttribute("aria-expanded", String(open));
+      if (open) menu.querySelector("button")?.focus();
+      return;
+    }
     const unf = ev.target.closest("[data-unfollow]");
-    if (unf) return unfollow(unf.dataset.unfollow, unf.dataset.number ? Number(unf.dataset.number) : null);
+    if (unf) {
+      closeMenus();
+      const repo = unf.dataset.unfollow;
+      const number = unf.dataset.number ? Number(unf.dataset.number) : null;
+      const what = number ? `${repo}#${number}` : repo;
+      const ok = await askConfirm({
+        title: `Unfollow ${what}?`,
+        text: number ? "It goes from this page." : "Its issues go from this page.",
+      });
+      if (ok) await unfollow(repo, number);
+      return;
+    }
     if (!li) return;
     const key = Number(li.dataset.key);
     const i = find(key);
@@ -235,7 +264,34 @@
 
   document.addEventListener("click", (ev) => {
     if (ev.target.closest("#refresh")) refresh();
+    if (!ev.target.closest(".more-wrap")) closeMenus();
   });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape") return;
+    const open = document.querySelector(".more-menu:not([hidden])");
+    if (!open) return;
+    closeMenus();
+    open.previousElementSibling.focus();
+  });
+
+  function closeMenus() {
+    for (const m of document.querySelectorAll(".more-menu")) {
+      m.hidden = true;
+      m.previousElementSibling?.setAttribute("aria-expanded", "false");
+    }
+  }
+
+  /** Asks first, in the app's own sheet (not the browser's confirm()). */
+  function askConfirm({ title, text }) {
+    const d = $("confirm-dialog");
+    $("cd-title").textContent = title;
+    $("cd-text").textContent = text;
+    $("cd-text").hidden = !text;
+    d.returnValue = "";
+    d.showModal();
+    $("cd-cancel").focus();
+    return new Promise((resolve) => d.addEventListener("close", () => resolve(d.returnValue === "ok"), { once: true }));
+  }
   $("retry").addEventListener("click", load);
 
   let fetching = false;
@@ -243,13 +299,14 @@
     if (fetching) return;
     fetching = true;
     const b = $("refresh");
-    if (b) b.textContent = "Fetching…";
+    const word = b.querySelector(".word");
+    word.textContent = "Fetching…";
+    b.disabled = true;
     const r = await call("refresh", {});
     fetching = false;
-    if (r.error) {
-      if (b) b.textContent = "Refresh";
-      return toast(r.error);
-    }
+    word.textContent = "Refresh";
+    b.disabled = false;
+    if (r.error) return toast(r.error);
     const failed = r.result.follows.filter((f) => f.error);
     if (failed.length) toast(`${plural(failed.length, "follow")} couldn't be fetched: see Following.`);
     await load();

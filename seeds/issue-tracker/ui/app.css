@@ -4,6 +4,7 @@
   --teal: light-dark(#186278, #74d3ee);
   --teal-soft: light-dark(rgb(24 98 120 / 0.16), rgb(116 211 238 / 0.16));
   --need: light-dark(#a35a00, #ffb547);
+  --closed: light-dark(#8e3a80, #dca0d0);
 
   --accent: var(--teal);
   --accent-text: light-dark(#ffffff, #092933);
@@ -33,9 +34,9 @@
 .follow { display: flex; gap: 8px; }
 .follow input { flex: 1; min-width: 0; }
 #follow-error { margin-top: var(--s2); }
-.fetched { margin: var(--s2) 0 0; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: var(--fs-xs); color: var(--text-3); }
-.fetched .bad { color: var(--danger); }
-.fetched button.link { font-size: inherit; }
+.fetched { margin: var(--s2) 0 0; font-size: var(--fs-xs); color: var(--danger); }
+.follow #refresh { gap: 6px; color: var(--teal); }
+.follow #refresh svg { width: 15px; height: 15px; flex: none; }
 #load-error { margin-top: var(--s4); }
 
 /* ---------- The lists ---------- */
@@ -60,7 +61,9 @@ li.needs .flag { background: var(--need); }
 .lb { padding: 1px 6px; border-radius: 5px; background: var(--surface-2); color: var(--text-2); }
 .kind { color: var(--teal); font-weight: 600; }
 .why { color: var(--need); font-weight: 600; }
-li.closed .t { color: var(--text-2); }
+/* A closed one says so in GitHub's purple. Not planned is grey. */
+.shut { color: var(--closed); font-weight: 600; }
+.not-done { color: var(--text-3); font-weight: 600; }
 
 /* Priority: four bars, as many lit as it's high. */
 .pri { display: flex; gap: 2px; flex: none; }
@@ -104,6 +107,13 @@ li.closed .t { color: var(--text-2); }
 .follows .what b { font-family: var(--mono); font-size: var(--fs-sm); font-weight: 500; overflow-wrap: anywhere; }
 .follows .state { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: var(--fs-xs); color: var(--text-3); }
 .follows .state.bad { color: var(--danger); }
+.more-wrap { position: relative; flex: none; }
+.more-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; min-width: 160px; }
+.more-menu[hidden] { display: none; }
+dialog.confirm { width: min(440px, calc(100vw - 24px)); }
+dialog.confirm h2 { margin: 0 0 var(--s2); font: 650 var(--fs-lg)/1.25 var(--round); overflow-wrap: anywhere; }
+dialog.confirm p { margin: 0; }
+dialog.confirm .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: var(--s5); }
 .empty-line { margin: 0; padding: 16px 0; color: var(--text-2); font-size: var(--fs-sm); }
 .first-run { margin-top: var(--s5); color: var(--text-2); }
 .first-run strong { display: block; color: var(--text); margin-bottom: 4px; }
@@ -113,6 +123,9 @@ li.closed .t { color: var(--text-2); }
 
 @media (max-width: 600px) {
   .page { padding-top: var(--s5); }
+  .follow #refresh { padding-inline: 10px; }
+  /* An icon on a phone, where the word would cut the box short; the word stays its name. */
+  .follow #refresh .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .big { font-size: 52px; }
   .seen, .gh { min-height: 40px; }
   .seen { width: 40px; }

@@ -23,6 +23,7 @@
       <label for="follow-what" class="visually-hidden">Follow a repository or an issue</label>
       <input type="text" id="follow-what" name="what" placeholder="owner/name or a GitHub link" spellcheck="false">
       <button type="submit" id="follow-btn">Follow</button>
+      <button type="button" class="ghost" id="refresh" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M12.5 1.8v2.6H9.9"/></svg><span class="word">Refresh</span></button>
     </form>
     <div class="notice danger" id="follow-error" role="alert" hidden></div>
     <p class="fetched" id="fetched" hidden></p>
@@ -36,6 +37,13 @@
       <ul class="list"><li class="sk"><span class="skeleton row-skeleton"></span></li><li class="sk"><span class="skeleton row-skeleton"></span></li></ul>
     </div>
   </main>
+  <dialog id="confirm-dialog" class="confirm" role="alertdialog" aria-labelledby="cd-title" aria-describedby="cd-text">
+    <form method="dialog">
+      <h2 id="cd-title"></h2>
+      <p id="cd-text" class="muted"></p>
+      <div class="actions"><button value="" class="ghost" id="cd-cancel">Cancel</button><button value="ok" class="danger solid" id="cd-ok">Unfollow</button></div>
+    </form>
+  </dialog>
   <div class="toast-region" id="toasts" aria-live="polite"></div>
   <script src="app.js"></script>
 </body>

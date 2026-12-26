@@ -52,12 +52,12 @@ Issue Tracker, in Official Apps, follows issues on GitHub through this connectio
 - **Needs you:** an open issue or pull request needs you when someone mentions you, or replies after your last comment. Bots don't count.
   - "You" is the GitHub account the connection's token belongs to.
   - The conversation's comments count, the first 300 of them. A pull request's reviews and review comments aren't read.
-  - Your own comment on GitHub clears it, and so does its **✓** in the list. A new mention or reply brings it back.
+  - Your own comment on GitHub clears it, and so does its **✓** (**Mark as seen**) in the list. A new mention or reply brings it back.
   - The ones you marked urgent or high come first. A priority on its own doesn't put an issue there.
   - Its page, the widget, Daily Brief's line and your agents (`needs_attention`) get the same list.
 - **Open:** the other open issues, under Needs you. Each row's GitHub button opens it on GitHub in a new tab.
 - **Yours:** a priority (urgent, high, normal, low) and a note on each issue. A tap on an issue opens them under it. The note saves when you leave it. They stay in the app: GitHub never sees them.
-- **Closed** and **Following:** below the lists. Closed lists what was closed. Following lists what you follow, with **Unfollow** on each.
+- **Closed** and **Following:** below the lists. Closed lists what was closed. Following lists what you follow. **Unfollow…** is in each one's **⋯** menu, and asks first.
 
 It writes nothing to GitHub.
 
