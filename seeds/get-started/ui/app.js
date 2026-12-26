@@ -564,7 +564,6 @@ const SCREENS = {
         !hosted && row(logo("openai", 32), "Codex", `On ${here()}`, connect(false)),
         row(el("div", { class: "pics" }, logo("claude", 32), logo("openai", 32)), "claude.ai, ChatGPT", hosted ? null : "In the cloud, with an address of your own (the next step)", hosted && connect(setup.agents !== true)),
       ),
-      setup.agents === true && el("p", { class: "said ok-ink" }, "An agent is connected."),
       foot(wayIn(true), nextAfter("agents")),
     ];
   },

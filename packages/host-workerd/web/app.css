@@ -522,9 +522,6 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* On a phone: the steps over the key sheet wrap, and so does the long address of where to make one. */
 .key-steps .btn.link { white-space: normal; overflow-wrap: anywhere; text-align: left; height: auto; }
 dialog .sheet-steps { flex-wrap: wrap; }
-/* A sheet's steps read as words, in the UI's font (#679), each number a little quieter than its step. */
-.sheet-steps .pill { font-family: var(--font); letter-spacing: normal; }
-.sheet-steps .pill .n { font-variant-numeric: tabular-nums; opacity: 0.7; }
 .hub-none { padding: var(--s5) 0; }
 .start-from { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
 .start-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

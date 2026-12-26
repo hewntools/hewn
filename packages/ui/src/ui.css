@@ -656,6 +656,9 @@ body.resizing iframe { pointer-events: none; }
 .role-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .milestones { display: inline-flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .sheet-steps { display: flex; gap: 6px; }
+/* A sheet's steps read as words, in the UI's font (#679), each number a little quieter than its step. */
+.sheet-steps .pill { font-family: var(--font); letter-spacing: normal; }
+.sheet-steps .pill > span:first-child { font-variant-numeric: tabular-nums; opacity: 0.7; }
 .command-block { display: flex; align-items: flex-start; gap: var(--s2); padding: 8px 8px 8px 12px; border-radius: 10px; background: var(--log-bg); color: var(--log-text); font: var(--fs-sm) var(--mono); }
 /* Read whole, never cut off: it wraps inside the block, Copy at its top right. */
 .command-block > span { flex: 1; min-width: 0; padding: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }

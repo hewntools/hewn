@@ -84,8 +84,8 @@ A new Hewn opens **Get started**, an app from [Official Apps](using-hewn.md#offi
 
 ![Get started: Apps for you and your agents. You and your agents on either side of Hewn, wired to the same apps, then three ways in: Start with something ready, Build an app, and Connect something you use](images/get-started.png)
 
-A bar on top shows the steps in six parts: Start, First app, Agents, Approvals, Backups and Done. Pick a part to go back to it. **Back**, **Later** (to Home) and **Next** are at the foot of each step. After the way you picked, the same steps come for everyone, one at a time:
-- **Let an agent use your apps**: Claude Code, Codex, claude.ai and ChatGPT, each with **Connect…**.
+A bar on top shows the steps in six parts: Start, First app, Agents, Approvals, Backups and Done (five on a Hewn run for you, which has no Backups). Pick a part to go back to it. After the first view, each step has **Back** and **Later** (to Home) at its foot, and **Next** until the last. After the way you picked, the same steps come for everyone, one at a time:
+- **Let an agent use your apps**: Claude Code and Codex on this computer, each with **Connect…**, and claude.ai and ChatGPT, which reach Hewn through the address in the next step.
 - **Reach Hewn from outside**: an address of your own, for your phone and agents in the cloud.
 - **When an agent changes an app**: the stops a change passes before it's live: its checks, a read of its code, a second look for a new app, and your approval.
   - Pick a style. **Set it up** shows what would change in a confirm from Hewn, and nothing changes until you press **Allow**.

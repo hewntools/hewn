@@ -501,7 +501,8 @@ try {
     await picker.getByRole("button", { name: "Use Claude Code" }).click();
     await picker.waitFor({ state: "detached" });
     await getStarted().getByText("Your builder is chosen.").waitFor();
-    await getStarted().getByRole("button", { name: "Next ›" }).and(page.locator(":enabled")).waitFor();
+    // Chosen: its row offers another (Next goes on either way, none forced).
+    await getStarted().getByRole("button", { name: "Choose another…" }).waitFor();
     await page.screenshot({ path: shot("agents") });
   });
 

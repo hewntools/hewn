@@ -619,11 +619,10 @@ export function pickerSheet({ icon, title, sub, options, value = null, note, con
   );
 }
 
-/** Step pills for a multi-step Form: "1 · Account ✓", "2 · Code". */
 /** A sheet's steps as pills. A label is words, or a function that draws it (a tool with its glyph: drawn anew each time). */
 // In the UI's font, sentence case, the number and the step apart by the pill's gap: no dot between (the design steward, #679).
 export const sheetSteps = (labels, at) =>
-  h("div", { class: "sheet-steps" }, labels.map((l, i) => h("span", { class: `pill ${i < at ? "ok" : i === at ? "accent" : ""}` }, h("span", { class: "n" }, String(i + 1)), h("span", {}, typeof l === "function" ? l() : l), i < at ? "✓" : "")));
+  h("div", { class: "sheet-steps" }, labels.map((l, i) => h("span", { class: `pill ${i < at ? "ok" : i === at ? "accent" : ""}` }, h("span", {}, String(i + 1)), h("span", {}, typeof l === "function" ? l() : l), i < at ? "✓" : "")));
 
 /**
  * Form: edit values. `build(close, api)` returns the body; it calls api.actions(...) for the
