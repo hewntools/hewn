@@ -299,12 +299,11 @@
     if (fetching) return;
     fetching = true;
     const b = $("refresh");
-    const word = b.querySelector(".word");
-    word.textContent = "Fetching…";
+    b.textContent = "Fetching…";
     b.disabled = true;
     const r = await call("refresh", {});
     fetching = false;
-    word.textContent = "Refresh";
+    b.textContent = "Refresh";
     b.disabled = false;
     if (r.error) return toast(r.error);
     const failed = r.result.follows.filter((f) => f.error);
