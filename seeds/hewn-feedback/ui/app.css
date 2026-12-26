@@ -31,7 +31,7 @@ button.quiet:hover { background: var(--surface-2); color: var(--text); }
 .hero { display: flex; flex-direction: column; gap: 6px; }
 .hero-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); }
 .hero h1 { margin: 0; display: flex; align-items: baseline; gap: 12px; line-height: 1; }
-.count { font: 600 92px/0.85 var(--serif); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.count { font: 600 92px/0.85 var(--serif); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--open); }
 .count-word { font: 500 30px/1 var(--serif); color: var(--text); }
 .hero-sub { margin: 6px 0 0; font-size: var(--fs-sm); color: var(--text-2); }
 .strip { list-style: none; margin: 18px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 14px 18px; }
