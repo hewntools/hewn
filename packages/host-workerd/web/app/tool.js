@@ -93,8 +93,8 @@ function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false, creat
   const grip = h("div", { class: "drawer-grip", role: "separator", "aria-orientation": "vertical", "aria-label": "Drawer width", tabindex: 0 });
   const headTools = h("span", { class: "row tight" });
   // `create`: a new tool (Get started's Build path asks for it): the box where the owner describes one and sends it.
-  const label = create ? h("span", { class: "eyebrow" }, "New tool") : [h("span", { class: "eyebrow" }, "Change"), capRef(c)];
-  const el = h("aside", { class: "drawer", "aria-label": create ? "New tool" : `Change ${c.name}` }, grip, h("div", { class: "drawer-head" }, h("span", { class: "row tight" }, label), h("span", { class: "row tight" }, headTools, close)), body);
+  const label = create ? h("span", { class: "eyebrow" }, "New app") : [h("span", { class: "eyebrow" }, "Change"), capRef(c)];
+  const el = h("aside", { class: "drawer", "aria-label": create ? "New app" : `Change ${c.name}` }, grip, h("div", { class: "drawer-head" }, h("span", { class: "row tight" }, label), h("span", { class: "row tight" }, headTools, close)), body);
   resizable(el, grip);
   let intake = null;
   /** The versions a build's panel here said were ready ("vN is ready", with Reload): the page's note leaves them to it. */
@@ -115,7 +115,7 @@ function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false, creat
         // Undone: say so (the notice no longer names the version that's gone).
         const undo = h("button", { class: "sm ghost", onclick: () => undoChange(c, b).then(() => (onReload(), put(notice, h("span", { class: "grow" }, h("b", {}, `Back to v${(b.resultVersion ?? 2) - 1}.`)), more())), fail) }, "Undo");
         // Once reloaded, it says so (no Reload to press again), and offers the next change.
-        const shown = () => put(notice, h("span", { class: "grow" }, h("b", {}, `${v} is on screen.`)), more(), undo);
+        const shown = () => put(notice, h("span", { class: "grow" }, h("b", {}, `${v} is open.`)), more(), undo);
         put(notice, h("span", { class: "grow" }, h("b", {}, `${v} is ready.`), " Reload to see it."), h("button", { class: "sm primary", onclick: () => (onReload(), shown()) }, "Reload"), undo);
         return notice;
       },
@@ -751,7 +751,7 @@ async function runPage(id, q) {
     }),
     h("span", { class: "spacer" }),
     // No screen yet: a quiet way to ask for one, in the change drawer.
-    !cap.ui?.available && cap.kind !== "connection" && h("div", { class: "small faint side-foot" }, h("span", {}, "Want a UI?"), h("button", { class: "link", onclick: () => drawerApi.open("Give it a proper screen") }, "Give it a proper screen ›")),
+    !cap.ui?.available && cap.kind !== "connection" && h("div", { class: "small faint side-foot" }, h("span", {}, "Want a page?"), h("button", { class: "link", onclick: () => drawerApi.open("Give it a proper page") }, "Give it a proper page ›")),
   );
   const main = h("main", { class: "run" }, list, right);
   const drawerApi = {};

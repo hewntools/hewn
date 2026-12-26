@@ -156,7 +156,7 @@ const NPM_READS = [".npmrc", "package.json", "package-lock.json", "npm-shrinkwra
  */
 function npmInstall(cwd: string): Promise<string[]> {
   const problems = npmProblems(cwd);
-  if (problems.length) return Promise.reject(new Error(`npm won't run for this tool: ${problems.join("; ")}`));
+  if (problems.length) return Promise.reject(new Error(`npm won't run for this app: ${problems.join("; ")}`));
   return new Promise((resolve, reject) => {
     const out: string[] = [];
     const child = spawn("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error", "--git=false", "--replace-registry-host=always"], { cwd, stdio: ["ignore", "pipe", "pipe"] });
@@ -198,7 +198,7 @@ export async function npmAudit(cwd: string, ms = AUDIT_MS): Promise<Audit> {
   const dir = mkdtempSync(join(scratchDir(), "hewn-audit-"));
   try {
     const pkg = readFileSync(join(cwd, "package.json"));
-    if (dependencyProblems({ "package.json": new Uint8Array(pkg) }).length) return { unchecked: "npm won't run for this tool" };
+    if (dependencyProblems({ "package.json": new Uint8Array(pkg) }).length) return { unchecked: "npm won't run for this app" };
     writeFileSync(join(dir, "package.json"), pkg);
     writeFileSync(join(dir, "package-lock.json"), readFileSync(lock));
     writeFileSync(join(dir, "user.npmrc"), "");

@@ -412,8 +412,8 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
   const lost = (what: string, sentAt: number, e: ToolsUnreachable, token?: string) => {
     const stall = tools.stall();
     if (!stall || sentAt > stall.at) return new PlatformError("operation_failed", `${what} failed: ${e.message}`);
-    if (stall.suspects && !(token && stall.suspects.has(token))) return new PlatformError("operation_failed", `${what} failed: another tool's code held up Hewn's tools while this ran, and they were restarted (${stall.why})`, { heldUp: true });
-    return new PlatformError("operation_failed", `${what} failed: stalled: Hewn's tools stopped responding while this ran and were restarted (${stall.why})`, { stalled: true });
+    if (stall.suspects && !(token && stall.suspects.has(token))) return new PlatformError("operation_failed", `${what} failed: another app's code held up Hewn's apps while this ran, and they were restarted (${stall.why})`, { heldUp: true });
+    return new PlatformError("operation_failed", `${what} failed: stalled: Hewn's apps stopped responding while this ran and were restarted (${stall.why})`, { stalled: true });
   };
   /**
    * Once the tools process went away (it stopped responding, or exited), nothing is sent until the supervisor says a new

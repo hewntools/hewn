@@ -246,7 +246,7 @@ describe("workerd host (integration)", () => {
     assert.ok(Date.now() - asked < 1000, `Hewn answered while a tool spun (${Date.now() - asked}ms)`);
     const err = await spin;
     assert.ok(err instanceof Error, "the stuck call fails instead of hanging");
-    assert.match(err.message, /spin@1 failed: stalled: Hewn's tools stopped responding/);
+    assert.match(err.message, /spin@1 failed: stalled: Hewn's apps stopped responding/);
     while (sv.toolsRestarts() === before.tools && Date.now() - started < 10_000) await new Promise((r) => setTimeout(r, 50));
     assert.equal(sv.toolsRestarts(), before.tools + 1, "the tools were restarted, once");
     assert.equal(sv.restarts(), before.platform, "the platform wasn't");

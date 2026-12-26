@@ -1,3 +1,3 @@
 ### New
 
-- **A Telegram connection** is in Official Tools. Your tools and agents can send messages to you through your own bot. A one-time pairing code sets the chat it sends to, so a stranger who finds your bot can't take its place. It sends to that chat only, and reads no messages after that. See [Hewn's Telegram connection](docs/connections.md#hewns-telegram-connection).
+- **A Telegram connection** is in Official Apps. Your apps and agents can send messages to you through your own bot. A one-time pairing code sets the chat it sends to, so a stranger who finds your bot can't take its place. It sends to that chat only, and reads no messages after that. See [Hewn's Telegram connection](docs/connections.md#hewns-telegram-connection).

@@ -23,10 +23,10 @@ function reviewTitle(b, all) {
   const who = actorLabel(b.requestedBy, all);
   const ref = capRef(all.get(b.capabilityId), b.capabilityId);
   // A fix you asked for of a held change's warnings: held again, for you to allow.
-  if (b.request?.fixOf) return h("span", { class: "title-ref" }, b.kind === "create" ? "The builder fixed the warnings in a new tool, " : "The builder fixed the warnings in ", ref);
+  if (b.request?.fixOf) return h("span", { class: "title-ref" }, b.kind === "create" ? "The builder fixed the warnings in a new app, " : "The builder fixed the warnings in ", ref);
   const ops = b.review.newOperations.map((o) => `“${opLabel(o.key)}”`);
   // A new tool: everything in it is new.
-  if (b.kind === "create") return h("span", { class: "title-ref" }, b.builder === "submitted" ? `${who} wrote a new tool, ` : `${who} asked for a new tool, `, ref);
+  if (b.kind === "create") return h("span", { class: "title-ref" }, b.builder === "submitted" ? `${who} wrote a new app, ` : `${who} asked for a new app, `, ref);
   // A change the agent wrote itself (submitted) says so; else it asked Hewn's builder for it.
   if (b.builder === "submitted") return h("span", { class: "title-ref" }, ops.length ? [`${who} wrote a change that adds ${andList(ops)} to `, ref] : [`${who} wrote a change to `, ref]);
   return h("span", { class: "title-ref" }, ops.length ? [`${who} wants to add ${andList(ops)} to `, ref] : [`${who} wants to change `, ref]);
@@ -64,7 +64,7 @@ function reviewAsks(r) {
   // With One Allow, the rows below name them: here only why it waits.
   const named = (list) => (r.allow ? "" : ` (${list.join(", ")})`);
   const what = a && [a.grants.length && `new access${named(a.grants)}`, a.settings.length && `${a.settings.length === 1 ? "a new or changed setting" : "new or changed settings"}${named(a.settings)}`].filter(Boolean);
-  const lines = [what?.length && `It asks for ${andList(what)}, which waits for you${r.allow ? ": they're below" : ""}.`, r.moved && "The tool was rolled back, changed or deleted while this was built, so it waits for you."].filter(Boolean);
+  const lines = [what?.length && `It asks for ${andList(what)}, which waits for you${r.allow ? ": they're below" : ""}.`, r.moved && "The app was rolled back, changed or deleted while this was built, so it waits for you."].filter(Boolean);
   return lines.length ? h("div", { class: "small muted" }, lines.join(" ")) : null;
 }
 
@@ -216,7 +216,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
       wantRows.length > 0 && [h("div", { class: "eyebrow" }, "It wants to"), requestRows(wantRows)],
       modelSlot,
       keyFill.length > 0 && h("div", { class: "small faint" }, "Keys are kept encrypted with your other secrets. Hewn never shows them to agents."),
-      h("div", { class: "small faint" }, `${picks.size ? "Allow gives it what's switched on. " : ""}You can take access back on the tool's Info page.`),
+      h("div", { class: "small faint" }, `${picks.size ? "Allow gives it what's switched on. " : ""}You can take access back on the app's Info page.`),
     ),
     warning,
     values: () => {
@@ -236,7 +236,7 @@ function reviewChanges(r) {
   if (!c) return null;
   return [
     r.connection && [false, "It's a connection: this code holds your sign-in for that service"],
-    c.ui ? [false, "The screen changes"] : [true, "Screen unchanged"],
+    c.ui ? [false, "The page changes"] : [true, "Page unchanged"],
     c.migrations.length ? [false, `How data is stored changes (${c.migrations.join(", ")})`] : [true, "No change to how data is stored"],
     // With One Allow, the rows below name the new access, each with its switch: not again here.
     c.newGrants.length ? !r.allow && [false, `Asks for new access: ${c.newGrants.join(", ")} (you approve that separately)`] : [true, "No new access"],
@@ -345,7 +345,7 @@ const warningsAsk = (b, all, findings = []) => {
   const what = [checks.length > 0 && "Hewn's checks", findings.length > 0 && "the reading of its code"].filter(Boolean).join(" and ");
   const at = (x) => (x.file ? ` (${x.file}${x.line ? `:${x.line}` : ""})` : "");
   const lines = [...checks.map((w) => `- ${w.message}${at(w)}`), ...findings.map((f) => `- ${f.title}${f.detail ? `: ${f.detail}` : ""}${at(f)}`)];
-  return `Fix what ${what} warned about in ${b.request?.fixOf ? "this" : `${actorLabel(b.requestedBy, all)}'s`} ${b.kind === "create" ? "new tool" : "change"}, and change nothing else:\n${lines.join("\n")}`;
+  return `Fix what ${what} warned about in ${b.request?.fixOf ? "this" : `${actorLabel(b.requestedBy, all)}'s`} ${b.kind === "create" ? "new app" : "change"}, and change nothing else:\n${lines.join("\n")}`;
 };
 /** The card's line under its title: "It passed its checks" (with 2 warnings). */
 const warnedWords = (ws = []) => `It passed its checks${ws.length ? ` with ${ws.length === 1 ? "a warning" : `${ws.length} warnings`}` : ""}. It goes live only if you allow it.`;

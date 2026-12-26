@@ -713,7 +713,7 @@ export class Builds extends Domain {
     if (RESERVED_IDS.has(named)) throw new PlatformError("invalid_request", `'${named}' is reserved; choose another name`);
     // A live tool's name is its own. Otherwise the name is free, and the tool takes the next free id: one a deleted
     // tool keeps, or a live one shown by another name ("Running Log" renamed "Runs"), is passed over.
-    if (nameTaken(this.registry, named)) throw new PlatformError("conflict", `You already have a tool called ${req.name.trim()}. Pick another name.`);
+    if (nameTaken(this.registry, named)) throw new PlatformError("conflict", `You already have an app called ${req.name.trim()}. Pick another name.`);
     const id = freeId(this.registry, named);
     const existing = this.registry.getCapability(id);
     if (existing?.activeVersion) throw new PlatformError("conflict", `capability '${id}' already exists`);
@@ -1408,7 +1408,7 @@ export class Builds extends Domain {
     if (old.builder === "submitted") throw new PlatformError("conflict", `${old.request.submittedBy ?? old.requestedBy} wrote this one; it submits its files again instead of retrying`);
     if (old.request.filesOnly) throw new PlatformError("conflict", "this saved files you wrote; save them again instead of retrying");
     // A Polish from before Polish was removed (#692): nothing runs one any more.
-    if (isPolish(old.request)) throw new PlatformError("conflict", "this was a Polish, which Hewn no longer has; ask for the change in the tool's Change panel instead of retrying");
+    if (isPolish(old.request)) throw new PlatformError("conflict", "this was a Polish, which Hewn no longer has; ask for the change in the app's Change panel instead of retrying");
     const req: Record<string, any> = { ...old.request };
     delete req.retryOf;
     delete req.autoRetryOf;
@@ -3023,7 +3023,7 @@ export function turnSaid(t: BuildTurn): string {
   let text = t.content.trim();
   if (r?.kind === "draft" && named(r.draft)) text = [message, `(It drafted ${named(r.draft)})`].filter(Boolean).join("\n");
   else if (r?.kind === "draft" && change(r.draft)) text = [message, `(It drafted a change: ${change(r.draft)})`].filter(Boolean).join("\n");
-  else if (r?.kind === "new_tool" && named(r.draft)) text = [message, `(It drafted a new tool to start from New tool: ${named(r.draft)})`].filter(Boolean).join("\n");
+  else if (r?.kind === "new_tool" && named(r.draft)) text = [message, `(It drafted a new tool to start from New app: ${named(r.draft)})`].filter(Boolean).join("\n");
   else if (r?.kind === "ideas" && Array.isArray(r.ideas) && r.ideas.length && r.ideas.every(named)) text = [message, `(It offered:\n${r.ideas.map((d) => `- ${named(d)}`).join("\n")})`].filter(Boolean).join("\n");
   if (text.length > OWNERS_TURN_CHARS) text = `${cutAt(text, OWNERS_TURN_CHARS)}…`;
   return `${text}${attached}`;

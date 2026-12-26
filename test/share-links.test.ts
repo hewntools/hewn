@@ -132,7 +132,7 @@ describe("share links: one version, until it expires or is revoked", () => {
   test("where a tool came from, in Info's words: a link shows its host", () => {
     assert.equal(sourceWords({ id: "x", version: 1, hash: "a".repeat(64), from: "link", host: "anna.example.com" }, true), "from a link · anna.example.com");
     assert.equal(sourceWords({ id: "x", version: 1, hash: "a".repeat(64), from: "link", host: "anna.example.com" }), "from anna.example.com");
-    assert.equal(sourceWords({ id: "x", version: 1, hash: "a".repeat(64), from: "hub" }, true), "from Official Tools");
+    assert.equal(sourceWords({ id: "x", version: 1, hash: "a".repeat(64), from: "hub" }, true), "from Official Apps");
   });
 });
 

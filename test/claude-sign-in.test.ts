@@ -204,12 +204,12 @@ describe("doctor: Claude Code's sign-in only where it builds or talks requests t
     const checks = await base({ builder: "claude", intake: "claude" }, true);
     keychain = "open";
     const by = Object.fromEntries(checks.map((c) => [c.name, c]));
-    assert.equal(by["Builds tools"].state, "ok");
-    assert.match(by["Builds tools"].detail, /^Claude Code found, runs on your Anthropic API key \(Settings › AI › Runs on\)/);
+    assert.equal(by["Builds apps"].state, "ok");
+    assert.match(by["Builds apps"].detail, /^Claude Code found, runs on your Anthropic API key \(Settings › AI › Runs on\)/);
     for (const n of ["Claude Code keychain", "Claude Code sign-in", "Claude -p"]) assert.ok(!by[n], n);
-    assert.ok(!checks.some((c) => c.state === "fail" && /Claude|Builds tools/.test(c.name)), JSON.stringify(checks.filter((c) => c.state === "fail")));
+    assert.ok(!checks.some((c) => c.state === "fail" && /Claude|Builds apps/.test(c.name)), JSON.stringify(checks.filter((c) => c.state === "fail")));
     // On the sign-in, the same Hewn fails.
-    assert.equal((await base({ builder: "claude", intake: "claude" })).find((c) => c.name === "Builds tools")!.state, "fail");
+    assert.equal((await base({ builder: "claude", intake: "claude" })).find((c) => c.name === "Builds apps")!.state, "fail");
   });
   test("talks on Claude Code, builds on Codex: its sign-in and the -p tripwire have lines", async () => {
     const by = Object.fromEntries((await base({ builder: "codex", intake: "claude" })).map((c) => [c.name, c]));

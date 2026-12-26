@@ -2,12 +2,12 @@
 
 Hewn runs on your own machine: macOS, Linux, or Windows through WSL.
 
-Install it where the agent that [builds your tools](concepts.md#hewns-two-jobs) (Claude Code, Codex or OpenCode) is signed in. To try it, that's the computer you work on. For agents in the cloud and your phone, put it on a machine that stays on ([which box](which-box.md)) and follow [Using Hewn from anywhere](remote-access.md) after this, or run it [in Docker](docker.md).
+Install it where the agent that [builds your apps](concepts.md#hewns-two-jobs) (Claude Code, Codex or OpenCode) is signed in. To try it, that's the computer you work on. For agents in the cloud and your phone, put it on a machine that stays on ([which box](which-box.md)) and follow [Using Hewn from anywhere](remote-access.md) after this, or run it [in Docker](docker.md).
 
 ## Before you start
 
 - **Node.js 24 or newer.** `node --version`. If it's older: Use [nvm](https://github.com/nvm-sh/nvm), then `nvm install 24`.
-- **A builder:** Claude Code (`claude`), Codex (`codex`) or OpenCode (`opencode`), installed and signed in: with a subscription, an API key, or a cloud provider such as Amazon Bedrock or Google Vertex AI (OpenCode: any provider it supports, a local model server too). It writes and tests your tools.
+- **A builder:** Claude Code (`claude`), Codex (`codex`) or OpenCode (`opencode`), installed and signed in: with a subscription, an API key, or a cloud provider such as Amazon Bedrock or Google Vertex AI (OpenCode: any provider it supports, a local model server too). It writes and tests your apps.
 - **Linux:** Ubuntu 22.04 or newer, or another distribution with glibc 2.28 or newer.
 - **A machine that stays on,** for agents in the cloud: they call when you're not there. Your laptop is fine to try Hewn. See [Which box](which-box.md).
 
@@ -57,7 +57,7 @@ On a healthy install, `hewn doctor` says:
 ✔ workerd       installed
 ✔ Sandbox       Seatbelt: workerd and builders are confined
 ✔ Secrets key   in the macOS Keychain
-✔ Builds tools  Claude Code found, signed in on this Hewn
+✔ Builds apps   Claude Code found, signed in on this Hewn
 ✔ Claude -p     uses Claude Code's sign-in
 ✔ Visual check  chrome-headless-shell
 ✔ Claude Code   Hewn registered (if it asks to sign in: hewn setup --agents claude-code)
@@ -68,25 +68,25 @@ On a healthy install, `hewn doctor` says:
 No problems.
 ```
 
-A new Hewn opens **Get started**, a tool from [Official Tools](using-hewn.md#official-tools) that shows what Hewn is and asks what you want first:
+A new Hewn opens **Get started**, an app from [Official Apps](using-hewn.md#official-tools) that shows what Hewn is and asks what you want first:
 - **Start with something ready**:
-  - Official Tools, with Get started's card on top: the four parts a tool can have, the ones you build too;
-  - the tool you install opens right after, so you can record something real;
-  - back in Get started, the screens that come after any way in, below.
+  - Official Apps, with Get started's card on top: the four parts an app can have, the ones you build too;
+  - the app you install opens right after, so you can record something real;
+  - back in Get started, the steps that come after any way in, below.
 - **Build something**:
-  - choose who [builds your tools](concepts.md#hewns-two-jobs): the agent on this machine that talks each request through with you and builds it;
-  - then describe your first tool in Hewn's box beside it.
+  - choose who [builds your apps](concepts.md#hewns-two-jobs): the agent on this machine that talks each request through with you and builds it;
+  - then describe your first app in Hewn's box beside it.
 - **Connect something you already use**:
   - pick a service: [GitHub](connections.md#hewns-github-connection), with its Issue Tracker, connects from here; Todoist, Garmin, Notion and Telegram open Connections;
-  - Hewn's own sheets install the connection (showing what it asks for first), take its token and check it with the service, then install the tool made for it;
+  - Hewn's own sheets install the connection (showing what it asks for first), take its token and check it with the service, then install the app made for it;
   - a token the service refuses says why, and you paste another in the same place;
-  - stop at any sheet, and what's done stays done; once it's all done, Get started goes on with the screens below.
+  - stop at any sheet, and what's done stays done; once it's all done, Get started goes on with the steps below.
 
-![Get started: Make your own tools. What Hewn is, drawn as you, your tools and your agents, then three ways in: Start with something ready, Build something, and Connect something you already use](images/get-started.png)
+![Get started: Make your own apps. What Hewn is, drawn as you, your apps and your agents, then three ways in: Start with something ready, Build something, and Connect something you already use](images/get-started.png)
 
-After the way you picked, the same screens come for everyone, one at a time:
-- **Let your agents use it**: what an agent does with your tools, and whether one is connected.
-- **When an agent changes a tool**: the stops a change passes before it's live: its checks, a read of its code, a second look for a new tool, and your approval.
+After the way you picked, the same steps come for everyone, one at a time:
+- **Let your agents use it**: what an agent does with your apps, and whether one is connected.
+- **When an agent changes an app**: the stops a change passes before it's live: its checks, a read of its code, a second look for a new app, and your approval.
   - Pick a style. **Set it up** shows what would change in a confirm from Hewn, and nothing changes until you press **Allow**.
   - Change them later in [Settings › AI](using-hewn.md#settings), and each agent in [Agents](agents.md#what-agents-can-do).
   - An agent that connects later starts from your answer on the sheet where you approve it.
@@ -95,31 +95,33 @@ After the way you picked, the same screens come for everyone, one at a time:
 - **Send anonymous usage counts?**: the question on usage counts, until it's been asked.
 - **Done for now**: where things are in Hewn, and what's left for later.
 
-**Left for later** lists only the steps still open: Hewn running in the background, who builds your tools, a model key for tools that think, an agent connected, reaching Hewn from anywhere, a passkey, a backup folder and your answer on usage counts. **Set it up** on a step opens the same sheet Settings uses, over Get started; what you enter there stays in Hewn, and Get started learns only that the step is done. Close the sheet, and nothing changes. A step only a terminal does (the background, Claude Code's sign-in) shows its command instead, with **Copy**, and leaves the list once you've run it. Your answer on usage counts links to Settings. A step done elsewhere, in Settings, leaves the list when you come back.
+**Left for later** lists only the steps still open: Hewn running in the background, who builds your apps, a model key for apps that think, an agent connected, reaching Hewn from anywhere, a passkey, a backup folder and your answer on usage counts. **Set it up** on a step opens the same sheet Settings uses, over Get started; what you enter there stays in Hewn, and Get started learns only that the step is done. Close the sheet, and nothing changes. A step only a terminal does (the background, Claude Code's sign-in) shows its command instead, with **Copy**, and leaves the list once you've run it. Your answer on usage counts links to Settings. A step done elsewhere, in Settings, leaves the list when you come back.
 
 The question on **usage counts** comes once: **Answer…** opens it in Hewn's own dialog, with [What Hewn sends](what-hewn-sends.md). Once it's been asked, here or under the Inbox's notice of an update, it isn't asked again. Not now, or no answer, sends nothing.
 
-Get started opens by itself while it's your only tool. **Later** goes to Home, where its tile stays; delete it when you're done, and Official Tools have it again. Agents don't see it.
+Get started opens by itself while it's your only app. **Later** goes to Home, where its tile stays; delete it when you're done, and Official Apps have it again. Agents don't see it.
 
-A Hewn updated from a version before 0.5.0 already has its tools and settings, so Get started isn't added by itself. Under the notice after the update, the Inbox has a row for it: **Get started is in Official Tools**. The row stays when the notice goes, until you open it or Get started is installed. Opening it shows Get started's page with its install sheet, and it's added once you press **Install**. What you'd set up already isn't in its **Left for later** list.
+A Hewn updated from a version before 0.5.0 already has its apps and settings, so Get started isn't added by itself. Under the notice after the update, the Inbox has a row for it: **Get started is in Official Apps**. The row stays when the notice goes, until you open it or Get started is installed. Opening it shows Get started's page with its install sheet, and it's added once you press **Install**. What you'd set up already isn't in its **Left for later** list.
 
-To connect the agents on this machine that will use your tools (Claude Code, Codex, OpenCode), see [Connecting agents](agents.md).
+To connect the agents on this machine that will use your apps (Claude Code, Codex, OpenCode), see [Connecting agents](agents.md).
 
 Each agent you connect asks to be approved. Check that the code matches the one in its browser window, choose what it may do, and **Approve** ([Connecting agents](agents.md)):
 
-![Codex wants to connect: switches for what it may do (see your tools, use them, make new ones, change existing ones), Only some tools, its name, the code to check, and Decline or Approve](images/agent-approval.png)
+![Codex wants to connect: switches for what it may do (see your apps, use them, make new ones, change existing ones), Only some apps, its name, the code to check, and Decline or Approve](images/agent-approval.png)
 
-## Your first tool
+<a id="your-first-tool"></a>
+
+## Your first app
 
 Start a new session in Claude Code, Codex or OpenCode, and ask:
 
 > Make me a reading list in Hewn.
 
-The agent builds it, writing it itself or asking Hewn's builder, and Hewn checks it. A tool an agent makes waits for you (unless you put the agent on [Full auto](building-tools.md#your-approval)): open the [Inbox](using-hewn.md#the-inbox) (or run `hewn review`), look at what it adds and its screen (**Try it** opens it on made-up data), and **Allow** it. From then on it's on Home, and every agent you connect can use it.
+The agent builds it, writing it itself or asking Hewn's builder, and Hewn checks it. An app an agent makes waits for you (unless you put the agent on [Full auto](building-tools.md#your-approval)): open the [Inbox](using-hewn.md#the-inbox) (or run `hewn review`), look at what it adds and its page (**Try it** opens it on made-up data), and **Allow** it. From then on it's on Home, and every agent you connect can use it.
 
-![Your first tool: 1, you ask Claude Code to make a reading list in Hewn. 2, it builds the tool, itself or with Hewn's builder, and Hewn checks it: 24 tests pass and the screen loads, and Reading List v1 waits for your approval. 3, in Hewn, you allow it: the card shows the new tool from Claude Code, its checks and operations, with Don't allow and Allow. 4, it's yours: Reading List v1 is live, showing the books you're reading.](images/diagrams/first-tool.png)
+![Your first app: 1, you ask Claude Code to make a reading list in Hewn. 2, it builds the app, itself or with Hewn's builder, and Hewn checks it: 24 tests pass and the page loads, and Reading List v1 waits for your approval. 3, in Hewn, you allow it: the card shows the new app from Claude Code, its checks and operations, with Don't allow and Allow. 4, it's yours: Reading List v1 is live, showing the books you're reading.](images/diagrams/first-tool.png)
 
-Or ask in the web client, in the **New** tile on Home: what you ask for there goes live right after its checks. See [Building tools](building-tools.md).
+Or ask in the web client, in the **New** tile on Home: what you ask for there goes live right after its checks. See [Building apps](building-tools.md).
 
 ## Upgrade
 
@@ -142,8 +144,8 @@ Your data, backups, Hewn itself (`npm uninstall -g @hewntools/cli`) and the secr
 
 ## Next
 
-- [Concepts](concepts.md): tools, agents, Hewn's two jobs, grants.
-- [The web client](using-hewn.md) and [Building tools](building-tools.md).
+- [Concepts](concepts.md): apps, agents, Hewn's two jobs, grants.
+- [The web client](using-hewn.md) and [Building apps](building-tools.md).
 - [Connecting agents](agents.md): Claude Code, Codex, OpenCode, claude.ai and Claude Desktop, ChatGPT.
 - [Using Hewn from anywhere](remote-access.md): your phone and other computers, on an always-on machine.
 - [All the docs](README.md).

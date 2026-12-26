@@ -158,7 +158,7 @@ describe("docs: hewn_docs", () => {
       const agent = await connect(TOKENS.codex);
       const list = text(await agent.callTool({ name: "hewn_docs", arguments: {} }));
       assert.match(list, new RegExp(`^Hewn's docs: ${DOC_PAGES.length + 1} pages`), "the pages and the Skill");
-      assert.match(list, /docs\/concepts\.md: Concepts\n  Tools · Agents · Hewn's two jobs/);
+      assert.match(list, /docs\/concepts\.md: Concepts\n  Apps · Agents · Hewn's two jobs/);
       const found = text(await agent.callTool({ name: "hewn_docs", arguments: { query: "how do grants work?" } }));
       assert.match(found, /--- docs\/concepts\.md#grants \(Concepts › Grants\) ---\n## Grants\n/);
       const page = text(await agent.callTool({ name: "hewn_docs", arguments: { page: "spec/agents.md#scopes-and-mcp-tools" } }));
@@ -201,7 +201,7 @@ describe("docs: the intake answers questions about Hewn", () => {
     for (const mode of ["create", "modify"] as const) {
       const p = intakePrompt({ mode, ...(mode === "modify" ? { capabilityId: "x" } : {}), messages: [{ role: "user", content: "How many r's are there in strawberry" }] });
       assert.match(p, /about neither Hewn nor a tool \(general knowledge, trivia[^)]*\), don't answer it: reply kind "answer", one line/);
-      assert.match(p, /something Hewn doesn't build \(a Claude skill[^)]*\), reply kind "answer": Hewn builds tools that live in Hewn[^\n]*Offer the nearest tool/);
+      assert.match(p, /something Hewn doesn't build \(a Claude skill[^)]*\), reply kind "answer": Hewn builds apps that live in Hewn[^\n]*Offer the nearest app/);
     }
   });
 

@@ -257,7 +257,7 @@ test("the command: hewn secrets-key new <file>, and --yes for a home whose key i
     withSecrets(join(root, "home"), 2);
     const lost = cli("new", "--yes");
     assert.equal(lost.status, 0, lost.stderr);
-    assert.match(lost.stdout, /a new secrets key for this home \(file\)\. 2 of the secrets it holds can't be read with it: their tools ask for their keys again/);
+    assert.match(lost.stdout, /a new secrets key for this home \(file\)\. 2 of the secrets it holds can't be read with it: their apps ask for their keys again/);
     assert.match(cli("new", "--yes").stderr, /has its secrets key in master\.key already/);
   } finally {
     rmSync(root, { recursive: true, force: true });

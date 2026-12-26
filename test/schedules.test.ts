@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
-import { TOOL_DELETED } from "@hewntools/core/schedules.ts";
+import { TOOL_DELETED, TOOL_DELETED_REASONS } from "@hewntools/core/schedules.ts";
 import { MemorySecretStore } from "@hewntools/core/platform.ts";
 import { nodePlatform } from "@hewntools/test-host/index.ts";
 import { installFrom, installSeed, serve, setup } from "./helpers.ts";
@@ -205,6 +205,18 @@ describe("a deleted tool's schedules", () => {
     assert.equal(t.platform.listSchedules(USER).length, 3);
   });
 
+  test("one paused in the words before tools were called apps (#649) resumes on a restore too", () => {
+    const s = t.platform.createSchedule(USER, { capabilityId: "running-log", operation: "record_run", input: ok, cadence: "hourly" });
+    t.platform.archive(USER, "running-log");
+    const before = "its tool was deleted; restoring the tool resumes it";
+    assert.ok(TOOL_DELETED_REASONS.includes(before));
+    t.platform.schedules.update(s.id, { pausedReason: before });
+    t.platform.restore(USER, "running-log");
+    const back = t.platform.schedules.get(s.id)!;
+    assert.deepEqual([back.status, back.pausedReason], ["active", null]);
+    assert.ok(back.nextRunAt);
+  });
+
   test("with schedules off (a copy, a drill), a restore resumes none, and the start leaves failing ones as they are", async () => {
     const u = setup({ schedulesOff: true });
     try {
@@ -223,7 +235,7 @@ describe("a deleted tool's schedules", () => {
     t.platform.archive(USER, "running-log");
     const b = t.platform.registry.getBuild("b-inflight")!;
     assert.equal(b.status, "cancelled");
-    assert.equal(b.log.at(-1), "CANCELLED: the tool was deleted");
+    assert.equal(b.log.at(-1), "CANCELLED: the app was deleted");
   });
 
   test("the scheduler never runs a deleted tool's schedule (it pauses it) and deletes one whose tool is gone", async () => {
