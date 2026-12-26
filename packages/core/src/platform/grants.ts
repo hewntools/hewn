@@ -56,13 +56,13 @@ export class Grants extends Domain {
    */
   readiness(capabilityId: string, viewer?: Agent): Readiness {
     const sees = (callee: string) => !viewer || viewer.kind === "user" || this.canSee(viewer, callee);
-    const shownGrant = (g: string) => !g.startsWith("capability:") || sees(calleeOf(g)[0]);
+    const shownGrant = (g: string) => !g.startsWith("capability:") || sees(this.answerFor(capabilityId, calleeOf(g)[0]));
     const manifest = this.activeManifest(capabilityId);
     const req = manifest.requires ?? {};
-    const granted = this.registry.grants(capabilityId);
+    const granted = this.granted(capabilityId);
     // Another tool's operation the manifest marks optional is asked for only once that tool offers it, and never holds it back.
     const optional = optionalGrants(manifest);
-    const pendingGrants = askedGrants(manifest, (id, op) => this.offers(id, op)).filter((g) => !granted.has(g));
+    const pendingGrants = askedGrants(manifest, (id, op) => this.offersTo(capabilityId, id, op)).filter((g) => !granted.has(g));
     const optionalPending = pendingGrants.filter((g) => optional.has(g));
     const required = pendingGrants.filter((g) => !optional.has(g));
     const declined = pendingGrants.length ? this.registry.declinedGrants(capabilityId, this.registry.getCapability(capabilityId)!.activeVersion!) : new Set<string>();
@@ -73,7 +73,7 @@ export class Grants extends Domain {
     // A value a host is derived from must name a host (it may predate the host declaration).
     const hostConfig = new Set((req.hosts ?? []).filter((h) => h.startsWith("config:")).map((h) => h.slice(7)));
     const missingConfig = (manifest.config ?? []).map((c) => c.name).filter((n) => config[n] === undefined || (hostConfig.has(n) && !hostOf(config[n])));
-    const missingDependencies = (req.capabilities ?? []).filter((c) => !c.optional).flatMap((c) => c.operations.filter((op) => !this.offers(c.id, op)).map((op) => `${c.id}/${op}`));
+    const missingDependencies = (req.capabilities ?? []).filter((c) => !c.optional).flatMap((c) => c.operations.filter((op) => !this.offersTo(capabilityId, c.id, op)).map((op) => `${c.id}/${op}`));
     const unsupportedAbi = abiUnsupported(abiOf(manifest));
     const missingModel = req.model ? this.platform.modelProblem(req.model) : undefined;
     const suspended = this.platform.suspension(capabilityId);
@@ -130,9 +130,54 @@ export class Grants extends Domain {
     return same.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))[0]?.id ?? capabilityId;
   }
 
-  /** Whether an active, non-archived capability offers `name@version`: the one that answers for `capabilityId` (standIn). */
+  /**
+   * The tool that answers `caller`'s calls to `target`: the one its grants to `target` were last approved for, while
+   * that one is live, else standIn(target). A deleted original brought back doesn't take the calls back unasked.
+   */
+  answerFor(caller: string, target: string): string {
+    for (const g of this.registry.capabilityGrants(caller)) {
+      if (calleeOf(g.grant)[0] !== target) continue;
+      const bound = g.answeredBy ?? target;
+      const cap = this.registry.getCapability(bound);
+      if (cap?.activeVersion && !cap.archivedAt) return bound;
+    }
+    return this.standIn(target);
+  }
+
+  /**
+   * What `capabilityId` is allowed ("host:…", "capability:id/op@v"…). A grant to call another tool counts only while the
+   * tool it was approved for is the one that answers (answerFor): one approved for a Notion the owner deleted doesn't
+   * carry over to the Notion installed since, which may be signed in to another account. The owner is asked again.
+   */
+  granted(capabilityId: string): Set<string> {
+    const all = this.registry.grants(capabilityId);
+    for (const g of this.registry.capabilityGrants(capabilityId)) {
+      const [target] = calleeOf(g.grant);
+      if ((g.answeredBy ?? target) !== this.answerFor(capabilityId, target)) all.delete(g.grant);
+    }
+    return all;
+  }
+
+  /** The tool a grant is approved for, as the registry keeps it: null when it's the one the grant names. */
+  answeredBy(capabilityId: string, grant: string): string | null {
+    if (!grant.startsWith("capability:")) return null;
+    const [target] = calleeOf(grant);
+    const answers = this.answerFor(capabilityId, target);
+    return answers === target ? null : answers;
+  }
+
+  /** Whether the tool that answers for `capabilityId` (standIn), live, offers `name@version`. */
   offers(capabilityId: string, opRef: string): boolean {
-    const id = this.standIn(capabilityId);
+    return this.offeredBy(this.standIn(capabilityId), opRef);
+  }
+
+  /** Whether the tool that answers `caller`'s calls to `target` (answerFor) offers `name@version`. */
+  offersTo(caller: string, target: string, opRef: string): boolean {
+    return this.offeredBy(this.answerFor(caller, target), opRef);
+  }
+
+  /** Whether the active, non-archived capability `id` itself offers `name@version`. */
+  private offeredBy(id: string, opRef: string): boolean {
     const cap = this.registry.getCapability(id);
     if (!cap?.activeVersion || cap.archivedAt) return false;
     const [name, v] = opRef.split("@");
@@ -150,7 +195,7 @@ export class Grants extends Domain {
   usedBy(capabilityId: string): { id: string; name: string; operations: string[] }[] {
     return this.registry
       .listActiveCapabilities()
-      .map((c) => ({ c, ops: (this.activeManifest(c.id).requires?.capabilities ?? []).filter((d) => d.id === capabilityId || (d.id !== c.id && this.standIn(d.id) === capabilityId)).flatMap((d) => d.operations) }))
+      .map((c) => ({ c, ops: (this.activeManifest(c.id).requires?.capabilities ?? []).filter((d) => d.id !== c.id && this.answerFor(c.id, d.id) === capabilityId).flatMap((d) => d.operations) }))
       .filter((x) => x.ops.length)
       .map(({ c, ops }) => ({ id: c.id, name: c.displayName ?? c.name, operations: [...new Set(ops)] }));
   }
@@ -162,26 +207,28 @@ export class Grants extends Domain {
   authorization(capabilityId: string) {
     const manifest = this.activeManifest(capabilityId);
     const req = manifest.requires ?? {};
-    const granted = this.registry.grants(capabilityId);
+    const granted = this.granted(capabilityId);
     const items: { grant: string; kind: "capability" | "host" | "secret" | "model"; approved: boolean; label: string; sideEffect?: string; target?: string; description?: string; host?: string | null; optional?: boolean }[] = [];
     // Optional as optionalGrants has it: an operation also named in an entry without "optional" is needed.
     const optional = optionalGrants(manifest);
     for (const c of req.capabilities ?? []) {
-      const callee = this.registry.getCapability(this.standIn(c.id));
+      // The tool that answers its calls to this one (answerFor): an Official tool installed under another id is named and linked as itself.
+      const answers = this.answerFor(capabilityId, c.id);
+      const callee = this.registry.getCapability(answers);
       const calleeName = callee?.displayName ?? callee?.name ?? c.id;
       for (const op of c.operations) {
         // An optional tool that isn't there (or lacks the operation) has nothing to allow yet; one already allowed stays
         // listed, so the owner can see it and revoke it while that tool is gone.
-        if (c.optional && !this.offers(c.id, op) && !granted.has(`capability:${c.id}/${op}`)) continue;
+        if (c.optional && !this.offersTo(capabilityId, c.id, op) && !granted.has(`capability:${c.id}/${op}`)) continue;
         const [name, v] = op.split("@");
-        const m = this.offers(c.id, op) ? this.activeManifest(this.standIn(c.id)).operations.find((o) => o.name === name && o.version === Number(v)) : undefined;
+        const m = this.offersTo(capabilityId, c.id, op) ? this.activeManifest(answers).operations.find((o) => o.name === name && o.version === Number(v)) : undefined;
         items.push({
           grant: `capability:${c.id}/${op}`,
           kind: "capability",
           approved: granted.has(`capability:${c.id}/${op}`),
           label: `${m?.sideEffect === "read" ? "read" : m?.sideEffect ?? "use"} ${calleeName}: ${op}`,
           sideEffect: m?.sideEffect ?? "missing",
-          target: c.id,
+          target: answers,
           description: m?.description ?? "(not available)",
           ...(optional.has(`capability:${c.id}/${op}`) ? { optional: true } : {}),
         });
@@ -228,7 +275,7 @@ export class Grants extends Domain {
     const { pendingGrants } = this.readiness(capabilityId);
     for (const g of pendingGrants) {
       const [kind, ...rest] = g.split(":");
-      this.registry.approveGrant(capabilityId, kind as GrantKind, rest.join(":"), by);
+      this.registry.approveGrant(capabilityId, kind as GrantKind, rest.join(":"), by, this.answeredBy(capabilityId, g));
       this.registry.clearDecline(capabilityId, g);
       this.registry.addGrantEvent(capabilityId, "approve", g, by);
     }
@@ -243,7 +290,7 @@ export class Grants extends Domain {
     const { pendingGrants } = this.readiness(capabilityId);
     if (!pendingGrants.includes(grant)) throw new PlatformError("invalid_request", `${capabilityId} doesn't request '${grant}' (or it's already approved)`);
     const [kind, ...rest] = grant.split(":");
-    this.registry.approveGrant(capabilityId, kind as GrantKind, rest.join(":"), owner.id);
+    this.registry.approveGrant(capabilityId, kind as GrantKind, rest.join(":"), owner.id, this.answeredBy(capabilityId, grant));
     this.registry.clearDecline(capabilityId, grant);
     this.registry.addGrantEvent(capabilityId, "approve", grant, owner.id);
     this.logger(`grant ${grant} approved for ${capabilityId} by ${owner.id}`);

@@ -15,7 +15,7 @@ import { EFFORT, MODEL_NAME } from "../build-models.ts";
 import type { BuildPass, Files } from "../ports.ts";
 import { isPolish, type Pass, PASS_TRIES, PASSES, POLISH_KEEPS, passRequest } from "../passes.ts";
 import { SAMPLE_FILE } from "../bundle.ts";
-import type { BuildContext, BuildFeedback, BuildKind, BuildModel, BuildReading, BuildReview, BuildRow, BuildTurn, GrantKind, RecentEntry } from "../registry.ts";
+import type { BuildContext, BuildFeedback, BuildKind, CapabilityRow, BuildModel, BuildReading, BuildReview, BuildRow, BuildTurn, GrantKind, RecentEntry } from "../registry.ts";
 import { RECENT_THREAD_ENTRIES } from "./threads.ts";
 import { privateHost } from "../hosts.ts";
 import { hostOf } from "./grants.ts";
@@ -713,8 +713,10 @@ export class Builds extends Domain {
     const named = slugify(req.name);
     if (!named) throw new PlatformError("invalid_request", "name must contain letters or digits");
     if (RESERVED_IDS.has(named)) throw new PlatformError("invalid_request", `'${named}' is reserved; choose another name`);
-    // A deleted tool keeps its id, not its name: a new one of its name takes the next free id.
-    const id = this.registry.getCapability(named)?.archivedAt ? freeId(this.registry, named) : named;
+    // A deleted tool keeps its id, not its name: a new one of its name takes the next free id. A live one's name is its.
+    const held = this.registry.getCapability(named);
+    if (!(held?.activeVersion && !held.archivedAt) && nameTaken(this.registry, named)) throw new PlatformError("conflict", `You already have a tool called ${req.name.trim()}. Pick another name.`);
+    const id = held?.archivedAt ? freeId(this.registry, named) : named;
     const existing = this.registry.getCapability(id);
     if (existing?.activeVersion) throw new PlatformError("conflict", `capability '${id}' already exists`);
     // A create that never promoted (it failed or was cancelled) keeps its id for a retry; a new
@@ -2491,7 +2493,7 @@ export class Builds extends Domain {
     }
     for (const g of granted) {
       const [kind, ...rest] = g.split(":");
-      this.registry.approveGrant(id, kind as GrantKind, rest.join(":"), owner.id);
+      this.registry.approveGrant(id, kind as GrantKind, rest.join(":"), owner.id, this.d.grants.answeredBy(id, g));
       this.registry.clearDecline(id, g);
       this.registry.addGrantEvent(id, "approve", g, owner.id);
     }
@@ -2871,16 +2873,27 @@ const fmtDuration = (s: number) => (s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${
 /** Ids that would collide with platform origins (e.g. http://hewn.localhost). */
 export const RESERVED_IDS = new Set(["hewn", "www", "api", "platform"]);
 
+type Rows = { getCapability(id: string): CapabilityRow | undefined; listActiveCapabilities(): CapabilityRow[] };
+
 /**
  * The id a new tool takes from `base` (its name's): `base` while no tool has it, else the first of `base-2`, `base-3`…
- * that none has. A deleted tool keeps its id (it's kept with its data, to bring back), not its name.
+ * that none has, or that a create of the same name holds without having gone live (it failed or was cancelled, or is
+ * being built): the caller takes that one over, or is refused while it builds (oneCreateAtATime). A deleted tool keeps
+ * its id (it's kept with its data, to bring back), not its name.
  */
-export function freeId(registry: { getCapability(id: string): unknown }, base: string): string {
+export function freeId(registry: Rows, base: string): string {
   for (let n = 1; n < 1000; n++) {
     const id = n === 1 ? base : `${base}-${n}`;
-    if (!RESERVED_IDS.has(id) && !registry.getCapability(id)) return id;
+    if (RESERVED_IDS.has(id)) continue;
+    const row = registry.getCapability(id);
+    if (!row || (!row.activeVersion && !row.archivedAt && slugify(row.name) === base)) return id;
   }
   return `${base}-${Date.now()}`;
+}
+
+/** Whether a name (as its id, `slug`) is one of yours: a live tool is shown by it. A deleted tool's name is free. */
+export function nameTaken(registry: Rows, slug: string): boolean {
+  return registry.listActiveCapabilities().some((c) => slugify(c.displayName ?? c.name) === slug);
 }
 
 /** No builder runs: the workspace is the candidate as given (an owner's edit, a client's submission), or it's installed from a file or a directory. */

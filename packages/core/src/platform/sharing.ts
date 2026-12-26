@@ -15,7 +15,7 @@ import { abiBelow, abiOf, abiUnsupported, type CapabilityManifest, isConnection,
 import type { Files } from "../ports.ts";
 import type { BuildRow, ShareLink } from "../registry.ts";
 import { randomToken, sha256 } from "../sha256.ts";
-import { type BuildView, freeId, RESERVED_IDS, slugify } from "./builds.ts";
+import { type BuildView, freeId, nameTaken, RESERVED_IDS, slugify } from "./builds.ts";
 import { breather, Domain, madeByOfficial } from "./context.ts";
 import { type CodeFile, codeFiles, type CodeText, codeText } from "../code.ts";
 import { MODEL_KEYS } from "./models.ts";
@@ -525,11 +525,11 @@ export class Sharing extends Domain {
     const named = slugify(name);
     if (!named) throw new PlatformError("invalid_request", "the name needs a letter or a digit");
     if (RESERVED_IDS.has(named)) throw new PlatformError("invalid_request", `'${named}' is reserved; choose another name`);
-    if (this.nameTaken(named)) throw new PlatformError("conflict", `You already have a tool called ${name}. Pick another name.`);
+    if (nameTaken(this.registry, named)) throw new PlatformError("conflict", `You already have a tool called ${name}. Pick another name.`);
     // A deleted tool keeps its id (it's kept with its data, to bring back), not its name; nor does a tool of another
-    // name on that id ("Todoist" on todoist-2 holds "Todoist 2"'s). This one takes the next free id.
-    const taken = this.registry.getCapability(named);
-    const id = taken?.archivedAt || taken?.activeVersion ? freeId(this.registry, named) : named;
+    // name on that id ("Todoist" on todoist-2 holds "Todoist 2"'s). This one takes the next free id, or that of a create
+    // of its name that never went live (submit takes it over, or refuses while it builds).
+    const id = freeId(this.registry, named);
     const source: ToolSource = { id: s.sidecar.tool.id, name: s.manifest.name, version: s.sidecar.tool.version, hash: s.sidecar.tool.hash, from: s.staged.from, ...(s.staged.host ? { host: s.staged.host } : {}) };
     const sample = !!req.sample && !!s.files[SAMPLE_FILE];
     const schedules = chosenSchedules(req.schedules, s.staged.from === "hub" ? suggestedSchedules(s.sidecar.schedules, s.manifest) : []);
@@ -580,19 +580,9 @@ export class Sharing extends Domain {
     for (let n = 1; n < 100; n++) {
       const candidate = n === 1 ? name : `${name} ${n}`;
       const id = slugify(candidate);
-      if (id && !RESERVED_IDS.has(id) && !this.nameTaken(id)) return candidate;
+      if (id && !RESERVED_IDS.has(id) && !nameTaken(this.registry, id)) return candidate;
     }
     return `${name} ${Date.now()}`;
-  }
-
-  /**
-   * Whether a name (as its id, `slug`) is one of yours: a live tool shown by it, or a tool on its id that isn't live
-   * and isn't deleted (a create that never went live keeps its id for a retry). A deleted tool's name is free.
-   */
-  private nameTaken(slug: string): boolean {
-    const held = this.registry.getCapability(slug);
-    if (held && !held.archivedAt && !held.activeVersion) return true;
-    return this.registry.listActiveCapabilities().some((c) => slugify(c.displayName ?? c.name) === slug);
   }
 
   private async loadStaged(token: string) {

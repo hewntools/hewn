@@ -356,11 +356,10 @@ async function installSheet(p, { from, open = false, stay = false, steps = null 
           if (live) openCapability(live).catch(fail);
           else if (next) go(`#/b/${enc(b.buildId)}`);
         } catch (e) {
-          // A deleted tool has this name: where to bring it back, or a new name here.
-          const archived = e.data?.details?.archived;
-          put(status, e.message, archived && [" ", h("a", { href: "#/settings/data", onclick: () => close() }, "Deleted tools ›")]);
+          put(status, e.message);
           waited();
-          if (archived) name.focus();
+          // A live tool has this name: a new name here.
+          if (e.status === 409) name.focus();
         }
       });
       const flags = (p.summary?.findings ?? []).filter((f) => f.kind === "warn");
