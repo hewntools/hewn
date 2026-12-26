@@ -68,6 +68,25 @@ describe("the public URL", () => {
     assert.throws(() => normalizePublicUrl("hewn.example.com"), /look like/);
   });
 
+  test("the same address set again logs nothing in Activity; a new one, or clearing it, logs once (#660)", () => {
+    const t = setup();
+    try {
+      const logged = () => t.platform.registry.authorityEvents().filter((e) => e.action === "public_url_set").map((e) => e.subject);
+      t.platform.setPublicUrl(USER, "https://hewn.example.com");
+      // What an upgrade or a start does: the address as it was, written the same or not.
+      t.platform.setPublicUrl(USER, "https://hewn.example.com");
+      t.platform.setPublicUrl(USER, "https://Hewn.Example.com/");
+      assert.deepEqual(logged(), ["https://hewn.example.com"]);
+      assert.equal(t.platform.setPublicUrl(USER, "https://hewn.example.com").url, "https://hewn.example.com", "it still answers with the address");
+      t.platform.setPublicUrl(USER, "https://hewn.example.org");
+      t.platform.setPublicUrl(USER, null);
+      t.platform.setPublicUrl(USER, null);
+      assert.deepEqual(logged().sort(), ["https://hewn.example.com", "https://hewn.example.org", "none"]);
+    } finally {
+      t.cleanup();
+    }
+  });
+
   test("a link given to an agent (a pack's download): the local address; on the public listener the public URL, else a forwarded host that is a host name", () => {
     assert.equal(linkOrigin("http://127.0.0.1:7717", false, "https://hewn.example.com"), "http://127.0.0.1:7717");
     assert.equal(linkOrigin("https://anything.example", true, "https://hewn.example.com"), "https://hewn.example.com");
