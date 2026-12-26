@@ -221,7 +221,7 @@ describe("Get started (#478)", () => {
     }
   });
 
-  test("a connection or a tool Get started names has its own glyph and hue there, as its icon.svg and manifest give them", () => {
+  test("a connection or an app Get started names or draws has its own glyph and hue there, as its icon.svg and manifest give them", () => {
     const app = readFileSync(resolve(import.meta.dirname, "../seeds/get-started/ui/app.js"), "utf8");
     const services = new Function(`return ${/^const SERVICES = (\[[\s\S]*?\n\]);$/m.exec(app)?.[1]}`)() as { id: string; toolId?: string; connGlyph?: string; connHue?: number; toolGlyph?: string; toolHue?: number }[];
     /** An icon.svg's cells as Get started writes a glyph: five rows of five, # lit. */
@@ -236,5 +236,14 @@ describe("Get started (#478)", () => {
       assert.deepEqual([s.connGlyph, s.connHue], [rows(s.id), hue(s.id)], `${s.id}: the connection's own glyph and hue`);
       assert.deepEqual([s.toolGlyph, s.toolHue], [rows(s.toolId!), hue(s.toolId!)], `${s.toolId}: the tool's own glyph and hue`);
     }
+    // The apps the first view draws inside Hewn (#679), and Get started's own glyph and hue.
+    const ready = new Function(`return ${/^const READY = (\[[\s\S]*?\n\]);$/m.exec(app)?.[1]}`)() as { id: string; name: string; glyph: string; hue: number }[];
+    assert.ok(ready.length > 0, "app.js has its READY list");
+    for (const a of ready) {
+      assert.deepEqual([a.glyph, a.hue], [rows(a.id), hue(a.id)], `${a.id}: the app's own glyph and hue`);
+      assert.equal(a.name, JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${a.id}/capability.json`), "utf8")).name, `${a.id}: its name`);
+    }
+    const own = new Function(`return ${/^const OWN = (\{[^\n]*\});$/m.exec(app)?.[1]}`)() as { glyph: string; hue: number };
+    assert.deepEqual([own.glyph, own.hue], [rows("get-started"), hue("get-started")], "Get started's own glyph and hue");
   });
 });

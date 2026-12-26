@@ -142,7 +142,7 @@ try {
   const { ticket } = await sv.admin("web-ticket", {});
   await page.goto(`${web}/auth?ticket=${ticket}`);
   await page.waitForURL(/#\/app\/get-started$/, { timeout: 60_000 });
-  await page.frameLocator(".app-frame").getByText("Connect something you already use").waitFor();
+  await page.frameLocator(".app-frame").getByText("Connect something you use").waitFor();
   await page.waitForTimeout(300);
   await shot("get-started", { width: 1280, height: 800 });
   await page.evaluate(() => fetch("/api/capabilities/get-started", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "get-started" }) }));
