@@ -91,10 +91,10 @@ const LIVED: Record<string, () => Promise<void>> = {
     if (first) await call("issue-tracker", "set_note", { repo: "hewntools/hewn", number: first.number, priority: "high" });
   },
   // Read from the stand-in Todoist (BEFORE), as a first look at Todoist would, then one task ticked off today, so the
-  // day ring has some green. The close goes to the stand-in too.
+  // day ring has some green and the first task in Today shows done in its place. The close goes to the stand-in too.
   "todoist-today": async () => {
     await call("todoist-today", "refresh", {});
-    await call("todoist-today", "complete", { id: "s5" });
+    await call("todoist-today", "complete", { id: "s3" });
   },
   // Read from the stand-in Garmin (BEFORE), as a first look at Garmin would.
   "garmin-trend": async () => {
@@ -110,7 +110,7 @@ const LIVED: Record<string, () => Promise<void>> = {
     FEEDBACK.change();
     await call("hewn-feedback", "refresh", {});
   },
-  // One item ticked off today, so Done today has one. The tick goes to the fake api.notion.com (BEFORE).
+  // One item ticked off today, so a done card shows in its place. The tick goes to the fake api.notion.com (BEFORE).
   "notion-backlog": async () => {
     const { items } = await call("notion-backlog", "backlog");
     await call("notion-backlog", "tick", { id: items[2].id });
