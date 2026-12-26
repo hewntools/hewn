@@ -36,9 +36,11 @@ Keep `id` equal to the capability id in `BUILDER.md`. Each operation has `name` 
 - `write`: records or changes data.
 - `destructive`: removes or irreversibly overwrites data. Agent calls require owner confirmation, including through other capabilities; these operations cannot be scheduled. An operation that deletes rows and adds none to that table (also as a side effect, like clearing a list) must be `destructive`: validation counts each table's rows around every test case and sample call. Replacing rows with new ones is a write. Don't prune caches in a write: filter old rows when you read them.
 
-Set `"hue"` (integer 0–359, OKLCH) to the colour the subject is known for (e.g. 145 plants or money, 295 sleep, 240 water, 25 workouts, 75 for books). A subject without one (people, plans, words, time) takes a hue at least 40° from every hue in `OTHER_TOOLS.md` (hues wrap: 350 and 10 are 20° apart), or, when none is that far, the middle of the widest gap, which `OTHER_TOOLS.md` names. The hue colours the icon tile and leads the UI palette; the design system derives light and dark shades from it.
+Set `"hue"` (integer 0–359, OKLCH) to the colour the subject is known for (e.g. 160 plants, 150 money, 295 sleep, 240 water, 25 workouts, 75 for books). A subject without one (people, plans, words, time) takes a hue at least 40° from every hue in `OTHER_TOOLS.md` (hues wrap: 350 and 10 are 20° apart), or, when none is that far, the middle of the widest gap, which `OTHER_TOOLS.md` names. The hue colours the icon tile and leads the UI palette; the design system derives light and dark shades from it.
 
 `"saturation"` (ABI 2.4; integer 0–150, default 100) is how colourful the tile is. Set it only for a brand, with the brand's hue: `0` for a black-and-white service (Ghost, Notion, the BBC: black or white on grey), 30–60 for a muted brand, up to 150 for a loud one (Todoist red). A connection takes its service's main colour.
+
+The hue is the tool's whole colour, not only its tile: the page's palette in `ui/look.json` and its CSS starts from it, so a tool that changes its hue changes its palette with it. Leaf (130) is for Hewn's own apps (Get started and Hewn Feedback): keep a tool at least 20° from it.
 
 Never write `"source"` (ABI 2.5), or `hub` and `minVersion` in `requires.capabilities`: the platform writes them. Leave `"license"` (ABI 2.7) as you found it, and a `LICENSE` file too: the owner picks the license when they share the tool.
 

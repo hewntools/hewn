@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Running Log: the training trace. Ember for distance, lake for pace, gold for bests. */
 :root {
-  --ember: light-dark(#c4422b, #ff8f70);
-  --ember-deep: light-dark(#9e3220, #ffb39d);
-  --ember-soft: light-dark(rgb(196 66 43 / 0.10), rgb(255 143 112 / 0.13));
-  --ember-fill: light-dark(rgb(196 66 43 / 0.14), rgb(255 143 112 / 0.16));
-  --ember-band: light-dark(rgb(196 66 43 / 0.06), rgb(255 143 112 / 0.07));
+  --ember: light-dark(#b75300, #f89754);
+  --ember-deep: light-dark(#934102, #f9b88e);
+  --ember-soft: light-dark(rgb(183 83 0 / 0.10), rgb(248 151 84 / 0.13));
+  --ember-fill: light-dark(rgb(183 83 0 / 0.14), rgb(248 151 84 / 0.16));
+  --ember-band: light-dark(rgb(183 83 0 / 0.06), rgb(248 151 84 / 0.07));
   --lake: light-dark(#1d6f8f, #72c7e8);
   --lake-soft: light-dark(rgb(29 111 143 / 0.10), rgb(114 199 232 / 0.12));
   --gold: light-dark(#a86b0c, #f3c25e);
@@ -14,9 +14,9 @@
   --sheet-row: light-dark(rgb(30 35 50 / 0.025), rgb(255 255 255 / 0.03));
 
   --accent: var(--ember);
-  --accent-text: light-dark(#ffffff, #2a0d06);
-  --accent-ink: light-dark(#b13a24, #ff9f84);
-  --accent-soft: light-dark(rgb(196 66 43 / 0.18), rgb(255 143 112 / 0.2));
+  --accent-text: light-dark(#ffffff, #280f01);
+  --accent-ink: light-dark(#a54a00, #f9a56f);
+  --accent-soft: light-dark(rgb(183 83 0 / 0.18), rgb(248 151 84 / 0.2));
 
   --num: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
   --display: system-ui, -apple-system, "Segoe UI", sans-serif;

@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Issue Tracker (#681): one page. Hue 205, a calm teal; amber says something needs you. */
 :root {
-  --teal: light-dark(oklch(0.5 0.1 205), oklch(0.82 0.1 205));
-  --teal-soft: light-dark(oklch(0.5 0.1 205 / 0.12), oklch(0.82 0.1 205 / 0.16));
+  --teal: light-dark(#186278, #74d3ee);
+  --teal-soft: light-dark(rgb(24 98 120 / 0.16), rgb(116 211 238 / 0.16));
   --need: light-dark(#a35a00, #ffb547);
 
   --accent: var(--teal);
-  --accent-text: light-dark(#fff, #0b2a2e);
+  --accent-text: light-dark(#ffffff, #092933);
   --accent-ink: var(--teal);
   --accent-soft: var(--teal-soft);
 

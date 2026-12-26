@@ -403,7 +403,10 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 @media (max-width: 760px) { .settings-layout > .settings-main { align-self: stretch; } .settings-card .sub.mono { overflow-wrap: anywhere; } }
 .backup-dir { flex-wrap: nowrap; }
 .backup-dir input { flex: 1; min-height: 32px; }
+/* A picture of the build in a frame (#684): a screen's fills it; the widget sheet, cut to its widgets, sits in the middle at its own size. */
 .build-shot { display: block; width: 100%; border-radius: var(--radius); border: 1px solid var(--border); }
+.build-frame { display: flex; justify-content: center; align-items: center; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg); overflow: hidden; }
+.build-frame > .build-shot { width: auto; max-width: 100%; height: auto; border: 0; border-radius: 0; }
 /* A held build's four renders (1280 and 390 px, light and dark): side by side, the top of each, the whole image a click away. */
 .review-shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .review-shots img { max-height: 360px; object-fit: cover; object-position: top; }
@@ -587,6 +590,10 @@ dialog .sheet-steps { flex-wrap: wrap; }
 /* The add sheet's sizes, side by side (.size-strip), on a card with no padding of its own; the small bar under them
    (.scroll-bar, a part) stands in from the card's sides. */
 .card.size-stage { padding: 0; }
+/* #676 An install's widgets at the foot of its ready page, under a line. */
+.ready-widgets { border-top: 1px solid var(--border); padding-top: var(--s4); }
+/* Its On Home pill in the UI's font, as a state in words (not a mono tag). */
+.ready-widgets .pill { font-family: var(--font); letter-spacing: normal; }
 .size-stage > .scroll-bar { margin: 0 var(--s4) var(--s2); }
 /* A folder, open (#271): its tools on Home's own tiles, up to four in a row (three on a phone), centred in the panel. */
 /* Its tools stand at Home's spacing (its d- class, #675), four to a row. */

@@ -1073,8 +1073,10 @@ async function askFeedbackOnOpen(c, drawerApi, slot) {
   const d = await api(`/capabilities/${enc(c.id)}`).catch(() => null);
   const last = d?.versions?.find((v) => v.buildId);
   if (!last || Date.now() - Date.parse(last.createdAt) > 7 * 86400_000) return;
-  const ctx = await api(`/builds/${enc(last.buildId)}/context`).catch(() => null);
+  const [ctx, built] = await Promise.all([api(`/builds/${enc(last.buildId)}/context`).catch(() => null), api(`/builds/${enc(last.buildId)}`).catch(() => null)]);
   if (!ctx || ctx.feedback) return;
+  // An install, or an update from Official Tools: no one asked a builder for it, so there's nothing to ask (#676).
+  if (built?.builder === "bundle") return;
   // Once per version in this browser: ignoring it is an answer too.
   const askedKey = `hewn.asked.${c.id}`;
   if (localStorage.getItem(askedKey) === String(last.version)) return;

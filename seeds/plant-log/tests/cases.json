@@ -4,7 +4,7 @@
     "name": "widget with no plants asks for the first one",
     "operation": "widget_due",
     "input": {},
-    "expect": { "any": false, "text": "No plants yet: add your first plant, with its window and how often it needs water." }
+    "expect": { "any": false, "text": "No plants yet." }
   },
   { "name": "water_due with no plants", "operation": "water_due", "input": {}, "expect": { "count": 0, "names": [] } },
   { "name": "water_next with no plants", "operation": "water_next", "input": {}, "expect": { "plant": null } },
@@ -291,5 +291,8 @@
     "input": { "image": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "media_type": "image/png" },
     "model": [{ "error": "model is busy" }],
     "expectError": true
-  }
+  },
+  { "name": "a plant added with the photo it was identified from has a picture", "operation": "add_plant", "input": { "name": "Calathea", "photo": { "image": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "media_type": "image/png" } }, "expect": { "id": 8, "has_photo": true } },
+  { "name": "its picture reads back", "operation": "get_photo", "input": { "id": 8 }, "expect": { "photo": { "media_type": "image/png", "image": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" } } },
+  { "name": "a photo that isn't the image it says is refused", "operation": "update_plant", "input": { "id": 8, "photo": { "image": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "media_type": "image/jpeg" } }, "expectError": true }
 ]

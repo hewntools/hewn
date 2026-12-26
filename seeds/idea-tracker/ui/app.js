@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { emptyStateMessage, hiddenClosedFooter } from "./empty-state.js";
-import { STATUSES, LIVE, OPEN, CLOSED, LABEL, groupIdeas } from "./statuses.js";
-import { LIMITS, checkTitle, checkPitch, checkUrl, checkNote, splitTags, checkTag, checkTags } from "./validate.js";
+import { STATUSES, LABEL } from "./statuses.js";
+import { LIMITS, checkTitle, checkPitch, checkUrl, checkNote, checkTags } from "./validate.js";
 import { createFakeBackend } from "./fake.js";
+import { leaveSaver, tagList } from "./sheet.js";
 
 // ---- talking to the capability ----
 // Latest contract versions, pinned so a later version can't change what the screen sees.
@@ -71,6 +71,22 @@ function ago(iso) {
 }
 
 const fullDate = (iso) => dateTime.format(new Date(iso));
+const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+const dayMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
+const dayMonthYear = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
+
+// A note's date, the same in every Official App: relative while recent (this week), else a short date ("26 Dec"),
+// with the year only when it isn't this year's.
+function noteDate(iso) {
+  const t = new Date(iso);
+  const s = (Date.now() - t.getTime()) / 1000;
+  if (s < 60) return "Just now";
+  if (s < 3600) return cap(rtf.format(-Math.floor(s / 60), "minute"));
+  if (s < 86400) return cap(rtf.format(-Math.floor(s / 3600), "hour"));
+  const days = Math.floor(s / 86400);
+  if (days < 7) return cap(rtf.format(-days, "day"));
+  return (t.getFullYear() === new Date().getFullYear() ? dayMonth : dayMonthYear).format(t);
+}
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const short = (text, n = 60) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
 
@@ -84,10 +100,27 @@ function linkLabel(url) {
 }
 
 // ---- feedback ----
-function toast(text) {
-  const t = h("div", { class: "toast" }, text);
+// An open sheet is in the top layer, and the page outside it takes no clicks. The toasts' region
+// moves into the open sheet and is a popover, shown again with each toast so it comes above
+// the sheet: Undo stays in reach.
+function raiseToasts(region) {
+  const host = document.querySelector("dialog[open]:modal") ?? document.body;
+  if (region.parentElement !== host) {
+    host.append(region);
+    // Back to the page when the sheet closes, so a toast still showing (an Undo) stays in view.
+    if (host !== document.body) host.addEventListener("close", () => { document.body.append(region); if (region.children.length) raiseToasts(region); }, { once: true });
+  }
+  if (!region.showPopover) return;
+  if (region.matches(":popover-open")) region.hidePopover();
+  region.showPopover();
+}
+
+function toast(text, action) {
+  const t = h("div", { class: "toast" }, h("span", {}, text));
+  if (action) t.append(h("button", { type: "button", class: "sm", onclick: () => { t.remove(); action.run(); } }, action.label));
   $("#toasts").append(t);
-  setTimeout(() => t.remove(), 3000);
+  raiseToasts($("#toasts"));
+  setTimeout(() => t.remove(), action ? 7000 : 3000);
 }
 
 const errorNotice = (res) => h("div", { class: "notice danger" }, res.message || "Something went wrong. Try again.");
@@ -115,42 +148,6 @@ function validated(control, msg, check, hint = "") {
   return { validate, reset: () => show(null) };
 }
 
-// A labelled field with a hint that doubles as the inline error.
-function makeField(label, control, { check, hint = "" } = {}) {
-  control.id ||= nextId("f");
-  const msg = h("span", { class: "hint", id: `${control.id}-msg` });
-  control.setAttribute("aria-describedby", msg.id);
-  const el = h("label", { class: "field" }, h("span", { class: "label" }, label), control, msg);
-  const v = check ? validated(control, msg, check, hint) : null;
-  if (!v) msg.textContent = hint;
-  return { el, control, validate: (force) => (v ? v.validate(force) : null), reset: () => v?.reset() };
-}
-
-function textInput(attrs = {}) {
-  return h("input", { type: "text", autocomplete: "off", ...attrs });
-}
-
-// Textarea where Enter (or Ctrl/Cmd+Enter with { multiline }) submits the surrounding form.
-function textArea(attrs = {}, { multiline = false } = {}) {
-  const ta = h("textarea", { rows: 3, ...attrs });
-  ta.addEventListener("keydown", (ev) => {
-    if (ev.key !== "Enter" || ev.isComposing) return;
-    if (multiline ? ev.metaKey || ev.ctrlKey : !ev.shiftKey) {
-      ev.preventDefault();
-      ta.form?.requestSubmit();
-    }
-  });
-  return ta;
-}
-
-function statusSelect(value) {
-  return h("select", {}, ...STATUSES.map((s) => {
-    const o = h("option", { value: s }, LABEL[s]);
-    if (s === value) o.selected = true;
-    return o;
-  }));
-}
-
 function statusPill(status) {
   return h("span", { class: `stage-pill st-${status}` }, LABEL[status] || status);
 }
@@ -173,12 +170,6 @@ function icon(name) {
   p.setAttribute("d", ICONS[name]);
   svg.append(p);
   return svg;
-}
-
-function starsReadonly(rating) {
-  if (!rating) return h("span", { class: "unrated" }, "Unrated");
-  return h("span", { class: "stars-ro", role: "img", "aria-label": `${rating} of 5 stars` },
-    h("span", { class: "on" }, "★".repeat(rating)), "☆".repeat(5 - rating));
 }
 
 // 1–5 star rating as a radio group: arrows/Home/End move, 1–5 pick, Delete or 0 clears,
@@ -229,68 +220,6 @@ function starInput(label, initial, onChange) {
   return { el, get value() { return value; }, reset: (v = null) => { value = v; render(); } };
 }
 
-// Tags as removable chips plus an input with suggestions from tags already in use.
-// Comma or Enter adds; Backspace in the empty input removes the last one.
-function tagEditor(label, initial = []) {
-  let tags = [...initial];
-  const input = textInput({ list: "tag-options", placeholder: "Add a tag", enterkeyhint: "enter" });
-  const f = makeField(label, input, { hint: `Comma or Enter adds a tag. Up to ${LIMITS.tags}.` });
-  const msg = f.el.querySelector(".hint");
-  const hint = msg.textContent;
-  const chips = h("div", { class: "row", "aria-label": `${label} added` });
-  const showError = (err) => {
-    msg.textContent = err || hint;
-    msg.classList.toggle("error", !!err);
-    if (err) input.setAttribute("aria-invalid", "true");
-    else input.removeAttribute("aria-invalid");
-  };
-  function render() {
-    chips.replaceChildren(...tags.map((t) => h("button", {
-      type: "button", class: "chip plain", "aria-label": `Remove tag ${t}`,
-      onclick: () => {
-        tags = tags.filter((x) => x !== t);
-        showError(null);
-        render();
-        input.focus();
-      },
-    }, t, h("span", { class: "x", "aria-hidden": "true" }, "×"))));
-  }
-  function add(text) {
-    for (const t of splitTags(text)) {
-      if (tags.includes(t)) continue;
-      const err = checkTag(t) || (tags.length >= LIMITS.tags ? `Up to ${LIMITS.tags} tags per idea.` : null);
-      if (err) { showError(err); return false; }
-      tags.push(t);
-    }
-    input.value = "";
-    showError(null);
-    render();
-    return true;
-  }
-  input.addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter" && !ev.isComposing && input.value.trim()) { ev.preventDefault(); add(input.value); }
-    else if (ev.key === "Backspace" && !input.value && tags.length) { tags.pop(); showError(null); render(); }
-  });
-  input.addEventListener("input", (ev) => {
-    if (input.value.includes(",") || ev.inputType === "insertReplacementText") add(input.value);
-  });
-  input.addEventListener("blur", () => { if (input.value.trim()) add(input.value); });
-  render();
-  return {
-    el: h("div", { class: "stack" }, f.el, chips),
-    input,
-    get value() { return [...tags]; },
-    // Adds whatever is still typed; returns an error or null.
-    commit() {
-      if (input.value.trim() && !add(input.value)) return msg.textContent;
-      const err = checkTags(tags);
-      showError(err);
-      return err;
-    },
-    reset(list = []) { tags = [...list]; input.value = ""; showError(null); render(); },
-  };
-}
-
 // Promise-based confirm built on the shared alert dialog.
 function askConfirm({ title, text, ok }) {
   const dlg = $("#confirm");
@@ -304,117 +233,38 @@ function askConfirm({ title, text, ok }) {
 
 // ---- state ----
 const state = {
-  view: "open",
-  statuses: new Set(),
   tag: null,
-  minRating: null,
   query: "",
-  sort: "rating",
   ideas: [],
-  total: 0,
-  hiddenClosed: 0,
   totalIdeas: 0,
-  openTotal: 0,
-  closedTotal: 0,
-  all: [],
   tags: [],
+  off: null,
   loaded: false,
 };
 
-const filtersActive = () => state.statuses.size > 0 || !!state.tag || !!state.minRating || !!state.query;
-
 // ---- quick capture ----
+// A title is enough: Add puts the idea in Raw, and its sheet is where the rest is written.
 const quick = $("#quick");
 const qTitle = $("#q-title");
 const qTitleV = validated(qTitle, $("#q-title-msg"), checkTitle);
-const qPitch = makeField("Pitch", textArea({ rows: 2, placeholder: "One line: who it's for and why" }), { check: checkPitch, hint: `Up to ${LIMITS.pitch} characters` });
-const qUrl = makeField("Link", textInput({ type: "url", inputmode: "url", placeholder: "https://" }), { check: checkUrl, hint: "Optional, http or https" });
-const qTags = tagEditor("Tags");
-const qRating = starInput("Rating", null);
-const qStatus = makeField("Status", statusSelect("raw"));
-const qNote = makeField("First note", textArea({ rows: 3 }, { multiline: true }), {
-  check: (v) => (v.trim() ? checkNote(v) : null),
-  hint: "Optional. Ctrl+Enter adds the idea.",
-});
-$("#q-extra").append(qPitch.el, qUrl.el, qTags.el, qRating.el, qStatus.el, qNote.el);
 
 quick.addEventListener("submit", async (ev) => {
   ev.preventDefault();
-  const errors = [
-    [qTitleV.validate(true), qTitle],
-    [qPitch.validate(true), qPitch.control],
-    [qUrl.validate(true), qUrl.control],
-    [qTags.commit(), qTags.input],
-    [qNote.validate(true), qNote.control],
-  ].filter(([e]) => e);
-  if (errors.length) {
-    const target = errors[0][1];
-    if (target !== qTitle) $("#q-more").open = true;
-    target.focus();
-    return;
-  }
-  const input = { title: qTitle.value.trim(), status: qStatus.control.value };
-  const pitch = qPitch.control.value.trim();
-  const url = qUrl.control.value.trim();
-  const note = qNote.control.value.trim();
-  if (pitch) input.pitch = pitch;
-  if (url) input.url = url;
-  if (qTags.value.length) input.tags = qTags.value;
-  if (qRating.value) input.rating = qRating.value;
-  if (note) input.note = note;
-
+  if (qTitleV.validate(true)) { qTitle.focus(); return; }
   const btn = $("#q-submit");
   btn.disabled = true;
-  btn.textContent = "Adding…";
-  const res = await call("add_idea", input);
+  const res = await call("add_idea", { title: qTitle.value.trim(), status: "raw" });
   btn.disabled = false;
-  btn.textContent = "Add idea";
   if (res.error) { $("#q-error").replaceChildren(errorNotice(res)); return; }
-
   $("#q-error").replaceChildren();
   quick.reset();
   qTitleV.reset();
-  for (const f of [qPitch, qUrl, qNote]) f.reset();
-  qTags.reset();
-  qRating.reset();
-  qStatus.control.value = "raw";
   qTitle.focus();
-  toast(`Added “${short(res.result.title)}”`);
+  toast(`Added “${short(res.result.title)}” to Raw`);
   await refresh();
 });
 
-// ---- filters ----
-// Stages are picked on the map; the picked stages and the tag show here as removable chips,
-// next to the list they narrow, with a way to clear everything.
-function renderStatusChips() {
-  const viewStatuses = state.view === "closed" ? CLOSED : OPEN;
-  const removable = (label, onclick, cls = "") => h("button", {
-    type: "button", class: `chip plain ${cls}`, "aria-label": `Remove filter ${label}`, onclick,
-  }, label, h("span", { class: "x", "aria-hidden": "true" }, "×"));
-  const chips = viewStatuses.filter((s) => state.statuses.has(s)).map((s) => removable(LABEL[s], () => {
-    state.statuses.delete(s);
-    syncFilters();
-    refresh();
-  }));
-  if (state.tag) chips.push(removable(`#${state.tag}`, () => setTag(state.tag)));
-  if (filtersActive()) chips.push(h("button", { type: "button", class: "ghost sm", id: "f-clear", onclick: clearFilters }, "Clear filters"));
-  $("#status-chips").replaceChildren(...chips);
-}
-
-// Picking a stage on the map: toggles it as a filter, switching between the open and
-// closed views when the stage lives in the other one.
-function pickStage(s) {
-  const target = CLOSED.includes(s) ? "closed" : "open";
-  if (state.view !== target) {
-    state.view = target;
-    state.statuses.clear();
-    state.statuses.add(s);
-  } else if (state.statuses.has(s)) state.statuses.delete(s);
-  else state.statuses.add(s);
-  syncFilters();
-  refresh();
-}
-
+// ---- search and tag: they narrow the cards ----
 function renderTagOptions() {
   const sel = $("#f-tag");
   const tags = [...state.tags];
@@ -424,305 +274,286 @@ function renderTagOptions() {
   $("#tag-options").replaceChildren(...state.tags.map((t) => h("option", { value: t.tag })));
 }
 
-function syncFilters() {
-  for (const b of document.querySelectorAll("#view-toggle button")) {
-    b.setAttribute("aria-pressed", b.dataset.view === state.view ? "true" : "false");
-  }
-  renderStatusChips();
-  $("#f-tag").value = state.tag || "";
-  $("#f-rating").value = state.minRating ? String(state.minRating) : "";
-  $("#f-sort").value = state.sort;
-  if ($("#search").value.trim() !== state.query) $("#search").value = state.query;
-  if (state.loaded) renderMap();
-}
-
-function setView(view) {
-  if (state.view === view) return;
-  state.view = view;
-  state.statuses.clear();
-  syncFilters();
-  refresh();
-}
-
-function setTag(tag) {
-  state.tag = state.tag === tag ? null : tag;
-  renderTagOptions();
-  syncFilters();
-  refresh();
-}
-
 function clearFilters() {
-  state.statuses.clear();
   state.tag = null;
-  state.minRating = null;
   state.query = "";
-  syncFilters();
+  $("#search").value = "";
+  $("#f-tag").value = "";
   refresh();
 }
 
-for (const b of document.querySelectorAll("#view-toggle button")) b.addEventListener("click", () => setView(b.dataset.view));
-$("#f-tag").addEventListener("change", (ev) => { state.tag = ev.target.value || null; syncFilters(); refresh(); });
-$("#f-rating").addEventListener("change", (ev) => { state.minRating = ev.target.value ? Number(ev.target.value) : null; syncFilters(); refresh(); });
-$("#f-sort").addEventListener("change", (ev) => { state.sort = ev.target.value; refresh(); });
+$("#f-tag").addEventListener("change", (ev) => { state.tag = ev.target.value || null; refresh(); });
 let searchTimer = null;
 $("#search").addEventListener("input", (ev) => {
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => { state.query = ev.target.value.trim(); syncFilters(); refresh(); }, 200);
+  searchTimer = setTimeout(() => { state.query = ev.target.value.trim(); refresh(); }, 200);
 });
 
-function filterInput() {
-  const input = {};
-  if (state.tag) input.tag = state.tag;
-  if (state.minRating) input.min_rating = state.minRating;
-  if (state.query) input.query = state.query;
-  return input;
-}
-
-// ---- list ----
-const listWrap = $("#list-wrap");
+// ---- the board ----
+// One column per stage on the way; Parked and Killed sit below as chips that open their lists. Every column, and
+// an open list, takes a dropped card.
+const BOARD = ["raw", "exploring", "validating", "active", "shipped"];
+const OFF = ["parked", "killed"];
+const boardWrap = $("#board-wrap");
 let refreshSeq = 0;
 
-// Open view: raw … active plus parked (the server sorts parked below live ideas).
-// Closed view: shipped and killed. Selected status chips narrow either view.
 async function refresh() {
   const seq = ++refreshSeq;
-  listWrap.setAttribute("aria-busy", "true");
-  const closedView = state.view === "closed";
-  const viewStatuses = closedView ? CLOSED : OPEN;
-  const picked = viewStatuses.filter((s) => state.statuses.has(s));
-  const f = filterInput();
+  boardWrap.setAttribute("aria-busy", "true");
+  const f = {};
+  if (state.tag) f.tag = state.tag;
+  if (state.query) f.query = state.query;
   const results = await Promise.all([
-    call("list_ideas", { ...f, status: picked.length ? picked : viewStatuses, sort: state.sort, limit: 500 }),
-    closedView ? { result: { total: 0 } } : call("list_ideas", { ...f, status: CLOSED, limit: 1 }),
-    call("list_ideas", { status: OPEN, limit: 1 }),
-    call("list_ideas", { status: CLOSED, limit: 1 }),
-    // Every idea, best first, for the map and the header's best bet.
-    call("list_ideas", { status: STATUSES, sort: "rating", limit: 500 }),
+    call("list_ideas", { ...f, status: STATUSES, sort: "rating", limit: 500 }),
+    call("list_ideas", { status: STATUSES, limit: 1 }),
     call("list_tags", {}),
   ]);
   if (seq !== refreshSeq) return;
-  listWrap.setAttribute("aria-busy", "false");
+  boardWrap.setAttribute("aria-busy", "false");
   const failed = results.find((r) => r.error);
-  if (failed) { renderListError(failed); return; }
-  const [list, hidden, openAll, closedAll, all, tags] = results.map((r) => r.result);
-  Object.assign(state, {
-    ideas: list.ideas,
-    total: list.total,
-    hiddenClosed: hidden.total,
-    totalIdeas: openAll.total + closedAll.total,
-    openTotal: openAll.total,
-    closedTotal: closedAll.total,
-    all: all.ideas,
-    tags: tags.tags,
-    loaded: true,
-  });
-  renderCounts();
-  renderLead();
-  renderMap();
+  if (failed) { renderBoardError(failed); return; }
+  const [list, all, tags] = results.map((r) => r.result);
+  Object.assign(state, { ideas: list.ideas, totalIdeas: all.total, tags: tags.tags, loaded: true });
   renderTagOptions();
-  renderStatusChips();
-  renderList();
+  renderBoard();
 }
 
-function renderCounts() {
-  $("#n-open").textContent = String(state.openTotal);
-  $("#n-closed").textContent = String(state.closedTotal);
-}
-
-// ---- header: the best bet, and what has stalled ----
-const DOING = { raw: "still raw", exploring: "being explored", validating: "being validated", active: "in the works", parked: "parked" };
-const STALE_DAYS = 30;
-
-function renderLead() {
-  const lead = $("#lead");
-  if (!state.totalIdeas) {
-    lead.replaceChildren("Write ideas down the moment they come; sort out the good ones later.");
-    return;
-  }
-  const best = state.all.find((i) => LIVE.includes(i.status) && i.rating);
-  const parts = [];
-  if (best) {
-    parts.push("Best bet: ",
-      h("a", { href: `#idea=${encodeURIComponent(best.id)}` }, best.title),
-      ", ",
-      h("span", { class: "stars-inline", role: "img", "aria-label": `${best.rating} of 5 stars` }, "★".repeat(best.rating)),
-      ` and ${DOING[best.status]}.`);
-  } else if (state.openTotal) {
-    parts.push(`${plural(state.openTotal, "open idea")}. Give them stars to see your best bet.`);
-  } else {
-    parts.push(`Nothing open right now. ${plural(state.closedTotal, "idea")} shipped or killed.`);
-  }
-  const cutoff = Date.now() - STALE_DAYS * 86400000;
-  const stale = state.all.filter((i) => LIVE.includes(i.status) && i.status !== "active" && Date.parse(i.status_changed_at) < cutoff).length;
-  if (stale) parts.push(h("span", { class: "stale" }, `${plural(stale, "idea")} ${stale === 1 ? "hasn't" : "haven't"} moved stage in a month.`));
-  lead.replaceChildren(...parts);
-}
-
-// ---- the map: every idea as a pixel, stage down the side, gut rating across ----
-const MAP_ROWS = [
-  { s: "raw" }, { s: "exploring" }, { s: "validating" }, { s: "active" },
-  { s: "parked", gap: true, off: true }, { s: "shipped", gap: true }, { s: "killed", off: true },
-];
-const MAP_COLS = [null, 1, 2, 3, 4, 5];
-const PER_CELL = 6;
-
-function renderMap() {
-  const wrap = $("#map-wrap");
-  if (!state.totalIdeas) { wrap.hidden = true; return; }
-  wrap.hidden = false;
-  const visible = filtersActive() ? new Set(state.ideas.map((i) => i.id)) : null;
-  const axis = h("div", { class: "map-axis", "aria-hidden": "true" },
-    h("span", {}, "Stars"),
-    ...MAP_COLS.map((r) => h("span", { class: r >= 4 ? "hot" : "", title: r ? plural(r, "star") : "No rating" }, r ? `${r}★` : "–")),
-  );
-  let n = 0;
-  const rows = MAP_ROWS.map(({ s, gap, off }) => {
-    const ideas = state.all.filter((i) => i.status === s);
-    const pressed = state.view === (CLOSED.includes(s) ? "closed" : "open") && state.statuses.has(s);
-    const label = h("button", {
-      type: "button", class: `stage st-${s}`, "aria-pressed": pressed ? "true" : "false",
-      "aria-label": `${LABEL[s]}, ${plural(ideas.length, "idea")}. Show only ${LABEL[s].toLowerCase()} ideas`,
-      onclick: () => pickStage(s),
-    }, h("span", { class: "sq" }), h("span", { class: "nm" }, LABEL[s]), h("span", { class: `n${ideas.length ? "" : " zero"}` }, String(ideas.length)));
-    const cells = MAP_COLS.map((r) => {
-      const here = ideas.filter((i) => (i.rating || null) === r);
-      const shown = here.slice(0, here.length > PER_CELL ? PER_CELL - 1 : PER_CELL);
-      return h("div", { class: `cell${r ? ` r${r}` : ""}` },
-        ...shown.map((i) => {
-          const a = h("a", {
-            class: `px st-${s}${i.rating === 5 ? " r5" : ""}${visible && !visible.has(i.id) ? " dim" : ""}`,
-            href: `#idea=${encodeURIComponent(i.id)}`, "data-id": i.id, style: `--i:${n++}`,
-            title: `${i.title} (${LABEL[s]}, ${i.rating ? plural(i.rating, "star") : "unrated"})`,
-            "aria-label": `${i.title}: ${LABEL[s]}, ${i.rating ? plural(i.rating, "star") : "unrated"}`,
-          });
-          a.addEventListener("mouseenter", () => highlight(i.id, true));
-          a.addEventListener("mouseleave", () => highlight(i.id, false));
-          a.addEventListener("focus", () => highlight(i.id, true));
-          a.addEventListener("blur", () => highlight(i.id, false));
-          return a;
-        }),
-        here.length > shown.length ? h("span", { class: "more", title: plural(here.length, "idea") }, `+${here.length - shown.length}`) : null,
-      );
-    });
-    return h("div", { class: `map-row${gap ? " gap" : ""}${off ? " off" : ""}` }, label, ...cells);
-  });
-  const live = state.all.filter((i) => LIVE.includes(i.status)).length;
-  const shipped = state.all.filter((i) => i.status === "shipped").length;
-  const foot = shipped
-    ? `${plural(shipped, "idea")} made it all the way. ${live} still on the way.`
-    : `${live} on the way, none shipped yet.`;
-  wrap.replaceChildren(h("div", { class: "map" },
-    h("h2", {}, "Where your ideas stand"),
-    h("p", { class: "cap" }, "Each square is an idea, placed by stage and gut rating. Pick a stage to filter the list."),
-    h("div", { class: "map-grid" }, axis, h("div", { class: "heat", "aria-hidden": "true" }), ...rows),
-    h("p", { class: "map-foot" }, `${foot} The – column holds ideas without stars.`),
-  ));
-}
-
-// Pairs a square on the map with its row in the list.
-function highlight(id, on) {
-  const sel = CSS.escape(id);
-  document.querySelector(`li.idea[data-id="${sel}"]`)?.classList.toggle("hl", on);
-  document.querySelector(`a.px[data-id="${sel}"]`)?.classList.toggle("hl", on);
-}
-
-function renderListError(res) {
-  $("#lead").replaceChildren("Your ideas couldn't be loaded just now.");
-  $("#map-wrap").hidden = true;
-  listWrap.replaceChildren(h("div", { class: "notice danger stack" },
+function renderBoardError(res) {
+  $("#off").replaceChildren();
+  $("#off-list").replaceChildren();
+  boardWrap.replaceChildren(h("div", { class: "notice danger stack" },
     h("strong", {}, "Couldn't load your ideas"),
     h("span", {}, res.message || "Something went wrong."),
     h("div", {}, h("button", { type: "button", class: "sm", onclick: refresh }, "Try again")),
   ));
 }
 
-function renderList() {
-  const empty = emptyStateMessage({ totalIdeas: state.totalIdeas, visibleCount: state.ideas.length, hiddenClosedCount: state.hiddenClosed, view: state.view });
-  if (empty) {
-    if (!state.totalIdeas) {
-      listWrap.replaceChildren(h("div", { class: "first-run" },
-        bulbGlyph(),
-        h("strong", {}, empty.title),
-        h("p", {}, "Type it in the bar above and press Enter. A title is enough; add stars and a pitch when you know more."),
-        h("button", { type: "button", class: "primary", onclick: () => qTitle.focus() }, "Add an idea"),
-      ));
-      return;
-    }
-    let action = null;
-    if (empty.showClosedAction) action = h("button", { type: "button", onclick: () => setView("closed") }, "Show closed ideas");
-    else if (filtersActive()) action = h("button", { type: "button", onclick: clearFilters }, "Clear filters");
-    listWrap.replaceChildren(h("div", { class: "empty" },
-      h("strong", {}, empty.title),
-      empty.hint ? h("p", { class: "muted" }, empty.hint) : null,
-      action,
+// Best first, as list_ideas sorts them: rated before unrated, higher before lower, the last changed first.
+const rank = (i) => i.rating ?? 0;
+const best = (a, b) => rank(b) - rank(a) || (b.updated_at > a.updated_at ? 1 : b.updated_at < a.updated_at ? -1 : 0);
+const inStage = (s) => state.ideas.filter((i) => i.status === s).sort(best);
+
+function renderBoard() {
+  const filtered = !!state.tag || !!state.query;
+  $("#filters").hidden = !state.totalIdeas;
+  $("#sbar").hidden = !state.ideas.length;
+  if (!state.totalIdeas) {
+    $("#off").replaceChildren();
+    $("#off-list").replaceChildren();
+    boardWrap.replaceChildren(h("div", { class: "first-run" },
+      bulbGlyph(),
+      h("strong", {}, "No ideas yet"),
+      h("p", {}, "Type one in the box above and press Enter. A title is enough; it starts in Raw."),
+      h("button", { type: "button", class: "primary", onclick: () => qTitle.focus() }, "Add an idea"),
     ));
     return;
   }
-  const grouped = state.sort === "rating" || state.sort === "status"
-    ? groupIdeas(state.ideas, state.view)
-    : [{ label: null, ideas: state.ideas }];
-  const WHY = { Parked: "On hold, still open", Shipped: "Became a real thing", Killed: "Decided against" };
-  const parts = [];
-  for (const group of grouped) {
-    if (group.label) {
-      parts.push(h("h2", { class: "group-h" }, group.label,
-        h("span", { class: "n" }, String(group.ideas.length)),
-        WHY[group.label] ? h("span", { class: "why" }, WHY[group.label]) : null));
-    }
-    parts.push(h("ul", { class: "ideas" }, ...group.ideas.map(renderRow)));
-  }
-  if (state.total > state.ideas.length) parts.push(h("p", { class: "list-foot" }, `Showing the first ${state.ideas.length} of ${state.total}. Narrow the filters to see the rest.`));
-  const footer = hiddenClosedFooter(state.hiddenClosed);
-  if (footer) {
-    parts.push(h("div", { class: "list-foot" },
-      h("span", {}, footer),
-      h("button", { type: "button", class: "ghost sm", onclick: () => setView("closed") }, "Show"),
+  if (!state.ideas.length && filtered) {
+    $("#off").replaceChildren();
+    $("#off-list").replaceChildren();
+    boardWrap.replaceChildren(h("div", { class: "empty" },
+      h("strong", {}, "No ideas match"),
+      h("button", { type: "button", onclick: clearFilters }, "Clear the search"),
     ));
+    return;
   }
-  listWrap.replaceChildren(...parts);
+  boardWrap.replaceChildren(h("div", { class: "cols", id: "cols" }, ...BOARD.map((s) => lane(s))));
+  if (state.off && !OFF.includes(state.off)) state.off = null;
+  $("#off").replaceChildren(...OFF.map((s) => {
+    const n = inStage(s).length;
+    return h("button", {
+      type: "button", class: `chip plain st-${s}`, "data-drop": s, "aria-pressed": String(state.off === s),
+      "aria-controls": "off-list", onclick: () => { state.off = state.off === s ? null : s; renderBoard(); },
+    }, h("i", { class: "sq", "aria-hidden": "true" }), `${LABEL[s]} ${n}`);
+  }));
+  $("#off-list").replaceChildren(state.off ? lane(state.off, true) : "");
+  syncScrollBar();
 }
 
+function lane(s, off = false) {
+  const ideas = inStage(s);
+  return h("section", { class: `lane st-${s}${off ? " off-lane" : ""}`, "data-drop": s, "aria-label": LABEL[s] },
+    h("h2", {}, h("i", { "aria-hidden": "true" }), LABEL[s], h("span", { class: "n" }, String(ideas.length))),
+    h("div", { class: "cards" }, ...ideas.map(card)),
+    off && !ideas.length ? h("p", { class: "lane-empty" }, `Nothing is ${LABEL[s].toLowerCase()}. Drop a card here to move it.`) : "",
+  );
+}
+
+const MAX_CARD_TAGS = 3;
+
+function card(idea) {
+  const r = idea.rating;
+  const meta = [
+    r ? h("span", { class: "st", "aria-label": `${r} of 5 stars` }, "★".repeat(r), h("i", { "aria-hidden": "true" }, "★".repeat(5 - r))) : null,
+    ...idea.tags.slice(0, MAX_CARD_TAGS).map((t) => h("span", { class: "tg" }, t)),
+    idea.tags.length > MAX_CARD_TAGS ? h("span", { class: "tg" }, `+${idea.tags.length - MAX_CARD_TAGS}`) : null,
+  ].filter(Boolean);
+  const el = h("button", { type: "button", class: "icard", "data-id": idea.id, "aria-label": `${idea.title}, ${LABEL[idea.status]}. Opens the idea.` },
+    h("span", { class: "it" }, idea.title),
+    meta.length ? h("span", { class: "im" }, ...meta) : null,
+  );
+  el.addEventListener("click", () => {
+    if (drag.justDropped) return;
+    location.hash = `idea=${encodeURIComponent(idea.id)}`;
+  });
+  el.addEventListener("pointerdown", (ev) => press(ev, idea, el));
+  el.addEventListener("contextmenu", (ev) => { if (drag.press || drag.active) ev.preventDefault(); });
+  return el;
+}
+
+// On a phone the columns scroll sideways, one at a time, with a small bar under them that shows where you are.
+function syncScrollBar() {
+  const bar = $("#sbar > i");
+  const w = boardWrap.scrollWidth;
+  const show = w > boardWrap.clientWidth + 1;
+  $("#sbar").classList.toggle("on", show);
+  if (!show) return;
+  bar.style.width = `${(boardWrap.clientWidth / w) * 100}%`;
+  bar.style.marginLeft = `${(boardWrap.scrollLeft / w) * 100}%`;
+}
+boardWrap.addEventListener("scroll", syncScrollBar, { passive: true });
+window.addEventListener("resize", syncScrollBar);
+
+// ---- dragging a card ----
+// A mouse drags once it has moved a few pixels; a finger after a short press, so a swipe still scrolls the
+// columns. The card fades in place, a copy follows the pointer, and the column under it shows a dashed slot where
+// the card will sit: best first, so not always where the pointer is. A chip (Parked, Killed) lights up instead.
+const drag = { press: null, active: null, justDropped: false, frame: 0 };
+
+function press(ev, idea, el) {
+  if (ev.button !== 0 || drag.active) return;
+  const touch = ev.pointerType !== "mouse";
+  const p = { idea, el, id: ev.pointerId, x: ev.clientX, y: ev.clientY, touch, ready: !touch, timer: 0 };
+  if (touch) p.timer = setTimeout(() => { if (drag.press === p) { p.ready = true; begin(p.x, p.y); } }, 350);
+  drag.press = p;
+}
+
+function begin(x, y) {
+  const p = drag.press;
+  const r = p.el.getBoundingClientRect();
+  const ghost = p.el.cloneNode(true);
+  ghost.classList.add("ghost");
+  ghost.removeAttribute("data-id");
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.style.width = `${r.width}px`;
+  document.body.append(ghost);
+  p.el.classList.add("origin");
+  document.body.classList.add("dragging");
+  drag.active = { ...p, ghost, dx: x - r.left, dy: y - r.top, h: r.height, x, y, target: null, slot: null };
+  try { p.el.setPointerCapture(p.id); } catch {}
+  if (navigator.vibrate && p.touch) navigator.vibrate(10);
+  place(x, y);
+  drag.frame = requestAnimationFrame(tick);
+}
+
+function place(x, y) {
+  const a = drag.active;
+  a.x = x; a.y = y;
+  a.ghost.style.left = `${x - a.dx}px`;
+  a.ghost.style.top = `${y - a.dy}px`;
+  const hit = document.elementFromPoint(x, y)?.closest("[data-drop]") ?? null;
+  target(hit);
+}
+
+// Near an edge, the columns (or the page) scroll on, so a card reaches a column out of sight.
+function tick() {
+  const a = drag.active;
+  if (!a) return;
+  const wr = boardWrap.getBoundingClientRect();
+  let moved = false;
+  if (boardWrap.scrollWidth > boardWrap.clientWidth && a.y > wr.top && a.y < wr.bottom) {
+    if (a.x < wr.left + 36) { boardWrap.scrollLeft -= 12; moved = true; }
+    else if (a.x > wr.right - 36) { boardWrap.scrollLeft += 12; moved = true; }
+  }
+  if (a.y < 40) { window.scrollBy(0, -12); moved = true; }
+  else if (a.y > window.innerHeight - 40) { window.scrollBy(0, 12); moved = true; }
+  if (moved) place(a.x, a.y);
+  drag.frame = requestAnimationFrame(tick);
+}
+
+function target(hit) {
+  const a = drag.active;
+  const s = hit?.dataset.drop ?? null;
+  const into = s && s !== a.idea.status ? hit : null;
+  if (into === a.target && (!into || !into.classList.contains("lane") || a.slot)) return;
+  a.target?.classList.remove("over");
+  a.slot?.remove();
+  a.slot = null;
+  a.target = into;
+  if (!into) return;
+  into.classList.add("over");
+  if (!into.classList.contains("lane")) return;
+  // The slot goes where the card will sit once it's there: among this stage's ideas, best first.
+  const others = inStage(s);
+  const at = others.findIndex((o) => best(a.idea, o) <= 0);
+  const cards = into.querySelector(".cards");
+  a.slot = h("div", { class: "slot", "aria-hidden": "true" });
+  a.slot.style.height = `${a.h}px`;
+  cards.insertBefore(a.slot, at < 0 ? null : cards.children[at] ?? null);
+}
+
+function finish(drop) {
+  const a = drag.active;
+  clearTimeout(drag.press?.timer);
+  drag.press = null;
+  if (!a) return;
+  cancelAnimationFrame(drag.frame);
+  drag.active = null;
+  a.ghost.remove();
+  a.slot?.remove();
+  a.target?.classList.remove("over");
+  a.el.classList.remove("origin");
+  document.body.classList.remove("dragging");
+  // The click that follows a drop isn't a tap on the card.
+  drag.justDropped = true;
+  setTimeout(() => { drag.justDropped = false; }, 0);
+  const to = drop ? a.target?.dataset.drop : null;
+  if (to && to !== a.idea.status) moveTo(a.idea, to);
+}
+
+document.addEventListener("pointermove", (ev) => {
+  const p = drag.press;
+  if (!p || ev.pointerId !== p.id) return;
+  if (drag.active) { place(ev.clientX, ev.clientY); return; }
+  if (Math.hypot(ev.clientX - p.x, ev.clientY - p.y) < 6) return;
+  // A finger that moves before the press is long enough is scrolling.
+  if (!p.ready) { clearTimeout(p.timer); drag.press = null; return; }
+  begin(ev.clientX, ev.clientY);
+});
+document.addEventListener("pointerup", (ev) => { if (drag.press && ev.pointerId === drag.press.id) finish(true); });
+document.addEventListener("pointercancel", (ev) => { if (drag.press && ev.pointerId === drag.press.id) finish(false); });
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && drag.active) { ev.preventDefault(); finish(false); } });
+// While a card is held, a finger moves it and doesn't scroll the page.
+document.addEventListener("touchmove", (ev) => { if (drag.active) ev.preventDefault(); }, { passive: false });
+
+async function moveTo(idea, status) {
+  const was = { status: idea.status, updated_at: idea.updated_at };
+  Object.assign(idea, { status, updated_at: new Date().toISOString() });
+  renderBoard();
+  const res = await call("update_idea", { id: idea.id, status });
+  if (res.error) {
+    Object.assign(idea, was);
+    renderBoard();
+    toast(`Couldn't move “${short(idea.title)}”. Try again.`);
+    return;
+  }
+  refresh();
+}
+
+// Idea Tracker's bulb (its icon.svg), drawn as Hewn draws a glyph: separate pixels, 0.8 of a cell.
 function bulbGlyph() {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 5 5");
+  svg.setAttribute("viewBox", "-0.2 -0.2 5.2 5.2");
+  svg.setAttribute("class", "glyph");
   svg.setAttribute("fill", "currentColor");
-  svg.setAttribute("shape-rendering", "crispEdges");
   svg.setAttribute("aria-hidden", "true");
-  for (const [x, y, w] of [[1, 0, 3], [0, 1, 5], [1, 2, 3], [1, 4, 3]]) {
+  ".###./#####/.###./...../.###.".split("/").forEach((line, y) => [...line].forEach((c, x) => {
+    if (c !== "#") return;
     const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-    r.setAttribute("x", x); r.setAttribute("y", y); r.setAttribute("width", w); r.setAttribute("height", 1);
+    for (const [k, v] of Object.entries({ x, y, width: 0.8, height: 0.8, rx: 0.08 })) r.setAttribute(k, String(v));
     svg.append(r);
-  }
+  }));
   return svg;
-}
-
-const MAX_ROW_TAGS = 5;
-
-function renderRow(idea) {
-  const shownTags = idea.tags.slice(0, MAX_ROW_TAGS);
-  const extra = idea.tags.length - shownTags.length;
-  const meta = [
-    ...shownTags.map((t) => h("button", {
-      type: "button", class: "tag", "aria-pressed": state.tag === t ? "true" : "false",
-      "aria-label": `Show ideas tagged ${t}`, onclick: () => setTag(t),
-    }, `#${t}`)),
-    extra > 0 ? h("span", { class: "meta-bit" }, `+${extra} more`) : null,
-    idea.url ? h("a", { class: "meta-bit", href: idea.url, target: "_blank", rel: "noopener noreferrer", title: idea.url }, icon("link"), linkLabel(idea.url).split("/")[0]) : null,
-    idea.note_count ? h("span", { class: "meta-bit" }, icon("note"), plural(idea.note_count, "note")) : null,
-  ].filter(Boolean);
-  const li = h("li", { class: `idea st-${idea.status}`, "data-id": idea.id },
-    h("div", { class: "idea-main" },
-      h("a", { class: "idea-title", href: `#idea=${encodeURIComponent(idea.id)}` }, idea.title),
-      idea.pitch ? h("div", { class: "pitch clamp" }, idea.pitch) : null,
-      meta.length ? h("div", { class: "idea-meta" }, ...meta) : null,
-    ),
-    h("div", { class: "idea-stage" }, statusPill(idea.status)),
-    h("div", { class: "idea-rating" }, starsReadonly(idea.rating)),
-    h("div", { class: "idea-time", title: `Changed ${fullDate(idea.updated_at)}` }, ago(idea.updated_at)),
-  );
-  li.addEventListener("mouseenter", () => highlight(idea.id, true));
-  li.addEventListener("mouseleave", () => highlight(idea.id, false));
-  return li;
 }
 
 // ---- idea detail (dialog) ----
@@ -730,8 +561,9 @@ const dlg = $("#detail");
 const body = $("#detail-body");
 const detail = { id: null, data: null, form: null, openedByNav: false, closing: false };
 
+// #idea=<id> opens an idea; so does a bare #<id>, the place the widget's best bet opens.
 function routeId() {
-  const m = location.hash.match(/^#idea=(.+)$/);
+  const m = location.hash.match(/^#idea=(.+)$/) ?? location.hash.match(/^#([a-z0-9][a-z0-9-]{0,39})$/);
   return m ? decodeURIComponent(m[1]) : null;
 }
 
@@ -769,14 +601,14 @@ async function openIdea(id) {
   renderDetail(res.result);
 }
 
-// Esc and Close ask first when there are unsaved edits.
+// Esc and Close: a field being edited is left first, so it saves (#666: every field saves when it's left).
 async function requestClose() {
-  if (detail.form?.dirty() && !(await askConfirm({ title: "Discard your changes?", text: "Edits you haven't saved will be lost.", ok: "Discard" }))) return;
+  if (dlg.contains(document.activeElement)) document.activeElement.blur();
   closeDetail();
 }
 
-dlg.addEventListener("cancel", (ev) => {
-  if (detail.form?.dirty()) { ev.preventDefault(); requestClose(); }
+dlg.addEventListener("cancel", () => {
+  if (dlg.contains(document.activeElement)) document.activeElement.blur();
 });
 
 function closeDetail(fromNav = false) {
@@ -796,204 +628,280 @@ function closeDetail(fromNav = false) {
 
 dlg.addEventListener("close", () => { if (!detail.closing && detail.id) closeDetail(); });
 
+// Hewn's pixel ⋯: three pixels across the middle of a 5×5 cell.
+function moreGlyph() {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 5 5");
+  svg.setAttribute("class", "btn-glyph");
+  svg.setAttribute("shape-rendering", "crispEdges");
+  svg.setAttribute("aria-hidden", "true");
+  for (const x of [0, 2, 4]) {
+    const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    for (const [k, v] of Object.entries({ x, y: 2, width: 1, height: 1 })) r.setAttribute(k, String(v));
+    svg.append(r);
+  }
+  return svg;
+}
+
+// A field that saves when it's left (#666): no Save button, nothing says it saved. One that couldn't save turns red,
+// with why, and Try again when trying again could help. Saves go one after another.
+const saving = { tail: Promise.resolve() };
+function saveOnLeave(field, { read, save, now = false }) {
+  const line = h("div", { class: "field-error", "aria-live": "polite" });
+  const run = leaveSaver({
+    read, save, queue: saving,
+    show: {
+      clear: () => { field.classList.remove("failed"); line.remove(); },
+      fail: (message, retry) => {
+        field.classList.add("failed");
+        line.replaceChildren(h("span", {}, message), retry ? h("button", { type: "button", onclick: () => retry() }, "Try again") : "");
+        field.append(line);
+      },
+      // The sheet closed (Esc, Close) or moved on before the save came back.
+      gone: () => !field.isConnected || !field.closest("dialog[open]"),
+      lost: () => toast("A change didn't save. Open the idea and try again."),
+    },
+  });
+  if (!now) field.addEventListener("focusout", (e) => { if (!field.contains(e.relatedTarget)) run(); });
+  return run;
+}
+
+// Tags in one box: a chip each (its × takes it off), then the input that adds one. Enter or a comma adds;
+// Backspace in the empty input takes off the last.
+function boxedTags(initial, onError) {
+  const list = tagList(initial);
+  const input = h("input", { type: "text", list: "tag-options", placeholder: "Add a tag", "aria-label": "Add a tag", enterkeyhint: "enter", autocomplete: "off" });
+  const box = h("div", { class: "tag-box" });
+  const render = () => box.replaceChildren(...list.tags.map((t) => h("button", {
+    type: "button", class: "chip plain", "aria-label": `Remove tag ${t}`,
+    onclick: () => { list.remove(t); render(); input.focus(); },
+  }, t, h("span", { class: "x", "aria-hidden": "true" }, "×"))), input);
+  // What's typed is added, and the input empties, only when every tag in it is good. Returns the error.
+  const add = () => {
+    const err = list.add(input.value);
+    if (!err) { input.value = ""; render(); input.focus(); }
+    return err;
+  };
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && !ev.isComposing && input.value.trim()) { ev.preventDefault(); onError(add()); }
+    else if (ev.key === "Backspace" && !input.value && list.tags.length) { list.pop(); render(); input.focus(); }
+  });
+  input.addEventListener("input", (ev) => { if (input.value.includes(",") || ev.inputType === "insertReplacementText") onError(add()); });
+  render();
+  return { box, input, value: () => { const err = input.value.trim() ? add() : null; if (err) throw new Error(err); return list.tags; }, reset: (l) => { list.reset(l); render(); } };
+}
+
 function renderDetail(d) {
   detail.data = d;
   const head = h("div", { class: "stack" });
   const heading = h("h2", { id: "d-heading", class: "long" }, d.title);
-  // Where the idea is on its way from raw to shipped; parked and killed sit off the path.
+  // Where the idea is on its way from raw to shipped: a tap on a stage moves it there. Parked and killed sit off the
+  // path (the ⋯ menu moves it there), and show as a pill.
   const FLOW = ["raw", "exploring", "validating", "active", "shipped"];
+  const setStatus = async (status) => {
+    const res = await call("update_idea", { id: d.id, status });
+    if (res.error) { toast("Couldn't move it. Try again."); return; }
+    refresh();
+    if (detail.id !== d.id) return;
+    detail.data = res.result;
+    renderHead();
+    renderMenu();
+  };
   const renderHead = () => {
     const cur = detail.data.status;
     const at = FLOW.indexOf(cur);
     head.replaceChildren(
-      at >= 0
-        ? h("div", { class: `track st-${cur}`, role: "img", "aria-label": `Stage ${at + 1} of ${FLOW.length}: ${LABEL[cur]}` },
-            ...FLOW.map((s, i) => h("span", { class: i < at ? "done" : i === at ? "now" : "", "aria-hidden": "true" }, LABEL[s])))
-        : h("div", {}, statusPill(cur)),
+      h("div", { class: `track st-${cur}`, role: "group", "aria-label": "Stage" },
+        ...FLOW.map((s, i) => h("button", { type: "button", class: at >= 0 && i < at ? "done" : i === at ? "now" : "", "aria-pressed": String(i === at), onclick: () => { if (s !== detail.data.status) setStatus(s); } }, h("span", {}, LABEL[s])))),
       h("div", { class: "d-sub" },
-        h("span", { title: fullDate(detail.data.status_changed_at) }, `${LABEL[cur]} since ${ago(detail.data.status_changed_at)}`),
-        h("span", { title: fullDate(detail.data.created_at) }, `Added ${ago(detail.data.created_at)}`),
+        at < 0 ? statusPill(cur) : "",
+        h("span", { title: `Since ${fullDate(detail.data.status_changed_at)}. Added ${fullDate(detail.data.created_at)}.` },
+          `${LABEL[cur]} since ${ago(detail.data.status_changed_at)}. Added ${ago(detail.data.created_at)}.`),
       ),
     );
   };
   renderHead();
 
-  // Edit form
-  const fTitle = makeField("Title", textInput({ value: d.title, required: true }), { check: checkTitle, hint: `Up to ${LIMITS.title} characters` });
-  const fPitch = makeField("Pitch", textArea({ rows: 3 }), { check: checkPitch, hint: `Up to ${LIMITS.pitch} characters` });
-  fPitch.control.value = d.pitch || "";
-  const fUrl = makeField("Link", textInput({ type: "url", inputmode: "url", value: d.url || "", placeholder: "https://" }), { check: checkUrl, hint: "Optional, http or https" });
-  const openLink = h("div", { class: "long" });
+  // The fields: each saves when it's left.
+  const save = async (patch) => {
+    const res = await call("update_idea", { id: d.id, ...patch });
+    if (res.error) return res;
+    // The list refreshes even when the sheet closed meanwhile: Esc or Close starts the save, then closes.
+    refresh();
+    if (detail.id === d.id) {
+      detail.data = res.result;
+      heading.textContent = res.result.title;
+      renderHead();
+      renderMenu();
+      renderLink();
+    }
+    return res;
+  };
+  const checked = (check, raw) => { const err = check(raw); if (err) throw new Error(err); return raw.trim(); };
+  const field = (label, control, cls = "") => h("label", { class: `field ${cls}`.trim() }, h("span", { class: "label" }, label), control);
+  const title = h("input", { type: "text", value: d.title, required: true, maxlength: String(LIMITS.title), autocomplete: "off" });
+  const pitch = h("textarea", { rows: 2, maxlength: String(LIMITS.pitch) });
+  pitch.value = d.pitch || "";
+  const url = h("input", { type: "url", inputmode: "url", value: d.url || "", placeholder: "https://", autocomplete: "off" });
+  const openLink = h("span", { class: "open-link" });
   const renderLink = () => openLink.replaceChildren(detail.data.url
     ? h("a", { href: detail.data.url, target: "_blank", rel: "noopener noreferrer" }, `Open ${linkLabel(detail.data.url)}`)
     : "");
   renderLink();
-  const fTags = tagEditor("Tags", d.tags);
-  const fStatus = makeField("Status", statusSelect(d.status));
-  const fRating = starInput("Rating", d.rating);
-  const formMsg = h("div", { "aria-live": "polite" });
-  const saveBtn = h("button", { type: "submit", class: "primary" }, "Save changes");
-
-  const patch = () => {
-    const cur = detail.data;
-    const p = {};
-    const title = fTitle.control.value.replace(/[\r\n]+/g, " ").trim();
-    const pitch = fPitch.control.value.trim();
-    const url = fUrl.control.value.trim();
-    if (title !== cur.title) p.title = title;
-    if (pitch !== (cur.pitch || "")) p.pitch = pitch;
-    if (url !== (cur.url || "")) p.url = url;
-    if (fTags.value.join(",") !== cur.tags.join(",")) p.tags = fTags.value;
-    if (fStatus.control.value !== cur.status) p.status = fStatus.control.value;
-    if ((fRating.value ?? null) !== cur.rating) p.rating = fRating.value;
-    return p;
+  const fTitle = field("Title", title, "full");
+  const fPitch = field("Pitch", pitch, "full");
+  const fUrl = h("div", { class: "field" }, h("label", { class: "label-row" }, h("span", { class: "field-label" }, "Link"), openLink), url);
+  url.setAttribute("aria-label", "Link");
+  // One error line at a time; a good add takes it away.
+  const tagErr = (err) => {
+    fTags.querySelector(".field-error")?.remove();
+    fTags.classList.toggle("failed", !!err);
+    if (err) fTags.append(h("div", { class: "field-error" }, err));
   };
+  const tags = boxedTags(d.tags, tagErr);
+  const fTags = h("div", { class: "field full" }, h("span", { class: "field-label" }, "Tags"), tags.box);
+  const fRating = h("div", { class: "field" });
+  let saveRating = () => {};
+  const rating = starInput("Rating", d.rating, () => saveRating());
+  saveRating = saveOnLeave(fRating, { read: () => rating.value ?? null, save: (r) => save({ rating: r }), now: true });
+  rating.el.querySelector(".row > button.ghost.sm")?.remove(); // tapping the same star again clears it
+  fRating.append(...rating.el.childNodes);
 
-  const form = h("form", { class: "stack", novalidate: true, autocomplete: "off", "aria-label": "Edit idea" },
-    fTitle.el, fPitch.el, fUrl.el, openLink, fTags.el,
-    h("div", { class: "row start" }, fStatus.el, fRating.el),
-    formMsg,
-    h("div", { class: "actions" }, saveBtn),
-  );
-  form.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const errors = [
-      [fTitle.validate(true), fTitle.control],
-      [fPitch.validate(true), fPitch.control],
-      [fUrl.validate(true), fUrl.control],
-      [fTags.commit(), fTags.input],
-    ].filter(([e]) => e);
-    if (errors.length) { errors[0][1].focus(); return; }
-    const p = patch();
-    if (!Object.keys(p).length) { toast("Nothing to save"); return; }
-    saveBtn.disabled = true;
-    saveBtn.textContent = "Saving…";
-    const res = await call("update_idea", { id: d.id, ...p });
-    saveBtn.disabled = false;
-    saveBtn.textContent = "Save changes";
-    if (detail.id !== d.id) return;
-    if (res.error) { formMsg.replaceChildren(errorNotice(res)); return; }
-    formMsg.replaceChildren();
-    const r = res.result;
-    detail.data = r;
-    // Show what the server stored (trimmed text, normalized tags).
-    fTitle.control.value = r.title;
-    fPitch.control.value = r.pitch || "";
-    fUrl.control.value = r.url || "";
-    fTags.reset(r.tags);
-    heading.textContent = r.title;
-    renderHead();
-    renderLink();
-    toast("Saved");
-    refresh();
+  saveOnLeave(fTitle, { read: () => checked(checkTitle, title.value.replace(/[\r\n]+/g, " ")), save: (v) => save({ title: v }) });
+  saveOnLeave(fPitch, { read: () => checked(checkPitch, pitch.value), save: (v) => save({ pitch: v }) });
+  saveOnLeave(fUrl, { read: () => checked(checkUrl, url.value), save: (v) => save({ url: v }) });
+  saveOnLeave(fTags, {
+    read: () => { tagErr(null); const v = tags.value(); const err = checkTags(v); if (err) throw new Error(err); return v; },
+    save: (v) => save({ tags: v }),
   });
 
-  // Notes
+  const form = h("form", { class: "form-grid", novalidate: true, autocomplete: "off", "aria-label": "Idea", onsubmit: (ev) => ev.preventDefault() },
+    fTitle, fPitch, fUrl, fRating, fTags);
+
+  // Notes: a row each, newest first, its ✕ deletes it at once (Undo in the toast). The box above them adds one with Enter.
   const notesWrap = h("div", { class: "stack d-section" });
-  const fNote = makeField("New note", textArea({ rows: 3 }, { multiline: true }), { check: checkNote, hint: "Ctrl+Enter adds it" });
-  const noteMsg = h("div", { "aria-live": "polite" });
-  const noteBtn = h("button", { type: "submit" }, "Add note");
-  const noteForm = h("form", { class: "stack", novalidate: true, "aria-label": "Add a note" },
-    fNote.el, noteMsg, h("div", { class: "row" }, noteBtn));
-  noteForm.addEventListener("submit", async (ev) => {
+  const noteBox = h("textarea", { rows: 1, class: "add-line", placeholder: "Add a note", "aria-label": "Add a note", maxlength: String(LIMITS.note), enterkeyhint: "done" });
+  const fNote = h("div", { class: "field" }, noteBox);
+  const addNote = async (body) => {
+    const res = await call("add_note", { id: d.id, body });
+    if (!res.error) refresh();
+    if (detail.id !== d.id) return res;
+    if (!res.error) {
+      detail.data = { ...detail.data, notes: res.result.notes, note_count: res.result.note_count, updated_at: res.result.updated_at };
+      renderNotes();
+    }
+    return res;
+  };
+  noteBox.addEventListener("keydown", async (ev) => {
+    if (ev.key !== "Enter" || ev.shiftKey || ev.isComposing) return;
     ev.preventDefault();
-    if (fNote.validate(true)) { fNote.control.focus(); return; }
-    noteBtn.disabled = true;
-    noteBtn.textContent = "Adding…";
-    const res = await call("add_note", { id: d.id, body: fNote.control.value.trim() });
-    noteBtn.disabled = false;
-    noteBtn.textContent = "Add note";
-    if (detail.id !== d.id) return;
-    if (res.error) { noteMsg.replaceChildren(errorNotice(res)); return; }
-    noteMsg.replaceChildren();
-    fNote.control.value = "";
-    fNote.reset();
-    detail.data = { ...detail.data, notes: res.result.notes, note_count: res.result.note_count, updated_at: res.result.updated_at };
-    renderNotes();
-    fNote.control.focus();
-    toast("Note added");
-    refresh();
+    const body = noteBox.value.trim();
+    if (!body || noteBox.disabled) return;
+    fNote.classList.remove("failed");
+    fNote.querySelector(".field-error")?.remove();
+    const err = checkNote(body);
+    if (err) { fNote.classList.add("failed"); fNote.append(h("div", { class: "field-error" }, err)); return; }
+    noteBox.disabled = true;
+    const res = await addNote(body);
+    noteBox.disabled = false;
+    if (res.error) {
+      fNote.classList.add("failed");
+      fNote.append(h("div", { class: "field-error" }, h("span", {}, "Couldn't add it."), h("button", { type: "button", onclick: () => noteBox.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })) }, "Try again")));
+    } else noteBox.value = "";
+    noteBox.focus();
   });
 
   function renderNotes() {
     const notes = detail.data.notes;
     notesWrap.replaceChildren(
       h("h3", {}, "Notes", notes.length ? h("span", { class: "n" }, String(notes.length)) : null),
-      noteForm,
+      // Newest first, so the box that adds one is on top (sketch B).
+      fNote,
       notes.length
-        ? h("ul", { class: "list" }, ...notes.map((n, ix) => h("li", {},
+        ? h("ul", { class: "list notes" }, ...notes.map((n, ix) => h("li", {},
             h("div", { class: "grow long" },
               h("div", { class: "pre" }, n.body),
-              h("div", { class: "note-when" }, h("span", {}, fullDate(n.created_at)), h("span", {}, ago(n.created_at))),
+              h("div", { class: "note-when" }, h("span", { title: fullDate(n.created_at) }, noteDate(n.created_at))),
             ),
-            h("button", { type: "button", class: "ghost sm danger", "aria-label": `Delete note from ${fullDate(n.created_at)}`, onclick: () => deleteNote(n, ix) }, "Delete"),
+            h("button", { type: "button", class: "del-x", "aria-label": `Delete the note from ${fullDate(n.created_at)}`, onclick: () => deleteNote(n, ix) }),
           )))
-        : h("p", { class: "muted" }, "No notes yet. Jot down what you learn as the idea develops."),
+        : "",
     );
   }
 
   async function deleteNote(n, ix) {
-    const ok = await askConfirm({ title: "Delete this note?", text: `The note from ${fullDate(n.created_at)} will be gone for good.`, ok: "Delete note" });
-    if (!ok) return;
     const res = await call("delete_note", { id: d.id, note_id: n.id });
     if (detail.id !== d.id) return;
-    if (res.error) { noteMsg.replaceChildren(errorNotice(res)); return; }
+    if (res.error) { toast("Couldn't delete the note. Try again."); return; }
     const notes = detail.data.notes.filter((x) => x.id !== n.id);
     detail.data = { ...detail.data, notes, note_count: notes.length };
     renderNotes();
-    const buttons = notesWrap.querySelectorAll("ul.list button");
-    (buttons[Math.min(ix, buttons.length - 1)] || fNote.control).focus();
-    toast("Note deleted");
+    const buttons = notesWrap.querySelectorAll("ul.list .del-x");
+    (buttons[Math.min(ix, buttons.length - 1)] || noteBox).focus();
+    // Undo puts its words back, as a note of now.
+    toast("Note deleted", { label: "Undo", run: async () => { if (detail.id === d.id) await addNote(n.body); else await call("add_note", { id: d.id, body: n.body }); } });
     refresh();
   }
 
-  // Delete idea
-  const delMsg = h("div", { "aria-live": "polite" });
-  const delBtn = h("button", { type: "button", class: "danger", onclick: deleteIdea }, "Delete idea");
+  // The ⋯ menu: back to its stage when it's parked or killed, off the path (Parked, Killed), and the idea's delete,
+  // named and asking first.
+  const menu = h("div", { class: "menu more-menu", role: "menu", hidden: true });
+  const moreBtn = h("button", { type: "button", class: "ghost sm icon-only", id: "d-more", "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": "More" }, moreGlyph());
+  const showMenu = (on) => { menu.hidden = !on; moreBtn.setAttribute("aria-expanded", String(on)); };
+  const moveItem = (s, words) => h("button", { type: "button", class: "menu-item", role: "menuitem", onclick: () => { showMenu(false); setStatus(s); } }, words);
+  const renderMenu = () => {
+    const back = detail.data.stage_before;
+    menu.replaceChildren(
+      back && (detail.data.status === "parked" || detail.data.status === "killed") ? moveItem(back, `Move back to ${LABEL[back]}`) : "",
+      ...["parked", "killed"].filter((s) => s !== detail.data.status).map((s) => moveItem(s, `Move to ${LABEL[s]}`)),
+      h("hr"),
+      h("button", { type: "button", class: "menu-item danger named", role: "menuitem", onclick: () => { showMenu(false); deleteIdea(); } },
+        h("span", {}, "Delete\u00a0"), h("span", { class: "cut" }, detail.data.title), h("span", {}, "…")),
+    );
+  };
+  renderMenu();
+  moreBtn.addEventListener("click", (ev) => { ev.stopPropagation(); showMenu(menu.hidden); if (!menu.hidden) menu.querySelector("button")?.focus(); });
+  menu.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); showMenu(false); moreBtn.focus(); } });
+  // One listener for the sheet, whichever idea it shows.
+  if (detail.closeMenu) body.removeEventListener("click", detail.closeMenu);
+  detail.closeMenu = (ev) => { if (!menu.contains(ev.target) && ev.target !== moreBtn) showMenu(false); };
+  body.addEventListener("click", detail.closeMenu);
+
   async function deleteIdea() {
     const n = detail.data.notes.length;
     const ok = await askConfirm({
-      title: "Delete this idea?",
-      text: `“${short(detail.data.title, 120)}”${n ? ` and its ${plural(n, "note")}` : ""} will be gone for good. To keep it on record, set its status to Killed instead.`,
-      ok: "Delete idea",
+      title: `Delete “${short(detail.data.title, 80)}”?`,
+      text: n ? `Its ${plural(n, "note")} ${n === 1 ? "is" : "are"} deleted too.` : "",
+      ok: "Delete",
     });
     if (!ok) return;
-    delBtn.disabled = true;
     const res = await call("delete_idea", { id: d.id });
-    delBtn.disabled = false;
     if (detail.id !== d.id) return;
-    if (res.error) { delMsg.replaceChildren(errorNotice(res)); return; }
-    const title = detail.data.title;
-    detail.form = null;
+    if (res.error) { toast("Couldn't delete the idea. Try again."); return; }
+    const t = detail.data.title;
     closeDetail();
-    toast(`Deleted “${short(title)}”`);
+    toast(`“${short(t)}” deleted`);
     refresh();
   }
 
-  detail.form = {
-    dirty: () => Object.keys(patch()).length > 0 || !!fNote.control.value.trim() || !!fTags.input.value.trim(),
-  };
+  detail.form = { dirty: () => false };
 
   renderNotes();
   body.replaceChildren(
-    h("div", { class: "row between start" }, h("div", { class: "stack long grow" }, heading, head), closeButton()),
+    h("div", { class: "row between start" },
+      h("div", { class: "long grow" }, heading),
+      h("span", { class: "more-wrap" }, moreBtn, menu),
+      closeButton()),
+    head,
     form,
     notesWrap,
-    h("div", { class: "stack d-section" },
-      h("div", { class: "row between" },
-        h("span", { class: "muted" }, "Removes the idea, its tags and notes for good."),
-        delBtn,
-      ),
-      delMsg,
-    ),
   );
-  fTitle.control.focus();
+  title.focus();
 }
 
 // ---- start ----
 if (fake) {
   $("main").prepend(h("div", { class: "notice info" }, PREVIEW_NOTICE[preview]));
 }
-syncFilters();
 refresh();
 if (routeId()) openIdea(routeId());

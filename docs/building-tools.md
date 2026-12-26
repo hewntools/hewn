@@ -174,7 +174,7 @@ A build takes a few minutes; the second look adds about as much again, in time a
 
 Once it's live, the tool may still need you: it isn't ready until you authorize its [grants](concepts.md#grants) (**Allowed to** on its Info, and the Inbox). A setting may come with a suggested value in its field; nothing is saved until you save.
 
-Within a week of a build, the tool asks once: **Got what you asked for?** **Not quite** opens a change. Answers stay in your Hewn. `hewn feedback` lists recent builds with your answers and how they worked out (retried, fixed within a day, restored, deleted).
+Within a week of a build, the tool asks once: **Got what you asked for?** **Not quite** opens a change. A tool you installed doesn't ask, as no builder made it for you. Answers stay in your Hewn. `hewn feedback` lists recent builds with your answers and how they worked out (retried, fixed within a day, restored, deleted).
 
 ## Changing a tool
 

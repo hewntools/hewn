@@ -4,7 +4,7 @@
     "Work",
     "Writing"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
@@ -15,6 +15,11 @@
       "version": 2,
       "line": "Polished: where your ideas stand, by stage and rating",
       "date": "2026-11-06"
+    },
+    {
+      "version": 3,
+      "line": "A board you drag ideas across, a sheet that saves as you edit, and a widget with the best bet",
+      "date": "2026-12-26"
     }
   ],
   "summary": {
