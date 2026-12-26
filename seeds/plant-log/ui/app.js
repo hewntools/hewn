@@ -15,7 +15,7 @@ async function call(operation, input = {}) {
     });
     body = await r.json();
   } catch {
-    throw new Error("Couldn't load your plants. Check your connection and try again.");
+    throw new Error("Couldn't reach your plants. Check your connection and try again.");
   }
   if (!body || body.error || !("result" in body)) {
     throw new Error((body && (body.message || body.error)) || "Something went wrong. Try again.");
@@ -734,6 +734,8 @@ function wireAddForm() {
   const photoInput = form.querySelector('[data-photo="add"]');
   const photoButton = form.querySelector('[data-action="identify-add"]');
   if (photoInput && photoButton) {
+    // A new photo replaces the last one: until it's identified and picked, no photo goes with the plant.
+    photoInput.addEventListener("change", () => { state.addPhoto = null; });
     wirePhotoIdentify(
       photoButton,
       photoInput,
@@ -860,7 +862,11 @@ function heroHtml(p) {
         <dl class="facts">${facts.join("")}</dl>
         <div class="hero-more">
           <button type="button" class="ghost sm icon-only" id="plant-more" aria-haspopup="menu" aria-expanded="false" aria-label="More">${MORE_GLYPH}</button>
-          <div class="menu more-menu hidden" role="menu" id="plant-menu"><button type="button" class="menu-item danger named" role="menuitem" data-action="delete-plant"><span>Delete&nbsp;</span><span class="cut">${esc(p.name)}</span><span>…</span></button></div>
+          <div class="menu more-menu" role="menu" id="plant-menu" hidden>
+            <button type="button" class="menu-item" role="menuitem" data-action="replace-photo">${p.has_photo ? "Replace photo…" : "Add a photo…"}</button>
+            <button type="button" class="menu-item danger named" role="menuitem" data-action="delete-plant"><span>Delete&nbsp;</span><span class="cut">${esc(p.name)}</span><span>…</span></button>
+          </div>
+          <input type="file" accept="image/*" data-photo="replace" hidden>
         </div>
       </header>`;
 }
@@ -1028,6 +1034,8 @@ function saveOnLeave(field, { read, save }) {
 // A whole number of days from a box; empty is null where `optional`.
 function days(input, optional) {
   const raw = input.value.trim();
+  // A box of type number reads as empty when what's typed isn't a number ("7x"): that's a wrong value, not none.
+  if (input.validity.badInput) throw new Error(optional ? "Write a whole number of days, or leave it empty." : "Write a whole number of days, at least 1.");
   if (!raw && optional) return null;
   const n = Number(raw);
   if (!raw || !Number.isInteger(n) || n < 1) throw new Error(optional ? "Write a whole number of days, or leave it empty." : "Write a whole number of days, at least 1.");
@@ -1084,17 +1092,35 @@ let closeMenu = null;
 function bindMore() {
   const btn = document.getElementById("plant-more");
   const menu = document.getElementById("plant-menu");
-  const show = (on) => { menu.classList.toggle("hidden", !on); btn.setAttribute("aria-expanded", String(on)); };
+  const open = (on) => { menu.hidden = !on; btn.setAttribute("aria-expanded", String(on)); };
   btn.addEventListener("click", (e) => {
     e.stopPropagation();
-    show(menu.classList.contains("hidden"));
-    if (!menu.classList.contains("hidden")) menu.querySelector("button").focus();
+    open(menu.hidden);
+    if (!menu.hidden) menu.querySelector("button").focus();
   });
   if (closeMenu) document.removeEventListener("click", closeMenu);
-  closeMenu = (e) => { if (menu.isConnected && !menu.contains(e.target)) show(false); };
+  closeMenu = (e) => { if (menu.isConnected && !menu.contains(e.target)) open(false); };
   document.addEventListener("click", closeMenu);
-  menu.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); show(false); btn.focus(); } });
-  menu.addEventListener("click", () => show(false));
+  menu.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); open(false); btn.focus(); } });
+  menu.addEventListener("click", () => open(false));
+  // Replace photo…: the plant's picture, kept at 640 px as an identified one is.
+  const input = app.querySelector('[data-photo="replace"]');
+  menu.querySelector('[data-action="replace-photo"]').addEventListener("click", () => input.click());
+  input.addEventListener("change", async () => {
+    const file = input.files && input.files[0];
+    input.value = "";
+    if (!file) return;
+    const p = state.plant;
+    try {
+      const [keep] = await downscalePhoto(file, [640]);
+      await call("update_plant", { id: p.id, photo: keep });
+      state.photos.set(p.id, `data:${keep.media_type};base64,${keep.image}`);
+      toast("Photo saved");
+      await show();
+    } catch (ex) {
+      toast(ex.message);
+    }
+  });
 }
 
 // The care-rhythm timeline: past care as markers, gaps between waterings coloured by whether they ran long,

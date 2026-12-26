@@ -68,7 +68,6 @@
           "feed_days_until": { "type": ["integer", "null"] },
           "last_repotted": { "type": ["string", "null"] },
           "repotted_days_ago": { "type": ["integer", "null"] },
-          "has_photo": { "type": "boolean", "description": "Whether the plant has a picture (get_photo)" },
           "has_photo": { "type": "boolean", "description": "Whether the plant has a picture (get_photo)" }
         }
       }
