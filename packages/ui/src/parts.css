@@ -6,7 +6,8 @@
  *
  * Not in ui.css because a builder reads ui.css whole (a workspace copy without comments, kept under
  * 48 KB, as OpenCode reads 51,200 bytes of a file), and these parts would push it past that. Every
- * selector needs a class of its own, so nothing drawn with ui.css alone changes. Tools don't load it.
+ * selector needs a class of its own, so nothing drawn with ui.css alone changes. The Official Apps
+ * load it too. Tools a builder makes don't.
  */
 @layer hewn {
 
@@ -76,8 +77,10 @@ label.field.flush { margin: 0; }
 /* ---------- Small parts ---------- */
 /* A pixel glyph inside a button. */
 .btn-glyph { width: 12px; height: 12px; fill: currentColor; flex: none; }
-/* Where files are dropped; .over while one is dragged over it. */
-.drop-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 140px; border: 1.5px dashed var(--border-strong); border-radius: var(--radius-lg); background: var(--surface-2); }
+/* Where files are dropped; .over while one is dragged over it. A button's words stay on one line; a drop zone's wrap
+   inside it, centred, on a phone too (hewn #662). */
+.drop-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 140px; padding-inline: var(--s4); border: 1.5px dashed var(--border-strong); border-radius: var(--radius-lg); background: var(--surface-2); white-space: normal; text-align: center; }
+.drop-zone > span { max-width: 100%; }
 .drop-zone.over { border-color: var(--accent); background: var(--accent-soft); }
 /* Code to edit, on the log surface (in a .code-pane, or on its own). */
 .code-edit { display: block; width: 100%; min-height: 360px; margin: 0; padding: 10px 14px; border: 0; border-radius: 0; resize: vertical; font: max(var(--fs-field-min), 12.5px)/1.75 var(--mono); background: var(--log-bg); color: var(--log-text); }
@@ -466,5 +469,29 @@ dialog.folder > h2 { margin: 0 0 var(--s4); font-size: var(--fs-lg); text-align:
 /* It shrinks back into its tile as it closes: the page's animation (app.css, home.js). A folder on its way out takes no
    taps: they go to Home under it (a tile there, or Home's empty space). */
 dialog.folder:not([open]), dialog.folder:not([open])::backdrop { pointer-events: none; }
+
+/* ---------- Forms that save as you edit (#666): labelled boxes, two columns, no hints and no Save button ---------- */
+/* A change saves when the field is left, and nothing says so. Two columns from 600 px; .full takes the row. */
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s4); }
+.form-grid > .full { grid-column: 1 / -1; }
+.form-grid > .field, .form-grid > label.field { margin: 0; min-width: 0; }
+.form-grid > label.field > .label, .form-grid .field-label { font-size: var(--fs-xs); color: var(--text-2); margin-bottom: 4px; }
+@media (max-width: 600px) { .form-grid { grid-template-columns: minmax(0, 1fr); } }
+/* A field whose save failed: its box red, and under it why, with Try again. */
+.field.failed :is(input, textarea, select, .tag-box) { border-color: var(--danger); }
+.field-error { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--danger); }
+.field-error button { min-height: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; }
+/* One box around chips and the input that adds one (tags). */
+.tag-box { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 40px; padding: 5px 8px; background: var(--field); border: 1px solid var(--field-border); border-radius: var(--radius-sm); box-shadow: var(--field-inset); }
+.tag-box > input { flex: 1; min-width: 80px; min-height: 0; padding: 4px; border: 0; background: none; box-shadow: none; }
+/* The line that adds to a list, at its end: Enter adds what's typed. */
+.add-line { display: block; width: 100%; margin-top: var(--s2); }
+
+/* ---------- Delete (#666): a quiet pixel ✕ on a row, red under the pointer ---------- */
+/* A row goes at once, with Undo in a toast; a record (a person, an idea) is deleted from its ⋯ menu and asks first. */
+.del-x { flex: none; width: 28px; min-height: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-3); }
+.del-x::before { content: ""; width: 10px; height: 10px; background: currentColor; -webkit-mask: var(--px-x) center / contain no-repeat; mask: var(--px-x) center / contain no-repeat; }
+.del-x:hover, .del-x:focus-visible { color: var(--danger); background: var(--danger-soft); }
+:root { --px-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 5' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h1v1H0zM4 0h1v1H4zM1 1h1v1H1zM3 1h1v1H3zM2 2h1v1H2zM1 3h1v1H1zM3 3h1v1H3zM0 4h1v1H0zM4 4h1v1H4z'/%3E%3C/svg%3E"); }
 
 } /* @layer hewn */

@@ -621,8 +621,9 @@ export function pickerSheet({ icon, title, sub, options, value = null, note, con
 
 /** Step pills for a multi-step Form: "1 · Account ✓", "2 · Code". */
 /** A sheet's steps as pills. A label is words, or a function that draws it (a tool with its glyph: drawn anew each time). */
+// In the UI's font, sentence case, the number and the step apart by the pill's gap: no dot between (the design steward, #679).
 export const sheetSteps = (labels, at) =>
-  h("div", { class: "sheet-steps" }, labels.map((l, i) => h("span", { class: `pill ${i < at ? "ok" : i === at ? "accent" : ""}` }, `${i + 1} · `, typeof l === "function" ? l() : l, i < at ? " ✓" : "")));
+  h("div", { class: "sheet-steps" }, labels.map((l, i) => h("span", { class: `pill ${i < at ? "ok" : i === at ? "accent" : ""}` }, h("span", { class: "n" }, String(i + 1)), h("span", {}, typeof l === "function" ? l() : l), i < at ? "✓" : "")));
 
 /**
  * Form: edit values. `build(close, api)` returns the body; it calls api.actions(...) for the
@@ -653,10 +654,13 @@ export function confirmDialog({ title, body, confirm = "OK", danger = false, can
 // A menu is one panel, or two while a submenu is open beside it; on a phone it is a sheet over a scrim.
 let openMenuEl = null;
 let menuParts = [];
+/** The button the open menu came from (menuFrom): pressed again, it closes the menu. */
+let menuOwner = null;
 export function closeMenu() {
   for (const el of menuParts) el.remove();
   menuParts = [];
   openMenuEl = null;
+  menuOwner = null;
 }
 // Outside clicks close the menu, but not the click that opened it (it bubbles here right after), nor the one a finger
 // makes when it lifts after holding a tile (the menu came up under it): only a click whose press came after the menu.
@@ -1020,10 +1024,16 @@ export function lineAside(b, text) {
   const words = b.querySelector(".menu-aside") ?? b.appendChild(h("span", { class: "menu-aside faint small", style: { "margin-left": "auto" } }));
   words.textContent = text;
 }
-/** Open a menu under a button. */
+/**
+ * Open a menu under a button. The button pressed again while its menu is open closes it (hewn #662: on a phone ☰
+ * opened its menu again, as its own click comes before the one that closes a menu from outside).
+ */
 export const menuFrom = (btn, items, { title } = {}) => {
+  if (openMenuEl && menuOwner === btn) return (closeMenu(), null);
   const r = btn.getBoundingClientRect();
-  return openMenu(items, r.left, r.bottom + 6, { returnFocus: btn, title });
+  const menu = openMenu(items, r.left, r.bottom + 6, { returnFocus: btn, title });
+  menuOwner = btn;
+  return menu;
 };
 
 /**

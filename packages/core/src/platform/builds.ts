@@ -243,9 +243,9 @@ const HELD_GLYPHS = 64;
 export type BuildGlyph = { svg: string; hue: number | null; saturation: number | null };
 
 /**
- * A new tool on the id of one the owner deleted (kept with its data, Settings › Data › Deleted tools). The message is
- * an agent's; `details.archived` lets the web client and the CLI say it their own way (where to bring it back, or
- * which command).
+ * A new tool on the id of one the owner deleted (kept with its data, Settings › Data › Deleted tools): a directory's
+ * install, whose capability.json names the id. The message is an agent's; `details.archived` lets the CLI name the
+ * commands (restore, purge).
  */
 export const archivedConflict = (c: { id: string; name: string; displayName?: string | null }) =>
   new PlatformError("conflict", `'${c.id}' was deleted by the owner and is kept with its data; use another id, or ask the owner to restore it`, { archived: { id: c.id, name: c.displayName ?? c.name } });
@@ -711,10 +711,10 @@ export class Builds extends Domain {
     const named = slugify(req.name);
     if (!named) throw new PlatformError("invalid_request", "name must contain letters or digits");
     if (RESERVED_IDS.has(named)) throw new PlatformError("invalid_request", `'${named}' is reserved; choose another name`);
-    // A deleted tool keeps its id, not its name: a new one of its name takes the next free id. A live one's name is its.
-    const held = this.registry.getCapability(named);
-    if (!(held?.activeVersion && !held.archivedAt) && nameTaken(this.registry, named)) throw new PlatformError("conflict", `You already have a tool called ${req.name.trim()}. Pick another name.`);
-    const id = held?.archivedAt ? freeId(this.registry, named) : named;
+    // A live tool's name is its own. Otherwise the name is free, and the tool takes the next free id: one a deleted
+    // tool keeps, or a live one shown by another name ("Running Log" renamed "Runs"), is passed over.
+    if (nameTaken(this.registry, named)) throw new PlatformError("conflict", `You already have an app called ${req.name.trim()}. Pick another name.`);
+    const id = freeId(this.registry, named);
     const existing = this.registry.getCapability(id);
     if (existing?.activeVersion) throw new PlatformError("conflict", `capability '${id}' already exists`);
     // A create that never promoted (it failed or was cancelled) keeps its id for a retry; a new
@@ -1408,7 +1408,7 @@ export class Builds extends Domain {
     if (old.builder === "submitted") throw new PlatformError("conflict", `${old.request.submittedBy ?? old.requestedBy} wrote this one; it submits its files again instead of retrying`);
     if (old.request.filesOnly) throw new PlatformError("conflict", "this saved files you wrote; save them again instead of retrying");
     // A Polish from before Polish was removed (#692): nothing runs one any more.
-    if (isPolish(old.request)) throw new PlatformError("conflict", "this was a Polish, which Hewn no longer has; ask for the change in the tool's Change panel instead of retrying");
+    if (isPolish(old.request)) throw new PlatformError("conflict", "this was a Polish, which Hewn no longer has; ask for the change in the app's Change panel instead of retrying");
     const req: Record<string, any> = { ...old.request };
     delete req.retryOf;
     delete req.autoRetryOf;
@@ -2797,6 +2797,16 @@ export function nameTaken(registry: Rows, slug: string): boolean {
   return registry.listActiveCapabilities().some((c) => slugify(c.displayName ?? c.name) === slug);
 }
 
+/** "Plant Log", or "Plant Log 2", "Plant Log 3"… when one of yours has the name. A deleted one doesn't. */
+export function freeName(registry: Rows, name: string): string {
+  for (let n = 1; n < 100; n++) {
+    const candidate = n === 1 ? name : `${name} ${n}`;
+    const id = slugify(candidate);
+    if (id && !RESERVED_IDS.has(id) && !nameTaken(registry, id)) return candidate;
+  }
+  return `${name} ${Date.now()}`;
+}
+
 /** No builder runs: the workspace is the candidate as given (an owner's edit, a client's submission), or it's installed from a file or a directory. */
 /** Why a build failed, and how its validation log ended: what its fix or a retry carrying on from it is told. */
 const failedChecks = (log: string[]) => {
@@ -3013,7 +3023,7 @@ export function turnSaid(t: BuildTurn): string {
   let text = t.content.trim();
   if (r?.kind === "draft" && named(r.draft)) text = [message, `(It drafted ${named(r.draft)})`].filter(Boolean).join("\n");
   else if (r?.kind === "draft" && change(r.draft)) text = [message, `(It drafted a change: ${change(r.draft)})`].filter(Boolean).join("\n");
-  else if (r?.kind === "new_tool" && named(r.draft)) text = [message, `(It drafted a new tool to start from New tool: ${named(r.draft)})`].filter(Boolean).join("\n");
+  else if (r?.kind === "new_tool" && named(r.draft)) text = [message, `(It drafted a new tool to start from New app: ${named(r.draft)})`].filter(Boolean).join("\n");
   else if (r?.kind === "ideas" && Array.isArray(r.ideas) && r.ideas.length && r.ideas.every(named)) text = [message, `(It offered:\n${r.ideas.map((d) => `- ${named(d)}`).join("\n")})`].filter(Boolean).join("\n");
   if (text.length > OWNERS_TURN_CHARS) text = `${cutAt(text, OWNERS_TURN_CHARS)}…`;
   return `${text}${attached}`;

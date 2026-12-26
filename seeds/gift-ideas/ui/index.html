@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Gift ideas</title>
   <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="/_platform/parts.css">
   <style>
     :root {
       --rose: light-dark(oklch(0.56 0.2 340), oklch(0.76 0.15 340));
@@ -191,16 +192,24 @@
 
     /* ------------------------------------------------ person sheet */
     dialog { width: min(640px, calc(100vw - 16px)); max-height: 90vh; overflow: auto; background: var(--card); padding: 24px; -webkit-backdrop-filter: none; backdrop-filter: none; }
+    dialog.confirm { width: min(440px, calc(100vw - 24px)); }
+    dialog.confirm h2 { margin: 0 0 var(--s2); font: 650 var(--fs-lg)/1.25 var(--display); }
+    dialog.confirm p { margin: 0; }
+    dialog.confirm .actions { justify-content: flex-end; margin-top: var(--s5); }
     dialog section { margin-top: var(--s5); }
+    /* A line above a section of the sheet, as in Idea Tracker's. */
+    dialog section.ruled { padding-top: var(--s4); border-top: 1px solid var(--border); }
     dialog h3 { font: 650 16px/1.2 var(--display); margin: 0 0 var(--s2); }
-    .dialog-head { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 14px; align-items: center; }
+    .dialog-head { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto auto; gap: 14px; align-items: center; }
+    .dialog-head { margin-bottom: var(--s4); }
+    .more-wrap { position: relative; }
+    .more-menu { max-width: min(300px, 80vw); }
+    .menu-item.named { display: flex; gap: 0; justify-content: flex-start; }
+    .menu-item.named .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .more-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    dialog h3 .n { margin-left: 6px; font: 450 var(--fs-sm) var(--font); color: var(--text-3); }
     .dialog-head .avatar { width: 52px; height: 52px; font-size: 22px; border-radius: 16px; grid-row: auto; }
     .dialog-head h2 { margin: 0; font: 700 24px/1.15 var(--display); overflow-wrap: anywhere; }
-    .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: var(--s4) 0 0; }
-    .facts > div { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); min-width: 0; }
-    .facts dt { font-size: var(--fs-xs); color: var(--text-2); }
-    .facts dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
-    .facts dd small { display: block; font-weight: 400; color: var(--text-2); font-size: var(--fs-xs); }
     .sec-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); flex-wrap: wrap; margin-bottom: var(--s1); }
     .sec-head h3 { margin: 0; }
     .gifts { list-style: none; margin: 0; padding: 0; }
@@ -208,19 +217,14 @@
     .gifts > li:first-child { border-top: 0; }
     .gifts .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
     .gifts .sub { font-size: var(--fs-sm); color: var(--text-2); white-space: normal; }
-    .gifts .price { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+    .gifts .price { flex: none; margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
     .gifts .actions-inline { display: flex; gap: var(--s1); flex: none; }
     .gifts button.sm { min-height: 32px; }
     .gifts.suggest > li .box { color: var(--rose); }
     .year-head { font: 650 var(--fs-sm) var(--display); color: var(--text-2); margin: var(--s3) 0 0; }
     .empty-line { color: var(--text-3); font-size: var(--fs-sm); margin: var(--s2) 0; }
-    #wish-form { margin-bottom: var(--s2); }
-    #wish-form .field { margin: 0; }
-    #wish-form > button { margin-top: var(--s2); }
-    #notes-form .field { margin-top: var(--s4); }
-    #details-form { margin-top: var(--s3); padding: var(--s4); border-radius: 14px; background: var(--surface-2); }
-    #details-form .field { margin: 0; }
-    .danger-zone { padding-top: var(--s4); border-top: 1px solid var(--border); }
+    #details-form .birthday select, #details-form .birthday input { min-width: 0; }
+    dialog section .field { margin: 0; }
 
     @media (max-width: 560px) {
       .page { padding-left: 12px; padding-right: 12px; }
@@ -233,13 +237,14 @@
       .occ-main > .chips, .occ-main > .shared { margin-top: 6px; }
       .tag { width: 44px; height: 48px; }
       dialog { padding: 18px 16px; }
-      .gifts > li { flex-wrap: wrap; }
-      .gifts .actions-inline { margin-left: 28px; }
       .person { grid-template-columns: 40px minmax(0, 1fr) auto; padding: 12px 14px; }
       .p-next { grid-column: 3; grid-row: 1 / span 2; flex-direction: column; align-items: flex-end; justify-content: center; gap: 2px; margin-top: 0; text-align: right; }
       .shelf { margin-top: 6px; padding-top: 8px; }
     }
     @media (prefers-reduced-motion: reduce) { .gift { animation: none; } }
+  
+    /* Toasts sit over an open sheet: the region is a popover, raised again with each toast. */
+    #toasts[popover] { inset: auto auto var(--s5) 50%; margin: 0; border: 0; padding: 0; background: none; color: inherit; overflow: visible; }
   </style>
 </head>
 <body>
@@ -329,7 +334,14 @@
     <div id="pd-body"></div>
   </dialog>
 
-  <div class="toast-region" id="toasts" aria-live="polite"></div>
+  <dialog id="confirm-dialog" class="confirm" role="alertdialog" aria-labelledby="cd-title" aria-describedby="cd-text">
+    <form method="dialog">
+      <h2 id="cd-title"></h2>
+      <p id="cd-text" class="muted"></p>
+      <div class="actions"><button value="" class="ghost" id="cd-cancel">Cancel</button><button value="ok" class="danger solid" id="cd-ok">Delete</button></div>
+    </form>
+  </dialog>
+  <div class="toast-region" id="toasts" popover="manual" aria-live="polite"></div>
 
   <script src="app.js" type="module"></script>
 </body>

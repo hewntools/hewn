@@ -274,6 +274,29 @@ export const operations = {
     return { id: page.id, property: chosen.name, value: set as boolean | string };
   },
 
+  /** The undo of mark_done (#682): the checkbox cleared, or the status set to the first option of its To-do group. */
+  async "mark_undone@1"(input: { item_id: string; property?: string }, ctx: Ctx) {
+    const what = `The item ${input.item_id}`;
+    const page = await request<Page>(ctx, "GET", `/pages/${encodeURIComponent(input.item_id)}`, what);
+    if (page.parent.type !== "database_id" || !page.parent.database_id) throw new Error(`${what} isn't in a database: there's nothing to mark not done.`);
+    const schema = (await request<Database>(ctx, "GET", `/databases/${encodeURIComponent(page.parent.database_id)}`, "Its database")).properties;
+    const { chosen, doneable } = doneProperty(schema, input.property);
+    if (!chosen) throw new Error(noDoneProperty(doneable));
+    const now = Object.values(page.properties).find((v) => v.id === chosen.id);
+    // Not done (its checkbox clear, or its status outside the Complete group): left as the owner set it.
+    if (!isDone(page, chosen)) return { id: page.id, property: chosen.name, value: chosen.type === "status" ? ((now?.status as Option | null)?.name ?? null) : false };
+    let set: string | false = false;
+    if (chosen.type === "status") {
+      const todo = chosen.status?.groups.find((g) => g.name === "To-do")?.option_ids[0];
+      const option = chosen.status?.options.find((o) => o.id === todo);
+      if (!option) throw new Error(`${chosen.name} has no option in its To-do group.`);
+      set = option.name;
+    }
+    // Only this one property is sent: Notion leaves every other one as it is.
+    await request<Page>(ctx, "PATCH", `/pages/${encodeURIComponent(page.id)}`, what, { properties: { [chosen.id]: chosen.type === "status" ? { status: { name: set } } : { checkbox: false } } });
+    return { id: page.id, property: chosen.name, value: set };
+  },
+
   async "add_item@1"(input: { database_id: string; title: string; properties?: Record<string, unknown> }, ctx: Ctx) {
     const db = await request<Database>(ctx, "GET", `/databases/${encodeURIComponent(input.database_id)}`, `The database ${input.database_id}`);
     const titled = Object.values(db.properties).find((s) => s.type === "title");

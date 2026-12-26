@@ -116,6 +116,7 @@ const SVG = "http://www.w3.org/2000/svg";
 /** A glyph from rows like "..#../.###./…": one square per #. */
 function glyph(rows) {
   const svg = document.createElementNS(SVG, "svg");
+  // As Home draws a glyph (kit.js pixelGlyph): separate pixels, 0.8 cells with a 0.2 gap, a little margin round them.
   svg.setAttribute("viewBox", "-0.2 -0.2 5.2 5.2");
   svg.setAttribute("class", "glyph");
   rows.split("/").forEach((line, y) =>
@@ -147,8 +148,8 @@ const HEWN = "##..#/.#..#/.####/.#..#/.#..#";
  * them to their icon.svg and manifest). Habits is also "or try".
  */
 const READY = [
-  { id: "habits", name: "Habits", glyph: "....#/...##/#.##./###../.#...", hue: 280, line: "Tick off a few habits a day." },
-  { id: "plant-log", name: "Plant Log", glyph: "#...#/.#.#./..#../#####/.###.", hue: 130, line: "Water your plants on time." },
+  { id: "habits", name: "Habits", glyph: "....#/...##/#.##./###../.#...", hue: 296, line: "Tick off a few habits a day." },
+  { id: "plant-log", name: "Plant Log", glyph: "#...#/.#.#./..#../#####/.###.", hue: 160, line: "Water your plants on time." },
   { id: "reading-list", name: "Reading List", glyph: "#####/...../####./...../###..", hue: 15, line: "Keep the books you want to read." },
 ];
 /** Build an app's picture: a builder's spark, in leaf. */
@@ -163,16 +164,17 @@ const BUILD = "....#/...#./#.#../.#.../#.#..";
 const SERVICES = [
   {
     id: "github",
-    connGlyph: ".###./#...#/#.#.#/#...#/.###.",
+    connGlyph: "#...#/#####/#####/.###./##.#.",
     connHue: 215,
+    connS: 0,
     name: "GitHub",
-    glyph: ".###./#...#/#.#.#/#...#/.###.",
+    glyph: "#...#/#####/#####/.###./##.#.",
     hue: 0,
     s: 0,
     tool: "Issue Tracker",
     toolId: "issue-tracker",
     toolGlyph: "####./###../####./#..../#....",
-    toolHue: 192,
+    toolHue: 205,
     shows: "Follow issues across your repositories, with your own notes and priorities.",
     lede: "Your GitHub issues show up in an app on Home.",
     key: "a read-only token",
@@ -184,15 +186,15 @@ const SERVICES = [
   {
     id: "todoist",
     connGlyph: "#.###/...../#.###/...../#.##.",
-    connHue: 310,
+    connHue: 30,
     name: "Todoist",
-    glyph: "....#/...##/#.##./###../.#...",
-    hue: 25,
+    glyph: "#.###/...../#.###/...../#.##.",
+    hue: 30,
     s: 1,
     tool: "Todoist Today",
     toolId: "todoist-today",
     toolGlyph: ".#.#./#####/#...#/#.#.#/#####",
-    toolHue: 8,
+    toolHue: 0,
     shows: "Tick off or add today's and overdue tasks, in the app or on Home.",
     lede: "Your Todoist tasks for today show up in an app on Home.",
     key: "a personal token",
@@ -205,15 +207,15 @@ const SERVICES = [
   {
     id: "garmin",
     connGlyph: ".###./#####/#.#.#/#####/.###.",
-    connHue: 195,
+    connHue: 245,
     name: "Garmin",
     glyph: "..#../.#.#./#...#/...../.....",
-    hue: 235,
+    hue: 245,
     s: 1,
     tool: "Garmin Trend",
     toolId: "garmin-trend",
     toolGlyph: "....#/...#./.#.#./#.#../#####",
-    toolHue: 205,
+    toolHue: 274,
     shows: "See how your training, sleep and recovery trend over four weeks.",
     lede: "Your Garmin data shows up as a four-week trend in an app on Home.",
     key: "a Personal API key",
@@ -231,10 +233,11 @@ const SERVICES = [
     s: 0,
     connGlyph: "#...#/##..#/#.#.#/#..##/#...#",
     connHue: 30,
+    connS: 0,
     tool: "Notion Backlog",
     toolId: "notion-backlog",
     toolGlyph: "##.##/##.#./...../#.###/..##.",
-    toolHue: 30,
+    toolHue: 64,
     shows: "Work through one Notion database as a backlog, in the app or on Home.",
     lede: "One of your Notion databases shows up as a backlog in an app on Home.",
     key: "an integration token",
@@ -244,7 +247,7 @@ const SERVICES = [
     keeps: "The last list read, and what you ticked off today",
     widget: "A widget of the open items",
   },
-  { id: "telegram", name: "Telegram", glyph: "....#/..###/####./..##./..#..", hue: 210, s: 1, key: "a bot token", reaches: "api.telegram.org" },
+  { id: "telegram", name: "Telegram", glyph: "....#/..###/####./..##./..#..", hue: 237, s: 1, key: "a bot token", reaches: "api.telegram.org" },
 ];
 /** A service's screen carries its id ("connect-github"): the service, if it's one Get started connects. */
 const serviceAt = (screen) => SERVICES.find((x) => x.toolId && screen === `connect-${x.id}`);
@@ -254,7 +257,7 @@ const serviceAt = (screen) => SERVICES.find((x) => x.toolId && screen === `conne
 const node = (pic, lbl, sub, hl) => el("div", { class: hl ? "node hl" : "node" }, pic, el("div", { class: "col" }, el("span", { class: "lbl" }, lbl), sub && el("span", { class: "sub" }, sub)));
 const arrow = (a = "→") => el("span", { class: "arrow", "aria-hidden": "true" }, a);
 const lesson = (...parts) => el("div", { class: "lesson" }, parts);
-const you = (size = 32) => tile(YOU, OWN.hue, size);
+const you = (size = 32) => tile(YOU, OWN.hue, size, 0);
 const wire = () => el("div", { class: "wire", "aria-hidden": "true" });
 /** Who's on the first view's either side: a picture, a name and a line. */
 const actor = (pic, name, line) => el("div", { class: "actor" }, pic, el("b", {}, name), line && el("span", {}, line));
@@ -495,7 +498,7 @@ const SCREENS = {
         el(
           "ol",
           { class: "num-steps" },
-          step(1, ["Install the ", ref(x.connGlyph, x.connHue, x.name), " connection"], x.access),
+          step(1, ["Install the ", ref(x.connGlyph, x.connHue, x.name, x.connS ?? 1), " connection"], x.access),
           step(2, `Give it ${x.key}`, "You paste it in the next sheet."),
           step(3, ["Install ", ref(x.toolGlyph, x.toolHue, x.tool)], "An Official App with a page and a widget for Home."),
         ),

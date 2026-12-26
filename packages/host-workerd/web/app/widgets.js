@@ -8,7 +8,7 @@ import { morph, settled } from "./motion.js";
 import { askFixLatest, fixButton, openCapability, openChange } from "./tool-actions.js";
 import { field } from "./tool.js";
 
-export { addWidgetSheet, boxPx, placeMarkTips, renderer as widgetRenderer, segmented, SIZE_BOX, sizeList, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
+export { addWidgetSheet, boxPx, readyWidgets, placeMarkTips, renderer as widgetRenderer, segmented, SIZE_BOX, sizeList, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
 
 // ---------- widgets on Home ----------
 
@@ -232,7 +232,7 @@ function widgetTile(e, c, hooks) {
   let label = `${e.title ?? e.widget}, ${c.name} widget`;
   const el = h("div", { class: `tile-widget w-${e.size}`, "data-key": e.key }, slot, staleNote, tileMark);
   // The design pass's words (#273), the widget and the tool named; the owner can change them before Send.
-  const redrawOwn = () => openChange(c, { widget: e.widget, m: `Redraw the "${e.title ?? e.widget}" widget in ${c.name}'s own look: the tool draws it itself, in place of Hewn's card. Keep what it shows, what its buttons do and the sizes it comes in.` });
+  const redrawOwn = () => openChange(c, { widget: e.widget, m: `Redraw the "${e.title ?? e.widget}" widget in ${c.name}'s own look: the app draws it itself, in place of Hewn's card. Keep what it shows, what its buttons do and the sizes it comes in.` });
   const askFix = () => askFixLatest(c, (f) => f.caller === `widget:${c.id}/${e.widget}`, { caller: `widget:${c.id}/${e.widget}`, operation: e.widget, error: e.error, input: JSON.stringify(e.input ?? {}) }).catch(fail);
   // The tool's drawing, once this widget has one: kept between draws, so a redraw posts to the frame that's there.
   let own = null;
@@ -245,8 +245,8 @@ function widgetTile(e, c, hooks) {
   // A placed widget its tool no longer has. A strip holds one line, as when it can't be drawn.
   const gone = () =>
     e.size === "strip"
-      ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, "Gone from the tool."))
-      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, c.name), h("div", { class: "jw-empty" }, "This widget is gone from the tool. Remove it in Edit Home."));
+      ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, "Gone from the app."))
+      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, c.name), h("div", { class: "jw-empty" }, "This widget is gone from the app. Remove it in Edit Home."));
   const draw = async () => {
     cant = false;
     if (e.missing) return (own = null), put(slot, gone());
@@ -632,6 +632,49 @@ function scrollBar(row) {
 }
 
 /**
+ * #676 A tool's widgets at the foot of the page shown when its install is ready: each once, with Add to Home…, which
+ * opens the add sheet for it (its size is picked there) and turns into an On Home pill once it's added. While the tool
+ * has data of its own, each shows live at its size on Home, else the size the add sheet starts at; until then a live
+ * widget would only say it's empty, so the widget is named alone. It takes `slot`'s place; a tool without widgets
+ * leaves nothing there.
+ */
+async function readyWidgets(c, slot) {
+  const [{ gallery, layout }, data] = await Promise.all([api("/home"), api(`/capabilities/${enc(c.id)}/data`).catch(() => null)]);
+  const offered = gallery.find((g) => g.capabilityId === c.id)?.widgets ?? [];
+  if (!offered.length) return void slot.remove();
+  const live = (data?.rows ?? 0) > 0;
+  const placed = (w, on) => on.find((e) => e.type === "widget" && e.id === c.id && e.widget === w.name);
+  const rows = offered.map((w) => {
+    const home = placed(w, layout);
+    const stage = h("div", {});
+    const show = (size) => live && put(stage, widgetPreview(c, c.id, w, { size }).el);
+    show(home?.size ?? (w.sizes.includes("medium") ? "medium" : sizesOf(w.sizes)[0]));
+    const right = h("span", { class: "row tight" });
+    const onHome = (e) => {
+      put(right, h("span", { class: "pill ok" }, "On Home"));
+      show(e.size);
+    };
+    const add = h("button", { class: "sm primary" }, "Add to Home…");
+    add.addEventListener("click", async () => {
+      add.disabled = true;
+      try {
+        await addWidgetSheet({ capabilityId: c.id, widget: w.name, onAdded: () => {} });
+        const now = placed(w, (await api("/home")).layout);
+        if (now) onHome(now);
+      } catch (err) {
+        fail(err);
+      } finally {
+        add.disabled = false;
+      }
+    });
+    if (home) onHome(home);
+    else put(right, add);
+    return h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("span", {}, w.title), right), live && stage);
+  });
+  slot.replaceWith(h("section", { class: "ready-widgets stack-md", "aria-label": "Widgets" }, h("div", { class: "strong" }, "Widgets"), rows));
+}
+
+/**
  * F5 Add a widget: a Form sheet that only adds to Home. A tool's chip shows its widgets, one under another, each live
  * at every size it comes in; a press on one of those sizes picks that widget at that size, and Add to Home adds it.
  * Making new widgets goes to the intake ("Describe a new one ›").
@@ -662,7 +705,7 @@ async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
             return chip(c, undefined, { class: `chip ${only === id ? "selected" : ""}`, onclick: () => only !== id && ((only = id), render()) });
           }),
         );
-        if (!pick) return put(body, h("p", { class: "muted" }, "None of your tools has widgets yet."), footer(null));
+        if (!pick) return put(body, h("p", { class: "muted" }, "None of your apps has widgets yet."), footer(null));
         // Each of the tool's widgets: its name, its sizes live, and its options while it is the one picked.
         const choices = shown.map((x) => {
           const required = new Set(x.w.inputSchema?.required ?? []);
@@ -771,7 +814,7 @@ async function describeNewWidget(cap, close) {
   let c = cap;
   if (!c) {
     const targets = [...(await caps()).values()].filter((x) => x.kind !== "connection" && x.version);
-    if (!targets.length) return fail(new Error("Make a tool first"));
+    if (!targets.length) return fail(new Error("Make an app first"));
     const id = await pickerSheet({ title: "New widgets for…", options: targets.map((t) => ({ value: t.id, label: t.name, tile: appIcon(t, { size: 28 }) })), confirm: "Next", unchanged: false });
     c = id && targets.find((t) => t.id === id);
   }
@@ -806,7 +849,7 @@ async function toolWidgetsSheet(c) {
                     class: "ghost sm danger",
                     onclick: async () => {
                       const goOn = goAfter({ ignoreQuery: true });
-                      if (!(await confirmDialog({ title: `Delete “${w.title}”?`, body: `It's removed from ${c.name} (a quick change, no builder) and from Home. The tool and its data stay.`, confirm: "Delete widget", danger: true }))) return;
+                      if (!(await confirmDialog({ title: `Delete “${w.title}”?`, body: `It's removed from ${c.name} (a quick change, no builder) and from Home. The app and its data stay.`, confirm: "Delete widget", danger: true }))) return;
                       try {
                         const b = await api(`/capabilities/${enc(c.id)}/widgets/${enc(w.name)}`, { method: "DELETE" });
                         close();

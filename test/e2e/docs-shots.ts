@@ -154,7 +154,7 @@ try {
     await fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ builder: "claude", intake: "claude", jobsChosen: ["builder", "intake"] }) });
   });
   await page.goto(`${web}/#/settings/ai`);
-  await page.getByText("Builds tools").first().waitFor();
+  await page.getByText("Builds apps").first().waitFor();
   await page.getByText(/Instructions/).first().waitFor();
   await page.waitForTimeout(300);
   const aiH = await page.evaluate(() => Math.ceil(document.documentElement.scrollHeight));

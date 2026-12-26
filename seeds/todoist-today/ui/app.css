@@ -65,16 +65,23 @@ body { font-family: var(--body); }
 .task.p1 .tick::before { border-color: var(--p1); }
 .task.p2 .tick::before { border-color: var(--p2); }
 .task.p3 .tick::before { border-color: var(--p3); }
-.task.ticking .tick::before { background: var(--leaf); border-color: var(--leaf); }
-.task.ticking .tick svg { stroke: #fff; }
-.task.ticking .t-content { text-decoration: line-through; color: var(--text-2); }
+.task.ticking .tick::before, .task.done .tick::before { background: var(--leaf); border-color: var(--leaf); }
+.task.ticking .tick svg, .task.done .tick svg { stroke: #fff; }
+.task.ticking .t-content { color: var(--text-2); }
+/* Ticked off today: in its place in Today, tinted leaf, its words readable (#682). */
+.task.done { background: var(--leaf-soft); margin: 0 -10px; padding-inline: 12px; border-radius: 10px; border-bottom-color: transparent; }
+.task.done .t-content { color: var(--leaf); }
+.task.done span.tick { cursor: default; }
 .t-body { flex: 1; min-width: 0; }
 .t-content { margin: 0; font-size: 15.5px; line-height: 1.35; overflow-wrap: anywhere; }
 .t-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 3px 0 0; font-size: 12.5px; color: var(--text-2); }
 .t-meta .late { color: var(--tomato-ink); font-weight: 600; }
 .t-meta .time { font-variant-numeric: tabular-nums; }
-.t-open { flex: none; align-self: center; font-size: 12.5px; color: var(--text-3); text-decoration: none; padding: 4px; }
-.t-open:hover { color: var(--accent-ink); }
+/* The link out (#681's pattern): the service's own mark with the open-in-new icon. */
+.out { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 4px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--border); color: var(--text-2); text-decoration: none; }
+.out:hover { background: var(--surface-2); color: var(--text); }
+.out .mark { width: 16px; height: 16px; display: block; }
+.out .ne { width: 12px; height: 12px; display: block; }
 
 .calm { margin: var(--s3) 0 0; font: 650 16px/1.3 var(--round); color: var(--leaf); }
 .unread { margin: var(--s3) 0 0; color: var(--text-2); font-size: 14px; }
@@ -85,11 +92,6 @@ body { font-family: var(--body); }
 .add .when { flex: 0 0 8.5em; }
 
 /* Done today, folded. */
-.done { margin-top: var(--s5); }
-.done summary { cursor: pointer; color: var(--text-2); font-size: 14px; }
-.done-list { list-style: none; margin: var(--s2) 0 0; padding: 0; }
-.done-list li { display: flex; align-items: center; gap: 10px; padding: 6px 2px; color: var(--text-2); text-decoration: line-through; text-decoration-color: var(--leaf); }
-.done-list li::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--leaf); }
 
 .foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: var(--s6); padding-top: var(--s3); border-top: 1px solid var(--border); }
 .fetched { margin: 0; font-size: 12.5px; color: var(--text-3); }

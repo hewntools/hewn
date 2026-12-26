@@ -104,7 +104,7 @@ function connectDialog(agentId) {
       };
 
       const connecting = async (x) => {
-        const words = (s) => (s.kind === "cleanup" ? "Removing the old token" : s.kind === "register" ? `Adding ${BRAND} to ${x.label}` : s.kind === "pointer" ? `Telling ${x.label} where to look` : s.kind === "skill" ? `Giving ${x.label} the Skill to build tools` : `${x.label} signs in`);
+        const words = (s) => (s.kind === "cleanup" ? "Removing the old token" : s.kind === "register" ? `Adding ${BRAND} to ${x.label}` : s.kind === "pointer" ? `Telling ${x.label} where to look` : s.kind === "skill" ? `Giving ${x.label} the Skill to build apps` : `${x.label} signs in`);
         let plan = [];
         const state = []; // per step: done | live | fail
         let error = null;
@@ -118,13 +118,13 @@ function connectDialog(agentId) {
           const states = labels.map((_, i) => state[i] ?? (i === state.length && !error ? "live" : "todo"));
           put(
             body,
-            sheetHead(agentTile(x.agentId, x.label, 44), finished && !error ? `${x.label} is connected` : `Connecting ${x.label}`, finished && !error ? h("span", { class: "pill accent" }, "uses your tools") : null),
+            sheetHead(agentTile(x.agentId, x.label, 44), finished && !error ? `${x.label} is connected` : `Connecting ${x.label}`, finished && !error ? h("span", { class: "pill accent" }, "uses your apps") : null),
             !finished && h("ol", { class: "steps" }, labels.map((l, i) => stepRow(l, states[i], i === plan.length - 1 && states[i] === "live" ? lastLine : "", states[i] === "fail" ? error : null))),
             error && errorBox(new Error(error)),
             !finished && !error && signIn && h("div", { class: "small" }, "No browser page opened? ", h("a", { href: signIn, target: "_blank", rel: "noopener" }, "Open the sign-in page"), "."),
             waiting,
             finished && !error && offer,
-            finished && !error && h("div", { class: "small faint" }, "Start a new session so it sees the tools."),
+            finished && !error && h("div", { class: "small faint" }, "Start a new session so it sees the apps."),
             (error || finished) && sheetActions(error ? h("button", { onclick: showList }, "Back") : h("button", { class: "primary", onclick: () => close(true) }, "Done")),
           );
         };
@@ -136,7 +136,7 @@ function connectDialog(agentId) {
           if (!ready(tools.find((t) => t.name === tool))) return;
           // Already the one building tools: nothing to offer.
           if (buildsChosen(s) && s.builder === tool) return;
-          const sw = h("input", { type: "checkbox", class: "switch", "aria-label": "Build tools" });
+          const sw = h("input", { type: "checkbox", class: "switch", "aria-label": "Build apps" });
           sw.addEventListener("change", async () => {
             try {
               if (sw.checked) await setJobs(ALL_JOBS, tool);
@@ -148,7 +148,7 @@ function connectDialog(agentId) {
           put(
             offer,
             h("div", { class: "eyebrow" }, "It can also work for Hewn"),
-            h("label", { class: "setting compact" }, h("div", { class: "grow" }, h("span", {}, "Build tools"), h("span", { class: "sub" }, `Today: ${buildsChosen(s) ? label(s.builder) : "nobody"}`)), sw),
+            h("label", { class: "setting compact" }, h("div", { class: "grow" }, h("span", {}, "Build apps"), h("span", { class: "sub" }, `Today: ${buildsChosen(s) ? label(s.builder) : "nobody"}`)), sw),
           );
         };
         // While it signs in, its request appears here to approve without leaving the sheet.

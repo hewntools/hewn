@@ -300,10 +300,10 @@ export class Widgets extends Domain {
   showOnHome(owner: Agent, id: string, shown: boolean): void {
     requireOwner(owner);
     const icons = this.iconsInOrder(owner);
-    if (!icons.some((i) => i.id === id)) throw new PlatformError("not_found", `no tool ${id} on Home`);
+    if (!icons.some((i) => i.id === id)) throw new PlatformError("not_found", `no app ${id} on Home`);
     const stored = this.storedToSave(owner) ?? [];
     const named = new Set(stored.flatMap((e) => (e.type === "icon" ? [e.id] : e.type === "folder" ? e.ids : [])));
-    if (stored.some((e) => e.type === "folder" && e.ids.includes(id))) throw new PlatformError("invalid_request", "a tool in a folder stays on Home");
+    if (stored.some((e) => e.type === "folder" && e.ids.includes(id))) throw new PlatformError("invalid_request", "an app in a folder stays on Home");
     const entries = [...stored, ...icons.filter((i) => !named.has(i.id))].map((e) => {
       if (e.type !== "icon" || e.id !== id) return e;
       const { hidden: _, ...icon } = e as HomeEntry & { type: "icon"; hidden?: boolean };
@@ -363,6 +363,17 @@ export class Widgets extends Domain {
   /** A tool's cached views are gone (start over, sample data, a purge): so is what they showed. */
   forget(capabilityId: string) {
     for (const key of this.seen.keys()) if (key.startsWith(`${capabilityId}/`)) this.seen.delete(key);
+  }
+
+  /**
+   * A tool deleted for good leaves Home: its icon, its widgets and its place in a folder go from the stored layout
+   * (a deleted tool keeps them, for a restore). A tool installed again under its id then starts with nothing on Home.
+   */
+  dropFromHome(capabilityId: string) {
+    const stored = this.registry.getKv<HomeEntry[]>(HOME_LAYOUT);
+    if (!stored) return;
+    const kept = stored.flatMap((e): HomeEntry[] => (e.type === "folder" ? [{ ...e, ids: e.ids.filter((id) => id !== capabilityId) }] : e.id === capabilityId ? [] : [e]));
+    this.registry.setKv(HOME_LAYOUT, kept);
   }
 
   /**

@@ -92,7 +92,10 @@ function codeBrowser(src, { at } = {}) {
   const jsonToggle = h("span", {});
   let pretty = true;
   const body = h("div", { class: "code-body" }, skeleton("60%", "80%", "40%"));
-  const el = h("div", { class: "code-browser" }, side, h("div", { class: "card code-pane" }, h("div", { class: "code-head" }, path, jsonToggle, toggle), body));
+  const pane = h("div", { class: "card code-pane" }, h("div", { class: "code-head" }, path, jsonToggle, toggle), body);
+  const el = h("div", { class: "code-browser" }, side, pane);
+  // Stacked (a phone), the files come first and the code under them: a file the owner picks brings its code up (#662).
+  const pick = (p) => open(p).then(() => getComputedStyle(el).flexDirection === "column" && pane.scrollIntoView({ block: "start", behavior: "smooth" }));
   let data = null;
   let mode = "source";
   let current = null;
@@ -104,7 +107,7 @@ function codeBrowser(src, { at } = {}) {
       shown().map((f) =>
         h(
           "button",
-          { class: "mono", "aria-pressed": String(f.path === current), title: f.path, onclick: () => open(f.path) },
+          { class: "mono", "aria-pressed": String(f.path === current), title: f.path, onclick: () => pick(f.path) },
           h("span", { class: "clip-1 grow" }, f.path),
           mode === "changes" && f.added > 0 && h("span", { class: "small add-n" }, `+${f.added}`),
           mode === "changes" && f.removed > 0 && h("span", { class: "small del-n" }, `−${f.removed}`),

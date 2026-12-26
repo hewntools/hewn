@@ -1,42 +1,47 @@
 {
-  "line": "Write feedback on Hewn, post it on GitHub, follow it",
+  "line": "Write feedback on Hewn, post it as an issue on GitHub and follow what happens to it.",
   "tags": [
     "Hewn",
     "Code"
   ],
-  "version": 1,
+  "version": 2,
   "versions": [
     {
       "version": 1,
       "line": "The first version",
       "date": "2026-12-23"
+    },
+    {
+      "version": 2,
+      "line": "A posted draft is picked up as its issue, and closed issues fold away",
+      "date": "2026-12-26"
     }
   ],
   "summary": {
-    "message": "Write feedback on Hewn, post it on GitHub as an issue on hewntools/hewn, and follow how it's going.",
+    "message": "Write feedback on Hewn, post it as an issue on GitHub and follow what happens to it.",
     "keeps": "What you write, until it's posted, and your issues on hewntools/hewn.",
     "reaches": "",
     "findings": [
       {
         "kind": "ok",
         "title": "Nothing is posted to GitHub",
-        "detail": "Posting is a link to GitHub's New issue page, with the title and text filled in, that you open and submit yourself. The GitHub connection's get_account, list_issues and get_issue are the only operations called, and they read.",
+        "detail": "Posting is a link to GitHub's New issue page, with the title and text filled in, that you open and submit yourself. Your issues are read through the GitHub connection.",
         "file": "capability.json",
         "line": 17
       },
       {
         "kind": "warn",
         "title": "Issues on GitHub are public",
-        "detail": "What you post can be read by anyone. The screen says so above the Post on GitHub button."
+        "detail": "What you post can be read by anyone. The app says so above the Post on GitHub button."
       },
       {
         "kind": "warn",
-        "title": "What anyone wrote on GitHub is shown as it is",
-        "detail": "Issue titles, labels and commenters' names are written by others, and go as they are to the agents that read this tool."
+        "title": "Text from GitHub is written by others",
+        "detail": "Issue titles, labels and commenters' names are written by others, and reach the agents that use this app unchanged."
       },
       {
         "kind": "ok",
-        "title": "No requests go out from the tool itself",
+        "title": "No requests go out from the app itself",
         "detail": "Everything from GitHub comes through the connection, which holds the token."
       },
       {

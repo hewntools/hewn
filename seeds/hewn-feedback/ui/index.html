@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Hewn Feedback</title>
   <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="/_platform/parts.css">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -31,7 +32,7 @@
       <div class="match" id="match" hidden></div>
       <p class="box-note">Issues on GitHub are public: anyone can read what you post.</p>
       <div class="box-foot">
-        <p class="kept"><span id="kept">Kept as a draft as you type</span><span id="drafts-link"></span></p>
+        <p class="kept"><span id="drafts-link"></span></p>
         <button type="button" class="quiet" id="new" hidden>New</button>
         <a class="btn post" id="post" href="https://github.com/hewntools/hewn/issues/new" target="_blank" rel="noopener noreferrer">Post on GitHub ↗</a>
       </div>
@@ -45,19 +46,22 @@
 
     <section id="changed-sec" hidden aria-labelledby="changed-h">
       <div class="sec-head">
-        <h2 id="changed-h">What changed</h2>
-        <button type="button" class="quiet" id="all-seen">All looked at</button>
+        <h2 id="changed-h">Changes</h2>
+        <button type="button" class="quiet" id="all-seen">Mark all as seen</button>
       </div>
       <ol class="rows" id="changed"></ol>
     </section>
 
     <section id="issues-sec" aria-labelledby="issues-h">
-      <h2 id="issues-h">All your issues</h2>
+      <h2 id="issues-h">Issues</h2>
       <ol class="rows" id="issues"></ol>
+      <details class="closed-fold" id="closed-fold" hidden>
+        <summary><span id="closed-n">0 closed</span></summary>
+        <ol class="rows" id="closed"></ol>
+      </details>
       <p class="empty" id="issues-empty" hidden></p>
     </section>
 
-    <p class="about">Nothing is posted from here: you press Submit on GitHub's page.<span id="looked"></span></p>
   </main>
   <div class="toast-region" id="toasts" aria-live="polite"></div>
   <script src="/_platform/cap-ref.js"></script>

@@ -4,35 +4,40 @@
     "Tasks",
     "Daily"
   ],
-  "version": 1,
+  "version": 2,
   "versions": [
     {
       "version": 1,
       "line": "The first version",
       "date": "2026-12-23"
+    },
+    {
+      "version": 2,
+      "line": "A ticked task stays in Today, and a tap puts it back",
+      "date": "2026-12-26"
     }
   ],
   "summary": {
-    "message": "See today's and overdue Todoist tasks, and tick them off or add one, on the screen or on Home.",
-    "keeps": "The last list read from Todoist (today's and overdue tasks, with their project names), when it was read, the tasks ticked off here today, and your time zone (so today is your today) are kept in the tool. The tasks themselves stay in Todoist.",
+    "message": "See today's and overdue Todoist tasks, and tick them off or add one from the app or Home.",
+    "keeps": "The last list read from Todoist (today's and overdue tasks, with their project names), when it was read, the tasks ticked off here today, and your time zone (so today is your today) are kept in the app.",
     "reaches": "",
     "findings": [
       {
         "kind": "ok",
         "title": "Nothing is edited or deleted in Todoist",
-        "detail": "Only the Todoist connection's list_tasks, list_projects, complete_task and add_task are called: a task is read, ticked off or added, nothing else.",
+        "detail": "Tasks are read, ticked off or added through the Todoist connection.",
         "file": "capability.json",
         "line": 17
       },
       {
         "kind": "ok",
-        "title": "No requests go out from the tool itself",
+        "title": "No requests go out from the app itself",
         "detail": "Everything from Todoist comes through the connection, which holds the token."
       },
       {
         "kind": "warn",
         "title": "Your agents can tick tasks off and add them",
-        "detail": "Ticking off and adding are writes: an agent you allowed to use this tool does them without asking you first, as it would in Todoist with your token."
+        "detail": "Ticking off and adding are writes: an agent you allowed to use this app does them without asking you first, as it would in Todoist with your token."
       }
     ]
   },
@@ -40,7 +45,7 @@
     {
       "operation": "refresh",
       "cadence": "hourly",
-      "why": "so the widget on Home has Todoist's list without opening the tool"
+      "why": "so the widget on Home is up to date without opening the app"
     }
   ]
 }

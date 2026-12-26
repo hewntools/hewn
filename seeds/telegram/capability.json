@@ -6,7 +6,7 @@
   "abi": "2.8",
   "license": "Apache-2.0",
   "kind": "connection",
-  "hue": 200,
+  "hue": 237,
   "tags": [
     "telegram",
     "messages",

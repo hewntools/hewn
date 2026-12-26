@@ -275,7 +275,7 @@ describe("Try it on a held build", () => {
     const load = (t.platform as any).d.builds.loadCandidate;
     (t.platform as any).d.builds.loadCandidate = async () => v;
     try {
-      await assert.rejects(t.platform.tryBuild(USER, id), /sample data can't call other tools/);
+      await assert.rejects(t.platform.tryBuild(USER, id), /sample data can't call other apps/);
     } finally {
       (t.platform as any).d.builds.loadCandidate = load;
     }

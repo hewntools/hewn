@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 :root {
-  --teal: light-dark(#0b6470, #6fd6e2);
-  --teal-ink: light-dark(#08525c, #9ae6ef);
-  --teal-soft: light-dark(#e3f4f6, #133338);
-  --teal-line: light-dark(#b5dfe4, #245760);
-  --on-teal: light-dark(#ffffff, #062a2f);
+  --teal: light-dark(#186278, #74d3ee);
+  --teal-ink: light-dark(#135062, #9de4f9);
+  --teal-soft: light-dark(#e4f3f8, #15323b);
+  --teal-line: light-dark(#b6deea, #285565);
+  --on-teal: light-dark(#ffffff, #092933);
   --urgent: light-dark(#c4361b, #ff8a70);
   --high: light-dark(#a35a00, #ffb547);
   --new: light-dark(#2357c6, #94b4ff);
@@ -14,7 +14,7 @@
   --accent: var(--teal);
   --accent-text: var(--on-teal);
   --accent-ink: var(--teal-ink);
-  --accent-soft: light-dark(rgb(11 100 112 / 0.16), rgb(111 214 226 / 0.16));
+  --accent-soft: light-dark(rgb(24 98 120 / 0.16), rgb(116 211 238 / 0.16));
 
   --round: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
   --body: system-ui, -apple-system, "Segoe UI", sans-serif;

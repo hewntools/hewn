@@ -9,6 +9,8 @@
   const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   /** Read Notion again when the screen opens on a list older than this. */
   const STALE_MS = 2 * 60 * 1000;
+  // The link out (#681's pattern): Notion's own mark with the open-in-new icon; its label says where it goes.
+  const OUT = `<svg class="mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.981-.7-2.055-.607L3.01 2.295c-.466.046-.56.28-.374.466zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V6.354c0-.606-.233-.933-.748-.887l-15.177.887c-.56.047-.747.327-.747.933zm14.337.745c.093.42 0 .84-.42.888l-.7.14v10.264c-.608.327-1.168.514-1.635.514-.748 0-.935-.234-1.495-.933l-4.577-7.186v6.952L12.21 19s0 .84-1.168.84l-3.222.186c-.093-.186 0-.653.327-.746l.84-.233V9.854L7.822 9.76c-.094-.42.14-1.026.793-1.073l3.456-.233 4.764 7.279v-6.44l-1.215-.139c-.093-.514.28-.887.747-.933zM1.936 1.035l13.31-.98c1.634-.14 2.055-.047 3.082.7l4.249 2.986c.7.513.934.653.934 1.213v16.378c0 1.026-.373 1.634-1.68 1.726l-15.458.934c-.98.047-1.448-.093-1.962-.747l-3.129-4.06c-.56-.747-.793-1.306-.793-1.96V2.667c0-.839.374-1.54 1.447-1.632z"/></svg><svg class="ne" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2H2.5v7.5H10V7M7 2h3v3M10 2 5.5 6.5"/></svg>`;
   /** The owner's time zone, from this browser: what was done today is counted in it. */
   const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
   /** Only Notion's own pages are linked. */
@@ -23,7 +25,7 @@
       if (!out || out.error) return { error: (out && out.message) || "Something went wrong. Try again." };
       return { result: out.result };
     } catch {
-      return { error: "Notion Backlog couldn't be reached just now. Try again in a moment." };
+      return { error: "Couldn't connect. Try again in a moment." };
     }
   }
 
@@ -45,6 +47,8 @@
     const d = Math.round(h / 24);
     return d < 30 ? `${d} d ago` : `on ${fmtShort.format(new Date(at))}`;
   }
+  /** When an item was added: today, or its day in the locale's short date ("24 Dec"). */
+  const added = (at) => (new Date(at).toDateString() === new Date().toDateString() ? "Added today" : `Added ${fmtShort.format(new Date(at))}`);
   /** A date property's value ("2026-12-30") in words; anything else as it is. */
   const tagWords = (tag, type) => (type === "date" && /^\d{4}-\d{2}-\d{2}/.test(tag) ? fmtShort.format(new Date(`${tag.slice(0, 10)}T12:00:00`)) : tag);
 
@@ -67,7 +71,7 @@
     const { databases, hint } = r.result;
     if (!databases.length) {
       $("pick-hint").hidden = false;
-      $("pick-hint").textContent = hint || "The Notion connection sees no database yet. In Notion, open a database, then ••• › Connections, and add the connection.";
+      $("pick-hint").textContent = hint || "No database is shared with the Notion connection yet. In Notion, open a database, then ••• › Connections, and add the connection.";
       return;
     }
     $("dbs").innerHTML = databases
@@ -79,7 +83,6 @@
         const opt = (p, sel) => `<option value="${esc(p.name)}"${sel ? " selected" : ""}>${esc(p.name)}${p.name.toLowerCase() === kind(p.type) ? "" : ` (${esc(kind(p.type))})`}</option>`;
         return `<li class="db" data-id="${esc(d.id)}">
           <h2>${esc(d.title)}</h2>
-          <p class="db-title-prop">${d.title_property ? `Each item's title is its ${esc(d.title_property)}.` : ""}</p>
           <div class="fields">
             <label>Marks an item done<select class="sm" id="done-${n}">${d.done_properties.map((p) => opt(p, current ? p.name === data.database.done_property : false)).join("")}</select></label>
             <label>Shown beside each item<select class="sm" id="tag-${n}"><option value="">Nothing</option>${d.tag_properties.map((p) => opt(p, current && p.name === data.database.tag_property)).join("")}</select></label>
@@ -103,12 +106,16 @@
 
   // --- The backlog ---
 
+  /** An item's card: one ticked off today keeps its card and place, in leaf (#682). */
   function card(i) {
-    const meta = [i.tag ? `<span class="tag">${esc(tagWords(i.tag, data.database.tag_type))}</span>` : "", i.created_time ? `<span>Added ${esc(ago(i.created_time))}</span>` : ""].filter(Boolean).join("");
-    return `<li class="item${ticking.has(i.id) ? " ticking" : ""}">
-      <button type="button" class="box" data-tick="${esc(i.id)}" aria-label="Tick off ${esc(i.title)}">${CHECK}</button>
+    const meta = [i.tag ? `<span class="tag">${esc(tagWords(i.tag, data.database.tag_type))}</span>` : "", i.created_time ? `<span>${esc(added(i.created_time))}</span>` : ""].filter(Boolean).join("");
+    const box = i.done
+      ? `<button type="button" class="box" data-untick="${esc(i.id)}" aria-label="Untick ${esc(i.title)}">${CHECK}</button>`
+      : `<button type="button" class="box" data-tick="${esc(i.id)}" aria-label="Tick off ${esc(i.title)}">${CHECK}</button>`;
+    return `<li class="item${i.done ? " done" : ticking.has(i.id) ? " ticking" : ""}">
+      ${box}
       <div class="i-body"><p class="i-title">${esc(i.title)}</p>${meta ? `<p class="i-meta">${meta}</p>` : ""}</div>
-      ${notion(i.url) ? `<a class="i-open" href="${esc(i.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(i.title)} in Notion">Notion ↗</a>` : ""}
+      ${notion(i.url) ? `<a class="out" href="${esc(i.url)}" target="_blank" rel="noopener" title="Open in Notion" aria-label="Open ${esc(i.title)} in Notion">${OUT}</a>` : ""}
     </li>`;
   }
 
@@ -117,18 +124,18 @@
     $("list").hidden = false;
     const d = data.database;
     $("db-title").textContent = d.title;
-    $("db-open").innerHTML = notion(d.url) ? ` · <a href="${esc(d.url)}" target="_blank" rel="noopener">open it ↗</a>` : "";
+    // The head's link opens the database in Notion.
+    const head = $("db-out");
+    head.hidden = !notion(d.url);
+    if (notion(d.url)) head.href = d.url;
     $("count").textContent = String(data.count);
-    $("count-word").textContent = data.count === 1 ? "open item" : "open items";
-    $("done-sum").textContent = data.done_today.length ? ` · ${data.done_today.length} done today` : "";
-    $("items").innerHTML = data.items.map(card).join("");
+    // One list (#682): the open items, each ticked off today in its place.
+    $("items").innerHTML = (data.list ?? data.items).map(card).join("");
     $("calm").hidden = (data.refreshed_at === null && !data.saved) || data.count > 0;
-    $("done").hidden = data.done_today.length === 0;
-    $("done-word").textContent = `Done today · ${data.done_today.length}`;
-    $("done-list").innerHTML = data.done_today.map((t) => `<li>${esc(t.title)}</li>`).join("");
-    $("fetched").textContent = data.saved ? "These items were saved here, not read from Notion." : data.refreshed_at === null ? "Notion hasn't been read yet." : `Notion read ${ago(data.refreshed_at)}. Marks done: ${d.done_property}.`;
+    // Only a line that needs you: a sample list, or one read a day or more ago.
+    $("fetched").textContent = data.saved ? "These are sample items." : data.refreshed_at && Date.now() - new Date(data.refreshed_at).getTime() > 86400000 ? `Notion read ${ago(data.refreshed_at)}.` : "";
     $("fetch-error").hidden = !data.error;
-    $("fetch-error-text").textContent = data.error ? `Notion couldn't be read: ${data.error}` : "";
+    $("fetch-error-text").textContent = data.error ? `Notion couldn't be read. ${data.error.charAt(0).toUpperCase()}${data.error.slice(1)}` : "";
   }
 
   async function refresh(quiet) {
@@ -154,7 +161,17 @@
     const saved = data.saved;
     data = r.result;
     showList();
-    toast(saved ? `“${it.title}” is ticked off here. These items aren't from Notion.` : `“${it.title}” is done in Notion.`);
+    toast(saved ? `“${it.title}” is ticked off.` : `“${it.title}” is done in Notion.`);
+  }
+
+  async function untick(id) {
+    if (ticking.has(id)) return;
+    ticking.add(id);
+    const r = await call("untick", { id });
+    ticking.delete(id);
+    if (r.error) return toast(r.error);
+    data = r.result;
+    showList();
   }
 
   async function add(ev) {
@@ -175,6 +192,8 @@
   document.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-tick]");
     if (b) return tick(b.getAttribute("data-tick"));
+    const u = ev.target.closest("[data-untick]");
+    if (u) return untick(u.getAttribute("data-untick"));
     const p = ev.target.closest("[data-pick]");
     if (p) pick(p.getAttribute("data-pick"), p.getAttribute("data-db"));
   });

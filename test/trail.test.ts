@@ -4,20 +4,21 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 
-type Entry = { page: string; hash: string };
+type Entry = { page: string; hash: string; y?: number };
 type Store = { getItem: (k: string) => string | null; setItem: (k: string, v: string) => void };
-const { step, backTo, pageOf, tabTrail } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/trail.js"))) as {
-  step: (trail: Entry[], hash: string) => Entry[];
+const { step, backTo, pageOf, scrollBack, tabTrail } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/trail.js"))) as {
+  step: (trail: Entry[], hash: string, y?: number) => Entry[];
+  scrollBack: (trail: Entry[], hash: string) => number | null;
   backTo: (trail: Entry[], label: string, href: string) => { label: string; href: string };
   pageOf: (hash: string) => string;
-  tabTrail: (store: () => Store) => { read: () => Entry[]; moved: (hash: string) => void };
+  tabTrail: (store: () => Store) => { read: () => Entry[]; moved: (hash: string, y?: number) => number | null };
 };
 
 const memory = (): Store & { data: Map<string, string> } => {
   const data = new Map<string, string>();
   return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) };
 };
-const walk = (...hashes: string[]) => hashes.reduce<Entry[]>(step, []);
+const walk = (...hashes: string[]) => hashes.reduce<Entry[]>((trail, hash) => step(trail, hash), []);
 
 test("Home, then Info, then Versions: Back goes to Info under its name, and Back again to Home (#661)", () => {
   let trail = walk("#/", "#/c/habits", "#/c/habits/versions");
@@ -98,4 +99,34 @@ test("a page that rewrites its own query (replaceState, no hashchange) tells the
   tab.moved("#/settings?tab=ai");
   tab.moved("#/c/habits");
   assert.deepEqual(backTo(tab.read(), "Home", "#/"), { label: "Back", href: "#/settings?tab=ai" });
+});
+
+test("Back to a page returns to where it was scrolled, and a page new to the trail opens at its top (#662)", () => {
+  const store = memory();
+  const tab = tabTrail(() => store);
+  assert.equal(tab.moved("#/"), null, "the first page opens at its top");
+  // Official Tools, scrolled 2362 px down to a tool, then that tool's page: new to the trail, at its top.
+  assert.equal(tab.moved("#/new/tools", 0), null);
+  assert.equal(tab.moved("#/new/tools/reading-list", 2362), null, "a page new to the trail opens at its top");
+  // Back to Official Tools: where the list was.
+  assert.equal(tab.moved("#/new/tools", 120), 2362);
+  // On to another tool and back again: the list's scroll as it was when it was left the second time.
+  tab.moved("#/new/tools/plant-log", 1800);
+  assert.equal(tab.moved("#/new/tools", 0), 1800);
+  // Home, further back: where Home was left.
+  assert.equal(tab.moved("#/", 0), 0);
+});
+
+test("the same page again, with a new query or rewritten in place, isn't a way back: nothing to restore (#662)", () => {
+  let trail = step(walk("#/", "#/activity"), "#/activity?view=builds", 640);
+  assert.equal(scrollBack(trail, "#/activity?view=builds"), null);
+  trail = step(trail, "#/c/habits", 300);
+  assert.equal(scrollBack(trail, "#/activity"), 300, "the scroll kept for Activity, with its query");
+  assert.equal(scrollBack(trail, "#/c/plant-log"), null, "a page not in the trail");
+});
+
+test("a store that refuses writes: nothing is restored, and nothing throws (#662)", () => {
+  const tab = tabTrail(() => ({ getItem: () => null, setItem: () => { throw new Error("full"); } }));
+  assert.equal(tab.moved("#/", 0), null);
+  assert.equal(tab.moved("#/c/habits", 500), null);
 });
