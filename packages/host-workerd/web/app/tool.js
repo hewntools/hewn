@@ -27,7 +27,7 @@ export { appBar, appPage, field, runnableOps, runPage, sidePill };
  * `preview`: a held build's preview (its version to be, if known): the same header, marked "v<N> PREVIEW", with
  * nothing that acts on the live tool; `back`: its review.
  */
-function appBar(c, { onChange, preview, back } = {}) {
+function appBar(c, { onChange, preview, back, guide } = {}) {
   if (preview !== undefined) {
     const mark = h("span", { class: "pill info" }, preview ? `v${preview} PREVIEW` : "PREVIEW");
     return { el: bar({ left: back && glassBack("Review", back), center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), h("span", {}, c.name), mark) }) };
@@ -38,7 +38,14 @@ function appBar(c, { onChange, preview, back } = {}) {
   const change = h("button", { class: "wide-only", "aria-pressed": "false", onclick: () => onChange?.() }, "Change…");
   const version = h("span", { class: "pill", hidden: !c.version }, c.version ? `v${c.version}` : "");
   const el = bar({
-    left: c.kind === "connection" ? glassBack(capRef(c, c.id), `#/c/${enc(c.id)}`) : glassBack("Home", "#/"),
+    // Opened from Get started (#679): back goes to it, where it left off, whatever page came before (Official Apps,
+    // a tool's page there), so an install from the guide returns to it.
+    left:
+      c.kind === "connection"
+        ? glassBack(capRef(c, c.id), `#/c/${enc(c.id)}`)
+        : guide
+          ? h("div", { class: "glass-bar" }, h("a", { href: `#/app/${GET_STARTED}` }, "‹ ", capRef(guide, GET_STARTED)))
+          : glassBack("Home", "#/"),
     center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), name, version),
     right: h("div", { class: "glass-bar tool-actions" }, change, wideOnly(shareButton(c)), more),
   });
@@ -216,9 +223,13 @@ function readyNote(c, { setVersion, reload, drawerSays }) {
   return { refresh, show, quiet };
 }
 
+const GET_STARTED = "get-started";
+/** Get started, when the tool was opened from it (`?from=get-started`, #679) and it's installed: its back button goes there. */
+const fromGuide = (q, all, id) => (q?.get("from") === GET_STARTED && id !== GET_STARTED ? (all.get(GET_STARTED) ?? null) : null);
+
 /** Opened tool or Run view with the drawer when ?change=1. Toggling it keeps the tool where it is. */
-function withDrawer(c, q, main, { reload, rewrite, noUi = false, api: drawerApi = {} }) {
-  const { el: barEl, change, setVersion } = appBar(c, { onChange: () => toggle() });
+function withDrawer(c, q, main, { reload, rewrite, noUi = false, api: drawerApi = {}, guide = null }) {
+  const { el: barEl, change, setVersion } = appBar(c, { onChange: () => toggle(), guide });
   const note = readyNote(c, { setVersion, reload, drawerSays: (v) => shown() && !!drawer?.says(v) });
   const layout = h("div", { class: "with-drawer" }, h("div", { class: "drawer-main" }, main));
   let drawer = null;
@@ -519,7 +530,7 @@ async function appPage(id, q) {
     await refreshVersion({ reloaded: true });
   };
   const drawerApi = {};
-  const [barEl, layout, refreshVersion] = withDrawer(c, q, frame, { reload, rewrite, api: drawerApi });
+  const [barEl, layout, refreshVersion] = withDrawer(c, q, frame, { reload, rewrite, api: drawerApi, guide: fromGuide(q, all, id) });
   barEl.querySelector(".app-title")?.append(subtitle);
   const feedbackSlot = h("div", { class: "feedback-slot" });
   askFeedbackOnOpen(c, drawerApi, feedbackSlot);
@@ -769,7 +780,7 @@ async function runPage(id, q) {
   // Reload (and the drawer's Undo, after its call) draws this page again only while it's shown: its path, as picking an
   // operation rewrites the query (replaceState).
   const reload = routeAgain({ ignoreQuery: true });
-  const [barEl, layout] = withDrawer(c, q, main, { reload, rewrite, noUi: true, api: drawerApi });
+  const [barEl, layout] = withDrawer(c, q, main, { reload, rewrite, noUi: true, api: drawerApi, guide: fromGuide(q, all, id) });
   const feedbackSlot = h("div", { class: "feedback-slot" });
   view(barEl, sandboxNotice(), layout, feedbackSlot);
   if (selected) select(selected);

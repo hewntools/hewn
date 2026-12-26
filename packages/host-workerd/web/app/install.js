@@ -361,7 +361,7 @@ async function installSheet(p, { from, open = false, stay = false, steps = null 
           if (stay && next === "tool") return close(done);
           if (sheetOpen) close(null);
           const live = open && next === "tool" ? (await caps(true)).get(done.capabilityId) : null;
-          if (live) openCapability(live).catch(fail);
+          if (live) openCapability(live, { from: GET_STARTED }).catch(fail);
           else if (next) go(`#/b/${enc(b.buildId)}`);
         } catch (e) {
           put(status, e.message);

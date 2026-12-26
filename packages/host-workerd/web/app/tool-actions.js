@@ -32,7 +32,7 @@ export { askFix, askFixLatest, capabilityMenu, changeHref, download, fixButton, 
 
 // ---------- tool actions (menu, change, rename, delete, icon, versions) ----------
 
-async function openCapability(c) {
+async function openCapability(c, { from } = {}) {
   // The tool opens once its sheets are answered, only while the owner is still where they asked for it (hewn #346).
   const goOn = goAfter();
   if (c.building && !c.version) return go(`#/b/${c.building.buildId}`);
@@ -44,7 +44,9 @@ async function openCapability(c) {
     c = (await caps(true)).get(c.id) ?? c;
   }
   if (!c.ready && !(await grantsSheet(c.id))) return;
-  goOn(c.ui ? `#/app/${enc(c.id)}` : `#/run/${enc(c.id)}`);
+  // `from`: what opened it (Get started's ways in, #679), so its back button goes there.
+  const q = from ? `?from=${enc(from)}` : "";
+  goOn(c.ui ? `#/app/${enc(c.id)}${q}` : `#/run/${enc(c.id)}${q}`);
 }
 
 // ---------- a tool Hewn suspended (it kept Hewn's tools from responding) ----------

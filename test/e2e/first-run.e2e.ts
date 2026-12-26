@@ -901,7 +901,7 @@ try {
       }
     });
 
-  await step("Get started: Start with something ready installs an app in place with one tap, then Open opens it (#679); More in Official Apps opens Official Tools under its card, tools with a screen only; the tool installed there opens, Home has it beside Get started, and Get started offers the rest without forcing any; it's left on its last screen (#488)", async () => {
+  await step("Get started: Start with something ready installs an app in place with one tap, then Open opens it with its way back to Get started (#679); More in Official Apps opens Official Apps under its card (step 2 of 6), apps with a page only; the app installed there opens, and its back goes to Get started, at the steps after (#679); Home has it beside Get started, and Get started offers the rest without forcing any; it's left on its last screen (#488)", async () => {
     try {
       // Back to Get started's first screen.
       await page.goto(`${web}/#/app/get-started`);
@@ -927,7 +927,9 @@ try {
       await page.reload();
       await habits.getByText("Installed").waitFor();
       await habits.getByRole("button", { name: "Open" }).click();
-      await page.waitForURL(/#\/app\/habits$/);
+      await page.waitForURL(/#\/app\/habits\?from=get-started$/);
+      // Its bar's back goes to Get started, not Home (#679).
+      if ((await page.locator(".topbar-left a", { hasText: "Get started" }).first().getAttribute("href")) !== "#/app/get-started") throw new Error("an app opened from Get started has no way back to it");
       await page.goBack();
       await getStarted().getByRole("heading", { name: "Start with something ready" }).waitFor();
       // More in Official Apps: the shelf, under Get started's card.
@@ -937,6 +939,8 @@ try {
       await card.getByRole("heading", { name: "Start with something ready" }).waitFor();
       for (const part of ["A page", "A widget", "Things your agents can do", "Its own data"]) await card.getByText(part, { exact: true }).waitFor();
       if ((await card.getByRole("link", { name: "Back to Get started" }).getAttribute("href")) !== "#/app/get-started") throw new Error("Back to Get started doesn't lead there");
+      // Its steps as Get started's bar has them: six parts, this the second.
+      await card.getByRole("img", { name: "Step 2 of 6" }).waitFor();
       // Below the card: Official Tools as ever, without Get started itself (it's the card).
       await page.getByRole("heading", { name: "Official Apps" }).waitFor();
       await page.locator(".hub-card", { hasText: "Idea Tracker" }).waitFor();
@@ -951,9 +955,14 @@ try {
       await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
       const sheet = page.locator("dialog[open]", { hasText: "Install Idea Tracker" });
       await sheet.getByRole("button", { name: "Install", exact: true }).click();
-      // Installed, it opens: its screen, not its build's page.
-      await page.waitForURL(/#\/app\/idea-tracker$/, { timeout: 60_000 });
+      // Installed, it opens: its page, not its build's page.
+      await page.waitForURL(/#\/app\/idea-tracker\?from=get-started$/, { timeout: 60_000 });
       await page.frameLocator(".app-frame").locator("body").waitFor();
+      // An install from the guide returns to it (#679): the app's back goes to Get started, past Official Apps, at the
+      // steps after a way in.
+      await page.locator(".topbar-left a", { hasText: "Get started" }).first().click();
+      await page.waitForURL(/#\/app\/get-started$/);
+      await getStarted().getByRole("heading", { name: "Let an agent use your apps" }).waitFor();
       // Home has it beside Get started, and stays Home: Get started opens by itself only while it's the only tool.
       await page.goto(`${web}/#/`);
       await page.locator(".tile-label", { hasText: "Idea Tracker" }).waitFor();
