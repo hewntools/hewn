@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The copy rules (design/hewn/DESIGN-SYSTEM.md, Content fundamentals and the 0.5.0 smoke test's rules), checked on the
+// words of the web client and the Official Apps: the strings of their scripts, and the text and the words of their pages
+// (aria-label, title, placeholder, alt). What a script compares, or a one-word string it hands to code (a class, an id,
+// a time zone), isn't copy. Where a pattern is right (code, a prompt to a model, mono text), the line says why:
+// `// copy-ok: <why>` (in a page, `<!-- copy-ok: <why> -->`) on the line or the one above.
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { test } from "node:test";
+import { literals } from "./copy-strings.ts";
+
+const ROOT = join(import.meta.dirname, "..");
+const WEB = join(ROOT, "packages/host-workerd/web");
+const walk = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? walk(join(dir, f)) : [join(dir, f)]));
+/** Not shown to anyone: an app's stand-in data for its own preview (?preview=demo), never in Hewn. */
+const NOT_SHOWN = new Set(["seeds/idea-tracker/ui/fake.js"]);
+const FILES = [
+  ...walk(join(WEB, "app")),
+  ...["kit.js", "app.js", "boot.js", "passkey.js", "index.html"].map((f) => join(WEB, f)),
+  ...readdirSync(join(ROOT, "seeds")).flatMap((id) => (statSync(join(ROOT, "seeds", id)).isDirectory() && readdirSync(join(ROOT, "seeds", id)).includes("ui") ? walk(join(ROOT, "seeds", id, "ui")) : [])),
+].filter((f) => /\.(js|html)$/.test(f) && !NOT_SHOWN.has(relative(ROOT, f)));
+
+export const RULES: { name: string; re: RegExp }[] = [
+  { name: "a dot separator (layout separates)", re: /·/ },
+  // A semicolon in a sentence: followed by a space and a word, or ending a string ("…; " joins).
+  { name: "a semicolon", re: /;(?=\s+["“'(]?[\p{L}\p{N}]|\s+$|$)/u },
+  { name: "Authorize (the word is Allow)", re: /\bauthori[sz]/i },
+  { name: "Hewn's (Hewn is never an owner)", re: /\bHewn['’]s\b/ },
+  // A phone's screen lock and Home Screen, and a screen reader, are what they say.
+  { name: "screen (the app, or its page)", re: /(?<!\bHome )\bscreens?\b(?! lock| reader)/i },
+  { name: "only. (no reassurance)", re: /\bonly\./ },
+  { name: "nothing else (no reassurance)", re: /\bnothing else\b/i },
+  { name: "null (a field that's null is left out)", re: /\bnull\b/ },
+  { name: "an id (sch-…)", re: /\bsch-[\da-f]/ },
+  { name: "UTC (your time zone)", re: /\bUTC\b/ },
+];
+
+/** Calls and keys whose one-word string is shown: an element's text, a toast, a label. */
+const SHOWN_CALLS = new Set(["h", "toast", "capRef", "toolRef", "confirmDialog", "notice"]);
+const SHOWN_KEYS = new Set(["text", "title", "label", "message", "aria-label", "ariaLabel", "placeholder", "alt", "textContent", "ok", "cancel"]);
+const SHOWN_ATTRS = /\b(?:aria-label|title|placeholder|alt)="([^"]*)"/g;
+
+/** An entity as what it shows where it's one the rules are about (·), else a space. */
+const entities = (s: string) => s.replace(/&(?:middot|#183|#x0*b7);/gi, "·").replace(/&#?\w+;/g, " ");
+/** A string that is CSS: what a `style` or `cssText` is set to. */
+const STYLE_KEYS = new Set(["style", "cssText"]);
+
+/** What a string shows: its own words, without markup, entities, inline CSS or data URLs (each has semicolons of its own). */
+function words(text: string, css = false): string[] {
+  if (css) return [];
+  const attrs = [...text.matchAll(SHOWN_ATTRS)].map((m) => m[1]);
+  const shown = text
+    .replace(/\bstyle=(["'])[\s\S]*?(?:\1|$)/g, " ")
+    .replace(/<\/?[a-z][^>]*>?/gi, " ")
+    .replace(/data:[\w/+.-]+;base64,?/g, " ");
+  return [entities(shown), ...attrs.map(entities)];
+}
+
+type Hit = { file: string; line: number; text: string };
+
+/** Each shown string of a script or a page, with its line. */
+function strings(file: string, code: string): Hit[] {
+  const lineOf = (at: number) => code.slice(0, at).split("\n").length;
+  const fromScript = (js: string, offset: number): Hit[] =>
+    literals(js).flatMap((l) => {
+      if (l.compared) return [];
+      // A one-word string goes to code (a class, an id, a key, a time zone) unless it's what's shown.
+      if (/^\S*$/.test(l.text) && !((l.call && SHOWN_CALLS.has(l.call)) || (l.key && SHOWN_KEYS.has(l.key)))) return [];
+      return words(l.text, !!l.key && STYLE_KEYS.has(l.key)).map((text) => ({ file, line: lineOf(offset + l.at), text }));
+    });
+  if (file.endsWith(".js")) return fromScript(code, 0);
+  const out: Hit[] = [];
+  for (const m of code.matchAll(/(<script\b[^>]*>)([\s\S]*?)<\/script>/g)) out.push(...fromScript(m[2], m.index! + m[1].length));
+  const page = code.replace(/<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>|<!--(?! copy-ok)[\s\S]*?-->/g, (x) => x.replace(/[^\n]/g, " "));
+  for (const m of page.matchAll(/>([^<]+)</g)) out.push({ file, line: lineOf(m.index! + 1), text: entities(m[1]) });
+  for (const m of page.matchAll(SHOWN_ATTRS)) out.push({ file, line: lineOf(m.index!), text: entities(m[1]) });
+  return out;
+}
+
+type Broken = { file: string; line: number; rule: string; text: string };
+
+/** Strings that break a copy rule: where, the rule, and the string (trimmed, its first 100 characters). */
+export function brokenRules(file: string, code: string): Broken[] {
+  const lines = code.split("\n");
+  const ok = (n: number) => /copy-ok: \S/.test(lines[n - 1] ?? "") || /copy-ok: \S/.test(lines[n - 2] ?? "");
+  return strings(file, code).flatMap((s) => RULES.filter((r) => r.re.test(s.text) && !ok(s.line)).map((r) => ({ file, line: s.line, rule: r.name, text: s.text.trim().slice(0, 100) })));
+}
+const broken = (file: string, code: string) => brokenRules(file, code).map((b) => `${b.file}:${b.line} ${b.rule} in ${JSON.stringify(b.text)}`);
+
+/**
+ * What the web client said when the check came in, before the rest of its copy pass (#650): each a file and a string,
+ * once for each rule it breaks. A string fixed comes off the list (the check fails until it does), and a new one never
+ * goes on it. The web client's copy pass (#650) empties it, and then #654 is done.
+ */
+const KNOWN: [file: string, text: string][] = JSON.parse(readFileSync(join(import.meta.dirname, "copy-rules-known.json"), "utf8"));
+
+test("the web client's and the Official Apps' words keep the copy rules", () => {
+  assert.ok(FILES.length > 60, `the files are read (${FILES.length})`);
+  const found = FILES.flatMap((f) => brokenRules(relative(ROOT, f), readFileSync(f, "utf8")));
+  const left = [...KNOWN.map(([file, text]) => `${file} ${JSON.stringify(text)}`)];
+  const unknown: string[] = [];
+  for (const b of found) {
+    const i = left.indexOf(`${b.file} ${JSON.stringify(b.text)}`);
+    if (i >= 0) left.splice(i, 1);
+    else unknown.push(`${b.file}:${b.line} ${b.rule} in ${JSON.stringify(b.text)}`);
+  }
+  assert.deepEqual(
+    unknown,
+    [],
+    "copy that breaks a rule. Rewrite it by the rules (design/hewn/DESIGN-SYSTEM.md, Content fundamentals). Where the pattern is right (code, a prompt to a model, mono text), " +
+      "say why with `// copy-ok: <why>` on the string's own line or the line just above it (in a page, `<!-- copy-ok: <why> -->`). " +
+      "Never add to test/copy-rules-known.json. A listed string that changes keeps none of the rules it broke: its entry then shows below as fixed.",
+  );
+  assert.deepEqual(left, [], "fixed: take these off test/copy-rules-known.json");
+});
+
+test("the check catches each rule in a string or a page, and lets code, markup and a marked line be", () => {
+  const caught = (code: string, file = "x.js") => broken(file, code).map((f) => f.replace(/^x\.(js|html):\d+ /, ""));
+  for (const [code, rule] of [
+    [`h("p", {}, "Added to Home · 21 of 21 tests passed")`, "a dot separator"],
+    [`h("span", {}, "·")`, "a dot separator"],
+    [`toast("Saved; it runs tomorrow.")`, "a semicolon"],
+    ['h("p", {}, `${a}; ${b}`)', "a semicolon"],
+    [`h("button", {}, "Authorize")`, "Authorize"],
+    [`toast("Authorized")`, "Authorize"],
+    [`h("p", {}, "It connects to Hewn's address")`, "Hewn's"],
+    [`h("p", {}, "Open its screen")`, "screen"],
+    [`h("p", {}, "Secrets go to your Keychain only.")`, "only."],
+    [`h("p", {}, "It reads your runs and nothing else.")`, "nothing else"],
+    ['h("p", {}, `Last run: null`)', "null"],
+    [`h("p", {}, "schedule:sch-ac8d6aa2")`, "an id"],
+    [`h("p", {}, "Runs at 09:30 UTC")`, "UTC"],
+  ] as const) assert.match(caught(code).join("\n"), new RegExp(`^${rule}`), code);
+  // Words that only look like CSS, escapes, entities and a "<" that isn't markup are still read.
+  assert.match(caught(`toast("Size: up to 5 MB; an app's file")`).join(), /^a semicolon/);
+  assert.match(caught(`h("p", {}, "It runs daily;\\nit stops")`).join(), /^a semicolon/);
+  assert.match(caught(`h("p", {}, "Times in UTC\\nfor now")`).join(), /^UTC/);
+  assert.match(caught(`h("p", {}, "Done today \\u00b7 2")`).join(), /^a dot separator/);
+  assert.match(caught(`h("p", {}, "Up to <5 MB · a zip")`).join(), /^a dot separator/);
+  assert.match(caught(`h("p", {}, "Needs your authorization.")`).join(), /^Authorize/);
+  assert.match(caught(`<p>Done&middot;2</p>`, "x.html").join(), /^a dot separator/);
+  assert.match(caught(`<p>Done today · 2</p>`, "x.html").join(), /^a dot separator/);
+  assert.match(caught(`<button aria-label="Authorize it">OK</button>`, "x.html").join(), /^Authorize/);
+  assert.match(caught(`<script>el.textContent = "Open the screen";</script>`, "x.html").join(), /^screen/);
+  // Code: compared, one-word strings handed to code, markup, entities, CSS, data URLs, a page's own script and style.
+  for (const code of [
+    `if (zone === "UTC") x();`,
+    `new Date(d).toLocaleDateString("en", { timeZone: "UTC" })`,
+    `JSON.parse(s ?? "null")`,
+    `document.getElementById("screen")`,
+    `import { a } from "./screen-gate.js";`,
+    "const esc = (s) => s.replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\");",
+    `el.innerHTML = '<span class="skeleton" style="height: 28px; width: 50%"></span>'`,
+    'el.style.cssText = `width:${w}px;--hue:${hue}`',
+    'img.src = `data:image/png;base64,${b}`',
+    `h("p", {}, "Done today")`,
+    'h("div", { style: `height: ${h}px; width: ${w}px` })',
+    `h("p", {}, "Add it to your Home Screen. A screen reader reads it.")`,
+    `h("p", {}, "Face ID or the screen lock")`,
+    `// copy-ok: an example of the old words\nh("p", {}, "Open its screen")`,
+  ]) assert.deepEqual(caught(code), [], code);
+  assert.deepEqual(caught(`<style>a { color: red; }</style><script>if (a === null) b();</script><p>Done&nbsp;today</p>`, "x.html"), []);
+  assert.deepEqual(caught(`<!-- copy-ok: an example of the old words -->\n<p>Done · 2</p>`, "x.html"), []);
+});
