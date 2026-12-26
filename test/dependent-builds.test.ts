@@ -638,7 +638,7 @@ describe("intake: a connection first", () => {
     assert.equal(parseIntake(JSON.stringify({ ...base, kind: "draft" }), "create").kind, "draft");
     // Told plainly: only a connection comes first; a new tool starts from New tool, and nothing is saved as an idea.
     const change = intakePrompt({ mode: "modify", messages: [{ role: "user", content: "show the weather" }], current: { id: "runs", name: "Runs", purpose: "p", operations: [] } as any });
-    assert.match(change, /Only a connection can be built first from a change[^]*reply kind "new_tool"[^]*start it from New tool[^]*Never say it was saved, listed or kept as an idea/);
+    assert.match(change, /Only a connection can be built first from a change[^]*reply kind "new_tool"[^]*start it from New app[^]*Never say it was saved, listed or kept as an idea/);
     assert.doesNotMatch(intakePrompt({ mode: "create", messages: [{ role: "user", content: "x" }] }), /reply kind "new_tool"/);
   });
 

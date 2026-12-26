@@ -261,7 +261,7 @@ describe("a backup tried in a new home (hewn backup restore with Hewn not runnin
         await assert.rejects(startGiven(), /the secrets key handed in isn't this home's: it opens none of the 1 secret the home holds.*hewn secrets-key new --yes/);
         const yes = hewn("secrets-key", "new", "--yes");
         assert.equal(yes.status, 0, yes.stderr);
-        assert.match(yes.stdout, /1 of the secrets it holds can't be read with it: their tools ask for their keys again/);
+        assert.match(yes.stdout, /1 of the secrets it holds can't be read with it: their apps ask for their keys again/);
         sv = await startGiven();
         assert.deepEqual((await sv.admin("call", { method: "unreadableSecrets", args: [] })).result, [{ capabilityId: "secret-echo", name: "API_TOKEN" }]);
       } finally {

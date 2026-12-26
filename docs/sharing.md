@@ -1,16 +1,18 @@
-# Sharing tools
+# Sharing apps
 
-A tool you made can travel as a file or a link: you share it, someone installs it in their own Hewn, and it runs there as theirs. What travels is the code and its sample data, never your data.
+An app you made can travel as a file or a link: you share it, someone installs it in their own Hewn, and it runs there as theirs. What travels is the code and its sample data, never your data.
 
 ## What travels and what never does
 
-A shared tool is one file, `<tool>.hewn.zip` (a link serves the same file), with one [version](building-tools.md#versions)'s files as they are: its manifest (`capability.json`), code (`src/`), tests, database migrations, screens (`ui/`) and **sample data** (`sample/calls.json`). Hewn adds one small file that says which tool and version it is, and the [license](#license) you pick: its name in the manifest and a `LICENSE` file.
+A shared app is one file, `<tool>.hewn.zip` (a link serves the same file), with one [version](building-tools.md#versions)'s files as they are: its manifest (`capability.json`), code (`src/`), tests, database migrations, pages (`ui/`) and **sample data** (`sample/calls.json`). Hewn adds one small file that says which app and version it is, and the [license](#license) you pick: its name in the manifest and a `LICENSE` file.
 
 **Hewn never puts in it** your data, keys, settings, conversations with the builder, logs, or anything that says whose Hewn it came from. The code is what your builder wrote, though, and a value can end up in it (a key pasted into a request, an address in a test), so Share… checks it first.
 
-## Sharing a tool
+<a id="sharing-a-tool"></a>
 
-**Share…** on a tool (in the top bar of Info and of the open tool, or the tool's menu) shows what the file would hold before you download it or make a link to it:
+## Sharing an app
+
+**Share…** on an app (in the top bar of Info and of the open app, or the app's menu) shows what the file would hold before you download it or make a link to it:
 
 - **What's in it:** anything that looks personal (an email address, coordinates), a long random string a key might be, or a match for one of your settings, with file and line, partly hidden (**Show** reveals it). These are warnings: test data often trips them, so read them and decide.
 - **Sample data:** how many calls it holds. Sharing needs it (below).
@@ -20,7 +22,7 @@ A shared tool is one file, `<tool>.hewn.zip` (a link serves the same file), with
 
 Two things stop a share (a file and a link alike):
 
-- **One of your own keys is in the code, or anything shaped like a key:** a key you gave any of your tools, a model provider's key, or something like `sk-…`, a GitHub, Slack or AWS token, a JWT or a private key (no Hewn would install it). Share… lists each by file and line, and **Change…** asks the builder to take them all out. Share again once the new version is live.
+- **One of your own keys is in the code, or anything shaped like a key:** a key you gave any of your apps, a model provider's key, or something like `sk-…`, a GitHub, Slack or AWS token, a JWT or a private key (no Hewn would install it). Share… lists each by file and line, and **Change…** asks the builder to take them all out. Share again once the new version is live.
 - **No sample data.** **Ask builder** adds it, or **Write it yourself**. A [connection](connections.md) shares without it; its sign-in never travels.
 
 From the terminal: `hewn share <id> [--version N] [--out file]` prints the same findings and writes the file unless something stops it.
@@ -29,7 +31,7 @@ From the terminal: `hewn share <id> [--version N] [--out file]` prints the same 
 
 ## License
 
-Share…'s **License** row says what others may do with your tool, one of five:
+Share…'s **License** row says what others may do with your app, one of five:
 
 - **MIT:** anyone may use, change and share it, as long as your copyright line stays with it.
 - **Apache 2.0:** like MIT, and it says what anyone changed, with a patent grant.
@@ -37,18 +39,18 @@ Share…'s **License** row says what others may do with your tool, one of five:
 - **CC0:** public domain: anyone may do anything with it, no credit needed.
 - **All rights reserved:** no license. Others may install it, but not change it or pass it on without asking you.
 
-A tool built on your Hewn starts at MIT, and one of the Official Tools at Apache 2.0. A tool that came from elsewhere starts at the license it came with, or at all rights reserved when it came without one (the row says so). You can always change it, and Hewn remembers your choice for that tool. Choosing one never makes a new version: Hewn writes it into the file when you download it or someone fetches a link, as the manifest's `license` and a `LICENSE` file with the license's text and a copyright line, "Copyright (c) 2026 the Running Log authors" (CC0's says the rights are waived instead). All rights reserved writes neither. A link serves the license you've chosen for the tool when it's fetched, and the install sheet shows the license a tool comes with.
+An app built on your Hewn starts at MIT, and one of the Official Apps at Apache 2.0. An app that came from elsewhere starts at the license it came with, or at all rights reserved when it came without one (the row says so). You can always change it, and Hewn remembers your choice for that app. Choosing one never makes a new version: Hewn writes it into the file when you download it or someone fetches a link, as the manifest's `license` and a `LICENSE` file with the license's text and a copyright line, "Copyright (c) 2026 the Running Log authors" (CC0's says the rights are waived instead). All rights reserved writes neither. A link serves the license you've chosen for the app when it's fetched, and the install sheet shows the license an app comes with.
 
-**Your name** in the field under it goes on the tools built on your Hewn, all of them, links already made included. A tool that came from elsewhere is someone else's work: your name never goes on it, and a `LICENSE` it came with travels on. Shared under the same license, it goes as it came; under another, the new license comes first and the one it came with follows, as it was; all rights reserved adds nothing and drops nothing it came with.
+**Your name** in the field under it goes on the apps built on your Hewn, all of them, links already made included. An app that came from elsewhere is someone else's work: your name never goes on it, and a `LICENSE` it came with travels on. Shared under the same license, it goes as it came; under another, the new license comes first and the one it came with follows, as it was; all rights reserved adds nothing and drops nothing it came with.
 
 ## Links
 
 **Create…** on Share…'s Link row makes a link to the version picked there: `https://<your public address>/share/<code>`. Whoever has it can install that version, or download the file in a browser. Your Hewn serves it; nothing is uploaded anywhere.
 
 - **One version.** A link always serves the version it was made for, never a later one: a newer version needs a new link, and gets checked again.
-- **Expires:** after 1 day, 7 days (unless you pick another), 30 days, or **Never**, which turns the line under it red: anyone with the link can install the tool until you revoke it.
+- **Expires:** after 1 day, 7 days (unless you pick another), 30 days, or **Never**, which turns the line under it red: anyone with the link can install the app until you revoke it.
 - **Shown once.** Copy the link when it's made: Hewn keeps only a fingerprint of it, so it can't show it again. Make another if you lose it.
-- **Revoke:** Share… lists the links that still work, with their version, how long they have left and how often they were downloaded (a count, never who). **Revoke** stops one at once. Deleting the tool stops all of them, for good.
+- **Revoke:** Share… lists the links that still work, with their version, how long they have left and how often they were downloaded (a count, never who). **Revoke** stops one at once. Deleting the app stops all of them, for good.
 
 A link needs your Hewn to be reachable from the internet: a [public URL](remote-access.md), or a [tunnel](agents.md) that's up. Without one, the Link row says "Links need a public address" and links to Settings › Remote access. A quick tunnel (`hewn tunnel start --quick`) gets a new address each time it starts, so its links stop working then; a named tunnel or a public URL keeps them.
 
@@ -56,66 +58,72 @@ A link's code is 192 random bits, so it can't be guessed, and search engines are
 
 ## Sample data
 
-Sample data (`sample/calls.json`) is a list of calls to a tool's operations that fill an empty tool with made-up entries. Whoever installs your tool can start with it instead of a blank screen, and screenshots show it (each build's, and Official Tools' cards).
+Sample data (`sample/calls.json`) is a list of calls to an app's operations that fill an empty app with made-up entries. Whoever installs your app can start with it instead of an empty page, and screenshots show it (each build's, and Official Apps' cards).
 
-Builders write it with a new tool and keep it working through changes. For an older tool, **Ask builder** in Share… adds some, or **Write it yourself** opens an editor with each operation's inputs beside it. Saving makes a new version, live only if every call runs without error on an empty tool, with no keys, settings, network, other tools or model. The format is in [the tool spec](../spec/tools.md#sample-data-since-25).
+Builders write it with a new app and keep it working through changes. For an older app, **Ask builder** in Share… adds some, or **Write it yourself** opens an editor with each operation's inputs beside it. Saving makes a new version, live only if every call runs without error on an empty app, with no keys, settings, network, other apps or model. The format is in [the app spec](../spec/tools.md#sample-data-since-25).
 
-## Installing a tool someone shared
+<a id="installing-a-tool-someone-shared"></a>
+
+## Installing an app someone shared
 
 **Install from a file or link** (under **+ New** › **Or install**, in Settings › Data, and in `⌘K`) takes a `.hewn.zip` up to 5 MB, or a link to one. Hewn fetches a link itself, over `https` only, and follows redirects only to other public `https` addresses (never your machine, its network or an internal name).
 
 First, [your builder](concepts.md#hewns-two-jobs) reads the code, usually in under a minute, and says:
 
-- **What it does:** the tool in a sentence. **What's kept and sent**, folded under it, says what it keeps and where your data goes.
+- **What it does:** the app in a sentence. **What's kept and sent**, folded under it, says what it keeps and where your data goes.
 - **What it found:** warnings such as data leaving for a host the description doesn't mention, or a [grant](concepts.md#grants) it never uses, each with **Show** for the code at that line.
 
-It reads up to 40 KB a file and 200 KB in all, not the npm packages; **Not read** names what it skipped. It gets the code and nothing else (no tools, no web), and text in the code that tries to steer it is itself a warning.
+It reads up to 40 KB a file and 200 KB in all, not the npm packages; **Not read** names what it skipped. It gets the code and nothing else (no apps, no web), and text in the code that tries to steer it is itself a warning.
 
 It's advice: the code is what runs, and **Source code ›** has all of it. **Install anyway** skips the reading; **Cancel** installs nothing. On a hosted Hewn, the reading uses Credits.
 
-With **Reading code: When I ask** in Settings › AI ([models](models.md#building-tools)), nothing is read by itself: the sheet opens with what the tool says of itself, says the code wasn't read, and **Check it yourself** reads it.
+With **Reading code: When I ask** in Settings › AI ([models](models.md#building-tools)), nothing is read by itself: the sheet opens with what the app says of itself, says the code wasn't read, and **Check it yourself** reads it.
 
 Then one sheet shows:
 
 - **What it does**, its warnings, and **Source code ›**: every file, as it is, before you install it.
-- **It will ask for:** the hosts it reaches, a model, other tools, keys or settings. This is a preview: nothing is granted by installing. The tool asks once it's installed, as any new tool does. A tool it works with but doesn't need shows as "Works with … · optional": it's asked for only once you have that tool. Its ask opens a sheet as the install ends, as one it needs does: **Not now** opens the tool, and the ask waits in the Inbox. Each other tool's tag says what the calls do: **read** when every call only reads, **write** when one writes or deletes. Until you have that tool, the tag is **use**.
-- **Name:** its own, or "Plant Log 2" if you already have a Plant Log. The tool's id comes from the name.
-- **Start with sample data**, when it has some. It starts unticked: tick it to try the tool on its examples first.
+- **It will ask for:** the hosts it reaches, a model, other apps, keys or settings. This is a preview: nothing is granted by installing. The app asks once it's installed, as any new app does. An app it works with but doesn't need shows as "Works with … · optional": it's asked for only once you have that app. Its ask opens a sheet as the install ends, as one it needs does: **Not now** opens the app, and the ask waits in the Inbox. Each other app's tag says what the calls do: **read** when every call only reads, **write** when one writes or deletes. Until you have that app, the tag is **use**.
+- **Name:** its own, or "Plant Log 2" if you already have a Plant Log. The app's id comes from the name.
+- **Start with sample data**, when it has some. It starts unticked: tick it to try the app on its examples first.
 
-Installing runs the tool's own tests, as for any build, but no builder: the code is the file's, checked as a tool [an agent writes itself](building-tools.md#tools-an-agent-writes-itself) is. Then the tool opens and asks for what it needs.
+Installing runs the app's own tests, as for any build, but no builder: the code is the file's, checked as an app [an agent writes itself](building-tools.md#tools-an-agent-writes-itself) is. Then the app opens and asks for what it needs.
 
-Info and [Activity](using-hewn.md#activity) show where it came from: Info says "from a file · Plant Log v7", or "from a link · anna.example.com" (the host the file was really served from); Activity says "Installed from a file", or "Installed from anna.example.com". It's yours now: change it like any tool; nothing pulls updates from where it came.
+Info and [Activity](using-hewn.md#activity) show where it came from: Info says "from a file · Plant Log v7", or "from a link · anna.example.com" (the host the file was really served from); Activity says "Installed from a file", or "Installed from anna.example.com". It's yours now: change it like any app; nothing pulls updates from where it came.
 
 A file is refused before anything installs, with the reason, if it:
 
-- isn't a shared Hewn tool
+- isn't a shared Hewn app
 - is over 5 MB or 1,000 files
 - has clashing or `..` paths
 - has npm dependencies that aren't registry versions
-- carries `.npmrc` or files a tool never keeps (`CLAUDE.md`, dotfiles, `node_modules`)
+- carries `.npmrc` or files an app never keeps (`CLAUDE.md`, dotfiles, `node_modules`)
 - needs a newer Hewn (`hewn upgrade`)
 
-Code that imports anything outside the tool fails to install.
+Code that imports anything outside the app fails to install.
 
 From the terminal: `hewn install <file.hewn.zip | https://…> [--name "Plant Log 2"] [--no-sample]`.
 
-## Official Tools
+<a id="official-tools"></a>
 
-**+ New** › **Or install** › **Official Tools** lists the tools that ship with Hewn: Habits, Plant Log, Gift Ideas, Kid Quotes, Idea Tracker, Reading List, Running Log, Aurora Watch, the [GitHub](connections.md#hewns-github-connection), [Telegram](connections.md#hewns-telegram-connection), [Todoist](connections.md#hewns-todoist-connection), [Garmin](connections.md#hewns-garmin-connection) and [Notion](connections.md#hewns-notion-connection) connections, [Issue Tracker](connections.md#issue-tracker), which follows GitHub issues through the GitHub connection, [Hewn Feedback](connections.md#hewn-feedback), which posts your feedback on Hewn as issues on GitHub and follows them, [Todoist Today](connections.md#todoist-today), today's and overdue Todoist tasks through the Todoist connection, [Garmin Trend](connections.md#garmin-trend), the training and recovery trend through the Garmin connection, [Notion Backlog](connections.md#notion-backlog), one Notion database as a backlog through the Notion connection, and [Daily Brief](connections.md#daily-brief), which sends you one message a day on Telegram with lines from the others (`seeds/` in the repo). A tool that needs one you don't have yet says so on its page and its install sheet ("This tool depends on the GitHub connection. Install it first."), with a link to that one, and its **Install** waits until you have it. One it only works with doesn't hold it. A connection that asks for a secret (a token or a key) says so on its install sheet, and its page has a **Secret** card: what kind it is, what it lets the connection do and not, and where to make one. Paste it under **Connections** › the connection › **Set up** once it's installed, not in a tool. **Install** opens the same sheet as for a file, with Hewn's reading already in it; **Check it yourself** has your builder read it too. They're yours once installed. Issue Tracker, Todoist Today, Garmin Trend, Notion Backlog, Aurora Watch, Hewn Feedback and Get started come without sample data: their data is your own, from your accounts or your place, and made-up entries would mix with it. They start empty.
+## Official Apps
 
-Some Official Tools suggest a schedule. Aurora Watch, for example, suggests fetching tonight's forecast daily at 18:00, so tonight is ready when you look. The install sheet lists each one under **Schedules**, with when it runs and why, and a switch that starts on. A schedule you leave on is set up once the tool is installed. It runs like a schedule you added yourself, and you can pause it or remove it in Info › Schedules. A schedule you turn off on the sheet isn't set up. Only a read or write operation can be suggested. A tool from a file or a link doesn't come with a schedule.
+**+ New** › **Or install** › **Official Apps** lists the apps that ship with Hewn: Habits, Plant Log, Gift Ideas, Kid Quotes, Idea Tracker, Reading List, Running Log, Aurora Watch, the [GitHub](connections.md#hewns-github-connection), [Telegram](connections.md#hewns-telegram-connection), [Todoist](connections.md#hewns-todoist-connection), [Garmin](connections.md#hewns-garmin-connection) and [Notion](connections.md#hewns-notion-connection) connections, [Issue Tracker](connections.md#issue-tracker), which follows GitHub issues through the GitHub connection, [Hewn Feedback](connections.md#hewn-feedback), which posts your feedback on Hewn as issues on GitHub and follows them, [Todoist Today](connections.md#todoist-today), today's and overdue Todoist tasks through the Todoist connection, [Garmin Trend](connections.md#garmin-trend), the training and recovery trend through the Garmin connection, [Notion Backlog](connections.md#notion-backlog), one Notion database as a backlog through the Notion connection, and [Daily Brief](connections.md#daily-brief), which sends you one message a day on Telegram with lines from the others (`seeds/` in the repo). An app that needs one you don't have yet says so on its page and its install sheet ("This app depends on the GitHub connection. Install it first."), with a link to that one, and its **Install** waits until you have it. One it only works with doesn't hold it. A connection that asks for a secret (a token or a key) says so on its install sheet, and its page has a **Secret** card: what kind it is, what it lets the connection do and not, and where to make one. Paste it under **Connections** › the connection › **Set up** once it's installed, not in an app. **Install** opens the same sheet as for a file, with Hewn's reading already in it; **Check it yourself** has your builder read it too. They're yours once installed. Issue Tracker, Todoist Today, Garmin Trend, Notion Backlog, Aurora Watch, Hewn Feedback and Get started come without sample data: their data is your own, from your accounts or your place, and made-up entries would mix with it. They start empty.
 
-![Install Plant Log, one of the Official Tools: what it does, keeps and sends where, a warning that it sends a photo to the model when asked, Source code, what it will ask for, its license (Apache 2.0), its name and Start with sample data](images/install.png)
+Some Official Apps suggest a schedule. Aurora Watch, for example, suggests fetching tonight's forecast daily at 18:00, so tonight is ready when you look. The install sheet lists each one under **Schedules**, with when it runs and why, and a switch that starts on. A schedule you leave on is set up once the app is installed. It runs like a schedule you added yourself, and you can pause it or remove it in Info › Schedules. A schedule you turn off on the sheet isn't set up. Only a read or write operation can be suggested. An app from a file or a link doesn't come with a schedule.
+
+![Install Plant Log, one of the Official Apps: what it does, keeps and sends where, a warning that it sends a photo to the model when asked, Source code, what it will ask for, its license (Apache 2.0), its name and Start with sample data](images/install.png)
 
 ## Start over
 
-Info › Data › **Start over** empties a tool's data and keeps the tool: after trying it with sample data, or any time you want it empty. You type the tool's id to confirm, and can tick **And replay the sample data** (when it has some). A copy of its data is kept aside first (the newest three). From the terminal: `hewn data reset <id> [--sample]`.
+Info › Data › **Start over** empties an app's data and keeps the app: after trying it with sample data, or any time you want it empty. You type the app's id to confirm, and can tick **And replay the sample data** (when it has some). A copy of its data is kept aside first (the newest three). From the terminal: `hewn data reset <id> [--sample]`.
 
-## Is it safe to install a tool from someone else?
+<a id="is-it-safe-to-install-a-tool-from-someone-else"></a>
 
-It runs in the same sandbox and through the same checks as a tool your builder makes. Its code can use only its own files and npm registry packages.
+## Is it safe to install an app from someone else?
 
-Nothing in the file grants it anything: it asks for hosts, a model or your other tools after it's installed, one grant at a time, and a shared connection signs in with your own account.
+It runs in the same sandbox and through the same checks as an app your builder makes. Its code can use only its own files and npm registry packages.
+
+Nothing in the file grants it anything: it asks for hosts, a model or your other apps after it's installed, one grant at a time, and a shared connection signs in with your own account.
 
 Your builder's reading is advice, not a guarantee; read **Source code** if you're unsure. A link is as trustworthy as whoever sent it. See the [threat model](threat-model.md).
 

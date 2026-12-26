@@ -163,7 +163,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
         put(
           offer,
           h("div", { class: "continue-title" }, "Continue the last conversation?"),
-          h("div", { class: "small muted" }, `The chat that made v${last.version} comes along, so you don't explain the tool again.`),
+          h("div", { class: "small muted" }, `The chat that made v${last.version} comes along, so you don't explain the app again.`),
           h("div", { class: "row tight continue-actions" }, h("button", { type: "button", class: "sm primary", onclick: () => (offer.remove(), continueFrom(last.buildId).catch(fail)) }, "Continue"), h("button", { type: "button", class: "sm ghost", onclick: () => offer.remove() }, "Start fresh")),
         );
         offer.hidden = false;
@@ -174,12 +174,12 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   const input = h("textarea", {
     class: "composer-input",
     rows: embedded ? 3 : 1,
-    placeholder: connection ? `What should your tools do with ${connection}?` : mode === "create" ? "Track my coffee beans and how I rated each brew" : widgetsMode ? "The next word to practise, with buttons to grade it" : "e.g. show pace per km in the table",
+    placeholder: connection ? `What should your apps do with ${connection}?` : mode === "create" ? "Track my coffee beans and how I rated each brew" : widgetsMode ? "The next word to practise, with buttons to grade it" : "e.g. show pace per km in the table",
     "aria-label": "Message",
   });
   // What Send on an empty box asks in widgets mode (opened from the address alone, its box is empty).
   const modeText = widgetsMode ? "Suggest some widgets." : "";
-  input.value = handed ? handed.text || modeText || (connection ? `A connection to ${connection}, so my tools can use it.` : "") : "";
+  input.value = handed ? handed.text || modeText || (connection ? `A connection to ${connection}, so my apps can use it.` : "") : "";
   const placeholder = input.placeholder;
   const grow = () => ((input.style.height = "auto"), (input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`));
   input.addEventListener("input", grow);
@@ -255,7 +255,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     : h("button", { type: "button", class: "ghost sm", hidden: true, "aria-label": "New conversation", onclick: () => askNew().catch(fail) }, "+ New");
   const heading = embedded
     ? h("div", { class: "drawer-title" }, widgetsMode ? "What should its widgets show?" : mode === "create" ? "What should it do?" : "What should change?")
-    : h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, connection ? "New connection" : held || fixing ? "New tool · fix" : "New tool"), startOver), h("div", { class: "display" }, connection ? `Connect ${connection}` : held || fixing ? "What should change?" : "What should it do?"));
+    : h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, connection ? "New connection" : held || fixing ? "New app · fix" : "New app"), startOver), h("div", { class: "display" }, connection ? `Connect ${connection}` : held || fixing ? "What should change?" : "What should it do?"));
   // Built on held work ("Ask builder to fix" on its card): what it continues, above the box, with the way back to its card.
   // Or on a failed build: the same row, saying so.
   const heldRow = (held || fixing) && h("div", { class: "notice info held-context", hidden: true });
@@ -265,7 +265,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
         const c = m.get(b.capabilityId);
         const who = actorLabel(b.requestedBy, m);
         const whose = who === "You" ? "your" : `${who}'s`;
-        const what = b.kind === "create" ? `${whose} new tool, ` : `${whose} change to `;
+        const what = b.kind === "create" ? `${whose} new app, ` : `${whose} change to `;
         const still = held ? b.status === "review" : b.status === "failed" && !b.retriedAs;
         heldRow.classList.toggle("warn", !still);
         heldRow.classList.toggle("info", still);
@@ -299,7 +299,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
       h(
         "div",
         { class: "start-options" },
-        option(brandTile(32), "Official Tools", "Ready to install", { href: HEWNS_TOOLS }),
+        option(brandTile(32), "Official Apps", "Ready to install", { href: HEWNS_TOOLS }),
         option(h("span", { class: "start-file", "aria-hidden": "true" }, ".zip"), "A file or a link someone shared", "A .hewn.zip or its https link, up to 5 MB", { type: "button", onclick: () => installFromFileOrLink().catch(fail) }),
       ),
     );
@@ -366,7 +366,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
       // It takes a proposal's place: an earlier card (a change that needs this tool) can't be built from here any more,
       // and a later one replaces it.
       messages.push(turnOf(reply));
-      showProposal(newToolNote(reply.draft, false, keeps || threadMode), `new tool ${reply.draft.name}`);
+      showProposal(newToolNote(reply.draft, false, keeps || threadMode), `new app ${reply.draft.name}`);
     } else {
       // The whole draft, so "Keep talking" changes it instead of starting over.
       messages.push(turnOf(reply));
@@ -829,7 +829,7 @@ function officialNote(ids) {
       if (!cards.length) return;
       const named = (c) => h("a", { href: `#/new/tools/${enc(c.id)}` }, toolRef(c.id, { shelf: r.tools }), c.kind === "connection" ? " connection" : "");
       const list = cards.map(named).flatMap((w, i) => (i === 0 ? [w] : [i === cards.length - 1 ? " and " : ", ", w]));
-      put(box, h("span", { class: "grow" }, "In Official Tools: ", list, "."));
+      put(box, h("span", { class: "grow" }, "In Official Apps: ", list, "."));
       box.hidden = false;
     },
     () => {},
@@ -1188,13 +1188,13 @@ const conversationNodes = (turns, ctx = {}) =>
  * kept, on held work, a failed build or picked up from an earlier one, says to ask for the change again).
  */
 function newToolNote(d, readOnly = false, kept = true) {
-  if (readOnly) return h("div", { class: "notice info new-tool-note" }, h("span", { class: "grow" }, "It needed ", capRef({ id: slug(d.name), name: d.name }), " built from New tool first."));
+  if (readOnly) return h("div", { class: "notice info new-tool-note" }, h("span", { class: "grow" }, "It needed ", capRef({ id: slug(d.name), name: d.name }), " built from New app first."));
   const open = () => goWith("#/new", { target: "new", text: [`${d.name}: ${d.purpose}`, d.requirements].filter(Boolean).join("\n\n") });
   const el = h(
     "div",
     { class: "notice info new-tool-note" },
-    h("span", { class: "grow" }, "Build ", capRef({ id: slug(d.name), name: d.name }), kept ? " from New tool first, then come back for this change." : " from New tool first, then ask for this change again."),
-    h("button", { type: "button", class: "sm", onclick: open }, "Start it in New tool"),
+    h("span", { class: "grow" }, "Build ", capRef({ id: slug(d.name), name: d.name }), kept ? " from New app first, then come back for this change." : " from New app first, then ask for this change again."),
+    h("button", { type: "button", class: "sm", onclick: open }, "Start it in New app"),
   );
   const look = () =>
     caps(true)
@@ -1315,7 +1315,7 @@ function proposalCard(kind, list, ctx) {
             ? "Build connection"
             : mode === "modify"
               ? "Build change"
-              : `Build ${plural(n, "tool")}`;
+              : `Build ${plural(n, "app")}`;
   };
   // An idea comes with the ideas it builds on; leaving one out leaves out what builds on it.
   const tick = (r, on) => {
@@ -1349,7 +1349,7 @@ function proposalCard(kind, list, ctx) {
   };
   const details = (r) => {
     const d = r.d;
-    if (kind === "widgets") return [h("div", { class: "small muted row tight" }, d.template && (TEMPLATE_LABEL[d.template] ?? d.template), sizeList(d.sizes)), d.replaces && h("div", { class: "small muted" }, `Replaces the current “${d.replaces}” widget`), h("div", { class: "small faint" }, "The tool itself stays as it is.")];
+    if (kind === "widgets") return [h("div", { class: "small muted row tight" }, d.template && (TEMPLATE_LABEL[d.template] ?? d.template), sizeList(d.sizes)), d.replaces && h("div", { class: "small muted" }, `Replaces the current “${d.replaces}” widget`), h("div", { class: "small faint" }, "The app itself stays as it is.")];
     if (kind === "schedules") return [h("div", { class: "small muted" }, d.why), h("div", { class: "small faint" }, "Nothing gets built. Pause or change it under Info › Schedules.")];
     const spec = d.spec ?? { operations: [], uses: [], hosts: [], secrets: [] };
     const on = plan ? plan.needs(d) : [];
@@ -1403,7 +1403,7 @@ function proposalCard(kind, list, ctx) {
       if (kind === "widgets") {
         const picked = chosen().map((r) => r.d);
         // A replacement keeps its widget's name, so it stays where it is on Home.
-        const b = await buildWidgets(cap, `Build exactly ${picked.length === 1 ? "this widget" : "these widgets"}:\n${picked.map((p, i) => `${i + 1}. ${p.replaces ? `Change the existing widget "${p.replaces}" (keep its name, give it a new operation version) into ` : ""}"${p.title}" (${p.template ? `a plain ${p.template} card` : "drawn in the tool's own look"}; ${p.sizes.join(", ")}): ${p.shows}`).join("\n")}`, messages, ask, fromThread);
+        const b = await buildWidgets(cap, `Build exactly ${picked.length === 1 ? "this widget" : "these widgets"}:\n${picked.map((p, i) => `${i + 1}. ${p.replaces ? `Change the existing widget "${p.replaces}" (keep its name, give it a new operation version) into ` : ""}"${p.title}" (${p.template ? `a plain ${p.template} card` : "drawn in the app's own look"}; ${p.sizes.join(", ")}): ${p.shows}`).join("\n")}`, messages, ask, fromThread);
         return onBuilt(b);
       }
       if (kind === "schedules") {
@@ -1436,7 +1436,7 @@ function proposalCard(kind, list, ctx) {
       // New tools: side by side, or after the ones they build on.
       const p = buildPlan(chosen().map((r) => r.d));
       // Made on a held new tool: one tool takes its place, never several.
-      if ((held || failedBuild) && p.order.length > 1) throw new Error(`This ${held ? "continues one held tool" : "fixes one tool that failed"}: tick just that one here, and ask for the others from New.`);
+      if ((held || failedBuild) && p.order.length > 1) throw new Error(`This ${held ? "continues one held app" : "fixes one app that failed"}: tick just that one here, and ask for the others from New.`);
       const connections = new Map();
       const builds = new Map();
       const started = [];
@@ -1463,7 +1463,7 @@ function proposalCard(kind, list, ctx) {
       if (started.length === 1 && !failed.length) return onBuilt(started[0]);
       // Several at once: Home, where each new tool is a tile that fills in as it builds (or, asked for, where they went).
       finished?.();
-      toast(`Building ${started.length} tools`);
+      toast(`Building ${started.length} apps`);
       if (onSeveral) return onSeveral(started);
       goOn("#/");
     } catch (e) {
@@ -1475,11 +1475,11 @@ function proposalCard(kind, list, ctx) {
   build.dataset.build = "";
   build.recount = count;
   const n = rows.length;
-  const summary = kind === "widgets" ? plural(n, "widget") : kind === "schedules" ? plural(n, "schedule") : connection ? "connection" : mode === "modify" ? "change" : plural(n, "tool");
+  const summary = kind === "widgets" ? plural(n, "widget") : kind === "schedules" ? plural(n, "schedule") : connection ? "connection" : mode === "modify" ? "change" : plural(n, "app");
   const card = h(
     "div",
     { class: "card spec-card proposal" },
-    h("div", { class: "eyebrow" }, `Proposal · ${summary}`),
+    h("div", { class: "eyebrow" }, `Proposal: ${summary}`),
     h("ul", { class: "list" }, rows.map(row)),
     // Say what spends the owner's account before it happens (a schedule-only proposal builds nothing).
     kind !== "schedules" && !readOnly && h("div", { class: "small faint", "data-until-built": "" }, settings?.builder === "remote" ? `${builderLabel("remote")} builds it.` : `${settings?.builder ? builderLabel(settings.builder) : "Your builder"} builds it, on its own account: your subscription, API key or cloud provider.`),

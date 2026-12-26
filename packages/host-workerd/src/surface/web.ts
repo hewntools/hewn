@@ -1125,7 +1125,7 @@ export function intakeTurnText(reply: IntakeReply): string {
     case "polish":
       return join([r.message, `POLISH${r.polish?.note ? `\nNote: ${r.polish.note}` : ""}`]);
     case "new_tool":
-      return join([r.message, `NEW TOOL (not built from here: the owner starts it from New tool)\n${draft(r.draft ?? {})}`]);
+      return join([r.message, `NEW TOOL (not built from here: the owner starts it from New app)\n${draft(r.draft ?? {})}`]);
     default:
       return join([r.message, `DRAFT\n${draft(r.draft ?? {})}`]);
   }
@@ -1541,7 +1541,7 @@ async function getStartedRow(platform: Platform, host: Partial<Pick<SurfaceHost,
   const card = shelf.some((x) => x.id === GET_STARTED) ? platform.hubCards(WEB_USER, shelf).find((c) => c.id === GET_STARTED) : undefined;
   if (!card) return [];
   // Its tile, as Official Tools show it: the row is drawn before it's installed.
-  return [{ kind: "get-started", id: GET_STARTED, title: `${card.name} is in Official Tools`, detail: "Set up Hewn step by step.", severity: "info", action: `Add ${card.name} ›`, getStarted: { id: card.id, name: card.name, icon: card.icon } }];
+  return [{ kind: "get-started", id: GET_STARTED, title: `${card.name} is in Official Apps`, detail: "Set up Hewn step by step.", severity: "info", action: `Add ${card.name} ›`, getStarted: { id: card.id, name: card.name, icon: card.icon } }];
 }
 export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, "version"> & Partial<Pick<SurfaceHost, "settings" | "hosted" | "shelf">>): Promise<InboxItem[]> {
   const version = host.version ? await host.version().catch(() => undefined) : undefined;
@@ -1753,7 +1753,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     const unasked = (grants: string[]) => platform.authorization(c.id).items.filter((i) => !i.approved && grants.includes(i.grant));
     const askWords = (first: ReturnType<typeof unasked>[number]) =>
       first.kind === "capability"
-        ? `wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another tool"}${first.optional ? " · optional" : ""}`
+        ? `wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another app"}${first.optional ? " · optional" : ""}`
         : first.kind === "host"
           ? `wants to reach ${first.grant.slice(5).replace(/^config:/, "")}`
           : first.kind === "secret"
@@ -1794,7 +1794,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   for (const k of platform.keyExpiries(owner).filter((x) => x.daysLeft <= 7)) {
     const when = new Date(`${k.expiresOn}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
     const days = k.daysLeft;
-    needs.push({ kind: "model-key", id: k.provider, title: `${k.label} API key`, detail: days < 0 ? `expired on ${when}: tools that use it can't think` : days === 0 ? "expires today" : `expires on ${when}, in ${days} day${days === 1 ? "" : "s"}`, severity: days <= 0 ? "danger" : "warn", action: "Replace…" });
+    needs.push({ kind: "model-key", id: k.provider, title: `${k.label} API key`, detail: days < 0 ? `expired on ${when}: apps that use it can't think` : days === 0 ? "expires today" : `expires on ${when}, in ${days} day${days === 1 ? "" : "s"}`, severity: days <= 0 ? "danger" : "warn", action: "Replace…" });
   }
 
   // Model spend: 80% of the month's cap, and caps that refuse calls now.
@@ -1856,7 +1856,7 @@ async function modelNotices(host: SurfaceHost): Promise<InboxItem[]> {
   const pinned = jobModel(s, "builder", s.builder).model;
   if (!pinned || !host.modelCatalog) return [];
   const upgrade = (await host.modelCatalog(s.builder).catch(() => undefined))?.models.find((m) => m.id === pinned)?.upgrade;
-  return upgrade ? [{ kind: "builder-model", id: "builder", title: "Builds tools", detail: `${upgrade} replaces ${pinned}`, severity: "warn", action: "Change…" }] : [];
+  return upgrade ? [{ kind: "builder-model", id: "builder", title: "Builds apps", detail: `${upgrade} replaces ${pinned}`, severity: "warn", action: "Change…" }] : [];
 }
 
 /**

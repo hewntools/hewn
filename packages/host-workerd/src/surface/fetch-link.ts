@@ -67,7 +67,7 @@ function linkUrl(raw: string, what: string): URL {
 
 /** The body, refused once it's over 5 MB (whatever Content-Length says). */
 async function capped(res: Response): Promise<Uint8Array> {
-  const tooBig = () => refuse(`The file at that link is over ${MAX_BUNDLE_BYTES / 1024 / 1024} MB; a tool's file may be at most ${MAX_BUNDLE_BYTES / 1024 / 1024} MB.`);
+  const tooBig = () => refuse(`The file at that link is over ${MAX_BUNDLE_BYTES / 1024 / 1024} MB; an app's file may be at most ${MAX_BUNDLE_BYTES / 1024 / 1024} MB.`);
   if (Number(res.headers.get("content-length") ?? 0) > MAX_BUNDLE_BYTES) {
     await res.body?.cancel();
     throw tooBig();

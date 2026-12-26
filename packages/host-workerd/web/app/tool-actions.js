@@ -264,7 +264,7 @@ async function instructionsSheet(c) {
   const { lines } = await api(path);
   return modal(
     (close) => {
-      const text = h("textarea", { rows: 8, class: "instructions", "aria-label": "Instructions", placeholder: c ? "e.g. Keep it to one screen" : "e.g. Swedish copy in every screen" }, lines.join("\n"));
+      const text = h("textarea", { rows: 8, class: "instructions", "aria-label": "Instructions", placeholder: c ? "e.g. Keep it to one page" : "e.g. Swedish copy on every page" }, lines.join("\n"));
       const save = h("button", { type: "button", class: "primary" }, "Save");
       save.addEventListener("click", async () => {
         save.disabled = true;
@@ -278,8 +278,8 @@ async function instructionsSheet(c) {
         }
       });
       const hint = c
-        ? h("div", { class: "small faint" }, "One rule per line, for this tool only. Rules for every tool are under ", h("a", { href: "#/settings/ai", onclick: () => close(false) }, "Settings › AI"), ".")
-        : h("div", { class: "small faint" }, "One rule per line, for every tool you build. The intake adds to these when you tell it a rule; the builder reads them on every build.");
+        ? h("div", { class: "small faint" }, "One rule per line, for this app only. Rules for every app are under ", h("a", { href: "#/settings/ai", onclick: () => close(false) }, "Settings › AI"), ".")
+        : h("div", { class: "small faint" }, "One rule per line, for every app you build. The intake adds to these when you tell it a rule; the builder reads them on every build.");
       setTimeout(() => text.focus());
       return [sheetHead(c ? appIcon(c, { size: 44 }) : null, c ? `Instructions · ${c.name}` : "Instructions for building"), h("div", { class: "stack-md" }, text, hint), sheetActions(h("button", { type: "button", onclick: () => close(false) }, "Cancel"), save)];
     },
@@ -297,7 +297,7 @@ function memoryNotice(what, { scope, text, id }, cap, session) {
   const path = tool ? `/capabilities/${enc(tool.id)}/instructions` : "/instructions";
   // A tool is named with its glyph (capRef).
   const ref = tool ? capRef(tool, tool.id, { size: 18 }) : null;
-  const where = tool ? [" for ", ref] : [" for every tool"];
+  const where = tool ? [" for ", ref] : [" for every app"];
   const keep = h("button", { type: "button", class: "sm" }, what === "remember" ? "Keep" : "Remove");
   const notNow = h("button", { type: "button", class: "sm ghost" }, "Not now");
   const el = h(

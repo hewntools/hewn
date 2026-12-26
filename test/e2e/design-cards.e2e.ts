@@ -247,7 +247,7 @@ try {
           const ref = document.querySelector(".drawer-head .cap-ref")!.outerHTML;
           const places: Record<string, string> = {
             notice: `<div class="notice warn install-first"><span class="grow">Depends on <a href="#">${ref} connection</a>, install it first.</span></div>`,
-            "notice, a note's": `<div class="notice info new-tool-note"><span class="grow">It needed ${ref} built from New tool first.</span></div>`,
+            "notice, a note's": `<div class="notice info new-tool-note"><span class="grow">It needed ${ref} built from New app first.</span></div>`,
             paragraph: `<p>A sentence that names ${ref} in its middle, as a sheet does.</p>`,
             "small line": `<p class="small">Fixes ${ref} in a small line.</p>`,
             "list row": `<ul class="list"><li><div class="grow"><span>Used by ${ref} today</span></div></li></ul>`,
@@ -287,7 +287,7 @@ try {
           const ref = '<span class="cap-ref"><span class="app-icon" style="--size:20px;--hue:25" aria-hidden="true"></span><span>Household Finances and the Whole Family\'s Budget Planner</span></span>';
           const note = document.createElement("div");
           note.className = "notice info new-tool-note";
-          note.innerHTML = `<span class="grow">It needed ${ref} built from New tool first.</span>`;
+          note.innerHTML = `<span class="grow">It needed ${ref} built from New app first.</span>`;
           document.body.append(note);
           const icon = note.querySelector(".cap-ref .app-icon")!.getBoundingClientRect();
           const name = document.createRange();

@@ -19,7 +19,7 @@ const turnOf = (reply) => ({
     : reply.kind === "schedules"
       ? [reply.message, `SCHEDULES\n${scheduleText(reply.schedules)}`].filter(Boolean).join("\n\n")
     : reply.kind === "new_tool"
-      ? [reply.message, `NEW TOOL (not built from here: the owner starts it from New tool)\n${draftText(reply.draft)}`].filter(Boolean).join("\n\n")
+      ? [reply.message, `NEW TOOL (not built from here: the owner starts it from New app)\n${draftText(reply.draft)}`].filter(Boolean).join("\n\n")
     : [reply.message, `DRAFT\n${draftText(reply.draft)}`].filter(Boolean).join("\n\n"),
   reply,
 });

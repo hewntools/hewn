@@ -5,7 +5,7 @@ import { type Agent, requireOwner, requireScope, USER, WEB_USER } from "../auth.
 import { PlatformError } from "../errors.ts";
 import { compileSchema, connectOperation, opKey, schemaErrors } from "../manifest.ts";
 import type { BuildRow } from "../registry.ts";
-import { checkCadence, MAX_FAILURES, nextRun, type Schedule, TOOL_DELETED, toCron, parseCron } from "../schedules.ts";
+import { checkCadence, MAX_FAILURES, nextRun, type Schedule, TOOL_DELETED, TOOL_DELETED_REASONS, toCron, parseCron } from "../schedules.ts";
 import { resolveOperation, inputMismatch } from "./invocation.ts";
 import { breather, Domain, type Shared } from "./context.ts";
 import type { PlatformOptions } from "../platform.ts";
@@ -37,16 +37,16 @@ export class Schedules extends Domain {
   pauseFor(capabilityId: string) {
     const paused = this.schedules.list(capabilityId).filter((s) => s.status === "active");
     for (const s of paused) this.schedules.update(s.id, { status: "paused", nextRunAt: null, pausedReason: TOOL_DELETED });
-    if (paused.length) (this.logger(`${capabilityId}: ${paused.length} schedule${paused.length > 1 ? "s" : ""} paused with the tool`), this.onSchedulesChanged());
+    if (paused.length) (this.logger(`${capabilityId}: ${paused.length} schedule${paused.length > 1 ? "s" : ""} paused with the app`), this.onSchedulesChanged());
   }
 
   /** A tool restored: the schedules its deletion paused run again (one paused otherwise stays as it was). */
   resumeFor(capabilityId: string) {
     // Schedules off (a copy, a drill): a paused schedule stays paused, whatever paused it.
     if (this.off) return;
-    const resumed = this.schedules.list(capabilityId).filter((s) => s.status === "paused" && s.pausedReason === TOOL_DELETED);
+    const resumed = this.schedules.list(capabilityId).filter((s) => s.status === "paused" && TOOL_DELETED_REASONS.includes(s.pausedReason ?? ""));
     for (const s of resumed) this.schedules.update(s.id, { status: "active", nextRunAt: nextRun(parseCron(toCron(s.cadence)), s.timezone, Date.now()), failures: 0, pausedReason: null });
-    if (resumed.length) (this.logger(`${capabilityId}: ${resumed.length} schedule${resumed.length > 1 ? "s" : ""} resumed with the tool`), this.onSchedulesChanged());
+    if (resumed.length) (this.logger(`${capabilityId}: ${resumed.length} schedule${resumed.length > 1 ? "s" : ""} resumed with the app`), this.onSchedulesChanged());
   }
 
   /**

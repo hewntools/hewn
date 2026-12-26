@@ -88,7 +88,7 @@ async function modelKeySheet() {
   const m = await api("/models");
   const picked = await modal(
     (close) => [
-      sheetHead(null, "A model key", "Tools that think call a model with it, metered; they never see it."),
+      sheetHead(null, "A model key", "Apps that think call a model with it, metered; they never see it."),
       h(
         "ul",
         { class: "list" },

@@ -20,7 +20,7 @@ async function fromShelf(id, steps = null) {
   const t = await api(`/hub/${enc(id)}`);
   if (t.installedAs) return t.installedAs;
   const p = await api(`/hub/${enc(id)}/stage`, { method: "POST" });
-  const live = await installSheet(p, { from: "From Official Tools", stay: true, steps });
+  const live = await installSheet(p, { from: "From Official Apps", stay: true, steps });
   invalidateCaps();
   return live?.capabilityId ?? null;
 }
@@ -86,7 +86,7 @@ function keySheet(cap, { steps, tile } = {}) {
           h("li", {}, h("span", {}, secret.description || `Make a ${word} on ${cap.name}.`), href && h("a", { class: "btn link sm self-start", href, target: "_blank", rel: "noopener noreferrer" }, `Open ${href.slice("https://".length)} ↗`)),
           h("li", {}, h("span", {}, "Paste it here."), h("label", { class: "field flush" }, h("span", { class: "label" }, word === "token" ? "Token" : "Key"), input), said),
         ),
-        h("div", { class: "notice info" }, h("span", { class: "grow" }, "Only the ", capRef(tile ?? cap, cap.id), ` connection can use it, to reach ${hosts.join(", ") || "its service"}. Your tools and your agents never see it.`)),
+        h("div", { class: "notice info" }, h("span", { class: "grow" }, "Only the ", capRef(tile ?? cap, cap.id), ` connection can use it, to reach ${hosts.join(", ") || "its service"}. Your apps and your agents never see it.`)),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), save),
       ];
     },

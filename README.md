@@ -9,9 +9,9 @@
 </p>
 <h1 align="center">Your agents build software for you.<br>Give them somewhere to run it.</h1>
 
-<p align="center"><img src="docs/images/home.png" alt="Hewn's Home: your tools and widgets" width="840"></p>
+<p align="center"><img src="docs/images/home.png" alt="Hewn's Home: your apps and widgets" width="840"></p>
 
-<p align="center">Hewn is a runtime for agent-built tools, reachable from all your agents.<br><a href="https://hewn.tools"><b>hewn.tools</b></a></p>
+<p align="center">Hewn is a runtime for agent-built apps, reachable from all your agents.<br><a href="https://hewn.tools"><b>hewn.tools</b></a></p>
 
 | Where | Which agents | Requirements | |
 | --- | --- | --- | --- |
@@ -26,13 +26,13 @@
   <a href="https://glama.ai/mcp/servers/hewntools/hewn"><img alt="Hewn MCP server on Glama" src="https://glama.ai/mcp/servers/hewntools/hewn/badges/score.svg"></a>
 </p>
 
-Hewn keeps small [tools](docs/concepts.md#tools) of your own (a running log, a reading list, a word quiz) on a machine of yours, each with its own data. Describe a tool, and your coding agent builds it in a sandbox; Hewn tests it on a copy of your data before it goes live. Claude, ChatGPT, Codex, OpenCode and any MCP client can then use it, once you've approved them: what you record in one, you can read in another.
+Hewn keeps small [apps](docs/concepts.md#tools) of your own (a running log, a reading list, a word quiz) on a machine of yours, each with its own data. Describe an app, and your coding agent builds it in a sandbox; Hewn tests it on a copy of your data before it goes live. Claude, ChatGPT, Codex, OpenCode and any MCP client can then use it, once you've approved them: what you record in one, you can read in another.
 
 <p align="center">
   <picture>
     <source srcset="docs/images/agents-share-dark.png" media="(prefers-color-scheme: dark)">
     <source srcset="docs/images/agents-share-light.png" media="(prefers-color-scheme: light)">
-    <img src="docs/images/agents-share-light.png" alt="Claude Code records a run with a Hewn tool; ChatGPT, asked how the running is going, shows the same tool's weekly chart" width="600">
+    <img src="docs/images/agents-share-light.png" alt="Claude Code records a run with a Hewn app; ChatGPT, asked how the running is going, shows the same app's weekly chart" width="600">
   </picture>
 </p>
 
@@ -51,7 +51,7 @@ Your laptop is the place to try it. For agents in the cloud, Hewn needs a machin
 
 Rather not install it, or keep a machine running? [Hewn Cloud](https://hewn.tools/?source=readme#cloud), the hosted version, is an invite-only alpha. Invites go out in small waves, to people on the waitlist. The price isn't set yet.
 
-An agent can also write a tool itself and hand it to Hewn to check: `npx skills add hewntools/hewn` installs the Skill that shows it how, for any agent that reads Agent Skills. See [Tools an agent writes itself](docs/building-tools.md#tools-an-agent-writes-itself).
+An agent can also write an app itself and hand it to Hewn to check: `npx skills add hewntools/hewn` installs the Skill that shows it how, for any agent that reads Agent Skills. See [Apps an agent writes itself](docs/building-tools.md#tools-an-agent-writes-itself).
 
 **What Hewn sends:** nothing, unless you turn on anonymous usage counts. On its own, Hewn only checks for a newer release, at most twice a day: it asks npm (or a git checkout's remote) which versions are out, and reads the changelog on GitHub once a newer one is. You can turn that off in Settings › About. If you turn on **Send anonymous usage counts** there, it also sends a few usage counts once a day, numbers only; every field is listed in [What Hewn sends](docs/what-hewn-sends.md). Builds and model calls go to the providers you set up.
 
@@ -59,10 +59,10 @@ An agent can also write a tool itself and hand it to Hewn to check: `npx skills 
 
 - [Quickstart](docs/quickstart.md)
 - [Concepts](docs/concepts.md)
-- [Building tools](docs/building-tools.md)
+- [Building apps](docs/building-tools.md)
 - [Connecting agents](docs/agents.md)
 - [Connections](docs/connections.md)
-- [Sharing tools](docs/sharing.md)
+- [Sharing apps](docs/sharing.md)
 - [Models](docs/models.md)
 - [Your data](docs/data.md)
 - [Using Hewn from anywhere](docs/remote-access.md)
@@ -72,7 +72,7 @@ An agent can also write a tool itself and hand it to Hewn to check: `npx skills 
 
 ### Support
 
-Hewn is pre-1.0 and maintained in spare time. Upgrades migrate your data forward, and the tool contract ([the ABI](spec/README.md#versions)) only adds within a major version.
+Hewn is pre-1.0 and maintained in spare time. Upgrades migrate your data forward, and the app contract ([the ABI](spec/README.md#versions)) only adds within a major version.
 
 - **Bugs:** an [issue](https://github.com/hewntools/hewn/issues) with `hewn doctor` output and steps to reproduce.
 - **Security:** privately, see [SECURITY.md](SECURITY.md).
@@ -85,6 +85,6 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md): setup, layout, how the contract is vers
 ### Licence
 
 - Hewn: AGPL-3.0-or-later
-- The tool spec (`spec/`), the UI kit (`packages/ui`) and the example tools (`seeds/`): Apache-2.0
+- The app spec (`spec/`), the UI kit (`packages/ui`) and the example apps (`seeds/`): Apache-2.0
 
 Details are in [LICENSING.md](LICENSING.md).

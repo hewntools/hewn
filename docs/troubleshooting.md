@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start with `hewn doctor`. It checks Hewn, the service, the install, the sandbox, the secrets key, [the agent that builds your tools](concepts.md#hewns-two-jobs), the browser for visual checks, your agents, approvals waiting, the tunnel, whether agents in the cloud can reach your public address, and backups. Each problem comes with the fix. Which agent builds your tools is in Hewn's own settings (Settings › AI), so with Hewn not running doctor says it can't tell and checks that agent once Hewn runs.
+Start with `hewn doctor`. It checks Hewn, the service, the install, the sandbox, the secrets key, [the agent that builds your apps](concepts.md#hewns-two-jobs), the browser for visual checks, your agents, approvals waiting, the tunnel, whether agents in the cloud can reach your public address, and backups. Each problem comes with the fix. Which agent builds your apps is in Hewn's own settings (Settings › AI), so with Hewn not running doctor says it can't tell and checks that agent once Hewn runs.
 
 For example, with Claude Code missing from `PATH` (trimmed):
 
@@ -9,13 +9,13 @@ For example, with Claude Code missing from `PATH` (trimmed):
 ✔ Service       starts at login, restarts on crash
 ✔ Install       Hewn 0.4.0
 …
-✖ Builds tools  claude isn't on PATH
+✖ Builds apps   claude isn't on PATH
                 → install claude, or pick another in Settings › AI
 …
 1 problem.
 ```
 
-The log is `~/.hewn/logs/hewn.log` (`<home>/logs/hewn.log` if you set `HEWN_HOME`). `hewn logs <tool>` shows one tool's calls.
+The log is `~/.hewn/logs/hewn.log` (`<home>/logs/hewn.log` if you set `HEWN_HOME`). `hewn logs <tool>` shows one app's calls.
 
 ## Install and start
 
@@ -41,7 +41,7 @@ The cause is usually in `<home>/logs/hewn.log.crash`.
 On WSL the usual cause is the bus below. Fix that, then run the command again.
 
 **`hewn open` doesn't open a browser** (WSL, a server, an SSH session)
-It prints the link when it can't open one. On WSL it uses `wslview` if installed, else Windows' URL handler (`rundll32.exe url.dll,FileProtocolHandler`). `hewn open --print` only prints the link: on the public URL when one is set (with a QR code for a phone), else this machine's (`--local` forces that). The link signs whoever opens it in to Hewn as you, once, within 2 minutes; `hewn open <id> --print` does the same and lands on that tool's page.
+It prints the link when it can't open one. On WSL it uses `wslview` if installed, else Windows' URL handler (`rundll32.exe url.dll,FileProtocolHandler`). `hewn open --print` only prints the link: on the public URL when one is set (with a QR code for a phone), else this machine's (`--local` forces that). The link signs whoever opens it in to Hewn as you, once, within 2 minutes; `hewn open <id> --print` does the same and lands on that app's page.
 
 **Can't sign in from the phone / "Sign in with a passkey" fails**
 The [passkey](remote-access.md#4-sign-in-then-add-a-passkey) must have been added on the current public URL (`hewn url`): passkeys made for an old address stop working. Sign in with `hewn open --print` on the server and add one again.
@@ -69,10 +69,10 @@ Another Hewn is probably running (`hewn doctor` says "something answers on port 
 A Hewn for this home runs in a terminal (`hewn serve`), and the service would start a second one on its port, which can't start. Stop the one in the terminal first (Ctrl-C there), then run `hewn service install` again. `--force` installs the service anyway.
 
 **Hewn won't start: "this Hewn home holds … stored secrets but its secrets key isn't …"**
-The home holds secrets, and their key isn't where Hewn keeps it: the home was moved to another folder, restored on another machine, or its key file is gone. Hewn won't make a new key over them, as that would leave them unreadable. Bring the old key back ([Moving to a new machine](data.md#moving-to-a-new-machine)) and start Hewn again. If the key is lost for good, `hewn secrets-key new --yes` makes a new one, and each tool asks for its keys again.
+The home holds secrets, and their key isn't where Hewn keeps it: the home was moved to another folder, restored on another machine, or its key file is gone. Hewn won't make a new key over them, as that would leave them unreadable. Bring the old key back ([Moving to a new machine](data.md#moving-to-a-new-machine)) and start Hewn again. If the key is lost for good, `hewn secrets-key new --yes` makes a new one, and each app asks for its keys again.
 
 **Hewn won't start: "the secrets key handed in isn't this home's"**
-The key in `HEWN_SECRETS_KEY_FILE` opens none of the secrets the home holds, or the home was started with another key. Hand in the key they were stored with. If this key is meant to be the home's new one (a backup tried somewhere new, say), run `hewn secrets-key new --yes` with it handed in, and each tool asks for its keys again. In Docker, see [Hewn in Docker](docker.md#the-key).
+The key in `HEWN_SECRETS_KEY_FILE` opens none of the secrets the home holds, or the home was started with another key. Hand in the key they were stored with. If this key is meant to be the home's new one (a backup tried somewhere new, say), run `hewn secrets-key new --yes` with it handed in, and each app asks for its keys again. In Docker, see [Hewn in Docker](docker.md#the-key).
 
 **Hewn won't start: "HEWN_SECRETS_KEY_FILE … is in the Hewn home" or "… can't be read"**
 Keep the key file outside the Hewn home, where its data and backups would hold it. It must be readable by the user Hewn runs as, and by no one else: `chmod 600` it.
@@ -134,7 +134,7 @@ Then `hewn service restart` and `hewn doctor`. The blunt alternative allows user
 On macOS a builder's sandbox allows only what that builder was seen to need. A new version of Claude Code, Codex or OpenCode that needs something more fails there, and so do its builds. Update Hewn (a newer one may allow it), or pick another builder in Settings › AI until it does. The line also says when a build's sandbox can't reach the internet, or can reach it or this machine without Hewn.
 
 **`hewn doctor`: "Builder sandbox: the Hewn folder's path is too long for the socket a run reaches the internet through"**
-On Linux a build, and the box where you ask for a tool or a change, reach the internet through a socket in their own folder, and a socket's path can be at most 107 bytes. With Hewn's folder that deep they have no internet, so they can't reach their model either: builds fail, and each build's log says why, as does the box. Move Hewn's folder to a shorter path (`HEWN_HOME`, 53 characters or fewer).
+On Linux a build, and the box where you ask for an app or a change, reach the internet through a socket in their own folder, and a socket's path can be at most 107 bytes. With Hewn's folder that deep they have no internet, so they can't reach their model either: builds fail, and each build's log says why, as does the box. Move Hewn's folder to a shorter path (`HEWN_HOME`, 53 characters or fewer).
 
 **A build says "Hewn's builder sandbox reaches public addresses only"**
 A build reaches the internet through Hewn, and only public addresses: not this machine, your network or a name that points there (a local model server's port in your OpenCode config is the one exception). A package registry or git server on your network isn't reachable from a build, nor is the internet through a proxy of your own (a company's): Hewn connects directly.
@@ -146,7 +146,7 @@ A Codex or OpenCode build gets a copy of your sign-in without what renews it, so
 Using Codex (or OpenCode) yourself while a build runs can renew your sign-in, which ends the copy the build had. The build then takes a copy of your current one and carries on where it was, at most twice; nothing to do. When Hewn can't get a fresh copy ("… renewed or ended while this build ran, and Hewn couldn't get a fresh copy"), your sign-in itself ended: use that CLI once to sign in, then retry the build. The intake says the same while it answers you, and asks again by itself when it can.
 
 **A command in a Codex build can't find a file or folder of yours**
-A build sees the system's folders, the programs on its PATH and its own folders, nothing else of the machine: nothing else of your home, `/srv`, `/mnt` or another disk. What a tool needs from you goes in the request (attach it in the chat), not a path.
+A build sees the system's folders, the programs on its PATH and its own folders, nothing else of the machine: nothing else of your home, `/srv`, `/mnt` or another disk. What an app needs from you goes in the request (attach it in the chat), not a path.
 
 **A tool you linked with `npm link` doesn't work in a Codex build**
 A build may run a program on your PATH, but not read the project folder a link in your home points into (its other files, an `.env`). Install the tool (`npm install -g`) rather than linking it, for Codex to use it.
@@ -172,7 +172,7 @@ To give a slow builder longer, set `builderIdleMinutes` in `platform.json`.
 The talk before a build (the [intake](concepts.md#hewns-two-jobs)) had no answer after 15 minutes, which usually means it hung (a dropped connection, a stuck sign-in). Send your message again. If it keeps happening with a long brief, pick a faster model or a lower effort in the chat box's model menu.
 
 **A build fails**
-The build says why (the failing test, the invalid manifest, the error on its screen), with its log, and offers **Ask builder to fix**. When the builder itself is unavailable (signed out, out of usage), Hewn stops instead of retrying.
+The build says why (the failing test, the invalid manifest, the error on its page), with its log, and offers **Ask builder to fix**. When the builder itself is unavailable (signed out, out of usage), Hewn stops instead of retrying.
 
 **`hewn.log`: `error: … disconnected: write(): Broken pipe` (or `Connection reset by peer`) right after you cancel a build**
 Harmless: the build's page closed its live log as the cancel answered while Hewn was still writing the log's last lines. Since 0.4.13 a cancel answers only once the live log has ended: with its last lines, or, if the build takes more than 2 seconds to stop, without them (the build's page shows the cancelled build either way).
@@ -190,7 +190,7 @@ Built UIs aren't rendered before promotion. Install one: `npx playwright install
 The check measures widgets in Arial's widths, a little wider than SF, so the verdict is the same on any machine that has Arial or a font cut to its widths. macOS and Windows have Arial. On Linux, install Liberation Sans (`fonts-liberation`, which `npx playwright install --with-deps` brings) or Arimo. Without any of them, the check gives no verdict on what follows from where text ends: whether content is cut off or scrolls, whether a tap target is big enough, and whether the icon's corner is free. The build's log says "the widgets' fit, tap sizes and icon corner aren't measured: this machine has none of Arial, Liberation Sans or Arimo (on Linux, install fonts-liberation)", and the rest of the check runs.
 
 **"Visual check: the browser … doesn't keep WebRTC to itself"**
-The browser lets a page's WebRTC reach the network, often because of a policy on this machine (an organisation's Chrome or Edge settings). Hewn skips the check rather than run a tool's page that way. Install Playwright's headless shell, which Hewn uses first: `npx playwright install chromium-headless-shell`.
+The browser lets a page's WebRTC reach the network, often because of a policy on this machine (an organisation's Chrome or Edge settings). Hewn skips the check rather than run an app's page that way. Install Playwright's headless shell, which Hewn uses first: `npx playwright install chromium-headless-shell`.
 
 **"Visual check: the browser didn't start … Hewn runs as root"**
 Chromium won't start as root with its sandbox on, which is usual in a container. Hewn doesn't turn the sandbox off by itself. If the container is the boundary you rely on, point `HEWN_BROWSER` at a small wrapper that adds the flag, and restart Hewn:
@@ -211,39 +211,41 @@ Before 0.4.17, a Hewn that was killed, or ended by a timeout, during a visual ch
 - **In `tmp` in Hewn's data folder:** a running Hewn keeps the folders here, and cleans only here. It empties `tmp` when it starts, and each check removes a folder whose browser is gone, once nothing was added to that folder for a minute. It leaves out the folders of the browsers it has open itself.
 - **In the system's temp folder:** a running Hewn never looks here. The folders are from a Hewn before 0.4.13, which kept them here, or from Hewn's own tests in a checkout. Remove them by hand. `pgrep -fl hewn-browser-` lists the browsers that still run: stop those with `kill` and the number it shows. Once it lists none, delete the folders: `rm -rf "${TMPDIR:-/tmp}"/hewn-browser-*`.
 
-## Tools
+<a id="tools"></a>
 
-**A tool's call gets "egress denied: … is not in this capability's approved hosts"**
-The tool tried a site it wasn't built to reach, so Hewn blocked it. Its Info page lists the site under **Allowed to**, with how often it tried today. **Allow…** saves a new version of the tool that declares that one site, so its next call reaches it. Going back to the version before undoes it. If the site should be one you choose, ask for a setting instead (**Change it** on Info). See [A tool's page](using-hewn.md#a-tools-page).
+## Apps
+
+**An app's call gets "egress denied: … is not in this capability's approved hosts"**
+The app tried a site it wasn't built to reach, so Hewn blocked it. Its Info page lists the site under **Allowed to**, with how often it tried today. **Allow…** saves a new version of the app that declares that one site, so its next call reaches it. Going back to the version before undoes it. If the site should be one you choose, ask for a setting instead (**Change it** on Info). See [An app's page](using-hewn.md#a-tools-page).
 
 **A call fails with "timed out (call chain deadline)", or "stopped: … ran past its deadline"**
-A call chain has 30 seconds (a widget 15), and past that the call is stopped, code and all. Other calls running on the same tool then stop with it and say which call ran out of time. A tool with long work should do part of it per call ([Writing a tool](../spec/tools.md#runtime)): **Ask builder to fix this** on the failed call.
+A call chain has 30 seconds (a widget 15), and past that the call is stopped, code and all. Other calls running on the same app then stop with it and say which call ran out of time. An app with long work should do part of it per call ([Writing an app](../spec/tools.md#runtime)): **Ask builder to fix this** on the failed call.
 
 **A call fails with "… tried to use too many values in one step"**
-The tool's code put more than 100 values into one database statement, the most one takes: saving a long list in one go, say. It's a fault in the tool's code, not in its data, and the data it had is still there. **Ask builder to fix this** on the failed call: the builder saves the rows one at a time, or in smaller groups ([Writing a tool](../spec/tools.md#ctx)).
+The app's code put more than 100 values into one database statement, the most one takes: saving a long list in one go, say. It's a fault in the app's code, not in its data, and the data it had is still there. **Ask builder to fix this** on the failed call: the builder saves the rows one at a time, or in smaller groups ([Writing an app](../spec/tools.md#ctx)).
 
-**A build or a call fails with "Hewn's tools stopped (Network connection lost.)"**
-The connection to Hewn's tools process broke before it answered. If the tools were restarted just then (`hewn.log` says why, a line or two before), that's the cause: try again.
+**A build or a call fails with "Hewn's apps stopped (Network connection lost.)"**
+The connection to Hewn's apps process broke before it answered. If the apps were restarted just then (`hewn.log` says why, a line or two before), that's the cause: try again.
 
-Otherwise a kept-alive connection closed as the request went out on it. Hewn sends such a request once more when it only reads a tool's data, or copies or drops it. A call that runs a tool's operation, a migration or a load of rows isn't sent twice, since it may already have run: that one can still fail this way, rarely, and trying again works.
+Otherwise a kept-alive connection closed as the request went out on it. Hewn sends such a request once more when it only reads an app's data, or copies or drops it. A call that runs an app's operation, a migration or a load of rows isn't sent twice, since it may already have run: that one can still fail this way, rarely, and trying again works.
 
 **"Suspended: it worked for more than 10 seconds without a pause 3 times within an hour"**
-A tool whose code never lets go (an endless loop) holds up all your tools: Hewn restarts them after 10 seconds (a call may not work longer than that without a pause), and calls and builds running then fail; the web client and agents' connections keep answering.
+An app whose code never lets go (an endless loop) holds up all your apps: Hewn restarts them after 10 seconds (a call may not work longer than that without a pause), and calls and builds running then fail; the web client and agents' connections keep answering.
 
-The tool that was running gets `ERROR stalled: …` in its log (`hewn logs <id>`) and in [Activity](using-hewn.md#activity); tools only waiting at the time are listed as held up, not blamed.
+The app that was running gets `ERROR stalled: …` in its log (`hewn logs <id>`) and in [Activity](using-hewn.md#activity); apps only waiting at the time are listed as held up, not blamed.
 
-A tool named 3 times within an hour is suspended: its calls, [schedules](concepts.md#schedules) and widgets are refused until you **Resume** it (or `hewn resume <id>`), or **Ask builder to fix**. Schedules refused meanwhile don't count as failures.
+An app named 3 times within an hour is suspended: its calls, [schedules](concepts.md#schedules) and widgets are refused until you **Resume** it (or `hewn resume <id>`), or **Ask builder to fix**. Schedules refused meanwhile don't count as failures.
 
-**`hewn doctor`: "the tools restarted 2× (a tool stuck in a loop, or a crash)"**
-The tools' process was restarted that many times since Hewn started: a tool held it (Activity names the tool, as above) or it exited ("tools: workerd exited" in `hewn.log`). `hewn status` shows `restarts: Hewn 0, tools 2`; Hewn's own restarts restart the tools too. If they keep restarting with no tool named, open an issue with those lines from `hewn.log`.
+**`hewn doctor`: "the apps restarted 2× (an app stuck in a loop, or a crash)"**
+The apps' process was restarted that many times since Hewn started: an app held it (Activity names the app, as above) or it exited ("tools: workerd exited" in `hewn.log`). `hewn status` shows `restarts: Hewn 0, apps 2`; Hewn's own restarts restart the apps too. If they keep restarting with no app named, open an issue with those lines from `hewn.log`.
 
-On Linux, Hewn before 0.4.13 could leave one sandbox with its `workerd` running for each restart of its tools: in `ps -o pid,ppid,rss,args -C bwrap,workerd`, a `bwrap` whose parent is 1, with a `workerd` under it. Stop that `bwrap`, or reboot. Hewn looks for those itself at each start (from `/proc` on Linux, so a server without `ps` is fine).
+On Linux, Hewn before 0.4.13 could leave one sandbox with its `workerd` running for each restart of its apps: in `ps -o pid,ppid,rss,args -C bwrap,workerd`, a `bwrap` whose parent is 1, with a `workerd` under it. Stop that `bwrap`, or reboot. Hewn looks for those itself at each start (from `/proc` on Linux, so a server without `ps` is fine).
 
 **`hewn.log`: "workerd unresponsive for 21s; restarting it (restarted again before it answered for a minute: the next restart waits for 40s without an answer)"**
 Hewn's own process didn't answer its health check for more than 10 seconds, so it was restarted (the first time, the line ends at "restarting it"). On a machine short of CPU, each restart before Hewn has answered for a minute doubles the wait before the next one, up to 2 minutes. If these lines keep coming, the machine needs more CPU, or something else on it is using it.
 
 **A build fails with "It worked too long without a pause"**
-An operation worked for more than 10 seconds without a pause in its tests, its [sample data](sharing.md#sample-data) or its screen, so Hewn restarted its tools. The failure names the operation and what it ran on ("`import_feed@1` worked for more than 10 seconds without a pause, on test 'big feed'"); builds that failed before 0.4.13 say "Its code kept Hewn's tools from responding". The build isn't tried again by itself: it would do the same. **Ask builder to fix** puts that in the change panel's box, for you to send.
+An operation worked for more than 10 seconds without a pause in its tests, its [sample data](sharing.md#sample-data) or its page, so Hewn restarted its apps. The failure names the operation and what it ran on ("`import_feed@1` worked for more than 10 seconds without a pause, on test 'big feed'"); builds that failed before 0.4.13 say "Its code kept Hewn's apps from responding". The build isn't tried again by itself: it would do the same. **Ask builder to fix** puts that in the change panel's box, for you to send.
 
 ## Agents
 
@@ -269,9 +271,9 @@ Hewn lists what `opencode models` lists: the providers you're signed in to (`ope
 
 **Restore a backup, move to a new machine, or bring back secrets after a restore:** see [Your data](data.md).
 
-**Deleted a tool by mistake:** Settings › Data › Deleted tools → Restore (data included), or `hewn restore <id>`.
+**Deleted an app by mistake:** Settings › Data › Deleted apps → Restore (data included), or `hewn restore <id>`.
 
-**A new version broke something:** **Versions** in the tool's menu → **Details** on the one before → **Restore**, or `hewn rollback <id>`.
+**A new version broke something:** **Versions** in the app's menu → **Details** on the one before → **Restore**, or `hewn rollback <id>`.
 
 ## Reporting
 

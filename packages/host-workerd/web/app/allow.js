@@ -54,7 +54,7 @@ async function changesOf({ set }) {
   const reading = s.codeReading ?? "always";
   if (set.codeReading && reading !== set.codeReading) rows.push({ icon: brandTile(28), what: "Reading code", from: READING[reading], to: READING[set.codeReading], key: "codeReading", setting: { codeReading: set.codeReading } });
   const look = lookOf(s.buildPasses);
-  if (set.secondLook && look !== set.secondLook) rows.push({ icon: brandTile(28), what: "Second look for new tools", from: LOOKS[look], to: LOOKS[set.secondLook], key: "secondLook", setting: { buildPasses: passesOf(set.secondLook) } });
+  if (set.secondLook && look !== set.secondLook) rows.push({ icon: brandTile(28), what: "Second look for new apps", from: LOOKS[look], to: LOOKS[set.secondLook], key: "secondLook", setting: { buildPasses: passesOf(set.secondLook) } });
   return rows;
 }
 

@@ -471,7 +471,7 @@ export class Models extends Domain {
       if (!held.ok) {
         throw new PlatformError(
           "operation_failed",
-          `model budget: this call could cost up to $${reserve.toFixed(4)}, and ${held.scope === "all" ? `all tools together have spent $${held.spent.toFixed(2)} of the $${held.cap.toFixed(2)} monthly budget` : `${capabilityId} has spent $${held.spent.toFixed(2)} of its $${held.cap.toFixed(2)} this month`} (raise it under Settings › AI › Models)`,
+          `model budget: this call could cost up to $${reserve.toFixed(4)}, and ${held.scope === "all" ? `all apps together have spent $${held.spent.toFixed(2)} of the $${held.cap.toFixed(2)} monthly budget` : `${capabilityId} has spent $${held.spent.toFixed(2)} of its $${held.cap.toFixed(2)} this month`} (raise it under Settings › AI › Models)`,
           { model: { budget: true } },
         );
       }
@@ -526,7 +526,7 @@ export class Models extends Domain {
       const cap = this.modelSettings_().capabilityCapsHost[capabilityId];
       if (cap !== undefined) {
         const { spent, unit } = this.hostCapUse(capabilityId);
-        if (spent >= cap) throw new PlatformError("operation_failed", `model budget: ${capabilityId} has used ${spent} of its ${cap} ${unit} this month (raise it in the tool's model settings)`, { model: { budget: true } });
+        if (spent >= cap) throw new PlatformError("operation_failed", `model budget: ${capabilityId} has used ${spent} of its ${cap} ${unit} this month (raise it in the app's model settings)`, { model: { budget: true } });
       }
       const id = `m-${randomToken().slice(0, 16)}`;
       const asked = requirement.model ?? `tier:${requirement.tier ?? "standard"}`;

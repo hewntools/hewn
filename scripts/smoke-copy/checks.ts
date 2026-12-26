@@ -174,7 +174,7 @@ const COPY_WARNINGS = [/^! Secrets key\s+kept in a file/, /^! .*registered at .*
  * What `hewn doctor` fails on any copy: Claude Code isn't signed in, since its sign-in lives in the live Hewn's own home
  * for it, which a copy never gets (like the connections' sign-ins). Listed, never a failure.
  */
-const COPY_FAILURES = [/^✖ Builds tools\s+Claude Code isn't signed in on this Hewn/, /^✖ Claude Code sign-in\s+Claude Code isn't signed in on this Hewn/];
+const COPY_FAILURES = [/^✖ Builds (?:tools|apps)\s+Claude Code isn't signed in on this Hewn/, /^✖ Claude Code sign-in\s+Claude Code isn't signed in on this Hewn/];
 
 /** `hewn doctor`'s exit and lines, judged for a copy: what every copy gets is listed as expected; anything else counts. */
 export function doctorOutcome(exit: number | null, lines: string[]): Pick<CheckResult, "status" | "summary"> & { expected: string[] } {

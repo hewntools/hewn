@@ -232,7 +232,7 @@ function widgetTile(e, c, hooks) {
   let label = `${e.title ?? e.widget}, ${c.name} widget`;
   const el = h("div", { class: `tile-widget w-${e.size}`, "data-key": e.key }, slot, staleNote, tileMark);
   // The design pass's words (#273), the widget and the tool named; the owner can change them before Send.
-  const redrawOwn = () => openChange(c, { widget: e.widget, m: `Redraw the "${e.title ?? e.widget}" widget in ${c.name}'s own look: the tool draws it itself, in place of Hewn's card. Keep what it shows, what its buttons do and the sizes it comes in.` });
+  const redrawOwn = () => openChange(c, { widget: e.widget, m: `Redraw the "${e.title ?? e.widget}" widget in ${c.name}'s own look: the app draws it itself, in place of Hewn's card. Keep what it shows, what its buttons do and the sizes it comes in.` });
   const askFix = () => askFixLatest(c, (f) => f.caller === `widget:${c.id}/${e.widget}`, { caller: `widget:${c.id}/${e.widget}`, operation: e.widget, error: e.error, input: JSON.stringify(e.input ?? {}) }).catch(fail);
   // The tool's drawing, once this widget has one: kept between draws, so a redraw posts to the frame that's there.
   let own = null;
@@ -245,8 +245,8 @@ function widgetTile(e, c, hooks) {
   // A placed widget its tool no longer has. A strip holds one line, as when it can't be drawn.
   const gone = () =>
     e.size === "strip"
-      ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, "Gone from the tool."))
-      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, c.name), h("div", { class: "jw-empty" }, "This widget is gone from the tool. Remove it in Edit Home."));
+      ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, "Gone from the app."))
+      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, c.name), h("div", { class: "jw-empty" }, "This widget is gone from the app. Remove it in Edit Home."));
   const draw = async () => {
     cant = false;
     if (e.missing) return (own = null), put(slot, gone());
@@ -705,7 +705,7 @@ async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
             return chip(c, undefined, { class: `chip ${only === id ? "selected" : ""}`, onclick: () => only !== id && ((only = id), render()) });
           }),
         );
-        if (!pick) return put(body, h("p", { class: "muted" }, "None of your tools has widgets yet."), footer(null));
+        if (!pick) return put(body, h("p", { class: "muted" }, "None of your apps has widgets yet."), footer(null));
         // Each of the tool's widgets: its name, its sizes live, and its options while it is the one picked.
         const choices = shown.map((x) => {
           const required = new Set(x.w.inputSchema?.required ?? []);
@@ -814,7 +814,7 @@ async function describeNewWidget(cap, close) {
   let c = cap;
   if (!c) {
     const targets = [...(await caps()).values()].filter((x) => x.kind !== "connection" && x.version);
-    if (!targets.length) return fail(new Error("Make a tool first"));
+    if (!targets.length) return fail(new Error("Make an app first"));
     const id = await pickerSheet({ title: "New widgets for…", options: targets.map((t) => ({ value: t.id, label: t.name, tile: appIcon(t, { size: 28 }) })), confirm: "Next", unchanged: false });
     c = id && targets.find((t) => t.id === id);
   }
@@ -849,7 +849,7 @@ async function toolWidgetsSheet(c) {
                     class: "ghost sm danger",
                     onclick: async () => {
                       const goOn = goAfter({ ignoreQuery: true });
-                      if (!(await confirmDialog({ title: `Delete “${w.title}”?`, body: `It's removed from ${c.name} (a quick change, no builder) and from Home. The tool and its data stay.`, confirm: "Delete widget", danger: true }))) return;
+                      if (!(await confirmDialog({ title: `Delete “${w.title}”?`, body: `It's removed from ${c.name} (a quick change, no builder) and from Home. The app and its data stay.`, confirm: "Delete widget", danger: true }))) return;
                       try {
                         const b = await api(`/capabilities/${enc(c.id)}/widgets/${enc(w.name)}`, { method: "DELETE" });
                         close();
