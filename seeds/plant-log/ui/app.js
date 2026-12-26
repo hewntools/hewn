@@ -829,13 +829,8 @@ async function showPhoto(id) {
   }
 }
 
-function renderPlant() {
-  const p = state.plant;
-  const today = p.today;
-  document.title = p.name;
-  potSeq = 0;
-  const identifyMissing = !p.species;
-
+// The plant's head: its photo or pot, name, where it stands, the facts, and the ⋯ menu with its delete.
+function heroHtml(p) {
   const facts = [
     factHtml("Last watered", p.last_watered ? cap(ago(p.watered_days_ago)) : "Never"),
     factHtml("Water every", span(p.water_every_days)),
@@ -847,27 +842,7 @@ function renderPlant() {
   }
   if (p.last_repotted) facts.push(factHtml("Last repotted", cap(ago(p.repotted_days_ago))));
 
-  const history = p.events.length
-    ? `<ul class="history">${p.events
-        .map((e) => {
-          const label = EVENT_LABEL[e.type] ?? e.type;
-          return `
-          <li class="ev-${esc(e.type)}">
-            <span class="ev-icon">${ICON[e.type] ?? ICON.note}</span>
-            <span class="ev-body">
-              <span class="ev-title">${esc(label)}</span>
-              <span class="ev-when">${e.date === today ? "Today" : `${esc(dateLabel(e.date, today))}<span class="rel">${esc(ago(daysBetween(e.date, today)))}</span>`}</span>
-              ${e.text ? `<span class="history-text">${esc(e.text)}</span>` : ""}
-            </span>
-            <button type="button" class="ghost del" data-del-event="${e.id}" aria-label="Delete this ${esc(label.toLowerCase())} entry from ${esc(dateLabel(e.date, today))}">Delete</button>
-          </li>`;
-        })
-        .join("")}</ul>`
-    : `<p class="history-empty">Nothing logged yet.</p>`;
-
-  app.innerHTML = `
-    <div><a class="btn ghost back" href="#">‹ All plants</a></div>
-    <div class="plant-layout">
+  return `
       <header class="card plant-hero">
         ${
           p.has_photo
@@ -881,7 +856,42 @@ function renderPlant() {
           ${heroStatusHtml(p)}
         </div>
         <dl class="facts">${facts.join("")}</dl>
-      </header>
+        <div class="hero-more">
+          <button type="button" class="ghost sm icon-only" id="plant-more" aria-haspopup="menu" aria-expanded="false" aria-label="More">${MORE_GLYPH}</button>
+          <div class="menu more-menu hidden" role="menu" id="plant-menu"><button type="button" class="menu-item danger named" role="menuitem" data-action="delete-plant"><span>Delete&nbsp;</span><span class="cut">${esc(p.name)}</span><span>…</span></button></div>
+        </div>
+      </header>`;
+}
+
+function renderPlant() {
+  const p = state.plant;
+  const today = p.today;
+  document.title = p.name;
+  potSeq = 0;
+  const identifyMissing = !p.species;
+
+  const history = p.events.length
+    ? `<ul class="history">${p.events
+        .map((e) => {
+          const label = EVENT_LABEL[e.type] ?? e.type;
+          return `
+          <li class="ev-${esc(e.type)}">
+            <span class="ev-icon">${ICON[e.type] ?? ICON.note}</span>
+            <span class="ev-body">
+              <span class="ev-title">${esc(label)}</span>
+              <span class="ev-when">${e.date === today ? "Today" : `${esc(dateLabel(e.date, today))}<span class="rel">${esc(ago(daysBetween(e.date, today)))}</span>`}</span>
+              ${e.text ? `<span class="history-text">${esc(e.text)}</span>` : ""}
+            </span>
+            <button type="button" class="del-x" data-del-event="${e.id}" aria-label="Delete this ${esc(label.toLowerCase())} entry from ${esc(dateLabel(e.date, today))}"></button>
+          </li>`;
+        })
+        .join("")}</ul>`
+    : `<p class="history-empty">Nothing logged yet.</p>`;
+
+  app.innerHTML = `
+    <div><a class="btn ghost back" href="#">‹ All plants</a></div>
+    <div class="plant-layout">
+      ${heroHtml(p)}
 
       <section class="card log-card" aria-labelledby="log-title">
         <h2 id="log-title">Log care</h2>
@@ -918,35 +928,25 @@ function renderPlant() {
         ${history}
       </section>
 
-      <details class="card edit">
+      <details class="card edit"${state.editOpen ? " open" : ""}>
         <summary>Edit details${p.notes ? `<span class="sum-sub">${esc(p.notes)}</span>` : ""}</summary>
-        <form id="edit-form">
-          ${identifyMissing ? `<div class="form-head"><button type="button" class="ghost" data-action="identify-plant">Identify from photo</button></div>` : ""}
+        <form id="edit-form" class="form-grid" novalidate autocomplete="off">
+          ${identifyMissing ? `<div class="form-head full"><button type="button" class="ghost" data-action="identify-plant">Identify from photo</button></div>` : ""}
           ${identifyMissing ? `<input type="file" accept="image/*" capture="environment" data-photo="plant" hidden>` : ""}
-          <div id="identify-plant-results" aria-live="polite"></div>
-          <div class="notice danger" id="identify-plant-error" hidden></div>
-          <label class="field"><span class="label">Name</span>
+          <div class="full" id="identify-plant-results" aria-live="polite"></div>
+          <div class="notice danger full" id="identify-plant-error" hidden></div>
+          <label class="field" data-save="name"><span class="label">Name</span>
             <input type="text" name="name" required maxlength="80" value="${esc(p.name)}"></label>
-          <div class="two">
-            <label class="field"><span class="label">Window or room</span>
-              <input type="text" name="location" list="locations" maxlength="80" value="${esc(p.location ?? "")}" autocomplete="off"></label>
-            <label class="field"><span class="label">Species</span>
-              <input type="text" name="species" maxlength="120" value="${esc(p.species ?? "")}"></label>
-          </div>
-          <div class="two">
-            <label class="field"><span class="label">Water every (days)</span>
-              <input type="number" name="water_every_days" required min="1" max="3650" step="1" value="${p.water_every_days}"></label>
-            <label class="field"><span class="label">Feed every (days)</span>
-              <input type="number" name="feed_every_days" min="1" max="3650" step="1" value="${p.feed_every_days ?? ""}" placeholder="Not tracked"></label>
-          </div>
-          <label class="field"><span class="label">Notes</span>
+          <label class="field" data-save="species"><span class="label">Species</span>
+            <input type="text" name="species" maxlength="120" value="${esc(p.species ?? "")}"></label>
+          <label class="field full" data-save="location"><span class="label">Window or room</span>
+            <input type="text" name="location" list="locations" maxlength="80" value="${esc(p.location ?? "")}" autocomplete="off"></label>
+          <label class="field" data-save="water_every_days"><span class="label">Water every (days)</span>
+            <input type="number" name="water_every_days" required min="1" max="3650" step="1" value="${p.water_every_days}"></label>
+          <label class="field" data-save="feed_every_days"><span class="label">Feed every (days)</span>
+            <input type="number" name="feed_every_days" min="1" max="3650" step="1" value="${p.feed_every_days ?? ""}" placeholder="Not tracked"></label>
+          <label class="field full" data-save="notes"><span class="label">Notes</span>
             <textarea name="notes" maxlength="500" rows="3">${esc(p.notes ?? "")}</textarea></label>
-          <div class="notice danger" id="edit-error" hidden></div>
-          <div class="actions">
-            <button type="button" class="ghost danger" data-action="delete-plant">Delete plant</button>
-            <span class="spacer"></span>
-            <button type="submit" class="primary">Save</button>
-          </div>
         </form>
       </details>
     </div>`;
@@ -984,38 +984,115 @@ function renderPlant() {
     await busy(form.querySelector("button"), () => logEvent("note", text, err));
   });
 
-  document.getElementById("edit-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const err = document.getElementById("edit-error");
-    err.hidden = true;
-    const f = new FormData(form);
-    const name = String(f.get("name") || "").trim();
-    if (!name) return showError(err, "Give the plant a name.");
-    const water = Number(f.get("water_every_days"));
-    if (!Number.isInteger(water) || water < 1) return showError(err, "Water every needs a whole number of days, at least 1.");
-    const feedRaw = String(f.get("feed_every_days") || "").trim();
-    const feed = feedRaw ? Number(feedRaw) : null;
-    if (feed !== null && (!Number.isInteger(feed) || feed < 1)) return showError(err, "Feed every needs a whole number of days, or leave it empty.");
-    const input = {
-      id: p.id,
-      name,
-      location: String(f.get("location") || "").trim() || null,
-      species: String(f.get("species") || "").trim() || null,
-      notes: String(f.get("notes") || "").trim() || null,
-      water_every_days: water,
-      feed_every_days: feed,
-    };
-    await busy(form.querySelector('[type="submit"]'), async () => {
-      try {
-        await call("update_plant", input);
-        toast("Saved");
-        await show();
-      } catch (ex) {
-        showError(err, ex.message);
-      }
-    });
+  bindDetails(p);
+  bindMore();
+}
+
+// Hewn's pixel ⋯: three pixels across the middle of a 5×5 cell.
+const MORE_GLYPH = `<svg class="btn-glyph" viewBox="0 0 5 5" shape-rendering="crispEdges" aria-hidden="true"><rect x="0" y="2" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="4" y="2" width="1" height="1"/></svg>`;
+
+// Each field saves when it's left (#666): no Save button, and nothing says it saved. One that couldn't save turns red,
+// with why, and Try again when trying again could help. Saves go one after another.
+let saving = Promise.resolve();
+function saveOnLeave(field, { read, save }) {
+  let saved = read();
+  const line = document.createElement("div");
+  line.className = "field-error";
+  line.setAttribute("aria-live", "polite");
+  const clear = () => { field.classList.remove("failed"); line.remove(); };
+  const fail = (message, retry) => {
+    if (!field.isConnected) { toast("A change didn't save. Open the plant again and try again."); return; }
+    field.classList.add("failed");
+    line.replaceChildren(Object.assign(document.createElement("span"), { textContent: message }));
+    if (retry) {
+      const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Try again" });
+      b.addEventListener("click", run);
+      line.append(b);
+    }
+    field.append(line);
+  };
+  async function run() {
+    let value;
+    try { value = read(); } catch (err) { fail(err.message, false); return; }
+    if (value === saved) { clear(); return; }
+    clear();
+    const done = saving.then(() => save(value));
+    saving = done.catch(() => {});
+    try { await done; saved = value; } catch { fail("Couldn't save.", true); }
+  }
+  field.addEventListener("focusout", (e) => { if (!field.contains(e.relatedTarget)) run(); });
+}
+
+// A whole number of days from a box; empty is null where `optional`.
+function days(input, optional) {
+  const raw = input.value.trim();
+  if (!raw && optional) return null;
+  const n = Number(raw);
+  if (!raw || !Number.isInteger(n) || n < 1) throw new Error(optional ? "Write a whole number of days, or leave it empty." : "Write a whole number of days, at least 1.");
+  return n;
+}
+
+function bindDetails(p) {
+  const form = document.getElementById("edit-form");
+  const details = form.closest("details");
+  details.addEventListener("toggle", () => { state.editOpen = details.open; });
+  form.addEventListener("submit", (e) => e.preventDefault());
+  const el = form.elements;
+  const at = (name) => form.querySelector(`[data-save="${name}"]`);
+  let changed = false;
+  const put = async (fields) => {
+    await call("update_plant", { id: p.id, ...fields });
+    changed = true;
+  };
+  const text = (name) => saveOnLeave(at(name), { read: () => el[name].value.trim() || null, save: (v) => put({ [name]: v }) });
+  saveOnLeave(at("name"), {
+    read: () => { const v = el.name.value.trim(); if (!v) throw new Error("Write a name."); return v; },
+    save: (name) => put({ name }),
   });
+  text("species");
+  text("location");
+  text("notes");
+  saveOnLeave(at("water_every_days"), { read: () => days(el.water_every_days, false), save: (v) => put({ water_every_days: v }) });
+  saveOnLeave(at("feed_every_days"), { read: () => days(el.feed_every_days, true), save: (v) => put({ feed_every_days: v }) });
+  // Once the form is left, the head, the facts and the care rhythm catch up, with the form as it is.
+  form.addEventListener("focusout", async (e) => {
+    if (form.contains(e.relatedTarget)) return;
+    await saving;
+    if (!changed || !form.isConnected) return;
+    changed = false;
+    try {
+      const fresh = await call("get_plant", { id: p.id });
+      if (!form.isConnected || state.plant?.id !== p.id) return;
+      Object.assign(p, fresh);
+      document.title = p.name;
+      app.querySelector(".plant-hero").outerHTML = heroHtml(p);
+      bindMore();
+      drawRhythm();
+      const sub = details.querySelector(".sum-sub");
+      if (sub) sub.textContent = p.notes ?? "";
+      fillLocations();
+    } catch {
+      // The page shows what it had; the next visit reads it again.
+    }
+  });
+}
+
+// The ⋯ menu in the plant's head: its delete, which asks first and says what goes with it.
+let closeMenu = null;
+function bindMore() {
+  const btn = document.getElementById("plant-more");
+  const menu = document.getElementById("plant-menu");
+  const show = (on) => { menu.classList.toggle("hidden", !on); btn.setAttribute("aria-expanded", String(on)); };
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    show(menu.classList.contains("hidden"));
+    if (!menu.classList.contains("hidden")) menu.querySelector("button").focus();
+  });
+  if (closeMenu) document.removeEventListener("click", closeMenu);
+  closeMenu = (e) => { if (menu.isConnected && !menu.contains(e.target)) show(false); };
+  document.addEventListener("click", closeMenu);
+  menu.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); show(false); btn.focus(); } });
+  menu.addEventListener("click", () => show(false));
 }
 
 // The care-rhythm timeline: past care as markers, gaps between waterings coloured by whether they ran long,
@@ -1245,24 +1322,20 @@ app.addEventListener("click", async (e) => {
     case "delete-plant": {
       const p = state.plant;
       const n = p.events.length;
+      const goes = [n && (n === 1 ? "its one history entry" : `its ${n} history entries`), p.has_photo && "its photo"].filter(Boolean);
       const ok = await confirmDelete(
         `Delete ${p.name}?`,
-        n
-          ? `This removes the plant and its ${n} history ${n === 1 ? "entry" : "entries"}. It can't be undone.`
-          : "This removes the plant. It can't be undone.",
-        "Delete plant",
+        goes.length ? `${cap(goes.join(" and "))} ${goes.length > 1 || n > 1 ? "are" : "is"} deleted too.` : "It can't be undone.",
       );
       if (!ok) return;
-      await busy(t, async () => {
-        try {
-          await call("delete_plant", { id: p.id });
-          toast(`${p.name} deleted`);
-          state.plant = null;
-          location.hash = "";
-        } catch (ex) {
-          showError(document.getElementById("edit-error"), ex.message);
-        }
-      });
+      try {
+        await call("delete_plant", { id: p.id });
+        toast(`${p.name} deleted`);
+        state.plant = null;
+        location.hash = "";
+      } catch (ex) {
+        toast(ex.message);
+      }
       break;
     }
   }
