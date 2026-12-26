@@ -82,6 +82,11 @@
 
   // ---------- The box: a subject and a body, as on GitHub ----------
   const typed = () => ({ title: $("subject").value.trim().slice(0, 256), body: $("body").value.trim() });
+  /** What's kept: a body with no subject yet is kept too, titled by its first line until a subject is typed. */
+  const toKeep = () => {
+    const t = typed();
+    return { title: t.title || (t.body.split("\n")[0] ?? "").trim().slice(0, 256), body: t.body };
+  };
   const empty = () => !$("subject").value && !$("body").value;
   /** GitHub's New issue address for what's in the box, as post_link makes it for a draft. */
   function postLink({ title, body }) {
@@ -102,7 +107,7 @@
     clearTimeout(state.timer);
     state.dirty = false;
     const box = state.box;
-    const { title, body } = typed();
+    const { title, body } = toKeep();
     state.keeping = state.keeping.then(async () => {
       const id = state.ids[box] ?? null;
       if (!title) {
@@ -130,6 +135,10 @@
 
   function onType() {
     state.dirty = true;
+    if ($("subject").value.trim()) {
+      $("subject-field").classList.remove("failed");
+      $("subject-error").hidden = true;
+    }
     $("after").hidden = true;
     drawBox();
     clearTimeout(state.timer);
@@ -162,6 +171,8 @@
     const parts = typed();
     if (!parts.title) {
       e.preventDefault();
+      $("subject-field").classList.add("failed");
+      $("subject-error").hidden = false;
       $("subject").focus();
       return;
     }

@@ -2246,11 +2246,21 @@ try {
       await fb.getByText("Following your issues needs the GitHub connection.", { exact: true }).waitFor();
       await fb.getByRole("link", { name: "Add the GitHub connection" }).waitFor();
       if ((await drafts()).length) throw new Error("a fresh install isn't empty");
-      await fb.getByLabel("Subject").fill("Pin a tool to the top of Home");
+      // A body with no subject yet is kept too, titled by its first line; Post asks for a subject and opens nothing.
       await fb.getByLabel("Body").fill("I open Habits every morning.");
+      const until0 = Date.now() + 10_000;
+      while (Date.now() < until0 && (await drafts())[0]?.title !== "I open Habits every morning.") await new Promise((r) => setTimeout(r, 200));
+      if ((await drafts())[0]?.title !== "I open Habits every morning.") throw new Error(`a body alone: ${JSON.stringify(await drafts())}`);
+      const tabs0 = page.context().pages().length;
+      // Dimmed (aria-disabled) while there's no subject, but a press still reaches it: force, as Playwright waits for enabled.
+      await fb.getByRole("link", { name: "Post on GitHub ↗" }).click({ force: true });
+      await fb.getByText("Write a subject to post.", { exact: true }).waitFor();
+      if (page.context().pages().length !== tabs0) throw new Error("Post with no subject opened a tab");
+      await fb.getByLabel("Subject").fill("Pin a tool to the top of Home");
+      if (await fb.getByText("Write a subject to post.", { exact: true }).isVisible()) throw new Error("the subject's error stays once one is typed");
       // Kept as a draft as it's typed: the page says nothing of it, so the draft is looked for.
       const until1 = Date.now() + 10_000;
-      while (Date.now() < until1 && (await drafts())[0]?.body !== "I open Habits every morning.") await new Promise((r) => setTimeout(r, 200));
+      while (Date.now() < until1 && (await drafts())[0]?.title !== "Pin a tool to the top of Home") await new Promise((r) => setTimeout(r, 200));
       const kept = await drafts();
       if (kept.length !== 1 || kept[0].title !== "Pin a tool to the top of Home" || kept[0].body !== "I open Habits every morning.") throw new Error(`kept: ${JSON.stringify(kept)}`);
       await fb.getByText("Public on GitHub", { exact: true }).waitFor();
