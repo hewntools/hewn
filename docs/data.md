@@ -68,7 +68,7 @@ Export is your data, for you. A backup is all of Hewn, and **Share…** is the a
 
 ## How big an app's data can get
 
-Each app's data has a size limit: 100 MB unless you change it (Settings › Data › Each app's data). A write past it fails, with the call that made it ("Plant Log's data is at its 100 MB limit…"); reading and deleting still work.
+Each app's data has a size limit: 100 MB unless you change it (Settings › Data › Data per app). A write past it fails, with the call that made it ("Plant Log's data is at its 100 MB limit…"); reading and deleting still work.
 
 The limit applies to the test copies Hewn makes too, so an app whose tests or sample data write past it doesn't install. An app already over a new, lower limit keeps its data but can't add more.
 

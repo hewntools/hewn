@@ -14,7 +14,7 @@ A shared app is one file, `<tool>.hewn.zip` (a link serves the same file), with 
 
 **Share…** on an app (in the top bar of Info and of the open app, or the app's menu) shows what the file would hold before you download it or make a link to it:
 
-- **What's in it:** anything that looks personal (an email address, coordinates), a long random string a key might be, or a match for one of your settings, with file and line, partly hidden (**Show** reveals it). These are warnings: test data often trips them, so read them and decide.
+- **Contents:** anything that looks personal (an email address, coordinates), a long random string a key might be, or a match for one of your settings, with file and line, partly hidden (**Show** reveals it). These are warnings: test data often trips them, so read them and decide.
 - **Sample data:** how many calls it holds. Sharing needs it (below).
 - **License:** what others may do with it ([below](#license)).
 - **Download:** the file. Pick any version, not only the live one.

@@ -50,12 +50,12 @@ async function shareSheet(c, { version } = {}) {
       // The rest warn. Show reveals what isn't yours.
       const finding = (f) => {
         const key = blocks(f);
-        const sub = h("span", { class: "sub" }, `${f.label} · ${f.masked}`);
+        const sub = h("span", { class: "sub" }, `${f.label}: ${f.masked}`);
         const show = f.kind !== "secret" && h("button", { class: "ghost sm" }, "Show");
         if (show)
           show.addEventListener("click", () => {
             const open = show.textContent === "Show";
-            sub.textContent = `${f.label} · ${open ? f.text : f.masked}`;
+            sub.textContent = `${f.label}: ${open ? f.text : f.masked}`;
             show.textContent = open ? "Hide" : "Show";
           });
         return h("li", {}, h("span", { class: `dot ${key ? "danger" : "warn"}` }), h("div", { class: "grow" }, h("span", { class: "mono small" }, `${f.file}:${f.line}`), sub), show);
@@ -111,7 +111,7 @@ async function shareSheet(c, { version } = {}) {
                   { class: "grow stack-xs" },
                   notice,
                   // Someone else's work: never the owner's name, and the notice it came with travels on.
-                  l.elsewhere ? h("span", { class: "small faint" }, "Someone else's work: the notice it came with goes with it.") : h("label", { class: "field flush" }, h("span", { class: "label" }, "Your name, optional, for all your apps"), holder),
+                  l.elsewhere ? h("span", { class: "small faint" }, "Someone else's work: the notice it came with goes with it.") : h("label", { class: "field flush" }, h("span", { class: "label" }, "Your name"), holder),
                 ),
               ),
           ),
@@ -123,9 +123,9 @@ async function shareSheet(c, { version } = {}) {
         const warnings = check.findings.filter((f) => !blocks(f));
         const where = [...new Set(keys.map((f) => `${f.file}:${f.line}`))];
         const sampleRow = check.sample
-          ? h("li", {}, h("span", { class: "dot ok" }), h("div", { class: "grow" }, h("span", {}, "Sample data"), h("span", { class: "sub" }, `sample/calls.json · ${plural(check.sample.calls, "call")} · always included`)))
+          ? h("li", {}, h("span", { class: "dot ok" }), h("div", { class: "grow" }, h("span", {}, "Sample data"), h("span", { class: "sub" }, `${plural(check.sample.calls, "call")}, always included`)))
           : check.connection
-            ? h("li", {}, h("span", { class: "dot ok" }), h("div", { class: "grow" }, h("span", {}, "No sample data needed"), h("span", { class: "sub" }, "A connection has none of its own to show. Whoever installs it signs in with their own account.")))
+            ? h("li", {}, h("span", { class: "dot ok" }), h("div", { class: "grow" }, h("span", {}, "No sample data needed")))
           : h(
               "li",
               {},
@@ -148,9 +148,8 @@ async function shareSheet(c, { version } = {}) {
           h(
             "div",
             {},
-            h("div", { class: "eyebrow share-eyebrow" }, `What's in it · ${check.files} files`),
+            h("div", { class: "eyebrow share-eyebrow" }, "Contents", h("span", { class: "count" }, String(check.files))),
             h("ul", { class: "list" }, keys.map(finding), warnings.map(finding), sampleRow),
-            h("div", { class: "small faint share-never" }, "Never in it: your data, keys, settings, conversations, logs."),
           ),
           licenseSection(),
           h(
@@ -170,7 +169,7 @@ async function shareSheet(c, { version } = {}) {
             h(
               "div",
               {},
-              h("div", { class: "eyebrow share-eyebrow" }, `Links · ${check.links.length}`),
+              h("div", { class: "eyebrow share-eyebrow" }, "Links", h("span", { class: "count" }, String(check.links.length))),
               h("ul", { class: "list" }, check.links.map((l) => h("li", {}, h("div", { class: "grow" }, h("span", {}, `v${l.version}`), h("span", { class: "sub" }, `${timeLeft(l.expiresAt)} · ${plural(l.downloads, "download")}`)), h("button", { class: "sm ghost danger", onclick: () => revoke(l).catch(fail) }, "Revoke")))),
             ),
         );
@@ -228,7 +227,7 @@ function linkSheet(c, version, license) {
           const field = h("input", { type: "text", class: "mono grow", value: made.url, readOnly: true, "aria-label": "The link" });
           field.addEventListener("focus", () => field.select());
           const copy = h("button", { onclick: () => navigator.clipboard.writeText(made.url).then(() => toast("Link copied"), fail) }, "Copy");
-          put(result, h("div", { class: "row tight" }, field, copy), h("div", { class: "small faint" }, "Copy it now: Hewn keeps only a fingerprint of the link, so it can't show it again. Share… lists it, with Revoke."));
+          put(result, h("div", { class: "row tight" }, field, copy), h("div", { class: "small faint" }, "Copy it now. Only a fingerprint of the link is kept, so it can't be shown again. Share… lists it, with Revoke."));
           put(actions, h("button", { class: "primary", onclick: () => close() }, "Done"));
         } catch (e) {
           status.textContent = e.message;
@@ -237,8 +236,8 @@ function linkSheet(c, version, license) {
       });
       return [
         h("div", { class: "sheet-title" }, `Link to ${c.name} v${version}`),
-        h("div", { class: "small muted" }, "A newer version needs a new link, so it's checked again."),
-        license && h("div", { class: "small faint" }, license.id === "none" ? "All rights reserved: no license goes with it." : `Under ${licenseWords(license.id)} · ${license.copyright}`),
+        h("div", { class: "small muted" }, "A newer version needs a new link."),
+        license && h("div", { class: "small faint" }, license.id === "none" ? "All rights reserved: no license goes with it." : `Under ${licenseWords(license.id)}, ${license.copyright}`),
         h("div", { class: "stack-sm" }, h("div", { class: "eyebrow" }, "Expires"), pick, line),
         result,
         status,
@@ -294,7 +293,7 @@ async function samplePage(id) {
     h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "The format")),
     h("pre", { class: "log sample-example" }, `[\n  { "operation": "${writes[0]?.name ?? "add_item"}",\n    "input": { … } },\n  { "operation": "…", "version": 1,\n    "input": { … } }\n]`),
     h("div", { class: "small muted" }, "A list of calls, run in order on an empty app. ", h("span", { class: "mono" }, "input"), " is what the operation takes; ", h("span", { class: "mono" }, "version"), " pins an operation version (else the newest)."),
-    h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, `What it takes · ${writes.length}`)),
+    h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "Input", h("span", { class: "count" }, String(writes.length)))),
     h(
       "ul",
       { class: "list" },
@@ -302,7 +301,7 @@ async function samplePage(id) {
         ? writes.map((o) => h("li", {}, h("div", { class: "grow col" }, h("span", { class: "mono" }, o.name), h("span", { class: "sub sample-fields" }, fieldsOf(o))), h("button", { class: "sm", onclick: () => insert(o) }, "+ Add")))
         : h("li", {}, h("span", { class: "grow muted" }, "Nothing it does writes, so there's nothing to fill.")),
     ),
-    h("div", { class: "small faint" }, "* required. Made-up names and places, never yours."),
+    h("div", { class: "small faint" }, "* required"),
   );
   const status = h("div", { class: "small error" });
   const save = h("button", { class: "primary" }, "Save as a new version");
@@ -323,13 +322,14 @@ async function samplePage(id) {
     h(
       "main",
       { class: "column info", style: { "--w": "1100px" } },
-      h("div", { class: "info-head" }, appIcon(c, { size: 44 }), h("div", { class: "grow col" }, h("h1", { class: "title-lg" }, `Sample data · ${cap.name}`), h("span", { class: "muted small" }, "sample/calls.json · what the app looks like in use"))),
+      h("div", { class: "info-head" }, appIcon(c, { size: 44 }), h("div", { class: "grow col" }, h("h1", { class: "title-lg" }, "Sample data"), h("span", { class: "muted small" }, "What the app looks like in use"))),
       h(
         "div",
         { class: "small muted" },
-        "Calls to its operations, in order, that show it in use: when someone installs it with sample data, and in its screenshots. Use local writes with made-up entries, or a local read for an app with no data of its own. No keys, settings, network, other apps or model, and nothing of your own. ",
+        "Calls to its operations, in order, for an install with sample data and for its screenshots. ",
         h("button", { class: "link sm", onclick: () => openChange(c, { m: ASK_SAMPLE }) }, "Ask builder instead ›"),
       ),
+      h("details", { class: "small muted" }, h("summary", {}, "What a call may do"), h("p", {}, "Local writes with made-up entries, or a local read for an app with no data of its own. No keys, settings, network, other apps or model, and nothing of your own.")),
       h(
         "div",
         { class: "sample-cols" },

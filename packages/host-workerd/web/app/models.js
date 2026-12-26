@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings › AI › Models: providers and keys, tiers, prices, this month's spend and its cap.
-import { ago, api, appIcon, capRef, caps, fail, formSheet, h, kindTag, modal, sheetActions, sheetHead, toast } from "../kit.js";
+import { api, appIcon, capRef, caps, fail, formSheet, h, kindTag, modal, sheetActions, sheetHead, toast } from "../kit.js";
 import { providerTile } from "./agents.js";
 import { backLink, browserZone, put, routeAgain, settings, stillHere } from "./frame.js";
 import { pollInbox } from "./inbox.js";
@@ -34,7 +34,7 @@ function keySheet(m, providerId, { use = false } = {}) {
   const replace = !!prov?.keySet;
   return formSheet({
     title: `${replace ? "Replace the " : ""}${PROVIDERS[providerId].label} API key`,
-    sub: replace ? "The new key is checked first: if it doesn't work, the one you have stays." : "Apps call models with it, metered; they never see it.",
+    sub: replace ? null : "Apps call models with it, metered.",
     build: (close) => {
       const key = h("input", { type: "password", autocomplete: "off", placeholder: replace ? "Paste the new key" : "Paste API key", "aria-label": "API key" });
       const expires = h("input", { type: "date", value: prov?.expiresOn ?? "", "aria-label": "Expires on" });
@@ -60,7 +60,7 @@ function keySheet(m, providerId, { use = false } = {}) {
       setTimeout(() => key.focus());
       return [
         h("label", { class: "field" }, h("span", { class: "label" }, replace ? "New key" : "Key"), key, h("span", { class: "hint" }, "Get one at ", h("a", { href: PROVIDERS[providerId].keys, target: "_blank", rel: "noopener noreferrer" }, PROVIDERS[providerId].keys.replace(/^https:\/\//, "")))),
-        h("label", { class: "field" }, h("span", { class: "label" }, "Expires on (optional)"), expires, h("span", { class: "hint" }, replace ? "If the new key has an expiry date, or to change the date of the one you have. A reminder shows in the Inbox a week before." : "If the key has an expiry date. A reminder shows in the Inbox a week before.")),
+        h("label", { class: "field" }, h("span", { class: "label" }, "Expires on"), expires),
         sheetActions(h("button", { onclick: () => close(null) }, "Cancel"), save),
       ];
     },
@@ -83,7 +83,7 @@ function modelPicker({ title, sub, prov, current, suggested }) {
               "button",
               { class: `model-row ${x.id === current ? "current" : ""}`, onclick: () => close(x.id) },
               h("span", { class: "grow col" }, h("span", {}, x.name ?? x.id, x.id === suggested && h("span", { class: "pill accent model-badge" }, "suggested")), h("span", { class: "sub mono" }, x.id)),
-              h("span", { class: "col model-meta" }, h("span", { class: "small" }, x.price ? perM(x.price) : "no price"), h("span", { class: "sub" }, x.images ? "text · images" : x.images === false ? "text only" : "")),
+              h("span", { class: "col model-meta" }, h("span", { class: "small" }, x.price ? perM(x.price) : "no price"), h("span", { class: "sub" }, x.images ? "text and images" : x.images === false ? "text only" : "")),
             ),
           ),
           !rows.length && h("div", { class: "muted small" }, "No models match."),
@@ -179,10 +179,10 @@ const meter = (n, on, warn) => h("div", { class: `blocks ${warn ? "warn" : ""}`,
 const creditWords = (t) => `${Math.round(t.amount * 100) / 100} ${t.unit}`;
 /** When the allowance renews, in the owner's time zone (Settings › Time zone, as the Inbox says it): "1 Dec". */
 const renewsOn = (a) => a.resetsAt && new Date(a.resetsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: settings?.timeZone ?? browserZone() });
-/** Hosted: the allowance as stated, for Settings › AI's row: "2014 of 2500 Credits used · they renew on 1 Dec". */
+/** Hosted: the allowance as stated, for Settings › AI's row: "2014 of 2500 Credits used, they renew on 1 Dec". */
 const allowanceWords = (a) => {
   const on = renewsOn(a);
-  return a.of === null ? `${a.used} ${a.unit} used · included` : `${a.used} of ${a.of} ${a.unit} used${on ? ` · they renew on ${on}` : ""}`;
+  return a.of === null ? `${a.used} ${a.unit} used, included` : `${a.used} of ${a.of} ${a.unit} used${on ? `, they renew on ${on}` : ""}`;
 };
 const CHARGE_KINDS = { build: "builds", intake: "talking requests through", model: "apps that think" };
 
@@ -198,14 +198,14 @@ async function hostedModelsPage(m, all) {
   const a = m.host.allowance;
   const on = a && renewsOn(a);
   // What each kind took this month, in Hewn's own records (not reconciled with the allowance's count).
-  const byKind = rows.length > 0 && h("div", { class: "small muted" }, `This month: ${rows.map((r) => `${creditWords(r)} on ${CHARGE_KINDS[r.kind] ?? r.kind}`).join(" · ")}`);
+  const byKind = rows.length > 0 && h("div", { class: "small muted" }, `This month: ${rows.map((r) => `${creditWords(r)} on ${CHARGE_KINDS[r.kind] ?? r.kind}`).join(", ")}`);
   const tierRow = (tier) => {
     const users = m.usage[tier] ?? [];
     return h(
       "div",
       { class: "setting tier-row" },
       h("div", { class: "tier-name strong" }, titleCase(tier)),
-      h("div", { class: "grow" }, h("span", {}, catalog?.tiers?.[tier] ?? "Picked for you"), h("span", { class: "sub" }, [TIER_TEXT[tier], users.length ? `used by ${users.map((u) => u.name).join(", ")}` : null].filter(Boolean).join(" · "))),
+      h("div", { class: "grow" }, h("span", {}, catalog?.tiers?.[tier] ?? "Picked for you"), h("span", { class: "sub" }, [TIER_TEXT[tier], users.length ? `used by ${users.map((u) => u.name).join(", ")}` : null].filter(Boolean).join(", "))),
     );
   };
   if (!here()) return;
@@ -218,7 +218,7 @@ async function hostedModelsPage(m, all) {
           { class: "card stack-sm month-card" },
           // As stated: the count may differ by a few from what each build and call shows (it's rounded up there).
           h("span", { class: "eyebrow" }, a.unit),
-          h("div", { class: "row tight baseline" }, h("span", { class: "big-figure" }, String(a.used)), h("span", { class: "muted" }, a.of === null ? "used · included" : `of ${a.of} used`)),
+          h("div", { class: "row tight baseline" }, h("span", { class: "big-figure" }, String(a.used)), h("span", { class: "muted" }, a.of === null ? "used, included" : `of ${a.of} used`)),
           a.of !== null && meter(40, Math.round(Math.min(1, a.used / a.of) * 40), a.used >= 0.8 * a.of),
           h("div", { class: "small muted" }, [on ? `They renew on ${on}.` : a.of !== null && "They don't renew.", a.perBuild !== null && `A build pauses at ${a.perBuild} ${a.unit} and asks before going on.`].filter(Boolean).join(" ")),
           byKind,
@@ -230,7 +230,7 @@ async function hostedModelsPage(m, all) {
           { class: "card stack-sm month-card" },
           h("span", { class: "eyebrow" }, "This month"),
           totals.length ? totals.map((t) => h("div", { class: "row tight baseline" }, h("span", { class: "big-figure" }, creditWords(t)), h("span", { class: "muted" }, "used"))) : h("div", { class: "muted" }, "Nothing used yet"),
-          rows.length > 0 && h("div", { class: "small muted" }, rows.map((r) => `${creditWords(r)} on ${CHARGE_KINDS[r.kind] ?? r.kind}`).join(" · ")),
+          rows.length > 0 && h("div", { class: "small muted" }, rows.map((r) => `${creditWords(r)} on ${CHARGE_KINDS[r.kind] ?? r.kind}`).join(", ")),
         ),
     h("div", { class: "card settings-card" }, h("div", { class: "eyebrow card-eyebrow" }, "Tiers"), m.tierNames.map(tierRow)),
     m.pinned.length > 0 &&
@@ -257,7 +257,10 @@ async function modelsPage() {
   const prov = m.providers.find((p) => p.id === m.provider);
   const providerRow = (p) => {
     const inUse = p.id === m.provider;
-    const status = (!p.keySet ? "No key" : p.check?.ok ? `${inUse ? "In use · " : ""}key works` : (p.check?.error ?? "Key saved")) + (p.keySet && p.expiresOn ? ` · expires ${dayText(p.expiresOn)}` : "");
+    // A status shows only when it needs you: no key, a key that fails, or one that expires within the reminder's week.
+    const soon = p.keySet && p.expiresOn && Date.parse(`${p.expiresOn}T00:00:00Z`) - Date.now() < 7 * 86_400_000;
+    const state = !p.keySet ? "No key" : p.check?.ok ? (inUse ? "In use" : "") : (p.check?.error ?? "Key saved");
+    const status = soon ? (state ? `${state}, expires ${dayText(p.expiresOn)}` : `Expires ${dayText(p.expiresOn)}`) : state;
     const checkBtn = p.keySet && p.check && !p.check.ok && h("button", { class: "sm ghost", onclick: () => api(`/models/check/${p.id}`, { method: "POST" }).then(again, fail) }, "Check again");
     return h(
       "div",
@@ -286,7 +289,7 @@ async function modelsPage() {
         "div",
         { class: "grow" },
         h("span", {}, id ? modelLabel(prov, id) : "Not set"),
-        h("span", { class: "sub row tight wrap" }, [price ? `${perM(price)} per M` : id ? "no price known" : TIER_TEXT[tier], users.length ? `used by ${users.length}` : null].filter(Boolean).join(" · "), users.length > 0 && users.slice(0, 3).map((u) => capRef(all.get(u.id), u.id, { size: 16 }))),
+        h("span", { class: "sub row tight wrap" }, [price ? `${perM(price)} per M` : id ? "no price known" : TIER_TEXT[tier], users.length ? `used by ${users.length}` : null].filter(Boolean).join(", "), users.length > 0 && users.slice(0, 3).map((u) => capRef(all.get(u.id), u.id, { size: 16 }))),
         id && !price && h("button", { class: "link sm self-start", onclick: () => priceDialog(m, `${prov.id}/${id}`).then(reload) }, "Set price…"),
       ),
       prov && h("button", { class: "ghost sm", onclick: () => tierPicker(m, tier).then(reload) }, "Change"),
@@ -325,8 +328,8 @@ async function modelsPage() {
         "div",
         { class: "card settings-card" },
         h("div", { class: "eyebrow card-eyebrow" }, "Pinned models"),
-        m.pinned.map((c) => h("div", { class: "setting" }, appIcon(all.get(c.id) ?? c, { size: 28 }), h("div", { class: "grow" }, h("span", {}, c.name), h("span", { class: `sub ${c.retired ? "danger-text" : ""}` }, c.retired ? `${c.model} is no longer available` : `${c.model}${c.problem ? ` · ${c.problem}` : ""}`)), h("button", { class: c.retired ? "sm primary" : "sm", onclick: () => toolModelSheet(all.get(c.id) ?? c, { replace: !!c.retired }) }, c.retired ? "Replace…" : "Change"))),
+        m.pinned.map((c) => h("div", { class: "setting" }, appIcon(all.get(c.id) ?? c, { size: 28 }), h("div", { class: "grow" }, h("span", {}, c.name), h("span", { class: `sub ${c.retired ? "danger-text" : ""}` }, c.retired ? `${c.model} is no longer available` : `${c.model}${c.problem ? `, ${c.problem}` : ""}`)), h("button", { class: c.retired ? "sm primary" : "sm", onclick: () => toolModelSheet(all.get(c.id) ?? c, { replace: !!c.retired }) }, c.retired ? "Replace…" : "Change"))),
       ),
-    h("div", { class: "small faint row tight" }, h("span", {}, m.catalog.error ?? (m.catalog.fetchedAt ? `Prices from OpenRouter's model list · updated ${ago(m.catalog.fetchedAt)}` : "Prices not loaded yet")), refreshBtn),
+    h("div", { class: "small faint row tight" }, h("span", {}, m.catalog.error ?? (m.catalog.fetchedAt ? "" : "Prices not loaded yet")), refreshBtn),
   );
 }
