@@ -529,6 +529,8 @@ export interface Page extends MeasuredPage {
   scheme(value: "light" | "dark"): Promise<void>;
   /** What's on screen, as PNG. */
   shot(): Promise<Buffer>;
+  /** What's in this box of the page, in CSS px from its top left, as PNG. */
+  shotOf(clip: { width: number; height: number }): Promise<Buffer>;
   /** Make the screen as tall as the page, up to `maxHeight` CSS px, so `shot` takes all of it with every frame in it painted. */
   grow(maxHeight?: number): Promise<void>;
   /** The whole page, down to `maxHeight` CSS px, as PNG. */
@@ -720,6 +722,9 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
         async shot() {
           return Buffer.from((await s("Page.captureScreenshot", { format: "png" })).data, "base64");
         },
+        async shotOf(clip) {
+          return Buffer.from((await s("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, ...clip, scale: 1 } })).data, "base64");
+        },
         async grow(maxHeight = 5000) {
           const { cssContentSize } = await s("Page.getLayoutMetrics");
           const height = Math.min(Math.ceil(cssContentSize.height), maxHeight);
@@ -818,10 +823,16 @@ export function chromiumCheck(browser: string | undefined = findBrowser()): Visu
         // A widget its tool draws is in a frame, which draws itself again when the scheme turns: each picture waits for that.
         const drawnIn = (scheme: "light" | "dark") => (frames ? Promise.race([sheet.eval(`window.sheetIn?.("${scheme}")`).catch(() => undefined), sleep(DRAW_MS + WALK_MS + WALK_END_MS + 1000)]) : undefined);
         await drawnIn("light");
-        const light = await sheet.shot();
+        // The picture is the widgets with the sheet's margin around them, no more (#684): the frame it's shown in on the
+        // build's page and the shelf fits the tallest widget, not the screen.
+        const box = await sheet
+          .eval<{ right: number; bottom: number } | null>(`(() => { const r = [...document.getElementById("sheet").children].map((c) => c.getBoundingClientRect()); return r.length ? { right: Math.max(...r.map((x) => x.right)), bottom: Math.max(...r.map((x) => x.bottom)) } : null; })()`)
+          .catch(() => null);
+        const clip = box && { width: Math.min(desktop.width, Math.ceil(box.right) + 24), height: Math.ceil(box.bottom) + 24 };
+        const light = clip ? await sheet.shotOf(clip) : await sheet.shot();
         await sheet.scheme("dark");
         await drawnIn("dark");
-        const dark = await sheet.shot();
+        const dark = clip ? await sheet.shotOf(clip) : await sheet.shot();
         const fit = await sheet.eval<boolean>("window.fitFont !== false").catch(() => true);
         // The frame's policy also logs each handler it refused, from Hewn's own script: the sheet's line names them for the builder.
         const errors = [...new Set(sheet.errors)].filter((e) => !/^security: .*Content Security Policy.*\(\/_platform\/widget-own\.js\)$/.test(e));
