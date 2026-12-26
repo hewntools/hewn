@@ -921,6 +921,8 @@ try {
       await habits.getByText("Installed").waitFor({ timeout: 60_000 });
       if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened over a one-tap install that asks for nothing");
       if (!/#\/app\/get-started$/.test(page.url())) throw new Error(`the install left Get started: ${page.url()}`);
+      // An app installed here fills First app's segment (679-install-done).
+      if (!(await getStarted().locator(".gsprog .sg").nth(1).evaluate((b: Element) => b.classList.contains("done")))) throw new Error("First app's segment isn't filled after an install");
       const live = await page.evaluate(() => fetch("/api/capabilities/habits", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
       if (live.status?.ready !== true) throw new Error(`Habits isn't ready: ${JSON.stringify(live.status)}`);
       await page.screenshot({ path: shot("get-started-ready") });

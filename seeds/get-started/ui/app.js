@@ -83,6 +83,10 @@ const to = (screen) => () => go({ screen });
  */
 /** The apps being installed from Start with something ready, while Hewn installs them (hewn.ask "install"). */
 const installing = new Set();
+/** The apps marked installed whose Open found none (deleted since): they show Install again, on this visit. */
+const gone = new Set();
+/** What Start with something ready says under its list, kept across draws. */
+let readySaid = "";
 /** Reach's pick (an address of my own or not), once the owner made one on this visit. */
 let reachOwn = null;
 const askHewn = (sheet) => async (e) => {
@@ -270,6 +274,8 @@ const hewnBox = (apps, { named = true, size = 48 } = {}) =>
     el("div", { class: "aps" }, apps.map((a) => (named ? el("div", { class: "ap" }, tile(a.glyph, a.hue, size), el("span", {}, a.name)) : tile(a.glyph, a.hue, size)))),
   );
 
+/** First app is done once an app from Start with something ready is installed: its segment fills (679-install-done). */
+const firstDone = () => progress.done.some((d) => d.startsWith("ready-"));
 /** The segment a step is in, and the step a segment opens at. */
 const segmentOf = (screen) => SEGMENTS.find(([, , steps]) => steps.includes(stepOf(screen))) ?? SEGMENTS[0];
 const opens = (key) => (key === "start" ? "start" : key === "first" ? wayIn() : key === "done" ? (applies("usage") ? "usage" : "done") : key);
@@ -286,7 +292,7 @@ function progressBar() {
     "nav",
     { class: "gsprog", "aria-label": "Steps", style: `grid-template-columns:repeat(${shown.length},1fr)` },
     shown.map(([key, name], i) =>
-      el("button", { class: `sg ${i < here ? "done" : i === here ? "here" : ""}`.trim(), "aria-current": i === here ? "step" : false, onclick: i === here && progress.screen === opens(key) ? null : to(opens(key)) }, el("i", { "aria-hidden": "true" }), el("span", {}, name)),
+      el("button", { class: `sg ${i < here || (key === "first" && firstDone()) ? "done" : i === here ? "here" : ""}`.trim(), "aria-current": i === here ? "step" : false, onclick: i === here && progress.screen === opens(key) ? null : to(opens(key)) }, el("i", { "aria-hidden": "true" }), el("span", {}, name)),
     ),
   );
 }
@@ -393,23 +399,34 @@ const SCREENS = {
   // defaults (hewn.ask "install"). Only the Allow sheet opens over this step, when the app asks for something. An app
   // installed shows Open (hewn.ask "open"), on the same row.
   ready: () => {
-    const said = el("p", { class: "said", role: "status" });
+    const said = el("p", { class: "said", role: "status" }, readySaid);
     const row = (a) => {
-      const done = progress.done.includes(`ready-${a.id}`);
+      const done = progress.done.includes(`ready-${a.id}`) && !gone.has(a.id);
       const act = done
-        ? [el("span", { class: "pill ok" }, "Installed"), el("button", { class: "sm", onclick: () => window.hewn.ask("open", { app: a.id }) }, "Open")]
+        ? [el("span", { class: "pill ok" }, "Installed"), el("button", { class: "sm", onclick: () => open(a) }, "Open")]
         : installing.has(a.id)
           ? el("span", { class: "busy", role: "status" }, el("span", { class: "pbar", "aria-hidden": "true" }, el("i")), "Installing")
-          : el("button", { class: "sm", onclick: () => install(a) }, "Install");
+          : // One at a time: Hewn installs one app from here at once (#679).
+            el("button", { class: "sm", disabled: installing.size > 0, onclick: () => install(a) }, "Install");
       return el("li", { "data-app": a.id }, tile(a.glyph, a.hue, 40), el("div", { class: "grow col" }, el("b", {}, a.name), el("span", { class: "small muted" }, a.line)), act);
     };
     const install = async (a) => {
       installing.add(a.id);
-      said.textContent = "";
+      readySaid = "";
       draw();
       const answer = await window.hewn.ask("install", { app: a.id });
       installing.delete(a.id);
-      if (answer === "done") return go({ screen: "ready", done: [`ready-${a.id}`] });
+      if (answer === "done") {
+        gone.delete(a.id);
+        // Done either way; the step stays where the owner is, if they moved on while it installed.
+        return progress.screen === "ready" ? go({ screen: "ready", done: [`ready-${a.id}`] }) : save({ done: [`ready-${a.id}`] });
+      }
+      draw();
+    };
+    const open = async (a) => {
+      if ((await window.hewn.ask("open", { app: a.id })) !== "refused") return;
+      gone.add(a.id);
+      readySaid = `${a.name} isn't installed now.`;
       draw();
     };
     return [
