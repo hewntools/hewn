@@ -275,7 +275,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
       const authorize = h("button", { class: "primary", disabled: true }, "Allow");
       // Settings don't hold the grants back: Authorize approves them whatever is set, and the toast after names what's
       // still unset (the tool isn't ready until it is), by its label.
-      const labels = new Map(missingConfig.map((x) => [x.name, settingLabel(x.description, x.name).replace(/^(Your|The|A|An) /, (w) => w.toLowerCase())]));
+      const labels = new Map(missingConfig.map((x) => [x.name, settingLabel(x.description, x.name).replace(/^(Your|The|A|An|Its|Who|What|Which|Where|When|How) /, (w) => w.toLowerCase())]));
       const unset = () => [...config].filter(([, input]) => !input.value.trim()).map(([name]) => labels.get(name) ?? name);
       check = () => {
         const settingsOnly = !pending.length;

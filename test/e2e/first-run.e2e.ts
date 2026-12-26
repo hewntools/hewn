@@ -2669,7 +2669,7 @@ try {
     if (!r.ready) throw new Error(`not ready after Save: ${JSON.stringify(r)}`);
   });
 
-  await step("Allow approves a tool's grants whatever its settings, and names the ones still unset; the Inbox does too; a Deny of everything doesn't ask for them", async () => {
+  await step("Allow approves a tool's grants whatever its settings, and its toast names the ones still unset by their labels; the Inbox does too; a Deny of everything doesn't ask for them", async () => {
     // A counter that asks to reach two hosts and has two settings, installed by the owner.
     const install = async (id: string, name: string) => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-grants-settings-"));
@@ -2685,10 +2685,12 @@ try {
     const authorize = page.locator("dialog").getByRole("button", { name: "Allow", exact: true });
     await authorize.waitFor();
     if (!(await authorize.isEnabled())) throw new Error("Authorize disabled with the settings empty");
-    await page.locator("dialog").getByText("Set UPSTREAM_REPO and MAINTAINER before it runs.").waitFor();
+    // The settings are named by their descriptions, never their variables (#730), and the sheet has no line naming them.
+    await page.locator("dialog").getByText("The upstream repository", { exact: true }).waitFor();
+    if (await page.locator("dialog").getByText(/UPSTREAM_REPO|before it runs/).count()) throw new Error("the sheet names a setting by its variable, or what's unset");
     await page.screenshot({ path: shot("authorize-unset") });
     await authorize.click();
-    await page.getByText("Allowed. Set UPSTREAM_REPO and MAINTAINER before it runs.").waitFor();
+    await page.getByText("Allowed. Set the upstream repository and who maintains it before it runs.").waitFor();
     const r = await sv.admin("readiness", { capabilityId: "upstream-counter" });
     if (r.ready || r.pendingGrants.length || r.missingConfig.join() !== "UPSTREAM_REPO,MAINTAINER") throw new Error(`after Authorize: ${JSON.stringify(r)}`);
     const need = await inboxNeed("upstream-counter");
