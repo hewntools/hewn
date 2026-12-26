@@ -14,7 +14,7 @@
     "secrets": [
       {
         "name": "GITHUB_TOKEN",
-        "description": "A fine-grained token that can only read. On GitHub: Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token (github.com/settings/personal-access-tokens/new). Under Repository access choose Public repositories, and leave every permission off: it then reads public repositories and nothing else."
+        "description": "A fine-grained token with Public repositories and no permissions. (github.com/settings/personal-access-tokens/new)"
       }
     ]
   },
