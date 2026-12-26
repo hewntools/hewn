@@ -111,7 +111,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
     look();
   })`;
 
-  test("in an app's Info order; the key set, with Replace…; the settings as boxes; the service's site under its name; a refused key says Failed", async () => {
+  test("in an app's Info order; the key set, with Replace…; the settings as boxes; the service's site under its name; a refused key says Refused", async () => {
     const port = (server.address() as AddressInfo).port;
     const b = await launchBrowser(browser!);
     try {
@@ -137,12 +137,13 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       for (let i = 0; i < 40 && t.platform.registry.config("site-connection").SITE_URL !== "https://example.org"; i++) await new Promise((r) => setTimeout(r, 50));
       assert.equal(t.platform.registry.config("site-connection").SITE_URL, "https://example.org");
 
-      // The service refuses the key: Failed under the name, who refused it on the key's row, and Replace… its main button.
+      // The service refuses the key: Refused under the name, who refused it on the key's row, and Replace… its main button.
       t.platform.setSecret(USER, "site-connection", "API_KEY", "expired");
       await page.goto(`http://hewn.localhost:${port}/#/`, 500);
       await page.goto(`http://hewn.localhost:${port}/#/c/site-connection`, 1000);
       const refused = await page.eval<any>(read);
-      assert.equal(refused.head, "Failed");
+      assert.equal(refused.head, "Refused");
+      assert.equal(await page.eval<string>(`[...document.querySelectorAll(".info-section .list > li")].find((li) => li.textContent.startsWith("health"))?.querySelector(".pill").textContent`), "refused");
       assert.equal(refused.key.sub, "Refused by Site Connection");
       assert.deepEqual([refused.key.button, refused.key.primary], ["Replace…", true]);
       assert.deepEqual(page.errors, []);

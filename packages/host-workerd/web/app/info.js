@@ -753,20 +753,23 @@ async function connectionPage(c, cap, all, agents, calls) {
   );
   api(`/capabilities/${enc(id)}/health`)
     .then((hl) => {
-      const [dot, word] = HEALTH[hl.status] ?? ["warn", hl.status];
+      // A key connection's "expired" is the service refusing its key: one word for it on the page, Refused, in red (the
+      // steward's ruling on #674). One that signs in has a sign-in that ran out: Expired, as on Connections.
+      const refused = hl.status === "expired" && !signIn;
+      const [dot, word] = refused ? ["danger", "Refused"] : (HEALTH[hl.status] ?? ["warn", hl.status]);
       // Connected: the word and what it reaches (its detail), nothing more (#673). One that fails says when it was
       // checked too, for the owner to tell an old failure from a new one.
       const ok = hl.status === "connected";
-      // Refused (expired): its key isn't taken. A red Failed under the name, the key's row says who refused it, and
-      // Replace… is that row's main button (#674).
-      // With one key, it's that key the service refused; with more, the health line says which.
-      const refused = hl.status === "expired" && !signIn && keyRows.size === 1;
+      // Refused: a red Refused under the name. With one secret, it's that one the service refused: its row says who
+      // refused it, and Replace… is its main button (#674). With more, the health line under Operations says which.
       if (refused) {
-        put(healthLine, h("span", { class: "pill danger with-dot" }, "Failed"));
-        const [, row] = [...keyRows][0];
-        row.sub.className = "sub danger-text";
-        row.sub.textContent = `Refused by ${cap.name}`;
-        row.btn.className = "sm primary";
+        put(healthLine, h("span", { class: "pill danger with-dot" }, "Refused"));
+        if (keyRows.size === 1) {
+          const [, row] = [...keyRows][0];
+          row.sub.className = "sub danger-text";
+          row.sub.textContent = `Refused by ${cap.name}`;
+          row.btn.className = "sm primary";
+        }
       } else put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
       if (!ok) {
         put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, `Checked ${ago(hl.checkedAt)}${hl.detail ? `, ${hl.detail}` : ""}`)), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
