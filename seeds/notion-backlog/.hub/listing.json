@@ -4,12 +4,17 @@
     "Tasks",
     "Notes"
   ],
-  "version": 1,
+  "version": 2,
   "versions": [
     {
       "version": 1,
       "line": "The first version",
       "date": "2026-12-23"
+    },
+    {
+      "version": 2,
+      "line": "A ticked item keeps its place, and a tap puts it back",
+      "date": "2026-12-26"
     }
   ],
   "summary": {

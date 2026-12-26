@@ -4,12 +4,17 @@
     "Connection",
     "Daily"
   ],
-  "version": 1,
+  "version": 2,
   "versions": [
     {
       "version": 1,
       "line": "Reads tasks and projects, completes and adds tasks",
       "date": "2026-12-22"
+    },
+    {
+      "version": 2,
+      "line": "Reopen a task ticked off",
+      "date": "2026-12-26"
     }
   ],
   "summary": {
