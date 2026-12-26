@@ -804,6 +804,8 @@ a.inbox-row, .inbox-row.link { color: inherit; text-decoration: none; cursor: po
 /* A description past its first sentence (the review sheet; an operation's, #652): a quiet fold under it, its text as written. */
 .review-more > summary, .op-more > summary { cursor: pointer; color: var(--text-2); }
 .op-more { margin-top: 2px; }
+/* An operation's row: Run and its pill on the name's line, open or closed (the row grows down, they stay). */
+.list > li.op-row { align-items: flex-start; }
 .op-more > summary { width: fit-content; }
 .op-more > p { margin: 4px 0 0; overflow-wrap: anywhere; }
 .op-first { overflow-wrap: anywhere; }

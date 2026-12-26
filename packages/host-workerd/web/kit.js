@@ -246,9 +246,11 @@ export const restOf = (d) => {
  */
 export const opDescription = (d, name, attrs = {}) =>
   (d ?? "").trim() && [
-    h("span", { class: "sub op-first", ...attrs }, summaryOf(d)),
-    restOf(d) && h("details", { class: "small op-more" }, h("summary", { "aria-label": `Full description of ${name}` }, "Full description"), h("p", { class: "muted pre-line", ...attrs }, restOf(d))),
+    h("span", { class: "sub op-first", ...attrs }, withCode(summaryOf(d))),
+    restOf(d) && h("details", { class: "small op-more" }, h("summary", { "aria-label": `Full description of ${name}` }, "Full description"), h("p", { class: "muted pre-line", ...attrs }, withCode(restOf(d)))),
   ];
+/** A description's `name` in backticks drawn as code, as agents read it: the text in between as written. */
+export const withCode = (text) => text.split(/`([^`\n]+)`/).map((part, i) => (i % 2 ? h("code", {}, part) : part));
 /** ["A", "B", "C"] → "A, B and C". */
 export const andList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
