@@ -2225,7 +2225,7 @@ try {
     await page.locator(".start-options").waitFor();
   });
 
-  await step("Hewn Feedback from Official Tools installs without GitHub, empty, and says following needs it; what's typed in its one box is kept as a draft, and Post on GitHub opens GitHub's New issue page in a new tab, filled in; a text too long for it goes on the clipboard, and the screen says so (#394)", async () => {
+  await step("Hewn Feedback from Official Tools installs without GitHub, empty, and says following needs it; what's typed in its Subject and Body is kept as a draft, and Post on GitHub opens GitHub's New issue page in a new tab, filled in; a text too long for it goes on the clipboard, and the screen says so (#394)", async () => {
     await page.goto(`${web}/#/new/tools/hewn-feedback`);
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
     const sheet = page.locator("dialog[open]", { hasText: "Install Hewn Feedback" });
@@ -2247,13 +2247,24 @@ try {
       await fb.getByText("Following your issues needs the GitHub connection.", { exact: true }).waitFor();
       await fb.getByRole("link", { name: "Add the GitHub connection" }).waitFor();
       if ((await drafts()).length) throw new Error("a fresh install isn't empty");
-      await fb.getByLabel("Your feedback").fill("Pin a tool to the top of Home\n\nI open Habits every morning.");
+      // A body with no subject yet is kept too, titled by its first line; Post asks for a subject and opens nothing.
+      await fb.getByLabel("Body").fill("I open Habits every morning.");
+      const until0 = Date.now() + 10_000;
+      while (Date.now() < until0 && (await drafts())[0]?.title !== "I open Habits every morning.") await new Promise((r) => setTimeout(r, 200));
+      if ((await drafts())[0]?.title !== "I open Habits every morning.") throw new Error(`a body alone: ${JSON.stringify(await drafts())}`);
+      const tabs0 = page.context().pages().length;
+      // Dimmed (aria-disabled) while there's no subject, but a press still reaches it: force, as Playwright waits for enabled.
+      await fb.getByRole("link", { name: "Post on GitHub ↗" }).click({ force: true });
+      await fb.getByText("Write a subject to post.", { exact: true }).waitFor();
+      if (page.context().pages().length !== tabs0) throw new Error("Post with no subject opened a tab");
+      await fb.getByLabel("Subject").fill("Pin a tool to the top of Home");
+      if (await fb.getByText("Write a subject to post.", { exact: true }).isVisible()) throw new Error("the subject's error stays once one is typed");
       // Kept as a draft as it's typed: the page says nothing of it, so the draft is looked for.
       const until1 = Date.now() + 10_000;
-      while (Date.now() < until1 && (await drafts())[0]?.body !== "I open Habits every morning.") await new Promise((r) => setTimeout(r, 200));
+      while (Date.now() < until1 && (await drafts())[0]?.title !== "Pin a tool to the top of Home") await new Promise((r) => setTimeout(r, 200));
       const kept = await drafts();
       if (kept.length !== 1 || kept[0].title !== "Pin a tool to the top of Home" || kept[0].body !== "I open Habits every morning.") throw new Error(`kept: ${JSON.stringify(kept)}`);
-      await fb.getByText("Issues on GitHub are public: anyone can read what you post.", { exact: true }).waitFor();
+      await fb.getByText("Public on GitHub", { exact: true }).waitFor();
       const [tab] = await Promise.all([page.context().waitForEvent("page"), fb.getByRole("link", { name: "Post on GitHub ↗" }).click()]);
       await tab.waitForLoadState();
       if (tab.url() !== "https://github.com/hewntools/hewn/issues/new?title=Pin%20a%20tool%20to%20the%20top%20of%20Home&body=I%20open%20Habits%20every%20morning.") throw new Error(`the new tab: ${tab.url()}`);
@@ -2266,7 +2277,8 @@ try {
       // Too long for an address: a new draft; the screen says so, and the press itself puts the text on the clipboard.
       await fb.getByRole("button", { name: "New", exact: true }).click();
       const long = `Steps:\n${"A step that happened. ".repeat(400)}`;
-      await fb.getByLabel("Your feedback").fill(`A long one\n${long}`);
+      await fb.getByLabel("Subject").fill("A long one");
+      await fb.getByLabel("Body").fill(long);
       await fb.getByText("The text is too long to fill in on GitHub's page. Pressing Post puts it on your clipboard, to paste there.", { exact: true }).waitFor();
       const [tab2] = await Promise.all([page.context().waitForEvent("page"), fb.getByRole("link", { name: "Post on GitHub ↗" }).click()]);
       await tab2.waitForLoadState();
@@ -2278,7 +2290,7 @@ try {
       if (clip !== long.trim()) throw new Error(`the clipboard holds ${clip.length} characters, not the text's ${long.trim().length}`);
       // The first draft is in the list, and opens into the box again.
       await fb.locator("#drafts").getByRole("button", { name: "Pin a tool to the top of Home", exact: true }).click();
-      if ((await fb.getByLabel("Your feedback").inputValue()) !== "Pin a tool to the top of Home\n\nI open Habits every morning.") throw new Error("the draft didn't open into the box");
+      if ((await fb.getByLabel("Subject").inputValue()) !== "Pin a tool to the top of Home" || (await fb.getByLabel("Body").inputValue()) !== "I open Habits every morning.") throw new Error("the draft didn't open into the boxes");
       if (toGitHub.some((r) => r.method !== "GET")) throw new Error(`something was sent to GitHub: ${JSON.stringify(toGitHub)}`);
     } finally {
       await page.context().unroute("https://github.com/**");
@@ -2308,7 +2320,7 @@ try {
       await sheet.getByText("· optional").first().waitFor({ timeout: 120_000 });
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
       await page.waitForURL(/#\/app\/hewn-feedback$/);
-      await page.frameLocator(".app-frame").getByLabel("Your feedback").waitFor();
+      await page.frameLocator(".app-frame").getByLabel("Subject").waitFor();
       const ask = await okJson("the inbox", ownerApi("/inbox"));
       if (!ask.needs.some((n: { capabilityId?: string }) => n.capabilityId === "hewn-feedback")) throw new Error(`the ask isn't in the Inbox: ${JSON.stringify(ask.needs)}`);
       // Its build's page again: the ready card, and no sheet.
@@ -9749,6 +9761,8 @@ export const operations = {
       const shelved = await sv.admin("install", { name: "Chat Books", purpose: "Books in a chat", dir: books, wait: true });
       rmSync(books, { recursive: true, force: true });
       if (shelved.status !== "promoted") throw new Error(shelved.log?.join("\n"));
+      // Its covers' hosts allowed, as the owner's Allow does: until then it isn't ready, and a call is refused (409).
+      await sv.admin("approve", { capabilityId: "chat-books" });
       for (const [title, author, pages, page] of [["Middlemarch", "George Eliot", 880, 308], ["The Left Hand of Darkness", "Ursula K. Le Guin", 304, 241]] as const) {
         await ownerCall("chat-books", "add_book", { title, author, pages, status: "reading" });
         const book = ((await ownerCall("chat-books", "list_books", { status: "reading" })).books as { bookId: string; title: string }[]).find((b) => b.title === title)!;

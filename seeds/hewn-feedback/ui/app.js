@@ -32,6 +32,8 @@
   /** The GitHub connection, named with its glyph (its icon.svg and hue: test/seeds.test.ts holds them to it). */
   const GITHUB = { glyph: "#...#/#####/#####/.###./##.#.", hue: 215, saturation: 0 };
   const githubConnection = (size = 20) => ["the ", window.hewnCapRef("GitHub", { ...GITHUB, size }), " connection"];
+  /** An issue's mark: open, closed (done) or closed as not planned, as GitHub tells them apart. */
+  const issueMark = (i) => (i.state === "closed" && i.state_reason === "not_planned" ? "closed np" : i.state);
   const mark = (kind, label) => h("span", { class: `mk ${kind}`, role: label ? "img" : null, "aria-label": label ?? null, "aria-hidden": label ? null : "true" });
 
   const state = {
@@ -78,11 +80,14 @@
     setTimeout(() => t.remove(), action ? 7000 : 4500);
   }
 
-  // ---------- The box: the first line is the title, the rest the text ----------
-  function split(text) {
-    const lines = text.replace(/^\s*\n/, "").split("\n");
-    return { title: (lines[0] ?? "").trim().slice(0, 256), body: lines.slice(1).join("\n").trim() };
-  }
+  // ---------- The box: a subject and a body, as on GitHub ----------
+  const typed = () => ({ title: $("subject").value.trim().slice(0, 256), body: $("body").value.trim() });
+  /** What's kept: a body with no subject yet is kept too, titled by its first line until a subject is typed. */
+  const toKeep = () => {
+    const t = typed();
+    return { title: t.title || (t.body.split("\n")[0] ?? "").trim().slice(0, 256), body: t.body };
+  };
+  const empty = () => !$("subject").value && !$("body").value;
   /** GitHub's New issue address for what's in the box, as post_link makes it for a draft. */
   function postLink({ title, body }) {
     const base = `${NEW_ISSUE}?title=${encodeURIComponent(title)}`;
@@ -102,7 +107,7 @@
     clearTimeout(state.timer);
     state.dirty = false;
     const box = state.box;
-    const { title, body } = split($("text").value);
+    const { title, body } = toKeep();
     state.keeping = state.keeping.then(async () => {
       const id = state.ids[box] ?? null;
       if (!title) {
@@ -120,16 +125,20 @@
   }
 
   function drawBox() {
-    const parts = split($("text").value);
+    const parts = typed();
     const link = postLink(parts);
     $("too-long").hidden = link.fits || !parts.title;
     $("post").href = link.url;
     $("post").setAttribute("aria-disabled", parts.title ? "false" : "true");
-    $("new").hidden = boxDraft() === null && !$("text").value;
+    $("new").hidden = boxDraft() === null && empty();
   }
 
   function onType() {
     state.dirty = true;
+    if ($("subject").value.trim()) {
+      $("subject-field").classList.remove("failed");
+      $("subject-error").hidden = true;
+    }
     $("after").hidden = true;
     drawBox();
     clearTimeout(state.timer);
@@ -140,27 +149,31 @@
     if (state.dirty) keep();
     state.box++;
     state.ids[state.box] = d.id;
-    $("text").value = d.body ? `${d.title}\n\n${d.body}` : d.title;
+    $("subject").value = d.title;
+    $("body").value = d.body;
     $("after").hidden = true;
     drawBox();
     render();
-    $("text").focus();
+    $("subject").focus();
   }
 
   function newDraft() {
     state.box++;
-    $("text").value = "";
+    $("subject").value = "";
+    $("body").value = "";
     drawBox();
     render();
-    $("text").focus();
+    $("subject").focus();
   }
 
   /** Post on GitHub: the link opens GitHub's page; the clipboard write happens in the press itself, or not at all. */
   function post(e) {
-    const parts = split($("text").value);
+    const parts = typed();
     if (!parts.title) {
       e.preventDefault();
-      $("text").focus();
+      $("subject-field").classList.add("failed");
+      $("subject-error").hidden = false;
+      $("subject").focus();
       return;
     }
     const link = postLink(parts);
@@ -245,14 +258,14 @@
     const room = Math.max(0, 24 - drafts.length);
     $("strip").replaceChildren(
       ...shown.slice(0, room).map((i) =>
-        h("li", {}, h("a", { class: "big", href: i.url, target: "_blank", rel: "noopener noreferrer", title: i.title, onclick: () => i.changes.length && seen(i.number) }, mark(`${i.state}${i.changes.length ? " news" : ""}`, issueLabel(i)), h("span", { class: "big-num" }, `#${i.number}`))),
+        h("li", {}, h("a", { class: "big", href: i.url, target: "_blank", rel: "noopener noreferrer", title: i.title, onclick: () => i.changes.length && seen(i.number) }, mark(`${issueMark(i)}${i.changes.length ? " news" : ""}`, issueLabel(i)), h("span", { class: "big-num" }, `#${i.number}`))),
       ),
       ...(shown.length > room ? [h("li", { class: "more" }, `+${shown.length - room}`)] : []),
       ...drafts.map((d) => h("li", {}, h("button", { type: "button", class: `big${boxDraft() === d.id ? " here" : ""}`, title: d.title, onclick: () => openDraft(d) }, mark("draft", `Draft: ${d.title}`), h("span", { class: "big-num" }, "draft")))),
     );
     $("strip").hidden = shown.length + drafts.length === 0;
     const others = drafts.filter((d) => d.id !== boxDraft()).length;
-    $("drafts-link").replaceChildren(others ? h("a", { href: "#drafts-sec", class: "drafts-n" }, plural(others, boxDraft() === null ? "draft" : "other draft")) : "");
+    $("drafts-n").textContent = others ? String(others) : "";
   }
 
   function renderGithub(github) {
@@ -302,7 +315,7 @@
     h(
       "li",
       { class: `row${cls}` },
-      mark(i.state, i.state === "closed" ? "closed" : "open"),
+      mark(issueMark(i), i.state === "closed" ? "closed" : "open"),
       h("span", { class: "num" }, `#${i.number}`),
       h("a", { class: "row-title", href: i.url, target: "_blank", rel: "noopener noreferrer", onclick: () => i.changes.length && seen(i.number) }, i.title),
       h("span", { class: "row-end" }, end),
@@ -369,8 +382,12 @@
     await load();
   }
 
-  $("text").addEventListener("input", onType);
-  $("text").addEventListener("blur", () => state.dirty && keep());
+  for (const box of ["subject", "body"]) {
+    $(box).addEventListener("input", onType);
+    $(box).addEventListener("blur", () => state.dirty && keep());
+  }
+  // Enter in the subject goes on to the body, as Tab does: the form posts nothing by itself.
+  $("subject").addEventListener("keydown", (e) => e.key === "Enter" && !e.isComposing && (e.preventDefault(), $("body").focus()));
   $("box").addEventListener("submit", (e) => e.preventDefault());
   $("post").addEventListener("click", post);
   $("new").addEventListener("click", () => {
