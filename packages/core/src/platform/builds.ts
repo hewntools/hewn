@@ -710,11 +710,12 @@ export class Builds extends Domain {
 
   private async createBuild(agent: Agent, req: { name: string; purpose: string; requirements: string; kind?: "capability" | "connection"; after?: string; schedules?: ApprovedSchedule[] } & ModelAsk, conversation?: BuildTurn[]): Promise<BuildView> {
     requireScope(agent, "create");
-    const id = slugify(req.name);
-    if (!id) throw new PlatformError("invalid_request", "name must contain letters or digits");
-    if (RESERVED_IDS.has(id)) throw new PlatformError("invalid_request", `'${id}' is reserved; choose another name`);
+    const named = slugify(req.name);
+    if (!named) throw new PlatformError("invalid_request", "name must contain letters or digits");
+    if (RESERVED_IDS.has(named)) throw new PlatformError("invalid_request", `'${named}' is reserved; choose another name`);
+    // A deleted tool keeps its id, not its name: a new one of its name takes the next free id.
+    const id = this.registry.getCapability(named)?.archivedAt ? freeId(this.registry, named) : named;
     const existing = this.registry.getCapability(id);
-    if (existing?.archivedAt) throw archivedConflict(existing);
     if (existing?.activeVersion) throw new PlatformError("conflict", `capability '${id}' already exists`);
     // A create that never promoted (it failed or was cancelled) keeps its id for a retry; a new
     // create of the same name takes it over instead (as `hewn install` does), unless one is being built.
@@ -1023,6 +1024,7 @@ export class Builds extends Domain {
   async install(owner: Agent, req: { name: string; purpose: string; builder: string; id?: string; seed?: Files; requirements?: string }): Promise<BuildView> {
     requireOwner(owner);
     if (req.builder !== "keep" && !req.builder.startsWith("copy:")) throw new PlatformError("invalid_request", `install takes builder "keep" or "copy:<dir>"; a tool's file is installed with installBundle (submit)`);
+    // A directory's capability.json names its id (the copy is checked against it): a deleted tool's is refused.
     const id = req.id ?? slugify(req.name);
     const existing = this.registry.getCapability(id);
     if (existing?.archivedAt) throw archivedConflict(existing);
@@ -2868,6 +2870,18 @@ const fmtDuration = (s: number) => (s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${
 
 /** Ids that would collide with platform origins (e.g. http://hewn.localhost). */
 export const RESERVED_IDS = new Set(["hewn", "www", "api", "platform"]);
+
+/**
+ * The id a new tool takes from `base` (its name's): `base` while no tool has it, else the first of `base-2`, `base-3`…
+ * that none has. A deleted tool keeps its id (it's kept with its data, to bring back), not its name.
+ */
+export function freeId(registry: { getCapability(id: string): unknown }, base: string): string {
+  for (let n = 1; n < 1000; n++) {
+    const id = n === 1 ? base : `${base}-${n}`;
+    if (!RESERVED_IDS.has(id) && !registry.getCapability(id)) return id;
+  }
+  return `${base}-${Date.now()}`;
+}
 
 /** No builder runs: the workspace is the candidate as given (an owner's edit, a client's submission), or it's installed from a file or a directory. */
 /** Why a build failed, and how its validation log ended: what its fix or a retry carrying on from it is told. */

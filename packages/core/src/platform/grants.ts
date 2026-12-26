@@ -117,12 +117,26 @@ export class Grants extends Domain {
     };
   }
 
-  /** Whether an active, non-archived capability offers `name@version`. */
-  offers(capabilityId: string, opRef: string): boolean {
+  /**
+   * The tool that answers when another names `capabilityId` in requires.capabilities: the one of that id while it's
+   * live; else the owner's live tool installed from Official Tools as that one under another id ("Todoist 2", from
+   * when a deleted Todoist held the id), the oldest if there are more; else `capabilityId` as it is. Only Official
+   * Tools count: a tool's file or link can say it is any tool. Grants keep naming `capabilityId`, as the manifest does.
+   */
+  standIn(capabilityId: string): string {
     const cap = this.registry.getCapability(capabilityId);
+    if (cap?.activeVersion && !cap.archivedAt) return capabilityId;
+    const same = this.registry.listActiveCapabilities().filter((c) => c.source?.from === "hub" && c.source.id === capabilityId);
+    return same.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))[0]?.id ?? capabilityId;
+  }
+
+  /** Whether an active, non-archived capability offers `name@version`: the one that answers for `capabilityId` (standIn). */
+  offers(capabilityId: string, opRef: string): boolean {
+    const id = this.standIn(capabilityId);
+    const cap = this.registry.getCapability(id);
     if (!cap?.activeVersion || cap.archivedAt) return false;
     const [name, v] = opRef.split("@");
-    return this.activeManifest(capabilityId).operations.some((o) => o.name === name && o.version === Number(v));
+    return this.activeManifest(id).operations.some((o) => o.name === name && o.version === Number(v));
   }
 
   /** What the platform knows still uses `capabilityId`'s `op@N`: capabilities that declare it, schedules that run it. */
@@ -136,7 +150,7 @@ export class Grants extends Domain {
   usedBy(capabilityId: string): { id: string; name: string; operations: string[] }[] {
     return this.registry
       .listActiveCapabilities()
-      .map((c) => ({ c, ops: (this.activeManifest(c.id).requires?.capabilities ?? []).filter((d) => d.id === capabilityId).flatMap((d) => d.operations) }))
+      .map((c) => ({ c, ops: (this.activeManifest(c.id).requires?.capabilities ?? []).filter((d) => d.id === capabilityId || (d.id !== c.id && this.standIn(d.id) === capabilityId)).flatMap((d) => d.operations) }))
       .filter((x) => x.ops.length)
       .map(({ c, ops }) => ({ id: c.id, name: c.displayName ?? c.name, operations: [...new Set(ops)] }));
   }
@@ -153,14 +167,14 @@ export class Grants extends Domain {
     // Optional as optionalGrants has it: an operation also named in an entry without "optional" is needed.
     const optional = optionalGrants(manifest);
     for (const c of req.capabilities ?? []) {
-      const callee = this.registry.getCapability(c.id);
+      const callee = this.registry.getCapability(this.standIn(c.id));
       const calleeName = callee?.displayName ?? callee?.name ?? c.id;
       for (const op of c.operations) {
         // An optional tool that isn't there (or lacks the operation) has nothing to allow yet; one already allowed stays
         // listed, so the owner can see it and revoke it while that tool is gone.
         if (c.optional && !this.offers(c.id, op) && !granted.has(`capability:${c.id}/${op}`)) continue;
         const [name, v] = op.split("@");
-        const m = this.offers(c.id, op) ? this.activeManifest(c.id).operations.find((o) => o.name === name && o.version === Number(v)) : undefined;
+        const m = this.offers(c.id, op) ? this.activeManifest(this.standIn(c.id)).operations.find((o) => o.name === name && o.version === Number(v)) : undefined;
         items.push({
           grant: `capability:${c.id}/${op}`,
           kind: "capability",

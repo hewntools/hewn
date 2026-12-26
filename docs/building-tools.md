@@ -264,7 +264,7 @@ Operations are versioned too (`list_runs@1`). A breaking change adds `list_runs@
 
 ## Deleting a tool
 
-**Delete…** removes a tool from Hewn and your agents but keeps its data. Its schedules stop until you restore it, with no notices about them meanwhile. Settings › Data › Deleted tools can **Restore** it (its schedules run again), or **Delete forever** (code, versions, data, logs and secrets; only a [backup](data.md#backups) brings it back). A deleted tool keeps its name until then.
+**Delete…** removes a tool from Hewn and your agents but keeps its data. Its schedules stop until you restore it, with no notices about them meanwhile. Settings › Data › Deleted tools can **Restore** it (its schedules run again), or **Delete forever** (code, versions, data, logs and secrets; only a [backup](data.md#backups) brings it back). Its name is free meanwhile: install it again from Official Tools, and the new one takes its name, and the tools that need it find it.
 
 ## From the terminal
 

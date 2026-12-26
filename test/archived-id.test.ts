@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A new tool on the id of a deleted one (kept with its data): one error from the core, said three ways. An agent is
-// told to use another id or ask the owner; the web client says where to bring it back (no commands); `hewn install`
-// names the commands.
+// A deleted tool (kept with its data) keeps its id, not its name: a new tool of its name takes the next free id. A new
+// tool on its id (a directory's capability.json, an agent's files) is a conflict, from the core, said three ways. An agent is told to use another id
+// or ask the owner; the web client says where to bring it back (no commands); `hewn install` names the commands.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -15,12 +15,25 @@ import { USER } from "@hewntools/core/auth.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { answerProof, installSeed, SEED, setup } from "./helpers.ts";
 
-test("the core: installing or creating on a deleted tool's id is a conflict that names it, in an agent's words", async () => {
+test("the core: a deleted tool's name is free, its id isn't: a new one of its name takes the next id, one on its id is refused", async () => {
   const t = setup();
   try {
     await installSeed(t.platform);
     const { bundle } = await t.platform.shareBundle(USER, "running-log");
     t.platform.archive(USER, "running-log");
+    // By its name, from a shared file (the install sheet's path, Official Tools' too): the next free id.
+    const staged = await t.platform.stageBundle(USER, bundle);
+    assert.equal(staged.suggestedName, "Running Log");
+    const file = await t.platform.settle((await t.platform.installBundle(USER, staged.token, { name: "Running Log" })).buildId);
+    assert.deepEqual([file.status, file.capabilityId], ["promoted", "running-log-2"], file.log.join("\n"));
+    // A new tool an agent asks for by its name: the next free id too.
+    const made = await t.platform.create(t.claude, { name: "Running Log", purpose: "x", requirements: "x" });
+    assert.equal(made.capabilityId, "running-log-3");
+    await t.platform.settle(made.buildId);
+    // A live one has the name now: the sheet offers the next, and the name as it is is refused.
+    assert.equal((await t.platform.stageBundle(USER, bundle)).suggestedName, "Running Log 2");
+    await assert.rejects(t.platform.installBundle(USER, (await t.platform.stageBundle(USER, bundle)).token, { name: "Running Log" }), /already have a tool called Running Log/);
+    // On its id (a directory's capability.json, or an agent's files: submit.test.ts): refused, naming it.
     const refused = (e: unknown) =>
       e instanceof PlatformError &&
       e.code === "conflict" &&
@@ -28,13 +41,9 @@ test("the core: installing or creating on a deleted tool's id is a conflict that
       (e.details as any)?.archived?.id === "running-log" &&
       (e.details as any)?.archived?.name === "Running Log";
     await assert.rejects(t.platform.install(USER, { name: "Running Log", purpose: "x", builder: `copy:${SEED}` }), refused);
-    await assert.rejects(t.platform.create(t.claude, { name: "Running Log", purpose: "x", requirements: "x" }), refused);
-    // A shared file installed under that name: the same, before anything is built (the install sheet's path).
-    const staged = await t.platform.stageBundle(USER, bundle);
-    await assert.rejects(t.platform.installBundle(USER, staged.token, { name: "Running Log" }), refused);
-    // Under another name it installs.
-    const other = await t.platform.installBundle(USER, staged.token, { name: "Running Log Two" });
-    assert.equal((await t.platform.settle(other.buildId)).status, "promoted");
+    // Brought back, it's on its id as it was.
+    t.platform.restore(USER, "running-log");
+    assert.equal(t.platform.registry.getCapability("running-log")?.archivedAt, null);
   } finally {
     t.cleanup();
   }

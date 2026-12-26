@@ -1979,6 +1979,42 @@ describe("seeds", () => {
         assert.deepEqual(brief.requires.capabilities.find((c: { id: string }) => c.id === "notion-backlog"), { id: "notion-backlog", operations: ["brief_lines@1"], optional: true });
       });
 
+      test("Notion installed again after the owner deleted it: it takes its name, and Notion Backlog finds it and reaches it", async () => {
+        const shelf = readShelf(SEEDS).tools;
+        const card = () => t.platform.hubCards(USER, shelf).find((c) => c.id === "notion-backlog")!;
+        await connect();
+        const { bundle } = await t.platform.shareBundle(USER, "notion");
+        t.platform.archive(USER, "notion");
+        assert.deepEqual(card().missing, ["notion"]);
+        // A file that says it's Notion doesn't answer for it: only one installed from Official Tools does.
+        const file = await t.platform.stageBundle(USER, bundle);
+        assert.equal(file.suggestedName, "Notion", "a deleted tool's name is free");
+        const fromFile = await t.platform.settle((await t.platform.installBundle(USER, file.token, { name: "Notion From A File" })).buildId);
+        assert.equal(fromFile.status, "promoted", fromFile.log.join("\n"));
+        assert.deepEqual(card().missing, ["notion"]);
+        // From Official Tools: its own name, on the next free id (the deleted one keeps its id, to bring back).
+        const sheet = await t.platform.hubStage(USER, shelf, "notion");
+        assert.equal(sheet.suggestedName, "Notion");
+        const again = await t.platform.settle((await t.platform.installBundle(USER, sheet.token, { name: sheet.suggestedName })).buildId);
+        assert.equal(again.status, "promoted", again.log.join("\n"));
+        assert.deepEqual([again.capabilityId, t.platform.activeManifest(again.capabilityId).name], ["notion-2", "Notion"]);
+        t.platform.setSecret(USER, "notion-2", "NOTION_TOKEN", TOKEN);
+        t.platform.approveGrants(USER, "notion-2");
+        // Notion Backlog needs "notion": the one from Official Tools answers for it, on its card, its sheet, its checks and its calls.
+        assert.deepEqual(card().missing, []);
+        assert.deepEqual((await t.platform.hubStage(USER, shelf, "notion-backlog")).asks.tools.map((x) => [x.id, x.installed]), [["notion", true]]);
+        await backlogTool();
+        const fake = notion(() => [item(ITEM, "Milk")]);
+        try {
+          const picked = await call("notion-backlog", "choose", { database_id: DB, done_property: "Status" });
+          assert.deepEqual(picked.items.map((i: { title: string }) => i.title), ["Milk"]);
+        } finally {
+          fake.restore();
+        }
+        assert.deepEqual(t.platform.usedBy("notion-2").map((u) => u.id), ["notion-backlog"]);
+        assert.deepEqual(t.platform.usedBy("notion-from-a-file"), []);
+      });
+
       test("the owner picks a database and its properties; its open items show; a tick marks it done in Notion; an add adds it there; nothing else is sent", async () => {
         await connect();
         await backlogTool();

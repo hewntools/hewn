@@ -115,9 +115,11 @@ export class Invocation extends Domain {
         throw new PlatformError("not_installed", `${c.capabilityId} isn't installed any more, or doesn't offer ${c.operation}: ${cap.id} works with it but doesn't need it`);
       }
       const [name, v] = c.operation.split("@");
-      const principal: Agent = { id: `capability:${cap.id}`, kind: "capability", scopes: new Set(["invoke"]), capabilities: new Set([c.capabilityId]) };
+      // The tool that answers for the one it names: an Official tool installed under another id answers as it.
+      const callee = this.d.grants.standIn(c.capabilityId);
+      const principal: Agent = { id: `capability:${cap.id}`, kind: "capability", scopes: new Set(["invoke"]), capabilities: new Set([callee]) };
       try {
-        const r = await this.invoke(principal, { capabilityId: c.capabilityId, operation: name, operationVersion: Number(v), input: c.input }, [...trace, cap.id], deadline, { readChain, origin, reaching });
+        const r = await this.invoke(principal, { capabilityId: callee, operation: name, operationVersion: Number(v), input: c.input }, [...trace, cap.id], deadline, { readChain, origin, reaching });
         return r.result;
       } catch (e) {
         if (e instanceof PlatformError && e.code === "awaiting_confirmation") held = e;
@@ -432,7 +434,7 @@ export class Invocation extends Domain {
   private reachedFrom(capabilityId: string): Set<string> {
     const reached = new Set([capabilityId]);
     for (let level = [capabilityId], depth = 0; level.length && depth < MAX_CALL_DEPTH; depth++) {
-      level = level.flatMap((id) => (this.registry.getCapability(id)?.activeVersion ? (this.activeManifest(id).requires?.capabilities ?? []).map((d) => d.id) : [])).filter((id) => !reached.has(id) && !!reached.add(id));
+      level = level.flatMap((id) => (this.registry.getCapability(id)?.activeVersion ? (this.activeManifest(id).requires?.capabilities ?? []).map((d) => this.d.grants.standIn(d.id)) : [])).filter((id) => !reached.has(id) && !!reached.add(id));
     }
     return reached;
   }

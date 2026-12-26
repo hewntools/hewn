@@ -257,10 +257,12 @@ export class Validation extends Domain {
     // calls is taken as it stands, unchecked.
     const deps = (manifest.requires?.capabilities ?? []).flatMap((d) => d.operations.map((op) => ({ id: d.id, op, optional: !!d.optional })));
     const calledBefore = new Set((base?.row.manifest.requires?.capabilities ?? []).flatMap((c) => c.operations.map((op) => `${c.id}/${op}`)));
-    const offered = (callee: string, op: string) => !hidden(callee) && this.d.grants.offers(callee, op);
-    const badDeps = deps.filter((d) => d.id === id || (!d.optional && !offered(d.id, d.op) && !(hidden(d.id) && calledBefore.has(`${d.id}/${d.op}`)))).map((d) => (d.id === id ? `${d.id}: a capability cannot call itself` : `${d.id}/${d.op} does not exist`));
+    // The tool that answers for one it names (standIn): an Official tool installed under another id answers as it.
+    const hiddenCallee = (callee: string) => hidden(this.d.grants.standIn(callee));
+    const offered = (callee: string, op: string) => !hiddenCallee(callee) && this.d.grants.offers(callee, op);
+    const badDeps = deps.filter((d) => d.id === id || (!d.optional && !offered(d.id, d.op) && !(hiddenCallee(d.id) && calledBefore.has(`${d.id}/${d.op}`)))).map((d) => (d.id === id ? `${d.id}: a capability cannot call itself` : `${d.id}/${d.op} does not exist`));
     if (badDeps.length) softFail("requires.capabilities references unavailable operations", badDeps);
-    if (deps.length) step(`calls ${deps.map((d) => `${d.id}/${d.op}${d.optional ? (offered(d.id, d.op) || hidden(d.id) ? " (optional)" : " (optional, not installed)") : ""}`).join(", ")}`);
+    if (deps.length) step(`calls ${deps.map((d) => `${d.id}/${d.op}${d.optional ? (offered(d.id, d.op) || hiddenCallee(d.id) ? " (optional)" : " (optional, not installed)") : ""}`).join(", ")}`);
 
     // 4. migrations are append-only and non-destructive
     const migrations = migrationsOf(files);
@@ -1183,9 +1185,10 @@ export class Validation extends Domain {
         if (!declared.some((d) => d.id === call.capabilityId && d.operations.includes(call.operation))) {
           throw new PlatformError("forbidden", `${manifest.id} did not declare ${key} in requires.capabilities`);
         }
-        if (widget && this.registry.getCapability(call.capabilityId)?.activeVersion) {
+        const answers = this.d.grants.standIn(call.capabilityId);
+        if (widget && this.registry.getCapability(answers)?.activeVersion) {
           const [name, v] = call.operation.split("@");
-          const callee = this.activeManifest(call.capabilityId).operations.find((o) => o.name === name && o.version === Number(v));
+          const callee = this.activeManifest(answers).operations.find((o) => o.name === name && o.version === Number(v));
           if (callee && callee.sideEffect !== "read") throw new PlatformError("forbidden", `widgets are read-only: ${key} is a ${callee.sideEffect} operation`);
         }
         if (!c.calls || !(key in c.calls)) {
