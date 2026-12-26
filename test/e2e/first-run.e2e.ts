@@ -2540,12 +2540,36 @@ try {
       await app.getByRole("button", { name: "More for Walk" }).click();
       await app.getByRole("menuitem", { name: "Rename" }).click();
       const box = app.locator("#rename-input");
+      const renames: string[] = [];
+      page.on("request", (r: any) => r.method() === "POST" && /\/tools\/habits\/[^/]+\/api\/invoke$/.test(r.url()) && /"rename_habit"/.test(r.postData() ?? "") && renames.push(r.postData()));
       await box.fill("Walk the dog");
       await box.press("Escape");
       await tile("Walk").waitFor();
+      await page.waitForTimeout(600);
       const named = async () => (await run("get_day", {})).result.habits.map((h: { name: string }) => h.name).join();
-      if ((await named()) !== "Walk,Read") throw new Error(`Escape saved: ${await named()}`);
-      // Enter saves, and the tile has the new name.
+      if ((await named()) !== "Walk,Read" || renames.length) throw new Error(`Escape saved: ${await named()} (${renames.length} saves)`);
+      // Leaving the box saves it (no Save button), and the tile has the new name.
+      await app.getByRole("button", { name: "More for Walk" }).click();
+      await app.getByRole("menuitem", { name: "Rename" }).click();
+      await box.fill("Walk the dog");
+      await box.press("Tab");
+      await tile("Walk the dog").waitFor();
+      if ((await named()) !== "Walk the dog,Read") throw new Error(`not renamed: ${await named()}`);
+      // A save that fails says so at the box, once, with Try again; Try again saves it.
+      renames.length = 0;
+      await app.getByRole("button", { name: "More for Walk the dog" }).click();
+      await app.getByRole("menuitem", { name: "Rename" }).click();
+      await box.fill("Walk");
+      await page.route("**/tools/habits/*/api/invoke", (r: any) => (/"rename_habit"/.test(r.request().postData() ?? "") ? r.abort() : r.fallback()));
+      await box.press("Enter");
+      await app.locator(".field.rename.failed .field-error").getByText("Couldn't save.", { exact: true }).waitFor();
+      await page.waitForTimeout(800);
+      if (renames.length !== 1) throw new Error(`a failed save was sent ${renames.length} times`);
+      await page.unroute("**/tools/habits/*/api/invoke");
+      await app.getByRole("button", { name: "Try again" }).click();
+      await tile("Walk").waitFor();
+      if ((await named()) !== "Walk,Read") throw new Error(`Try again didn't save: ${await named()}`);
+      // Enter saves too.
       await app.getByRole("button", { name: "More for Walk" }).click();
       await app.getByRole("menuitem", { name: "Rename" }).click();
       await box.fill("Walk the dog");
@@ -2578,10 +2602,14 @@ try {
         }
         throw new Error("the widget has no Uncheck tap");
       };
+      const frame0 = async () => page.frames().find((x: any) => x.url().includes("widget-frame"))!;
       await (await frame()).locator('[aria-label="Uncheck Walk the dog"]').click();
       for (let i = 0; i < 40 && (await run("get_day", {})).result.habits[0].done; i++) await page.waitForTimeout(250);
       if ((await run("get_day", {})).result.habits[0].done) throw new Error("the widget's tap didn't uncheck it");
       if (!/#\/$/.test(page.url())) throw new Error(`the tap opened ${page.url()}`);
+      // The widget redraws with it open again.
+      for (let i = 0; i < 40 && !(await (await frame0()).locator('[aria-label="Check in Walk the dog"]').count()); i++) await page.waitForTimeout(250);
+      if (!(await (await frame0()).locator('[aria-label="Check in Walk the dog"]').count())) throw new Error("the widget didn't redraw with the tick open");
     } finally {
       await sv.admin("call", { method: "archive", args: ["habits"] }).catch(() => {});
       await sv.admin("call", { method: "purge", args: ["habits", "habits"] }).catch(() => {});

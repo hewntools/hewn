@@ -68,8 +68,10 @@ export const operations = {
   },
 
   "undo_check_in@1"(input: { habitId: string; date?: string }, { db }: Ctx) {
-    const r = db.prepare("DELETE FROM check_ins WHERE habit_id = ? AND date = ?").run(input.habitId, input.date ?? today());
-    return { undone: Number(r.changes) > 0 };
+    const date = input.date ?? today();
+    const was = done(db, input.habitId, date);
+    db.prepare("DELETE FROM check_ins WHERE habit_id = ? AND date = ?").run(input.habitId, date);
+    return { undone: was };
   },
 
   // As @1, but the check-in stays, marked undone, and checking in again puts it back: a write, so the widget's tick
@@ -161,7 +163,7 @@ export const operations = {
   },
 
   // The widget Habits draws itself (ui/widgets/today.html): this returns what fills it, and its plain words. Widgets
-  // get a read-only database; a tick on it runs check_in@1, a normal (writing) call.
+  // get a read-only database; an open tick on it runs check_in@1 and a done one undo_check_in@2, both writes.
   "widget_today@1"(_input: Record<string, never>, { db }: Ctx) {
     const date = today();
     const habits = day(db, date);

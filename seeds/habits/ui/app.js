@@ -133,11 +133,12 @@
   /** ⋯ › Rename: the name as a box in the tile's place (#666), saved when it's left; Escape leaves it as it was. */
   function renameBox(h) {
     const failed = state.renameFailed;
-    return `<li><label class="field rename${failed ? " failed" : ""}">
-      <span class="visually-hidden">Name of ${esc(h.name)}</span>
-      <input type="text" id="rename-input" data-id="${esc(h.habitId)}" maxlength="60" value="${esc(failed ? failed.value : h.name)}" enterkeyhint="done">
-      ${failed ? `<div class="field-error" aria-live="polite"><span>${esc(failed.message)}</span><button type="button" data-retry-rename>Try again</button></div>` : ""}
-    </label></li>`;
+    const value = state.renameDraft ?? (failed ? failed.value : h.name);
+    return `<li><div class="field rename${failed ? " failed" : ""}">
+      <label class="visually-hidden" for="rename-input">Name of ${esc(h.name)}</label>
+      <input type="text" id="rename-input" data-id="${esc(h.habitId)}" maxlength="60" value="${esc(value)}" enterkeyhint="done"${failed ? ' aria-invalid="true" aria-describedby="rename-error"' : ""}>
+      ${failed ? `<div class="field-error" id="rename-error" aria-live="polite"><span>Couldn't save.</span><button type="button" data-retry-rename>Try again</button></div>` : ""}
+    </div></li>`;
   }
 
   function renderToday() {
@@ -149,11 +150,23 @@
     const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : null;
     list.hidden = habits.length === 0;
     $("first").hidden = habits.length > 0;
-    list.innerHTML = habits.map(tile).join("");
+    // What's typed in an open box outlives a redraw (a toggle's answer, the day rolling over).
+    const open = $("rename-input");
+    state.renameDraft = open && open.dataset.id === state.renaming ? open.value : null;
+    const hadBox = !!open && document.activeElement === open;
+    // Taking the box out of the page moves focus off it: that's no leave, and no save.
+    drawing = true;
+    try {
+      list.innerHTML = habits.map(tile).join("");
+    } finally {
+      drawing = false;
+    }
     const box = $("rename-input");
-    if (box && document.activeElement !== box) {
+    if (box && (state.renameFocus || hadBox)) {
+      // Focused when it's first shown, or again when it had focus; never taken from elsewhere.
       box.focus();
-      if (!state.renameFailed) box.select();
+      if (state.renameFocus && !state.renameFailed) box.select();
+      state.renameFocus = false;
     } else if (focused) {
       const again = list.querySelector(`[data-id="${CSS.escape(focused)}"]`);
       if (again) again.focus();
@@ -236,13 +249,14 @@
     const was = h.done;
     const before = { done: h.done, streak: h.streak };
     const lane = state.hist ? state.hist.habits.find((x) => x.habitId === id) : null;
-    const laneBefore = lane ? { days: lane.days.slice(), streak: lane.streak, best: lane.best } : null;
+    const laneBefore = lane ? { days: lane.days.slice(), streak: lane.streak, best: lane.best, checkIns: lane.checkIns } : null;
 
     // Show it at once; the server's answer follows.
     h.done = !was;
     h.streak = Math.max(0, h.streak + (was ? -1 : 1));
     if (lane) {
       lane.days = was ? lane.days.filter((d) => d !== state.today) : [...lane.days, state.today].sort();
+      if (typeof lane.checkIns === "number") lane.checkIns += was ? -1 : 1;
       lane.streak = h.streak;
       lane.best = Math.max(lane.best, h.streak);
     }
@@ -296,21 +310,38 @@
   });
   document.addEventListener("keydown", (e) => {
     const menu = e.target.closest && e.target.closest(".habit-more .more-menu");
-    if (e.key !== "Escape" || !menu) return;
-    e.preventDefault();
-    closeMenus();
-    menu.previousElementSibling.focus();
+    if (!menu) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeMenus();
+      menu.previousElementSibling.focus();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const items = [...menu.querySelectorAll(".menu-item")];
+      const i = items.indexOf(e.target);
+      items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus();
+    }
+  });
+  // Tab out of a menu closes it. (A click elsewhere closes it above; a click that leaves no focus, as in Safari, isn't
+  // a way out of it here, or a tap on one of its items would close it first.)
+  $("habits").addEventListener("focusout", (e) => {
+    const more = e.target.closest && e.target.closest(".habit-more");
+    if (more && e.relatedTarget && !more.contains(e.relatedTarget)) closeMenus();
   });
 
+  let drawing = false;
   function startRename(id) {
     closeMenus();
     state.renaming = id;
     state.renameFailed = null;
+    state.renameDraft = null;
+    state.renameFocus = true;
     renderToday();
   }
   function endRename(id) {
     state.renaming = null;
     state.renameFailed = null;
+    state.renameDraft = null;
     renderToday();
     const tile = $("habits").querySelector(`button.habit[data-id="${CSS.escape(id)}"]`);
     if (tile) tile.focus();
@@ -323,23 +354,40 @@
     // Escape already put it back (its box goes, and leaving it then isn't a save).
     if (state.renaming !== id) return;
     const h = state.day.habits.find((x) => x.habitId === id);
-    const name = input.value.trim();
+    const value = input.value;
+    const name = value.trim();
     // Left empty or as it was: nothing to save.
     if (!h || !name || name === h.name) return endRename(id);
     renaming = (async () => {
       const res = await call("rename_habit", { habitId: id, name });
       renaming = null;
-      if (state.renaming !== id) return;
+      // The box is still this habit's when nothing else was opened or put back meanwhile.
+      const mine = state.renaming === id;
       if (res.error) {
-        state.renameFailed = { value: input.value, message: res.error === "Couldn't connect." ? "Couldn't save." : res.error };
-        renderToday();
+        // Gone meanwhile (deleted by an agent, or on another page): nothing left to rename.
+        if (/no habit with id/.test(res.error)) {
+          if (mine) {
+            state.renaming = null;
+            state.renameFailed = null;
+            state.renameDraft = null;
+          }
+          toast(`Couldn't rename "${h.name}": it was deleted.`);
+          return load();
+        }
+        if (mine) {
+          state.renameFailed = { value };
+          state.renameDraft = null;
+          renderToday();
+        } else toast(`Couldn't rename "${h.name}".`);
         return;
       }
       h.name = res.result.name;
       const lane = state.hist ? state.hist.habits.find((x) => x.habitId === id) : null;
       if (lane) lane.name = res.result.name;
+      if (!mine) return render();
       state.renaming = null;
       state.renameFailed = null;
+      state.renameDraft = null;
       render();
       const tile = $("habits").querySelector(`button.habit[data-id="${CSS.escape(id)}"]`);
       if (tile) tile.focus();
@@ -353,6 +401,7 @@
   });
   $("habits").addEventListener("focusout", (e) => {
     // Leaving the box for its own Try again isn't leaving it.
+    if (drawing) return;
     if (e.target.id === "rename-input" && !(e.relatedTarget && e.relatedTarget.closest("[data-retry-rename]"))) saveRename(e.target);
   });
 
@@ -371,8 +420,13 @@
     }
     const res = await call("delete_habit", { habitId: id });
     if (res.error) return toast(`Couldn't delete "${h.name}". ${res.error}`);
+    const at = state.day.habits.findIndex((x) => x.habitId === id);
     toast(`Deleted ${h.name}`);
-    load();
+    await load();
+    // Focus goes on to the habit after it (or before it, at the end), or to Add a habit when none are left.
+    const tiles = $("habits").querySelectorAll("button.habit");
+    const next = tiles[Math.min(at, tiles.length - 1)] || $("add-name");
+    if (next) next.focus();
   }
 
   const dialog = $("confirm");

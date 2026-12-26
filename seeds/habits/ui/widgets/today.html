@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- "Today", drawn by Habits itself: the day's chain (one link per habit, lit when done), a tick to check off what's
-     open, and each habit's week as streak chains (a run merges into one violet capsule; today's open day is a dashed
+     open or uncheck what's done, and each habit's week as streak chains (a run merges into one violet capsule; today's open day is a dashed
      amber slot). Hewn fills a size's template with what widget_today@1 returns. The top right corner (36 × 36) stays
      free for Hewn's icon: the small size names the day short ("Wed 23 Dec"), as the long name doesn't fit beside
      it, and a day's line is cut short rather than run under it. -->
@@ -22,7 +22,7 @@
 .hb .lk { flex: none; width: 24px; height: 15px; margin-left: -7px; border: 3.5px solid var(--link-off); border-radius: 8px; }
 .hb .lk.on { border-color: var(--violet); }
 .hb .lk:nth-child(even) { height: 9px; width: 22px; border-width: 3px; }
-/* A habit: the tick (a tap while it's open) and its name. */
+/* A habit: the tick (a tap checks it in, or unchecks it when it's done) and its name. */
 .hb .tick { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; }
 .hb .tick i { display: block; width: 26px; height: 26px; border-radius: 50%; border: 2.5px solid var(--violet-ring); }
 .hb .tick.on i { background: var(--violet); border-color: var(--violet); }
