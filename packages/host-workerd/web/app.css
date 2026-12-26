@@ -404,8 +404,9 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .backup-dir { flex-wrap: nowrap; }
 .backup-dir input { flex: 1; min-height: 32px; }
 /* A picture of the build in a frame (#684): a screen's fills it; the widget sheet, cut to its widgets, sits in the middle at its own size. */
+.build-shot { display: block; width: 100%; border-radius: var(--radius); border: 1px solid var(--border); }
 .build-frame { display: flex; justify-content: center; align-items: center; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg); overflow: hidden; }
-.build-shot { display: block; max-width: 100%; height: auto; }
+.build-frame > .build-shot { width: auto; max-width: 100%; height: auto; border: 0; border-radius: 0; }
 /* A held build's four renders (1280 and 390 px, light and dark): side by side, the top of each, the whole image a click away. */
 .review-shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .review-shots img { max-height: 360px; object-fit: cover; object-position: top; }
@@ -470,10 +471,6 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .card.hub-card:hover { border-color: var(--border-strong); }
 .hub-shot { position: relative; aspect-ratio: 16 / 9; background: var(--surface-2); border-bottom: 1px solid var(--border); overflow: hidden; display: grid; place-items: center; }
 .hub-shot > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
-/* A widget sheet (cut to its widgets, so not a 16:10 screen) sits in the middle at its own size, or smaller (#684). */
-.hub-shot > img.sheet { object-fit: scale-down; object-position: center; }
-/* Around it, the sheet's own background (the page's), so the space above and below reads as part of the picture. */
-.hub-shot:has(> img.sheet) { background: var(--bg); }
 .hub-card-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
 .hub-needs { min-height: 1.5em; color: var(--text-2); }
 .hub-needs.warn-text { color: var(--warn); }

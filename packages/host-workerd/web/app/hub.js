@@ -132,13 +132,7 @@ const installButton = (attrs, words = "Install") => h("button", attrs, btnGlyph(
  */
 function hubCard(c, { modelReady = true, names, guide = false } = {}) {
   // The screen fills its 16:9 frame (the shots are taken at 16:9), cut at the bottom if anything.
-  // A screen's picture (16:10 to 16:9) covers the card's picture area; any other shape is a widget sheet cut to its
-  // widgets (#684), which sits in the middle at its own size.
-  const sheetShape = (ev) => {
-    const r = ev.currentTarget.naturalWidth / ev.currentTarget.naturalHeight;
-    ev.currentTarget.classList.toggle("sheet", r < 1.5 || r > 1.85);
-  };
-  const shot = c.images.includes("screen") ? shotImg(c, "screen", { alt: "", loading: "lazy", onload: sheetShape }) : h("span", { class: "hub-shot-empty" }, bundleTile(c, 48));
+  const shot = c.images.includes("screen") ? shotImg(c, "screen", { alt: "", loading: "lazy" }) : h("span", { class: "hub-shot-empty" }, bundleTile(c, 48));
   let install = null;
   if (!c.installed) {
     const waits = c.missing.length > 0;

@@ -58,7 +58,7 @@ Before a version with a widget the tool draws goes live, Hewn draws it at every 
 
 A part that a tap shows is drawn too, and held to the same list with it shown.
 
-The picture of these drawings, on the page shown when the build is ready and on the tool's card in **Official Tools** or a shared tool's page, fits the widgets with a little room around them.
+The picture of these drawings fits the widgets with a little room around them. It shows on the build's page when the build is ready, when it fails, and when it waits for your approval. Each widget in it is captioned with its title and its size, for example "Today, small".
 
 A widget that shows a date is drawn a second time with each date at its widest, so a version that passes today still fits on every other day. Each part of the date becomes the widest of its own form: Wednesday 10 September (22nd with an ordinal ending), or Wed 10 May when written short. A size that doesn't fit then fails, and the log quotes the text. Only dates in English words are found, and a day of the month the widget gets on its own, under a `day` key.
 
