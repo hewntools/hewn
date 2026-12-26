@@ -8265,17 +8265,6 @@ export const operations = {
       await closeMenu(p);
       // A selection that starts once the finger has lifted is the page's own again.
       if (await selectRefused(p)) throw new Error(`${browserName}: after a long press on Home's empty space, text is still refused its selection`);
-      // Its Add widget opens the sheet that adds one; its New… goes to New (#677).
-      await p.mouse.click(empty.x, empty.y, { button: "right" });
-      await p.locator(".menu.context [role=menuitem]", { hasText: "Add widget" }).click();
-      await p.locator("dialog[open]", { hasText: "Add a widget" }).waitFor();
-      await p.keyboard.press("Escape");
-      await p.locator("dialog[open]").waitFor({ state: "detached" });
-      await p.mouse.click(empty.x, empty.y, { button: "right" });
-      await p.locator(".menu.context [role=menuitem]", { hasText: "New…" }).click();
-      await p.waitForURL(/#\/new$/);
-      await p.goBack();
-      await p.locator(".home-grid > .tile").first().waitFor();
       // Its Edit Home opens Edit Home; in Edit Home a held finger there opens no menu.
       await hold(empty);
       await p.waitForTimeout(800);
@@ -8289,6 +8278,25 @@ export const operations = {
       if (editing.open) throw new Error(`${browserName}: a long press on Home's empty space in Edit Home opened a menu: ${said(editing)}`);
       await p.locator(".topbar button", { hasText: "Done" }).click();
       await p.locator(".home-grid:not(.editing)").first().waitFor();
+      // Its Add widget opens the sheet that adds one; its New… goes to New (#677). A right-click on Home's empty space,
+      // found again each time (Home may be drawn anew), each wait saying what it waited for.
+      const fromHomesMenu = async (line: string, then: () => Promise<unknown>, what: string) => {
+        await p.evaluate(() => scrollTo(0, 0));
+        const at = await emptySpace(p);
+        await p.mouse.click(at.x, at.y, { button: "right" });
+        await p.locator(".menu.context [role=menuitem]", { hasText: line }).click({ timeout: 10_000 }).catch((e: Error) => {
+          throw new Error(`${browserName}: Home's own menu has no ${line} to click at ${said(at)}: ${e.message.split("\n")[0]}`);
+        });
+        await then().catch((e: Error) => {
+          throw new Error(`${browserName}: Home's ${line}: ${what}: ${e.message.split("\n")[0]}`);
+        });
+      };
+      await fromHomesMenu("Add widget", () => p.locator("dialog[open]", { hasText: "Add a widget" }).waitFor({ timeout: 10_000 }), "no Add a widget sheet");
+      await p.keyboard.press("Escape");
+      await p.locator("dialog[open]").waitFor({ state: "detached" });
+      await fromHomesMenu("New…", () => p.waitForURL(/#\/new$/, { timeout: 10_000 }), "not on New");
+      await p.goBack();
+      await p.locator(".home-grid > .tile").first().waitFor();
     };
     const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" as const };
     const ctx = await browser.newContext(phone);
