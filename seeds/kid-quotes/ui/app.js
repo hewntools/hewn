@@ -364,7 +364,7 @@ function saveOnLeave(field, { read, save }) {
   const fail = (message, retry) => {
     if (!field.isConnected) return toast("A change didn't save. Try again.");
     field.classList.add("failed");
-    line.replaceChildren(el("span", { text: message }), retry ? el("button", { type: "button", text: "Try again", onclick: run }) : null);
+    line.replaceChildren(...[el("span", { text: message }), retry ? el("button", { type: "button", text: "Try again", onclick: run }) : null].filter(Boolean));
     field.append(line);
   };
   async function run() {

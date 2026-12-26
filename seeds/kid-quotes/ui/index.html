@@ -184,6 +184,11 @@
     /* ---------- kids sheet ---------- */
     .kids-intro strong { display: block; font: 720 20px/1.2 var(--round); margin-bottom: 4px; }
     .kid-form-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+    /* iOS Safari draws a date box at its own width, past width: 100% and off a phone's edge (#663), unless its native look is reset. */
+    @supports (-webkit-touch-callout: none) {
+      input[type=date] { -webkit-appearance: none; appearance: none; min-width: 0; }
+      input[type=date]::-webkit-date-and-time-value { text-align: left; }
+    }
   </style>
 </head>
 <body>
