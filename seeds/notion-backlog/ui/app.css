@@ -6,6 +6,8 @@
   --ochre: light-dark(#a8651a, #f2b25c);
   --ochre-soft: light-dark(#f7ead6, #3a2c19);
   --leaf: light-dark(#2e7a4c, #7fd3a0);
+  --leaf-soft: light-dark(#e3f1e7, #1b3424);
+  --leaf-edge: light-dark(#c4e1cd, #2c5139);
 
   --accent: light-dark(#2b2a28, #f1ede4);
   --accent-text: light-dark(#fffdf7, #1d1c1a);
@@ -25,7 +27,6 @@
 .dbs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
 .db { background: var(--card); border: 1px solid var(--card-edge); border-left: 3px solid var(--rule); border-radius: 10px; padding: 14px 16px; }
 .db h2 { margin: 0 0 2px; font: 650 18px/1.3 var(--serif); }
-.db .db-title-prop { margin: 0 0 10px; font-size: 12.5px; color: var(--text-2); }
 .db .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .db label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--text-2); }
 .db .go { margin-top: 12px; display: flex; justify-content: flex-end; }
@@ -33,7 +34,8 @@
 
 /* The backlog. */
 .hero .from { margin: 0 0 4px; font-size: 13px; color: var(--text-2); }
-.hero .from a { color: inherit; }
+.hero .head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.hero .head-row .out { align-self: center; }
 .hero h1 { margin: 0; font: 700 34px/1.1 var(--serif); letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .hero .sub { margin: 8px 0 0; color: var(--text-2); font-size: 15px; }
 .hero .n { font: 700 18px/1 var(--serif); color: var(--text); font-variant-numeric: tabular-nums; }
@@ -57,21 +59,24 @@
 .box:hover, .box:active { background: transparent; }
 .box svg { position: relative; width: 13px; height: 13px; stroke: transparent; stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .box:hover svg, .box:focus-visible svg { stroke: var(--text-3); }
-.item.ticking .box::before { background: var(--leaf); border-color: var(--leaf); }
-.item.ticking .box svg { stroke: #fff; }
-.item.ticking .i-title { text-decoration: line-through; color: var(--text-2); }
+.item.ticking .box::before, .item.done .box::before { background: var(--leaf); border-color: var(--leaf); }
+.item.ticking .box svg, .item.done .box svg { stroke: #fff; }
+.item.ticking .i-title { color: var(--text-2); }
+/* Ticked off today: its card and place kept, tinted leaf, its margin line leaf, its title readable (#682). */
+.item.done { background: var(--leaf-soft); border-color: var(--leaf-edge); border-left-color: var(--leaf); box-shadow: none; }
+.item.done .i-title { color: var(--leaf); }
+.item.done span.box { cursor: default; }
 .i-body { flex: 1; min-width: 0; }
 .i-title { margin: 0; font: 500 17px/1.35 var(--serif); overflow-wrap: anywhere; }
 .i-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 4px 0 0; font-size: 12.5px; color: var(--text-2); }
 .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--ochre-soft); color: var(--ochre); font-weight: 650; font-size: 12px; }
-.i-open { flex: none; align-self: center; font-size: 12.5px; color: var(--text-3); text-decoration: none; padding: 4px; }
-.i-open:hover { color: var(--text); }
+/* The link out (#681's pattern): the service's own mark with the open-in-new icon. */
+.out { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 4px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--border); color: var(--text-2); text-decoration: none; }
+.out:hover { background: var(--surface-2); color: var(--text); }
+.out .mark { width: 16px; height: 16px; display: block; }
+.out .ne { width: 12px; height: 12px; display: block; }
 
 .calm { margin: var(--s4) 0 0; font: 600 17px/1.3 var(--serif); color: var(--leaf); }
-.done { margin-top: var(--s5); }
-.done summary { cursor: pointer; color: var(--text-2); font-size: 14px; }
-.done-list { list-style: none; margin: var(--s2) 0 0; padding: 0; }
-.done-list li { padding: 5px 2px; color: var(--text-2); text-decoration: line-through; text-decoration-color: var(--leaf); font-family: var(--serif); }
 
 .foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: var(--s6); padding-top: var(--s3); border-top: 1px solid var(--border); flex-wrap: wrap; }
 .foot-actions { display: flex; gap: 8px; }

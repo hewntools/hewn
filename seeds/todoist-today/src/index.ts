@@ -81,7 +81,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * starts with ("operation_failed: list_tasks@1 failed: ") is left out: the reason is what follows.
  */
 function message(e: unknown): string {
-  if ((e as { code?: unknown })?.code === "not_ready") return "The Todoist connection isn't set up yet: add your Todoist token under Connections.";
+  if ((e as { code?: unknown })?.code === "not_ready") return "Set up the Todoist connection in Connections.";
   const said = String((e as { message?: unknown })?.message ?? e)
     .replace(/^[a-z_]+: /, "")
     .replace(/^[a-z_]+@\d+ failed: /, "")
@@ -104,8 +104,11 @@ function toTask(r: Row, date: string, zone: string | undefined, saved: boolean):
   return { id: r.id, content: r.content, description: r.description, project: r.project, labels: JSON.parse(r.labels), priority: r.priority, due_date: day, due_string: r.due_string, time, recurring: !!r.recurring, overdue: day < date, url: saved ? null : taskUrl(r.id) };
 }
 
-/** A task ticked off: `due`, the due date it had then (a recurring task back with a later one is a new one to do). */
-type Done = { id: string; content: string; due?: string | null; done_on: string; done_at: string };
+/**
+ * A task ticked off: `due`, the due date it had then (a recurring task back with a later one is a new one to do).
+ * `row`: the task as it was, so it keeps its place in Today, done (#682). A tick kept before 0.5.0 has none.
+ */
+type Done = { id: string; content: string; due?: string | null; done_on: string; done_at: string; row?: Row };
 /**
  * The one row the tool keeps: a cache of Todoist's list, written whole (Todoist keeps the tasks). `saved`: the list was
  * saved here (save_tasks), not read from Todoist: refreshed_at stays null, so nothing takes it for
@@ -117,13 +120,27 @@ function kept(db: DatabaseSync) {
   return { rows: JSON.parse(r.tasks) as Row[], done: (JSON.parse(r.done) as Done[]).filter((d) => d.done_on === date), refreshed_at: r.refreshed_at, error: r.error, saved: !!r.saved };
 }
 
-/** The kept list: overdue first (oldest first), then today's; within a day, by priority (p1 first), then time, then name. */
+/** The list's order: overdue first (oldest first), then today's; within a day, by priority (p1 first), then time, then name. */
+const order = (a: Task, b: Task) => Number(b.overdue) - Number(a.overdue) || (a.overdue ? a.due_date.localeCompare(b.due_date) : 0) || b.priority - a.priority || (a.time ?? "99").localeCompare(b.time ?? "99") || a.content.localeCompare(b.content);
+
+/** The kept list, in its order. */
 function tasks(db: DatabaseSync): Task[] {
   const date = today(db);
   const zone = zoneOf(db);
   const k = kept(db);
-  const rows = k.rows.map((r) => toTask(r, date, zone, k.saved));
-  return rows.sort((a, b) => Number(b.overdue) - Number(a.overdue) || (a.overdue ? a.due_date.localeCompare(b.due_date) : 0) || b.priority - a.priority || (a.time ?? "99").localeCompare(b.time ?? "99") || a.content.localeCompare(b.content));
+  return k.rows.map((r) => toTask(r, date, zone, k.saved)).sort(order);
+}
+
+/**
+ * Today as the screen shows it (#682): today's tasks with each one ticked off today among them, done: true, in the
+ * place the list's order gives it. One ticked off while overdue is in Today now, as it's done today.
+ */
+function todayInPlace(db: DatabaseSync, open: Task[]) {
+  const date = today(db);
+  const zone = zoneOf(db);
+  const k = kept(db);
+  const done = k.done.filter((d) => d.row).map((d) => ({ ...toTask(d.row!, date, zone, k.saved), overdue: false, done: true }));
+  return [...open.filter((t) => !t.overdue).map((t) => ({ ...t, done: false })), ...done].sort(order);
 }
 
 function fetchState(db: DatabaseSync) {
@@ -137,7 +154,7 @@ function view(db: DatabaseSync) {
   const date = today(db);
   const { refreshed_at, error, saved } = fetchState(db);
   const done = kept(db).done.map(({ id, content, done_at }) => ({ id, content, done_at }));
-  return { today: date, zone: zoneOf(db) ?? null, refreshed_at, saved, error, overdue: all.filter((t) => t.overdue), due_today: all.filter((t) => !t.overdue), done_today: done };
+  return { today: date, zone: zoneOf(db) ?? null, refreshed_at, saved, error, overdue: all.filter((t) => t.overdue), due_today: all.filter((t) => !t.overdue), done_today: done, today_list: todayInPlace(db, all) };
 }
 
 /**
@@ -222,8 +239,25 @@ export const operations = {
     // Read again: another tick or a refresh may have kept a list while Todoist answered.
     const k = kept(ctx.db);
     const row = k.rows.find((r) => r.id === input.id) ?? before.rows.find((r) => r.id === input.id);
-    const done = [...k.done.filter((d) => d.id !== input.id), { id: input.id, content: row?.content ?? input.id, due: row?.due_date ?? null, done_on: today(ctx.db), done_at: now() }];
+    const done = [...k.done.filter((d) => d.id !== input.id), { id: input.id, content: row?.content ?? input.id, due: row?.due_date ?? null, done_on: today(ctx.db), done_at: now(), ...(row ? { row } : {}) }];
     ctx.db.prepare("UPDATE list SET tasks = ?, done = ? WHERE one = 1").run(JSON.stringify(k.rows.filter((r) => r.id !== input.id)), JSON.stringify(done));
+    return view(ctx.db);
+  },
+
+  /**
+   * Put a task ticked off today back (#682): reopened in Todoist, and back in today's list. A recurring one has moved on
+   * to its next date in Todoist, and reopening it doesn't move it back, so it stays done here.
+   */
+  async "untick@1"(input: { id: string }, ctx: Ctx) {
+    const before = kept(ctx.db);
+    const was = before.done.find((d) => d.id === input.id);
+    if (!was) throw new Error("That task wasn't ticked off today.");
+    if (was.row?.recurring) throw new Error("A repeating task moves on to its next date when it's ticked off. Change its date in Todoist.");
+    if (!before.saved) await ctx.call(TODOIST, "reopen_task@1", { id: input.id });
+    const k = kept(ctx.db);
+    const rows = k.rows.filter((r) => r.id !== input.id).concat(was.row ? [was.row] : []);
+    const all = JSON.parse((ctx.db.prepare("SELECT done FROM list WHERE one = 1").get() as { done: string }).done) as Done[];
+    ctx.db.prepare("UPDATE list SET tasks = ?, done = ? WHERE one = 1").run(JSON.stringify(rows), JSON.stringify(all.filter((d) => !(d.id === input.id && d.done_on === was.done_on))));
     return view(ctx.db);
   },
 
