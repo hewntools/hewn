@@ -582,15 +582,9 @@ function updateBand(u) {
   );
 }
 
-/**
- * A secret's or a setting's name as words: BOT_TOKEN is "Bot token", API_KEY "API key", siteUrl "Site URL". The
- * service's own name in front is left out on its page: Telegram's TELEGRAM_BOT_TOKEN is "Bot token".
- */
-const nameWords = (n, service = "") => {
-  let w = String(n).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase();
-  const own = `${service.toLowerCase()} `;
-  if (service && w.startsWith(own) && w.length > own.length) w = w.slice(own.length);
-  w = w.replace(/\b(api|url|id|ssh)\b/g, (x) => x.toUpperCase());
+/** A setting's name as words: SITE_URL is "Site URL", siteUrl too. */
+const nameWords = (n) => {
+  const w = String(n).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase().replace(/\b(api|url|id|ssh)\b/g, (x) => x.toUpperCase());
   return w[0].toUpperCase() + w.slice(1);
 };
 /** A day as the owner's locale writes it short: "12 Dec" (the year too when it isn't this one). */
@@ -598,8 +592,18 @@ const dayWords = (iso) => {
   const d = new Date(iso);
   return d.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
 };
-/** The service's site from its manifest's `link` (#674), as it reads: "telegram.org", no scheme, no trailing slash. */
-const linkWords = (link) => link.replace(/^https:\/\//, "").replace(/^www\./, "").replace(/\/$/, "");
+/**
+ * The service's site from its manifest's `link` (#674), as its host and nothing else ("telegram.org"): where the link
+ * goes is what it says, never words a manifest chose. Null for one that isn't an https address.
+ */
+const linkHost = (link) => {
+  try {
+    const u = new URL(link);
+    return u.protocol === "https:" && u.hostname ? u.hostname.replace(/^www\./, "") : null;
+  } catch {
+    return null;
+  }
+};
 
 /**
  * A connection's own page (#674), its sections in an app's Info order: on the left Operations, Allowed to, Agents
@@ -630,13 +634,17 @@ async function connectionPage(c, cap, all, agents, calls) {
   // Closed either way, the page is drawn again: a key the service refused is still stored, with its new date.
   const replace = (s) => keySheet(cap, { secret: s, tile: c }).then(refresh);
   const keyRows = new Map();
+  // Its name, as every secret is named (the owner's ruling, "Secrets everywhere"): "Telegram secret". The service's own
+  // word for it ("bot token") is only in the sheet's steps. Numbered when it has more than one.
+  const secretNames = items.filter((i) => i.kind === "secret").map((i) => i.grant);
+  const secretName = (i) => `${cap.name} secret${secretNames.length > 1 ? ` ${secretNames.indexOf(i.grant) + 1}` : ""}`;
   const secretRow = (i) => {
     const s = i.grant.slice(7);
     const missing = missingSecrets.has(s);
     const sub = h("span", { class: "sub" }, missing ? "Not set yet" : signIn ? "Kept by its sign-in" : i.setAt ? `Set ${dayWords(i.setAt)}` : "Set");
     const btn = signIn ? null : h("button", { class: missing ? "sm primary" : "sm ghost", onclick: () => replace(s) }, missing ? "Set…" : "Replace…");
     keyRows.set(s, { sub, btn });
-    return h("li", {}, kindPill(i), h("div", { class: "grow" }, h("span", {}, nameWords(s, cap.name)), sub), btn);
+    return h("li", {}, kindPill(i), h("div", { class: "grow" }, h("span", {}, secretName(i)), sub), btn);
   };
   const allow = (i) => api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Allowed"), refresh()), fail);
   const deny = (i) => api(`/capabilities/${enc(id)}/grants/decline`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Said no. It won't ask again for this version."), refresh()), fail);
@@ -708,7 +716,7 @@ async function connectionPage(c, cap, all, agents, calls) {
           "div",
           { class: "grow col" },
           h("h1", { class: "title-xl" }, name),
-          cap.link && h("a", { class: "connection-link small", href: cap.link, target: "_blank", rel: "noopener noreferrer" }, linkWords(cap.link), " ↗"),
+          linkHost(cap.link ?? "") && h("a", { class: "connection-link small", href: cap.link, target: "_blank", rel: "noopener noreferrer" }, linkHost(cap.link), " ↗"),
           healthLine,
         ),
         needsSetup && h("button", { class: "primary", onclick: () => grantsSheet(id).then(again) }, "Set up"),

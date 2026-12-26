@@ -78,7 +78,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
     dir = mkdtempSync(join(tmpdir(), "hewn-site-connection-"));
     cpSync(join(FIXTURES, "site-connection"), dir, { recursive: true });
     const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
-    writeFileSync(join(dir, "capability.json"), JSON.stringify({ ...m, abi: "2.9", link: "https://example.com/" }));
+    writeFileSync(join(dir, "capability.json"), JSON.stringify({ ...m, abi: "2.9", link: "https://www.example.com/account?ref=Sign%20in%20here" }));
     await installFrom(t.platform, dir);
     t.platform.setConfig(USER, "site-connection", "SITE_URL", "https://example.com");
     t.platform.approveGrants(USER, "site-connection");
@@ -122,9 +122,10 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.goto(`http://hewn.localhost:${port}/#/c/site-connection`, 1000);
       const ok = await page.eval<any>(read);
       assert.deepEqual(ok.cols, [["Operations", "Allowed to", "Agents", "Settings"], ["Used by", "Recent calls"]]);
+      // Its host, whatever else the address says.
       assert.equal(ok.link, "example.com ↗");
       assert.match(ok.head, /^Connected/);
-      assert.equal(ok.key.name, "API key");
+      assert.equal(ok.key.name, "Site Connection secret");
       assert.match(ok.key.sub, /^Set \d{1,2} \w+|^Set \w+ \d{1,2}/);
       assert.deepEqual([ok.key.button, ok.key.primary], ["Replace…", false]);
       assert.equal(ok.site, "example.com");
@@ -181,7 +182,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       assert.ok(!t.platform.granted("two-sites").has("host:api.example.net"));
 
       // Replace… opens the key's sheet; saving a new key leaves the site as the owner left it.
-      await page.eval(press(rowWith("API key"), "Replace…"));
+      await page.eval(press(rowWith("Two Sites secret"), "Replace…"));
       await page.eval(until(`document.querySelector("dialog[open] input[type=password]")`));
       await page.eval(`(() => { const i = document.querySelector("dialog[open] input[type=password]"); i.value = "good-key-2"; i.dispatchEvent(new Event("input")); [...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Save").click(); })()`);
       // Not ready while a site it asks for is refused, so its health can't check the key: the sheet says the key is saved.
