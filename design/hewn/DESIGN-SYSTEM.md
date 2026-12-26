@@ -295,6 +295,35 @@ Way D of the steward's second board, the maintainer's pick (2026-12-19: "D", the
 
 **Proposed with the rulings and not yet confirmed by the maintainer:** the corner a tool keeps free is 36 × 36 px; Home behind an open folder is dimmed a little and not blurred (the folder's own glass does the blurring), which is what `dialog.folder`'s backdrop draws; in a chat a widget is 4 × 2 unless the agent names a size; the ring on the tile a dragged tool would join is 2 px of `--accent-ink`, 3 px off the icon; a tooltip's details past its glass (12 px text, the small radius, no arrow, 6 px from its control, 280 px wide at most, a 400 ms wait under the pointer, Escape puts it away); on keyboard focus the page scrolls a mark's tooltip into view.
 
+## Pass 4: the 0.5.0 smoke test (#665)
+The maintainer picked these from sketches drawn on the real CSS, light and dark, desktop and phone (2026-12-26). The picks are recorded on each issue.
+
+### Forms that save as you edit (#666)
+For an Official App's forms, and the pattern for any app's page.
+- Labelled boxes (`label.field`), in two columns on desktop and one on a phone. The record's name is the sheet's heading.
+- No helper text under a box and no Save button. Each change saves when you leave the field (on `change`, or `blur` for text).
+- Nothing shows while it saves, and there is no "Saved" line. A field that couldn't save gets a red border and a line under it: "Couldn't save" and a Try again link.
+- A list you add to (notes, ideas) ends in one box, "Add a note". Enter adds it, with no button and no hint.
+- A limit shows when it is hit, never beforehand.
+
+### Delete (#666)
+One look across the Official Apps.
+- **A row** (a note, a gift, a run) has a pixel ✕ at its end: a 28 px button with a 10 px 5×5 glyph (`#...#/.#.#./..#../.#.#./#...#`), in `--text-3`. Under the pointer it turns `--danger` on `--danger-soft`, and on a touch screen it always shows.
+  - A row is deleted at once, with Undo in a toast ("Note deleted"). It never asks first.
+- **A record** (an idea, a person, a plant) is deleted from the ⋯ menu in its heading. The item is red and ends in "…" ("Delete Anna…").
+  - It always asks first (`confirmDialog`). The confirm names what goes with it ("Anna's 4 gift ideas and 2 notes are deleted too"), with Cancel and a `danger solid` Delete.
+- A tag's small ✕ only takes the tag off the record. It is not a delete.
+- No word buttons ("Delete") on rows, no stroke ✕ icons, and no browser `confirm()`.
+
+### A version (#672)
+One component, the same everywhere: the top bar, Info, Versions, one version's page, the Source code and Install sheets, toasts and sentences.
+- Mono at 12 px, 550 weight. A 1 px `--border-strong` outline, 6 px corners and no fill, in `--text-2`.
+- The live version is `--ok`: its outline is `--ok` at 60 % and it has a 6 px square dot before the number. No "· live".
+- It sits inline after a word, with no dot separator: "Source code" plus the chip, "Official App" plus the chip, "back on" plus the chip.
+- Versions lists the newest version first.
+- An app from Official Apps shows one number, the Official one: on Info after the Official pill, on the Official Apps page, and in "v4 is available".
+  - Versions keeps the app's own numbers, because Restore works on them. The row that came from Official Apps says it in words: "Installed from Official Apps, version 3".
+
 ## More classes in `ui.css`
 The classes not named above, by part. With the rest of this doc, every class selector in `ui.css` is named here.
 - **Page and rows:** `.page` (the 960px column), `.stack` (vertical rhythm), `.row`, `.row.between`, `.grid` (auto-fill cards), `.spacer` (pushes what follows to the end), `.with-icon` (an inline icon beside its text), `.ico` (that icon).
