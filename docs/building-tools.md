@@ -14,7 +14,7 @@ Ask the agent you're working with:
 
 An agent can write the app in its own folder and hand it to Hewn, instead of asking [Hewn's builder](#asking-hewns-builder): Claude Code in a repo of yours, say, or an agent on another computer.
 
-It needs the **Make** [scope](agents.md#what-agents-can-do) for a new app, **Change** for a change, and the Skill **build a Hewn tool** ([below](#the-skill)). Hewn checks its work exactly as it checks its own builder's, so the agent never decides what goes live.
+It needs the **Make** [scope](agents.md#what-agents-can-do) for a new app, **Change** for a change, and the Skill **build a Hewn app** ([below](#the-skill)). Hewn checks its work exactly as it checks its own builder's, so the agent never decides what goes live.
 
 Three steps:
 
@@ -31,13 +31,13 @@ Three steps:
 
 ### The Skill
 
-The Skill **build a Hewn tool** is the brief Hewn's own builder works from, with these three steps in place of its folder. To get it:
+The Skill **build a Hewn app** is the brief Hewn's own builder works from, with these three steps in place of its folder. To get it:
 
 - An agent you [set up from Hewn](agents.md#claude-code-codex-and-opencode-on-the-same-machine) has it already.
 - Any connected agent finds it through `hewn_docs`.
 - Any agent that reads Agent Skills can install it with `npx skills add hewntools/hewn`.
-- Its source is on [GitHub](https://github.com/hewntools/hewn/tree/main/skills/build-a-hewn-tool).
-- It's also at `<your Hewn>/_platform/skills/build-a-hewn-tool/SKILL.md`, and in the npm package (`dist/skills/`).
+- Its source is on [GitHub](https://github.com/hewntools/hewn/tree/main/skills/build-a-hewn-app).
+- It's also at `<your Hewn>/_platform/skills/build-a-hewn-app/SKILL.md`, and in the npm package (`dist/skills/`).
 
 ### What a submission may carry
 
@@ -190,7 +190,7 @@ Within a week of a build, the app asks once: **Got what you asked for?** **Not q
 
 The panel is the app's thread: one per app, kept in this Hewn. In it are what you said, what the intake answered, and each build with the version it made, in order. It's the same in every tab and on every device you sign in on, and after Hewn restarts.
 
-- Each day starts with its date. A version shows as one line, **v3 · live** on the one in use, with **Details**.
+- Each day starts with its date. A version shows as one line: its number (green, with a square dot, on the one in use), what it changed, and **Details**.
 - A build runs in the thread, then says **v4 is ready** there, with **Reload** and **Undo**. The box stays under it: a message you send while it builds asks for a change after it.
 - The intake knows the changes still on their way to the app, so it builds on them: yours by what you asked, an agent's only by the agent's name, never its words.
 - A message goes on from the conversation since the last build. The chat also reads the thread's last 20 entries before that conversation, the same ones a build of yours gets, so you don't explain the app again.

@@ -15,7 +15,7 @@ import type { HubCard } from "@hewntools/core/platform/sharing.ts";
 import type { Schedule } from "@hewntools/core/schedules.ts";
 import { failureOf, MAX_TURN_CHARS } from "@hewntools/core/platform/builds.ts";
 import { type BuildTurn, type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
-import { SKILL_URL } from "@hewntools/core/skill.ts";
+import { isSkillUrl } from "@hewntools/core/skill.ts";
 import type { IntakeProgress, IntakeReply, IntakeRequest } from "./intake-types.ts";
 import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type Hosted, type SurfaceHost, type TunnelStatus } from "./host.ts";
 import { loadOfTicket, passesOf, readAsk, rememberRenewal } from "./allow-asks.ts";
@@ -173,7 +173,7 @@ async function recentCalls(platform: Platform, owner: Agent, limit: number, perC
   return calls.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
 }
 
-/** The Agent Skill "build a Hewn tool" (SKILL_URL), public like the design system: any agent may load it, here or where it reaches MCP. */
+/** The Agent Skill "build a Hewn app" (SKILL_URL), public like the design system: any agent may load it, here or where it reaches MCP. */
 export const skillResponse = (platform: Platform) =>
   new Response(platform.skill(), { status: 200, headers: { "content-type": "text/markdown; charset=utf-8", "x-content-type-options": "nosniff", "cache-control": "no-cache", "access-control-allow-origin": "*" } });
 
@@ -184,7 +184,7 @@ export async function handleWeb(platform: Platform, host: SurfaceHost, site: Sit
   if (asset) return asset;
   // The frame a tool's own widget is drawn in: no data in it, so no session is asked for.
   if (path === "/widget-frame" && req.method === "GET") return widgetFrame(site.web, req);
-  if (path === SKILL_URL && req.method === "GET") return skillResponse(platform);
+  if (isSkillUrl(path) && req.method === "GET") return skillResponse(platform);
   const command = site.kind === "public" ? "hewn open --print" : "hewn open";
   /** Signed out: the command to run, or (hosted) the host's sign-in, after `hostedLead`. */
   const signIn = (status: number, title: string, line: string, cmd: string, hostedLead = "") =>
@@ -300,11 +300,17 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     switch (`${method} ${sub ?? ""}`) {
       case "GET ": {
         const m = platform.get(owner, id);
+        // #672 The numbers the owner sees, for an app from Official Apps: theirs, and changes since counted on from it.
+        const labels = platform.versionLabels(id);
+        const active = platform.registry.getCapability(id)?.activeVersion;
         return {
           ...m,
           // Where it came from, when it was installed from outside, in Hewn's words (Info's pill).
           origin: m.source ? sourceWords(m.source, true) : null,
-          versions: platform.registry.versions(id),
+          // An app from Official Apps: the number Info shows for its live version, Official Apps' ("3"), or a change since
+          // counted on from it ("3.1"), #672. Null for any other.
+          official: (active && labels?.get(active)) ?? null,
+          versions: platform.registry.versions(id).map((v) => ({ ...v, label: labels?.get(v.version) ?? null })),
           grants: [...platform.granted(id)],
           authorization: platform.authorization(id),
           // Sites it tried and Hewn blocked (Info, under Allowed to, with Allow and Ignore).
@@ -1300,6 +1306,7 @@ async function capabilityList(platform: Platform, owner: Agent) {
     // Its kind only: the icon itself is fetched by the page, and Home asks for this list again and again.
     const iconKind = await platform.iconKind(c.id).catch(() => null);
     const last = latest.get(c.id);
+    const labels = platform.versionLabels(c.id);
     caps.push({
       ...c,
       hasIcon: !!iconKind,
@@ -1311,6 +1318,10 @@ async function capabilityList(platform: Platform, owner: Agent) {
       // Get started as shipped with Hewn (unchanged since Official Tools made it): its screen may ask Hewn to open a sheet.
       getStarted: shippedGetStarted(platform, c.id),
       version: row?.activeVersion ?? null,
+      // An app from Official Apps: the number its top bar shows ("3", or "3.1" for a change since), and its versions'
+      // (verOf counts on from them for one still to come), #672. Null for any other.
+      official: (row?.activeVersion && labels?.get(row.activeVersion)) ?? null,
+      labels: labels ? Object.fromEntries(labels) : null,
       requests: platform.registry.accessRequests(c.id).length,
       // Not ready only because the owner said no (Deny) to what it asks: nothing to nag about.
       saidNo: !c.ready && !!platform.readiness(c.id).onlySaidNo,

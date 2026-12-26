@@ -17,7 +17,7 @@ import { localSite, publicSite, requestHost, type Site, uiPath } from "./site.ts
 import { handleTry, tryPath } from "./try.ts";
 import { handleUi } from "./ui.ts";
 import { handleWeb, PUBLIC_FILES, skillResponse } from "./web.ts";
-import { SKILL_URL } from "@hewntools/core/skill.ts";
+import { isSkillUrl } from "@hewntools/core/skill.ts";
 
 export type { SurfaceHost } from "./host.ts";
 export { McpSessions } from "./mcp-sessions.ts";
@@ -52,7 +52,7 @@ const PAGE_OWN_FETCHES = /^\/api\/(builds\/[^/]+\/events|(capabilities|builds)\/
  * counts itself) and a tool's icon (redrawn as the page ticks).
  */
 function counted(activity: Platform["activity"], req: Request, url: URL, res: Response): Response {
-  if (res.status >= 400 || OAUTH_PATHS.has(url.pathname) || url.pathname.startsWith("/.well-known/") || url.pathname === SKILL_URL || url.pathname === "/robots.txt" || PUBLIC_FILES.has(url.pathname.slice(1))) return res;
+  if (res.status >= 400 || OAUTH_PATHS.has(url.pathname) || url.pathname.startsWith("/.well-known/") || isSkillUrl(url.pathname) || url.pathname === "/robots.txt" || PUBLIC_FILES.has(url.pathname.slice(1))) return res;
   if (req.method === "GET" && PAGE_OWN_FETCHES.test(url.pathname)) return res;
   activity.request();
   // Opening a Try it isn't one: it works on sample data, in a state that goes.
@@ -181,7 +181,7 @@ function browser(platform: Platform, host: SurfaceHost, site: Site, req: Request
 async function route(platform: Platform, sessions: McpSessions, host: SurfaceHost, req: Request, url: URL, isPublic: boolean, site?: Site): Promise<Response> {
   const origin = originOf(req, isPublic);
   // Where an agent reaches MCP, it finds the Skill too.
-  if (url.pathname === SKILL_URL) return req.method === "GET" ? skillResponse(platform) : json(405, { error: "method_not_allowed" });
+  if (isSkillUrl(url.pathname)) return req.method === "GET" ? skillResponse(platform) : json(405, { error: "method_not_allowed" });
   if (OAUTH_PATHS.has(url.pathname)) return handleOAuth(platform, req, origin, { webUrl: (site ?? localSite(host.port)).web, hosted: !!host.hosted, log: host.log });
   if (url.pathname.startsWith(PACK_PATH)) return packDownload(platform, req, url.pathname.slice(PACK_PATH.length));
   if (url.pathname !== "/mcp") return json(404, { error: "not_found" });

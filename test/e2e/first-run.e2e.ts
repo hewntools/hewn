@@ -414,8 +414,8 @@ try {
     const { ticket } = await sv.admin("web-ticket", {});
     await page.goto(`${web}/auth?ticket=${ticket}`);
     await page.waitForURL(/#\/app\/get-started$/, { timeout: 60_000 });
-    await getStarted().getByText("Make your own tools.").waitFor();
-    for (const door of ["Start with something ready", "Build something", "Connect something you already use"]) await getStarted().getByText(door).waitFor();
+    await getStarted().getByText("Apps for you and your agents").waitFor();
+    for (const door of ["Start with something ready", "Build an app", "Connect something you use"]) await getStarted().getByText(door).waitFor();
     const s = await page.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
     if (s.jobsChosen?.length || s.firstRunDone) throw new Error(`chosen before the owner chose: ${JSON.stringify(s.jobsChosen)}`);
     // Once a visit: Home is Home after that, with Get started's tile.
@@ -423,7 +423,7 @@ try {
     await page.locator(".tile-label", { hasText: "Get started" }).waitFor();
     if (!/#\/$/.test(page.url())) throw new Error(`Home went on to ${page.url()}`);
     await page.goto(`${web}/#/app/get-started`);
-    await getStarted().getByText("Make your own tools.").waitFor();
+    await getStarted().getByText("Apps for you and your agents").waitFor();
     await page.screenshot({ path: shot("welcome") });
   });
 
@@ -480,7 +480,7 @@ try {
     await sheet.waitFor({ state: "detached" });
   });
 
-  await step("Get started: Build something asks who builds, in Hewn's own sheet; Codex can't be picked and says how to fix (#478)", async () => {
+  await step("Get started: Build an app asks who builds, in Hewn's own sheet; Codex can't be picked and says how to fix (#478)", async () => {
     // The agent's sheet just closed on Agents, whose page used to draw itself again once the sheet's promise settled,
     // on whatever page was shown by then, closing the picker opened in between (hewn #327).
     await page.goto(`${web}/#/app/get-started`);
@@ -488,8 +488,8 @@ try {
     await getStarted().getByText("What first?").waitFor();
     const stray = (await getStarted().locator("body").innerText()).match(/^(false|null|undefined)$/m);
     if (stray) throw new Error(`Get started's start shows "${stray[0]}"`);
-    await getStarted().getByRole("button", { name: /Build something/ }).click();
-    await getStarted().getByText("Who builds your tools?").waitFor();
+    await getStarted().getByRole("button", { name: /Build an app/ }).click();
+    await getStarted().getByText("Who builds your apps?").waitFor();
     await getStarted().getByRole("button", { name: "Choose who builds…" }).click();
     const picker = page.locator("dialog[open]", { hasText: "Who builds apps?" });
     await picker.waitFor();
@@ -501,7 +501,8 @@ try {
     await picker.getByRole("button", { name: "Use Claude Code" }).click();
     await picker.waitFor({ state: "detached" });
     await getStarted().getByText("Your builder is chosen.").waitFor();
-    await getStarted().getByRole("button", { name: "Next: describe a tool" }).and(page.locator(":enabled")).waitFor();
+    // Chosen: its row offers another (Next goes on either way, none forced).
+    await getStarted().getByRole("button", { name: "Choose another…" }).waitFor();
     await page.screenshot({ path: shot("agents") });
   });
 
@@ -538,7 +539,7 @@ try {
     if (!(await again.count())) throw new Error("the picker opened from Get started closed by itself");
     await again.getByRole("button", { name: "Cancel" }).click();
     await again.waitFor({ state: "detached" });
-    await getStarted().getByText("Nothing changed. Choose one when you're ready.").waitFor();
+    await getStarted().getByText("Nothing changed.").waitFor();
   });
 
   await step("Settings › AI: Second look for new apps is Critique and craft at first; Critique only and Off set the passes, and back", async () => {
@@ -704,15 +705,15 @@ try {
     }
   });
 
-  await step("Get started: Describe a tool opens Hewn's New box over it, empty; Send sends what you typed, once; closed with no build, Get started hears so (#478)", async () => {
+  await step("Get started: Describe an app opens Hewn's New box over it, empty; Send sends what you typed, once; closed with no build, Get started hears so (#478)", async () => {
     const reply = { kind: "answer", message: "Which beans, and how do you rate a brew?" };
     await page.context().route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify(reply)}\n\n` }));
     try {
       toIntake = 0;
       // Get started opens where the owner left it: who builds, chosen.
       await page.goto(`${web}/#/app/get-started`);
-      await getStarted().getByRole("button", { name: "Next: describe a tool" }).click();
-      await getStarted().getByRole("button", { name: "Describe a tool…" }).click();
+      await getStarted().getByRole("button", { name: "Next ›" }).click();
+      await getStarted().getByRole("button", { name: "Describe an app…" }).click();
       const drawer = page.locator("aside.drawer[aria-label='New app']");
       const box = drawer.getByRole("textbox", { name: "Message" });
       await nothingPut(page, "Get started's New box", box);
@@ -726,7 +727,7 @@ try {
       // An answer starts no build: closed, Get started hears "not now".
       await drawer.locator(".drawer-head").getByRole("button", { name: "Close", exact: true }).click();
       await drawer.waitFor({ state: "detached" });
-      await getStarted().getByText("No build started. Describe one when you're ready.").waitFor();
+      await getStarted().getByText("No build started.").waitFor();
     } finally {
       await page.context().unroute("**/api/intake");
       await page.evaluate(() => sessionStorage.clear());
@@ -743,11 +744,11 @@ try {
     const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
     await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: "ready", screen: "agents" }));
     await page.reload();
-    await getStarted().getByRole("heading", { name: "Let your agents use it" }).waitFor();
+    await getStarted().getByRole("heading", { name: "Let an agent use your apps" }).waitFor();
     // Each Next is clicked on its own screen, once that screen is drawn: a screen is drawn only after its save_progress
     // answers, so a click on a timer can land on the screen before again and the walk ends a screen short.
-    for (const next of ["When an agent changes a tool", "Reach Hewn from outside", "Keep a copy of your data", "Send anonymous usage counts?"]) {
-      await getStarted().getByRole("button", { name: "Next", exact: true }).click();
+    for (const next of ["Reach Hewn from outside", "When an agent changes an app", "Keep a copy of your data", "Send anonymous usage counts?"]) {
+      await getStarted().getByRole("button", { name: "Next ›" }).click();
       await getStarted().getByRole("heading", { name: next }).waitFor();
     }
     const shots = async (name: string, show: (p: any) => Promise<void>) => {
@@ -770,11 +771,11 @@ try {
     });
     await page.reload();
     await getStarted().getByRole("heading", { name: "Send anonymous usage counts?" }).waitFor();
-    // The bar counts the screens that apply: here all 8, the usage counts' the 7th.
-    const bar = async () => getStarted().locator(".prog").getAttribute("aria-label");
-    if ((await bar()) !== "Step 7 of 8") throw new Error(`the bar on the usage counts' step: ${await bar()}`);
+    // The bar's segments (#679): all six here, and the usage counts' question is in Done.
+    const bar = async () => [await getStarted().locator(".gsprog .sg").count(), (await getStarted().locator('.gsprog [aria-current="step"]').innerText()).trim()].join(" ");
+    if ((await bar()) !== "6 Done") throw new Error(`the bar on the usage counts' step: ${await bar()}`);
     const card = getStarted().getByRole("region", { name: "Usage counts" });
-    await card.getByText("Only counts are sent, not what's in your tools. They stay off until you say yes.").waitFor();
+    await card.getByText("They stay off until you say yes.").waitFor();
     await card.getByRole("button", { name: "Answer…" }).click();
     const dlg = page.locator("dialog[open]", { hasText: "Send anonymous usage counts?" });
     await dlg.getByRole("link", { name: "What Hewn sends ›" }).waitFor();
@@ -782,7 +783,7 @@ try {
     await dlg.getByRole("button", { name: "Not now" }).click();
     // Asked: on to the last screen, and the step isn't counted any more.
     await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
-    if ((await bar()) !== "Step 7 of 7") throw new Error(`the bar on Done for now, the usage counts asked: ${await bar()}`);
+    if ((await bar()) !== "6 Done") throw new Error(`the bar on Done for now, the usage counts asked: ${await bar()}`);
     const s = await page.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
     if (s.usageCounts !== undefined) throw new Error(`Not now set usageCounts: ${s.usageCounts}`);
     // Hewn keeps it as asked, so no other place asks again (an update's notice: upgrade-notice.test).
@@ -791,7 +792,7 @@ try {
     await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: "connect", screen: "backups" }));
     await page.reload();
     await getStarted().getByRole("heading", { name: "Keep a copy of your data" }).waitFor();
-    await getStarted().getByRole("button", { name: "Next", exact: true }).click();
+    await getStarted().getByRole("button", { name: "Next ›" }).click();
     await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
 
     // Under the Inbox's notice of an update (the notice made for the picture: Hewn's side is in upgrade-notice.test).
@@ -834,25 +835,25 @@ try {
     await page.unroute(inboxUrl);
     // Get started as the step before left it: on the Build path's describe step.
     await page.goto(`${web}/#/app/get-started`);
-    await getStarted().getByRole("heading", { name: "Done for now" }).or(getStarted().getByRole("button", { name: "Describe a tool…" })).first().waitFor();
+    await getStarted().getByRole("heading", { name: "Done for now" }).or(getStarted().getByRole("button", { name: "Describe an app…" })).first().waitFor();
     await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: "build", screen: "describe" }));
     await page.reload();
-    await getStarted().getByRole("button", { name: "Describe a tool…" }).waitFor();
+    await getStarted().getByRole("button", { name: "Describe an app…" }).waitFor();
   });
 
   await step("Get started's last screen lists only what's left for later: who builds and an agent connected aren't listed; a step done in Settings leaves the list on coming back; yes or no only (#490)", async () => {
     // On its last screen, Done for now (where the owner left it is the describe step).
     await page.goto(`${web}/#/app/get-started`);
-    await getStarted().getByRole("button", { name: "Describe a tool…" }).waitFor();
+    await getStarted().getByRole("button", { name: "Describe an app…" }).waitFor();
     const gs = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
     await gs.evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "done" }));
     await page.reload();
     await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
     const steps = getStarted().getByRole("list", { name: "Set up" });
     const row = (label: string) => steps.locator("li", { hasText: label });
-    await row("Usage counts: your answer").waitFor();
-    for (const done of ["Who builds your tools", "An agent connected"]) if ((await row(done).count()) !== 0) throw new Error(`${done} is listed as left for later`);
-    await row("Usage counts: your answer").getByRole("link", { name: "Set it up" }).waitFor();
+    await row("Anonymous usage counts").waitFor();
+    for (const done of ["Who builds your apps", "An agent connected"]) if ((await row(done).count()) !== 0) throw new Error(`${done} is listed as left for later`);
+    await row("Anonymous usage counts").getByRole("link", { name: "Set it up" }).waitFor();
     // What the screen hears: yes or no per step, never a value.
     const frame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
     const heard = await frame.evaluate(() => (window as any).hewn.setup());
@@ -863,7 +864,7 @@ try {
     await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ usageCounts: false }) }));
     await page.goto(`${web}/#/settings/about`);
     await page.goBack();
-    await row("Usage counts: your answer").waitFor({ state: "detached" });
+    await row("Anonymous usage counts").waitFor({ state: "detached" });
   });
 
   await step("Get started's last screen: a step only a terminal does shows its exact command, and leaves the list on its own once it's done (#500)", async () => {
@@ -901,7 +902,7 @@ try {
       }
     });
 
-  await step("Get started: Start with something ready opens Official Tools under its card, tools with a screen only; the tool installed there opens, Home has it beside Get started, and Get started offers the rest without forcing any; it's left on its last screen (#488)", async () => {
+  await step("Get started: Start with something ready installs an app in place with one tap, then Open opens it with its way back to Get started (#679); More in Official Apps opens Official Apps under its card (step 2 of 6), apps with a page only; the app installed there opens, and its back goes to Get started, at the steps after (#679); Home has it beside Get started, and Get started offers the rest without forcing any; it's left on its last screen (#488)", async () => {
     try {
       // Back to Get started's first screen.
       await page.goto(`${web}/#/app/get-started`);
@@ -910,11 +911,43 @@ try {
       await gsFrame.evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "start" }));
       await page.reload();
       await getStarted().getByRole("button", { name: /Start with something ready/ }).click();
+      await getStarted().getByRole("heading", { name: "Start with something ready" }).waitFor();
+      const picks = getStarted().getByRole("list", { name: "Official Apps" });
+      await picks.locator("li").nth(2).waitFor();
+      if ((await picks.locator("li").count()) !== 3) throw new Error("Start with something ready doesn't list three apps");
+      // One tap: Installing on its row, no sheet over the step (Habits asks for nothing), then Installed and Open.
+      const habits = picks.locator('li[data-app="habits"]');
+      await habits.getByRole("button", { name: "Install" }).click();
+      await habits.getByText("Installed").waitFor({ timeout: 60_000 });
+      if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened over a one-tap install that asks for nothing");
+      if (!/#\/app\/get-started$/.test(page.url())) throw new Error(`the install left Get started: ${page.url()}`);
+      // An app installed here fills First app's segment (679-install-done).
+      if (!(await getStarted().locator(".gsprog .sg").nth(1).evaluate((b: Element) => b.classList.contains("done")))) throw new Error("First app's segment isn't filled after an install");
+      const live = await page.evaluate(() => fetch("/api/capabilities/habits", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
+      if (live.status?.ready !== true) throw new Error(`Habits isn't ready: ${JSON.stringify(live.status)}`);
+      await page.screenshot({ path: shot("get-started-ready") });
+      // Kept: back on this step, Installed and Open still.
+      await page.reload();
+      await habits.getByText("Installed").waitFor();
+      await habits.getByRole("button", { name: "Open" }).click();
+      await page.waitForURL(/#\/app\/habits\?guide=get-started$/);
+      // Its bar's back goes to Get started, not Home (#679).
+      if ((await page.locator(".topbar-left a", { hasText: "Get started" }).first().getAttribute("href")) !== "#/app/get-started") throw new Error("an app opened from Get started has no way back to it");
+      // Change… on it opens its own drawer: the guide's mark on the address isn't a build to continue from.
+      await page.getByRole("button", { name: "Change…" }).click();
+      await page.locator(".drawer").waitFor();
+      await page.waitForTimeout(500);
+      const said = await page.locator(".toast").allTextContents();
+      if (said.some((t: string) => /not found|couldn't|failed/i.test(t))) throw new Error(`Change… on an app opened from Get started: ${said.join(" | ")}`);
+      await page.locator(".drawer").getByRole("button", { name: "Close" }).click();
+      if ((await page.locator(".topbar-left a", { hasText: "Get started" }).first().getAttribute("href")) !== "#/app/get-started") throw new Error("closing Change… lost the way back to Get started");
+      await page.locator(".topbar-left a", { hasText: "Get started" }).first().click();
+      await getStarted().getByRole("heading", { name: "Start with something ready" }).waitFor();
+      // More in Official Apps: the shelf, under Get started's strip (679-return), the same as over a ready page.
+      await getStarted().getByRole("link", { name: "More in Official Apps ›" }).click();
       await page.waitForURL(/#\/new\/tools\?guide=get-started$/);
-      const card = page.locator(".guide-card");
-      await card.getByRole("heading", { name: "Start with something ready" }).waitFor();
-      for (const part of ["A page", "A widget", "Things your agents can do", "Its own data"]) await card.getByText(part, { exact: true }).waitFor();
-      if ((await card.getByRole("link", { name: "Back to Get started" }).getAttribute("href")) !== "#/app/get-started") throw new Error("Back to Get started doesn't lead there");
+      const card = page.getByRole("region", { name: "Get started" });
+      if ((await card.getByRole("link", { name: /Back to .*Get started ›/ }).getAttribute("href")) !== "#/app/get-started") throw new Error("Back to Get started doesn't lead there");
       // Below the card: Official Tools as ever, without Get started itself (it's the card).
       await page.getByRole("heading", { name: "Official Apps" }).waitFor();
       await page.locator(".hub-card", { hasText: "Idea Tracker" }).waitFor();
@@ -929,9 +962,19 @@ try {
       await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
       const sheet = page.locator("dialog[open]", { hasText: "Install Idea Tracker" });
       await sheet.getByRole("button", { name: "Install", exact: true }).click();
-      // Installed, it opens: its screen, not its build's page.
-      await page.waitForURL(/#\/app\/idea-tracker$/, { timeout: 60_000 });
+      // Installed, it ends on its ready page under Get started's strip (#679, 679-return): Open opens it with its way
+      // back, and the strip's Back to Get started goes there, past Official Apps, at the steps after a way in.
+      await page.waitForURL(/#\/b\/[^?]+\?guide=get-started$/, { timeout: 60_000 });
+      const strip = page.locator(".guide-strip");
+      await page.getByText("Idea Tracker is ready").waitFor({ timeout: 60_000 });
+      await strip.getByRole("link", { name: /Back to .*Get started ›/ }).waitFor();
+      await page.locator(".build-head").getByRole("button", { name: "Open" }).click();
+      await page.waitForURL(/#\/app\/idea-tracker\?guide=get-started$/);
       await page.frameLocator(".app-frame").locator("body").waitFor();
+      await page.goBack();
+      await strip.getByRole("link", { name: /Back to .*Get started ›/ }).click();
+      await page.waitForURL(/#\/app\/get-started$/);
+      await getStarted().getByRole("heading", { name: "Let an agent use your apps" }).waitFor();
       // Home has it beside Get started, and stays Home: Get started opens by itself only while it's the only tool.
       await page.goto(`${web}/#/`);
       await page.locator(".tile-label", { hasText: "Idea Tracker" }).waitFor();
@@ -940,8 +983,8 @@ try {
       if (!/#\/$/.test(page.url())) throw new Error(`Home went on to ${page.url()}`);
       // Back in Get started: the steps after a path, from the first, none forced (Next goes on, Later leaves).
       await page.goto(`${web}/#/app/get-started`);
-      await getStarted().getByRole("heading", { name: "Let your agents use it" }).waitFor();
-      await getStarted().getByRole("button", { name: "Next", exact: true }).waitFor();
+      await getStarted().getByRole("heading", { name: "Let an agent use your apps" }).waitFor();
+      await getStarted().getByRole("button", { name: "Next ›" }).waitFor();
       await getStarted().getByRole("link", { name: "Later" }).waitFor();
       await page.screenshot({ path: shot("get-started-next") });
     } finally {
@@ -950,13 +993,15 @@ try {
         const headers = { "x-hewn-ui": "1", "content-type": "application/json" };
         await fetch("/api/capabilities/idea-tracker", { method: "DELETE", headers, body: JSON.stringify({ confirm: "idea-tracker" }) });
         await fetch("/api/capabilities/idea-tracker/purge", { method: "POST", headers, body: JSON.stringify({ confirm: "idea-tracker" }) });
+        await fetch("/api/capabilities/habits", { method: "DELETE", headers, body: JSON.stringify({ confirm: "habits" }) });
+        await fetch("/api/capabilities/habits/purge", { method: "POST", headers, body: JSON.stringify({ confirm: "habits" }) });
         // Get started back on its last screen, where the steps after this one start.
         await fetch("/api/capabilities/get-started/invoke", { method: "POST", headers, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "done" } }) });
       });
     }
   });
 
-  await step("Get started: Connect something you already use lists GitHub; its connection's access shows before it's installed, its token goes into Hewn's own sheet, and a stop at either keeps what's done (#489)", async () => {
+  await step("Get started: Connect something you use lists GitHub; its connection's access shows before it's installed, its token goes into Hewn's own sheet, and a stop at either keeps what's done (#489)", async () => {
     try {
       // From Get started's first screen.
       await page.goto(`${web}/#/app/get-started`);
@@ -964,7 +1009,7 @@ try {
       const gsFrame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
       await gsFrame.evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "start" }));
       await page.reload();
-      await getStarted().getByRole("button", { name: /Connect something you already use/ }).click();
+      await getStarted().getByRole("button", { name: /Connect something you use/ }).click();
       await getStarted().getByRole("heading", { name: "What do you already use?" }).waitFor();
       // GitHub is picked: it has a tool made for it, as Todoist, Garmin and Notion do. Telegram opens Connections instead.
       if ((await getStarted().getByRole("button", { name: /^GitHub/ }).getAttribute("aria-pressed")) !== "true") throw new Error("GitHub isn't picked");
@@ -1031,7 +1076,7 @@ try {
       await getStarted().getByRole("button", { name: "Open Connections" }).click();
       await page.waitForURL(/#\/connections/);
       await page.goto(`${web}/#/app/get-started`);
-      await getStarted().getByRole("heading", { name: "Let your agents use it" }).waitFor();
+      await getStarted().getByRole("heading", { name: "Let an agent use your apps" }).waitFor();
     } finally {
       // The connection this step installed goes, for the steps after.
       await page.evaluate(async () => {
@@ -1275,10 +1320,10 @@ try {
     if ((await settingsNow()).backupDir !== dir) throw new Error("the folder wasn't saved");
 
     // A model key: the provider, then its key sheet. A key typed and cancelled: not now, no key kept.
-    await setUp("A model key, for tools that think").click();
-    await dialog("A model key").getByText("Anthropic").click();
-    const key = dialog("API key");
-    await key.getByRole("textbox", { name: "API key" }).or(key.locator("input[type=password]")).first().fill("sk-ant-e2e-partial");
+    await setUp("A model secret, for apps that think").click();
+    await dialog("A model secret").getByText("Anthropic").click();
+    const key = dialog("Anthropic secret");
+    await key.getByRole("textbox", { name: "Secret" }).or(key.locator("input[type=password]")).first().fill("sk-ant-e2e-partial");
     await page.screenshot({ path: shot("get-started-sheet-key") });
     await key.getByRole("button", { name: "Cancel" }).click();
     await page.waitForFunction(() => !document.querySelector("dialog[open]"));
@@ -1325,14 +1370,14 @@ try {
     await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ backupDir: null }) }));
   });
 
-  await step("When an agent changes a tool, in Get started: the first style is picked, another picked stays picked, its answers folded under Change the answers and an answer changed there stays changed, Next goes on and sets nothing, Set it up goes through Hewn's Allow, and after it a sentence says where to change them (#504)", async () => {
+  await step("When an agent changes an app, in Get started: the first style is picked, another picked stays picked, its answers folded under Change the answers and an answer changed there stays changed, Next goes on and sets nothing, Set it up goes through Hewn's Allow, and after it a sentence says where to change them (#504)", async () => {
     const get = (path: string) => page.evaluate((p: string) => fetch(`/api${p}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()), path);
     const putJson = (path: string, body: unknown) => page.evaluate(([p, b]: [string, unknown]) => fetch(`/api${p}`, { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify(b) }).then((r) => r.status), [path, body] as [string, unknown]);
     const before = await get("/settings");
     const agentsBefore: any[] = await get("/agents");
     if (!agentsBefore.length) throw new Error("no agent connected to set");
     const settingsNow = async () => ({ s: await get("/settings"), agents: (await get("/agents")).map((a: any) => a.approvalMode ?? "wait") });
-    const heading = () => getStarted().getByRole("heading", { name: "When an agent changes a tool" });
+    const heading = () => getStarted().getByRole("heading", { name: "When an agent changes an app" });
     const pressed = (name: string) => getStarted().getByRole("button", { name: new RegExp(`^${name}`) }).getAttribute("aria-pressed", { timeout: 5_000 });
     try {
       for (const a of agentsBefore) await putJson(`/agents/${encodeURIComponent(a.id)}`, { approvalMode: "wait" });
@@ -1346,8 +1391,8 @@ try {
       await page.reload();
       await heading().waitFor({ timeout: 15_000 });
       // Next: on to the next step, and nothing is set. Back returns.
-      await getStarted().getByRole("button", { name: "Next", exact: true }).click({ timeout: 15_000 });
-      await getStarted().getByRole("heading", { name: "Reach Hewn from outside" }).waitFor({ timeout: 15_000 });
+      await getStarted().getByRole("button", { name: "Next ›" }).click({ timeout: 15_000 });
+      await getStarted().getByRole("heading", { name: "Keep a copy of your data" }).waitFor({ timeout: 15_000 });
       if (JSON.stringify(await settingsNow()) !== JSON.stringify(start)) throw new Error("Next set something");
       await getStarted().getByRole("button", { name: "‹ Back" }).click({ timeout: 15_000 });
       await heading().waitFor({ timeout: 15_000 });
@@ -1355,7 +1400,7 @@ try {
       if ((await pressed("Look first")) !== "true") throw new Error("the first style isn't picked");
       // The details sit folded under the styles; open, they say what the builder's stops are.
       await getStarted().getByText("What the stops mean").click({ timeout: 15_000 });
-      await getStarted().getByText(/your builder reads the change and says what it does with your data/).waitFor({ timeout: 15_000 });
+      await getStarted().getByText(/Your builder reads the change and says what it does with your data/).waitFor({ timeout: 15_000 });
       for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
         await page.setViewportSize(viewport);
         await page.screenshot({ path: shot(`agents-style-${form}`), fullPage: true });
@@ -1385,24 +1430,24 @@ try {
       };
       await shoot("agents-answers-closed");
       await getStarted().getByText("Change the answers").click({ timeout: 15_000 });
-      for (const [q, a] of [["Before a change goes live", "Full auto"], ["Reading code", "When I ask"], ["Second look for new tools", "Off"]])
+      for (const [q, a] of [["Before a change goes live", "Full auto"], ["Reading code", "When I ask"], ["Second look for new apps", "Off"]])
         if (!(await answer(q, a).isChecked({ timeout: 5_000 }))) throw new Error(`Hands-off's answer for ${q} isn't ${a}`);
       // An answer changed stays changed, when the owner comes back too, and sets nothing.
-      await answer("Second look for new tools", "Critique only").check({ timeout: 15_000 });
+      await answer("Second look for new apps", "Critique only").check({ timeout: 15_000 });
       await page.waitForTimeout(500);
       await page.reload();
       await heading().waitFor({ timeout: 15_000 });
       await getStarted().getByText("Change the answers").click({ timeout: 15_000 });
-      if (!(await answer("Second look for new tools", "Critique only").isChecked({ timeout: 5_000 })) || (await pressed("Hands-off")) !== "true") throw new Error("the answer changed isn't kept");
+      if (!(await answer("Second look for new apps", "Critique only").isChecked({ timeout: 5_000 })) || (await pressed("Hands-off")) !== "true") throw new Error("the answer changed isn't kept");
       if (JSON.stringify(await settingsNow()) !== JSON.stringify(start)) throw new Error("an answer changed set something before Allow");
       await shoot("agents-answers-open");
       // Another style picked: its answers, the change gone. Picked back, the style's own answers.
       await getStarted().getByRole("button", { name: /^Balanced/ }).click({ timeout: 15_000 });
-      if (!(await answer("Second look for new tools", "Critique and craft").isChecked({ timeout: 5_000 })) || !(await answer("Reading code", "Every time").isChecked())) throw new Error("Balanced's answers aren't selected");
+      if (!(await answer("Second look for new apps", "Critique and craft").isChecked({ timeout: 5_000 })) || !(await answer("Reading code", "Every time").isChecked())) throw new Error("Balanced's answers aren't selected");
       await getStarted().getByRole("button", { name: /^Hands-off/ }).click({ timeout: 15_000 });
-      if (!(await answer("Second look for new tools", "Off").isChecked({ timeout: 5_000 }))) throw new Error("Hands-off picked again doesn't bring its answers");
+      if (!(await answer("Second look for new apps", "Off").isChecked({ timeout: 5_000 }))) throw new Error("Hands-off picked again doesn't bring its answers");
       // Changed again: what Set it up asks for is what's shown.
-      await answer("Second look for new tools", "Critique only").check({ timeout: 15_000 });
+      await answer("Second look for new apps", "Critique only").check({ timeout: 15_000 });
       await page.waitForTimeout(500);
       // Set it up: Hewn's Allow lists the changes; Not now sets nothing.
       const sheet = page.locator("dialog.allow-sheet[open]");
@@ -1410,7 +1455,7 @@ try {
       await sheet.getByText("Second look for new apps").waitFor({ timeout: 15_000 });
       if (await sheet.getByText("Reading code").count()) throw new Error("a change listed that isn't one (reading code is already when I ask)");
       await sheet.getByRole("button", { name: "Not now" }).click({ timeout: 15_000 });
-      await getStarted().getByText("Nothing changed. Set it up when you're ready.").waitFor({ timeout: 15_000 });
+      await getStarted().getByText("Nothing changed.").waitFor({ timeout: 15_000 });
       if (JSON.stringify(await settingsNow()) !== JSON.stringify(start)) throw new Error("Not now set something");
       // Allow sets the answers, and a sentence says where to change them, with links.
       await getStarted().getByRole("button", { name: "Set it up" }).click({ timeout: 15_000 });
@@ -1513,7 +1558,7 @@ try {
       if (await getStarted().getByText(/\bMac\b/).count()) throw new Error("the reach screen says Mac off a Mac");
       await shoot("gs-reach-computer");
       await open("backups");
-      await getStarted().getByText("Your keys aren't in the copy").click({ timeout: 15_000 });
+      await getStarted().getByText("Your secrets aren't in the copy").click({ timeout: 15_000 });
       await getStarted().getByText(/locked with the secrets key, kept in this computer's keyring\./).waitFor({ timeout: 15_000 });
       if (await getStarted().getByText(/\bMac\b/).count()) throw new Error("the backups screen says Mac off a Mac");
       await shoot("gs-backups-computer", getStarted().getByText(/locked with the secrets key/));
@@ -1522,7 +1567,7 @@ try {
       await open("reach");
       await getStarted().getByRole("heading", { name: "Only this Mac" }).waitFor({ timeout: 15_000 });
       await open("backups");
-      await getStarted().getByText("Your keys aren't in the copy").click({ timeout: 15_000 });
+      await getStarted().getByText("Your secrets aren't in the copy").click({ timeout: 15_000 });
       await getStarted().getByText(/locked with the secrets key, kept in this Mac's Keychain\./).waitFor({ timeout: 15_000 });
       // The background row: its command and Skip; skipped, a line with Undo, kept after a reload; Undo brings it back.
       await open("done");
@@ -1619,12 +1664,12 @@ try {
     await page.evaluate((h: Record<string, string>) => fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: h, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "done" } }) }), ui);
     // A look at the tab again reads the tool's version: the note says the change is live.
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-    const note = page.locator(".toast", { hasText: /v\d+ is ready/ });
+    const note = page.locator(".toast", { hasText: /v[\d.]+ is ready/ });
     await note.waitFor({ timeout: 20_000 });
     // Marked: a reload of the page would lose the mark.
     await page.locator(".with-drawer").evaluate((e: Element) => e.setAttribute("data-e2e", "same"));
     await note.getByRole("button", { name: "Reload" }).click();
-    await getStarted().getByText("Hewn's setup can't be read here.").waitFor({ timeout: 30_000 });
+    await getStarted().getByText("The setup can't be read here.").waitFor({ timeout: 30_000 });
     if (!(await page.locator(".with-drawer[data-e2e='same']").count())) throw new Error("the page itself reloaded");
     if ((await inFrame(() => (window as any).hewn.setup())) !== "refused") throw new Error("a changed copy's setup was read after Reload");
     if ((await inFrame(() => (window as any).hewn.ask("builder"))) !== "refused") throw new Error("a changed copy's ask was answered after Reload");
@@ -1653,7 +1698,7 @@ try {
     if (done !== 200) throw new Error(`save_progress: ${done}`);
     await page.goto(`${web}/#/`);
     await page.goto(`${web}/#/app/get-started`);
-    await getStarted().getByText("Hewn's setup can't be read here.").waitFor();
+    await getStarted().getByText("The setup can't be read here.").waitFor();
     const frame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
     if ((await frame.evaluate(() => (window as any).hewn.ask("builder"))) !== "refused") throw new Error("a changed copy's ask was answered");
     if ((await frame.evaluate(() => (window as any).hewn.allow({ area: "agents", set: { codeReading: "asked" } }))) !== "refused") throw new Error("a changed copy's Allow ask was answered (#497)");
@@ -1748,7 +1793,7 @@ try {
       // Opened: it hears that who builds (chosen earlier) and an agent (connected earlier) are set up, and on its last
       // screen neither is left for later.
       await page.goto(`${web}/#/app/get-started`);
-      await getStarted().getByRole("heading", { name: "Make your own tools." }).waitFor();
+      await getStarted().getByRole("heading", { name: "Apps for you and your agents" }).waitFor();
       const gs = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
       const heard = await gs.evaluate(() => (window as any).hewn.setup());
       if (heard.builder !== true || heard.agents !== true) throw new Error(`heard ${JSON.stringify(heard)}`);
@@ -1757,7 +1802,7 @@ try {
       await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
       const left = getStarted().getByRole("list", { name: "Set up" });
       await left.locator("li").first().waitFor();
-      for (const done of ["Who builds your tools", "An agent connected"]) if (await left.locator("li", { hasText: done }).count()) throw new Error(`${done} is left for later`);
+      for (const done of ["Who builds your apps", "An agent connected"]) if (await left.locator("li", { hasText: done }).count()) throw new Error(`${done} is left for later`);
       await page.screenshot({ path: shot("update-get-started-done") });
     } finally {
       await page.unroute(INBOX);
@@ -1785,7 +1830,7 @@ try {
     // A double tap opens one sheet.
     await install.dblclick();
     const sheet = page.locator("dialog[open]", { hasText: "Install Plant Log" });
-    await sheet.getByText(/From Official Apps/).waitFor();
+    await sheet.getByText(/^Official App/).waitFor();
     await page.waitForTimeout(500);
     if ((await page.locator("dialog[open]").count()) !== 1) throw new Error(`a double tap on Install opened ${await page.locator("dialog[open]").count()} sheets`);
     if (!(await sheet.getByRole("button", { name: "Install", exact: true }).locator("svg.btn-glyph").count())) throw new Error("the sheet's Install has no glyph");
@@ -1889,8 +1934,9 @@ try {
     await page.locator(".hub-what").getByText("What's kept and sent", { exact: true }).click();
     await page.locator(".hub-what").getByText(/^Your plants/).waitFor();
     await page.locator(".hub-what").getByRole("button", { name: "Source code ›" }).click();
-    const code = page.locator("dialog[open]", { hasText: "Source code · v" });
-    await code.getByText("Plant Log · Official · read-only").waitFor();
+    const code = page.locator("dialog[open]", { hasText: "Source code v" });
+    // Its head: "Source code", the chip and the app's name; no dot and no "read-only" (#672).
+    await code.locator(".sheet-head").getByText("Plant Log", { exact: true }).waitFor();
     await code.locator(".code-line").first().waitFor();
     await code.getByRole("button", { name: "Done" }).click();
     await code.waitFor({ state: "detached" });
@@ -1898,7 +1944,7 @@ try {
     const sheet = page.locator("dialog[open]", { hasText: "Install Plant Log" });
     // Official Tools are Apache-2.0: the sheet says so.
     await sheet.getByText("License: Apache 2.0").waitFor();
-    await sheet.getByText(/From Official Apps/).waitFor();
+    await sheet.getByText(/^Official App/).waitFor();
     await page.screenshot({ path: shot("hub-install") });
     await sheet.getByRole("button", { name: "Cancel" }).click();
     await sheet.waitFor({ state: "detached" });
@@ -2071,12 +2117,12 @@ try {
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/c/kid-quotes`);
       const band = page.locator(".upd-band");
-      await band.getByText("v2 is available").waitFor();
+      await band.getByText("v3 is available").waitFor();
       await band.getByText("Says who said it").waitFor();
-      // What changed: this update in the Updates sheet, in the tool's own numbers (the band's), with what it brings.
+      // What changed: this update in the Updates sheet, in Official Apps' numbers (the band's, #672), with what it brings.
       await band.getByRole("button", { name: "What changed ›" }).click();
       const one = page.locator("dialog.upd-sheet");
-      await one.getByText("Kid Quotes · v1 → v2").waitFor();
+      await one.getByText("Kid Quotes v2 → v3").waitFor();
       await one.getByText("Says who said it").waitFor();
       if (await one.getByRole("button", { name: "Turn off updates for this app" }).count()) throw new Error("the sheet from the tool's page offers turning updates off");
       await one.getByRole("button", { name: "Close" }).click();
@@ -2085,9 +2131,9 @@ try {
       offered = { ...offer, missing: ["running-log"] };
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/c/kid-quotes`);
-      await band.getByText("v2 depends on", { exact: false }).waitFor();
+      await band.getByText("v3 depends on", { exact: false }).waitFor();
       await band.getByRole("link", { name: "Install it first" }).waitFor();
-      if (await band.getByRole("button", { name: "Update", exact: true }).count()) throw new Error("Update offered while v2 needs a tool the owner doesn't have");
+      if (await band.getByRole("button", { name: "Update", exact: true }).count()) throw new Error("Update offered while v3 needs a tool the owner doesn't have");
       offered = offer;
       await page.goto(`${web}/#/`);
       await page.locator(".inbox-btn").click();
@@ -2095,7 +2141,7 @@ try {
       await updRow.getByRole("button", { name: "Not now" }).waitFor();
       await updRow.click();
       const sheet = page.locator("dialog.upd-sheet");
-      await sheet.getByText("Kid Quotes · v1 → v2").waitFor();
+      await sheet.getByText("Kid Quotes v2 → v3").waitFor();
       await sheet.getByText("Says who said it").waitFor();
       await sheet.getByText("Data, secrets, settings and schedules stay as they are.").waitFor();
       await itselfAgain(sheet.getByRole("button", { name: "Turn off updates for this app" }), "Turn off updates for this app");
@@ -2403,6 +2449,72 @@ try {
     } finally {
       await sv.admin("call", { method: "archive", args: ["github"] }).catch(() => {});
       await sv.admin("call", { method: "purge", args: ["github", "github"] }).catch(() => {});
+    }
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").waitFor();
+  });
+
+  await step("a version has one look everywhere, an outline chip with the live one green; an Official App shows Official Apps' number on its page, its install, Info and its top bar, and says it in words in Versions, newest first; a change of the owner's counts on from it (v3.1); no dot stands between a word and the chip (#672)", async () => {
+    const official = `v${(await (await page.request.get(`${web}/api/hub/habits`)).json()).version}`;
+    await page.goto(`${web}/#/new/tools/habits`);
+    const head = page.locator(".info-head");
+    await head.locator(".pill.ver", { hasText: official }).waitFor();
+    // The shelf page's versions, newest first.
+    const listed = (await page.locator(".info-section", { hasText: "Versions" }).locator(".pill.ver").allTextContents()).map((v: string) => Number(v.slice(1)));
+    if (listed.join() !== [...listed].sort((a, b) => b - a).join()) throw new Error(`the shelf's versions aren't newest first: ${listed}`);
+    await head.getByRole("button", { name: "Install", exact: true }).click();
+    const sheet = page.locator("dialog[open]", { hasText: "Install Habits" });
+    await sheet.locator(".sheet-head", { hasText: `Official App ${official}` }).waitFor();
+    // Its Source code: "Source code" and the chip, the tool's name under it, and the files counted after the chip.
+    await sheet.getByRole("button", { name: /Source code/ }).click();
+    const code = page.locator("dialog[open]", { hasText: `Source code ${official}` });
+    await code.locator("button.mono").first().waitFor();
+    const said = `${await code.locator(".sheet-head").innerText()}\n${await code.locator(".eyebrow").first().innerText()}`;
+    if (said.includes("·")) throw new Error(`a dot in the Source code sheet: ${said}`);
+    if (!/^\d+ files$/i.test((await code.locator(".eyebrow").first().innerText()).trim())) throw new Error(`the files line: ${await code.locator(".eyebrow").first().innerText()}`);
+    await code.getByRole("button", { name: "Done", exact: true }).click();
+    await code.waitFor({ state: "detached" });
+    await sheet.getByRole("button", { name: "Install", exact: true }).click();
+    await page.waitForURL(/#\/b\//);
+    try {
+      await page.locator(".card", { hasText: "Habits is ready" }).getByRole("button", { name: "Open", exact: true }).waitFor({ timeout: 120_000 });
+      // Info: Official, and Official Apps' number for it; where it came from isn't said a second time.
+      await page.goto(`${web}/#/c/habits`);
+      const pills = page.locator(".info-page .row.tight.wrap", { has: page.locator(".pill.accent", { hasText: "Official" }) });
+      await pills.locator(".pill.ver", { hasText: official }).waitFor();
+      if (await page.locator(".info-page .pill", { hasText: /from Official/ }).count()) throw new Error("Info says where it came from again");
+      // Versions: Official Apps' number, live, and said in words (the owner's ruling: their numbers everywhere).
+      await page.goto(`${web}/#/c/habits/versions`);
+      const row = page.locator("main li").first();
+      await row.locator(".pill.ver.live", { hasText: official }).waitFor();
+      await row.getByText(`Installed from Official Apps, version ${official.slice(1)}`).waitFor();
+      // The app's own top bar: the outline chip, with Official Apps' number as on Info.
+      await page.goto(`${web}/#/app/habits`);
+      await page.locator(".topbar .pill.ver", { hasText: new RegExp(`^${official}$`) }).waitFor();
+      // Changed by the owner (its widget taken off, a quick change): its number counts on from Official Apps' (the
+      // owner's ruling), in the top bar and in Versions, which says what it was changed from.
+      const quick = await (await page.request.delete(`${web}/api/capabilities/habits/widgets/today`, { headers: { "x-hewn-ui": "1" } })).json();
+      for (let i = 0; i < 120 && (await sv.admin("call", { method: "getBuild", args: [quick.buildId] })).result?.status !== "promoted"; i++) await page.waitForTimeout(500);
+      await page.goto(`${web}/#/`);
+      await page.goto(`${web}/#/app/habits`);
+      await page.locator(".topbar .pill.ver", { hasText: new RegExp(`^${official}\\.1$`) }).waitFor();
+      await page.goto(`${web}/#/c/habits/versions`);
+      const changed = page.locator("main li").first();
+      await changed.locator(".pill.ver.live", { hasText: `${official}.1` }).waitFor();
+      // Said in a line of its own, whole and in sentence case, with when at the right: no dot (the steward, #731).
+      await changed.getByText(`Changed from Official App version ${official.slice(1)}`, { exact: true }).waitFor();
+      await changed.locator(".version-when").waitFor();
+      if ((await changed.innerText()).includes("·")) throw new Error(`a changed Official App's row has a dot: ${await changed.innerText()}`);
+      await page.locator("main li").nth(1).getByText(`Installed from Official Apps, version ${official.slice(1)}`).waitFor();
+      // Info: the changed number, and no Official pill (the owner changed it).
+      await page.goto(`${web}/#/c/habits`);
+      await page.locator(".info-page .pill.ver", { hasText: `${official}.1` }).first().waitFor();
+      if (await page.locator(".info-page .pill.accent", { hasText: /^Official$/ }).count()) throw new Error("a changed app is still marked Official");
+      // Nor where it came from: Versions says it.
+      if (await page.locator(".info-page .pill", { hasText: /from Official/ }).count()) throw new Error("a changed app's Info says where it came from");
+    } finally {
+      await sv.admin("call", { method: "archive", args: ["habits"] }).catch(() => {});
+      await sv.admin("call", { method: "purge", args: ["habits", "habits"] }).catch(() => {});
     }
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").waitFor();
@@ -2886,8 +2998,10 @@ try {
       if ((await first.locator(".no").count()) !== 1) throw new Error("Source has more than one gutter");
       await page.goto(`${web}/#/c/reading-list/v/1?tab=files`);
       await files.locator(".code-body.source .code-line").first().waitFor();
-      await files.getByText(/^v1 · \d+ files$/).waitFor();
-      if (await files.getByRole("button", { name: "Changes" }).count()) throw new Error("v1 offers Changes");
+      // v1's page (its heading's chip), whose files have no version before them to compare with: no Changes.
+      await page.locator("main h1 .pill.ver", { hasText: /^(live )?v1$/ }).waitFor();
+      await files.getByRole("button", { name: "Changes" }).waitFor({ state: "detached" });
+      await files.locator(".eyebrow").getByText(/^\d+ files$/).waitFor();
     });
 
   // Parts 2 and 4 lean on this one too: Activity shows the call allowed here, and UI Counter stays for a phone's
@@ -3702,10 +3816,11 @@ export const operations = {
     const live = async () => (await sv.admin("invoke", { capabilityId: "ui-counter", operation: "get", input: {} })).result.count as number;
     const before = await live();
     await page.goto(`${web}/#/b/${held.buildId}`);
-    // Try it opens a preview in a tab of its own, under the tool's header marked "v<N> PREVIEW".
+    // Try it opens a preview in a tab of its own, under the tool's header marked PREVIEW, beside the version to be.
     const [tab] = await Promise.all([page.context().waitForEvent("page"), page.getByRole("link", { name: "Try it", exact: true }).click()]);
     await tab.waitForURL(new RegExp(`#/b/${held.buildId}/try$`));
-    await tab.locator(".topbar .pill", { hasText: /^v\d+ PREVIEW$/ }).waitFor();
+    await tab.locator(".topbar .pill.info", { hasText: /^PREVIEW$/ }).waitFor();
+    await tab.locator(".topbar .pill.ver", { hasText: /^v\d+$/ }).waitFor();
     await tab.locator(".try-strip", { hasText: /^THIS IS A PREVIEW of v\d+\. Nothing you do here is kept\./ }).waitFor();
     const app = tab.frameLocator("iframe.app-frame");
     // Its sample data is three taps (the owner's count is whatever earlier steps left).
@@ -3832,7 +3947,7 @@ export const operations = {
       const tabs = page.context().pages().length;
       const [more] = await Promise.all([page.context().waitForEvent("page"), opener.click()]);
       await more.waitForURL(new RegExp(`#/b/${held.buildId}/try$`));
-      await more.locator(".topbar .pill", { hasText: /^v\d+ PREVIEW$/ }).waitFor();
+      await more.locator(".topbar .pill.info", { hasText: /^PREVIEW$/ }).waitFor();
       await more.frameLocator("iframe.app-frame").locator("#n", { hasText: /^5$/ }).waitFor({ timeout: 10_000 });
       if (page.context().pages().length !== tabs + 1) throw new Error(`${page.context().pages().length - tabs} tabs opened, not 1`);
       await more.close();
@@ -3924,7 +4039,7 @@ export const operations = {
     await page.getByRole("button", { name: "Share…" }).click();
     let sheet = page.locator("dialog[open]", { hasText: "Share Shared Log" });
     // v2 is the scripted builder's copy of the Running Log seed, with the seed's own sample data.
-    await sheet.getByText(/sample\/calls\.json · \d+ calls? · /).waitFor();
+    await sheet.getByText(/^\d+ calls?, always included$/).waitFor();
     if ((await sheet.getByLabel("Version").inputValue()) !== "2") throw new Error("Info's Share… isn't on the live version");
     if (await sheet.getByRole("button", { name: "Download" }).isDisabled()) throw new Error("Download is off");
     // From a file without a license: all rights reserved, and the row says why; picking MIT shows the copyright line, never the owner's name on it.
@@ -3942,7 +4057,7 @@ export const operations = {
     await page.locator("main.version-layout .version-what").waitFor();
     await page.getByRole("button", { name: "Share…" }).click();
     sheet = page.locator("dialog[open]", { hasText: "Share Shared Log" });
-    await sheet.getByText(/sample\/calls\.json/).waitFor();
+    await sheet.getByText(/^\d+ calls?, always included$/).waitFor();
     if ((await sheet.getByLabel("Version").inputValue()) !== "1") throw new Error("a version page's Share… isn't on that version");
     // No public address yet: the Link row says so, and where to set one up.
     await sheet.getByText("Links need a public address").waitFor();
@@ -3958,7 +4073,7 @@ export const operations = {
     await page.locator(".pill", { hasText: "from a file · Running Log v1" }).waitFor();
     await page.getByRole("button", { name: "Share…" }).click();
     const sheet = page.locator("dialog[open]", { hasText: "Share Shared Log" });
-    await sheet.getByText(/sample\/calls\.json · \d+ calls? · /).waitFor();
+    await sheet.getByText(/^\d+ calls?, always included$/).waitFor();
     if ((await sheet.getByLabel("Version").inputValue()) !== "2") throw new Error("Share… isn't on the live version");
     await sheet.locator("li", { hasText: "Anyone with it can install this version" }).getByRole("button", { name: "Create…" }).click();
     const link = page.locator("dialog[open]", { hasText: "Link to Shared Log v2" });
@@ -3982,7 +4097,7 @@ export const operations = {
     await sheet.getByRole("button", { name: "Done" }).click();
     await page.getByRole("button", { name: "Share…" }).click();
     const again = page.locator("dialog[open]", { hasText: "Share Shared Log" });
-    const row = again.locator("li", { hasText: "until you revoke it · 1 download" });
+    const row = again.locator("li", { hasText: "until you revoke it, 1 download" });
     await row.waitFor();
     await page.screenshot({ path: shot("links") });
     await row.getByRole("button", { name: "Revoke" }).click();
@@ -3998,7 +4113,7 @@ export const operations = {
     await page.goto(`${web}/#/activity`);
     await page.getByText("Connected Claude Code").waitFor();
     await page.getByText(/Let Claude Code run/).first().waitFor();
-    await page.getByText("Installed from a file · v1").waitFor();
+    await page.getByText("Installed v1 from a file").waitFor();
     await page.screenshot({ path: shot("activity"), fullPage: true });
   });
 
@@ -10450,7 +10565,7 @@ export const operations = {
           ["the owner's turn", d.locator(".bubble.me", { hasText: "Track the films I watch" })],
           ["the reply", d.locator(".bubble.them", { hasText: "A diary of the films you watch" })],
           ["its day", d.locator(".thr-day", { hasText: "Today" })],
-          ["the version it made, live", d.locator(".thr-ver", { hasText: "v1 · live" })],
+          ["the version it made, live", d.locator(".thr-ver", { hasText: "live v1" })],
         ] as const)
           await l.waitFor({ timeout: 10_000 }).catch(() => {
             throw new Error(`${where}: no ${what} in the thread`);

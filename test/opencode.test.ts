@@ -488,7 +488,7 @@ describe("OpenCode as an MCP client", () => {
       assert.deepEqual(steps.map((s) => s.kind), ["register", "pointer", "skill"]);
       for (const s of steps) s.run();
       // OpenCode reads the Skill from ~/.agents/skills, as Codex does.
-      assert.match(readFileSync(join(root, ".agents", "skills", "build-a-hewn-tool", "SKILL.md"), "utf8"), /^---\nname: build-a-hewn-tool/);
+      assert.match(readFileSync(join(root, ".agents", "skills", "build-a-hewn-app", "SKILL.md"), "utf8"), /^---\nname: build-a-hewn-app/);
       assert.deepEqual(calls, [{ argv: ["opencode", "mcp", "add", "hewn", "--url", "http://127.0.0.1:7717/mcp"], cwd: join(root, ".config", "opencode") }]);
       assert.match(readFileSync(join(root, ".config", "opencode", "AGENTS.md"), "utf8"), /live in the `hewn` MCP server/);
       assert.deepEqual(h.login("http://127.0.0.1:7717/mcp"), ["opencode", "mcp", "auth", "hewn"]);
@@ -504,7 +504,7 @@ describe("OpenCode as an MCP client", () => {
       assert.deepEqual(plan.steps.map((s) => s.describe), [
         `remove Hewn from OpenCode (take "hewn" out of "mcp" in ${cfgFile}, and its sign-in to Hewn)`,
         `remove the Hewn pointer block from ${join(root, ".config", "opencode", "AGENTS.md")}`,
-        `remove the Skill build-a-hewn-tool (${join(root, ".agents", "skills", "build-a-hewn-tool")})`,
+        `remove the Skill build-a-hewn-app (${join(root, ".agents", "skills", "build-a-hewn-app")})`,
       ]);
       assert.doesNotMatch(plan.leftovers.join("\n"), /OpenCode/);
       plan.steps[0].run();
