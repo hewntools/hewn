@@ -2464,6 +2464,75 @@ try {
     await sv.admin("call", { method: "purge", args: ["long-host-counter", "long-host-counter"] });
   });
 
+  await step("on a phone (390 px): ☰ closes its menu when tapped again; the upload area's line wraps inside it; a page in Official Tools opened from far down the list opens at its top, its head stacked; Source code scrolls down to the code, never the page behind (#662)", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: "reduce" });
+    try {
+      await ctx.addCookies(await page.context().cookies());
+      const p = await ctx.newPage();
+      await p.goto(`${web}/#/activity`);
+      // ☰: its own tap came before the one that closes a menu from outside, so a second tap opened it again.
+      const burger = p.getByRole("button", { name: "Menu" });
+      await burger.tap();
+      await p.locator(".menu.context").waitFor();
+      await burger.tap();
+      await p.locator(".menu.context").waitFor({ state: "detached", timeout: 2000 }).catch(() => {
+        throw new Error("☰ tapped again left its menu open");
+      });
+      // The upload area: its second line ran past both edges of it.
+      await p.goto(`${web}/#/new/tools`);
+      const cards = p.locator("a.hub-card-link");
+      await cards.nth(6).waitFor();
+      await p.locator(".hub-head").getByRole("button").last().tap();
+      const zone = p.locator("dialog[open] .drop-zone");
+      await zone.waitFor();
+      const over = await zone.evaluate((z: Element) => {
+        const box = z.getBoundingClientRect();
+        return [...z.querySelectorAll("span")].filter((s) => s.getBoundingClientRect().left < box.left || s.getBoundingClientRect().right > box.right).map((s) => s.textContent);
+      });
+      if (over.length) throw new Error(`the upload area's words run past its edges: ${over.join(" | ")}`);
+      await p.keyboard.press("Escape");
+      // A tool far down the list: its page opened where the list was scrolled to, at its bottom.
+      const far = cards.nth(6);
+      await far.scrollIntoViewIfNeeded();
+      const listY = await p.evaluate(() => scrollY);
+      if (listY < 400) throw new Error(`the list wasn't scrolled far enough to tell (${listY} px)`);
+      await far.tap();
+      await p.waitForURL(/#\/new\/tools\/[a-z-]+/);
+      const head = p.locator(".hub-page > .info-head");
+      await head.waitFor();
+      await p.waitForTimeout(300);
+      const y = await p.evaluate(() => scrollY);
+      if (y !== 0) throw new Error(`the tool's page opened ${y} px down (the list was at ${listY}), not at its top`);
+      // Its head on a phone: the pills in one row, under the name, and the button(s) under them, none on top of another.
+      type Part = { t: string; pill: boolean; left: number; right: number; top: number; bottom: number };
+      const parts: Part[] = await head.evaluate((el: Element) =>
+        [...el.querySelectorAll("h1, .pill, button")].map((e) => {
+          const r = e.getBoundingClientRect();
+          return { t: e.textContent?.trim() ?? "", pill: e.matches(".pill"), left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+        }),
+      );
+      for (const a of parts)
+        for (const b of parts)
+          if (a !== b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) throw new Error(`in the tool's head "${a.t}" overlaps "${b.t}"`);
+      const lines = new Set(parts.filter((x) => x.pill).map((x) => Math.round(x.top))).size;
+      if (lines > 1) throw new Error(`the tool's pills stand on ${lines} lines`);
+      // Source code: the files came first and the code was squeezed under them; a drag moved the page behind instead.
+      await p.getByRole("button", { name: /Source code/ }).first().tap();
+      const sheet = p.locator("dialog[open]");
+      await sheet.locator(".code-body .code-line").first().waitFor();
+      const before = await p.evaluate(() => scrollY);
+      const cdp = await ctx.newCDPSession(p);
+      await cdp.send("Input.synthesizeScrollGesture", { x: 195, y: 600, yDistance: -500, speed: 1200, gestureSource: "touch" });
+      await p.waitForTimeout(400);
+      const moved = await sheet.evaluate((d: Element) => ({ page: scrollY, sheet: d.scrollTop, code: d.querySelector(".code-body")!.getBoundingClientRect().height }));
+      if (moved.page !== before) throw new Error(`a drag over Source code scrolled the page behind it (${before} → ${moved.page})`);
+      if (moved.sheet < 100) throw new Error(`a drag over Source code didn't scroll the sheet down to the code (${moved.sheet} px)`);
+      if (moved.code < 300) throw new Error(`the code has ${Math.round(moved.code)} px under the files`);
+    } finally {
+      await ctx.close();
+    }
+  });
+
   await step("a setting with a suggested value: the form opens with it in the field, and the tool is ready only after Save", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-suggested-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });

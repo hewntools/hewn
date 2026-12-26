@@ -3,7 +3,8 @@
 import { empty, errorBox, h, setWallpaper } from "../kit.js";
 // No module reads another's binding as it loads, so the order below is free; the client starts at the end of this module.
 import "./appearance.js";
-import { forgetHanded, holdDraws, hues, leaving, loadSettings, moved, page, pageTrail, releaseHeld } from "./frame.js";
+import { forgetHanded, holdDraws, hues, leaving, loadSettings, moved, opensAtTop, page, pageTrail, releaseHeld } from "./frame.js";
+import { pageOf } from "./trail.js";
 import { accountsPage } from "./accounts.js";
 import { activityPage } from "./activity.js";
 import { passkeyPage } from "./add-passkey.js";
@@ -38,6 +39,8 @@ let routing = 0;
  */
 let hops = 0;
 let shownAt = -1;
+/** The page (its address without a query) last routed to: another one opens at its top. */
+let shownPage = "";
 /**
  * How long a page that's loading keeps the one before it on screen: most pages are ready sooner,
  * so they replace it in one step; a slower one shows its loading state after this. While it waits,
@@ -52,6 +55,8 @@ async function route() {
   // Going somewhere closes what's open. A refresh (this page drawn again, after one of its actions) keeps a sheet the
   // owner has opened since: it's theirs, and it's still over the page it belongs to (hewn #345).
   if (!refresh) for (const d of document.querySelectorAll("dialog[open]")) d.close();
+  if (!refresh && pageOf(location.hash) !== shownPage) opensAtTop();
+  shownPage = pageOf(location.hash);
   const n = ++routing;
   const { page: p, id, sub, arg, q } = parseHash();
   document.body.classList.remove("app-mode");
