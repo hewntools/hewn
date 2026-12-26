@@ -31,6 +31,10 @@
     {
      "id": "garmin-trend",
      "answered": false
+    },
+    {
+     "id": "notion-backlog",
+     "answered": false
     }
    ]
   }
@@ -96,6 +100,9 @@
     },
     {
      "answered": false
+    },
+    {
+     "answered": false
     }
    ]
   }
@@ -136,6 +143,10 @@
     },
     {
      "id": "garmin-trend",
+     "answered": false
+    },
+    {
+     "id": "notion-backlog",
      "answered": false
     }
    ]
@@ -189,6 +200,9 @@
    "tools": [
     {
      "answered": true
+    },
+    {
+     "answered": false
     },
     {
      "answered": false
@@ -535,6 +549,10 @@
     {
      "id": "garmin-trend",
      "answered": false
+    },
+    {
+     "id": "notion-backlog",
+     "answered": false
     }
    ]
   }
@@ -645,6 +663,44 @@
      "tool": "garmin-trend",
      "id": "trend",
      "on": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "turn a Notion Backlog line off",
+  "operation": "set_line",
+  "input": {
+   "tool": "notion-backlog",
+   "line": "backlog",
+   "on": false
+  },
+  "expect": {
+   "tool": "notion-backlog",
+   "line": "backlog",
+   "on": false
+  }
+ },
+ {
+  "name": "a Notion Backlog line turned off is listed, marked off",
+  "operation": "preview",
+  "calls": {
+   "notion-backlog/brief_lines@1": {
+    "lines": [
+     {
+      "id": "backlog",
+      "label": "Backlog",
+      "text": "Backlog in Notion: 3 open. Fix the gate, Plan the trip, Read the lease."
+     }
+    ]
+   }
+  },
+  "expect": {
+   "lines": [
+    {
+     "tool": "notion-backlog",
+     "id": "backlog",
+     "on": false
     }
    ]
   }

@@ -2,7 +2,7 @@
 // Builds: every change to a capability. Requests (create, modify, widgets, install), the order they
 // run in, the builder's attempts with their live steps, retries and cancels, the owner's review, and
 // what a build shows and keeps.
-import { type Agent, canSee, requireOwner, requireScope, type Scope, USER, WEB_USER } from "../auth.ts";
+import { type Agent, requireOwner, requireScope, type Scope, USER, WEB_USER } from "../auth.ts";
 import { type CodeFile, codeFiles, type CodeText, codeText } from "../code.ts";
 import { PlatformError } from "../errors.ts";
 import { type BuildFailure, explainFailure, testCounts } from "../failure.ts";
@@ -15,7 +15,8 @@ import { EFFORT, MODEL_NAME } from "../build-models.ts";
 import type { BuildPass, Files } from "../ports.ts";
 import { isPolish, type Pass, PASS_TRIES, PASSES, POLISH_KEEPS, passRequest } from "../passes.ts";
 import { SAMPLE_FILE } from "../bundle.ts";
-import type { BuildContext, BuildFeedback, BuildKind, BuildModel, BuildReading, BuildReview, BuildRow, BuildTurn, GrantKind } from "../registry.ts";
+import type { BuildContext, BuildFeedback, BuildKind, BuildModel, BuildReading, BuildReview, BuildRow, BuildTurn, GrantKind, RecentEntry } from "../registry.ts";
+import { RECENT_THREAD_ENTRIES } from "./threads.ts";
 import { privateHost } from "../hosts.ts";
 import { hostOf } from "./grants.ts";
 import { sha256 } from "../sha256.ts";
@@ -25,7 +26,7 @@ import { ownerInstructionFiles, ownerInstructionsNote } from "./instructions.ts"
 import type { ApprovedSchedule } from "./schedules.ts";
 import { Domain, type Shared } from "./context.ts";
 import { byOwner, type Candidate, reviewShotKey, SCRATCH_KINDS, warningText } from "./validation.ts";
-import { agentBehind } from "./hands.ts";
+import { agentBehind, ownersAsk } from "./hands.ts";
 import { candidateFiles } from "./submissions.ts";
 import { placed, readable, type SummaryInput } from "./sharing.ts";
 import { skillText } from "../skill.ts";
@@ -1169,7 +1170,7 @@ export class Builds extends Domain {
     const after = this.dependency(agent, req.after);
     const cap = after ? this.registry.getCapability(req.capabilityId) : this.visibleActive(agent, req.capabilityId);
     if (cap) this.ownersWorkNotLocked(agent, cap.id, cap.activeVersion, marks);
-    if (!cap || cap.archivedAt || !canSee(agent, cap.id)) throw new PlatformError("not_found", `no capability ${req.capabilityId}`);
+    if (!cap || cap.archivedAt || !this.canSee(agent, cap.id)) throw new PlatformError("not_found", `no capability ${req.capabilityId}`);
     if (cap.activeVersion && isConnection(this.activeManifest(cap.id))) throw new PlatformError("invalid_request", `${cap.id} is a connection; connections have no widgets`);
     const builder = this.requireBuilder();
     const model = this.modelFor(agent, builder, req);
@@ -1272,7 +1273,9 @@ export class Builds extends Domain {
     const ask = `${requestText}${scheduledNote((b.request as { schedules?: ApprovedSchedule[] }).schedules, b.kind)}${attached.note}`;
     // versionFiles: versions stored before builder configuration was dropped may still carry it. A Polish's
     // request says where its owner's words are (BUILDER.md's own note on them is for a single conversation).
-    const readFiles: Files = { "BUILDER.md": bytes(this.builderText(b.kind, cap.id, ask, polish && context ? { ...context, conversation: undefined } : context)), ...this.briefFile(), ...(polish ? (words ? { "OWNERS_WORDS.md": bytes(words) } : {}) : this.ownersWordsFile(buildId)), ...ownerInstructionFiles(context?.ownerInstructions), ...this.contractFiles(cap.id), ...(isConnection(this.activeManifest(cap.id)) ? {} : await this.looksFile(cap.id, b.kind)), ...attached.files, ...this.agentsFile(buildId), ...(await this.designSystemFile()) };
+    // THREAD.md only for the owner's own ask (an owner's retry of an agent's build counts as the agent's).
+    const recent = ownersAsk(b, (id) => this.registry.getBuild(id)) ? this.recentThread(b) : "";
+    const readFiles: Files = { "BUILDER.md": bytes(this.builderText(b.kind, cap.id, `${ask}${recent ? THREAD_NOTE : ""}`, polish && context ? { ...context, conversation: undefined } : context)), ...this.briefFile(), ...(recent ? { "THREAD.md": bytes(recent) } : {}), ...(polish ? (words ? { "OWNERS_WORDS.md": bytes(words) } : {}) : this.ownersWordsFile(buildId)), ...ownerInstructionFiles(context?.ownerInstructions), ...this.contractFiles(cap.id), ...(isConnection(this.activeManifest(cap.id)) ? {} : await this.looksFile(cap.id, b.kind)), ...attached.files, ...this.agentsFile(buildId), ...(await this.designSystemFile()) };
     const carried = await this.openWorkspace(b, readFiles, versionFiles(base.files), cap.activeVersion);
     if (this.cancelledWhileOpening(buildId)) return;
     const retryOf = (b.request as RetryMarks).retryOf;
@@ -1675,7 +1678,7 @@ export class Builds extends Domain {
 
   /** An agent may see a build of a capability it can see, or one it requested. */
   private sees(agent: Agent, b: BuildRow): boolean {
-    return canSee(agent, b.capabilityId) || b.requestedBy === agent.id;
+    return this.canSee(agent, b.capabilityId) || b.requestedBy === agent.id;
   }
 
   private assertSubmittable(build: BuildRow) {
@@ -2189,6 +2192,11 @@ export class Builds extends Domain {
     return { agents, foreign: foreign || truncated, truncated };
   }
 
+  /** A turn's text as a build reads it (`turnSaid`), for the thread's last entries. */
+  turnSaid(t: BuildTurn): string {
+    return turnSaid(t);
+  }
+
   /** The agents locked out, by id (`lockForKey`). */
   keyLocks(): Record<string, KeyLock> {
     return this.registry.getKv<Record<string, KeyLock>>("keylocks") ?? {};
@@ -2676,6 +2684,20 @@ export class Builds extends Domain {
    * a long one would push the rest past what a builder reads of BUILDER.md (OpenCode reads 50 KB of a
    * file). None for a build without one (an agent's). Never part of a version (`isWorkspaceOnly`).
    */
+  /**
+   * THREAD.md for a change (hewn #495): the tool's thread just before it, as it started (a retry has its first's), the
+   * build's own conversation left out. Empty when there was none.
+   */
+  private recentThread(b: BuildRow): string {
+    const seen = new Set<string>();
+    for (let row: BuildRow | undefined = b; row && !seen.has(row.id); row = (row.request as RetryMarks).retryOf ? this.registry.getBuild((row.request as RetryMarks).retryOf!) : undefined) {
+      seen.add(row.id);
+      const thread = this.registry.buildContext(row.id)?.thread;
+      if (thread?.length) return threadText(thread);
+    }
+    return "";
+  }
+
   private ownersWordsFile(buildId: string): Files {
     const words = ownersWords(this.registry.buildContext(buildId)?.conversation);
     return words ? { "OWNERS_WORDS.md": bytes(words) } : {};
@@ -2941,6 +2963,30 @@ const ownersRule = (request: string) =>
  * is in OWNERS_WORDS.md, to read before planning, and how it counts. Empty when there's none (an
  * agent's build).
  */
+/** BUILDER.md's line on THREAD.md. */
+const THREAD_NOTE = `\n\nWHAT CAME BEFORE: \`THREAD.md\` has the tool's thread just before this build: the last ${RECENT_THREAD_ENTRIES} entries, oldest first (the owner's turns with the intake, the changes asked for and by whom, and how each went; an agent's change names the agent, never its words, and the intake's words in a conversation from outside the thread are left out). Older ones aren't in it. Read it for what the request refers to ("like the last one", what an agent asked meanwhile); the request above is what to build.`;
+
+/** The thread's entries (`RecentEntry`), oldest first, each with who said or asked it: THREAD.md's, and the intake's. */
+export function threadEntriesText(entries: RecentEntry[]): string {
+  // The owner as byOwner has it: a tool's own page ("ui:…") asks for no change, and isn't the owner if one says it did.
+  const who = (id: string) => (byOwner({ requestedBy: id }) ? "the owner" : `the agent ${JSON.stringify(id)}`);
+  // As OWNERS_WORDS.md lays turns out: who said it first on the line, further lines indented, so nothing in one passes
+  // for an entry of its own.
+  const lines = entries.map((e) => {
+    const day = `[${e.at.slice(0, 16).replace("T", " ")}]`;
+    if (e.kind === "note") return `${day} NOTE: ${indented(e.text)}`;
+    if (e.kind === "build") return `${day} CHANGE asked for by ${who(e.by)} (${e.outcome})${e.request !== undefined ? `: ${indented(e.request)}` : ""}`;
+    if (e.kind === "user") return `${day} OWNER: ${indented(e.content ?? "")}`;
+    return `${day} INTAKE: ${e.content !== undefined ? indented(e.content) : "(left out: its conversation came from outside the thread, and may carry an agent's words)"}`;
+  });
+  return `Each entry starts with its time and who said or asked it, its further lines indented; only OWNER entries and changes asked for by the owner are the owner's words.\n\n${lines.join("\n\n")}`;
+}
+
+/** THREAD.md: the entries a build was given, oldest first. */
+export function threadText(entries: RecentEntry[]): string {
+  return `# The tool's thread before this build\n\nThe last ${RECENT_THREAD_ENTRIES} entries at most, oldest first; older ones aren't here. This build's own conversation is in \`OWNERS_WORDS.md\`, not here.\n\n${threadEntriesText(entries)}\n`;
+}
+
 function ownersWordsNote(conversation: BuildTurn[] | undefined): string {
   if (!conversation?.length) return "";
   return `\n\nTHE OWNER'S OWN WORDS: their conversation with the intake is in \`OWNERS_WORDS.md\` in your workspace, oldest first. Read all of it before you plan (in parts, if your reader cuts it short). ${ownersRule("The request above")}`;
@@ -3030,6 +3076,19 @@ const leftOut = (n: number) => `(${n} turn${n === 1 ? "" : "s"} left out)`;
  * request above is the one agreed.
  */
 function turnText(t: BuildTurn): string {
+  return indented(turnSaid(t));
+}
+
+/** Text as lines of a turn: its long lines wrapped, its further lines indented ("INTAKE: " is the longer label). */
+function indented(text: string): string {
+  return text
+    .split("\n")
+    .flatMap((line) => wrapped(line, LINE_CHARS - "INTAKE: ".length))
+    .join("\n  ");
+}
+
+/** A turn's text before it's laid out (`turnText`): a draft or ideas down to their names, cut short. */
+export function turnSaid(t: BuildTurn): string {
   const attached = t.attachments?.length ? `\n(attached: ${t.attachments.map((a) => a.name).join(", ")})` : "";
   // The reply is the intake's own (opaque to the platform elsewhere); anything else, the turn as written.
   const r = t.reply as { kind?: unknown; message?: unknown; draft?: unknown; ideas?: unknown } | undefined;
@@ -3050,11 +3109,7 @@ function turnText(t: BuildTurn): string {
   else if (r?.kind === "new_tool" && named(r.draft)) text = [message, `(It drafted a new tool to start from New tool: ${named(r.draft)})`].filter(Boolean).join("\n");
   else if (r?.kind === "ideas" && Array.isArray(r.ideas) && r.ideas.length && r.ideas.every(named)) text = [message, `(It offered:\n${r.ideas.map((d) => `- ${named(d)}`).join("\n")})`].filter(Boolean).join("\n");
   if (text.length > OWNERS_TURN_CHARS) text = `${cutAt(text, OWNERS_TURN_CHARS)}…`;
-  // Room for who said it ("INTAKE: ", the longer) or the indent.
-  return `${text}${attached}`
-    .split("\n")
-    .flatMap((line) => wrapped(line, LINE_CHARS - "INTAKE: ".length))
-    .join("\n  ");
+  return `${text}${attached}`;
 }
 
 /** One of the owner's other tools as a build is told it (`othersLooks`). */

@@ -62,7 +62,8 @@ body > .wallpaper { position: fixed; }
 @media (max-width: 640px) {
   .try-strip { padding: 10px var(--s4); }
 }
-.sandbox-off { margin: 0 var(--s6) var(--s4); }
+.sandbox-off, .get-started-notice { margin: 0 var(--s6) var(--s4); }
+.get-started-notice { align-items: center; }
 .glass-bar > a, .glass-bar > button { font: 550 var(--fs-sm)/1 var(--font); }
 
 /* Generic column page (Activity, Agents, Settings, Info) */
@@ -419,7 +420,7 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
   .home { padding-top: var(--s5); }
   .home-inner { width: 100%; }
   .column { width: calc(100% - var(--s5)); }
-  .sandbox-off { margin: 0 var(--s4) var(--s3); }
+  .sandbox-off, .get-started-notice { margin: 0 var(--s4) var(--s3); }
 }
 
 .pending-card { padding: 18px 20px; box-shadow: inset 0 0 0 1px var(--warn-soft); }
@@ -472,6 +473,9 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .hub-card-install[aria-disabled="true"] { opacity: .45; cursor: default; transform: none; }
 /* Why a card's Install is off: shown above the foot once Install is tapped or clicked (its title says it on hover). */
 .hub-card-why { margin: 0; }
+/* The tool it needs, named as a link to its page: over the card's own link, which covers the card. */
+.hub-card-first { position: relative; z-index: 1; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.hub-card-why .cap-ref { display: inline; }
 .hub-official > .small { font-weight: 600; color: var(--accent-ink); }
 .hub-paging:empty { display: none; }
 /* Get started's card over Official Tools (#488, design pass gs3-install): in Get started's own amber and teal, its four
@@ -521,6 +525,11 @@ dialog .sheet-steps { flex-wrap: wrap; }
 .inbox-btn svg.glyph { fill: currentColor; color: var(--text); }
 .inbox-panel .inbox-row .grow { gap: 1px; }
 .inbox-panel .inbox-row > .app-icon { flex: none; }
+/* The usage counts' question (#492): when the panel is narrow, its buttons go under the text (lined up with it),
+   not beside a title squeezed to a word a line. */
+.inbox-panel .inbox-row.usage-ask { flex-wrap: wrap; row-gap: var(--s2); }
+.inbox-panel .inbox-row.usage-ask > .grow { flex-basis: 15rem; }
+.inbox-panel .inbox-row.usage-ask > .row { margin-left: calc(8px + var(--s3)); }
 .inbox-panel hr { width: auto; }
 .blocking-banner .dot { flex: none; }
 
@@ -739,6 +748,9 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 .allow-list li { display: grid; grid-template-columns: 28px 1fr; gap: 2px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
 .allow-list li:first-child { border-top: 0; }
 .allow-list li > :first-child { grid-row: span 2; }
+.allow-list li.no-icon { grid-template-columns: 1fr; }
+.allow-list li.no-icon > :first-child { grid-row: auto; }
+.allow-list li.no-icon .chg { grid-column: 1; }
 .allow-list .what { font-size: var(--fs); }
 .allow-list .chg { grid-column: 2; font-size: var(--fs-sm); color: var(--text-2); display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
 .allow-list .chg s { color: var(--text-3); }
@@ -793,9 +805,20 @@ a.inbox-row, .inbox-row.link { color: inherit; text-decoration: none; cursor: po
 .step:has(.spec-step[open]) { align-items: start; }
 .step:has(.spec-step[open])::before { align-self: start; margin-top: 7px; }
 .spec-step > .spec-text { margin-top: 8px; padding: 12px; border-radius: 10px; background: var(--surface-2); }
-/* What the intake remembered for later builds, and the owner's instructions (one per line). */
-.memory-notice { align-items: center; }
+/* A rule the intake proposed for later builds (amber: it waits for the owner; green: kept; neutral: not kept), and the
+   owner's instructions (one per line). Its colours lie on a solid ground: the page's art doesn't show through. */
+.memory-notice { align-items: center; background: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--surface-solid); }
+.memory-notice.ok { background: linear-gradient(var(--ok-soft), var(--ok-soft)), var(--surface-solid); }
+.memory-notice.dismissed { background: var(--surface-solid); color: var(--text-2); }
+.memory-notice.dismissed::before { background: var(--text-3); }
 .memory-notice .memory-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.memory-actions { flex: none; display: flex; gap: var(--s2); }
+/* A phone: the buttons on their own line under the rule, at the right. */
+@media (max-width: 480px) {
+  .memory-notice { flex-wrap: wrap; }
+  .memory-notice .memory-text { flex: 1 1 calc(100% - 8px - var(--s3)); }
+  .memory-actions { flex-basis: 100%; justify-content: flex-end; }
+}
 textarea.instructions { width: 100%; min-height: 160px; resize: vertical; }
 
 .fix-slot:empty { display: none; }

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Get started (#478): an Official tool a new Hewn installs by itself, for the owner and its own screen only.
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
 import { after, describe, test } from "node:test";
 import { type Agent, GET_STARTED, USER } from "@hewntools/core/auth.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
-import { readFileSync, readdirSync } from "node:fs";
-import { installGetStarted } from "@hewntools/host-workerd/surface/get-started.ts";
+import { cpSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { getStartedInstall, installGetStarted } from "@hewntools/host-workerd/surface/get-started.ts";
 import { toolsFor } from "@hewntools/host-workerd/mcp.ts";
-import { setup } from "./helpers.ts";
+import { editJson, installSeed, setup } from "./helpers.ts";
 
 const shelf = readShelf(resolve(import.meta.dirname, "../seeds"));
 const host = { shelf: { tools: async () => shelf, image: async () => undefined } };
@@ -30,7 +31,7 @@ describe("Get started (#478)", () => {
     assert.equal(cap?.activeVersion, 1);
     assert.equal(t.platform.madeByOfficialTools(GET_STARTED), GET_STARTED);
     // Its own data, empty: nothing chosen yet.
-    assert.deepEqual((await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} })).result, { path: null, screen: "start", done: [], updated_at: null });
+    assert.deepEqual((await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} })).result, { path: null, screen: "start", done: [], skipped: [], style: null, updated_at: null });
 
     t.platform.archive(USER, GET_STARTED);
     await t.platform.purge(USER, GET_STARTED, GET_STARTED);
@@ -41,6 +42,53 @@ describe("Get started (#478)", () => {
     const preview = await t.platform.hubStage(USER, shelf.tools, GET_STARTED);
     assert.equal((await t.platform.settle((await t.platform.installBundle(USER, preview.token, { name: preview.name })).buildId)).status, "promoted");
     assert.equal(t.platform.madeByOfficialTools(GET_STARTED), GET_STARTED);
+  });
+
+  test("while it's installed, Home is told; a failed install says why, and Try again installs it", async () => {
+    const t = fresh();
+    let fail = true;
+    const flaky = { shelf: { tools: async () => (fail ? Promise.reject(new Error("Official Tools couldn't be read")) : shelf), image: async () => undefined } };
+    // Before a try: nothing to say.
+    assert.equal(getStartedInstall(t.platform), null);
+    const first = installGetStarted(t.platform, flaky);
+    assert.equal(getStartedInstall(t.platform)?.state, "installing");
+    // Twice at once: the one under way.
+    assert.equal(installGetStarted(t.platform, flaky), first);
+    await first;
+    assert.deepEqual(getStartedInstall(t.platform), { state: "failed", reason: "Official Tools couldn't be read", card: { id: GET_STARTED, name: "Get started" } });
+    fail = false;
+    await installGetStarted(t.platform, flaky);
+    assert.equal(t.platform.registry.getCapability(GET_STARTED)?.activeVersion, 1);
+    // Installed: nothing more to say.
+    assert.equal(getStartedInstall(t.platform), null);
+  });
+
+  test("it never counts in the usage counts: not as a tool, its install not as a build, its use not as a call; an ordinary tool's use counts (#492)", async () => {
+    const t = fresh();
+    await installGetStarted(t.platform, host);
+    // The owner, and its own screen, use it: on the first day and again.
+    const page: Agent = { id: `ui:${GET_STARTED}`, kind: "ui", scopes: new Set(["discover", "invoke"]), capabilities: new Set([GET_STARTED]) };
+    for (const who of [USER, page]) {
+      await t.platform.invoke(who, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} });
+      await t.platform.invoke(who, { capabilityId: GET_STARTED, operation: "save_progress", operationVersion: 1, input: { path: "build", screen: "sent", done: ["sent", "usage"] } });
+    }
+    const only = t.platform.usageCounts(USER);
+    assert.deepEqual(
+      { tools: only.tools, builds: only.builderBuilds + only.agentBuilds + only.installs + only.quickChanges, personCalls24h: only.personCalls24h, personCalls7d: only.personCalls7d, agentCalls24h: only.agentCalls24h, agentCalls7d: only.agentCalls7d },
+      { tools: 0, builds: 0, personCalls24h: 0, personCalls7d: 0, agentCalls24h: 0, agentCalls7d: 0 },
+    );
+    // Used again: still nothing.
+    await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} });
+    const again = t.platform.usageCounts(USER);
+    assert.deepEqual([again.tools, again.personCalls24h, again.personCalls7d], [0, 0, 0]);
+    // The owner's own metrics still have it, as before.
+    assert.equal(t.platform.metrics(USER).tools.active, 1);
+
+    // An ordinary tool after it: it, its install (from a folder) and its use count.
+    await installSeed(t.platform);
+    await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs" });
+    const after = t.platform.usageCounts(USER);
+    assert.deepEqual([after.tools, after.installs, after.personCalls24h], [1, 1, 1]);
   });
 
   test("a Hewn updated from an earlier version doesn't get it by itself", async () => {
@@ -74,6 +122,23 @@ describe("Get started (#478)", () => {
     const b = await t.platform.settle((await t.platform.setSample(USER, GET_STARTED, JSON.stringify([{ operation: "save_progress", input: { screen: "start" } }]))).buildId);
     assert.equal(b.status, "promoted", b.log.join("\n"));
     assert.equal(t.platform.madeByOfficialTools(GET_STARTED), null);
+    // The owner's own now: agents see it like any other tool.
+    const agent: Agent = { id: "claude-code", kind: "agent", scopes: new Set(["discover", "invoke"]), capabilities: "*" };
+    assert.ok(t.platform.list(agent).some((c) => c.id === GET_STARTED));
+  });
+
+  test("a tool of the owner's named Get started, with Get started deleted, is the owner's like any other: agents see it", async () => {
+    const t = fresh();
+    // A tool of the owner's own (not from Official Tools) that took Get started's id.
+    const dir = mkdtempSync(join(tmpdir(), "own-get-started-"));
+    cpSync(resolve(import.meta.dirname, "fixtures/running-log"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: GET_STARTED, name: "Get started" }));
+    const own = await t.platform.settle((await t.platform.install(USER, { name: "Get started", purpose: "My own list of first steps.", builder: `copy:${dir}` })).buildId);
+    assert.equal(own.status, "promoted", own.log.join("\n"));
+    assert.equal(own.capabilityId, GET_STARTED);
+    const agent: Agent = { id: "claude-code", kind: "agent", scopes: new Set(["discover", "invoke"]), capabilities: "*" };
+    assert.ok(t.platform.list(agent).some((c) => c.id === GET_STARTED), "the owner's own Get started is hidden from agents");
+    assert.equal(t.platform.get(agent, GET_STARTED).id, GET_STARTED);
   });
 
   test("Hewn's setup (#490) and its Allow (#497): no agent's call, schedule or widget can read or ask; only the web client answers, and only Get started as shipped", async () => {
@@ -86,7 +151,7 @@ describe("Get started (#478)", () => {
     // A schedule: an agent can't propose one on Get started, and its own operations hold only where the owner is in it.
     assert.throws(() => t.platform.proposeSchedule(agent, { capabilityId: GET_STARTED, operation: "get_progress", cadence: "daily 07:00" }), /no capability 'get-started'/);
     const progress = (await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} })).result as Record<string, unknown>;
-    assert.deepEqual(Object.keys(progress).sort(), ["done", "path", "screen", "updated_at"]);
+    assert.deepEqual(Object.keys(progress).sort(), ["done", "path", "screen", "skipped", "style", "updated_at"]);
     // A widget: Get started has none, and widgets' frames carry no answer for it: only the tool screen's page (tool.js)
     // answers a "setup" message, and it answers Get started as shipped alone.
     assert.equal(t.platform.get(USER, GET_STARTED).widgets, undefined);
@@ -99,13 +164,20 @@ describe("Get started (#478)", () => {
     // Each ask checks again: the frame's load was Get started as shipped, and the tool still is, at that version.
     assert.match(toolJs, /async function answerSetup\(m, frame, shipped\) \{[\s\S]{0,300}?if \(!\(await shipped\(\)\)\) return answer\("refused"\);/);
     assert.match(toolJs, /async function answerAsk\(m, frame, shipped, drawerApi\) \{[\s\S]{0,300}?\|\| !\(await shipped\(\)\)\) return answer\("refused"\);/);
-    assert.match(toolJs, /async function answerAllow\(m, frame, c, shipped, loadNow\) \{[\s\S]{0,400}?if \(typeof m\.ask !== "string" \|\| document\.activeElement !== frame[^\n]*\|\| !\(await shipped\(\)\)\) return answer\("refused"\);/);
-    assert.match(toolJs, /const shipped = async \(\) => \{\n\s*const was = opened \?\? [^\n]*\n\s*if \(!was\?\.getStarted\) return false;[\s\S]{0,200}?return now\?\.getStarted === true && now\.version === was\.version;/);
-    // What the screen is changes only on its own load (the way in's second), never when the way in answers.
-    assert.match(toolJs, /if \(pending && \+\+wayLoads === 2\) \(opened = pending\)/);
-    assert.equal(toolJs.match(/(?<!let )\bopened = /g)?.length, 1, "opened is set in one place");
+    assert.match(toolJs, /async function answerAllow\(m, frame, c, shipped, loadNow, clicked\) \{[\s\S]{0,400}?if \(typeof m\.ask !== "string" \|\| !clicked \|\| !\(await shipped\(\)\)\) return answer\("refused"\);/);
+    assert.match(toolJs, /const shipped = async \(\{ settled = false \} = \{\}\) => \{\n\s*const was = settled \? await gate\.settled\(\) : await gate\.now\(\);\n\s*if \(!was\?\.getStarted\) return false;[\s\S]{0,200}?return now\?\.getStarted === true && now\.version === was\.version;/);
+    // What the screen is changes only on its own load (the way in's second), never when the way in answers
+    // (screen-gate.js, tested in screen-gate.test.ts): each way in and each load go to the gate, and only there.
+    assert.equal(toolJs.match(/gate\.way\(/g)?.length, 2, "the first way in and a Reload in place");
+    assert.match(toolJs, /frame\.addEventListener\("load", \(\) => gate\.load\(\)\);/);
+    // The setup read is answered as the screen a Reload in place brings; a sheet or Allow as the one that is there.
+    assert.match(toolJs, /if \(m\.type === "setup"\) answerSetup\(m, frame, \(\) => shipped\(\{ settled: true \}\)\);/);
+    assert.match(toolJs, /if \(m\.type === "ask"\) answerAsk\(m, frame, shipped, drawerApi\);/);
     // What Allow shows and sets is the server's record of the ask (allow-asks.ts), read back for the screen's load, never the message.
-    assert.match(toolJs, /answerAllow\(m, frame, c, shipped, \(\) => opened\?\.load \?\? null\)/);
+    assert.match(toolJs, /answerAllow\(m, frame, c, shipped, \(\) => gate\.opened\?\.load \?\? null, clicked\)/);
+    // Allow's click is checked as it starts (focus and the owner's activation), and the ask must follow that start.
+    assert.match(toolJs, /if \(m\.type === "allow-start"\) allowStart = document\.activeElement === frame && navigator\.userActivation\?\.isActive !== false \? \{ id: m\.id, at: Date\.now\(\) \} : null;/);
+    assert.match(toolJs, /const clicked = allowStart\?\.id === m\.id && Date\.now\(\) - allowStart\.at < ALLOW_ROUND_TRIP_MS;\n\s*allowStart = null;/);
     assert.match(toolJs, /const recorded = load \? await api\(`\/allow\/\$\{enc\(m\.ask\)\}\?load=\$\{enc\(load\)\}`\)/);
     const allowJs = readFileSync(resolve(app, "allow.js"), "utf8");
     assert.doesNotMatch(allowJs, /method: "PUT"/, "allow.js sets nothing itself");

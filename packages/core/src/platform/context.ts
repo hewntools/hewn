@@ -100,6 +100,20 @@ export interface Shared {
  * (`this.d.grants.offers()`). Settings a host or a test may change after start (`confirmWaitMs`,
  * `heartbeatMs` …) are read from the facade each time.
  */
+/**
+ * The Official Tool a tool's active version was installed from, unchanged since: its id on the shelf. Null for one the
+ * owner built or changed.
+ */
+export function madeByOfficial(registry: Registry, capabilityId: string): string | null {
+  const cap = registry.getCapability(capabilityId);
+  if (!cap?.activeVersion || cap.archivedAt) return null;
+  const row = registry.getVersion(capabilityId, cap.activeVersion);
+  const source = row?.manifest.source;
+  if (!row || source?.from !== "hub") return null;
+  const made = registry.getBuild(row.buildId);
+  return made?.builder === "bundle" && (made.request as { source?: { from?: string } }).source?.from === "hub" ? source.id : null;
+}
+
 export class Domain {
   protected platform: Platform;
   protected d: Domains;
@@ -113,6 +127,11 @@ export class Domain {
   protected logger: (message: string) => void;
   protected events: Events;
   protected loaded: Map<string, { files: Files; bundle: string }>;
+
+  /** canSee (auth.ts), with Get started kept from agents and tools only as shipped (madeByOfficial). */
+  protected canSee(agent: Agent, capabilityId: string): boolean {
+    return canSee(agent, capabilityId, (id) => madeByOfficial(this.registry, id) === id);
+  }
 
   constructor(s: Shared) {
     const p = (this.platform = s.platform);
@@ -167,7 +186,7 @@ export class Domain {
 
   protected visibleActive(agent: Agent, capabilityId: string) {
     const cap = this.registry.getCapability(capabilityId);
-    if (!cap || cap.activeVersion === null || cap.archivedAt || !canSee(agent, cap.id)) {
+    if (!cap || cap.activeVersion === null || cap.archivedAt || !this.canSee(agent, cap.id)) {
       throw new PlatformError("not_found", `no capability '${capabilityId}'`);
     }
     return cap;

@@ -7,6 +7,7 @@ import { api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, 
 import { btnGlyph } from "./glyphs.js";
 import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, settings, stillHere, topBar, view } from "./frame.js";
 import { bundleTile, firstNotice, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolRef } from "./install.js";
+import { isDark } from "./appearance.js";
 import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
 import { openCapability } from "./tool-actions.js";
@@ -17,6 +18,26 @@ const PER_PAGE = 9;
 
 /** A card image's URL: it carries the release, so an upgrade's new screens aren't hidden by a cached old one. */
 const imageUrl = (c, name) => `/api/hub/${enc(c.id)}/image/${name}?v=${enc(c.release)}`;
+
+/**
+ * One of a tool's card images (`screen`, `widget`) in the theme the page is drawn in: its dark one (`screen-dark`) on a
+ * dark page, when it has one. It follows a change live: the owner's choice in Settings, or the system's while
+ * Appearance follows it (themedImages).
+ */
+function shotImg(c, name, attrs = {}) {
+  const light = imageUrl(c, name);
+  const dark = c.images.includes(`${name}-dark`) ? imageUrl(c, `${name}-dark`) : light;
+  return h("img", { ...attrs, src: isDark() ? dark : light, "data-light": light, "data-dark": dark });
+}
+/** Every card image on the page, in the theme it's drawn in now. */
+const themedImages = () => {
+  for (const img of document.querySelectorAll("img[data-dark]")) {
+    const src = isDark() ? img.dataset.dark : img.dataset.light;
+    if (img.getAttribute("src") !== src) img.setAttribute("src", src);
+  }
+};
+addEventListener("hewn:theme", themedImages);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themedImages);
 
 /**
  * What a tool needs, in words, for its card: nothing shown when it needs nothing; the hosts it
@@ -57,15 +78,48 @@ function secretCard(k, name) {
 /** The Official mark: Hewn's 16px tile and the word, in the accent's ink. */
 const official = () => h("span", { class: "row tight hub-official" }, brandTile(16), h("span", { class: "small" }, "Official"));
 
+/** Why a card's Install waits for a tool that needs others first, in words (its title, and a screen reader's): "Issue Tracker depends on GitHub connection, install it first." */
+function firstWords(c, shelf = []) {
+  const ns = c.missing.map((id) => firstName(id, shelf));
+  return `${c.name} depends on ${andList(ns)}, ${installFirst(ns)}`;
+}
+
+/** The words after the tools: "install it first." for one, "install them first." for more. */
+const installFirst = (ns) => `install ${ns.length === 1 ? "it" : "them"} first.`;
+
+/** A tool a card's tool needs, as the card names it: "GitHub connection", "Plant Log", or its id when Official Tools don't have it. */
+function firstName(id, shelf = []) {
+  const x = shelf.find((t) => t.id === id);
+  return !x ? id : x.kind === "connection" ? `${x.name} connection` : x.name;
+}
+
 /**
- * Why a card's Install waits for a tool that needs others first, in words, each tool with its glyph: "Issue Tracker
- * depends on the GitHub connection. Install the GitHub connection first." (Not "it": on a card, that could be the
- * card's tool.) `names`: see toolRef.
+ * The same words as firstWords, shown on the card, each tool with its glyph as everywhere in the web client: the
+ * card's own, then each it needs as a link to its page in Official Tools ("◎ Issue Tracker depends on ◎ GitHub
+ * connection, install it first.").
  */
-function firstWords(c, names = {}) {
-  const named = (id) => (names.shelf?.find((t) => t.id === id)?.kind === "connection" ? ["the ", toolRef(id, names), " connection"] : [toolRef(id, names)]);
-  const list = c.missing.flatMap((id, i, all) => [i === 0 ? "" : i === all.length - 1 ? " and " : ", ", ...named(id)]);
-  return [toolRef(c.id, names), " depends on ", ...list, ". Install ", ...(c.missing.length === 1 ? named(c.missing[0]) : ["them"]), " first."];
+function firstLine(c, names = {}) {
+  const shelf = names.shelf ?? [];
+  const link = (id) => {
+    const x = shelf.find((t) => t.id === id);
+    return x ? h("a", { class: "hub-card-first", href: `${HEWNS_TOOLS}/${enc(id)}` }, toolRef(id, names), x.kind === "connection" ? " connection" : "") : toolRef(id, names);
+  };
+  // As andList joins them: "A, B and C".
+  const ns = c.missing.map(link);
+  const list = ns.flatMap((n, i) => [i === 0 ? "" : i === ns.length - 1 ? " and " : ", ", n]).filter((x) => x !== "");
+  return [toolRef(c.id, names), " depends on ", ...list, `, ${installFirst(ns)}`];
+}
+
+/** A click handler that runs once at a time: a second tap while the first is still opening does nothing. */
+function oneAtATime(run) {
+  let busy = false;
+  return () => {
+    if (busy) return;
+    busy = true;
+    Promise.resolve()
+      .then(run)
+      .finally(() => (busy = false));
+  };
 }
 
 /** The Install button of a card, or of a tool's page: Hewn's install glyph and the word. */
@@ -78,15 +132,16 @@ const installButton = (attrs, words = "Install") => h("button", attrs, btnGlyph(
  */
 function hubCard(c, { modelReady = true, names, guide = false } = {}) {
   // The screen fills its 16:9 frame (the shots are taken at 16:9), cut at the bottom if anything.
-  const shot = c.images.includes("screen") ? h("img", { src: imageUrl(c, "screen"), alt: "", loading: "lazy" }) : h("span", { class: "hub-shot-empty" }, bundleTile(c, 48));
+  const shot = c.images.includes("screen") ? shotImg(c, "screen", { alt: "", loading: "lazy" }) : h("span", { class: "hub-shot-empty" }, bundleTile(c, 48));
   let install = null;
   if (!c.installed) {
     const waits = c.missing.length > 0;
     // Off, it says why: on hover (its title), to a screen reader (described by the line), and on a tap or click, which
     // shows the line above the card's foot (a phone has no hover).
-    const why = waits ? h("p", { class: "small warn-text hub-card-why", id: `hub-first-${c.id}`, role: "status", hidden: true }, h("span", {}, firstWords(c, names))) : null; // one span: the line is a sentence, not flex items
-    const button = installButton({ class: "sm hub-card-install", "aria-label": `Install ${c.name}`, ...(waits ? { "aria-disabled": "true", title: why.textContent, "aria-describedby": why.id } : {}) });
-    button.addEventListener("click", () => (waits ? (why.hidden = false) : installFromHub(c.id, { open: guide }).catch(fail)));
+    const why = waits ? h("p", { class: "small warn-text hub-card-why", id: `hub-first-${c.id}`, role: "status", hidden: true }, ...firstLine(c, names)) : null;
+    const button = installButton({ class: "sm hub-card-install", "aria-label": `Install ${c.name}`, ...(waits ? { "aria-disabled": "true", title: firstWords(c, names?.shelf), "aria-describedby": why.id } : {}) });
+    // One sheet for a double tap: the second waits for the first to open.
+    button.addEventListener("click", waits ? () => (why.hidden = false) : oneAtATime(() => installFromHub(c.id, { open: guide }).catch(fail)));
     install = { why, button };
   }
   // The card is a box, its name the link (stretched over the whole card), so Install can sit in it as a button of its own.
@@ -142,8 +197,8 @@ function guideCard(gs) {
       appIcon(gs, { size: 28 }),
       // bare-name: the eyebrow is Get started's label beside its own icon.
       h("span", { class: "eyebrow" }, "Get started"),
-      // Its steps, as Get started draws them: what first (done), this way in (here), and the five screens after it.
-      h("span", { class: "guide-steps grow", role: "img", "aria-label": "Step 2 of 7" }, h("i", { class: "done" }), h("i", { class: "here" }), ...Array.from({ length: 5 }, () => h("i"))),
+      // Its steps, as Get started draws them: what first (done), this way in (here), and the six screens after it.
+      h("span", { class: "guide-steps grow", role: "img", "aria-label": "Step 2 of 8" }, h("i", { class: "done" }), h("i", { class: "here" }), ...Array.from({ length: 6 }, () => h("i"))),
       h("a", { class: "btn link sm", href: `#/app/${GET_STARTED}` }, "Back to ", capRef(gs, GET_STARTED, { size: 16 })),
     ),
     h("h2", { class: "flush" }, "Start with something ready"),
@@ -204,8 +259,8 @@ async function hubPage(q) {
 }
 
 /** A screenshot, larger: the whole image, over the page; a click or Esc closes it. */
-const enlarge = (src, alt) =>
-  modal((close) => [h("img", { class: "lightbox-img", src, alt, onclick: () => close() }), sheetActions(h("button", { onclick: () => close() }, "Close"))], { width: 1200, cls: "lightbox" });
+const enlarge = (c, name, alt) =>
+  modal((close) => [shotImg(c, name, { class: "lightbox-img", alt, onclick: () => close() }), sheetActions(h("button", { onclick: () => close() }, "Close"))], { width: 1200, cls: "lightbox" });
 
 /**
  * Q3 one of the Official Tools: its page. From Get started (`?guide=get-started`), the tool opens once it's installed.
@@ -227,7 +282,7 @@ async function hubToolPage(id, q) {
   const mine = t.installedAs && all.find((c) => c.id === t.installedAs);
   // The screen sets out the tool with its widget; the widget alone only when there's no screen.
   const shots = t.images.includes("screen") ? ["screen"] : t.images.filter((n) => n === "widget");
-  const install = () => installFromHub(t.id, { open: guide }).catch(fail);
+  const install = oneAtATime(() => installFromHub(t.id, { open: guide }).catch(fail));
   // Q5 its source: the install sheet's code browser, on the tool as it ships.
   const source = () => sourceSheet(t, { code: `/hub/${enc(t.id)}/code`, origin: "Official" }).catch(fail);
   // The tools it names, by name with their glyphs.
@@ -239,9 +294,8 @@ async function hubToolPage(id, q) {
     ...(t.worksWith ?? []).map((x) => h("li", {}, h("span", { class: "pill" }, "tool"), h("div", { class: "grow" }, h("span", {}, "Works with ", toolRef(x, names)), h("span", { class: "sub" }, "Optional")))),
   ].filter(Boolean);
   const shot = (n) => {
-    const src = imageUrl(t, n);
     const alt = `${t.name}: ${n === "screen" ? "its screen" : "its widget"}`;
-    return h("button", { class: `hub-shot-btn ${n}`, "aria-label": `${alt}, larger`, onclick: () => enlarge(src, alt) }, h("img", { src, alt }));
+    return h("button", { class: `hub-shot-btn ${n}`, "aria-label": `${alt}, larger`, onclick: () => enlarge(t, n, alt) }, shotImg(t, n, { alt }));
   };
   view(
     topBar("", { back: back() }),

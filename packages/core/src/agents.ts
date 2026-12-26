@@ -67,7 +67,7 @@ export interface PendingRequest {
   /** Pre-checked at approval: what it asked for, or on a reconnect only what the agent has now. */
   suggested: Scope[];
   /** On a reconnect: what the agent may do now (the owner may have narrowed it since it first connected). */
-  current: { scopes: Scope[]; capabilities: "*" | string[]; except: string[] } | null;
+  current: { scopes: Scope[]; capabilities: "*" | string[]; except: string[]; approvalMode: ApprovalMode } | null;
   userCode: string;
   via: "local" | "tunnel";
   /** The host it is connecting through (hewn.example.com, a tunnel's, 127.0.0.1:7717). */
@@ -312,8 +312,8 @@ export class AgentStore {
   }
 
   /** Every agent and whether it can use one tool. */
-  forTool(capabilityId: string): ToolAgent[] {
-    return this.list().map((a) => ({ id: a.id, name: a.name, canUse: canSee(this.get(a.id)!, capabilityId), default: a.capabilities === "*" ? "all" : "some" }));
+  forTool(capabilityId: string, asShipped?: (id: string) => boolean): ToolAgent[] {
+    return this.list().map((a) => ({ id: a.id, name: a.name, canUse: canSee(this.get(a.id)!, capabilityId, asShipped), default: a.capabilities === "*" ? "all" : "some" }));
   }
 
   // ---------- registration (RFC 7591) ----------
@@ -420,8 +420,8 @@ export class AgentStore {
 
   /** What an existing agent may do now, or null. */
   private currentGrant(agentId: string): PendingRequest["current"] {
-    const a = this.sql.prepare("SELECT scopes, capabilities FROM agents WHERE id = ?").get(agentId);
-    return a ? { scopes: json<Scope[]>(a.scopes), capabilities: json<"*" | string[]>(a.capabilities), except: this.except(agentId) } : null;
+    const a = this.sql.prepare("SELECT scopes, capabilities, approval_mode FROM agents WHERE id = ?").get(agentId);
+    return a ? { scopes: json<Scope[]>(a.scopes), capabilities: json<"*" | string[]>(a.capabilities), except: this.except(agentId), approvalMode: a.approval_mode === "live" ? "live" : "wait" } : null;
   }
 
   /** See PendingRequest.reconnects. */
@@ -444,9 +444,11 @@ export class AgentStore {
    * The owner's decision. Approval may narrow the requested scopes, never widen them. Naming it
    * like an existing agent reconnects that agent (its old tokens stop working); scopes and tools
    * left unsaid then stay as the owner last set them, so reconnecting never quietly widens it. The
-   * tools it was switched off for stay off too, unless the approval limits it to some tools.
+   * tools it was switched off for stay off too, unless the approval limits it to some tools. Its approval mode, when
+   * the owner chose one on the sheet (#506), is set with it; unsaid, a new agent starts as "wait" and a reconnected one
+   * keeps its own.
    */
-  decide(id: string, d: { approve: false } | { approve: true; name?: string; scopes?: Scope[]; capabilities?: "*" | string[] }): { agentId?: string } {
+  decide(id: string, d: { approve: false } | { approve: true; name?: string; scopes?: Scope[]; capabilities?: "*" | string[]; approvalMode?: ApprovalMode }): { agentId?: string } {
     this.expireRequests();
     const r = this.sql.prepare("SELECT r.*, c.name AS client_name FROM oauth_requests r JOIN oauth_clients c ON c.client_id = r.client_id WHERE r.id = ?").get(id);
     if (!r || r.status !== "pending") throw new PlatformError("not_found", "no such pending connection request (it may have expired: ask the agent to connect again)");
@@ -454,6 +456,7 @@ export class AgentStore {
       this.sql.prepare("UPDATE oauth_requests SET status = 'denied', decided_at = ? WHERE id = ?").run(iso(now()), id);
       return {};
     }
+    if (d.approvalMode !== undefined && !APPROVAL_MODES.includes(d.approvalMode)) throw new PlatformError("invalid_request", 'approvalMode must be "wait" (Checking required) or "live" (Full auto)');
     const requested = json<Scope[]>(r.scopes);
     const name = d.name?.trim() || this.suggestName(r).name;
     const agentId = slug(name);
@@ -473,6 +476,7 @@ export class AgentStore {
       )
       .run(agentId, name, r.client_id, JSON.stringify(scopes), JSON.stringify(requested), JSON.stringify(caps), r.via, hostOf(r.issuer), at);
     if (caps !== "*") this.sql.prepare("DELETE FROM agent_except WHERE agent_id = ?").run(agentId);
+    if (d.approvalMode) this.sql.prepare("UPDATE agents SET approval_mode = ? WHERE id = ?").run(d.approvalMode, agentId);
     this.sql.prepare("UPDATE oauth_requests SET status = 'approved', agent_id = ?, decided_at = ? WHERE id = ?").run(agentId, at, id);
     // Other requests from the same client (an earlier attempt, another tab) are moot now.
     this.sql.prepare("DELETE FROM oauth_requests WHERE status = 'pending' AND client_id = ?").run(r.client_id);

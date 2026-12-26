@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, platform, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BUNDLED } from "./app-dir.ts";
+import { BUNDLED, DEFAULT_HOME } from "./app-dir.ts";
 import { isWsl } from "./open-url.ts";
 
 /**
@@ -137,6 +137,21 @@ const fail = (what: string, r: ReturnType<typeof run>): never => {
 };
 
 const unxml = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
+/**
+ * Whether `hewn service install`, typed as it is in a new terminal, sets up the Hewn at this home and port: the usual
+ * home (~/.hewn) on the usual port. Get started shows that command only then.
+ */
+export function usualService(homeRoot: string, port: number): boolean {
+  const real = (p: string) => {
+    try {
+      return realpathSync(p);
+    } catch {
+      return p;
+    }
+  };
+  return port === 7717 && real(homeRoot) === real(DEFAULT_HOME);
+}
 
 /** Home and port of the installed service, read from its plist or systemd unit (undefined if not installed). */
 export function installed(path = unitPath()): { homeRoot: string; port: number } | undefined {

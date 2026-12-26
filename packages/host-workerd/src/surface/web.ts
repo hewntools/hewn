@@ -19,6 +19,8 @@ import { SKILL_URL } from "@hewntools/core/skill.ts";
 import type { IntakeProgress, IntakeReply, IntakeRequest } from "./intake-types.ts";
 import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type Hosted, type SurfaceHost, type TunnelStatus } from "./host.ts";
 import { loadOfTicket, passesOf, readAsk, rememberRenewal } from "./allow-asks.ts";
+import { getStartedInstall, installGetStarted } from "./get-started.ts";
+import { recordProposals, takeProposal } from "./rule-proposals.ts";
 import { body, cookieValue, errorBody, esc, hexDigest, json, readJson, sse, STATUS, typeOf, validated } from "./http.ts";
 import { fetchLink } from "./fetch-link.ts";
 import { SHARE_PREFIX } from "./public.ts";
@@ -126,7 +128,7 @@ const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your ac
  */
 export const WEB_CODE = [
   ...["index.html", "boot.js", "app.js", "kit.js", "passkey.js", "app.css"],
-  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "settings", "setup-sheets", "share", "tool", "tool-actions", "tool-model", "turns", "versions", "widgets"].map((m) => `app/${m}.js`),
+  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "screen-gate", "settings", "setup-sheets", "share", "tool", "tool-actions", "tool-model", "turns", "versions", "widgets"].map((m) => `app/${m}.js`),
 ];
 let webBuild: Promise<string> | undefined;
 
@@ -600,9 +602,14 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   // lowering what was told. A page that doesn't say which tells nothing.
   if (resource === "inbox" && id === "release" && method === "POST") {
     platform.agents(owner); // owner only
-    const shown: unknown = (await readJson(req)).version;
+    const body = await readJson(req);
+    const shown: unknown = body.version;
     const running = host.version ? await host.version().catch(() => undefined) : undefined;
-    if (typeof shown === "string" && parseVersion(shown) && running && (cmpVersion(shown, running) ?? 1) <= 0) tell(platform, shown);
+    if (typeof shown === "string" && parseVersion(shown) && running && (cmpVersion(shown, running) ?? 1) <= 0) {
+      tell(platform, shown);
+      // The question went with it: asked, answered or not (no answer is a no), and not asked again.
+      if (body.askedUsage === true && platform.registry.getKv(USAGE_ASKED) === undefined) platform.registry.setKv(USAGE_ASKED, shown);
+    }
     return { ok: true };
   }
 
@@ -631,7 +638,18 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     }
   }
 
-  // The owner's standing rules for building, for every tool (one per line; the intake adds to them, the builder reads them).
+  // A rule the intake proposed (rule-proposals.ts): the owner keeps it, or not, once, from this session only. Keep
+  // saves exactly what was proposed; Not now drops it.
+  if (resource === "instructions" && id === "proposals" && sub && method === "POST" && (arg === "keep" || arg === "not-now")) {
+    const p = takeProposal(platform, sub, (await readJson(req))?.session);
+    if (arg === "not-now") return { kept: false };
+    const entry = [{ scope: p.scope, text: p.text }];
+    const done = platform.applyIntakeMemory(owner, p.capabilityId, p.what === "remember" ? entry : [], p.what === "forget" ? entry : []);
+    return { kept: true, changed: done[p.what].length > 0 };
+  }
+
+  // The owner's standing rules for building, for every tool (one per line; the builder reads them; a rule the intake
+  // proposes is added once the owner keeps it).
   if (resource === "instructions" && !id) {
     if (method === "PUT") return { lines: platform.setInstructions(owner, undefined, (await readJson(req)).text) };
     return { lines: platform.instructions(owner) };
@@ -720,6 +738,13 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     });
   }
 
+  // The usage counts' question, asked in Hewn's own dialog (Get started's step): kept, so no other place asks it again.
+  if (resource === "settings" && id === "usage-asked" && method === "POST") {
+    platform.agents(owner); // owner only
+    if (platform.registry.getKv(USAGE_ASKED) === undefined) platform.registry.setKv(USAGE_ASKED, "get-started");
+    return { ok: true };
+  }
+
   // Hewn's Allow (#497): the ask Get started's screen had Hewn record, for the confirm the page draws over it, and on
   // the owner's Allow, exactly that change, once. Only this, the owner's own session, reads or confirms one.
   if (resource === "allow" && id) {
@@ -730,15 +755,17 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
 
   if (resource === "settings") {
     platform.agents(owner); // owner only
+    // Whether the usage counts' question was asked, wherever (Get started reads it through hewn.setup()).
+    const asked = { usageAsked: platform.registry.getKv(USAGE_ASKED) !== undefined };
     if (method === "PUT") {
       const change = await readJson(req);
       // Hosted: the host manages how long an untouched Home keeps asking (HOSTED_HOME_IDLE_MINUTES).
       if (host.hosted && change?.homeIdleMinutes !== undefined) throw new PlatformError("invalid_request", `the host sets how long an untouched Home keeps asking for changes (${HOSTED_HOME_IDLE_MINUTES} minutes)`);
-      const next = await host.settings.write(pick(change, ["builder", "intake", "maxBuildAttempts", "sandbox", "backupDir", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "releaseCheck", "usageCounts", "claudeRunsOn", "homeIdleMinutes"]));
+      const next = await host.settings.write(pick(change, ["builder", "intake", "maxBuildAttempts", "sandbox", "backupDir", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "agentApprovalMode", "releaseCheck", "usageCounts", "claudeRunsOn", "homeIdleMinutes"]));
       host.log(`web settings changed: ${JSON.stringify(next)}`);
-      return { ...next, ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
+      return { ...next, ...asked, ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
     }
-    return { ...(await host.settings.read()), ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
+    return { ...(await host.settings.read()), ...asked, ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
   }
 
   // Settings → Models: provider keys (write-only), tiers, budget, the model catalog, spend.
@@ -795,7 +822,12 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
 
   // Home: a layout of icons and widgets. Widgets draw their cached view first, then refresh one by one. `changes`: where
   // Home's question for what changed since starts.
-  if (resource === "home" && !id && method === "GET") return { layout: platform.homeLayout(owner), sort: platform.homeSort(owner), density: platform.homeDensity(owner), gallery: platform.widgetGallery(owner), changes: platform.homeChanges(owner, null).at };
+  // A new Hewn's Get started, still to be installed: Home says how it goes; Try again installs it again.
+  if (resource === "home" && id === "get-started" && method === "POST") {
+    if (host.shelf) void installGetStarted(platform, host, (m) => host.log(m));
+    return { getStarted: getStartedInstall(platform) };
+  }
+  if (resource === "home" && !id && method === "GET") return { getStarted: getStartedInstall(platform), layout: platform.homeLayout(owner), sort: platform.homeSort(owner), density: platform.homeDensity(owner), gallery: platform.widgetGallery(owner), changes: platform.homeChanges(owner, null).at };
   // Home's folders alone: search finds a tool by its folder's name, and asks for no more than that.
   if (resource === "home" && id === "folders" && method === "GET") return { folders: platform.homeFolders(owner), hidden: platform.homeHidden(owner) };
   // An open Home's question, every few seconds: what changed since it last asked.
@@ -877,7 +909,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       // OAuth connection requests waiting for the owner.
       if (sub && method === "POST") {
         const b = await readJson(req);
-        return platform.decideAgent(owner, sub, b.approve ? { approve: true, name: b.name, scopes: b.scopes as Scope[], capabilities: b.capabilities } : { approve: false });
+        return platform.decideAgent(owner, sub, b.approve ? { approve: true, name: b.name, scopes: b.scopes as Scope[], capabilities: b.capabilities, ...(b.approvalMode !== undefined ? { approvalMode: b.approvalMode } : {}) } : { approve: false });
       }
       return platform.pendingAgents(owner);
     }
@@ -906,6 +938,8 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     // A turn of the tool's thread: the owner's message joins the thread now (another tab sees it on its way), the
     // conversation the intake reads is the thread's, and the reply joins it once it comes. One at a time per tool.
     let thread: ThreadReply | undefined;
+    // Hewn's to fill in, never the client's.
+    delete body.threadBefore;
     if (body.thread === true) {
       if (body.mode !== "modify" || !body.capabilityId || body.polish) throw new PlatformError("invalid_request", "a thread is a tool's: mode modify, with its capabilityId");
       if (typeof body.turn?.content !== "string" || !body.turn.content.trim()) throw new PlatformError("invalid_request", "turn: the owner's message, as text");
@@ -915,9 +949,9 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       thread = new ThreadReply(capabilityId, seq);
       threadReplies.set(capabilityId, thread);
       body.messages = platform.threadTurns(capabilityId);
-      // What led to the thread's last version goes along, as "Continue the last conversation" sent it.
-      const last = platform.threadLastBuild(capabilityId);
-      if (body.earlier === undefined && last) body.earlier = { buildId: last };
+      // What came before it in the thread: its last entries, as a build gets them (THREAD.md), not one earlier conversation.
+      const before = platform.threadRecent(capabilityId);
+      if (before.length) body.threadBefore = before;
     }
     // Nothing may leave the thread waiting: a request refused before the intake runs ends its turn there too.
     const prepare = async () => {
@@ -952,7 +986,8 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         // The owner's intake conversations, for their own reference/debugging (never shown to agents).
         host.intakeLog?.({ at: new Date().toISOString(), mode: body.mode, capabilityId: body.capabilityId, messages: body.messages, reply, error }).catch(() => {});
       };
-      // The owner's standing rules, for the intake to follow (and add to: what it remembers is saved below, and shown as saved).
+      // The owner's standing rules, for the intake to follow (and to propose more: what it asks to remember is recorded
+      // below, for the owner to keep or not).
       const instructions = { global: platform.instructions(owner), ...(currentManifest ? { tool: platform.instructions(owner, body.capabilityId!) } : {}) };
       // What the owner attached (the client sends refs): the bytes come from the store, for the intake to read.
       if (!Array.isArray(body.messages)) throw new PlatformError("invalid_request", "messages must be a list");
@@ -977,9 +1012,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       const ships = new Set(shelf.map((t) => t.id));
       const linked = (named ?? []).filter((id) => ships.has(id));
       if (linked.length) (reply as IntakeReply).official = linked;
+      // What it asks to remember or drop: proposed, saved only when the owner keeps it (rule-proposals.ts).
       const { remember, forget, ...rest } = reply as IntakeReply;
-      const saved = platform.applyIntakeMemory(owner, body.capabilityId, remember, forget);
-      return saved.remember.length || saved.forget.length ? { ...rest, saved } : rest;
+      const turn = Array.isArray(body.messages) ? body.messages.filter((m) => m?.role === "user").length : 0;
+      const proposed = recordProposals(platform, owner, { capabilityId: body.capabilityId, session: body.session, turn }, remember, forget);
+      return proposed.remember.length || proposed.forget.length ? { ...rest, proposed } : rest;
     };
     // With Accept: text/event-stream the answer streams as it is written: progress events, then reply (or error).
     if (!/text\/event-stream/.test(req.headers.get("accept") ?? "")) {
@@ -1382,6 +1419,8 @@ export interface InboxItem {
   command?: string;
   /** "updates": the tools that have one, for the row's icons. */
   capabilityIds?: string[];
+  /** "release": the usage counts' question goes with it (asked once after an update, never on a hosted Hewn: #492). */
+  askUsage?: boolean;
   /**
    * "get-started": the update brought Get started, which this Hewn doesn't have (it came from before 0.5.0): a row that
    * opens its page in Official Tools to install it. Nothing is installed by itself.
@@ -1396,6 +1435,11 @@ export interface InboxItem {
 
 /** The version of Hewn the owner was last told about (the Inbox's notice after an upgrade), in platform_kv. */
 export const RELEASE_TOLD = "inbox:release-told";
+/**
+ * Where the usage counts' question was asked (#492), in platform_kv: "get-started" (its step, in Hewn's own dialog) or
+ * the version whose notice asked it in the Inbox. One record for both places: once asked, neither asks again.
+ */
+export const USAGE_ASKED = "usage-counts:asked";
 /** The first version that says so: a Hewn on an older one runs a checkout ahead of its release, and says nothing. */
 const RELEASE_TOLD_FROM = "0.4.14";
 /** A release version: its numbers and pre-release identifiers ("0.4.14-rc.2+abc" → [0, 4, 14], ["rc", 2]); null for anything else ("unknown", a number). */
@@ -1463,11 +1507,18 @@ const shippedGetStarted = (platform: Platform, id: string) => id === GET_STARTED
  * The owner's Allow on an ask (allow-asks.ts): used up whatever happens next, then exactly its change. Hewn's own
  * settings in one write; each agent the confirm listed (`agents`), one at a time. What was set and what wasn't, with why.
  */
-async function confirmAsk(platform: Platform, host: SurfaceHost, owner: Agent, id: string, body: { load?: unknown; agents?: unknown } | undefined) {
+async function confirmAsk(platform: Platform, host: SurfaceHost, owner: Agent, id: string, body: { load?: unknown; agents?: unknown; settings?: unknown } | undefined) {
   const { change } = readAsk(platform, id, String(body?.load ?? ""), { take: true });
-  const { approvalMode, codeReading, secondLook } = change.set;
+  // Only what the confirm listed: its own settings by name (`settings`), and the agents (`agents`). A recorded setting
+  // the confirm didn't show (it was already so when the confirm opened) is left as it is now.
+  const listed = new Set(Array.isArray(body?.settings) ? body.settings.filter((k): k is string => typeof k === "string") : []);
+  const { approvalMode } = change.set;
+  const codeReading = listed.has("codeReading") ? change.set.codeReading : undefined;
+  const secondLook = listed.has("secondLook") ? change.set.secondLook : undefined;
+  // An approval style also sets where the agents that connect later start (#506), when the confirm listed that too.
+  const later = listed.has("agentApprovalMode") ? approvalMode : undefined;
   const out: { settings: Record<string, unknown> | null; settingsError?: { status: number; message: string }; agents: { id: string; ok: boolean; status?: number; message?: string }[] } = { settings: null, agents: [] };
-  const settings = { ...(codeReading ? { codeReading } : {}), ...(secondLook ? { buildPasses: passesOf(secondLook) } : {}) };
+  const settings = { ...(codeReading ? { codeReading } : {}), ...(secondLook ? { buildPasses: passesOf(secondLook) } : {}), ...(later ? { agentApprovalMode: later } : {}) };
   if (Object.keys(settings).length) {
     try {
       out.settings = { ...(await host.settings.write(settings)), ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
@@ -1498,11 +1549,15 @@ async function getStartedRow(platform: Platform, host: Partial<Pick<SurfaceHost,
   // Its tile, as Official Tools show it: the row is drawn before it's installed.
   return [{ kind: "get-started", id: GET_STARTED, title: `${card.name} is in Official Tools`, detail: "Set up Hewn step by step.", severity: "info", action: `Add ${card.name} ›`, getStarted: { id: card.id, name: card.name, icon: card.icon } }];
 }
-export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, "version"> & Partial<Pick<SurfaceHost, "shelf">>): Promise<InboxItem[]> {
+export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, "version"> & Partial<Pick<SurfaceHost, "settings" | "hosted" | "shelf">>): Promise<InboxItem[]> {
   const version = host.version ? await host.version().catch(() => undefined) : undefined;
   // Not a release's version ("unknown"): nothing to say, nothing kept.
   if (!version || !parseVersion(version)) return [];
-  return [...noticeFor(platform, version), ...(await getStartedRow(platform, host))];
+  const notice = noticeFor(platform, version);
+  // The usage counts' question, once, with the first notice after an update while it's unanswered (a hosted Hewn sends none).
+  const askUsage =
+    notice.length > 0 && !host.hosted && !!host.settings && platform.registry.getKv(USAGE_ASKED) === undefined && (await host.settings.read().catch(() => ({ usageCounts: false }))).usageCounts === undefined;
+  return [...(askUsage ? notice.map((n) => ({ ...n, askUsage })) : notice), ...(await getStartedRow(platform, host))];
 }
 /** The notice for `version`, the one Hewn runs, if the owner wasn't told of it yet. */
 function noticeFor(platform: Platform, version: string): InboxItem[] {
@@ -1630,11 +1685,13 @@ export async function inboxList(platform: Platform, host: SurfaceHost, origin?: 
   const limited = !!agent && (agent.capabilities !== "*" || !!agent.except?.size);
   // A row about its tool can name another (what that tool wants to read or write to): for a limited agent that may not
   // see it, the row says "another tool" instead.
-  const mine = (n: { cut: boolean; tool?: string; self?: boolean }) => (n.cut ? !!n.self : !!n.tool && canSee(agent!, n.tool));
+  // Get started is kept from agents as shipped only (a tool of the owner's that took its name is like any other).
+  const shipped = (id: string) => platform.madeByOfficialTools(id) === id;
+  const mine = (n: { cut: boolean; tool?: string; self?: boolean }) => (n.cut ? !!n.self : !!n.tool && canSee(agent!, n.tool, shipped));
   type Row = { cut: boolean; tool?: string; self?: boolean; about?: InboxItem["about"]; detail: string } & Record<string, unknown>;
   const listed = rest
     .filter((n) => !limited || mine(n))
-    .map(({ cut: _, tool: __, self: ___, about, ...n }: Row) => (limited && about && !canSee(agent!, about.capabilityId) ? { ...n, detail: about.detail } : n));
+    .map(({ cut: _, tool: __, self: ___, about, ...n }: Row) => (limited && about && !canSee(agent!, about.capabilityId, shipped) ? { ...n, detail: about.detail } : n));
   // Rows counted but not listed: Home is where the owner sees them all.
   const answer = { items: listed, counts, total: rest.length, shown: listed.length, ...(listed.length < rest.length ? { more: `${origin ?? ""}/#/` } : {}) };
   // Cheap polling: the same answer has the same etag, made from this agent's answer only (so a change to a row it

@@ -287,20 +287,53 @@ async function instructionsSheet(c) {
   );
 }
 
-/** What the intake remembered (or dropped) for later builds, shown as saved, with Undo. */
-function memoryNotice(what, { scope, text }, cap) {
+/**
+ * A rule the intake proposes, to remember or to drop (rule-proposals.ts): saved only when the owner presses Keep (or
+ * Remove, for a rule to drop), once, from this conversation (`session`); Not now saves nothing. Once kept, it's shown
+ * as saved, with Undo.
+ */
+function memoryNotice(what, { scope, text, id }, cap, session) {
   const tool = scope === "tool" ? cap : null;
   const path = tool ? `/capabilities/${enc(tool.id)}/instructions` : "/instructions";
+  // A tool is named with its glyph (capRef).
+  const ref = tool ? capRef(tool, tool.id, { size: 18 }) : null;
+  const where = tool ? [" for ", ref] : [" for every tool"];
+  const keep = h("button", { type: "button", class: "sm" }, what === "remember" ? "Keep" : "Remove");
+  const notNow = h("button", { type: "button", class: "sm ghost" }, "Not now");
+  const el = h(
+    "div",
+    { class: "notice memory-notice" },
+    h("span", { class: "grow memory-text" }, what === "remember" ? ["Press Keep to save this as a rule", ...where, ": "] : ["Press Remove to remove this rule", ...where, ": "], text),
+    h("div", { class: "memory-actions" }, notNow, keep),
+  );
+  const answer = async (arg) => {
+    keep.disabled = notNow.disabled = true;
+    try {
+      await api(`/instructions/proposals/${enc(id)}/${arg}`, { method: "POST", body: { session } });
+    } catch (e) {
+      keep.disabled = notNow.disabled = false;
+      return fail(e);
+    }
+    if (arg === "not-now") return dismissed();
+    el.classList.add("ok");
+    put(el, h("span", { class: "grow memory-text" }, what === "remember" ? ["Saved as a rule", ...(tool ? [" for ", capRef(tool, tool.id, { size: 18 })] : []), ": "] : ["Removed the rule", ...(tool ? [" for ", capRef(tool, tool.id, { size: 18 })] : []), ": "], text), h("div", { class: "memory-actions" }, undo));
+  };
+  /** Not kept (Not now, or Undo after Keep): neutral, the rule as it is now, nothing to press. */
+  const dismissed = () => {
+    el.classList.remove("ok");
+    el.classList.add("dismissed");
+    put(el, h("span", { class: "grow memory-text" }, what === "remember" ? `Not saved: ${text}` : `Kept: ${text}`));
+  };
+  keep.addEventListener("click", () => answer("keep"));
+  notNow.addEventListener("click", () => answer("not-now"));
   const undo = h("button", { type: "button", class: "sm ghost" }, "Undo");
-  // V2: one line, "Saved as a rule: always Swedish copy", with Undo.
-  const el = h("div", { class: "notice ok memory-notice" }, h("span", { class: "grow memory-text" }, what === "remember" ? `Saved as a rule${tool ? ` for ${tool.name}` : ""}: ` : `Removed the rule${tool ? ` for ${tool.name}` : ""}: `, text), undo);
   undo.addEventListener("click", async () => {
     undo.disabled = true;
     try {
       const { lines } = await api(path);
       const next = what === "remember" ? lines.filter((l) => l !== text) : lines.includes(text) ? lines : [...lines, text];
       await api(path, { method: "PUT", body: { text: next.join("\n") } });
-      put(el, h("span", { class: "grow muted" }, what === "remember" ? `Not saved: ${text}` : `Kept: ${text}`));
+      dismissed();
     } catch (e) {
       undo.disabled = false;
       fail(e);

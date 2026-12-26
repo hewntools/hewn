@@ -33,7 +33,7 @@ import { backedUpToday, backupLocation, backupNow, listBackups, restoreBackup, s
 import { readConfig, writeConfig as saveConfig } from "../config.ts";
 import { type KeySource, masterKey } from "./master-key.ts";
 import { Tunnel, validTunnelConfig } from "./tunnel.ts";
-import { type ToolStatus, toolStatus } from "../setup/tools.ts";
+import { signInsFor, type ToolStatus, toolStatus } from "../setup/tools.ts";
 import { builderFetcher, builderGate, fetchPrefix, inImage, npmRun, rebuildJail } from "../builders/fetch.ts";
 import { type CliAgentName, isCliAgent } from "../builders/cli-agents.ts";
 import { claudeSignInCommand } from "../builders/sign-in.ts";
@@ -51,6 +51,7 @@ import { watchHealth } from "./watch.ts";
 import type { ActivityView } from "@hewntools/core/platform/activity.ts";
 import type { HostAllowance } from "@hewntools/core/models.ts";
 import { workerdBinary } from "../app-dir.ts";
+import { usualService } from "../service.ts";
 import { signalChild, signalGroup, stopLeftover } from "./group.ts";
 import { makeSecretsFolder, secretsFolder, secretsFolderName } from "../secrets-dir.ts";
 import { setScratch } from "../scratch.ts";
@@ -727,6 +728,8 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   // Builds and intakes are counted, so an update never runs under one, and one whose builder is downloading or updating
   // waits for it, and says so (builderGate).
   // The publisher's install script runs in a sandbox of its own (rebuildJail): it can't read the key or Hewn's data.
+  // Builders' sign-ins, a minute at a time for the ones that start a process to tell (setup/tools.ts signInsFor).
+  const signIns = signInsFor(o.home.root);
   const fetcher = !o.hosted && inImage() ? builderFetcher({ prefix: fetchPrefix(), log, run: (steps, signal) => npmRun(steps, { jail: rebuildJail(fetchPrefix()), signal }) }) : undefined;
   const gate = builderGate(fetcher);
   /** In the image: download a builder; `wait`: answer once it's done (the terminal), else at once (the web). */
@@ -928,7 +931,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     "/setup/sign-in-command": async () => (o.hosted ? {} : { command: claudeSignInCommand(o.home.root) }),
     // In the image: download a builder the owner picked in the web client (it answers at once; /setup/tools says how it goes).
     "/setup/fetch-builder": async (b) => fetchBuilder(b.name, false),
-    "/setup/tools": async () => [...(o.hosted ? [] : await (o.tools ?? (() => toolStatus(o.home.root, undefined, undefined, fetcher)))()), ...(o.remote ? [{ name: "remote", label: o.remote.label, found: true, loggedIn: true, remote: true }] : [])],
+    "/setup/tools": async () => [...(o.hosted ? [] : await (o.tools ?? (() => toolStatus(o.home.root, undefined, signIns, fetcher)))()), ...(o.remote ? [{ name: "remote", label: o.remote.label, found: true, loggedIn: true, remote: true }] : [])],
     "/models/catalog": async (b) => models(String(b.agent), b.fresh === true),
     "/models/allowance": async (b) => ({ allowance: await allowance(b.fresh === true) }),
     "/status/info": async (b) => {
@@ -938,7 +941,10 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       // HEWN_LOG_FILE) or Docker did; in Docker, a terminal's command goes through `docker compose exec`.
       const docker = process.env.HEWN_CONTAINER === "docker";
       const background = docker || !!process.env.HEWN_LOG_FILE;
-      return { machine: hostname().replace(/\.local$/, ""), background, docker, version: VERSION, dataFormat: DATA_FORMAT, lastBackup: listBackups(backupDir())[0]?.at ?? null, backupDir: backupDir(), latest: check ? (o.latest?.() ?? null) : null, newerLine: check ? (o.newerLine?.() ?? null) : null, notes: check ? (o.latestNotes?.() ?? []) : [] };
+      // Where Hewn runs and where its secrets key is kept, for Get started's words ("this Mac", "this Mac's Keychain");
+      // and whether `hewn service install` in a new terminal sets up this Hewn (the usual home and port).
+      const mac = !docker && process.platform === "darwin";
+      return { machine: hostname().replace(/\.local$/, ""), background, docker, mac, secretsKey: secretsKey.source, usualService: !docker && usualService(o.home.root, o.port), version: VERSION, dataFormat: DATA_FORMAT, lastBackup: listBackups(backupDir())[0]?.at ?? null, backupDir: backupDir(), latest: check ? (o.latest?.() ?? null) : null, newerLine: check ? (o.newerLine?.() ?? null) : null, notes: check ? (o.latestNotes?.() ?? []) : [] };
     },
     "/setup/connect": async (b, req, res) => {
       const send = ndjson(res);

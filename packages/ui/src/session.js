@@ -202,10 +202,13 @@
 
   /**
    * How far Hewn is set up (since Hewn 0.5.0; Get started as shipped with Hewn only): each step true (done) or false,
-   * never a value. Besides the steps: `builderSignIn` (what's left of the builder is its sign-in in a terminal) and
-   * `docker` (that terminal's command goes through Docker). "refused" for any other tool, and outside the web client.
+   * never a value. Besides the steps: `builderSignIn` (what's left of the builder is its sign-in in a terminal),
+   * `docker` (that terminal's command goes through Docker) and `usageAsked` (the usage counts' question was asked, here
+   * or in the Inbox). "refused" for any other tool, and outside the web client.
    */
-  const SETUP_STEPS = ["background", "builder", "builderSignIn", "modelKey", "agents", "publicAddress", "passkey", "backupFolder", "usageCounts", "docker"];
+  const SETUP_STEPS = ["background", "builder", "builderSignIn", "modelKey", "agents", "publicAddress", "passkey", "backupFolder", "usageCounts", "docker", "mac", "usageAsked", "hosted"];
+  // Where the secrets key is kept: a kind of place, one of these, never a value.
+  const KEY_PLACES = ["keychain", "libsecret", "file", "given"];
   const setups = new Map();
   let setupAsked = 0;
   const setup = () =>
@@ -222,7 +225,11 @@
       if (!resolve) return;
       setups.delete(e.data.id);
       const r = e.data.result;
-      resolve(r && typeof r === "object" ? Object.fromEntries(SETUP_STEPS.filter((k) => typeof r[k] === "boolean").map((k) => [k, r[k]])) : "refused");
+      resolve(
+        r && typeof r === "object"
+          ? { ...Object.fromEntries(SETUP_STEPS.filter((k) => typeof r[k] === "boolean").map((k) => [k, r[k]])), ...(KEY_PLACES.includes(r.secretsKey) ? { secretsKey: r.secretsKey } : {}) }
+          : "refused",
+      );
     });
 
   /**
@@ -239,6 +246,8 @@
       if (window.top === window.self) return resolve("refused");
       const id = ++allowAsked;
       allows.set(id, resolve);
+      // Told at once, on the click: the ask itself follows once it's recorded, which takes a round trip.
+      window.parent.postMessage({ hewn: 1, type: "allow-start", id }, "*");
       let plain;
       try {
         plain = JSON.parse(JSON.stringify(change ?? null));

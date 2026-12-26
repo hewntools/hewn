@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 import { writeConfig } from "@hewntools/cli/config.ts";
 import { formatChecks, runDoctor } from "@hewntools/cli/doctor.ts";
-import { busFix, installed, logToFile, plist, replaceConflict, status, stop, systemdUnit, uninstall, useRunner } from "@hewntools/cli/service.ts";
+import { busFix, installed, logToFile, plist, replaceConflict, status, stop, systemdUnit, uninstall, usualService, useRunner } from "@hewntools/cli/service.ts";
+import { DEFAULT_HOME } from "@hewntools/cli/app-dir.ts";
 import { setup } from "./helpers.ts";
 
 describe("service and doctor", () => {
@@ -40,6 +41,12 @@ describe("service and doctor", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test("hewn service install sets up this Hewn only for the usual home on the usual port (Get started shows it then)", () => {
+    assert.equal(usualService(DEFAULT_HOME, 7717), true);
+    assert.equal(usualService(DEFAULT_HOME, 7800), false);
+    assert.equal(usualService(join(tmpdir(), "another-hewn"), 7717), false);
   });
 
   test("install won't silently repoint the service at another home or port", () => {

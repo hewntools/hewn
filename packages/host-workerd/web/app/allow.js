@@ -43,16 +43,25 @@ async function changesOf({ set }) {
     const from = a.approvalMode ?? "wait";
     if (from !== set.approvalMode) rows.push({ icon: agentTile(catalogOf(a)?.id ?? a.id, a.name, 28), what: a.name, from: MODES[from], to: MODES[set.approvalMode], agent: a.id, approvalMode: set.approvalMode });
   }
+  // The agents that connect later (#506): their approval sheet starts from this answer. Unset, a new agent starts as
+  // Checking required, so "wait" changes nothing an agent gets: it's kept without a row of its own (rows.quiet), so the
+  // sheet still shows the question.
+  if (set.approvalMode) {
+    const later = s.agentApprovalMode ?? "wait";
+    if (later !== set.approvalMode) rows.push({ what: "Agents that connect later", from: MODES[later], to: MODES[set.approvalMode], key: "agentApprovalMode", setting: { agentApprovalMode: set.approvalMode } });
+    else if (!s.agentApprovalMode) rows.quiet = { agentApprovalMode: set.approvalMode };
+  }
   const reading = s.codeReading ?? "always";
-  if (set.codeReading && reading !== set.codeReading) rows.push({ icon: brandTile(28), what: "Reading code", from: READING[reading], to: READING[set.codeReading], setting: { codeReading: set.codeReading } });
+  if (set.codeReading && reading !== set.codeReading) rows.push({ icon: brandTile(28), what: "Reading code", from: READING[reading], to: READING[set.codeReading], key: "codeReading", setting: { codeReading: set.codeReading } });
   const look = lookOf(s.buildPasses);
-  if (set.secondLook && look !== set.secondLook) rows.push({ icon: brandTile(28), what: "Second look for new tools", from: LOOKS[look], to: LOOKS[set.secondLook], setting: { buildPasses: passesOf(set.secondLook) } });
+  if (set.secondLook && look !== set.secondLook) rows.push({ icon: brandTile(28), what: "Second look for new tools", from: LOOKS[look], to: LOOKS[set.secondLook], key: "secondLook", setting: { buildPasses: passesOf(set.secondLook) } });
   return rows;
 }
 
 /**
- * Allow: Hewn sets what it recorded for the ask (`rec`, its id and the frame's load), once: its own settings in one
- * change, then each agent the confirm listed. What was set and what wasn't, with why.
+ * Allow: what was recorded for the ask (`rec`, its id and the frame's load) is set once, and only what the confirm
+ * listed: the settings by name in one change, then each agent. What was set and what wasn't, with why; `whole` when
+ * the confirm itself failed (nothing was set).
  */
 async function setRows(rows, rec) {
   const set = [];
@@ -61,9 +70,9 @@ async function setRows(rows, rec) {
   const agentRows = rows.filter((x) => x.agent);
   let out;
   try {
-    out = await api(`/allow/${enc(rec.id)}/confirm`, { method: "POST", body: { load: rec.load, agents: agentRows.map((r) => r.agent) } });
+    out = await api(`/allow/${enc(rec.id)}/confirm`, { method: "POST", body: { load: rec.load, settings: settingRows.map((r) => r.key), agents: agentRows.map((r) => r.agent) } });
   } catch (e) {
-    return { set, failed: rows.map((r) => [r, e]) };
+    return { set, failed: rows.map((r) => [r, e]), whole: e };
   }
   if (out.settings) setSettings(out.settings);
   if (settingRows.length) (out.settingsError ? failed.push(...settingRows.map((r) => [r, out.settingsError])) : set.push(...settingRows));
@@ -77,6 +86,20 @@ async function setRows(rows, rec) {
 
 const rowLine = (r) => `${r.what}: ${r.to}`;
 
+/** The button in Get started that asks for these changes, as the owner sees it under the report. */
+const RETRY = "Set it up";
+
+/**
+ * Why the confirm as a whole set nothing, in one sentence: the request was used, ran out or Get started was changed
+ * since (all of them "not found"), no answer, or the API's own words. Ends with the retry.
+ */
+function whyNone(e, c) {
+  const again = [" Press ", h("b", {}, RETRY), " again."];
+  if (e?.status === 404) return ["This request has expired, was already answered, or ", capRef(c, c.id, { size: 18 }), " was changed since.", ...again];
+  if (e instanceof TypeError || e?.status === 0) return ["No answer came back. Check that Hewn is running, then press ", h("b", {}, RETRY), " again."];
+  return e?.message ?? String(e);
+}
+
 /** Why a change wasn't set, in the owner's words: the agent gone since the confirm opened, no answer, or the API's own words. */
 function whyNot(r, e) {
   if (r.agent && e?.status === 404) return `${r.what} isn't connected any more`;
@@ -84,17 +107,19 @@ function whyNot(r, e) {
   return e?.message ?? String(e);
 }
 
-/** Where the changes that weren't set can be made: links to Settings › AI and to Agents that close the report and go there. */
-function whereToChange(rows, close) {
+/** Where the changes that weren't set can be made: links to Settings › AI and to Agents that close the report and go there. `c`: the tool that asked. */
+function whereToChange(rows, close, c) {
   const go = (label, href) => h("a", { href, onclick: () => close() }, label);
-  const places = [rows.some((r) => r.setting) && go("Settings", "#/settings/ai"), rows.some((r) => r.agent) && go("Agents", "#/agents")].filter(Boolean);
+  // The later agents' choice has no place of its own outside Get started (the only tool Allow answers): only trying again there sets it.
+  const places = [rows.some((r) => r.setting && !r.setting.agentApprovalMode) && go("Settings", "#/settings/ai"), rows.some((r) => r.agent) && go("Agents", "#/agents")].filter(Boolean);
+  if (!places.length) return ["Press Set it up in ", go(capRef(c, "get-started", { size: 18 }), "#/app/get-started"), " to try again."];
   return [`Change ${rows.length > 1 ? "them" : "it"} in `, ...places.flatMap((p, i) => (i ? [" or ", p] : [p])), "."];
 }
 const changeList = (rows) =>
   h(
     "ul",
     { class: "allow-list" },
-    rows.map((r) => h("li", {}, r.icon, h("span", { class: "what" }, r.what), h("span", { class: "chg", "aria-label": `from ${r.from} to ${r.to}` }, h("s", {}, r.from), "→", h("b", {}, r.to)))),
+    rows.map((r) => h("li", r.icon ? {} : { class: "no-icon" }, r.icon, h("span", { class: "what" }, r.what), h("span", { class: "chg", "aria-label": `from ${r.from} to ${r.to}` }, h("s", {}, r.from), "→", h("b", {}, r.to)))),
   );
 
 /** One sheet open at a time: a second ask while one is open is refused. */
@@ -110,7 +135,12 @@ async function allowSheet(c, ask, rec) {
   open = true;
   try {
     const rows = await changesOf(ask);
-    if (!rows.length) return "done";
+    // Nothing to list: done, after keeping what changes nothing (the later agents' unset "wait"). The server sets it,
+    // from the ask it recorded, as for any Allow.
+    if (!rows.length)
+      return rows.quiet
+        ? api(`/allow/${enc(rec.id)}/confirm`, { method: "POST", body: { load: rec.load, settings: ["agentApprovalMode"], agents: [] } }).then((out) => (out.settings && setSettings(out.settings), out.settingsError ? "not-now" : "done"), () => "not-now")
+        : "done";
     const allowed = await modal(
       (close) => [
         sheetHead(brandTile(44), "Allow these changes?", h("span", { class: "allow-from" }, "From ", capRef(c, c.id, { size: 18 }), ` · ${AREAS[ask.area]}`)),
@@ -121,7 +151,7 @@ async function allowSheet(c, ask, rec) {
       { width: 460, cls: "allow-sheet" },
     );
     if (allowed !== true) return "not-now";
-    const { set, failed } = await setRows(rows, rec);
+    const { set, failed, whole } = await setRows(rows, rec);
     if (!failed.length) {
       toast(rows.length === 1 ? `${rowLine(rows[0])} is set` : `${rows.length} changes are set`);
       return "done";
@@ -130,8 +160,9 @@ async function allowSheet(c, ask, rec) {
       (close) => [
         h("h2", {}, set.length ? "Some changes weren't set" : "The changes weren't set"),
         set.length > 0 && h("div", { class: "stack-xs" }, h("span", { class: "eyebrow" }, "Set"), changeList(set)),
-        h("div", { class: "stack-xs" }, h("span", { class: "eyebrow" }, "Not set"), h("ul", { class: "allow-list" }, failed.map(([r, e]) => h("li", {}, r.icon, h("span", { class: "what" }, rowLine(r)), h("span", { class: "chg" }, whyNot(r, e)))))),
-        h("p", { class: "small muted" }, ...whereToChange(failed.map(([r]) => r), close)),
+        h("div", { class: "stack-xs" }, h("span", { class: "eyebrow" }, "Not set"), h("ul", { class: "allow-list" }, failed.map(([r, e]) => h("li", r.icon ? {} : { class: "no-icon" }, r.icon, h("span", { class: "what" }, rowLine(r)), !whole && h("span", { class: "chg" }, whyNot(r, e)))))),
+        whole && h("p", {}, ...[whyNone(whole, c)].flat()),
+        h("p", { class: "small muted" }, ...whereToChange(failed.map(([r]) => r), close, c)),
         sheetActions(h("button", { class: "primary", onclick: () => close() }, "OK")),
       ],
       { width: 460, cls: "allow-sheet" },

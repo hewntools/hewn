@@ -156,8 +156,8 @@ describe("UI session shim: the owner's light or dark", () => {
     assert.deepEqual(plain(f.posted.at(-1)), { hewn: 1, type: "setup", id });
     // Another window's answer is ignored; values and unknown steps are dropped.
     f.message({ hewn: 1, type: "setup", id, result: { builder: true } }, {});
-    f.message({ hewn: 1, type: "setup", id, result: { builder: true, modelKey: true, agents: false, publicAddress: "https://x.example", backupFolder: "/Users/me", secret: true } });
-    assert.deepEqual(plain(await asked), { builder: true, modelKey: true, agents: false });
+    f.message({ hewn: 1, type: "setup", id, result: { builder: true, modelKey: true, agents: false, publicAddress: "https://x.example", backupFolder: "/Users/me", secret: true, hosted: true } });
+    assert.deepEqual(plain(await asked), { builder: true, modelKey: true, agents: false, hosted: true }, "a hosted Hewn says so (#491), yes or no as the rest");
     const refused = f.win.hewn.setup();
     f.message({ hewn: 1, type: "setup", id: f.posted.at(-1).id, result: "refused" });
     assert.equal(await refused, "refused");
@@ -188,8 +188,8 @@ describe("UI session shim: the owner's light or dark", () => {
     assert.match(sent[0][0], /\/tools\/reading-log\/~k3y\/api\/allow$/);
     assert.deepEqual(plain(sent[0][1]), { change });
     const { id } = f.posted.at(-1);
-    // The web client hears the record's id, not the change.
-    assert.deepEqual(plain(f.posted.at(-1)), { hewn: 1, type: "allow", ask: "A1", id });
+    // The web client hears the click's start at once, then the record's id, not the change.
+    assert.deepEqual(plain(f.posted.filter((m: any) => m.id === id)), [{ hewn: 1, type: "allow-start", id }, { hewn: 1, type: "allow", ask: "A1", id }]);
     // An answer from another window, or of another kind, isn't this one's.
     f.message({ hewn: 1, type: "allowed", id, result: "done" }, {});
     f.message({ hewn: 1, type: "answer", id, result: "done" });

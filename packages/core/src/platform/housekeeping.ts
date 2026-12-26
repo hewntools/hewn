@@ -86,11 +86,11 @@ export class Housekeeping extends Domain {
    * never what's in the tools nor the name of a tool, widget or agent. Calls come from the call logs, so they
    * reach back as far as those are kept (14 days by default).
    */
-  metrics(owner: Agent) {
+  metrics(owner: Agent, { leaveOut = "" }: { leaveOut?: string } = {}) {
     requireOwner(owner);
     const now = Date.now();
     const iso = (ms: number) => new Date(now - ms).toISOString();
-    const snap = this.registry.metricsSnapshot(iso(86_400_000), iso(7 * 86_400_000), new Date(now).toISOString().slice(0, 7));
+    const snap = this.registry.metricsSnapshot(iso(86_400_000), iso(7 * 86_400_000), new Date(now).toISOString().slice(0, 7), leaveOut);
     // How many different tools each kind of caller called: counts only, never which tools.
     const toolsUsed = (rows: { capability_id: string; entry: string }[]) => {
       const seen = Object.fromEntries(CALLER_KINDS.map((k) => [k, new Set<string>()])) as Record<CallerKind, Set<string>>;
@@ -122,11 +122,12 @@ export class Housekeeping extends Domain {
   /**
    * The counts of the daily usage report, sent only after the owner's yes (docs/what-hewn-sends.md): numbers only,
    * never a name or a text. The ID and the first run's date are made here the first time and kept in the store, so
-   * a restored home keeps them. Calls come from the call logs, like the metrics'.
+   * a restored home keeps them. Calls come from the call logs, like the metrics'. Get started never counts: it isn't a
+   * tool here, its install isn't a build, and using it isn't use (#492).
    */
   usageCounts(owner: Agent, now = Date.now()): UsageCounts {
     requireOwner(owner);
-    const m = this.metrics(owner);
+    const m = this.metrics(owner, { leaveOut: GET_STARTED });
     const calls24h = uses(m.calls24h);
     const calls7d = uses(m.calls7d);
     // Get started's own builds never count (#492).

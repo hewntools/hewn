@@ -50,11 +50,13 @@ export function requireOwner(principal: Agent): void {
 export const GET_STARTED = "get-started";
 
 /**
- * Every tool but the ones it was switched off for, or only the ones on its list. Get started is no agent's and no
- * other tool's: they don't see it, so they can't call it.
+ * Every tool but the ones it was switched off for, or only the ones on its list. Get started as shipped is no agent's
+ * and no other tool's: they don't see it, so they can't call it. `asShipped` says whether the tool with that id is
+ * the one from Official Tools (a tool of the owner's that took its name is theirs like any other); without it, any
+ * tool with Get started's id is kept from them.
  */
-export function canSee(agent: Agent, capabilityId: string): boolean {
-  if (capabilityId === GET_STARTED && (agent.kind === "agent" || agent.kind === "capability")) return false;
+export function canSee(agent: Agent, capabilityId: string, asShipped: (id: string) => boolean = () => true): boolean {
+  if (capabilityId === GET_STARTED && (agent.kind === "agent" || agent.kind === "capability") && asShipped(capabilityId)) return false;
   return agent.capabilities === "*" ? !agent.except?.has(capabilityId) : agent.capabilities.has(capabilityId);
 }
 

@@ -25,7 +25,7 @@ It checks Node.js, installs Hewn with npm (`@hewntools/cli`) and puts `hewn` on 
 
 Installed Hewn before? Remove the old installation first: `hewn uninstall` (see [Uninstall](#uninstall)).
 
-Your data lives in `~/.hewn`, and nightly [backups](data.md#backups) in `~/.hewn-backups`. To keep the data somewhere else, set `HEWN_HOME` before you run `hewn service install` (e.g. `HEWN_HOME=~/Documents/hewn hewn service install`). To put backups somewhere else, e.g. a synced folder: **Settings › Data › Folder** in the web client, or `hewn backup dir <path>`. See [Your data](data.md).
+Your data lives in `~/.hewn`, and nightly [backups](data.md#backups) in `~/.hewn-backups`. To keep the data somewhere else, answer no when the install script's setup asks to run Hewn in the background, then run the setup again with `HEWN_HOME` set (e.g. `HEWN_HOME=~/Documents/hewn hewn setup`). The background service keeps the folder it was installed with. To put backups somewhere else, e.g. a synced folder: **Settings › Data › Folder** in the web client, or `hewn backup dir <path>`. See [Your data](data.md).
 
 ## Start it
 
@@ -86,11 +86,18 @@ A new Hewn opens **Get started**, a tool from [Official Tools](using-hewn.md#off
 
 After the way you picked, the same screens come for everyone, one at a time:
 - **Let your agents use it**: what an agent does with your tools, and whether one is connected.
+- **When an agent changes a tool**: the stops a change passes before it's live: its checks, a read of its code, a second look for a new tool, and your approval.
+  - Pick a style. **Set it up** shows what would change in a confirm from Hewn, and nothing changes until you press **Allow**.
+  - Change them later in [Settings › AI](using-hewn.md#settings), and each agent in [Agents](agents.md#what-agents-can-do).
+  - An agent that connects later starts from your answer on the sheet where you approve it.
 - **Reach Hewn from outside**: an address of your own, for your phone and agents in the cloud.
 - **Keep a copy of your data**: the nightly backup, and where it goes.
+- **Send anonymous usage counts?**: the question on usage counts, until it's been asked.
 - **Done for now**: where things are in Hewn, and what's left for later.
 
 **Left for later** lists only the steps still open: Hewn running in the background, who builds your tools, a model key for tools that think, an agent connected, reaching Hewn from anywhere, a passkey, a backup folder and your answer on usage counts. **Set it up** on a step opens the same sheet Settings uses, over Get started; what you enter there stays in Hewn, and Get started learns only that the step is done. Close the sheet, and nothing changes. A step only a terminal does (the background, Claude Code's sign-in) shows its command instead, with **Copy**, and leaves the list once you've run it. Your answer on usage counts links to Settings. A step done elsewhere, in Settings, leaves the list when you come back.
+
+The question on **usage counts** comes once: **Answer…** opens it in Hewn's own dialog, with [What Hewn sends](what-hewn-sends.md). Once it's been asked, here or under the Inbox's notice of an update, it isn't asked again. Not now, or no answer, sends nothing.
 
 Get started opens by itself while it's your only tool. **Later** goes to Home, where its tile stays; delete it when you're done, and Official Tools have it again. Agents don't see it.
 
