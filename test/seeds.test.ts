@@ -168,6 +168,7 @@ describe("seeds", () => {
 
   test("reading list: progress, finishing, the nightstand", async () => {
     await installFrom(t.platform, join(SEEDS, "reading-list"));
+    t.platform.approveGrants(USER, "reading-list"); // its hosts, for covers (#689)
     const { bookId } = await call("reading-list", "add_book", { title: "Middlemarch", author: "George Eliot", pages: 880 });
     assert.deepEqual(await call("reading-list", "set_progress", { bookId, page: 440 }), { bookId, page: 440, percent: 50 });
     assert.equal((await call("reading-list", "list_books", { status: "reading" })).books.length, 1, "progress moves it to reading");
@@ -682,6 +683,35 @@ describe("seeds", () => {
           const all = await call("hewn-feedback", "list_feedback");
           assert.deepEqual(all.drafts, [], "the posted draft is its issue now");
           assert.deepEqual(all.issues.map((i: { number: number; draft: number | null }) => [i.number, i.draft]), [[42, d.id], [30, null]]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("the widget's marks tell a closed issue from one closed as not planned, as the page does (#683)", async () => {
+        await installFrom(t.platform, join(SEEDS, "github"));
+        t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
+        t.platform.approveGrants(USER, "github");
+        await feedback();
+        let issues = [issue(3), issue(2), issue(1)];
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/user") return Response.json({ login: "octo", name: "Octo Cat", html_url: "https://github.com/octo" });
+          if (url.pathname === "/repos/hewntools/hewn/issues") return Response.json(issues);
+          // One just closed is read by itself: that's where why it closed comes from.
+          const one = url.pathname.match(/^\/repos\/hewntools\/hewn\/issues\/(\d+)$/);
+          const found = one && issues.find((i) => i.number === Number(one[1]));
+          return found ? Response.json(found) : new Response("[]", { status: 404 });
+        });
+        try {
+          await call("hewn-feedback", "refresh");
+          issues = [
+            issue(3),
+            issue(2, { state: "closed", state_reason: "completed", closed_at: "2026-12-04T10:00:00Z", updated_at: "2026-12-04T10:00:00Z" }),
+            issue(1, { state: "closed", state_reason: "not_planned", closed_at: "2026-12-03T10:00:00Z", updated_at: "2026-12-03T10:00:00Z" }),
+          ];
+          await call("hewn-feedback", "refresh");
+          const w = await call("hewn-feedback", "widget_feedback");
+          assert.deepEqual(w.dots.map((d: { k: string }) => d.k), ["open", "closed", "closed np"]);
         } finally {
           fake.restore();
         }
