@@ -495,3 +495,11 @@ dialog.folder:not([open]), dialog.folder:not([open])::backdrop { pointer-events:
 :root { --px-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 5' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h1v1H0zM4 0h1v1H4zM1 1h1v1H1zM3 1h1v1H3zM2 2h1v1H2zM1 3h1v1H1zM3 3h1v1H3zM0 4h1v1H0zM4 4h1v1H4z'/%3E%3C/svg%3E"); }
 
 } /* @layer hewn */
+
+/* A toast on a phone is as wide as the screen less its margins (the web client's and the Official Apps'), still centred
+   by ui.css's transform, so an app's own region (Gift Ideas' popover) keeps its place. */
+@media (max-width: 600px) {
+  .toast-region { width: calc(100vw - 2 * var(--s4)); }
+  .toast { display: flex; }
+  .toast > :first-child { flex: 1; min-width: 0; }
+}
