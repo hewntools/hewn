@@ -2322,7 +2322,7 @@ try {
     await page.locator(".start-options").waitFor();
   });
 
-  await step("an install's ready page ends with its widgets, live in each size: a tap picks a size, Add to Home puts it there and turns into On Home, which stays; the tool doesn't ask \"got what you asked for?\" (#676)", async () => {
+  await step("an install's ready page ends with its widgets: with no data of its own, the picture drawn with its sample data and its sizes by name, then live once it has data; a tap picks a size, Add to Home puts it there and turns into On Home, which stays; the tool doesn't ask \"got what you asked for?\" (#676)", async () => {
     await page.goto(`${web}/#/new/tools/habits`);
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
     await page.locator("dialog[open]", { hasText: "Install Habits" }).getByRole("button", { name: "Install", exact: true }).click();
@@ -2333,10 +2333,15 @@ try {
       await card.getByRole("button", { name: "Open", exact: true }).waitFor({ timeout: 120_000 });
       const widgets = card.getByRole("region", { name: "Widgets" });
       const today = widgets.getByRole("group", { name: "Today, size" });
-      await today.locator(".size-preview").first().waitFor();
-      // Small is picked to start with, and the picture of the widgets isn't there: they're live.
+      // Installed without its sample data, it has none of its own: the picture of its widgets drawn with the sample
+      // data, and the sizes by name, Small picked to start with. Nothing live says it's empty.
+      await widgets.getByRole("img", { name: "Habits's widgets in every size, drawn with its sample data" }).waitFor();
       if ((await today.getByRole("button", { pressed: true }).getAttribute("aria-label"))?.startsWith("Small") !== true) throw new Error("Small isn't picked to start with");
-      if (await card.locator('img[alt^="Its widgets"]').count()) throw new Error("the picture of its widgets is still there");
+      if (await widgets.locator(".size-preview").count()) throw new Error("a live widget shows with no data");
+      if (await card.locator('img[alt^="Its widgets"]').count()) throw new Error("the build's own picture of its widgets is still there");
+      // Where it went, alone: no test count when none failed. The row opens at its start.
+      await card.getByText("Added to Home", { exact: true }).waitFor();
+      if ((await today.evaluate((el: Element) => el.scrollLeft)) !== 0) throw new Error("the sizes don't open at their start");
       await page.screenshot({ path: shot("ready-widgets") });
       await today.getByRole("button", { name: /^Medium/ }).click();
       await widgets.getByRole("button", { name: "Add to Home", exact: true }).click();
@@ -2349,6 +2354,12 @@ try {
       await widgets.locator(".pill.ok", { hasText: "On Home" }).waitFor();
       if ((await today.getByRole("button", { pressed: true }).getAttribute("aria-label"))?.startsWith("Medium") !== true) throw new Error("the ring isn't on Medium");
       if (await widgets.getByRole("button", { name: "Add to Home" }).count()) throw new Error("Add to Home is still there");
+      // With data of its own, the sizes are live, the ring still on Medium.
+      await sv.admin("invoke", { capabilityId: "habits", operation: "add_habit", input: { name: "Walk" } });
+      await page.reload();
+      await today.locator(".size-preview").first().waitFor();
+      if (await widgets.getByRole("img").count()) throw new Error("the picture is still there with data");
+      if ((await today.getByRole("button", { pressed: true }).getAttribute("aria-label"))?.startsWith("Medium") !== true) throw new Error("the live ring isn't on Medium");
       await card.getByRole("button", { name: "Open", exact: true }).click();
       await page.waitForURL(/#\/app\/habits/);
       await page.waitForTimeout(2_000);

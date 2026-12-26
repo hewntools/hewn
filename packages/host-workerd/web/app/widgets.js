@@ -635,18 +635,32 @@ function scrollBar(row) {
  * #676 A tool's widgets at the foot of the page shown when its install is ready: each with its sizes live, a size
  * picked by a tap, and Add to Home, which turns into an On Home pill once it's added (the size on Home keeps its ring).
  * A widget with options to fill in opens the add sheet for it. It takes `slot`'s place; a tool without widgets
- * leaves nothing there.
+ * leaves nothing there. While the tool has no data of its own (installed without its sample data), a live widget would
+ * only say it's empty: then `sheet`, its widgets as drawn with the sample data while it was checked, stands above them
+ * as a picture, and each widget's sizes are picked by name.
  */
-async function readyWidgets(c, slot) {
-  const { gallery, layout } = await api("/home");
+async function readyWidgets(c, slot, { sheet = null } = {}) {
+  const [{ gallery, layout }, data] = await Promise.all([api("/home"), sheet ? api(`/capabilities/${enc(c.id)}/data`).catch(() => null) : null]);
   const offered = gallery.find((g) => g.capabilityId === c.id)?.widgets ?? [];
   if (!offered.length) return void slot.remove();
-  // The picked size in view, where the sizes scroll sideways (a phone).
+  const still = !!sheet && data?.rows === 0;
+  // The picked size in view, where the sizes scroll sideways: left where it is when it's shown whole (the row opens at
+  // its start), else brought to the middle.
   const inView = (strip) => {
     const p = strip.el.querySelector('[aria-pressed="true"]')?.closest(".size-named");
     if (!p) return;
     const [a, b] = [strip.el.getBoundingClientRect(), p.getBoundingClientRect()];
+    if (b.left >= a.left && b.right <= a.right) return;
     strip.el.scrollLeft += b.left - a.left - (a.width - b.width) / 2;
+  };
+  // A side the row runs on past fades out, rather than cutting a widget off.
+  const fades = (el) => {
+    const edges = () => {
+      el.classList.toggle("fade-start", el.scrollLeft > 1);
+      el.classList.toggle("fade-end", el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+    };
+    el.addEventListener("scroll", edges, { passive: true });
+    new ResizeObserver(edges).observe(el);
   };
   const strips = [];
   const placed = (w, on) => on.find((e) => e.type === "widget" && e.id === c.id && e.widget === w.name);
@@ -655,9 +669,10 @@ async function readyWidgets(c, slot) {
     // Small picked to start with, where it comes in that size.
     let size = home?.size ?? (w.sizes.includes("small") ? "small" : sizesOf(w.sizes)[0]);
     // Once it's on Home, its ring stays on the size it went on in.
-    const strip = sizeStrip(c, c.id, w, { size, named: true, on: (s) => (home ? strip.press(home.size) : (size = s)) });
+    const pick = (s) => (home ? strip.press(home.size) : (size = s));
+    const strip = still ? namedSizes(w, size, pick) : sizeStrip(c, c.id, w, { size, named: true, on: pick });
     const slot = h("span", { class: "row tight" });
-    strips.push(strip);
+    if (!still) strips.push(strip), fades(strip.el);
     const onHome = (e) => {
       home = e;
       strip.press(e.size);
@@ -685,10 +700,24 @@ async function readyWidgets(c, slot) {
     });
     if (home) onHome(home);
     else put(slot, add);
-    return h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("span", {}, w.title), slot), h("div", { class: "size-stage" }, strip.el, strip.bar));
+    return h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("span", {}, w.title), slot), still ? strip.el : h("div", { class: "size-stage" }, strip.el, strip.bar));
   });
-  slot.replaceWith(h("section", { class: "ready-widgets stack-md", "aria-label": "Widgets" }, h("div", { class: "strong" }, "Widgets"), rows));
+  const picture = still && h("img", { class: "build-shot", src: sheet, alt: `${c.name}'s widgets in every size, drawn with its sample data` });
+  slot.replaceWith(h("section", { class: "ready-widgets stack-md", "aria-label": "Widgets" }, h("div", { class: "strong" }, "Widgets"), picture, rows));
   requestAnimationFrame(() => strips.forEach(inView));
+}
+
+/** A widget's sizes by name, one picked (`size`): the ready page's picks while the picture above shows the widget. */
+function namedSizes(w, size, on) {
+  const press = (s) => {
+    for (const b of el.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.size === s));
+  };
+  const el = h(
+    "div",
+    { class: "segmented", role: "group", "aria-label": `${w.title}, size` },
+    sizesOf(w.sizes).map((s) => h("button", { type: "button", "data-size": s, "aria-pressed": String(s === size), "aria-label": sizeWords(s), onclick: () => (press(s), on(s)) }, SIZE_LABEL[s] ?? s)),
+  );
+  return { el, press };
 }
 
 /**

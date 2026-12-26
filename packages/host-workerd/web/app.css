@@ -576,9 +576,12 @@ dialog .sheet-steps { flex-wrap: wrap; }
 .card.size-stage { padding: 0; }
 /* #676 An install's widgets at the foot of its ready page, under a line; each size named under it, the names on one line. */
 .ready-widgets { border-top: 1px solid var(--border); padding-top: var(--s4); }
-.ready-widgets .size-strip { padding-inline: 0; }
+/* The sizes stand from the top, each name right under its widget; the ring has room at the row's ends. */
+.ready-widgets .size-strip { padding: var(--s3) var(--s2); margin-inline: calc(-1 * var(--s2)); align-items: flex-start; }
+.ready-widgets .size-strip.fade-end { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.ready-widgets .size-strip.fade-start { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
+.ready-widgets .size-strip.fade-start.fade-end { -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
 .ready-widgets .size-stage > .scroll-bar { margin-inline: 0; }
-.size-strip.named { align-items: flex-end; }
 .size-named { display: flex; flex-direction: column; align-items: center; gap: var(--s3); flex: none; scroll-snap-align: center; }
 .size-name { font-size: var(--fs-2xs); color: var(--text-3); }
 .size-stage > .scroll-bar { margin: 0 var(--s4) var(--s2); }

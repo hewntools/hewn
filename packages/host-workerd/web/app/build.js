@@ -480,10 +480,12 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
       // An install's widgets, live, at the foot of the page (#676), in place of the picture of them.
       const installed = b.kind === "create" && b.builder === "bundle" && !connection;
       const widgets = installed ? h("div", {}) : null;
-      if (widgets) readyWidgets(c, widgets).catch(() => widgets.remove());
+      if (widgets) readyWidgets(c, widgets, { sheet: b.widgetSheet ? shotUrl(id, "widgets") : null }).catch(() => widgets.remove());
       put(
         card,
-        head(appIcon(c, { size: 64 }), `${c.name} is ready`, b.kind === "create" ? `Added to ${connection ? "Connections" : "Home"}${tests ? ` · ${tests}` : ""}` : `Updated to v${b.resultVersion ?? "?"}${tests ? ` · ${tests}` : ""}`, h("button", { class: "primary lg", onclick: () => openCapability({ ...c, ready: true }).catch(fail) }, "Open")),
+        // Where it went, alone; its tests only when some failed, on a line of their own.
+        head(appIcon(c, { size: 64 }), `${c.name} is ready`, b.kind === "create" ? `Added to ${connection ? "Connections" : "Home"}` : `Updated to v${b.resultVersion ?? "?"}`, h("button", { class: "primary lg", onclick: () => openCapability({ ...c, ready: true }).catch(fail) }, "Open")),
+        b.tests && b.tests.passed < b.tests.total && h("div", { class: "small", style: { color: "var(--warn)" } }, `${b.tests.total - b.tests.passed} of ${b.tests.total} tests failed`),
         reading,
         builtWith(b),
         b.screenshot && h("img", { class: "build-shot", src: shotUrl(id), alt: `${c.name}, as rendered during validation` }),
