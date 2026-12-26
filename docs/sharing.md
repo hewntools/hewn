@@ -80,7 +80,7 @@ Then one sheet shows:
 - **What it does**, its warnings, and **Source code ›**: every file, as it is, before you install it.
 - **It will ask for:** the hosts it reaches, a model, other tools, keys or settings. This is a preview: nothing is granted by installing. The tool asks once it's installed, as any new tool does. A tool it works with but doesn't need shows as "Works with … · optional": it's asked for only once you have that tool. Its ask opens a sheet as the install ends, as one it needs does: **Not now** opens the tool, and the ask waits in the Inbox. Each other tool's tag says what the calls do: **read** when every call only reads, **write** when one writes or deletes. Until you have that tool, the tag is **use**.
 - **Name:** its own, or "Plant Log 2" if you already have a Plant Log. The tool's id comes from the name.
-- **Start with sample data**, ticked when it has some.
+- **Start with sample data**, when it has some. It starts unticked: tick it to try the tool on its examples first.
 
 Installing runs the tool's own tests, as for any build, but no builder: the code is the file's, checked as a tool [an agent writes itself](building-tools.md#tools-an-agent-writes-itself) is. Then the tool opens and asks for what it needs.
 
