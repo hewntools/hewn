@@ -94,7 +94,7 @@ async function generalSection() {
     settingsCard(
       // Under its word on a phone: beside it, the choice cuts "Appearance" off on a narrow one.
       h("div", { class: "setting stack-narrow" }, h("div", { class: "grow" }, h("span", {}, "Appearance")), appearance),
-      setting("Time zone", zone, h("button", { class: "sm", onclick: () => timeZoneSheet(zone) }, "Change")),
+      setting("Time zone", zone, h("button", { class: "sm", onclick: () => timeZoneSheet(zone) }, "Change…")),
       !s.hosted && setting("Home keeps updating", "How long an open Home nobody touches keeps showing changes", idle),
       // Hosted: the host runs the sandbox.
       !s.hosted && setting("Sandbox", "Confines app code and its network access", sandbox),
@@ -174,7 +174,7 @@ async function aiSection() {
       chosen && builderFetchButton(builder, again),
       chosen && builder && !builder.fetchable && h("button", { class: "sm", onclick: () => modelSheet(builder).then((saved) => saved && again()) }, "Model…"),
       // Hosted: the host builds; only the model and effort are the owner's.
-      !s.hosted && h("button", { class: "sm", onclick: () => jobPicker({ thenModel: true }).then(again) }, chosen ? "Change" : "Choose…"),
+      !s.hosted && h("button", { class: "sm", onclick: () => jobPicker({ thenModel: true }).then(again) }, chosen ? "Change…" : "Choose…"),
     );
   };
   const n = s.maxBuildAttempts;
@@ -284,8 +284,6 @@ async function aiSection() {
         h("a", { class: "btn sm", href: "#/settings/ai/models" }, "Models ›"),
       ),
     ),
-    !builder?.remote && h("div", { class: "small faint" }, "Builds run on the builder's own account (a subscription, an Anthropic secret or a cloud provider), also those an agent asks for. Apps that think use your model secret, metered."),
-    h("div", { class: "small faint" }, "Agents that use your apps are on ", h("a", { href: "#/agents" }, "Agents"), "."),
   );
 }
 
@@ -347,7 +345,7 @@ async function remoteSection() {
       "div",
       { class: "card settings-card" },
       h("div", { class: "eyebrow card-eyebrow" }, "Signed-in browsers"),
-      sessions.map((x) => setting(deviceName(x.userAgent), `${x.current ? "This browser, " : ""}last used ${x.lastSeenAt ? ago(x.lastSeenAt) : "never"}, signed in ${x.createdAt ? ago(x.createdAt) : "earlier"}`, x.current ? h("button", { class: "sm", onclick: signOut }, "Sign out") : h("button", { class: "sm ghost danger", onclick: revoke(x) }, "Sign out"))),
+      sessions.map((x) => setting(deviceName(x.userAgent), `${x.current ? "This browser, last used" : "Last used"} ${x.lastSeenAt ? ago(x.lastSeenAt) : "never"}, signed in ${x.createdAt ? ago(x.createdAt) : "earlier"}`, x.current ? h("button", { class: "sm ghost danger", onclick: signOut }, "Sign out") : h("button", { class: "sm ghost danger", onclick: revoke(x) }, "Sign out"))),
     ),
   );
 }
@@ -423,7 +421,7 @@ async function dataSection() {
     !s.hosted && backups?.sameDisk && h("div", { class: "notice" }, h("span", {}, "Backups are on the same disk as your data. If the disk fails, both are lost.")),
     settingsCard(
       backups && setting("Backups", last ? `Last ${ago(last.at)}, ${Math.round(last.bytes / 1024)} KB. Every night, keeping 7 daily and 4 weekly.` : "Every night, keeping 7 daily and 4 weekly.", backupBtn),
-      !s.hosted && backups && h("div", { class: "setting" }, h("div", { class: "grow" }, h("span", {}, "Folder"), h("span", { class: "sub mono" }, backups.dir)), h("button", { class: "sm", onclick: folderSheet }, "Change")),
+      !s.hosted && backups && h("div", { class: "setting" }, h("div", { class: "grow" }, h("span", {}, "Folder"), h("span", { class: "sub mono" }, backups.dir)), h("button", { class: "sm", onclick: folderSheet }, "Change…")),
       setting("Keep call logs", "Builds, grants and access changes are always kept", keep),
       setting("Data per app", null, limit),
       setting("Install from a file or link", "An app someone shared with you, as a .hewn.zip or its link", h("button", { class: "sm", onclick: () => installFromFileOrLink().catch(fail) }, btnGlyph("install"), h("span", {}, "Install…"))),

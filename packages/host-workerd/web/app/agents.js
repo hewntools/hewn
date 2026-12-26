@@ -72,15 +72,20 @@ const APPROVAL = [
   ["wait", "Checking required", ["Everything waits for your approval."]],
   ["live", "Full auto", ["Goes live once the automated checks pass.", "New access and new settings still wait for you."]],
 ];
-/** Scopes in words: "see, use, make". */
-const scopeWords = (scopes) => {
-  const s = new Set(scopes);
-  const parts = [s.has("discover") && "see", s.has("invoke") && "use", s.has("create") && "make", s.has("modify") && "change", s.has("inbox") && "read your inbox"].filter(Boolean);
-  return parts.length ? parts.join(", ") : "no access";
+/** "a, b and c". */
+const andList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : (xs[0] ?? ""));
+/** What an agent may do, as a sentence: "Sees, uses, makes and changes apps.", "Sees and uses only Running Log." */
+const scopeWords = (a, all) => {
+  const s = new Set(a.scopes);
+  const verbs = [s.has("discover") && "sees", s.has("invoke") && "uses", s.has("create") && "makes", s.has("modify") && "changes"].filter(Boolean);
+  const said = verbs.length ? andList(verbs) : "";
+  const apps = toolWords(a, all) || "apps";
+  const first = said ? `${said.charAt(0).toUpperCase()}${said.slice(1)} ${apps}${s.has("inbox") ? ", and reads your inbox" : ""}.` : s.has("inbox") ? "Reads your inbox." : "No access.";
+  return first;
 };
 /** Its tools in words: "every tool except Aurora Watch, Gift Ideas", "only Running Log", or "" for every tool. Deleted tools aren't named. */
 const toolWords = (a, all) => {
-  const names = (a.capabilities === "*" ? a.except ?? [] : a.capabilities).map((id) => all.get(id)).filter((c) => c?.version).map((c) => c.name).join(", ");
+  const names = andList((a.capabilities === "*" ? a.except ?? [] : a.capabilities).map((id) => all.get(id)).filter((c) => c?.version).map((c) => c.name));
   if (a.capabilities === "*") return names && `every app except ${names}`;
   return names ? `only ${names}` : "no apps";
 };
@@ -354,7 +359,7 @@ async function agentsPage() {
         "div",
         { class: "grow stack-xs" },
         h("span", { class: "row tight strong" }, h("span", { class: `dot ${recent(a) ? "ok" : ""}` }), a.name),
-        h("span", { class: "sub" }, [from(a), scopeWords(a.scopes), toolWords(a, all), a.lastUsedAt ? ago(a.lastUsedAt) : "not used yet"].filter(Boolean).join(", ")),
+        h("span", { class: "sub" }, [a.via === "local" || a.via === "tunnel" ? `${from(a)}.` : "", scopeWords(a, all), a.lastUsedAt ? `Used ${ago(a.lastUsedAt)}.` : "Not used yet."].filter(Boolean).join(" ")),
         roleChips(a),
       ),
     );
@@ -363,7 +368,6 @@ async function agentsPage() {
     720,
     h("div", { class: "row between" }, h("h1", { class: "flush" }, "Agents"), h("button", { class: "primary", onclick: () => addSheet().then(again) }, "Add…")),
     h("div", { class: "card list-card" }, h("ul", { class: "list" }, agents.length ? agents.map(row) : h("li", {}, h("span", { class: "grow muted" }, "No agents connected yet."), h("button", { class: "sm", onclick: () => connectDialog().then(again) }, "Connect an agent")))),
-    h("div", { class: "small faint" }, "AI for building apps and for apps that think is set in ", h("a", { href: "#/settings/ai" }, "Settings › AI"), "."),
   );
 }
 
@@ -457,7 +461,7 @@ function agentSheet(a, all) {
         }
       });
       return [
-        sheetHead(agentTile(catalogOf(a)?.id ?? a.id, a.name, 44), a.name, `${a.via === "local" ? `On ${machineWord}` : a.via === "tunnel" ? `Through ${a.address ?? "the public address"}` : "Connected"}${a.createdAt ? `, connected ${ago(a.createdAt)}` : ""}`),
+        sheetHead(agentTile(catalogOf(a)?.id ?? a.id, a.name, 44), a.name, a.via === "local" || a.via === "tunnel" ? `${a.via === "local" ? `On ${machineWord}` : `Through ${a.address ?? "the public address"}`}${a.createdAt ? `, connected ${ago(a.createdAt)}` : ""}` : a.createdAt ? `Connected ${ago(a.createdAt)}` : "Connected"),
         switches,
         h("div", { class: "actions flush between" }, disconnect, h("button", { class: "primary", onclick: () => close() }, "Done")),
       ];

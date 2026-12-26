@@ -1302,8 +1302,8 @@ try {
     if ((await settingsNow()).backupDir !== dir) throw new Error("the folder wasn't saved");
 
     // A model key: the provider, then its key sheet. A key typed and cancelled: not now, no key kept.
-    await setUp("A model key, for apps that think").click();
-    await dialog("A model key").getByText("Anthropic").click();
+    await setUp("A model secret, for apps that think").click();
+    await dialog("A model secret").getByText("Anthropic").click();
     const key = dialog("Anthropic secret");
     await key.getByRole("textbox", { name: "Secret" }).or(key.locator("input[type=password]")).first().fill("sk-ant-e2e-partial");
     await page.screenshot({ path: shot("get-started-sheet-key") });

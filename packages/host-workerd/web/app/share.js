@@ -227,7 +227,7 @@ function linkSheet(c, version, license) {
           const field = h("input", { type: "text", class: "mono grow", value: made.url, readOnly: true, "aria-label": "The link" });
           field.addEventListener("focus", () => field.select());
           const copy = h("button", { onclick: () => navigator.clipboard.writeText(made.url).then(() => toast("Link copied"), fail) }, "Copy");
-          put(result, h("div", { class: "row tight" }, field, copy), h("div", { class: "small faint" }, "Copy it now. Only a fingerprint of the link is kept, so it can't be shown again. Share… lists it, with Revoke."));
+          put(result, h("div", { class: "row tight" }, field, copy), h("div", { class: "small faint" }, "Copy it now. It can't be shown again."));
           put(actions, h("button", { class: "primary", onclick: () => close() }, "Done"));
         } catch (e) {
           status.textContent = e.message;
@@ -313,7 +313,7 @@ async function samplePage(id) {
       const b = await api(`/capabilities/${enc(id)}/sample`, { method: "POST", body: { text: text.value } });
       goOn(`#/b/${enc(b.buildId)}`);
     } catch (e) {
-      status.textContent = e.message;
+      status.textContent = `It goes live only if every call replays without an error. ${e.message}`;
       save.disabled = false;
     }
   });
@@ -329,7 +329,7 @@ async function samplePage(id) {
         "Calls to its operations, in order, for an install with sample data and for its screenshots. ",
         h("button", { class: "link sm", onclick: () => openChange(c, { m: ASK_SAMPLE }) }, "Ask builder instead ›"),
       ),
-      h("details", { class: "small muted" }, h("summary", {}, "What a call may do"), h("p", {}, "Local writes with made-up entries, or a local read for an app with no data of its own. No keys, settings, network, other apps or model, and nothing of your own.")),
+      h("details", { class: "small muted" }, h("summary", {}, "What a call may do"), h("p", {}, "Local writes with made-up entries, or a local read for an app with no data of its own. No secrets, settings, network, other apps or model.")),
       h(
         "div",
         { class: "sample-cols" },
@@ -339,7 +339,6 @@ async function samplePage(id) {
           h("div", { class: "card code-pane" }, h("div", { class: "code-head" }, h("span", { class: "mono small grow" }, "sample/calls.json")), text),
           status,
           h("div", { class: "row end" }, h("a", { class: "btn", href: `#/c/${enc(id)}` }, "Cancel"), save),
-          h("div", { class: "small faint" }, "Saving makes a new version (no builder runs). It goes live only if every call replays without an error on an empty app."),
         ),
         guide,
       ),
