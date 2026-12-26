@@ -27,7 +27,7 @@ Two things stop a share (a file and a link alike):
 
 From the terminal: `hewn share <id> [--version N] [--out file]` prints the same findings and writes the file unless something stops it.
 
-![Share Running Log: a version picker, what's in it (its sample data, always included), what's never in it, its license (MIT, with the copyright line and a field for your name), Download and Link, and one link that works for 7 more days with Revoke](images/share.png)
+![Share Running Log: a version picker, its contents (its sample data, always included), its license (MIT, with the copyright line and a field for your name), Download and Link, and one link that works for 7 more days with Revoke](images/share.png)
 
 ## License
 

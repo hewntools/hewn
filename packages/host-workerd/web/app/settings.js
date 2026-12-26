@@ -215,7 +215,7 @@ async function aiSection() {
   const instructions = h(
     "div",
     { class: "setting" },
-    h("div", { class: "grow" }, h("span", { class: "strong" }, "Instructions for building", rules.length > 0 && h("span", { class: "count" }, String(rules.length))), h("span", { class: "sub clip-1" }, rules.length ? rules.join(" ") : "None yet")),
+    h("div", { class: "grow" }, h("span", { class: "strong" }, "Instructions for building", rules.length > 0 && h("span", { class: "count" }, String(rules.length))), h("span", { class: "sub clip-1" }, rules.length ? rules[0] : "None yet")),
     h("button", { class: "sm", onclick: () => instructionsSheet().then((saved) => saved && again()) }, "Edit…"),
   );
   // When your builder reads code by itself (an agent's tool, a file or a link you install) or only when you ask: each read is a model call.
@@ -274,7 +274,7 @@ async function aiSection() {
             // Hosted: included; what was used this month (it's implied who runs them).
             m?.host
               ? m.host.allowance
-                ? `${allowanceWords(m.host.allowance)}, for builds, talks and apps that think`
+                ? `For builds, talks and apps that think. ${allowanceWords(m.host.allowance)}`
                 : m.host.charges.totals.length ? `${m.host.charges.totals.map(creditWords).join(", ")} used this month` : "Included"
               : prov
                 ? [providerTile(prov.id, 20), `${PROVIDERS[prov.id].label} API on your key, ${usd(m.spend.totalUsd)} of ${usd(m.spend.capUsd)} this month`]
@@ -284,7 +284,7 @@ async function aiSection() {
         h("a", { class: "btn sm", href: "#/settings/ai/models" }, "Models ›"),
       ),
     ),
-    !builder?.remote && h("div", { class: "small faint" }, "Builds run on the builder's own account (a subscription, an API key or a cloud provider), builds an agent asks for too. Apps that think use your model key, metered."),
+    !builder?.remote && h("div", { class: "small faint" }, "Builds run on the builder's own account (a subscription, an API key or a cloud provider), also those an agent asks for. Apps that think use your model key, metered."),
     h("div", { class: "small faint" }, "Agents that use your apps are on ", h("a", { href: "#/agents" }, "Agents"), "."),
   );
 }
@@ -422,7 +422,7 @@ async function dataSection() {
     // Hosted: the host keeps backups off the machine; the folder is its business.
     !s.hosted && backups?.sameDisk && h("div", { class: "notice" }, h("span", {}, "Backups are on the same disk as your data. If the disk fails, both are lost.")),
     settingsCard(
-      backups && setting("Backups", last ? `Last ${ago(last.at)}, ${Math.round(last.bytes / 1024)} KB. Nightly, 7 daily and 4 weekly kept.` : "Nightly. 7 daily and 4 weekly kept.", backupBtn),
+      backups && setting("Backups", last ? `Last ${ago(last.at)}, ${Math.round(last.bytes / 1024)} KB. Every night, keeping 7 daily and 4 weekly.` : "Every night, keeping 7 daily and 4 weekly.", backupBtn),
       !s.hosted && backups && h("div", { class: "setting" }, h("div", { class: "grow" }, h("span", {}, "Folder"), h("span", { class: "sub mono" }, backups.dir)), h("button", { class: "sm", onclick: folderSheet }, "Change")),
       setting("Keep call logs", "Builds, grants and access changes are always kept", keep),
       setting("Data per app", null, limit),
@@ -445,7 +445,7 @@ const DOCS_URL = "https://github.com/hewntools/hewn/tree/main/docs#readme";
 const SENDS_URL = "https://github.com/hewntools/hewn/blob/main/docs/what-hewn-sends.md";
 const sendsLink = () => h("a", { href: SENDS_URL, target: "_blank", rel: "noopener" }, "What Hewn sends ›");
 /** The usage counts' setting, as Settings › About words it (#522). */
-const usageWhy = () => ["They help guide development. ", sendsLink()];
+const usageWhy = () => ["Helps decide what to build and fix. Once a day, numbers only. ", sendsLink()];
 /** The usage counts' question, in its dialog and under the Inbox's notice: whole sentences. */
 const usageAsk = () => ["The counts help decide what to build and fix. They're sent once a day, and they're numbers only. ", sendsLink()];
 
@@ -458,7 +458,7 @@ async function usageQuestion() {
   const yes = await confirmDialog({ title: "Send anonymous usage counts?", body: usageAsk(), confirm: "Send them", cancel: "Not now" });
   if (yes) {
     setSettings(await api("/settings", { method: "PUT", body: { usageCounts: true } }));
-    toast("Anonymous usage counts are on.");
+    toast("Anonymous usage counts are on");
   }
   // Asked, and answered or not (no answer is a no): Hewn keeps it, so an update's notice doesn't ask again. A yes that
   // wasn't saved threw above, and isn't kept as asked.
@@ -475,10 +475,10 @@ async function aboutSection() {
   const minor = (v) => String(v).split(".").slice(0, 2).join(".");
   const checking = s.releaseCheck !== false;
   const releaseCheck = h("input", { type: "checkbox", class: "switch", checked: checking, "aria-label": "Check for new versions" });
-  releaseCheck.addEventListener("change", () => saveSettings({ releaseCheck: releaseCheck.checked }, releaseCheck.checked ? "Checking for new versions is on." : "Checking for new versions is off."));
+  releaseCheck.addEventListener("change", () => saveSettings({ releaseCheck: releaseCheck.checked }, releaseCheck.checked ? "Checking for new versions is on" : "Checking for new versions is off"));
   // Off until the owner says yes: not answered sends nothing either.
   const usageCounts = h("input", { type: "checkbox", class: "switch", checked: s.usageCounts === true, "aria-label": "Send anonymous usage counts" });
-  usageCounts.addEventListener("change", () => saveSettings({ usageCounts: usageCounts.checked }, usageCounts.checked ? "Anonymous usage counts are on." : "Anonymous usage counts are off."));
+  usageCounts.addEventListener("change", () => saveSettings({ usageCounts: usageCounts.checked }, usageCounts.checked ? "Anonymous usage counts are on" : "Anonymous usage counts are off"));
   if (!here()) return;
   settingsFrame(
     "about",
@@ -528,7 +528,7 @@ async function aboutSection() {
       !s.hosted && setting("Check for new versions", "Asks npm and GitHub at most twice a day.", releaseCheck),
       // Hosted: never asked, never sent.
       !s.hosted && setting("Send anonymous usage counts", usageWhy(), usageCounts),
-      setting("License", "AGPL-3.0-or-later, the spec and UI kit Apache-2.0"),
+      setting("License", "AGPL-3.0-or-later. The spec and UI kit: Apache-2.0."),
     ),
   );
 }

@@ -86,7 +86,7 @@ Hewn counts what each call costs from the provider's prices, and stops at your *
 
 A call the provider doesn't answer in time counts at the most it could have cost, since the provider may still bill it. Settings › AI › Models shows this month's spend and lets you change the budget. An app can have its own cap too (Info › Allowed to › **Monthly cap**).
 
-![Settings › AI › Models: $1.21 of the $5.00 monthly budget spent, Anthropic in use with its key working, and the model and price for each tier](images/models.png)
+![Settings › AI › Models: $1.21 of the $5.00 monthly budget spent, Anthropic in use, and the model and price for each tier](images/models.png)
 
 The Inbox tells you at 80% of the budget, and when calls were refused.
 

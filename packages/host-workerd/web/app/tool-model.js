@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's model: a tier or a pinned model, and its own cap.
-import { api, appIcon, enc, fail, h, modal, sheetActions, sheetHead, toast } from "../kit.js";
+import { api, appIcon, capRef, enc, fail, h, modal, sheetActions, sheetHead, toast } from "../kit.js";
 import { goAfter } from "./frame.js";
 import { perCall, tierModel, TIERS } from "./grants.js";
 import { pollInbox } from "./inbox.js";
@@ -137,13 +137,13 @@ async function toolModelSheet(c, { replace = false } = {}) {
       sync();
       if (replace && retired) setTimeout(pickModel);
       return [
-        sheetHead(appIcon(c, { size: 44 }), "Model", retired ? `${retired.model} is no longer available` : null),
+        sheetHead(appIcon(c, { size: 44 }), ["Model for ", capRef(c, c.id)], retired ? `${retired.model} is no longer available` : null),
         // Hosted: tiers only (the host runs what each tier names).
         h("fieldset", { class: "job" }, tierRows, !m.host && specific),
         h(
           "div",
           { class: "inset-block row between" },
-          h("div", { class: "col" }, h("span", { class: "eyebrow" }, "Spend"), h("span", {}, `${spentText}, ${calls ? `${calls} call${calls === 1 ? "" : "s"}` : "no calls yet"}`)),
+          h("div", { class: "col" }, h("span", { class: "eyebrow" }, "Spend"), h("span", {}, `${spentText} this month, ${calls ? `${calls} call${calls === 1 ? "" : "s"}` : "no calls yet"}`)),
           h("span", { class: "row tight nowrap" }, h("span", { class: "small faint" }, m.host ? "Cap" : "Cap $"), capInput, m.host && h("span", { class: "small faint" }, unit)),
         ),
         sheetActions(h("button", { onclick: () => close(false) }, "Cancel"), ok),

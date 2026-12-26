@@ -258,7 +258,7 @@ async function modelSheet(t) {
         const radio = h("input", { type: "radio", name, checked: m.id === chosen });
         radio.addEventListener("change", () => ((chosen = m.id), fillEffort(effort.value)));
         // The model's own description (a family's or the default's says what it does), its successor, and whether it failed lately.
-        const sub = [(m.description ?? kindWords[m.kind])?.replace(/\.$/, ""), m.upgrade && `${m.upgrade} replaces it`, m.failed && `didn't run ${ago(m.failed.at)}: ${m.failed.reason}`].filter(Boolean).join(". ");
+        const sub = [m.description ?? kindWords[m.kind], m.upgrade && `${m.upgrade} replaces it`, m.failed && `didn't run ${ago(m.failed.at)}: ${m.failed.reason}`].filter(Boolean).map((x) => { const t = x.charAt(0).toUpperCase() + x.slice(1); return /[.!?]$/.test(t) ? t : `${t}.`; }).join(" ");
         return h("label", { class: "job-option" }, radio, h("span", { class: "grow col" }, h("span", {}, m.label), sub && h("span", { class: "sub" }, sub)));
       });
       if (catalog.other) {
@@ -314,7 +314,7 @@ async function agentModelsSheet(t) {
         }
       });
       return [
-        h("div", { class: "stack-xs" }, boxes.map(({ m, box }) => h("label", { class: "check" }, box, h("span", {}, m.label, m.description && h("span", { class: "faint" }, `, ${m.description}`))))),
+        h("div", { class: "stack-xs" }, boxes.map(({ m, box }) => h("label", { class: "check" }, box, h("span", { class: "col" }, h("span", {}, m.label), m.description && h("span", { class: "sub" }, m.description))))),
         h("div", { class: "small faint" }, "An agent that asks for another model is told which it may use."),
         sheetActions(h("button", { onclick: () => close() }, "Cancel"), save),
       ];
@@ -322,9 +322,10 @@ async function agentModelsSheet(t) {
   });
 }
 
-/** L1 Agents: one row per agent identity, with the parts it plays (role chips). */
 /** Where Hewn runs, in words ("this Mac"), once the Agents page has asked: an agent's sheet says where a local one is. */
 let machineWord = "this machine";
+
+/** L1 Agents: one row per agent identity, with the parts it plays (role chips). */
 async function agentsPage() {
   const here = stillHere();
   page("agents", 720, skeleton());

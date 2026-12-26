@@ -179,10 +179,10 @@ const meter = (n, on, warn) => h("div", { class: `blocks ${warn ? "warn" : ""}`,
 const creditWords = (t) => `${Math.round(t.amount * 100) / 100} ${t.unit}`;
 /** When the allowance renews, in the owner's time zone (Settings › Time zone, as the Inbox says it): "1 Dec". */
 const renewsOn = (a) => a.resetsAt && new Date(a.resetsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: settings?.timeZone ?? browserZone() });
-/** Hosted: the allowance as stated, for Settings › AI's row: "2014 of 2500 Credits used, they renew on 1 Dec". */
+/** Hosted: the allowance as stated, for Settings › AI's row: "2014 of 2500 Credits used. They renew on 1 Dec." */
 const allowanceWords = (a) => {
   const on = renewsOn(a);
-  return a.of === null ? `${a.used} ${a.unit} used, included` : `${a.used} of ${a.of} ${a.unit} used${on ? `, they renew on ${on}` : ""}`;
+  return a.of === null ? `${a.used} ${a.unit} used, included.` : `${a.used} of ${a.of} ${a.unit} used.${on ? ` They renew on ${on}.` : ""}`;
 };
 const CHARGE_KINDS = { build: "builds", intake: "talking requests through", model: "apps that think" };
 
@@ -257,16 +257,18 @@ async function modelsPage() {
   const prov = m.providers.find((p) => p.id === m.provider);
   const providerRow = (p) => {
     const inUse = p.id === m.provider;
-    // A status shows only when it needs you: no key, a key that fails, or one that expires within the reminder's week.
-    const soon = p.keySet && p.expiresOn && Date.parse(`${p.expiresOn}T00:00:00Z`) - Date.now() < 7 * 86_400_000;
-    const state = !p.keySet ? "No key" : p.check?.ok ? (inUse ? "In use" : "") : (p.check?.error ?? "Key saved");
-    const status = soon ? (state ? `${state}, expires ${dayText(p.expiresOn)}` : `Expires ${dayText(p.expiresOn)}`) : state;
+    // A status shows only when it needs you: no key, a key that fails, or one that expired or expires within the
+    // reminder's week (the pill says which is in use).
+    const left = p.keySet && p.expiresOn ? Date.parse(`${p.expiresOn}T00:00:00Z`) - Date.now() : Infinity;
+    const expiry = left < 0 ? `Expired on ${dayText(p.expiresOn)}` : left < 7 * 86_400_000 ? `Expires ${dayText(p.expiresOn)}` : "";
+    const state = !p.keySet ? "No key" : p.check?.ok ? "" : (p.check?.error ?? "Key saved");
+    const status = [state, expiry && (state ? expiry.toLowerCase() : expiry)].filter(Boolean).join(", ");
     const checkBtn = p.keySet && p.check && !p.check.ok && h("button", { class: "sm ghost", onclick: () => api(`/models/check/${p.id}`, { method: "POST" }).then(again, fail) }, "Check again");
     return h(
       "div",
       { class: "setting" },
       providerTile(p.id, 32),
-      h("div", { class: "grow" }, h("span", { class: inUse ? "strong" : "" }, PROVIDERS[p.id].label), h("span", { class: `sub ${p.keySet && p.check && !p.check.ok ? "danger-text" : ""}` }, inUse && p.check?.ok && h("span", { class: "dot ok" }), ` ${status}`)),
+      h("div", { class: "grow" }, h("span", { class: inUse ? "strong" : "" }, PROVIDERS[p.id].label), status && h("span", { class: `sub ${(p.keySet && p.check && !p.check.ok) || left < 0 ? "danger-text" : ""}` }, status)),
       checkBtn,
       p.keySet && h("button", { class: "sm ghost", onclick: () => keySheet(m, p.id).then(reload) }, "Replace…"),
       inUse
@@ -298,7 +300,7 @@ async function modelsPage() {
   const differs = prov && Object.keys(prov.suggested.tiers).length && m.tierNames.some((t) => (prov.tiers[t] ?? null) !== (prov.suggested.tiers[t] ?? null));
   const reset = () =>
     api("/models", { method: "PUT", body: { tiers: { [prov.id]: Object.fromEntries(m.tierNames.map((t) => [t, prov.suggested.tiers[t] ?? null])) } } }).then(() => (toast("Tiers reset to the suggestion"), again()), fail);
-  const refreshBtn = h("button", { class: "link sm" }, "Refresh");
+  const refreshBtn = h("button", { class: "link sm" }, "Refresh prices");
   refreshBtn.addEventListener("click", async () => {
     refreshBtn.disabled = true;
     const r = await api("/models/catalog", { method: "POST" }).catch((e) => ({ error: e.message }));

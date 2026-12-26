@@ -143,12 +143,12 @@ async function shareSheet(c, { version } = {}) {
               "div",
               { class: "notice danger info-notice" },
               h("span", { class: "grow" }, keys.length === 1 ? [h("span", { class: "mono" }, where[0]), keys[0].kind === "secret" ? ` is ${keys[0].label}. Remove it, then share again.` : ` ${keys[0].label[0].toLowerCase()}${keys[0].label.slice(1)}. Remove it, then share again.`] : `${keys.length} ${keys.every((f) => f.kind === "secret") ? "of your own keys are" : "keys are"} in it (below). Remove them, then share again.`),
-              h("button", { class: "sm", onclick: () => (close(), openChange(c, { m: `Remove the ${where.length > 1 ? "values" : "value"} hard-coded in ${where.join(", ")}; ${where.length > 1 ? "they" : "it"} must not be in the code. Read ${where.length > 1 ? "them" : "it"} from a setting or a key the app asks for instead.` })) }, "Change…"),
+              h("button", { class: "sm", onclick: () => (close(), openChange(c, { m: `Remove the ${where.length > 1 ? "values" : "value"} hard-coded in ${where.join(", ")}. ${where.length > 1 ? "They" : "It"} must not be in the code. Read ${where.length > 1 ? "them" : "it"} from a setting or a key the app asks for instead.` })) }, "Change…"),
             ),
           h(
             "div",
             {},
-            h("div", { class: "eyebrow share-eyebrow" }, "Contents", h("span", { class: "count" }, String(check.files))),
+            h("div", { class: "eyebrow share-eyebrow" }, "Contents"),
             h("ul", { class: "list" }, keys.map(finding), warnings.map(finding), sampleRow),
           ),
           licenseSection(),
@@ -290,9 +290,9 @@ async function samplePage(id) {
   const guide = h(
     "div",
     { class: "card info-section sample-guide" },
-    h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "The format")),
+    h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "Format")),
     h("pre", { class: "log sample-example" }, `[\n  { "operation": "${writes[0]?.name ?? "add_item"}",\n    "input": { … } },\n  { "operation": "…", "version": 1,\n    "input": { … } }\n]`),
-    h("div", { class: "small muted" }, "A list of calls, run in order on an empty app. ", h("span", { class: "mono" }, "input"), " is what the operation takes; ", h("span", { class: "mono" }, "version"), " pins an operation version (else the newest)."),
+    h("div", { class: "small muted" }, "A list of calls, run in order on an empty app. ", h("span", { class: "mono" }, "input"), " is what the operation takes. ", h("span", { class: "mono" }, "version"), " pins an operation version, else the newest runs."),
     h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "Input", h("span", { class: "count" }, String(writes.length)))),
     h(
       "ul",

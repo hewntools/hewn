@@ -357,7 +357,6 @@ body.app-mode #app { height: 100vh; }
 .version-log { max-height: none; }
 /* S1/S2 Share…, R1/R3 install, Write it yourself (design pass 3). */
 .share-eyebrow { padding-bottom: 4px; }
-.share-never { padding-top: 6px; }
 .share-ways.off { opacity: .45; }
 .share-version { width: 90px; }
 .license-select { width: 190px; flex: none; }
