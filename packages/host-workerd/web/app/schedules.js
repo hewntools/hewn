@@ -129,7 +129,7 @@ function newScheduleForm(c, runnable, onAdded) {
     try {
       add.disabled = true;
       await api("/schedules", { method: "POST", body: { capabilityId: c.id, operation: op.value, cadence: cadence() } });
-      toast(`Schedule set: ${cadenceText(cadence())}`);
+      toast(`Schedule set: ${opWords(op.value)}, ${cadenceText(cadence())}`);
       onAdded();
     } catch (e) {
       fail(e);
@@ -194,7 +194,7 @@ async function proposalSheet(x) {
     accept: "Enable",
     onAccept: async (close) => {
       await api(`/schedules/${enc(x.id)}`, { method: "PUT", body: { status: "active" } });
-      toast(`Schedule set: ${cadenceText(x.cadence)}`);
+      toast(`Schedule set: ${opWords(opName)}, ${cadenceText(x.cadence)}`);
       close(true);
     },
     onDecline: async (close) => {
