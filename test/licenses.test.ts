@@ -9,12 +9,25 @@ import { test } from "node:test";
 const ROOT = join(import.meta.dirname, "..");
 const APACHE = ["spec/", "packages/ui/", "seeds/", "skills/", "plugins/", "docker/seccomp.json"];
 const expected = (path: string) => (APACHE.some((p) => path.startsWith(p)) ? "Apache-2.0" : "AGPL-3.0-or-later");
+// An Official Tool's migrations shipped before the header was asked for: a shipped migration can't change
+// (migrations are append-only: an edited one would stop the update of every install), so these go without. A new one has it.
+const SHIPPED_MIGRATIONS = new Set(
+  ("aurora-watch/001_init daily-brief/001_init garmin-trend/001_init garmin-trend/002_saved_and_zone get-started/001_init " +
+    "get-started/002_left_out gift-ideas/001_init gift-ideas/002_reminders_notes habits/001_init hewn-feedback/001_init " +
+    "idea-tracker/001_init idea-tracker/002_shipped_and_url idea-tracker/003_active_status issue-tracker/001_init kid-quotes/001_init " +
+    "notion-backlog/001_init notion-backlog/002_zone plant-log/001_init reading-list/001_init running-log/001_init telegram/001_init " +
+    "todoist-today/001_init todoist-today/002_saved_and_zone")
+    .split(" ")
+    .map((m) => `seeds/${m.replace("/", "/migrations/")}.sql`),
+);
 
 test("every source file names its licence in an SPDX header, matching its folder", () => {
   const files = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "packages", "spec", "seeds", "test", "scripts", "install.sh", "docker", ".dockerignore"], { cwd: ROOT, encoding: "utf8" })
     .split("\n")
     // docker/: every file (its Dockerfile, compose file and the image's hewn script have no source extension).
-    .filter((f) => (/\.(ts|js|mjs|css|sh)$/.test(f) || f.startsWith("docker/") || f === ".dockerignore") && existsSync(join(ROOT, f)));
+    // seeds/ (the Official Tools): their pages and migrations too.
+    .filter((f) => (/\.(ts|js|mjs|css|sh)$/.test(f) || (f.startsWith("seeds/") && /\.(html|sql)$/.test(f)) || f.startsWith("docker/") || f === ".dockerignore") && existsSync(join(ROOT, f)))
+    .filter((f) => !SHIPPED_MIGRATIONS.has(f));
   assert.ok(files.length > 100);
   const wrong = files.flatMap((f) => {
     // A JSON file can't have a comment line: its "comment" key, first, holds the header (docker/seccomp.json).
@@ -23,6 +36,8 @@ test("every source file names its licence in an SPDX header, matching its folder
     return found === expected(f) ? [] : [`${f}: ${found ?? "no header"} (expected ${expected(f)})`];
   });
   assert.deepEqual(wrong, []);
+  // The list above names only migrations that exist: one renamed or removed leaves no hole for a new file.
+  for (const m of SHIPPED_MIGRATIONS) assert.ok(existsSync(join(ROOT, m)), `${m} is listed as shipped but isn't there`);
 });
 
 test("every package carries its licence text and declares it", () => {

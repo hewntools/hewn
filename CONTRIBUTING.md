@@ -50,7 +50,7 @@ The spec is versioned by the ABI, not by Hewn releases ([`spec/README.md`](spec/
 
 ## Licences
 
-Your contribution is under the licence of the folder you change ([`LICENSING.md`](LICENSING.md)): Apache-2.0 for `spec/`, `packages/ui`, `seeds/`, `skills/`, `plugins/hewn/` and `docker/seccomp.json`, AGPL-3.0-or-later for the rest. Every source file starts with its `SPDX-License-Identifier` line; new files need one too (`test/licenses.test.ts` checks).
+Your contribution is under the licence of the folder you change ([`LICENSING.md`](LICENSING.md)): Apache-2.0 for `spec/`, `packages/ui`, `seeds/`, `skills/`, `plugins/hewn/` and `docker/seccomp.json`, AGPL-3.0-or-later for the rest. Every source file starts with its `SPDX-License-Identifier` line, an Official Tool's pages and migrations too (in a page after `<!doctype html>`); new files need one too (`test/licenses.test.ts` checks). The Official Tools' migrations that shipped before that rule go without: a shipped migration never changes.
 
 ## Sign your commits (DCO)
 
