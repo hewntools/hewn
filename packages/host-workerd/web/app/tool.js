@@ -5,7 +5,7 @@ import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
 import { buildPanel } from "./build.js";
-import { connectService } from "./connect-service.js";
+import { connectService, installReady, openReady } from "./connect-service.js";
 import { bar, glassBack, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, setSettings, stillHere, view } from "./frame.js";
 import { connectDialog } from "./connect.js";
 import { addressSheet, backupFolderSheet, modelKeySheet, passkeySheet } from "./setup-sheets.js";
@@ -360,7 +360,8 @@ let sheetOpen = false;
 
 /**
  * One of Hewn's own sheets over a tool's screen, at its ask (session.js `hewn.ask`, since Hewn 0.5.0): "builder" (who builds
- * tools), "new" (the box for a new tool, in a drawer) or "usage-counts" (the usage counts' question). Only Get started as shipped with Hewn may ask, only from the
+ * tools), "new" (the box for a new tool, in a drawer), "usage-counts" (the usage counts' question), "connect", or "install" and
+ * "open" (one of the Official Tools, installed in place or opened). Only Get started as shipped with Hewn may ask, only from the
  * owner's click in its frame; anything else is refused. The tool hears "done" or "not-now", never a value: what's set
  * is set in Hewn's sheet, by the owner.
  */
@@ -380,6 +381,16 @@ async function answerAsk(m, frame, shipped, drawerApi) {
     sheetOpen = true;
     try {
       return answer(await connectService(m.service).catch((e) => (fail(e), "not-now")));
+    } finally {
+      sheetOpen = false;
+    }
+  }
+  // One of the Official apps, installed in place, or opened (#679): `app` names it on the shelf.
+  if ((m.sheet === "install" || m.sheet === "open") && typeof m.app === "string") {
+    if (sheetOpen) return answer("refused");
+    sheetOpen = true;
+    try {
+      return answer(await (m.sheet === "install" ? installReady : openReady)(m.app).catch((e) => (fail(e), "not-now")));
     } finally {
       sheetOpen = false;
     }

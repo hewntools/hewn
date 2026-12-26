@@ -613,6 +613,8 @@ else render(out.result);                 // { capabilityId, operation, result }
 - `"passkey"`: a passkey for this device
 - `"backupFolder"`: the backup folder
 - `"connect"` with `{ service }`: one of the Official connections, its key, then the Official tool made for it
+- `"install"` with `{ app }`: one of the Official Tools (not a connection), installed with its install sheet's defaults: its name, no sample data, its suggested schedules on. Only the sheet where the owner allows what it asks for opens. When the defaults can't install it (a tool it needs is missing, or its name is taken), its install sheet opens.
+- `"open"` with `{ app }`: one of the Official Tools that's installed, opened as from Home. `"refused"` when it isn't installed.
 - `"usage-counts"`: the usage counts' question, which a hosted Hewn answers `"done"` without asking
 
 These are the sheets Settings, Agents, Models and Connections open. It resolves to `"done"` once the owner chose, sent or finished the step, and `"not-now"` when they closed the sheet or the step isn't done (a key that didn't pass, an address not set yet). The screen hears nothing of what they chose or wrote: no address, key or folder. The usage counts' question resolves to `"done"` once it's asked, whatever the answer, and to `"refused"` when a yes couldn't be saved. A sheet is drawn over the screen, which can't reach or press it, and one is open at a time: an ask while one is open, or one without a click, is `"refused"`. A step with nothing to do on this Hewn (on a hosted one: the address, backups and models) is `"refused"` too. A `service` whose connection isn't one of the Official Tools is `"refused"`.

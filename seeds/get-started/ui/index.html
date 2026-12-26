@@ -107,6 +107,16 @@
     .band { display: flex; gap: 10px; align-items: center; border-radius: 12px; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--border); margin-top: 14px; font-size: 13.5px; }
     .band .grow { flex: 1; }
 
+    /* Start with something ready: an app a row, Install, then Installing with a bar, then Installed and Open. */
+    .picks li { gap: 12px; }
+    .busy { display: grid; gap: 4px; font-size: var(--fs-xs); color: var(--text-2); width: 120px; }
+    .pbar { position: relative; height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+    .pbar i { position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: 3px; background: var(--leaf); animation: pbar 1.4s ease-in-out infinite; }
+    @keyframes pbar { from { left: -40%; } to { left: 100%; } }
+    @media (prefers-reduced-motion: reduce) { .pbar i { animation: none; left: 0; width: 60%; } }
+    .more { display: block; text-align: center; margin: 14px 0 0; color: var(--leaf); font-weight: 600; font-size: var(--fs-sm); text-decoration: none; }
+    .more:hover { text-decoration: underline; }
+
     /* Agents: one row each (ui.css .list), with Connect. */
     .gslist { margin: 0 auto; }
     .gslist li { gap: 12px; }

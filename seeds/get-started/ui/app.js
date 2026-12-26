@@ -13,7 +13,7 @@ const root = document.getElementById("screen");
  */
 const SEGMENTS = [
   ["start", "Start", ["start"]],
-  ["first", "First app", ["builder", "describe", "sent", "services", "connect"]],
+  ["first", "First app", ["ready", "builder", "describe", "sent", "services", "connect"]],
   ["agents", "Agents", ["agents", "reach"]],
   ["approve", "Approvals", ["approve"]],
   ["backups", "Backups", ["backups"]],
@@ -50,6 +50,7 @@ const before = (screen) => AFTER.slice(0, AFTER.indexOf(screen)).reverse().find(
 const wayIn = (last = false) => {
   if (progress.path === "build") return last && progress.done.includes("sent") ? "sent" : last || hosted ? "describe" : "builder";
   if (progress.path === "connect") return "services";
+  if (progress.path === "ready") return "ready";
   return "start";
 };
 
@@ -80,6 +81,8 @@ const to = (screen) => () => go({ screen });
  * A step done in Hewn's own sheet, opened over this screen (hewn.ask): Get started never sees an address, a key or a
  * folder. Once the sheet closes, what's set up is read again and the screen drawn again.
  */
+/** The apps being installed from Start with something ready, while Hewn installs them (hewn.ask "install"). */
+const installing = new Set();
 /** Reach's pick (an address of my own or not), once the owner made one on this visit. */
 let reachOwn = null;
 const askHewn = (sheet) => async (e) => {
@@ -144,9 +147,9 @@ const HEWN = "##..#/.#..#/.####/.#..#/.#..#";
  * them to their icon.svg and manifest). Habits is also "or try".
  */
 const READY = [
-  { id: "habits", name: "Habits", glyph: "....#/...##/#.##./###../.#...", hue: 280 },
-  { id: "plant-log", name: "Plant Log", glyph: "#...#/.#.#./..#../#####/.###.", hue: 130 },
-  { id: "reading-list", name: "Reading List", glyph: "#####/...../####./...../###..", hue: 15 },
+  { id: "habits", name: "Habits", glyph: "....#/...##/#.##./###../.#...", hue: 280, line: "Tick off a few habits a day." },
+  { id: "plant-log", name: "Plant Log", glyph: "#...#/.#.#./..#../#####/.###.", hue: 130, line: "Water your plants on time." },
+  { id: "reading-list", name: "Reading List", glyph: "#####/...../####./...../###..", hue: 15, line: "Keep the books you want to read." },
 ];
 /** Build an app's picture: a builder's spark, in leaf. */
 const BUILD = "....#/...#./#.#../.#.../#.#..";
@@ -369,7 +372,7 @@ const SCREENS = {
           READY.map((a) => tile(a.glyph, a.hue, 36)),
           "Start with something ready",
           "An app from Official Apps, in use in a minute.",
-          leave(SHELF, { path: "ready", screen: "start" }),
+          () => go({ path: "ready", screen: "ready" }),
           el("div", { class: "try" }, "or try ", el("a", { class: "aref", href: shelfPage(habits.id) }, tile(habits.glyph, habits.hue, 20), habits.name)),
         ),
         door([tile(BUILD, OWN.hue, 36)], "Build an app", "Describe it in a sentence, and a coding agent builds it.", () => go({ path: "build", screen: hosted ? "describe" : "builder" })),
@@ -380,6 +383,40 @@ const SCREENS = {
           () => go({ path: "connect", screen: "services" }),
         ),
       ),
+    ];
+  },
+
+  // Start with something ready (#679, 679-install-*): each app installs here with one tap, with the install sheet's
+  // defaults (hewn.ask "install"). Only the Allow sheet opens over this step, when the app asks for something. An app
+  // installed shows Open (hewn.ask "open"), on the same row.
+  ready: () => {
+    const said = el("p", { class: "said", role: "status" });
+    const row = (a) => {
+      const done = progress.done.includes(`ready-${a.id}`);
+      const act = done
+        ? [el("span", { class: "pill ok" }, "Installed"), el("button", { class: "sm", onclick: () => window.hewn.ask("open", { app: a.id }) }, "Open")]
+        : installing.has(a.id)
+          ? el("span", { class: "busy", role: "status" }, el("span", { class: "pbar", "aria-hidden": "true" }, el("i")), "Installing")
+          : el("button", { class: "sm", onclick: () => install(a) }, "Install");
+      return el("li", { "data-app": a.id }, tile(a.glyph, a.hue, 40), el("div", { class: "grow col" }, el("b", {}, a.name), el("span", { class: "small muted" }, a.line)), act);
+    };
+    const install = async (a) => {
+      installing.add(a.id);
+      said.textContent = "";
+      draw();
+      const answer = await window.hewn.ask("install", { app: a.id });
+      installing.delete(a.id);
+      if (answer === "done") return go({ screen: "ready", done: [`ready-${a.id}`] });
+      draw();
+    };
+    return [
+      progressBar(),
+      el("h1", {}, "Start with something ready"),
+      el("ul", { class: "list gslist picks", "aria-label": "Official Apps" }, READY.map(row)),
+      // Where the owner is (this step) is kept already: Hewn opens the link, and the shelf's card leads back here.
+      el("a", { class: "more", href: SHELF }, "More in Official Apps ›"),
+      said,
+      foot("start", "agents"),
     ];
   },
 

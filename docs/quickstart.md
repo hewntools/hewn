@@ -70,9 +70,10 @@ No problems.
 
 A new Hewn opens **Get started**, a tool from [Official Tools](using-hewn.md#official-tools). Its first view shows you and your agents on either side of Hewn, using the same apps, and asks what you want first:
 - **Start with something ready**:
-  - Official Tools, with Get started's card on top: the four parts a tool can have, the ones you build too;
-  - the tool you install opens right after, so you can record something real;
-  - back in Get started, the screens that come after any way in, below.
+  - three apps from [Official Tools](using-hewn.md#official-tools), each installed with one tap, without leaving Get started;
+  - an app that asks for something (a model, say) shows what it asks for, for you to allow;
+  - once it's installed, **Open** opens it;
+  - **More in Official Apps** opens Official Tools, with Get started's card on top: the four parts a tool can have, the ones you build too. The tool you install there opens right after.
 - **Build an app**:
   - choose who [builds your apps](concepts.md#hewns-two-jobs): the agent on this machine that talks each request through with you and builds it;
   - then describe your first app in Hewn's box beside it.

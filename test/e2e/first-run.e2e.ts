@@ -901,7 +901,7 @@ try {
       }
     });
 
-  await step("Get started: Start with something ready opens Official Tools under its card, tools with a screen only; the tool installed there opens, Home has it beside Get started, and Get started offers the rest without forcing any; it's left on its last screen (#488)", async () => {
+  await step("Get started: Start with something ready installs an app in place with one tap, then Open opens it (#679); More in Official Apps opens Official Tools under its card, tools with a screen only; the tool installed there opens, Home has it beside Get started, and Get started offers the rest without forcing any; it's left on its last screen (#488)", async () => {
     try {
       // Back to Get started's first screen.
       await page.goto(`${web}/#/app/get-started`);
@@ -910,6 +910,27 @@ try {
       await gsFrame.evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "start" }));
       await page.reload();
       await getStarted().getByRole("button", { name: /Start with something ready/ }).click();
+      await getStarted().getByRole("heading", { name: "Start with something ready" }).waitFor();
+      const picks = getStarted().getByRole("list", { name: "Official Apps" });
+      if ((await picks.locator("li").count()) !== 3) throw new Error("Start with something ready doesn't list three apps");
+      // One tap: Installing on its row, no sheet over the step (Habits asks for nothing), then Installed and Open.
+      const habits = picks.locator('li[data-app="habits"]');
+      await habits.getByRole("button", { name: "Install" }).click();
+      await habits.getByText("Installed").waitFor({ timeout: 60_000 });
+      if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened over a one-tap install that asks for nothing");
+      if (!/#\/app\/get-started$/.test(page.url())) throw new Error(`the install left Get started: ${page.url()}`);
+      const live = await page.evaluate(() => fetch("/api/capabilities/habits", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
+      if (live.status?.ready !== true) throw new Error(`Habits isn't ready: ${JSON.stringify(live.status)}`);
+      await page.screenshot({ path: shot("get-started-ready") });
+      // Kept: back on this step, Installed and Open still.
+      await page.reload();
+      await habits.getByText("Installed").waitFor();
+      await habits.getByRole("button", { name: "Open" }).click();
+      await page.waitForURL(/#\/app\/habits$/);
+      await page.goBack();
+      await getStarted().getByRole("heading", { name: "Start with something ready" }).waitFor();
+      // More in Official Apps: the shelf, under Get started's card.
+      await getStarted().getByRole("link", { name: "More in Official Apps ›" }).click();
       await page.waitForURL(/#\/new\/tools\?guide=get-started$/);
       const card = page.locator(".guide-card");
       await card.getByRole("heading", { name: "Start with something ready" }).waitFor();
@@ -950,6 +971,8 @@ try {
         const headers = { "x-hewn-ui": "1", "content-type": "application/json" };
         await fetch("/api/capabilities/idea-tracker", { method: "DELETE", headers, body: JSON.stringify({ confirm: "idea-tracker" }) });
         await fetch("/api/capabilities/idea-tracker/purge", { method: "POST", headers, body: JSON.stringify({ confirm: "idea-tracker" }) });
+        await fetch("/api/capabilities/habits", { method: "DELETE", headers, body: JSON.stringify({ confirm: "habits" }) });
+        await fetch("/api/capabilities/habits/purge", { method: "POST", headers, body: JSON.stringify({ confirm: "habits" }) });
         // Get started back on its last screen, where the steps after this one start.
         await fetch("/api/capabilities/get-started/invoke", { method: "POST", headers, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "done" } }) });
       });
