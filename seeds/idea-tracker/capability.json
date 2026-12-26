@@ -134,6 +134,7 @@
           "created_at": { "type": "string" },
           "updated_at": { "type": "string" },
           "status_changed_at": { "type": "string" },
+          "stage_before": { "type": ["string", "null"], "enum": ["raw", "exploring", "validating", "active", null], "description": "The stage a parked or killed idea was in before, so it can move back there; null when unknown or when the idea is on its way." },
           "notes": {
             "type": "array",
             "items": {
@@ -269,6 +270,7 @@
           "created_at": { "type": "string" },
           "updated_at": { "type": "string" },
           "status_changed_at": { "type": "string" },
+          "stage_before": { "type": ["string", "null"], "enum": ["raw", "exploring", "validating", "active", null], "description": "The stage a parked or killed idea was in before, so it can move back there; null when unknown or when the idea is on its way." },
           "notes": {
             "type": "array",
             "items": {
@@ -389,6 +391,7 @@
           "created_at": { "type": "string" },
           "updated_at": { "type": "string" },
           "status_changed_at": { "type": "string" },
+          "stage_before": { "type": ["string", "null"], "enum": ["raw", "exploring", "validating", "active", null], "description": "The stage a parked or killed idea was in before, so it can move back there; null when unknown or when the idea is on its way." },
           "notes": {
             "type": "array",
             "items": {
@@ -520,6 +523,7 @@
           "created_at": { "type": "string" },
           "updated_at": { "type": "string" },
           "status_changed_at": { "type": "string" },
+          "stage_before": { "type": ["string", "null"], "enum": ["raw", "exploring", "validating", "active", null], "description": "The stage a parked or killed idea was in before, so it can move back there; null when unknown or when the idea is on its way." },
           "notes": {
             "type": "array",
             "items": {

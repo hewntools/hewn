@@ -513,5 +513,9 @@
     "operation": "list_ideas", "version": 2,
     "input": { "query": "line sep" },
     "expect": { "total": 1, "ideas": [{ "id": "ls1", "title": "Line sep", "pitch": "Para sep" }] }
-  }
+  },
+  { "name": "stage seed sb1 validating", "operation": "add_idea", "version": 3, "input": { "id": "sb1", "title": "Back again", "status": "validating" }, "expect": { "id": "sb1", "status": "validating", "stage_before": null } },
+  { "name": "parking keeps the stage it was in", "operation": "update_idea", "version": 3, "input": { "id": "sb1", "status": "parked" }, "expect": { "status": "parked", "stage_before": "validating" } },
+  { "name": "killing a parked idea keeps that stage", "operation": "update_idea", "version": 3, "input": { "id": "sb1", "status": "killed" }, "expect": { "status": "killed", "stage_before": "validating" } },
+  { "name": "moving back clears it", "operation": "update_idea", "version": 3, "input": { "id": "sb1", "status": "validating" }, "expect": { "status": "validating", "stage_before": null } }
 ]
