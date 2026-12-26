@@ -494,7 +494,7 @@ const SCREENS = {
         arrow(),
         node(tile(".###./#...#/#####/#...#/.###.", 45, 32), "Your app", "On Home"),
       ),
-      el("div", { class: "card" }, el("p", {}, "A builder that isn't signed in yet shows the command that signs it in."), choose, said),
+      el("div", { class: "card" }, choose, said),
       foot("start", "describe"),
     ];
   },
@@ -562,7 +562,7 @@ const SCREENS = {
         { class: "list gslist", "aria-label": "Agents" },
         !hosted && row(logo("claude", 32), "Claude Code", `On ${here()}`, connect(setup.agents !== true)),
         !hosted && row(logo("openai", 32), "Codex", `On ${here()}`, connect(false)),
-        row(el("div", { class: "pics" }, logo("claude", 32), logo("openai", 32)), "claude.ai, ChatGPT", hosted ? null : "In the cloud, with an address of your own (the next step)", hosted && connect(setup.agents !== true)),
+        row(el("div", { class: "pics" }, logo("claude", 32), logo("openai", 32)), "claude.ai, ChatGPT", hosted ? null : "In the cloud, with an address of your own.", hosted && connect(setup.agents !== true)),
       ),
       foot(wayIn(true), nextAfter("agents")),
     ];
@@ -607,7 +607,9 @@ const SCREENS = {
       );
     drawCards();
     drawQuestions();
-    const setUp = el("button", { class: "primary" }, "Set it up");
+    // One primary at a time (the design steward, #679): Set it up until it's set, then Next.
+    const setUp = el("button", { class: kept?.set ? "" : "primary" }, "Set it up");
+    const next = el("button", { class: kept?.set ? "primary" : "", onclick: to(nextAfter("approve")) }, "Next ›");
     setUp.addEventListener("click", async () => {
       // With no agent connected the approval is still set: the sheet where the owner approves the first one starts from it.
       const set = { ...answers };
@@ -616,6 +618,8 @@ const SCREENS = {
       setUp.disabled = false;
       if (answer === "done") {
         await keep(true);
+        setUp.className = "";
+        next.className = "primary";
         return said.replaceChildren(...setSentence());
       }
       said.replaceChildren(answer === "not-now" ? "Nothing changed." : "Change these in Settings › AI, and each agent in Agents.");
@@ -642,7 +646,7 @@ const SCREENS = {
       el("details", { class: "fine" }, el("summary", {}, "Set each agent on its own"), el("p", { class: "small muted" }, "Each agent follows the style you set here, unless you give it its own in ", el("a", { href: "/#/agents" }, "Agents"), "."), !setup.agents && el("p", { class: "small muted" }, "When the first agent connects, its approval sheet starts from this style.")),
       el("div", { class: "act" }, setUp),
       said,
-      foot(before("approve"), nextAfter("approve")),
+      foot(before("approve"), next),
     ];
   },
 
@@ -761,11 +765,11 @@ const SETUP = [
   ["builder", "Who builds your apps", "Pick a coding agent that writes the apps you describe.", "builder"],
   ["modelKey", "A model key, for apps that think", "A model provider's key, for apps that summarise or answer.", "modelKey"],
   ["agents", "An agent connected", "Claude Code, Codex, ChatGPT or another, using your apps for you.", "agent"],
-  ["publicAddress", "Reach Hewn from anywhere", "For your phone, claude.ai and ChatGPT: an address of your own.", "publicAddress"],
+  ["publicAddress", "Reach Hewn from anywhere", "An address of your own, for your phone, claude.ai and ChatGPT.", "publicAddress"],
   ["passkey", "A passkey", "Signs you in from your phone and other devices.", "passkey"],
   ["backupFolder", "A backup folder", "A copy of your data every night, best on another disk.", "backupFolder"],
   // Not a sheet: answered in Settings › About.
-  ["usageCounts", "Anonymous usage counts", "Whether anonymous usage counts are sent.", null, "/#/settings/about"],
+  ["usageCounts", "Anonymous usage counts", "Help guide development.", null, "/#/settings/about"],
 ];
 
 /** A step only a terminal does: its exact command, or nothing when it isn't one (it's done in Hewn, at its link). */
