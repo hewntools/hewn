@@ -49,15 +49,23 @@ test("the core: a deleted tool's name is free, its id isn't: a new one of its na
       (e.details as any)?.archived?.name === "Running Log";
     await assert.rejects(t.platform.install(USER, { name: "Running Log", purpose: "x", builder: `copy:${SEED}` }), refused);
     // Brought back, it's on its id as it was, beside the one installed since under its name (the tools that call it stay
-    // with the one they were allowed for: seeds.test.ts, Notion Backlog's allow).
+    // with the one they were allowed for: seeds.test.ts, Notion Backlog's allow), under a free name so the two can be
+    // told apart.
     t.platform.restore(USER, "running-log");
     assert.deepEqual(["running-log", "running-log-2"].map((id) => t.platform.registry.getCapability(id)?.activeVersion), [1, 1]);
+    const shown = (id: string) => t.platform.registry.getCapability(id)?.displayName ?? t.platform.registry.getCapability(id)?.name;
+    assert.deepEqual(["running-log", "running-log-2"].map(shown), ["Running Log 2", "Running Log"]);
+    // A name no live tool is shown by is free, whatever ids its tools have: an agent's new "Running Log", once the one
+    // of that name is renamed, takes the next free id.
+    t.platform.rename(USER, "running-log-2", "Runs");
+    const fresh = await t.platform.settle((await t.platform.create(t.claude, { name: "Running Log", purpose: "x", requirements: "x" })).buildId);
+    assert.equal(fresh.capabilityId, "running-log-3");
   } finally {
     t.cleanup();
   }
 });
 
-test("hewn install names the commands: restore, purge, or --name", async () => {
+test("hewn install on a deleted tool's id names the commands: restore or purge, or another id in its capability.json", async () => {
   const CLI = fileURLToPath(new URL("../packages/cli/src/cli.ts", import.meta.url));
   const home = mkdtempSync(join(tmpdir(), "hewn-cli-archived-"));
   const server = createServer((req, res) => {
@@ -80,5 +88,31 @@ test("hewn install names the commands: restore, purge, or --name", async () => {
   } finally {
     server.close();
     rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a tool deleted for good leaves Home: installed again under its id, it starts with nothing on Home", async () => {
+  const t = setup();
+  try {
+    await installSeed(t.platform);
+    const { bundle } = await t.platform.shareBundle(USER, "running-log");
+    // On Home: its icon, a widget of it, and a place in a folder (as stored; the fixture has no widgets to place).
+    const stored = () => t.platform.registry.getKv<any[]>("home:layout") ?? [];
+    t.platform.registry.setKv("home:layout", [
+      { type: "icon", id: "running-log" },
+      { type: "widget", key: "w1", id: "running-log", widget: "week", size: "small" },
+      { type: "folder", key: "f1", name: "Sport", ids: ["running-log", "other"] },
+      { type: "icon", id: "other" },
+    ]);
+    // Deleted, it keeps its place for a restore; deleted for good, it's gone from Home, and nothing else is.
+    t.platform.archive(USER, "running-log");
+    assert.equal(stored().length, 4);
+    await t.platform.purge(USER, "running-log", "running-log");
+    assert.deepEqual(stored(), [{ type: "folder", key: "f1", name: "Sport", ids: ["other"] }, { type: "icon", id: "other" }]);
+    const again = await t.platform.settle((await t.platform.installBundle(USER, (await t.platform.stageBundle(USER, bundle)).token, { name: "Running Log" })).buildId);
+    assert.equal(again.capabilityId, "running-log");
+    assert.deepEqual(t.platform.homeLayout(USER).filter((e) => e.type === "widget"), []);
+  } finally {
+    t.cleanup();
   }
 });
