@@ -37,6 +37,8 @@ export interface Check {
   name: string;
   state: "ok" | "warn" | "fail";
   detail: string;
+  /** What something answered (stderr, an error's own text), said on a line of its own after the detail. */
+  raw?: string;
   fix?: string;
 }
 
@@ -73,7 +75,7 @@ export interface DoctorDeps {
   /** Can this install build the workerd host? The first error, or undefined. */
   bundle?: () => Promise<string | undefined>;
   /** Can processes be confined here (and does it actually work)? */
-  sandbox?: () => { ok: boolean; how: string; detail?: string };
+  sandbox?: () => { ok: boolean; how: string; detail?: string; raw?: string };
   /** Hewn's environment (HEWN_CONTAINER). */
   env?: NodeJS.ProcessEnv;
   /** Who the running Hewn runs as in its container, and its effective capabilities; undefined when it doesn't run. */
@@ -114,14 +116,15 @@ const publicHealth = (address: string) =>
 const claudeHelp = () => new Promise<string | undefined>((done) => execFile("claude", ["--help"], { encoding: "utf8", timeout: 20_000 }, (e, out) => done(e ? undefined : out)));
 
 /** Exercise the OS sandbox for real (bubblewrap can be installed but blocked by user-namespace policy). */
-function sandboxWorks(): { ok: boolean; how: string; detail?: string } {
+function sandboxWorks(): { ok: boolean; how: string; detail?: string; raw?: string } {
   const s = builderSandboxAvailable();
   if (!s.ok) return { ...s, detail: `${s.how} isn't installed` };
   const r =
     platform() === "darwin"
       ? spawnSync("/usr/bin/sandbox-exec", ["-p", "(version 1)(allow default)", "/usr/bin/true"], { encoding: "utf8" })
       : spawnSync("bwrap", ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-user-try", "--unshare-pid", "true"], { encoding: "utf8" });
-  return r.status === 0 ? s : { ok: false, how: s.how, detail: String(r.stderr ?? "").trim().split("\n")[0] || `${s.how} can't run here` };
+  const raw = String(r.stderr ?? "").trim().split("\n")[0];
+  return r.status === 0 ? s : { ok: false, how: s.how, detail: `${s.how} can't run here`, ...(raw ? { raw } : {}) };
 }
 
 
@@ -192,7 +195,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
   const reinstall = BUNDLED ? `npm install -g @hewntools/cli@${version}` : `cd ${APP_DIR} && npm ci`;
   add(
     bundle
-      ? { name: "Install", state: "fail", detail: `Hewn ${version}: its own code doesn't build: ${bundle}`, fix: `reinstall: ${reinstall}` }
+      ? { name: "Install", state: "fail", detail: `Hewn ${version}: its own code doesn't build`, raw: bundle, fix: `reinstall: ${reinstall}` }
       : { name: "Install", state: "ok", detail: `Hewn ${version}${BUNDLED ? "" : " (from a checkout)"}` },
   );
   add((d.hasWorkerd ?? hasWorkerd)() ? { name: "workerd", state: "ok", detail: "installed" } : { name: "workerd", state: "fail", detail: "the workerd runtime is missing", fix: reinstall });
@@ -204,7 +207,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
     add(
       sb.ok
         ? { name: "Sandbox", state: "ok", detail: `${sb.how}: workerd and builders are confined` }
-        : { name: "Sandbox", state: "fail", detail: sb.detail ?? `${sb.how} isn't available`, fix: sb.how === "Seatbelt" ? "sandbox-exec is part of macOS; check this Mac's security settings" : "install bubblewrap (sudo apt install bubblewrap); on Ubuntu 24.04, also allow it in AppArmor (docs/troubleshooting.md → Sandbox)" },
+        : { name: "Sandbox", state: "fail", detail: sb.detail ?? `${sb.how} isn't available`, ...(sb.raw ? { raw: sb.raw } : {}), fix: sb.how === "Seatbelt" ? "sandbox-exec is part of macOS; check this Mac's security settings" : "install bubblewrap (sudo apt install bubblewrap); on Ubuntu 24.04, also allow it in AppArmor (docs/troubleshooting.md → Sandbox)" },
     );
 
   // Hewn's Docker image: the running Hewn as a normal user, with no capabilities (said once it runs).
@@ -303,7 +306,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
       let failed: Check | undefined;
       for (const cli of sandboxed) {
         const refused = await probe(cli);
-        if (refused) failed ??= { name: "Builder sandbox", state: "fail", detail: `${CLI_AGENTS[cli].label} doesn't run in its sandbox: ${refused}`, fix: "update Hewn (a newer one may allow what this version needs), or pick another builder in Settings › AI" };
+        if (refused) failed ??= { name: "Builder sandbox", state: "fail", detail: `${CLI_AGENTS[cli].label} doesn't run in its sandbox`, raw: refused, fix: "update Hewn (a newer one may allow what this version needs), or pick another builder in Settings › AI" };
       }
       const labels = sandboxed.map((a) => CLI_AGENTS[a].label);
       add(failed ?? { name: "Builder sandbox", state: "ok", detail: `${labels.join(" and ")} ${labels.length > 1 ? "run in their" : "runs in its"} sandbox: the internet through Hewn only, nothing on this machine` });
@@ -334,7 +337,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
     add(
       tunnel.state === "up"
         ? { name: "Tunnel", state: "ok", detail: `${tunnel.kind}: ${tunnel.url}/mcp (only MCP and sign-in are reachable)` }
-        : { name: "Tunnel", state: "fail", detail: `${tunnel.kind}: ${tunnel.state}${tunnel.error ? ` (${tunnel.error})` : ""}`, fix: "hewn tunnel status; hewn tunnel start again" },
+        : { name: "Tunnel", state: "fail", detail: `${tunnel.kind}: ${tunnel.state}`, ...(tunnel.error ? { raw: tunnel.error } : {}), fix: "hewn tunnel status; hewn tunnel start again" },
     );
   }
 
@@ -373,7 +376,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
 function secretFiles(root: string, running?: { folder: string; startError: { message: string } | null }): Check {
   const name = "Secret files";
   const fix = "make that folder yours alone (chmod 700, and no folder above it writable by others), or set HEWN_SECRETS_DIR to a folder of your own; then restart Hewn";
-  if (running?.startError) return { name, state: "fail", detail: `workerd can't start: ${running.startError.message}`, fix };
+  if (running?.startError) return { name, state: "fail", detail: "workerd can't start: the folder for its secret files can't be used", raw: running.startError.message, fix };
   const where = (folder: string) => (/^hewn-[0-9a-f]{12}$/.test(basename(folder)) ? `kept in ${dirname(folder)}, not on the data disk` : "in the data folder at each workerd start; HEWN_SECRETS_DIR keeps them off the disk");
   if (running) return { name, state: "ok", detail: where(running.folder) };
   try {
@@ -382,7 +385,7 @@ function secretFiles(root: string, running?: { folder: string; startError: { mes
     checkSecretsFolder(folder);
     return { name, state: "ok", detail: where(folder) };
   } catch (e) {
-    return { name, state: process.env.HEWN_SECRETS_DIR ? "fail" : "warn", detail: (e as Error).message, fix };
+    return { name, state: process.env.HEWN_SECRETS_DIR ? "fail" : "warn", detail: "the folder for workerd's secret files can't be used", raw: (e as Error).message, fix };
   }
 }
 
@@ -390,7 +393,7 @@ export function formatChecks(checks: Check[]): string {
   const icon = { ok: "✔", warn: "!", fail: "✖" };
   // What a check says may hold what something answered: no control or format characters (bidi among them) reach the terminal.
   const plain = (s: string) => s.replace(/[\p{Cc}\p{Cf}]/gu, "");
-  const lines = checks.map((c) => `${icon[c.state]} ${plain(c.name).padEnd(13)} ${plain(c.detail)}${c.fix ? `\n  ${" ".repeat(13)} → ${plain(c.fix)}` : ""}`);
+  const lines = checks.map((c) => `${icon[c.state]} ${plain(c.name).padEnd(13)} ${plain(c.detail)}${c.raw ? `\n  ${" ".repeat(13)}   ${plain(c.raw)}` : ""}${c.fix ? `\n  ${" ".repeat(13)} → ${plain(c.fix)}` : ""}`);
   const bad = checks.filter((c) => c.state === "fail").length;
   const warn = checks.filter((c) => c.state === "warn").length;
   return `${lines.join("\n")}\n\n${bad ? `${bad} problem${bad > 1 ? "s" : ""}` : "No problems"}${warn ? `, ${warn} warning${warn > 1 ? "s" : ""}` : ""}.`;

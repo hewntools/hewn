@@ -136,7 +136,8 @@ describe("service and doctor", () => {
       assert.equal(by["Visual check"].state, "warn");
       assert.equal(by.Codex.state, "warn");
       assert.equal(by.Backups.fix, "hewn backup now");
-      assert.match(by.Install.detail, /doesn't build: ERROR: Could not resolve "zod\/v3"/);
+      assert.match(by.Install.detail, /its own code doesn't build$/);
+      assert.equal(by.Install.raw, 'ERROR: Could not resolve "zod/v3"', "the bundler's own words, on a line of their own");
       assert.match(by.Install.fix!, /&& npm ci$/);
       // The tripwire: a Claude Code whose -p would run without the sign-in.
       assert.equal(by["Claude -p"].state, "fail");
@@ -168,7 +169,9 @@ describe("service and doctor", () => {
       const refused = await runDoctor({ home: t.home, port: 1, userHome: t.home.root, harnesses: [], which: () => true, health: async () => false, bundle: async () => undefined, hasWorkerd: () => true, sandbox: () => ({ ok: true, how: "Seatbelt" }), keySource: () => "file", browser: () => "x", loggedIn: () => true, settings: async () => ({ builder: "codex" }), builderSandbox: (cli) => `${cli} --version (Operation not permitted)` });
       const line = refused.find((c) => c.name === "Builder sandbox")!;
       assert.equal(line.state, "fail");
-      assert.equal(line.detail, "Codex doesn't run in its sandbox: codex --version (Operation not permitted)");
+      assert.equal(line.detail, "Codex doesn't run in its sandbox");
+      assert.equal(line.raw, "codex --version (Operation not permitted)", "what it answered, on a line of its own");
+      assert.match(formatChecks([line]), /Codex doesn't run in its sandbox\n {18}codex --version \(Operation not permitted\)\n {16}→ update Hewn/);
       assert.match(line.fix!, /update Hewn.*or pick another builder in Settings › AI/);
       // On Linux, a Hewn folder too deep for a run's socket: said, with the fix, and the sandbox isn't tried.
       const deepHome = { ...t.home, root: join(t.home.root, "x".repeat(60)) };

@@ -19,7 +19,7 @@ export const summaryOf = (d = "") => {
   return first.length > 200 ? `${first.slice(0, 199).replace(/\s+\S*$/, "")}…` : first;
 };
 /** What an operation an app asks for does, in its own words (its first sentence), not its name (#653). */
-export const opSummary = (i) => (i.description && i.description !== "(not available)" ? summaryOf(i.description) : "");
+export const opSummary = (i) => (i.description && i.description !== "(not available)" ? summaryOf(i.description).replaceAll("`", "") : "");
 
 function grantText(i, all, { inSentence = false, tool = "" } = {}) {
   // Inside a sentence ("Wants to read …") the verb starts lower case; on its own row it starts the line.

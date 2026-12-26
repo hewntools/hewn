@@ -214,7 +214,7 @@ async function firstSetup() {
           console.log(`✔ Hewn runs in the background: starts at login, restarts if it stops\n  log: ${service.logFile(home.root)}`);
           return (installed = true);
         } catch (e) {
-          console.log(`✖ ${(e as Error).message}`);
+          console.log(`✖ The background service couldn't be installed.\n  ${(e as Error).message}`);
           return false;
         }
       },
@@ -498,7 +498,7 @@ async function main() {
           console.log(`  ✔ ${s.describe}`);
         } catch (e) {
           process.exitCode = 1;
-          console.log(`  ✖ ${s.describe}: ${(e as Error).message}`);
+          console.log(`  ✖ ${s.describe}\n    ${(e as Error).message}`);
         }
       }
       console.log("\nKept (remove them yourself when you're sure):");
@@ -671,7 +671,7 @@ async function main() {
       const archived = result.details?.archived;
       if (!res.ok && archived) throw new Error(`${archived.name} (${archived.id}) was deleted and is kept with its data: hewn restore ${archived.id} brings it back, hewn purge ${archived.id} deletes it for good, or install this one under another name (another id in its capability.json)`);
       if (!res.ok) throw new Error(result.message ?? result.error);
-      console.log(result.status === "promoted" ? `✔ ${result.capabilityId} v${result.resultVersion}` : `✖ ${result.failure?.title ?? result.status}\n${result.log.join("\n")}`);
+      console.log(result.status === "promoted" ? `✔ ${result.capabilityId} v${result.resultVersion}` : `✖ ${result.failure?.title ?? "The app didn't go live."}`);
       process.exitCode = result.status === "promoted" ? 0 : 1;
       return;
     }
@@ -713,7 +713,7 @@ async function main() {
             return;
           }
           const b = await c.call(action === "approve" ? "approveBuild" : "rejectBuild", id);
-          console.log(b.status === "promoted" ? `✔ ${b.capabilityId}: v${b.resultVersion} is live` : b.status === "cancelled" ? `✔ turned down: ${b.kind === "create" ? `${b.capabilityId} never went live` : `${b.capabilityId} is unchanged`}` : `✖ ${b.log.at(-1)}`);
+          console.log(b.status === "promoted" ? `✔ ${b.capabilityId}: v${b.resultVersion} is live` : b.status === "cancelled" ? `✔ turned down: ${b.kind === "create" ? `${b.capabilityId} never went live` : `${b.capabilityId} is unchanged`}` : `✖ ${b.failure?.title ?? "The change didn't go live."}`);
           // Live but not ready: what won't work, as the web client says it, and where to fix it.
           if (b.status === "promoted") for (const line of await wontRun(c, b.capabilityId)) console.log(`⚠ ${line}`);
           return;
@@ -735,7 +735,7 @@ async function main() {
           if (r.allow?.grants.length) console.log(`    allowing it also lets it: ${r.allow.grants.map((g: string) => allowWords(g, r.allow)).join("; ")}`);
           const fill = r.allow ? [...r.allow.settings, ...(r.allow.signIn ? [] : r.allow.keys)].map((x: { name: string }) => x.name) : [];
           if (fill.length) console.log(`    ⚠ ${waitsFor(b.kind, b.capabilityId, fill)} Fill ${fill.length === 1 ? "it" : "them"} in on its card in the web client's Inbox.`);
-          if (r.asks) console.log(`    it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `new or changed settings (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`);
+          if (r.asks) console.log(`    it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.map((g: string) => allowWords(g, r.allow ?? { keys: [] })).join(", ")})`, r.asks.settings.length && `new or changed settings (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`);
           if (r.moved) console.log("    the app was rolled back, changed or deleted while this was built");
           if (r.connection) console.log("    it's a connection: this code holds your sign-in for that service");
           for (const o of r.newOperations) {
@@ -744,7 +744,7 @@ async function main() {
           }
           const c = r.changes;
           if (c) {
-            const also = [c.ui && "the screen", c.migrations.length && `data (${c.migrations.join(", ")})`, c.newGrants.length && `new access (${c.newGrants.join(", ")})`, c.changedOperations.length && `updates ${c.changedOperations.join(", ")}`, c.removedOperations.length && `removes ${c.removedOperations.join(", ")}`].filter(Boolean);
+            const also = [c.ui && "the page", c.migrations.length && "its data", c.newGrants.length && `new access (${c.newGrants.map((g: string) => allowWords(g, r.allow ?? { keys: [] })).join(", ")})`, c.changedOperations.length && `updates ${c.changedOperations.join(", ")}`, c.removedOperations.length && `removes ${c.removedOperations.join(", ")}`].filter(Boolean);
             console.log(`    ${also.length ? `also changes: ${also.join("; ")}` : "nothing else changes"}`);
           }
           console.log(`    ${b.submittedBy ? "says" : "asked"}: "${String(b.request.request ?? "").slice(0, 160)}"`);
@@ -827,7 +827,9 @@ async function main() {
       rl.close();
       await owner(async (c) => {
         const r = await c.call("startOver", id, { confirm: typed, sample: args.includes("--sample") });
-        console.log(`✔ ${id} started over${r.backup ? ` (backup kept: ${r.backup})` : ""}${r.sample ? (r.sample.failed ? `; sample data stopped at call ${r.sample.failed.index + 1} (${r.sample.failed.operation}): ${r.sample.failed.error}` : `; sample data: ${r.sample.calls} calls`) : ""}`);
+        const failed = r.sample?.failed;
+        console.log(`✔ ${id} started over${r.backup ? ` (backup kept: ${r.backup})` : ""}${r.sample && !failed ? `, with its sample data (${r.sample.calls} calls)` : ""}`);
+        if (failed) console.log(`  Sample data stopped at call ${failed.index + 1}. The calls before it are in its data.\n    ${failed.error}`);
       });
       return;
     }
@@ -1201,7 +1203,7 @@ async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>)
     // Checked before it's stored: a key that doesn't pass leaves the one you had.
     const m = await c.call("setModelKey", a, key, { expiresOn: option("expires") ?? null });
     const p = m.providers.find((p: any) => p.id === a);
-    console.log(p.check?.ok ? `✔ ${a} key works (${p.models.length} models)` : `✔ ${a} key stored, but it couldn't be checked: ${p.check?.error}`);
+    console.log(p.check?.ok ? `✔ ${a} key works (${p.models.length} models)` : `✔ ${a} key stored, but it couldn't be checked.${p.check?.error ? `\n    ${p.check.error}` : ""}`);
     if (m.provider === a) console.log(`  ${a} runs the tiers${Object.keys(p.tiers).length ? `: ${Object.entries(p.tiers).map(([t, id]) => `${t} ${id}`).join(", ")}` : ""}`);
     return;
   }
@@ -1248,7 +1250,7 @@ async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>)
     if (!m0.provider) throw new Error("no provider yet: hewn models key <provider>");
     const m = await c.call("checkModelProvider", a ?? m0.provider);
     const p = m.providers.find((p: any) => p.id === (a ?? m0.provider));
-    return void console.log(p.check?.ok ? `✔ ${p.id} key works (${p.models.length} models)` : `✖ ${p.id}: ${p.check?.error}`);
+    return void console.log(p.check?.ok ? `✔ ${p.id} key works (${p.models.length} models)` : `✖ The ${p.label ?? p.id} key couldn't be checked.${p.check?.error ? `\n    ${p.check.error}` : ""}`);
   }
   if (sub === "list") {
     const m = await c.call("models");
@@ -1270,7 +1272,7 @@ async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>)
     return;
   }
   const prov = m.providers.find((p: any) => p.id === m.provider);
-  console.log(`Provider  ${m.provider}  ${prov.check?.ok ? `✔ key works (checked ${localTime(prov.check.at)})` : `✖ ${prov.check?.error ?? "not checked"}`}`);
+  console.log(`Provider  ${m.provider}  ${prov.check?.ok ? `✔ key works (checked ${localTime(prov.check.at)})` : prov.check ? `✖ the key couldn't be checked${prov.check.error ? `\n    ${prov.check.error}` : ""}` : "✖ not checked"}`);
   console.log("Tiers");
   for (const t of m.tierNames) {
     const id = prov.tiers[t];
@@ -1311,11 +1313,21 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
     await c.call("setSecret", id, name, value);
     console.log(`✔ ${name} stored (encrypted)`);
   };
+  // A grant in words, as hewn review says it: "reach api.example.com", "use the key API_KEY".
+  const grantWords = async (id: string) => {
+    const items: { grant: string; kind: string }[] = (await c.call("authorization", id))?.items ?? [];
+    const keys = items.filter((i) => i.kind === "secret").map((i) => ({ name: i.grant.slice(7) }));
+    return (g: string) => allowWords(g, { keys });
+  };
   const approve = async (id: string, grant?: string) => {
-    if (grant) return void (await c.call("approveGrant", id, grant), console.log(`✔ ${grant} approved`));
+    if (grant) {
+      await c.call("approveGrant", id, grant);
+      return void console.log(`✔ ${id} can now ${(await grantWords(id))(grant)}`);
+    }
     const pending: string[] = (await c.call("readiness", id)).pendingGrants;
     if (!pending.length) return console.log("No pending grants.");
-    console.log(`${id} requests:\n${pending.map((g) => `  - ${g}`).join("\n")}`);
+    const words = await grantWords(id);
+    console.log(`Allowing ${id} lets it:\n${pending.map((g) => `  - ${words(g)}`).join("\n")}`);
     const ok = flag("yes") || (await rl.question("Approve? [y/N] ")).trim().toLowerCase().startsWith("y");
     if (!ok) return console.log("Not approved.");
     await c.call("approveGrants", id);
