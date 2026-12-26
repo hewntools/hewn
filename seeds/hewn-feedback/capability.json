@@ -5,7 +5,7 @@
   "description": "What you write is kept as a draft until you post it; an agent can write one for you with add_draft. Posting opens GitHub's New issue page for hewntools/hewn in a new tab with the title and text filled in, and you press Submit there: nothing is posted from here, so no agent can post. post_link gives that address for a draft; a text too long for an address goes on the clipboard instead, from the app. Following needs the GitHub connection: refresh reads which account its token belongs to, then the issues that account opened on hewntools/hewn, and get_issue where new comments came in. A posted draft is matched to its issue by title, or linked by hand.",
   "abi": "2.9",
   "license": "Apache-2.0",
-  "hue": 232,
+  "hue": 130,
   "tags": [
     "feedback",
     "github",
