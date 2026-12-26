@@ -116,7 +116,7 @@ async function connectService(service) {
   const tool = readyMadeFor(tools, service);
   // In a pill: the glyph small, no "The" (the design steward, #642).
   const ref = (id) => toolRef(id, { shelf: tools }, { size: 14 });
-  const labels = [() => [ref(conn.id), " connection"], "Its key", tool && (() => ref(tool.id))].filter(Boolean);
+  const labels = [() => [ref(conn.id), " connection"], "Secret", tool && (() => ref(tool.id))].filter(Boolean);
   const connId = await fromShelf(conn.id, sheetSteps(labels, 0));
   if (!connId) return "not-now";
   if (!(await setUp(connId, sheetSteps(labels, 1)))) return "not-now";
