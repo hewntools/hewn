@@ -115,10 +115,10 @@ function activityRow(g, all, showCap) {
     const what = g.buildKind === "create" ? "Built" : "Changed to";
     // What it ran on: "· Fable · high effort" (the model the builder reported, once it did).
     // With Runs on set to the key (Settings › AI): what it ran on, the owner's Anthropic key, else the builder's sign-in.
-    const account = g.buildModel?.ranOn === "key" ? "on your API key" : g.buildModel?.ranOn === "sign-in" ? "on your sign-in (no API key set)" : "";
+    const account = g.buildModel?.ranOn === "key" ? "on your Anthropic secret" : g.buildModel?.ranOn === "sign-in" ? "on your sign-in" : "";
     const ran = [buildModelWords({ model: g.buildModel }), account, chargeWords(g.charge)].filter(Boolean).join(", ");
     if (g.outcome === "promoted") text = on(g.installed ? `Installed ${g.installed} · v${g.version}` : `${what} v${g.version}`, ref && ["·", ref], g.submittedBy ? h("span", { class: "faint" }, `· submitted by ${actorLabel(g.submittedBy)}`) : ran && h("span", { class: "faint" }, `· ${ran}`));
-    else if (g.outcome === "review") (dot = "warn"), (text = on(g.submittedBy ? `Submitted by ${actorLabel(g.submittedBy)}: waits for you` : "Waits for your review", ref));
+    else if (g.outcome === "review") (dot = "warn"), (text = on(g.submittedBy ? `Submitted by ${actorLabel(g.submittedBy)}: waits for you` : "Waits for your approval", ref));
     else if (g.outcome === "failed" && g.failure?.paused) (dot = "warn"), (text = on("Build paused", ref, g.charge && h("span", { class: "faint" }, chargeWords(g.charge))));
     else if (g.outcome === "failed") (dot = g.discarded ? "" : "danger"), (text = on(h("span", { class: "gives" }, `Build failed: ${g.reason || g.failure?.title || "see log"}`), ref, g.discarded && h("span", { class: "faint" }, "discarded"), g.charge && h("span", { class: "faint" }, chargeWords(g.charge))));
     else if (g.outcome === "cancelled") text = on("Build cancelled", ref);
@@ -130,7 +130,10 @@ function activityRow(g, all, showCap) {
     // A stall's details read "spin@1", or "list_runs@1 — waiting on a fetch": what of the tool was there, and what it was doing.
     const [stallOp, stallState] = (g.detail ?? "").split(" — ");
     const op = h("span", { class: "mono" }, stallOp.split("@")[0]);
-    const words = { delete: "Deleted", restore: "Restored", purge: "Permanently deleted", rollback: `Rolled back ${g.detail}`, schedule, "start-over": "Started over: data emptied, a backup kept", sample: g.detail, share: `Shared ${g.detail}`, suspend: `Suspended: ${g.detail}`, resume: "Resumed", stalled: [op, stallState ? `was ${stallState} when the apps stopped responding, and the app holding them wasn't found. The apps were restarted.` : "worked for more than 10 seconds without a pause, so the apps were restarted"], "held-up": [op, `was ${stallState ?? "waiting"} when another app held up the apps. They were restarted, and this app didn't cause it.`], logs: [`${who} read the call log`, Number(g.detail) > 1 && h("span", { class: "faint" }, `${g.detail} times`)], "key-lock": g.detail, "update-undone": g.detail.replace(/^the update failed/, "An update failed") };
+    // Sample data that stopped part way: "Sample data stopped after 2 of 5 calls", why behind the fold.
+    const [sampleWords, ...sampleWhy] = (g.detail ?? "").split("\n");
+    if (g.outcome === "sample" && sampleWhy.length) expand = rowDetail(sampleWhy.map((t) => h("div", { class: "row-detail-item" }, t)));
+    const words = { delete: "Deleted", restore: "Restored", purge: "Permanently deleted", rollback: `Rolled back ${g.detail}`, schedule, "start-over": "Started over: data emptied, a backup kept", sample: sampleWords, share: `Shared ${g.detail}`, suspend: `Suspended: ${g.detail}`, resume: "Resumed", stalled: [op, stallState ? `was ${stallState} when the apps stopped responding, and the app holding them wasn't found. The apps were restarted.` : "worked for more than 10 seconds without a pause, so the apps were restarted"], "held-up": [op, `was ${stallState ?? "waiting"} when another app held up the apps. They were restarted, and this app didn't cause it.`], logs: [`${who} read the call log`, Number(g.detail) > 1 && h("span", { class: "faint" }, `${g.detail} times`)], "key-lock": g.detail, "update-undone": g.detail.replace(/^the update failed/, "An update failed") };
     // An update that went back to its backup may have undone calls' writes: worth a look.
     dot = g.outcome === "purge" || g.outcome === "delete" || g.outcome === "start-over" || g.outcome === "update-undone" ? "warn" : g.outcome === "stalled" || g.outcome === "suspend" ? "danger" : "";
     text = on(words[g.outcome] ?? g.outcome, ref);
@@ -152,9 +155,13 @@ function activityRow(g, all, showCap) {
       signed_in: () => ((dot = "ok"), on("Signed in", ref && ["to", ref])),
       destructive_confirmed: () => ((dot = "warn"), on(`Let ${subject} run`, h("span", { class: "mono" }, (g.detail ?? "").split("@")[0]), ref && ["on", ref])),
       destructive_rejected: () => on(`Stopped ${subject} running`, h("span", { class: "mono" }, (g.detail ?? "").split("@")[0]), ref && ["on", ref]),
-      models_set: () => on("Changed model settings", h("span", { class: "faint" }, g.detail)),
-      model_key_set: () => on(`Set the ${PROVIDERS[g.subject]?.label ?? g.subject} API key`),
-      model_key_removed: () => ((dot = "warn"), on(`Removed the ${PROVIDERS[g.subject]?.label ?? g.subject} API key`)),
+      models_set: () => {
+        const [first, ...tiers] = (g.detail ?? "").split("\n");
+        if (tiers.length) expand = rowDetail(tiers.map((t) => h("div", { class: "row-detail-item" }, t)));
+        return on("Changed model settings", h("span", { class: "faint" }, first));
+      },
+      model_key_set: () => on(`Set the ${PROVIDERS[g.subject]?.label ?? g.subject} secret`),
+      model_key_removed: () => ((dot = "warn"), on(`Removed the ${PROVIDERS[g.subject]?.label ?? g.subject} secret`)),
       model_budget_80: () => ((dot = "warn"), on(`Model spend passed 80% of ${g.subject === "all" ? "the monthly cap" : "the app's cap"}`, h("span", { class: "faint" }, g.detail), g.subject !== "all" && ref)),
       passkey_added: () => ((dot = "ok"), on(`Added passkey “${g.subject}”`, h("span", { class: "faint" }, g.detail))),
       passkey_removed: () => ((dot = "warn"), on(`Removed passkey “${g.subject}”`, h("span", { class: "faint" }, g.detail))),
@@ -164,11 +171,24 @@ function activityRow(g, all, showCap) {
     };
     text = (words[g.outcome] ?? (() => on(g.outcome)))();
   } else {
-    const grant = g.grant.startsWith("capability:") ? [capRef(all.get(g.grant.slice(11).split("/")[0]), g.grant.slice(11).split("/")[0])] : [g.grant.replace(/^host:/, "").replace(/^secret:/, "")];
-    if (g.outcome === "approve") (dot = "ok"), (text = on(`${who} allowed`, ...grant, ref && ["for", ref]));
-    else if (g.outcome === "revoke") text = on("Revoked", ...grant, ref && ["for", ref]);
-    else if (g.outcome === "decline") text = on(`${who} said no to`, ...grant, ref && ["for", ref]);
-    else (dot = "warn"), (text = on("Asked for access", ref && ["for", ref]));
+    // What the app may use, in words: "the standard model", "api.example.com", "◇ Other app", "the secret API_TOKEN".
+    const [gKind, ...gRest] = g.grant.split(":");
+    const gWhat = gRest.join(":");
+    const grant =
+      gKind === "capability"
+        ? [capRef(all.get(gWhat.split("/")[0]), gWhat.split("/")[0])]
+        : gKind === "model"
+          ? [`the ${gWhat} model`]
+          : gKind === "secret"
+            ? ["the secret", h("span", { class: "mono" }, gWhat)]
+            : gKind === "host"
+              ? [h("span", { class: "mono" }, gWhat)]
+              : [g.grant];
+    const verb = gKind === "host" ? "reach" : "use";
+    if (g.outcome === "approve") (dot = "ok"), (text = ref ? on(`${who} allowed`, ref, `to ${verb}`, ...grant) : on(`${who} allowed`, ...grant));
+    else if (g.outcome === "revoke") text = ref ? on("Took back", ...grant, "from", ref) : on("Took back", ...grant);
+    else if (g.outcome === "decline") text = ref ? on(`${who} said no to`, ref, `${verb === "reach" ? "reaching" : "using"}`, ...grant) : on(`${who} said no to`, ...grant);
+    else (dot = "warn"), (text = on(ref ? [ref, "asked for access"] : "Asked for access"));
   }
   const href = g.kind === "build" ? `#/b/${g.buildId}` : null;
   // What it opens to goes under the row, across it from the text's edge: the dot, who and when stay on the row's line.

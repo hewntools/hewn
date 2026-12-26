@@ -265,7 +265,7 @@ describe("sharing: a tool as a file", () => {
     assert.equal(done.status, "promoted", done.log.join("\n"));
     assert.ok(done.log.some((l) => /sample data stopped at call 1 \(add\): .*not for people/.test(l)), done.log.join("\n"));
     assert.equal(t.platform.registry.getCapability("picky")!.activeVersion, 1, "installed all the same");
-    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "picky" && e.action === "sample" && /0 of 1 calls; add failed: .*not for people/.test(e.detail)));
+    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "picky" && e.action === "sample" && /^Sample data stopped after 0 of 1 calls\nAdd didn't run: .*not for people/s.test(e.detail)));
   });
 
   test("an install is a submission: one gate for a file, a link and Official Tools; checks that fail run once; a file submit would refuse is refused when it's opened", async () => {
