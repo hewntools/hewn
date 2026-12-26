@@ -1,8 +1,8 @@
 {
   "id": "todoist",
   "name": "Todoist",
-  "purpose": "Read your Todoist tasks by a filter (today, overdue), one task and your projects; complete a task and add one. It doesn't edit or delete anything.",
-  "description": "A connection to Todoist's API (v1) with your API token. It lists tasks by a Todoist filter, reads one task and lists your projects. It writes two things: it completes a task, and it adds a task. It has no operation that edits or deletes a task or a project.",
+  "purpose": "Read your Todoist tasks by a filter (today, overdue), one task and your projects; complete a task, reopen it and add one. It doesn't edit or delete anything.",
+  "description": "A connection to Todoist's API (v1) with your API token. It lists tasks by a Todoist filter, reads one task and lists your projects. It writes three things: it completes a task, reopens one, and adds a task. It has no operation that edits or deletes a task or a project.",
   "abi": "2.8",
   "license": "Apache-2.0",
   "kind": "connection",
@@ -420,6 +420,41 @@
           "completed": {
             "type": "boolean",
             "const": true
+          }
+        }
+      }
+    },
+    {
+      "name": "reopen_task",
+      "description": "Reopen a completed task, the undo of complete_task. A recurring task has already moved on to its next date: reopening it doesn't move it back.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "id",
+          "completed"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "completed": {
+            "type": "boolean",
+            "const": false
           }
         }
       }

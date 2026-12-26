@@ -38,7 +38,7 @@
       <h2 id="today-title"><span>Today</span><span class="group-n" id="today-n"></span></h2>
       <ul class="tasks" id="today" aria-live="polite"></ul>
       <p class="calm" id="calm" hidden>Nothing left for today.</p>
-      <p class="unread" id="unread" hidden>Today's tasks show here once Todoist has been read. Set up the Todoist connection under Connections, then press Refresh.</p>
+      <p class="unread" id="unread" hidden>Set up the Todoist connection in Connections, then press Refresh.</p>
     </section>
 
     <form class="add" id="add" autocomplete="off">
@@ -48,11 +48,6 @@
       <input type="text" id="add-when" name="when" maxlength="200" placeholder="today" class="when">
       <button type="submit" class="primary" id="add-go">Add</button>
     </form>
-
-    <details class="done" id="done" hidden>
-      <summary><span id="done-word">Done today</span></summary>
-      <ul class="done-list" id="done-list"></ul>
-    </details>
 
     <footer class="foot">
       <p class="fetched" id="fetched"></p>
