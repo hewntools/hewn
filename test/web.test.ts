@@ -397,13 +397,13 @@ describe("web client (owner surface)", () => {
       assert.equal((await api("/capabilities/ui-counter/icon", { method: "PUT", body: { dataUrl: "data:text/html;base64,PGgxPg==" } })).status, 400);
     });
 
-    test("delete archives: gone for owner and agents, data kept, restorable, id reserved", async () => {
+    test("delete archives: gone for owner and agents, data kept, restorable, id kept", async () => {
       assert.equal((await api("/capabilities/secret-echo", { method: "DELETE", body: { confirm: "nope" } })).status, 400);
       const del = await api("/capabilities/secret-echo", { method: "DELETE", body: { confirm: "secret-echo" } });
       assert.equal(del.status, 200, JSON.stringify(del.json));
       assert.ok(!(await api("/capabilities")).json.some((c: any) => c.id === "secret-echo"));
       assert.ok(!platform.list(t.codex).some((c) => c.id === "secret-echo"));
-      await assert.rejects(platform.create(USER, { name: "Secret Echo", purpose: "x", requirements: "x" }), (e: any) => /was deleted by the owner and is kept with its data/.test(e.message) && e.details?.archived?.id === "secret-echo");
+      assert.ok(platform.registry.getCapability("secret-echo")?.archivedAt, "kept on its id, to bring back");
       platform.restore(USER, "secret-echo");
       assert.ok((await api("/capabilities")).json.some((c: any) => c.id === "secret-echo"));
     });
@@ -565,7 +565,7 @@ describe("web client (owner surface)", () => {
       const staged = await api("/bundles", { method: "POST", body: { data: Buffer.from(bundle).toString("base64") } });
       assert.equal(staged.status, 200, JSON.stringify(staged.json));
       assert.equal(staged.json.summary, null);
-      assert.equal(staged.json.suggestedName, "Running Log 2");
+      assert.equal(staged.json.suggestedName, "Running Log", "Running Log is shown as Runs (renamed): its name is free");
       assert.equal(staged.json.sample, 1);
       const code = await api(`/bundles/${staged.json.token}/code?path=src/index.ts`);
       assert.ok(code.json.text.length > 0);
@@ -1455,7 +1455,7 @@ describe("web client (owner surface)", () => {
       const files = { ...readTree(SEED), "sample/calls.json": Buffer.from(JSON.stringify([{ operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } }])) };
       const zip = packBundle(files, { format: 1, hewn: "test", abi: "2.0", exportedAt: new Date().toISOString(), tool: { id: "running-log", version: 4, hash: "d".repeat(64) } });
       const preview = (await api("/bundles", { method: "POST", body: { data: Buffer.from(zip).toString("base64") } })).json;
-      assert.equal(preview.suggestedName, "Running Log 2");
+      assert.equal(preview.suggestedName, "Running Log", "Running Log is shown as Runs (renamed): its name is free");
       const started = (await api(`/bundles/${preview.token}/install`, { method: "POST", body: { name: "Shared Log", sample: true } })).json;
       assert.equal((await platform.settle(started.buildId)).status, "promoted");
       const row = (await api("/activity?kinds=build&limit=50")).json.items.find((i: any) => i.buildId === started.buildId);

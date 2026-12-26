@@ -2148,13 +2148,32 @@ try {
     await willRun.waitFor({ state: "hidden" });
     await row.getByRole("checkbox").check();
     await willRun.waitFor();
+    // The build page's looks at the tool once it's live are held until the owner has gone on to its Info: the Allow sheet
+    // they would open doesn't open over Info (#657).
+    const toolUrl = /\/api\/capabilities\/aurora-watch(\?|$)/;
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    let seen = () => {};
+    const looked = new Promise<void>((r) => (seen = r));
+    await page.route(toolUrl, async (r: any) => {
+      if (r.request().method() !== "GET" || !page.url().includes("#/b/")) return r.continue();
+      seen();
+      await gate;
+      await r.continue().catch(() => {});
+    });
     await sheet.getByRole("button", { name: "Install", exact: true }).click();
     await page.waitForURL(/#\/b\//);
     const until = Date.now() + 120_000;
     let mine: any[] = [];
     while (Date.now() < until && !(mine = (await sv.admin("call", { method: "listSchedules", args: ["aurora-watch"] })).result ?? []).length) await new Promise((r) => setTimeout(r, 500));
     if (mine.length !== 1 || mine[0].operation !== "fetch_tonight" || mine[0].cadence !== "daily 18:00" || mine[0].status !== "active") throw new Error(`Aurora Watch's schedules: ${JSON.stringify(mine)}`);
+    if (!(await Promise.race([looked.then(() => true), new Promise((r) => setTimeout(() => r(false), 60_000))]))) throw new Error("the build page didn't look at Aurora Watch once it was live");
     await page.goto(`${web}/#/c/aurora-watch`);
+    release();
+    await page.getByText("Daily 18:00 · waits for your approval", { exact: true }).waitFor();
+    await new Promise((r) => setTimeout(r, 1500));
+    await page.unroute(toolUrl);
+    if (await page.locator("dialog[open]").count()) throw new Error(`a sheet opened over Info after the owner left the build page: ${await page.locator("dialog[open]").first().innerText()}`);
     const info = page.locator(".info-section", { hasText: "Schedules" }).locator("li", { hasText: "fetch_tonight" });
     // Its hosts wait for the owner's approval after the install: its runs are skipped until then, and the row says so,
     // with where to give it (follow-up to #541).
@@ -2256,6 +2275,41 @@ try {
     }
     await sv.admin("call", { method: "archive", args: ["hewn-feedback"] });
     await sv.admin("call", { method: "purge", args: ["hewn-feedback", "hewn-feedback"] });
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").waitFor();
+  });
+
+  await step("a tool with only an optional ask opens its sheet as the install ends: Not now opens the tool, the ask waits in the Inbox, and the sheet doesn't open again on its build's page (#656)", async () => {
+    // GitHub, for Hewn Feedback to ask for: a tool it works with but doesn't need.
+    const install = async (id: string, name: string) => {
+      await page.goto(`${web}/#/new/tools/${id}`);
+      await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
+      await page.locator("dialog[open]", { hasText: `Install ${name}` }).getByRole("button", { name: "Install", exact: true }).click();
+      await page.waitForURL(/#\/b\//);
+      return page.url();
+    };
+    await install("github", "GitHub");
+    const until = Date.now() + 120_000;
+    while (Date.now() < until && !(await sv.admin("status", {})).capabilities.find((c: any) => c.id === "github")?.version) await new Promise((r) => setTimeout(r, 500));
+    try {
+      const build = await install("hewn-feedback", "Hewn Feedback");
+      const sheet = page.locator("dialog[open]", { hasText: "Hewn Feedback wants to" });
+      await sheet.getByText("· optional").first().waitFor({ timeout: 120_000 });
+      await sheet.getByRole("button", { name: "Not now", exact: true }).click();
+      await page.waitForURL(/#\/app\/hewn-feedback$/);
+      await page.frameLocator(".app-frame").getByLabel("Your feedback").waitFor();
+      const ask = await okJson("the inbox", ownerApi("/inbox"));
+      if (!ask.needs.some((n: { capabilityId?: string }) => n.capabilityId === "hewn-feedback")) throw new Error(`the ask isn't in the Inbox: ${JSON.stringify(ask.needs)}`);
+      // Its build's page again: the ready card, and no sheet.
+      await page.goto(build);
+      await page.locator(".card", { hasText: "Hewn Feedback is ready" }).getByRole("button", { name: "Open", exact: true }).waitFor();
+      if (await page.locator("dialog[open]").count()) throw new Error("the sheet opened again on the build's page");
+    } finally {
+      for (const id of ["hewn-feedback", "github"]) {
+        await sv.admin("call", { method: "archive", args: [id] }).catch(() => {});
+        await sv.admin("call", { method: "purge", args: [id, id] }).catch(() => {});
+      }
+    }
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").waitFor();
   });

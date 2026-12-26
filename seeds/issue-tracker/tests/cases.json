@@ -244,7 +244,7 @@
   }
  },
  {
-  "name": "what needs attention: urgent first, then what changed",
+  "name": "what needs attention: what changed, urgent first; a priority alone isn't on it",
   "operation": "needs_attention",
   "expect": {
    "count": 2,
@@ -252,7 +252,6 @@
     {
      "number": 2,
      "reasons": [
-      "Urgent",
       "2 new comments",
       "Labelled confirmed"
      ]
@@ -275,8 +274,8 @@
    "nothing": false,
    "top": {
     "at": "r#2",
-    "why": "Urgent",
-    "more": "+2",
+    "why": "2 new comments",
+    "more": "+1",
     "tone": "urgent"
    },
    "m": [
@@ -300,7 +299,7 @@
     {
      "id": "attention",
      "label": "Issues that need you",
-     "text": "Issues: 2 need you. First: r#2 Second (urgent)."
+     "text": "Issues: 2 need you. First: r#2 Second (2 new comments)."
     }
    ]
   }
@@ -347,11 +346,9 @@
   "name": "the widget with nothing to do",
   "operation": "widget_attention",
   "expect": {
-   "count": 1,
-   "none": false,
-   "top": {
-    "why": "Urgent"
-   }
+   "count": 0,
+   "none": true,
+   "top": null
   }
  },
  {

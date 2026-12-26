@@ -63,7 +63,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 function changes(r: Row): Change[] {
   if (r.seen_at === null) return [{ kind: "new", text: "New" }];
   const out: Change[] = [];
-  if (r.seen_state === "open" && r.state === "closed") out.push({ kind: "closed", text: r.state_reason === "not_planned" ? "Closed as not planned" : "Closed" });
+  if (r.seen_state === "open" && r.state === "closed") out.push({ kind: "closed", text: r.state_reason === "not_planned" ? "Closed as not planned" : r.state_reason === "merged" ? "Merged" : "Closed" });
   if (r.seen_state === "closed" && r.state === "open") out.push({ kind: "reopened", text: "Reopened" });
   const more = r.comments - (r.seen_comments ?? r.comments);
   if (more > 0) out.push({ kind: "comments", text: plural(more, "new comment") });
@@ -205,7 +205,8 @@ const changedCount = (db: DatabaseSync) => (db.prepare(SELECT).all() as Row[]).f
 function attention(db: DatabaseSync) {
   const rows = (db.prepare(SELECT).all() as Row[]).map(shape);
   const out = rows
-    .map((i) => ({ ...i, reasons: [...(i.state === "open" && i.priority && i.priority in RANK ? [i.priority === "urgent" ? "Urgent" : "High priority"] : []), ...i.changes.map((c) => c.text)] }))
+    // Something changed since the owner looked; a priority only orders them.
+    .map((i) => ({ ...i, reasons: i.changes.map((c) => c.text) }))
     .filter((i) => i.reasons.length > 0)
     .sort((a, b) => (RANK[a.state === "open" ? (a.priority ?? "") : ""] ?? 9) - (RANK[b.state === "open" ? (b.priority ?? "") : ""] ?? 9) || String(b.updated_at ?? "").localeCompare(String(a.updated_at ?? "")) || a.key - b.key);
   return out;

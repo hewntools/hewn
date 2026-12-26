@@ -1,8 +1,8 @@
 {
   "id": "github",
   "name": "GitHub",
-  "purpose": "Read issues on GitHub: list a repository's issues, all of them or those one person opened, and read one issue with its labels, milestone and comments. It writes nothing to GitHub.",
-  "description": "A connection to GitHub's API with a fine-grained token that can only read, which GitHub lets read every public repository. It lists issues (pull requests are left out) and reads one issue with its comments, and says whose token it holds. It has no operation that creates, changes or deletes anything on GitHub.",
+  "purpose": "Read issues on GitHub: list a repository's issues, all of them or those one person opened, and read one issue or pull request with its labels, milestone and comments. It writes nothing to GitHub.",
+  "description": "A connection to GitHub's API with a fine-grained token that can only read, which GitHub lets read every public repository. It lists issues (pull requests are left out) and reads one issue or pull request with its comments, and says whose token it holds. It has no operation that creates, changes or deletes anything on GitHub.",
   "abi": "2.8",
   "license": "Apache-2.0",
   "kind": "connection",
@@ -97,7 +97,7 @@
     },
     {
       "name": "get_issue",
-      "description": "One issue: its title, text, state (and why it was closed), labels, milestone and comments, oldest first. At most the first 300 comments come back; `comment_count` is how many it has.",
+      "description": "One issue or pull request: its title, text, state (and why it was closed: a merged pull request's reason is `merged`), labels, milestone and comments, oldest first. `pull_request` says which it is. At most the first 300 comments come back; `comment_count` is how many it has.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -111,13 +111,14 @@
       },
       "outputSchema": {
         "type": "object",
-        "required": ["repo", "number", "title", "state", "state_reason", "author", "body", "labels", "milestone", "comment_count", "comments", "created_at", "updated_at", "closed_at", "url"],
+        "required": ["repo", "number", "title", "state", "state_reason", "pull_request", "author", "body", "labels", "milestone", "comment_count", "comments", "created_at", "updated_at", "closed_at", "url"],
         "properties": {
           "repo": { "type": "string" },
           "number": { "type": "integer" },
           "title": { "type": "string" },
           "state": { "type": "string" },
           "state_reason": { "type": ["string", "null"] },
+          "pull_request": { "type": "boolean" },
           "author": { "type": ["string", "null"] },
           "body": { "type": "string" },
           "labels": { "type": "array", "items": { "type": "string" } },

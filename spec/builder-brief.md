@@ -38,7 +38,7 @@ Keep `id` equal to the capability id in `BUILDER.md`. Each operation has `name` 
 
 Set `"hue"` (integer 0–359, OKLCH) to the colour the subject is known for (e.g. 145 plants or money, 295 sleep, 240 water, 25 workouts, 75 for books). A subject without one (people, plans, words, time) takes a hue at least 40° from every hue in `OTHER_TOOLS.md` (hues wrap: 350 and 10 are 20° apart), or, when none is that far, the middle of the widest gap, which `OTHER_TOOLS.md` names. The hue colours the icon tile and leads the UI palette; the design system derives light and dark shades from it.
 
-`"saturation"` (ABI 2.4; integer 0–150, default 100) is how colourful the tile is. Set it only for a brand, with the brand's hue: `0` for a black-and-white service (Ghost, Notion, the BBC: black or white on grey), 30–60 for a muted brand, up to 150 for a loud one (Todoist red).
+`"saturation"` (ABI 2.4; integer 0–150, default 100) is how colourful the tile is. Set it only for a brand, with the brand's hue: `0` for a black-and-white service (Ghost, Notion, the BBC: black or white on grey), 30–60 for a muted brand, up to 150 for a loud one (Todoist red). A connection takes its service's main colour.
 
 Never write `"source"` (ABI 2.5), or `hub` and `minVersion` in `requires.capabilities`: the platform writes them. Leave `"license"` (ABI 2.7) as you found it, and a `LICENSE` file too: the owner picks the license when they share the tool.
 
@@ -53,6 +53,7 @@ Ship `ui/icon.svg` as a **5×5 pixel glyph**, even with no other UI:
 - `viewBox="0 0 5 5"`, whole-unit `<rect>`s only (`width="1" height="1"`)
 - `fill="currentColor"` and `shape-rendering="crispEdges"` on `<svg>`; no colours in the file
 - 7–17 lit cells, one simple idea from the subject, readable at 28px
+- its own: no two tools share a glyph, so draw the subject's own object, not a generic chart, list or tick
 - centred: the lit cells' bounding box sits mid-grid (an empty column left needs one right, an empty row top one bottom; a 4-wide shape uses columns 0–3 or 1–4 only when it reads better)
 
 Running Log (a rising slope):
@@ -317,7 +318,7 @@ For a **new UI or requested redesign**, read `OTHER_TOOLS.md` when present. Befo
 
 Record the result in `ui/look.json`: `{"hue": …, "palette": {"name": "#hex", …}, "type": {"display": "…", "body": "…"}, "layout": "…", "signature": "…", "mood": "…"}`. Other tools' builders see this record.
 
-**Changes:** keep the concept, icon, hue, palette, type and layout unless the request asks for a new look, but make a tinted page background neutral. Design additions to fit, and skip the three directions for routine changes. Keep `ui/look.json` accurate, or record the existing look if it's missing. A widgets or Polish build's narrower scope in `BUILDER.md` wins.
+**Changes:** keep the concept, icon, hue, palette, type and layout unless the request asks for a new look, but make a tinted page background neutral. Design additions to fit, and skip the three directions for routine changes. Keep `ui/look.json` accurate, or record the existing look if it's missing. A new hue brings a new palette: the page's colours follow it. A widgets or Polish build's narrower scope in `BUILDER.md` wins.
 
 #### The design system is your base, not your limit
 
@@ -351,6 +352,22 @@ Every model reaches for these, so they look generated. Lead with the subject; ju
 - **States and actions:** done, due, late and selected tell apart at a glance. A destructive action asks first and says what will be lost, or offers a working Undo.
 - **Copy and accessibility:** short, specific words from the owner's world ("Add a word", not "Invoke add_word"), sentence case, no API jargon. Real buttons and labels, visible focus, keyboard access, readable contrast. Truncate only where the full text is available elsewhere, and keep action labels meaningful.
 - **Errors:** show an operation's `{ error, message }` in the page and catch rejected requests, keeping the input and the page usable. No uncaught errors or `console.error`.
+
+#### Words (do all of these)
+
+The owner reads every word on the page. Fewer is better.
+
+- **Descriptions:** the manifest's `purpose` says what the owner can do with it ("Follow issues and pull requests in your repositories"), not what it does. The first sentence of each operation's `description` is written for people: the owner sees it, and the rest (defaults, units, paging) is for agents.
+- **No helper text** under plain fields and buttons ("Up to 500 characters", "Optional", "Ctrl+Enter adds it"). A limit shows when it is hit. What a delete removes goes in its confirm.
+- **No reassurance:** no "only", "nothing else", "nothing is changed", "stays here".
+- **No narrating:** no line that says what happens next or where things show up. An empty state is one short line, or nothing.
+- **Status only when it needs the owner:** no "checked just now" or "synced" when all is well.
+- **One plain sentence:** never a definition followed by an elaboration ("A map of stars. Each is placed by its parallax.", or the same behind a comma).
+- **No semicolons and no dot separators (·):** a line break, a gap, a column or a chip separates instead.
+- **Words, never ids, nulls or raw errors:** leave out a field that is null, and turn an error into one plain line. Operation names stay off the page.
+- **Another app or connection by name:** its capitalized name, never its id.
+- **Dates and times** in the owner's locale and time zone (`Intl.DateTimeFormat`), never UTC or ISO. A birthday is MM/DD in the US and DD/MM in Europe.
+- **App, not tool or screen:** in words the owner reads, a tool is an app, and its UI is the app ("Open the app"), or its page where it is one of the app's parts.
 
 Before you stop, answer these in a message (from your screenshots, when you have them) and fix what you find: Does the eye land on the answer first? Is the data drawn, or listed? What looks generated ("Looks to avoid")? Does dark mode hold up? Does the phone lead with the answer, action and visual?
 
