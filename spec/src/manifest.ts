@@ -101,8 +101,8 @@ export interface CapabilityManifest {
      * A connection's credentials. `steps` (ABI 2.9): how to get one, as short numbered steps the setup sheets show above
      * the paste box, each a sentence with an optional `link` (https). A step's `suggest` makes the sheet offer a value
      * to copy at that step: `bot_username`, a fresh, likely-free Telegram bot username such as `hewn_family_k7q2m_bot`.
-     * `afterSave` (ABI 2.9): one sentence under the paste box, for what's left to do once it's saved ("After Save, open
-     * its page to pair your chat.").
+     * `afterSave` (ABI 2.9): one sentence under the paste box, for what's left to do once it's saved ("Once it's saved,
+     * open its page to pair your chat.").
      */
     secrets?: { name: string; description: string; steps?: SecretStep[]; afterSave?: string }[];
     /** Hostnames reachable over HTTPS (443) or HTTP; "*.example.com" allowed; "config:NAME" = the host in that config value. */

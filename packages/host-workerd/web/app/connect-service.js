@@ -94,7 +94,7 @@ function keySheet(cap, { steps, tile } = {}) {
           secret.steps?.length ? secretStepItems(secret.steps) : h("li", {}, h("div", {}, h("span", {}, secret.description || `Make a ${word} on ${cap.name}.`), href && keyLink(href))),
           h("li", {}, h("div", {}, h("span", {}, pasteStep(secret.name)), input, said, secret.afterSave && h("span", { class: "small faint" }, secret.afterSave))),
         ),
-        hosts.length > 0 && h("div", { class: "small faint" }, "Save lets the ", capRef(tile ?? cap, cap.id, { size: 14 }), ` connection reach ${andList(hosts)}.`),
+        hosts.length > 0 && h("div", { class: "small faint" }, "After Save, the ", capRef(tile ?? cap, cap.id, { size: 14 }), ` connection can reach ${andList(hosts)}.`),
         keychainLine(),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), save),
       ];

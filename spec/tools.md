@@ -74,7 +74,7 @@ The `abi` field says which version of the contract the tool is written against. 
 | 2.6 | `config[].suggested` |
 | 2.7 | `license` (the host's to write, when the owner shares the tool) |
 | 2.8 | A widget's `layout` (a [widget the tool draws](#a-widget-the-tool-draws-since-28)), and the widget size `strip` |
-| 2.9 | `requires.capabilities[]` `optional`: [another tool it works with but doesn't need](#a-tool-it-can-do-without-since-29); `requires.secrets[]` `steps`: [how to get the secret](#a-secrets-setup-steps-since-29) |
+| 2.9 | `requires.capabilities[]` `optional`: [another tool it works with but doesn't need](#a-tool-it-can-do-without-since-29); `requires.secrets[]` `steps` and `afterSave`: [how to get the secret](#a-secrets-setup-steps-since-29) |
 
 Declare the lowest version whose features you use. The history is also in [`src/abi.ts`](src/abi.ts) (`ABI_HISTORY`).
 
@@ -336,7 +336,7 @@ A step can carry `suggest`, a value the sheet offers to copy at that step. `bot_
     { "text": "Give it a username that ends in bot. This one is likely free:", "suggest": "bot_username" },
     { "text": "BotFather answers with your bot's token. Copy it." }
   ],
-  "afterSave": "After Save, open its page to pair your chat."
+  "afterSave": "Once it's saved, open its page to pair your chat."
 }]
 ```
 

@@ -292,7 +292,7 @@ interface CapabilityManifest {
 
   /** Authority the implementation needs. Usable only once the owner grants it. */
   requires?: {
-    secrets?: { name: string; description: string; steps?: SecretStep[] }[];  // connections only; steps since 2.9
+    secrets?: { name: string; description: string; steps?: SecretStep[]; afterSave?: string }[];  // connections only; steps, afterSave since 2.9
     hosts?: string[];
     capabilities?: { id: string; operations: string[]; hub?: string; minVersion?: number; optional?: boolean }[];  // hub, minVersion since 2.5; optional since 2.9
     model?: ModelRequirement;                            // since 2.2
@@ -398,7 +398,7 @@ A manifest's `abi` declares the lowest version the capability needs. Minor versi
 | 2.6 | `config[].suggested` |
 | 2.7 | `license` |
 | 2.8 | a widget's `layout`, and the widget size `strip` |
-| 2.9 | `requires.capabilities[]` `optional`, `requires.secrets[]` `steps` |
+| 2.9 | `requires.capabilities[]` `optional`, `requires.secrets[]` `steps` and `afterSave` |
 
 A manifest without `abi` is 2.0.
 

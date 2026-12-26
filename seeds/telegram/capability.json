@@ -27,7 +27,7 @@
           {"text": "Give it a username that ends in bot. This one is likely free:", "suggest": "bot_username"},
           {"text": "BotFather answers with your bot's token, a long line with a colon in it. Copy it."}
         ],
-        "afterSave": "After Save, open its page to pair your chat."
+        "afterSave": "Once it's saved, open its page to pair your chat."
       }
     ]
   },

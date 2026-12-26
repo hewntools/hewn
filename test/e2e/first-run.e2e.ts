@@ -1042,7 +1042,7 @@ try {
       await key.getByLabel("GitHub secret").waitFor();
       if (await key.locator("label.field").count()) throw new Error("the token's box has a label");
       // What Save allows, named; the Keychain line only where the secrets' key is in the Keychain (this Hewn's /status).
-      await key.locator(".small.faint", { hasText: /^Save lets the\s*GitHub connection reach api\.github\.com\.$/ }).waitFor();
+      await key.locator(".small.faint", { hasText: /^After Save, the\s*GitHub connection can reach api\.github\.com\.$/ }).waitFor();
       const store = await page.evaluate(() => fetch("/api/status", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((s) => s.secretsKey));
       if (store === "keychain") await key.getByText("Secrets go to your Keychain.", { exact: true }).waitFor();
       else if (await key.getByText("Secrets go to your Keychain.").isVisible()) throw new Error(`the Keychain line, with the secrets' key kept as "${store}"`);
@@ -2481,7 +2481,7 @@ try {
       const last = steps.last();
       await last.getByText("Paste the token here.", { exact: true }).waitFor();
       await last.getByRole("textbox", { name: "Telegram secret" }).waitFor();
-      await last.getByText("After Save, open its page to pair your chat.", { exact: true }).waitFor();
+      await last.getByText("Once it's saved, open its page to pair your chat.", { exact: true }).waitFor();
       if (/[[\]]/.test(await sheet.innerText())) throw new Error("a step's [ ] reached the sheet");
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
     } finally {

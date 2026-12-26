@@ -52,7 +52,7 @@ describe("a secret's setup steps", () => {
       assert.equal(steps.filter((s) => s.suggest === "bot_username").length, 1);
       assert.ok(steps.some((s) => s.link === "https://t.me/BotFather"));
       const row = items.find((i) => i.grant === "secret:TELEGRAM_BOT_TOKEN") as { afterSave?: string };
-      assert.equal(row.afterSave, "After Save, open its page to pair your chat.");
+      assert.equal(row.afterSave, "Once it's saved, open its page to pair your chat.");
     });
   });
 
@@ -99,7 +99,11 @@ describe("a secret's setup steps", () => {
     assert.equal(stepParts({ text: "Open [github.com/settings/tokens].", link: "https://github-login.example.net/x" }).host, "github-login.example.net");
     assert.equal(linkHost("https://user:pw@evil.example/@github.com"), "evil.example");
     assert.equal(linkHost("https://xn--githb-n2a.com/"), "xn--githb-n2a.com", "a look-alike stays in its ASCII form");
+    assert.equal(linkHost("https://githüb.com/settings"), "xn--githb-nva.com", "Unicode comes out as punycode");
     assert.equal(linkHost("not a link"), "");
+    // Bidi controls are gone from every part, so they can't reorder how the host reads.
+    const flipped = stepParts({ text: "Open \u202e[moc.buhtig]\u202c now.", link: "https://evil.example/" });
+    assert.deepEqual(flipped, { before: "Open ", words: "moc.buhtig", after: " now.", host: "evil.example" });
   });
 
   test("the last step says what to paste", () => {
@@ -108,7 +112,7 @@ describe("a secret's setup steps", () => {
   });
 
   test("afterSave: one sentence under the paste box, at ABI 2.9", () => {
-    const withAfter = (abi: string) => ({ ...connection(undefined, abi), requires: { hosts: ["api.example.com"], secrets: [{ name: "API_TOKEN", description: "A token", afterSave: "After Save, open its page to pair your chat." }] } }) as CapabilityManifest;
+    const withAfter = (abi: string) => ({ ...connection(undefined, abi), requires: { hosts: ["api.example.com"], secrets: [{ name: "API_TOKEN", description: "A token", afterSave: "Once it's saved, open its page to pair your chat." }] } }) as CapabilityManifest;
     assert.deepEqual(validateManifest(withAfter("2.9"), "x"), []);
     assert.deepEqual(validateManifest(withAfter("2.8"), "x"), ['"afterSave" in requires.secrets needs ABI 2.9, but the manifest declares 2.8: set "abi": "2.9"']);
   });

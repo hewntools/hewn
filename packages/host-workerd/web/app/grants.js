@@ -35,9 +35,10 @@ const keyLink = (href) => h("a", { class: "link self-start", href, target: "_bla
  */
 const stepText = (s) => {
   const p = stepParts(s);
-  if (!s.link) return h("span", {}, p.before);
+  // No link, or one whose host can't be read: the words alone, never a link that hides where it goes.
+  if (!s.link || !p.host) return h("span", {}, p.before, p.words, p.after);
   const a = h("a", { class: "link", href: s.link, target: "_blank", rel: "noopener noreferrer" }, `${p.words} ↗`);
-  return h("span", {}, p.before, a, p.host && h("span", { class: "faint" }, ` ${p.host}`), p.after);
+  return h("span", {}, p.before, a, " ", h("bdi", { class: "faint" }, p.host), p.after);
 };
 
 /**
@@ -222,7 +223,7 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
     // missing and has a field (one stored, or a sign-in, has its description instead).
     sub: i.kind === "capability" ? `${i.grant.split("/").at(-1).split("@")[0]}${i.optional ? " · optional" : ""}` : i.kind === "secret" && !withSteps ? i.description : null,
     mono: i.kind === "capability",
-    extra: secretName ? (withSteps ? keyStepsAnd(i.steps, field, secretName, i.afterSave) : field) : null,
+    extra: secretName ? (withSteps ? keyStepsAnd(i.steps, field, secretName, i.afterSave) : field && i.afterSave && keyMissing(secretName) ? h("div", { class: "col" }, field, h("span", { class: "small faint" }, i.afterSave)) : field) : null,
     control: sw,
   };
 }
@@ -242,7 +243,8 @@ let storeStatus = null;
 function keychainLine() {
   const line = h("div", { class: "small faint", hidden: true });
   if (settings?.hosted) return line;
-  storeStatus ??= api("/status").catch(() => ({}));
+  // One that fails isn't kept: the next sheet asks again (Hewn restarting, say).
+  storeStatus ??= api("/status").catch(() => ((storeStatus = null), {}));
   storeStatus.then((s) => {
     if (s?.secretsKey !== "keychain") return;
     line.textContent = "Secrets go to your Keychain.";

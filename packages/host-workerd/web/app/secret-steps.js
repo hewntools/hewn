@@ -35,11 +35,12 @@ const linkHost = (href) => {
  * with none marked is a link as a whole, and brackets never reach the page. `host` only with a link.
  */
 const stepParts = (s) => {
-  const plain = (t) => t.replace(/[[\]]/g, "");
+  // Brackets never show; nor do bidi controls, which could make the host read in another order.
+  const plain = (t) => t.replace(/[[\]\u202a-\u202e\u2066-\u2069]/g, "");
   if (!s.link) return { before: plain(s.text), words: "", after: "", host: "" };
   const m = /^(.*?)\[([^[\]]+)\](.*)$/s.exec(s.text);
   return m
-    ? { before: plain(m[1]), words: m[2], after: plain(m[3]), host: linkHost(s.link) }
+    ? { before: plain(m[1]), words: plain(m[2]), after: plain(m[3]), host: linkHost(s.link) }
     : { before: "", words: plain(s.text), after: "", host: linkHost(s.link) };
 };
 

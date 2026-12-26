@@ -286,7 +286,7 @@ A connection wraps **one** credentialed service (GitHub, Notion, a self-hosted s
       "name": "APP_PASSWORD",
       "description": "An app password from Nextcloud's security settings",
       "steps": [
-        { "text": "In Nextcloud, open [Settings › Security], under your picture.", "link": "https://cloud.example.com/settings/user/security" },
+        { "text": "In Nextcloud, open Settings › Security, under your picture." },
         { "text": "Under Devices & sessions, name a new app password Hewn, and choose Create new app password." },
         { "text": "Copy the password it shows." }
       ]
