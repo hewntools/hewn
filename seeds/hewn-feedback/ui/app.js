@@ -235,10 +235,8 @@
     const unread = !issues.length && github.status !== "ok";
     $("count").textContent = String(counts.open);
     $("hero-top").hidden = unread;
-    // Its parts side by side, apart, with no dots between them.
-    const parts = unread ? [counts.drafts ? plural(counts.drafts, "draft") : ""] : ["Your issues on GitHub", counts.closed ? `${counts.closed} closed` : "", counts.drafts ? plural(counts.drafts, "draft") : ""];
-    $("hero-sub").replaceChildren(...parts.filter(Boolean).map((p) => h("span", {}, p)));
-    $("hero-sub").hidden = !parts.some(Boolean);
+    // What the number counts; the fold and Drafts count what they hold.
+    $("hero-sub").hidden = unread;
     // The picture: a mark per issue, open ones first, then closed, then drafts; a dot on one that changed.
     const shown = [...issues.filter((i) => i.state === "open"), ...issues.filter((i) => i.state === "closed")];
     const room = Math.max(0, 24 - drafts.length);
@@ -289,16 +287,16 @@
           { class: "row" },
           mark("draft"),
           h("button", { type: "button", class: "row-title linkish", onclick: () => openDraft(d) }, d.title),
-          h("span", { class: "row-end" }, h("span", { class: "row-what" }, fmtDay.format(new Date(d.updated_at))), h("button", { type: "button", class: "x", "aria-label": `Delete the draft ${d.title}`, onclick: () => remove(d) }, "×")),
+          h("span", { class: "row-end" }, h("span", { class: "row-what" }, fmtDay.format(new Date(d.updated_at))), h("button", { type: "button", class: "del-x", "aria-label": `Delete the draft ${d.title}`, onclick: () => remove(d) })),
         ),
       ),
     );
   }
 
-  const issueRow = (i, end) =>
+  const issueRow = (i, end, cls = "") =>
     h(
       "li",
-      { class: "row" },
+      { class: `row${cls}` },
       mark(i.state, i.state === "closed" ? "closed" : "open"),
       h("span", { class: "num" }, `#${i.number}`),
       h("a", { class: "row-title", href: i.url, target: "_blank", rel: "noopener noreferrer", onclick: () => i.changes.length && seen(i.number) }, i.title),
@@ -312,7 +310,7 @@
         issueRow(i, [
           h("span", { class: "row-what" }, i.changes.map((c) => h("span", { class: `ch ${TONE[c.kind]}` }, c.text))),
           h("button", { type: "button", class: "tick", "aria-label": `Looked at #${i.number}`, title: "Looked at", onclick: () => seen(i.number) }, "✓"),
-        ]),
+        ], " news"),
       ),
     );
   }
@@ -329,7 +327,7 @@
     $("issues").replaceChildren(...open.map((i) => issueRow(i, h("span", { class: "row-what" }, i.comments ? plural(i.comments, "comment") : ""))));
     $("closed-fold").hidden = closed.length === 0;
     $("closed-n").textContent = `${closed.length} closed`;
-    $("closed").replaceChildren(...closed.map((i) => issueRow(i, h("span", { class: "row-what ch closed" }, i.state_reason === "not_planned" ? "Not planned" : "Closed"))));
+    $("closed").replaceChildren(...closed.map((i) => issueRow(i, h("span", { class: "row-what" }, i.state_reason === "not_planned" ? "Not planned" : i.comments ? plural(i.comments, "comment") : ""))));
     const empty = $("issues-empty");
     empty.hidden = !(all === 0 && github.status === "ok");
     empty.textContent = "No issues yet.";
@@ -346,7 +344,7 @@
   async function remove(d) {
     const r = await call("delete_draft", { id: d.id });
     if (r.error) return void toast(r.error);
-    toast("Draft deleted.", {
+    toast("Draft deleted", {
       label: "Undo",
       run: async () => {
         const back = await call("add_draft", { title: d.title, body: d.body });

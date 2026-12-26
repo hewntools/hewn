@@ -90,7 +90,7 @@ function changes(r: IssueRow, login: string | null): Change[] {
   if (r.seen_state === "closed" && r.state === "open") out.push({ kind: "reopened", text: "Reopened" });
   const more = r.comments - (r.seen_comments ?? r.comments);
   if (more > 0) {
-    const from = r.last_author && (!login || r.last_author.toLowerCase() !== login.toLowerCase()) ? `, the last from ${r.last_author}` : "";
+    const from = r.last_author && (!login || r.last_author.toLowerCase() !== login.toLowerCase()) ? `, the last from @${r.last_author}` : "";
     out.push({ kind: "comments", text: `${plural(more, "new comment")}${from}` });
   }
   const was: string[] = JSON.parse(r.seen_labels ?? "[]");

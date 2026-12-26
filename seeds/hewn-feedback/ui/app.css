@@ -32,7 +32,7 @@ button.quiet:hover { background: var(--surface-2); color: var(--text); }
 .hero h1 { margin: 0; display: flex; align-items: baseline; gap: 12px; line-height: 1; }
 .count { font: 600 92px/0.85 var(--serif); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--ink); }
 .count-word { font: 500 30px/1 var(--serif); color: var(--text); }
-.hero-sub { margin: 6px 0 0; font-size: var(--fs-sm); color: var(--text-2); display: flex; flex-wrap: wrap; column-gap: 14px; }
+.hero-sub { margin: 6px 0 0; font-size: var(--fs-sm); color: var(--text-2); }
 .strip { list-style: none; margin: 18px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 14px 18px; }
 .strip .big { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 4px; margin: -4px; border: 0; border-radius: 12px; background: transparent; color: inherit; text-decoration: none; font: inherit; cursor: pointer; }
 .strip .big:hover { background: var(--surface-2); }
@@ -84,9 +84,13 @@ button.linkish:hover { background: transparent; text-decoration: underline; text
 .ch.open { color: var(--open); }
 .ch.closed { color: var(--closed); }
 .ch.new { color: var(--draft); }
-button.tick, button.x { width: 32px; height: 32px; padding: 0; border-radius: 50%; border-color: transparent; background: transparent; color: var(--text-3); font-size: 15px; line-height: 1; }
+button.tick { width: 32px; height: 32px; padding: 0; border-radius: 50%; border-color: transparent; background: transparent; color: var(--text-3); font-size: 15px; line-height: 1; }
 button.tick:hover { color: var(--open); background: var(--surface-2); }
-button.x:hover { color: var(--danger); background: var(--surface-2); }
+/* A row's delete: the quiet pixel ✕ of the web client's parts (.del-x), red under the pointer. */
+.del-x { flex: none; display: inline-grid; place-items: center; width: 28px; min-height: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-3); cursor: pointer; }
+.del-x::before { content: ""; width: 10px; height: 10px; background: currentColor; -webkit-mask: var(--px-x) center / contain no-repeat; mask: var(--px-x) center / contain no-repeat; }
+.del-x:hover, .del-x:focus-visible { color: var(--danger); background: var(--danger-soft); }
+:root { --px-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 5' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h1v1H0zM4 0h1v1H4zM1 1h1v1H1zM3 1h1v1H3zM2 2h1v1H2zM1 3h1v1H1zM3 3h1v1H3zM0 4h1v1H0zM4 4h1v1H4z'/%3E%3C/svg%3E"); }
 .empty { margin: 0; padding: var(--s4); text-align: center; color: var(--text-2); font-size: var(--fs-sm); border: 1px dashed var(--border-strong); border-radius: 14px; }
 /* Closed issues, folded under one line (#669): opened by a click. */
 .closed-fold { margin-top: 10px; }
@@ -105,8 +109,11 @@ button.x:hover { color: var(--danger); background: var(--surface-2); }
   .strip .mk { width: 34px; height: 34px; }
   .row { gap: 10px; padding-inline: 12px; }
   .row-end { max-width: 40%; }
-  /* One change per row on a phone: the title keeps its room. */
-  .row-what .ch:not(:first-child) { display: none; }
+  /* A row with news: the news under the title, as a second line, every change in it. */
+  .row.news { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; column-gap: 10px; row-gap: 2px; padding-block: 10px; }
+  .row.news > .row-end { display: contents; }
+  .row.news > .row-end > .row-what { grid-column: 3; grid-row: 2; white-space: normal; }
+  .row.news > .row-end > .tick { grid-column: 4; grid-row: 1 / span 2; align-self: center; }
 }
 
 /* In a button, the connection's name takes the button's own size and weight. */
