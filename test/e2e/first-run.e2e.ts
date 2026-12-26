@@ -2243,11 +2243,13 @@ try {
     try {
       await page.goto(`${web}/#/app/hewn-feedback`);
       const fb = page.frameLocator(".app-frame");
-      await fb.getByText("Following your issues needs the GitHub connection. Writing and posting work without it.", { exact: true }).waitFor();
+      await fb.getByText("Following your issues needs the GitHub connection.", { exact: true }).waitFor();
       await fb.getByRole("link", { name: "Add the GitHub connection" }).waitFor();
       if ((await drafts()).length) throw new Error("a fresh install isn't empty");
       await fb.getByLabel("Your feedback").fill("Pin a tool to the top of Home\n\nI open Habits every morning.");
-      await fb.getByText("Kept as a draft", { exact: true }).waitFor();
+      // Kept as a draft as it's typed: the page says nothing of it, so the draft is looked for.
+      const until1 = Date.now() + 10_000;
+      while (Date.now() < until1 && (await drafts())[0]?.body !== "I open Habits every morning.") await new Promise((r) => setTimeout(r, 200));
       const kept = await drafts();
       if (kept.length !== 1 || kept[0].title !== "Pin a tool to the top of Home" || kept[0].body !== "I open Habits every morning.") throw new Error(`kept: ${JSON.stringify(kept)}`);
       await fb.getByText("Issues on GitHub are public: anyone can read what you post.", { exact: true }).waitFor();
@@ -2255,7 +2257,7 @@ try {
       await tab.waitForLoadState();
       if (tab.url() !== "https://github.com/hewntools/hewn/issues/new?title=Pin%20a%20tool%20to%20the%20top%20of%20Home&body=I%20open%20Habits%20every%20morning.") throw new Error(`the new tab: ${tab.url()}`);
       await tab.close();
-      await fb.getByText("GitHub's page is open in a new tab, with the title and text filled in. Press Submit there.", { exact: true }).waitFor();
+      await fb.getByText("Press Submit on GitHub's page to post it.", { exact: true }).waitFor();
       const until2 = Date.now() + 10_000;
       while (Date.now() < until2 && !(await drafts())[0]?.opened_at) await new Promise((r) => setTimeout(r, 200));
       if (!(await drafts())[0]?.opened_at) throw new Error("opening GitHub's page wasn't noted on the draft");
@@ -2317,6 +2319,52 @@ try {
         await sv.admin("call", { method: "archive", args: [id] }).catch(() => {});
         await sv.admin("call", { method: "purge", args: [id, id] }).catch(() => {});
       }
+    }
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").waitFor();
+  });
+
+  await step("an install's ready page ends with its widgets, each once: named alone while the app has no data, live once it has; Add to Home… opens the add sheet, and once it's added the widget says On Home, which stays; the card says only where it went; the tool doesn't ask \"got what you asked for?\" (#676)", async () => {
+    await page.goto(`${web}/#/new/tools/habits`);
+    await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
+    await page.locator("dialog[open]", { hasText: "Install Habits" }).getByRole("button", { name: "Install", exact: true }).click();
+    await page.waitForURL(/#\/b\//);
+    const build = page.url();
+    try {
+      const card = page.locator(".card", { hasText: "Habits is ready" });
+      await card.getByRole("button", { name: "Open", exact: true }).waitFor({ timeout: 120_000 });
+      await card.getByText("Added to Home", { exact: true }).waitFor();
+      const widgets = card.getByRole("region", { name: "Widgets" });
+      const add = widgets.getByRole("button", { name: "Add to Home…", exact: true });
+      await add.waitFor();
+      // No data of its own yet: the widget is named alone, with no empty live one and no picture of it.
+      await widgets.getByText("Today", { exact: true }).waitFor();
+      if (await widgets.locator(".widget-preview").count()) throw new Error("a live widget shows with no data");
+      if (await card.locator('img[alt^="Its widgets"]').count()) throw new Error("the picture of its widgets is still there");
+      await page.screenshot({ path: shot("ready-widgets") });
+      // Its size is picked in the add sheet.
+      await add.click();
+      const sheet = page.locator("dialog[open]", { hasText: "Add a widget" });
+      await sheet.getByRole("group", { name: "Today, size" }).getByRole("button", { name: /^Medium/ }).click();
+      await sheet.getByRole("button", { name: "Add to Home", exact: true }).click();
+      await sheet.waitFor({ state: "detached" });
+      await widgets.locator(".pill.ok", { hasText: "On Home" }).waitFor();
+      if (await add.count()) throw new Error("Add to Home… is still there");
+      const layout = (await (await page.request.get(`${web}/api/home`)).json()).layout as any[];
+      if (!layout.some((e) => e.type === "widget" && e.id === "habits" && e.widget === "today" && e.size === "medium")) throw new Error(`Home: ${JSON.stringify(layout)}`);
+      // With data of its own: live, at its size on Home, and still On Home.
+      await sv.admin("invoke", { capabilityId: "habits", operation: "add_habit", input: { name: "Walk" } });
+      await page.goto(`${web}/#/`);
+      await page.goto(build);
+      await widgets.locator(".widget-preview.w-medium").waitFor();
+      await widgets.locator(".pill.ok", { hasText: "On Home" }).waitFor();
+      await card.getByRole("button", { name: "Open", exact: true }).click();
+      await page.waitForURL(/#\/app\/habits/);
+      await page.waitForTimeout(2_000);
+      if (await page.locator(".feedback-strip").count()) throw new Error("an installed tool asks \"got what you asked for?\"");
+    } finally {
+      await sv.admin("call", { method: "archive", args: ["habits"] }).catch(() => {});
+      await sv.admin("call", { method: "purge", args: ["habits", "habits"] }).catch(() => {});
     }
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").waitFor();

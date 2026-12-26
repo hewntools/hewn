@@ -1,8 +1,8 @@
 {
   "id": "hewn-feedback",
   "name": "Hewn Feedback",
-  "purpose": "Write feedback on Hewn, post it on GitHub as an issue on hewntools/hewn, and follow how your issues there are going.",
-  "description": "What you write is kept as a draft until you post it; an agent can write one for you with add_draft. Posting opens GitHub's New issue page for hewntools/hewn in a new tab with the title and text filled in, and you press Submit there: nothing is posted from here, so no agent can post. post_link gives that address for a draft; a text too long for an address goes on the clipboard instead, from the screen. Following needs the GitHub connection: refresh reads which account its token belongs to, then the issues that account opened on hewntools/hewn, and get_issue where new comments came in. A posted draft is matched to its issue by title, or linked by hand. Without the connection, writing and posting still work.",
+  "purpose": "Write feedback on Hewn, post it as an issue on GitHub and follow what happens to it.",
+  "description": "What you write is kept as a draft until you post it; an agent can write one for you with add_draft. Posting opens GitHub's New issue page for hewntools/hewn in a new tab with the title and text filled in, and you press Submit there: nothing is posted from here, so no agent can post. post_link gives that address for a draft; a text too long for an address goes on the clipboard instead, from the app. Following needs the GitHub connection: refresh reads which account its token belongs to, then the issues that account opened on hewntools/hewn, and get_issue where new comments came in. A posted draft is matched to its issue by title, or linked by hand.",
   "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 232,
@@ -31,7 +31,7 @@
     {
       "name": "add_draft",
       "version": 1,
-      "description": "Write a draft: a title, and what happened or what you wish for. It stays here until the owner posts it from the screen; nothing is sent anywhere.",
+      "description": "Write a feedback draft to post later. It stays here until the owner posts it from the app; nothing is sent anywhere.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -51,6 +51,11 @@
             "type": "string",
             "maxLength": 60000,
             "description": "What happened, or what you wish for: the issue's text, in Markdown, as it will show on GitHub."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was first written, for a draft written again (Undo after a delete); not later than now. Now when left out."
           }
         }
       },
@@ -204,7 +209,7 @@
     {
       "name": "get_draft",
       "version": 1,
-      "description": "One draft.",
+      "description": "See one draft.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
@@ -266,7 +271,7 @@
     {
       "name": "post_link",
       "version": 1,
-      "description": "GitHub's New issue address for hewntools/hewn with a draft's title and text filled in, for the owner to open and submit there. It posts nothing. When the address would be too long (fits is false), it carries the title and a line asking to paste the text, and the screen puts the text on the clipboard.",
+      "description": "Get the GitHub link that posts a draft as an issue: GitHub's New issue page for hewntools/hewn with the title and text filled in, for the owner to open and submit there. It posts nothing. When the address would be too long (fits is false), it carries the title and a line asking to paste the text, and the screen puts the text on the clipboard.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
@@ -305,7 +310,7 @@
     {
       "name": "mark_opened",
       "version": 1,
-      "description": "Note that GitHub's New issue page was opened for a draft, so the issue the owner submits there can be matched to it. The screen calls it when Open on GitHub is pressed.",
+      "description": "Note that a draft was opened on GitHub. The app calls it when Post on GitHub is pressed.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -367,7 +372,7 @@
     {
       "name": "link_issue",
       "version": 1,
-      "description": "Match a draft to an issue the owner opened on hewntools/hewn, by its number, when the title was changed on GitHub so it wasn't matched by itself. number null undoes the match.",
+      "description": "Match a draft to its issue on GitHub, by its number, when the title was changed there so it wasn't matched by itself. number null undoes the match.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -437,7 +442,7 @@
     {
       "name": "refresh",
       "version": 1,
-      "description": "Look at GitHub through the GitHub connection: which account its token belongs to, the issues that account opened on hewntools/hewn (open and closed, newest first, up to 300), and who commented where new comments came in. Reads only; nothing is posted. Posted drafts are matched to their issues by title. Without the connection it says what is missing and changes nothing else.",
+      "description": "Read your issues on GitHub again. It reads through the GitHub connection: which account its token belongs to, the issues that account opened on hewntools/hewn (open and closed, newest first, up to 300), and who commented where new comments came in. Reads only; nothing is posted. A draft is matched to an issue with its title opened after it was written. Without the connection it says what is missing and changes nothing else.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -508,7 +513,7 @@
     {
       "name": "mark_seen",
       "version": 1,
-      "description": "Mark issues as looked at, so what changed in them no longer counts: one issue (number), or all of them.",
+      "description": "Mark one issue or all of them as seen, so what changed in them no longer counts.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -535,7 +540,7 @@
     {
       "name": "list_feedback",
       "version": 1,
-      "description": "Everything, as the screen shows it: drafts not yet matched to an issue (newest first), your issues on hewntools/hewn (what changed first, then newest), counts, and what the last look at GitHub found.",
+      "description": "See your drafts, your issues and what changed. They come as the app shows them: drafts not yet matched to an issue (newest first), your issues on hewntools/hewn (what changed first, then newest), counts, and what the last look at GitHub found.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
@@ -805,7 +810,7 @@
     {
       "name": "widget_feedback",
       "version": 1,
-      "description": "Widget: how many of your issues on hewntools/hewn are open, and what changed last, in the tool's own look. Returns what its layout (ui/widgets/feedback.html) is filled with, and its plain words (text).",
+      "description": "Get what the Your Hewn issues widget on Home shows: how many of your issues are open, and what changed last. Returns what its layout (ui/widgets/feedback.html) is filled with, and its plain words (text).",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
