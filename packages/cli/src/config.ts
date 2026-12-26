@@ -164,7 +164,7 @@ export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "ba
   if (backupDir !== undefined) {
     if (!backupDir) delete next.backupDir;
     else if (typeof backupDir !== "string" || !isAbsolute(backupDir)) bad.push("The backup folder must be an absolute path, such as /Volumes/Backup/hewn or ~/Dropbox/hewn-backups.");
-    else if (holdsHome(backupDir, home.root)) bad.push("The backup folder can't be / or a folder Hewn's home is in.");
+    else if (holdsHome(backupDir, home.root)) bad.push("The backup folder can't be / or a folder that holds the Hewn home.");
     else if (SYSTEM_FOLDERS.some((f) => holdsHome(backupDir, f))) bad.push("The backup folder can't be a system or tool folder (such as /usr/local or /opt/homebrew), or one that holds one.");
     else {
       try {

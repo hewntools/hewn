@@ -50,7 +50,7 @@ Issue Tracker, in Official Apps, follows issues on GitHub through this connectio
 - **Follow:** a repository (`owner/name`, its open issues) or one issue or pull request (`owner/name#12`), or paste its GitHub link. What was said before you start following doesn't need you.
 - **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date. Its sample data follows three public repositories (Hewn, workerd and the Model Context Protocol). They show as not fetched yet until you press Refresh: they are fetched like any you follow.
 - **Needs you:** an open issue or pull request needs you when someone mentions you, or replies after your last comment. Bots don't count.
-  - "You" is the GitHub account the connection's token belongs to.
+  - "You" is the GitHub account the connection's secret belongs to.
   - The conversation's comments count, the first 300 of them. A pull request's reviews and review comments aren't read.
   - Your own comment on GitHub clears it, and so does its **✓** (**Mark as seen**) in the list. A new mention or reply brings it back.
   - The ones you marked urgent or high come first. A priority on its own doesn't put an issue there.

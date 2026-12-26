@@ -499,7 +499,7 @@ const DRAWING =
   /\b(?:d|points|viewBox|transform)\s*=\s*(["'])[^"'\n]{0,2000}\1|(["'`])\s*[Mm][\d\s.,+-]*(?:[LlHhVvCcSsQqTtAaZz][\d\s.,+-]*)*\2|\b[a-z][a-z-]{0,30}\(\s*[-+]?[\d.]+[a-z%]*(?:[\s,/]+[-+]?[\d.]+[a-z%]*){1,30}\s*\)/gi;
 const blankDrawings = (s: string) => s.replace(DRAWING, (m) => " ".repeat(m.length));
 const KEYS: [string, RegExp][] = [
-  ["Looks like an API key", /\bsk-[A-Za-z0-9_-]{16,}/g],
+  ["Looks like a secret", /\bsk-[A-Za-z0-9_-]{16,}/g],
   ["Looks like a GitHub token", /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}/g],
   ["Looks like an AWS key", /\bAKIA[0-9A-Z]{16}\b/g],
   ["Looks like a Slack token", /\bxox[abposr]-[A-Za-z0-9-]{10,}/g],
