@@ -3,7 +3,8 @@
 // release, so it works offline. A tool's page: its screens, Hewn's reading, its operations, what it
 // needs, Source code, Install (or Open and Install a copy). Installing opens the one install sheet.
 // (The file keeps the name of the Hub tab it was until 0.4.11.)
-import { api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
+import { api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, kindTag, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
+import { settingLabel } from "./grants.js";
 import { btnGlyph } from "./glyphs.js";
 import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, settings, stillHere, topBar, view } from "./frame.js";
 import { bundleTile, firstNotice, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolRef } from "./install.js";
@@ -24,9 +25,6 @@ const imageUrl = (c, name) => `/api/hub/${enc(c.id)}/image/${name}?v=${enc(c.rel
  * dark page, when it has one. It follows a change live: the owner's choice in Settings, or the system's while
  * Appearance follows it (themedImages).
  */
-/** A setting named by its description, cut before its example ("Your site's API URL, e.g. https://…" → "Your site's API URL"). */
-const settingName = (description) => description?.split(/[,;(]?\s*(?:e\.g\.|for example\b|such as\b)/i)[0].replace(/[.\s]+$/, "") || "An address";
-
 function shotImg(c, name, attrs = {}) {
   const light = imageUrl(c, name);
   const dark = c.images.includes(`${name}-dark`) ? imageUrl(c, `${name}-dark`) : light;
@@ -61,7 +59,7 @@ const secretTile = (size) => bundleTile({ id: "secret", name: "secret", icon: { 
 
 /**
  * Secret, on a connection's page: what it is, what it lets the connection do and not, a line more when it needs one,
- * where the owner pastes it (in Hewn, not in a tool), and where to make one.
+ * and where to make one.
  */
 function secretCard(k, name) {
   return h(
@@ -71,7 +69,6 @@ function secretCard(k, name) {
     h("div", { class: "row tight" }, secretTile(40), h("div", { class: "grow col" }, h("span", { class: "strong" }, k.title), h("span", { class: "small muted" }, k.kind))),
     h("div", { class: "secret-grid" }, k.can.flatMap((r) => [h("span", {}, r.what), h("span", { class: `secret-word ${r.tone}` }, r.word)])),
     k.note && h("div", { class: "small muted" }, k.note),
-    h("div", { class: "small muted" }, `Paste it under Connections › ${name} › Set up once it's installed. Only this connection can use it.`),
     h("a", { class: "link sm self-start", href: k.where, target: "_blank", rel: "noopener noreferrer" }, "Where to make one ›"),
   );
 }
@@ -290,11 +287,12 @@ async function hubToolPage(id, q) {
   // The tools it names, by name with their glyphs.
   const names = { all: new Map(all.map((c) => [c.id, c])), shelf };
   const needs = [
-    ...t.needs.hosts.map((x) => h("li", {}, h("span", { class: "pill" }, "host"), h("div", { class: "grow" }, h("span", {}, x)))),
+    // Tagged in sentence case, as the Allow sheet tags them (#709).
+    ...t.needs.hosts.map((x) => h("li", {}, kindTag("Site"), h("div", { class: "grow" }, h("span", {}, x)))),
     // A host the owner sets (a Ghost site's address): named in a sentence by its setting's description, without its example.
-    ...(t.needs.settingHosts ?? []).map((x) => h("li", {}, h("span", { class: "pill" }, "host"), h("div", { class: "grow" }, h("span", {}, `${settingName(x.description)}, which you set after install.`)))),
-    t.needs.model && h("li", {}, h("span", { class: "pill accent" }, "model"), h("div", { class: "grow" }, h("span", {}, "Use a model"), h("span", { class: "sub" }, `${titleCase(t.needs.model)} tier · asked on first use`))),
-    ...t.needs.tools.map((x) => h("li", {}, h("span", { class: "pill accent" }, "tool"), h("div", { class: "grow" }, h("span", {}, "Uses ", toolRef(x, names))))),
+    ...(t.needs.settingHosts ?? []).map((x) => h("li", {}, kindTag("Site"), h("div", { class: "grow" }, h("span", {}, `${settingLabel(x.description, x.name)}, which you set after install.`)))),
+    t.needs.model && h("li", {}, kindTag("Model", "accent"), h("div", { class: "grow" }, h("span", {}, "Use a model"), h("span", { class: "sub" }, `${titleCase(t.needs.model)} tier · asked on first use`))),
+    ...t.needs.tools.map((x) => h("li", {}, kindTag("Tool", "accent"), h("div", { class: "grow" }, h("span", {}, "Uses ", toolRef(x, names))))),
     ...(t.worksWith ?? []).map((x) => h("li", {}, h("span", { class: "pill" }, "tool"), h("div", { class: "grow" }, h("span", {}, "Works with ", toolRef(x, names)), h("span", { class: "sub" }, "Optional")))),
   ].filter(Boolean);
   const shot = (n) => {

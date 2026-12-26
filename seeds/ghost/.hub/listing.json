@@ -1,5 +1,5 @@
 {
-  "line": "Read your Ghost posts and write drafts, never publishing",
+  "line": "Use your Ghost site's posts in your apps and agents, and have them write drafts for you to finish.",
   "tags": [
     "Connection",
     "Writing"
@@ -39,7 +39,7 @@
   },
   "secret": {
     "title": "Your Ghost Admin API key",
-    "kind": "You make it in Ghost Admin, as a custom integration",
+    "kind": "Made in Ghost Admin as a custom integration",
     "can": [
       {
         "what": "Read your posts",
@@ -57,7 +57,6 @@
         "tone": "no"
       }
     ],
-    "note": "Ghost Admin shows the key and the site's API URL on the same screen: Settings › Integrations › your integration.",
     "where": "https://ghost.org/docs/admin-api/#token-authentication"
   }
 }

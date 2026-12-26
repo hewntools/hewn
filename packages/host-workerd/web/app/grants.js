@@ -8,7 +8,7 @@ import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { grantRow, grantsSheet, grantText, hostOf, keyName, kindPill, setUpText, perCall, providerKeyBlock, reachText, settingRow, signInDialog, tierModel, TIERS, wontRun };
+export { grantRow, grantsSheet, grantText, hostOf, keyName, kindPill, setUpText, perCall, providerKeyBlock, reachText, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
@@ -20,9 +20,11 @@ function grantText(i, all, { inSentence = false, tool = "" } = {}) {
     const verb = i.sideEffect === "read" ? "Read" : i.sideEffect === "destructive" ? "Change" : i.sideEffect === "missing" ? "Use" : "Write to";
     return h("span", { class: "row tight wrap" }, `${w(verb)} `, capRef(all.get(i.target), i.target));
   }
+  // A host from a setting is named by the setting's description ("Reach your Ghost site"), with the host once it's set.
+  if (i.kind === "host" && i.grant.startsWith("host:config:")) return h("span", {}, `${w("Reach")} ${siteWords(i.description, i.grant.slice(12))}`, i.host && [" (", hostName(hostWords(i.host)), ")"]);
   if (i.kind === "host") return h("span", {}, `${w("Reach")} `, hostName(reachText(i.grant.slice(5), i.host)));
   if (i.kind === "model") return h("span", {}, w("Use a model"));
-  return h("span", {}, keyName(i.grant.slice(7), tool));
+  return h("span", {}, keyName(i.grant.slice(7), tool, i.description));
 }
 
 const ACRONYMS = new Set(["API", "ID", "URL", "SSH", "AWS", "IMAP", "SMTP", "HTTP", "HTTPS", "PAT", "OAUTH"]);
@@ -30,15 +32,16 @@ const ACRONYMS = new Set(["API", "ID", "URL", "SSH", "AWS", "IMAP", "SMTP", "HTT
  * A key by the person's words, not its variable's: GITHUB_TOKEN of GitHub is "GitHub token", API_TOKEN "API token".
  * A word that is the tool's name (`tool`) is written as the tool writes it; an acronym stays upper case.
  */
-function keyName(name, tool = "") {
-  const own = new Map(tool.split(/\s+/).filter(Boolean).map((w) => [w.toUpperCase(), w]));
+function keyName(name, tool = "", description = "") {
+  // A word the tool's name or the key's description writes with a capital is written that way ("Ghost Admin API key").
+  const own = new Map([...(description ?? "").split(/[^\p{L}\p{N}]+/u).filter((w) => /^\p{Lu}\p{Ll}/u.test(w)), ...tool.split(/\s+/).filter(Boolean)].map((w) => [w.toUpperCase(), w]));
   const whole = tool.replace(/\s+/g, "").toUpperCase();
   const words = name.split(/[_\s]+/).filter(Boolean);
   const said = [];
   for (let k = 0; k < words.length; k++) {
     const w = words[k].toUpperCase();
     if (whole && k === 0 && w === whole) said.push(tool);
-    else if (own.has(w)) said.push(own.get(w));
+    else if (own.has(w) && (k > 0 || !ACRONYMS.has(w))) said.push(own.get(w));
     else if (ACRONYMS.has(w)) said.push(w === "OAUTH" ? "OAuth" : w);
     else said.push(k === 0 ? w[0] + w.slice(1).toLowerCase() : w.toLowerCase());
   }
@@ -51,7 +54,7 @@ function keyName(name, tool = "") {
  * `model`: no model is set up.
  */
 function setUpText(name, { wants = [], secrets = [], settings = [], model = false }, all) {
-  const hosts = wants.filter((i) => i.kind === "host").map((i) => i.host ?? (i.grant.startsWith("host:config:") ? `the host in ${i.grant.slice(12)}` : reachText(i.grant.slice(5))));
+  const hosts = wants.filter((i) => i.kind === "host").map((i) => i.host ?? (i.grant.startsWith("host:config:") ? siteWords(i.description, i.grant.slice(12)) : reachText(i.grant.slice(5))));
   const others = wants.filter((i) => i.kind !== "host").map((i) => (i.kind === "capability" ? `${i.sideEffect === "read" ? "reading" : "writing to"} ${all.get(i.target)?.name ?? i.target}` : i.kind === "model" ? "using a model" : null)).filter(Boolean);
   const parts = [
     (hosts.length || others.length) && `allow ${andList([...hosts, ...others])}`,
@@ -72,6 +75,19 @@ const hostName = (text) => h("span", { class: "host-name" }, text.split(/(?<=\.)
 /** A host as the owner reads it: on this machine or their own network (as Hewn refuses a link there), it says so. */
 const hostWords = (host) => (privateHost(host) ? `${host}, an address on your own network` : host);
 /** A declared host as the owner reads it: "api.example.com", "any site ending in .example.com", "the host in FEED (example.com)". */
+/**
+ * A setting by the owner's words: its description without its example ("Your Ghost site's API URL, e.g. https://…" is
+ * "Your Ghost site's API URL"), or its name in words when it has none. Never the variable's own name.
+ */
+const settingLabel = (description, name = "") =>
+  (description ?? "").split(/[,;(]?\s*(?:e\.g\.|for example\b|such as\b)/i)[0].replace(/[.\s]+$/, "") || keyName(name) || "A setting";
+/** The site a host setting points at, in a sentence: "Your Ghost site's API URL" is "your Ghost site". */
+const siteWords = (description, name) => {
+  const label = settingLabel(description, name);
+  const site = /^(.+?)'s (?:[A-Z]+ )?(?:URL|address|host)$/i.exec(label)?.[1];
+  const lower = (s) => s[0].toLowerCase() + s.slice(1);
+  return site ? lower(site) : `the site in ${lower(label)}`;
+};
 const reachText = (x, host) => (x.startsWith("config:") ? `the host in ${x.slice(7)} (${host ? hostWords(host) : "not set yet"})` : x.startsWith("*.") ? `any site ending in ${x.slice(1)}` : hostWords(x));
 /**
  * Why a tool won't run, in the words a held build's card, its build page after Allow and `hewn review` use: what it
@@ -166,8 +182,10 @@ function providerKeyBlock(m, onReady) {
  * not a placeholder: what's there is what's saved). `onInput` on each change. Returns the row and its field.
  */
 function settingRow(x, onInput) {
-  const input = h("input", { type: "text", autocomplete: "off", value: x.suggested ?? "", placeholder: x.description, "aria-label": x.name, oninput: onInput });
-  return { row: { pill: kindTag("Setting"), main: h("span", { class: "mono" }, x.name), sub: x.description, extra: input }, input };
+  // Named by its description; the field's placeholder keeps the example, so no line under the name repeats it.
+  const label = settingLabel(x.description, x.name);
+  const input = h("input", { type: "text", autocomplete: "off", value: x.suggested ?? "", placeholder: x.description, "aria-label": label, oninput: onInput });
+  return { row: { pill: kindTag("Setting"), main: h("span", {}, label), extra: input }, input };
 }
 
 /**
@@ -255,10 +273,10 @@ async function grantsSheet(capId, { here = () => true } = {}) {
   return modal(
     (close) => {
       const authorize = h("button", { class: "primary", disabled: true }, "Allow");
-      // Settings don't hold the grants back: Authorize approves them whatever is set, and this line names what's still
-      // unset (the tool isn't ready until it is).
-      const unsetNote = h("div", { class: "small muted" });
-      const unset = () => [...config].filter(([, input]) => !input.value.trim()).map(([name]) => name);
+      // Settings don't hold the grants back: Authorize approves them whatever is set, and the toast after names what's
+      // still unset (the tool isn't ready until it is), by its label.
+      const labels = new Map(missingConfig.map((x) => [x.name, settingLabel(x.description, x.name).replace(/^(Your|The|A|An) /, (w) => w.toLowerCase())]));
+      const unset = () => [...config].filter(([, input]) => !input.value.trim()).map(([name]) => labels.get(name) ?? name);
       check = () => {
         const settingsOnly = !pending.length;
         const left = unset();
@@ -267,10 +285,6 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         const saysNo = picks.size > 0 && ![...picks.values()].some((sw) => sw.checked) && !pending.some((i) => !picks.has(i.grant));
         authorize.textContent = saysNo ? "Deny" : settingsOnly ? "Save" : "Allow";
         authorize.classList.toggle("primary", !saysNo);
-        // Said no to something it needs: setting the rest wouldn't make it run, so nothing asks for them. A no to an
-        // optional ask alone holds nothing back, so the settings still to set are named.
-        const noToNeeded = [...picks].some(([grant, sw]) => !sw.checked && !pending.find((i) => i.grant === grant)?.optional);
-        unsetNote.textContent = !(saysNo && noToNeeded) && left.length ? `Set ${andList(left)} before it runs.` : "";
       };
       authorize.addEventListener("click", async () => {
         authorize.disabled = true;
@@ -338,7 +352,6 @@ async function grantsSheet(capId, { here = () => true } = {}) {
           signIn ? "Next, you sign in to the service here in Hewn. Agents never see your password or tokens." : pending.some((i) => i.kind === "secret") ? "Secrets go to your Keychain." : null,
         ),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), authorize),
-        unsetNote,
       ];
     },
     { width: 480 },

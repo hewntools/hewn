@@ -72,7 +72,7 @@ describe("Ghost connection (#685)", () => {
     }) as typeof fetch;
     await installFrom(t.platform, join(import.meta.dirname, "..", "seeds", "ghost"));
     t.platform.setConfig(USER, "ghost", "GHOST_API_URL", SITE);
-    t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_KEY", KEY);
+    t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", KEY);
     t.platform.approveGrants(USER, "ghost");
   });
   after(() => {
@@ -85,6 +85,11 @@ describe("Ghost connection (#685)", () => {
     const card = t.platform.hubCards(USER, readShelf(join(import.meta.dirname, "..", "seeds")).tools).find((c) => c.id === "ghost")!;
     assert.equal(card.kind, "connection");
     assert.deepEqual(card.needs, { hosts: [], settingHosts: [{ name: "GHOST_API_URL", description: "Your Ghost site's API URL, e.g. https://example.ghost.io" }], model: null, tools: [] });
+  });
+
+  test("the Allow sheet's site row carries its setting's description, to name the site by", () => {
+    const host = (t.platform.authorization("ghost").items as { grant: string; description?: string }[]).find((i) => i.grant === "host:config:GHOST_API_URL");
+    assert.equal(host?.description, "Your Ghost site's API URL, e.g. https://example.ghost.io");
   });
 
   test("its host is the site the owner sets, and health names the site", async () => {
@@ -130,11 +135,11 @@ describe("Ghost connection (#685)", () => {
   });
 
   test("a key Ghost refuses is expired, saying where to make another", async () => {
-    t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_KEY", `${KEY_ID}:${"ff".repeat(32)}`);
+    t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", `${KEY_ID}:${"ff".repeat(32)}`);
     const h = await invoke("ghost", "health");
     assert.equal(h.status, "expired");
     assert.match(h.detail, /Ghost refused the key.*Settings › Integrations/);
-    t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_KEY", KEY);
+    t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", KEY);
   });
 
   test("a tool that uses Ghost installs against it and reads through it", async () => {

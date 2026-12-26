@@ -50,7 +50,7 @@ export async function adminToken(key: string | undefined, now = Date.now()): Pro
 /** A request to the Admin API; its JSON when it's 2xx, else a GhostError that says what to do. */
 async function request<T>(ctx: Ctx, method: "GET" | "POST", path: string, what: string, body?: unknown): Promise<T> {
   const base = siteUrl(ctx.config.GHOST_API_URL);
-  const token = await adminToken(ctx.secrets.GHOST_ADMIN_KEY);
+  const token = await adminToken(ctx.secrets.GHOST_ADMIN_API_KEY);
   const r = await fetch(`${base}/ghost/api/admin${path}`, {
     method,
     headers: { authorization: `Ghost ${token}`, "accept-version": "v5.0", accept: "application/json", ...(body === undefined ? {} : { "content-type": "application/json" }) },

@@ -1,7 +1,7 @@
 {
   "id": "ghost",
   "name": "Ghost",
-  "purpose": "Read your Ghost site's posts and write drafts for you to finish and publish.",
+  "purpose": "Use your Ghost site's posts in your apps and agents, and have them write drafts for you to finish.",
   "description": "A connection to a Ghost site's Admin API with the Admin API key of a custom integration. It lists the site's posts (drafts, published and scheduled, by title or tag), reads one with its body, and creates drafts. It never publishes, schedules, changes or deletes a post: a draft it creates stays a draft until you publish it in Ghost.",
   "abi": "2.8",
   "license": "Apache-2.0",
@@ -25,8 +25,8 @@
     ],
     "secrets": [
       {
-        "name": "GHOST_ADMIN_KEY",
-        "description": "The Admin API key of a custom integration: in Ghost Admin, open Settings › Integrations, choose Add custom integration, name it Hewn, and copy its Admin API key (it looks like id:secret). The API URL on the same screen is this connection's other setting."
+        "name": "GHOST_ADMIN_API_KEY",
+        "description": "The Admin API key of a custom integration in Ghost Admin"
       }
     ]
   },
@@ -63,7 +63,7 @@
     },
     {
       "name": "list_posts",
-      "description": "List your site's posts. Newest change first, a page at a time (15 by default, at most 50): drafts, published or scheduled posts, or all; by words in the title or by a tag. Each comes with its status, its link on the site, its link in Ghost's editor, its excerpt and its tags, without the body (get_post has it).",
+      "description": "List your site's posts, newest change first. Each comes with its status, its link on the site, its link in Ghost's editor, its excerpt and its tags, but not its body: get_post has that. It lists drafts, published or scheduled posts, or all of them, and can look for words in the title or a tag. It gives a page at a time: 15 posts unless you ask for more, at most 50.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -191,7 +191,7 @@
     },
     {
       "name": "get_post",
-      "description": "Read one post with its body. The body comes as HTML, with its tags and feature image; the id is the one list_posts gives.",
+      "description": "Read one post with its body. The body comes as HTML, with the post's tags and feature image. The id is the one list_posts gives.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -288,7 +288,7 @@
     },
     {
       "name": "create_draft",
-      "description": "Write a draft on your site. It's always a draft: nothing here publishes or schedules it, and it waits in Ghost for you to finish and publish. The body is HTML (Ghost turns it into its own editor's cards); tags are made when they don't exist yet. Returns the draft with its link in Ghost's editor.",
+      "description": "Write a draft on your site, which waits in Ghost for you to finish and publish. It's always a draft: nothing here publishes or schedules it. The body is HTML, which Ghost turns into its own editor's cards. A tag that doesn't exist yet is made. It returns the draft with its link in Ghost's editor.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
