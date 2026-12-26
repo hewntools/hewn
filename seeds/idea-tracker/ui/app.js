@@ -540,17 +540,19 @@ async function moveTo(idea, status) {
   refresh();
 }
 
+// Idea Tracker's bulb (its icon.svg), drawn as Hewn draws a glyph: separate pixels, 0.8 of a cell.
 function bulbGlyph() {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 5 5");
+  svg.setAttribute("viewBox", "-0.2 -0.2 5.2 5.2");
+  svg.setAttribute("class", "glyph");
   svg.setAttribute("fill", "currentColor");
-  svg.setAttribute("shape-rendering", "crispEdges");
   svg.setAttribute("aria-hidden", "true");
-  for (const [x, y, w] of [[1, 0, 3], [0, 1, 5], [1, 2, 3], [1, 4, 3]]) {
+  ".###./#####/.###./...../.###.".split("/").forEach((line, y) => [...line].forEach((c, x) => {
+    if (c !== "#") return;
     const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-    r.setAttribute("x", x); r.setAttribute("y", y); r.setAttribute("width", w); r.setAttribute("height", 1);
+    for (const [k, v] of Object.entries({ x, y, width: 0.8, height: 0.8, rx: 0.08 })) r.setAttribute(k, String(v));
     svg.append(r);
-  }
+  }));
   return svg;
 }
 
