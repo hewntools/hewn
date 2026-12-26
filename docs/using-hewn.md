@@ -90,6 +90,8 @@ Home keeps itself up to date while it's open: an app being built fills in as it 
 
 A newer Hewn can bring a later version of an Official App you have. When you installed it from Official Apps and haven't changed it since, its page says so ("v2 is available", with what the new version brings) and offers **Update**. **What changed** there lists what each Official version since yours brings. The Inbox has one **Updates** row for every app that has one. That row opens a list of them, each with **Update**, and one button that updates them all.
 
+An app from Official Apps shows their number for it: in its top bar, on its page, in **Versions** and in its updates. When you change it, its number counts on from theirs: v3.1, then v3.2. In **Versions**, the version that came from Official Apps says so.
+
 - **Not now** on the Inbox's row sets it aside until Official Apps have a newer version. The app's page still offers the update.
 - **Turn off updates for this app**, in that list, keeps one app's updates out of the Inbox and off its page. Its page then says so, with **Turn updates on again**.
 

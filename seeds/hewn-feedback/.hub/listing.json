@@ -13,7 +13,7 @@
     },
     {
       "version": 2,
-      "line": "A posted draft is picked up as its issue, and closed issues fold away",
+      "line": "A subject and a body, as on GitHub. A posted draft is picked up as its issue, and closed issues fold away",
       "date": "2026-12-26"
     }
   ],
@@ -32,7 +32,7 @@
       {
         "kind": "warn",
         "title": "Issues on GitHub are public",
-        "detail": "What you post can be read by anyone. The app says so above the Post on GitHub button."
+        "detail": "What you post can be read by anyone. The app says so beside the Post on GitHub button."
       },
       {
         "kind": "warn",
