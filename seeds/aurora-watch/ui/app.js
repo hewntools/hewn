@@ -48,7 +48,7 @@
       if (out && out.error) return { ok: false, message: out.message || String(out.error) };
       return { ok: true, value: out && out.result !== undefined ? out.result : null };
     } catch {
-      return { ok: false, message: "Couldn't reach Aurora Watch. Check your connection and try again." };
+      return { ok: false, message: "Couldn't connect. Check your connection and try again." };
     }
   }
 
@@ -295,7 +295,7 @@
 
     let label;
     if (!s.dark) label = "Too light for aurora: the sky never gets properly dark.";
-    else if (!s.known) label = `A dark sky from ${s.darkStart ? hhmm(Date.parse(s.darkStart)) : "nightfall"}; Kp and cloud come with the forecast.`;
+    else if (!s.known) label = `A dark sky from ${s.darkStart ? hhmm(Date.parse(s.darkStart)) : "nightfall"}.`;
     else label = `The night sky drawn from the forecast: aurora at Kp ${s.kp !== null ? fmtKp(s.kp) : "unknown"} against ${fmtKp(p.kp_good)} needed here, ${Math.round(cloud * 100)}% cloud, moon ${Math.round(moonB * 100)}% lit.`;
     return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(label)}">${o.join("")}</svg>`;
   }
@@ -304,7 +304,7 @@
     const p = S.place;
     if (!s.dark) return `<span class="sc"><b>Too light</b><small>The sun stays above −12°</small></span>`;
     if (!s.known || s.kp === null) {
-      return `<span class="sc"><b>${s.darkStart ? `Dark from ${hhmm(Date.parse(s.darkStart))}` : "Dark tonight"}</b><small>Kp and cloud come with the forecast</small></span>`;
+      return `<span class="sc"><b>${s.darkStart ? `Dark from ${hhmm(Date.parse(s.darkStart))}` : "Dark tonight"}</b></span>`;
     }
     const above = s.kp + 1e-9 >= p.kp_good;
     const left = `<span class="sc"><b>Kp ${fmtKp(s.kp)}</b><small>${above ? `${fmtKp(p.kp_good)} is enough here` : `${fmtKp(p.kp_good)} needed here`}</small></span>`;
@@ -418,7 +418,6 @@
     if (veils.length) o.push(`<g pointer-events="none">${veils.join("")}</g>`);
     o.push(kpLabels.join(""));
     if (r.empty) {
-      o.push(`<text class="rb-side" x="${padL + iw / 2}" y="${top + kpH / 2}" text-anchor="middle">Kp and cloud come with the forecast</text>`);
     }
 
     o.push(thresholdLabels);
@@ -456,8 +455,8 @@
     }
 
     const summary = r.empty
-      ? `Tonight is dark from ${hhmm(ds)} to ${hhmm(de)}; Kp and cloud come with the forecast.`
-      : `Kp through the night, highest ${kps.length ? fmtKp(Math.max(...kps)) : "unknown"} against ${fmtKp(good)} for a good chance here; cloud ${f.cloud_avg_pct ?? "unknown"}% on average; dark from ${hhmm(ds)} to ${hhmm(de)}.`;
+      ? `Tonight is dark from ${hhmm(ds)} to ${hhmm(de)}.`
+      : `Kp through the night, highest ${kps.length ? fmtKp(Math.max(...kps)) : "unknown"} against ${fmtKp(good)} for a good chance here. Cloud ${f.cloud_avg_pct ?? "unknown"}% on average. Dark from ${hhmm(ds)} to ${hhmm(de)}.`;
     return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(summary)}">${o.join("")}</svg>`;
   }
 
@@ -533,7 +532,7 @@
       if (best.cloud_pct !== null && best.cloud_pct !== undefined) bits.push(`${Math.round(best.cloud_pct)}% cloud`);
       bestH = `<div class="fact-value">${esc(s)}–${esc(e)}</div><div class="fact-sub">${bits.join(", ") || "Highest Kp, clearest sky"}</div>`;
     } else if (!hasForecast) {
-      bestH = `<div class="fact-value soft">–</div><div class="fact-sub">Comes with the forecast</div>`;
+      bestH = `<div class="fact-value soft">–</div>`;
     } else {
       bestH = `<div class="fact-value soft">–</div><div class="fact-sub">${darkStart ? "No hour stands out" : "No dark hours"}</div>`;
     }
@@ -574,7 +573,7 @@
     let verdict;
     // Nothing here fetches on a tap: the screen fetches when it opens (again if what's stored is older than the
     // sources' half-hour cache), and a schedule keeps tonight fresh.
-    const scheduleHint = `<p class="schedule-hint">To have tonight ready each evening, add a schedule for <b>fetch_tonight</b> on Aurora Watch's page in Hewn, say daily at 18:00.</p>`;
+    const scheduleHint = `<p class="schedule-hint">To have tonight ready each evening, turn on the schedule in Info › Schedules.</p>`;
     if (t) {
       verdict = `<div class="verdict" data-rating="${esc(t.rating)}">
         ${head}
@@ -582,22 +581,20 @@
         ${scaleHTML(t.rating)}
         ${t.verdict ? `<p class="verdict-line">${esc(t.verdict)}</p>` : ""}
         <p class="reason">${esc(t.reason)}</p>
-        <div class="actions-row"><span class="fetched">Fetched ${esc(fetchedText(t.fetched_at))}${S.fetch === "fetching" ? " · updating…" : S.fetch === "failed" ? " · couldn't update just now" : ""}</span></div>
+        <div class="actions-row"><span class="fetched">Fetched ${esc(fetchedText(t.fetched_at))}${S.fetch === "fetching" ? "<br>Updating…" : S.fetch === "failed" ? "<br>Couldn't update" : ""}</span></div>
         ${scheduleHint}
       </div>`;
     } else if (S.fetch === "fetching") {
       verdict = `<div class="verdict" data-rating="unknown">
         ${head}
         <div class="word muted-word">Checking the forecast…</div>
-        <p class="reason"><span class="checking"><span class="dot"></span>Asking NOAA for Kp and MET Norway for cloud</span></p>
       </div>`;
     } else {
       const failed = S.fetch === "failed";
       verdict = `<div class="verdict" data-rating="unknown">
         ${head}
         <div class="word muted-word">No forecast yet</div>
-        <p class="reason">${failed ? "What's known without the network is shown here." : "Tonight is fetched when this screen opens."}</p>
-        ${failed ? `<div class="notice info">Couldn't get tonight's forecast: you may be offline, or the forecast sources (NOAA and MET Norway) aren't approved yet. It's tried again the next time this screen opens.</div>` : ""}
+        ${failed ? `<div class="notice info">Couldn't get tonight's forecast. You may be offline, or NOAA and MET Norway aren't allowed yet. It's tried again the next time the app opens.</div>` : ""}
         ${scheduleHint}
       </div>`;
     }
@@ -644,8 +641,8 @@
       delete skies.latest;
       return;
     }
-    el.innerHTML = `<section class="latest" aria-label="Latest fetched night">
-      <div class="sec-head"><h2>Latest fetched night</h2><span class="when">${esc(nightName(latest.night_date) === "Last night" ? `Last night, ${dayLong(latest.night_date)}` : dayLong(latest.night_date))}</span></div>
+    el.innerHTML = `<section class="latest" aria-label="Last forecast">
+      <div class="sec-head"><h2>Last forecast</h2><span class="when">${esc(nightName(latest.night_date) === "Last night" ? `Last night, ${dayLong(latest.night_date)}` : dayLong(latest.night_date))}</span></div>
       ${nightBody(latest, "latest")}
     </section>`;
     drawRibbons();
@@ -716,7 +713,7 @@
       delete skies.detail;
       el.innerHTML = `<section class="history" aria-label="Recent nights">
         <div class="sec-head"><h2>Recent nights</h2></div>
-        <div class="empty-nights"><strong>No nights fetched yet</strong>Every night Aurora Watch fetches lands here, so you can see how the season is going.</div>
+        <div class="empty-nights">No nights yet</div>
       </section>`;
       return;
     }
@@ -771,21 +768,29 @@
     const v = (x) => (x === null || x === undefined ? "" : esc(x));
     return `<form class="place-form" novalidate>
       ${first ? "" : `<h2>Change place</h2>`}
-      <div class="picks-label">${first ? "Start from a well-known aurora spot, or enter your own" : "Well-known aurora spots"}</div>
+      <div class="place-search">
+        <label class="field-label" for="place-q">Find a place</label>
+        <div class="search-row">
+          <input type="search" id="place-q" name="q" autocomplete="off" enterkeyhint="search">
+          <button type="button" data-act="search">Search</button>
+        </div>
+        <p class="search-status" role="status"></p>
+        <div class="found" hidden></div>
+      </div>
+      <div class="picks-label">Well-known aurora spots</div>
       <div class="picks">${PICKS.map((k, i) => `<button type="button" class="chip plain" data-act="pick" data-i="${i}">${esc(k.name)}</button>`).join("")}</div>
       <label class="field"><span class="label">Name</span>
         <input type="text" name="name" autocomplete="off" placeholder="e.g. Cabin by the lake" value="${v(p?.name)}"></label>
       <div class="grid2">
         <label class="field"><span class="label">Latitude</span>
           <input type="text" name="latitude" autocomplete="off" placeholder="69.65" value="${v(p?.latitude)}">
-          <span class="hint">Decimal degrees, north positive. Paste “lat, lon” to fill both.</span></label>
+          <span class="hint">Decimal degrees, north positive</span></label>
         <label class="field"><span class="label">Longitude</span>
           <input type="text" name="longitude" autocomplete="off" placeholder="18.96" value="${v(p?.longitude)}">
           <span class="hint">Decimal degrees, east positive</span></label>
       </div>
       <label class="field"><span class="label">Time zone</span>
-        <input type="text" name="timezone" list="tz-list" autocomplete="off" spellcheck="false" value="${v(p?.timezone ?? BROWSER_TZ)}">
-        <span class="hint">Nights and times follow it. This device is on ${esc(BROWSER_TZ)}.</span></label>
+        <input type="text" name="timezone" list="tz-list" autocomplete="off" spellcheck="false" value="${v(p?.timezone ?? BROWSER_TZ)}"></label>
       ${tzDatalist()}
       <div class="notice move-warn" hidden></div>
       <div class="notice danger form-error" role="alert" hidden></div>
@@ -803,7 +808,7 @@
     if (el.querySelector("form")) return; // keep what's being typed
     el.innerHTML = `<div class="place-panel">${formHTML(false)}</div>`;
     wireForm(el.querySelector("form"), false);
-    el.querySelector("input[name=name]").focus();
+    el.querySelector("input[name=q]").focus();
   }
 
   function renderSetup() {
@@ -812,13 +817,12 @@
     app.innerHTML = `<section class="setup">
       <div class="setup-hero">${glyph(56)}<div>
         <h1>Where do you watch from?</h1>
-        <p class="lede">Aurora Watch rates each night there: NOAA's Kp forecast against what your latitude needs, MET Norway's cloud cover, how dark it gets and the moon.</p>
       </div></div>
       <div class="place-panel">${formHTML(true)}</div>
     </section>`;
     const form = app.querySelector("form");
     wireForm(form, true);
-    form.querySelector("input[name=name]").focus();
+    form.querySelector("input[name=q]").focus();
   }
 
   /** "69.65", "69,65", "69.65 N", "18.96° W" → number; "" → null; nonsense → NaN. */
@@ -862,10 +866,34 @@
     f("longitude").addEventListener("input", checkMove);
     for (const el of form.querySelectorAll("input")) el.addEventListener("input", () => el.removeAttribute("aria-invalid"));
 
-    form.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-act=pick]");
-      if (!b) return;
-      const k = PICKS[Number(b.dataset.i)];
+    // Find a place: its name goes to the search, and a place picked from what comes back fills the fields.
+    const status = form.querySelector(".search-status");
+    const found = form.querySelector(".found");
+    let hits = [];
+    let asked = 0;
+    const search = async () => {
+      const q = f("q").value.trim();
+      if (q.length < 2) { status.textContent = "Type at least two letters."; found.hidden = true; return; }
+      const n = ++asked;
+      status.textContent = "Searching…";
+      const r = await call("search_places", { query: q, language: (navigator.language || "en").slice(0, 2).toLowerCase() });
+      if (n !== asked) return;
+      if (!r.ok) {
+        console.warn("search_places:", r.message);
+        status.textContent = "Couldn't search. Try again.";
+        found.hidden = true;
+        return;
+      }
+      hits = r.value?.places ?? [];
+      status.textContent = hits.length ? "" : "No place by that name.";
+      found.innerHTML = hits.map((h, i) => `<button type="button" class="found-place" data-act="found" data-i="${i}"><b>${esc(h.name)}</b>${h.region ? `<span>${esc(h.region)}</span>` : ""}</button>`).join("");
+      found.hidden = !hits.length;
+    };
+    f("q").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); search(); }
+    });
+
+    const fill = (k) => {
       f("name").value = k.name;
       f("latitude").value = k.latitude;
       f("longitude").value = k.longitude;
@@ -874,6 +902,18 @@
       errBox.hidden = true;
       checkMove();
       submit.focus();
+    };
+    form.addEventListener("click", (e) => {
+      if (e.target.closest("[data-act=search]")) { search(); return; }
+      const hit = e.target.closest("[data-act=found]");
+      if (hit) {
+        fill(hits[Number(hit.dataset.i)]);
+        found.hidden = true;
+        status.textContent = "";
+        return;
+      }
+      const b = e.target.closest("[data-act=pick]");
+      if (b) fill(PICKS[Number(b.dataset.i)]);
     });
     form.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && !first) { S.formOpen = false; renderForm(); renderBar(); region("r-bar")?.querySelector("[data-act=change-place]")?.focus(); }
@@ -1009,7 +1049,8 @@
   async function boot() {
     const p = await call("get_place");
     if (!p.ok) {
-      app.innerHTML = `<div class="notice danger load-error" role="alert">Aurora Watch can't open yet: ${esc(p.message)}</div>`;
+      console.warn("get_place:", p.message);
+      app.innerHTML = `<div class="notice danger load-error" role="alert">Couldn't open. Reload to try again.</div>`;
       return;
     }
     S.place = p.value;
@@ -1018,6 +1059,6 @@
   }
 
   boot().catch(() => {
-    app.innerHTML = `<div class="notice danger load-error" role="alert">Something went wrong opening Aurora Watch. Reload to try again.</div>`;
+    app.innerHTML = `<div class="notice danger load-error" role="alert">Something went wrong. Reload to try again.</div>`;
   });
 })();

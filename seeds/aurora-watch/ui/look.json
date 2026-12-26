@@ -1,10 +1,10 @@
 {
-  "hue": 150,
+  "hue": 182,
   "palette": {
-    "aurora": "#13804f / #5fe0a0",
+    "aurora": "#047d70 / #1ee1ca (the accent and a good night; the sky's own aurora stays green)",
     "violet": "#6d4bc2 / #b9a1ff",
     "night": "#2d3a80 / #6f7cff",
-    "teal": "#0f7a86 / #63d3dc",
+    "teal": "#207791 / #69d0eb",
     "moon": "#a87a12 / #f0cf6e",
     "cloud": "#6b7486 / #a3abbb",
     "veil": "#8a92a4 / #3a4152 (cloud hiding the Kp bars)",

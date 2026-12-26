@@ -2,11 +2,11 @@
 /* Aurora Watch: a calm night-watch instrument. The page stays neutral; colour lives in the sky. */
 
 :root {
-  --aurora: light-dark(#13804f, #5fe0a0);
-  --aurora-ink: light-dark(#0f6e44, #5fe0a0);
+  --aurora: light-dark(#047d70, #1ee1ca);
+  --aurora-ink: light-dark(#066c60, #1ee1ca);
   --violet: light-dark(#6d4bc2, #b9a1ff);
   --night: light-dark(#2d3a80, #6f7cff);
-  --teal: light-dark(#0f7a86, #63d3dc);
+  --teal: light-dark(#207791, #69d0eb);
   --moon: light-dark(#a87a12, #f0cf6e);
   --cloud: light-dark(#6b7486, #a3abbb);
   --veil: light-dark(#8a92a4, #3a4152);
@@ -29,9 +29,9 @@
   --sky-window: light-dark(#ffd27a, #f5c562);
   --sky-text: light-dark(#ffffff, #f2f4ff);
 
-  --accent: light-dark(#13804f, #5fe0a0);
-  --accent-text: light-dark(#ffffff, #052a19);
-  --accent-ink: light-dark(#0f6e44, #5fe0a0);
+  --accent: light-dark(#047d70, #1ee1ca);
+  --accent-text: light-dark(#ffffff, #002924);
+  --accent-ink: light-dark(#066c60, #1ee1ca);
   --accent-soft: color-mix(in oklch, var(--aurora) 18%, transparent);
 
   --display: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
@@ -205,6 +205,17 @@ button.quiet:hover { color: var(--text); }
 .place-form label.field { margin: var(--s3) 0 0; }
 .place-form .form-actions { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; margin-top: var(--s4); }
 .place-form .notice { margin-top: var(--s3); font-size: var(--fs-sm); }
+.place-search { margin-top: var(--s3); }
+.search-row { display: flex; gap: var(--s2); }
+.search-row input { flex: 1; min-width: 0; }
+.search-row button { flex: none; }
+.search-status { margin: 6px 0 0; font-size: var(--fs-sm); color: var(--text-2); }
+.search-status:empty { display: none; }
+.found { display: flex; flex-direction: column; margin-top: var(--s2); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.found-place { display: flex; justify-content: flex-start; align-items: baseline; flex-wrap: wrap; gap: 0 var(--s2); width: 100%; min-height: 44px; padding: 8px var(--s3); border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; color: var(--text); text-align: left; font: inherit; cursor: pointer; box-shadow: none; }
+.found-place:first-child { border-top: 0; }
+.found-place:hover, .found-place:focus-visible { background: var(--accent-soft); }
+.found-place span { font-size: var(--fs-sm); color: var(--text-2); }
 .picks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--s2); }
 .picks .chip { min-height: 36px; }
 .picks-label { font-size: var(--fs-sm); color: var(--text-2); margin-top: var(--s3); }
@@ -213,7 +224,6 @@ button.quiet:hover { color: var(--text); }
 .setup-hero { display: flex; align-items: center; gap: var(--s4); }
 .setup-hero svg { flex: none; }
 .setup h1 { margin: 0; font-size: 32px; font-weight: 750; letter-spacing: -0.02em; }
-.setup .lede { margin: var(--s2) 0 0; color: var(--text-2); font-size: var(--fs); }
 .setup .place-panel { margin-top: var(--s5); }
 
 .load-error { margin-top: var(--s5); }

@@ -1,10 +1,10 @@
 {
   "id": "aurora-watch",
   "name": "Aurora Watch",
-  "purpose": "Tell the owner each evening whether it's worth looking for the aurora where they are, combining NOAA's Kp forecast, MET Norway's cloud cover and whether it is actually dark. The owner chooses the place (a name, coordinates and its time zone).",
+  "purpose": "See each evening whether it's worth looking for the aurora where you are.",
   "abi": "2.8",
   "license": "Apache-2.0",
-  "hue": 150,
+  "hue": 182,
   "ui": {
     "available": true
   },
@@ -16,15 +16,95 @@
   "requires": {
     "hosts": [
       "services.swpc.noaa.gov",
-      "api.met.no"
+      "api.met.no",
+      "geocoding-api.open-meteo.com"
     ]
   },
   "operations": [
     {
+      "name": "search_places",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "Find a place by its name. Asks Open-Meteo's geocoding for places matching the name (only the name you type goes out) and returns each with its region, latitude, longitude and IANA time zone, ready for set_place. Best matches first; an empty list when nothing matches.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "A place's name, e.g. Tromsø or Fairbanks (2–100 characters)"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "How many places, 6 by default"
+          },
+          "language": {
+            "type": "string",
+            "description": "Two-letter language for the names, e.g. sv; en by default"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "places"
+        ],
+        "properties": {
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "region",
+                "country_code",
+                "latitude",
+                "longitude",
+                "timezone"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "region": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The state or county and the country, e.g. Troms, Norway"
+                },
+                "country_code": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "latitude": {
+                  "type": "number"
+                },
+                "longitude": {
+                  "type": "number"
+                },
+                "timezone": {
+                  "type": "string",
+                  "description": "IANA time zone"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "set_place",
       "version": 1,
       "sideEffect": "destructive",
-      "description": "Choose where the owner watches from: a name, latitude and longitude (decimal degrees, north and east positive) and the place's IANA time zone (e.g. Europe/Oslo). Nights and local times follow that zone, and how strong an aurora has to be follows the place's geomagnetic latitude. Moving somewhere else (other coordinates or another time zone) deletes the stored nights and the cached cloud forecasts for the old place; renaming keeps them. Every field is checked, and the error says what is wrong with each (a blank or over-long name, a latitude outside −90…90, a longitude outside −180…180, an unknown time zone).",
+      "description": "Choose where you watch the sky from. A name, latitude and longitude (decimal degrees, north and east positive) and the place's IANA time zone (e.g. Europe/Oslo); search_places finds all four from a place's name. Nights and local times follow that zone, and how strong an aurora has to be follows the place's geomagnetic latitude. Moving somewhere else (other coordinates or another time zone) deletes the stored nights and the cached cloud forecasts for the old place; renaming keeps them. Every field is checked, and the error says what is wrong with each (a blank or over-long name, a latitude outside −90…90, a longitude outside −180…180, an unknown time zone).",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -97,7 +177,7 @@
       "name": "get_place",
       "version": 1,
       "sideEffect": "read",
-      "description": "The place the owner watches from, with the Kp an aurora needs there (kp_possible, kp_good), or null before one is chosen.",
+      "description": "See where you watch from and how strong an aurora needs to be there. The place the owner watches from, with the Kp an aurora needs there (kp_possible, kp_good), or null before one is chosen.",
       "inputSchema": {
         "type": "object",
         "properties": {},
@@ -149,7 +229,7 @@
     {
       "name": "fetch_tonight",
       "version": 1,
-      "description": "Fetch NOAA's 3-hour Kp forecast and MET Norway's cloud cover for the owner's place, keep the slots inside tonight's dark window (sun below −12°), rate the aurora chances for that place's latitude and store the result. Also stores the best hour of the window (highest Kp, clearest), the moon brightness (computed locally) and a short verdict. 'Tonight' is the coming night: the evening of the current local date in the place's time zone, into the next morning; only while it is still dark in the early hours is it the night that began yesterday evening. For a night already in progress only the remaining slots from now on are used. Upstream responses are cached for at least 30 minutes. If a source fails, the call errors and any stored forecast is left untouched. When it doesn't get that dark at all (around midsummer, far north), 'none' (too light) is stored without fetching. Returns null, fetching nothing, before a place is chosen (so a schedule set up early does no harm). Optional date picks another night; optional noaa/met payloads replace the live fetch (for replays and tests). Optional quiet: true returns null instead of an error when a source fails (offline, a host not approved yet), leaving any stored forecast untouched and logging why; the screen's one fetch on open is quiet. It runs on a schedule only when the owner has one in Info › Schedules (with an install from Official Tools, the suggested time is daily at 18:00), so the widget has tonight before the screen is opened.",
+      "description": "Get tonight's aurora forecast for your place. Fetch NOAA's 3-hour Kp forecast and MET Norway's cloud cover for the owner's place, keep the slots inside tonight's dark window (sun below −12°), rate the aurora chances for that place's latitude and store the result. Also stores the best hour of the window (highest Kp, clearest), the moon brightness (computed locally) and a short verdict. 'Tonight' is the coming night: the evening of the current local date in the place's time zone, into the next morning; only while it is still dark in the early hours is it the night that began yesterday evening. For a night already in progress only the remaining slots from now on are used. Upstream responses are cached for at least 30 minutes. If a source fails, the call errors and any stored forecast is left untouched. When it doesn't get that dark at all (around midsummer, far north), 'none' (too light) is stored without fetching. Returns null, fetching nothing, before a place is chosen (so a schedule set up early does no harm). Optional date picks another night; optional noaa/met payloads replace the live fetch (for replays and tests). Optional quiet: true returns null instead of an error when a source fails (offline, a host not approved yet), leaving any stored forecast untouched and logging why; the screen's one fetch on open is quiet. It runs on a schedule only when the owner has one in Info › Schedules (with an install from Official Tools, the suggested time is daily at 18:00), so the widget has tonight before the screen is opened.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -345,7 +425,7 @@
     {
       "name": "get_tonight",
       "version": 1,
-      "description": "Get the stored forecast for a night (default tonight: the current local date's night at the owner's place, or last night while it is still dark in the early hours), or null if none was fetched or no place is chosen yet.",
+      "description": "See the forecast for tonight or another night. Get the stored forecast for a night (default tonight: the current local date's night at the owner's place, or last night while it is still dark in the early hours), or null if none was fetched or no place is chosen yet.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
@@ -517,7 +597,7 @@
       "name": "list_nights",
       "version": 1,
       "sideEffect": "read",
-      "description": "The stored nights, latest first (default 14, at most 60), each as get_tonight returns it.",
+      "description": "See recent nights and how each was rated. The stored nights, latest first (default 14, at most 60), each as get_tonight returns it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -691,7 +771,7 @@
     {
       "name": "dark_window",
       "version": 1,
-      "description": "When it is dark enough for aurora at the owner's place on a night (sun below −12°, computed locally, no network), and how bright the moon is. dark is false when it doesn't get that dark at all (around midsummer, far north). The default night is tonight: the current local date's night, or last night while it is still dark in the early hours. Errors before a place is chosen.",
+      "description": "See when it gets dark enough for aurora at your place, and how bright the moon is. When it is dark enough for aurora at the owner's place on a night (sun below −12°, computed locally, no network), and how bright the moon is. dark is false when it doesn't get that dark at all (around midsummer, far north). The default night is tonight: the current local date's night, or last night while it is still dark in the early hours. Errors before a place is chosen.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
@@ -773,7 +853,7 @@
     {
       "name": "widget_aurora",
       "version": 1,
-      "description": "Widget: the forecast fetch_tonight stored for tonight at the owner's place (the current local date's night, or last night while it is still dark in the early hours), in Aurora Watch's own look: the rating word in its colour over the sky window (stars, Kp curtains, cloud banks, the moon in its phase, hills with a lit cabin). Strip and small add Kp and cloud cover; medium adds the verdict, dark window and best hour; large adds the night's 3-hour Kp bars hatched by cloud, the moon and when it was fetched. Before tonight is fetched, the widget says so, with the dark window and moon (known offline): tonight is fetched when the tool is opened, and a schedule for fetch_tonight keeps it fresh. Before a place is chosen, the widget asks the owner to choose one. Reads only stored data; returns what its layout (ui/widgets/aurora.html) is filled with, and its plain words as text.",
+      "description": "Show tonight's aurora chances as a widget on Home. Widget: the forecast fetch_tonight stored for tonight at the owner's place (the current local date's night, or last night while it is still dark in the early hours), in Aurora Watch's own look: the rating word in its colour over the sky window (stars, Kp curtains, cloud banks, the moon in its phase, hills with a lit cabin). Strip and small add Kp and cloud cover; medium adds the verdict, dark window and best hour; large adds the night's 3-hour Kp bars hatched by cloud, the moon and when it was fetched. Before tonight is fetched, the widget says so, with the dark window and moon (known offline): tonight is fetched when the tool is opened, and a schedule for fetch_tonight keeps it fresh. Before a place is chosen, the widget asks the owner to choose one. Reads only stored data; returns what its layout (ui/widgets/aurora.html) is filled with, and its plain words as text.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",

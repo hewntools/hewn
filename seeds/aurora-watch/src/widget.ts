@@ -263,7 +263,7 @@ export function widgetData(place: Place | null, f: Forecast | null, nowMs: numbe
   const kp = f.kp_max !== null ? `Kp ${fmtKp(f.kp_max)}` : null;
   const dark = `${hhmm(f.dark_start)}–${hhmm(f.dark_end)}`;
   const best = f.best_hour ? `${f.best_hour.start_local}–${f.best_hour.end_local}` : null;
-  const line = [kp, cloud].filter(Boolean).join(" · ");
+  const line = [kp, cloud].filter(Boolean).join(", ");
   const text = [
     `Aurora tonight at ${place.name}: ${word}${line ? ` (${line})` : ""}.`,
     f.verdict ? `${f.verdict}.` : "",

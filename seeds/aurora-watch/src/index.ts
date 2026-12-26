@@ -139,7 +139,50 @@ export function placeProblems(input: { name?: unknown; latitude?: unknown; longi
   return out;
 }
 
+/** Open-Meteo's geocoding: a place name to coordinates and its time zone, free and without a key. */
+const GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search";
+
+export type FoundPlace = { name: string; region: string | null; country_code: string | null; latitude: number; longitude: number; timezone: string };
+
+/** Open-Meteo's answer, cut to places with coordinates and a time zone this runtime knows. */
+export function foundPlaces(json: unknown): FoundPlace[] {
+  const results = (json as { results?: unknown })?.results;
+  if (!Array.isArray(results)) return [];
+  const out: FoundPlace[] = [];
+  for (const r of results as Record<string, unknown>[]) {
+    const name = typeof r?.name === "string" ? r.name.trim().slice(0, 60) : "";
+    const { latitude, longitude, timezone } = r ?? {};
+    if (!name || typeof latitude !== "number" || typeof longitude !== "number" || typeof timezone !== "string" || !isTimeZone(timezone)) continue;
+    const region = [r.admin1, r.country].filter((x): x is string => typeof x === "string" && x.trim() !== "" && x !== name).join(", ");
+    out.push({ name, region: region || null, country_code: typeof r.country_code === "string" ? r.country_code : null, latitude, longitude, timezone });
+  }
+  return out;
+}
+
 export const operations = {
+  "search_places@1": async (input: { query: string; count?: number; language?: string }) => {
+    const query = typeof input?.query === "string" ? input.query.trim() : "";
+    if (query.length < 2) throw new Error("Type at least two letters of the place's name.");
+    if (query.length > 100) throw new Error("That's too long for a place's name. Keep it to 100 characters.");
+    const count = Math.min(10, Math.max(1, Math.round(Number(input.count ?? 6)) || 6));
+    const language = typeof input.language === "string" && /^[a-z]{2}$/.test(input.language) ? input.language : "en";
+    const url = `${GEOCODE_URL}?name=${encodeURIComponent(query)}&count=${count}&language=${language}&format=json`;
+    let res: Response;
+    try {
+      res = await fetch(url, { headers: { "User-Agent": USER_AGENT, Accept: "application/json" } });
+    } catch (e) {
+      throw new Error(`Couldn't search for places. Open-Meteo is unreachable: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    if (!res.ok) throw new Error(`Couldn't search for places. Open-Meteo answered HTTP ${res.status}.`);
+    let json: unknown;
+    try {
+      json = await res.json();
+    } catch {
+      throw new Error("Couldn't search for places. Open-Meteo's answer wasn't JSON.");
+    }
+    return { places: foundPlaces(json) };
+  },
+
   "set_place@1": (input: { name: string; latitude: number; longitude: number; timezone: string }, ctx: Ctx) => {
     const problems = placeProblems(input);
     if (problems.length) throw new Error(problems.join(". "));
