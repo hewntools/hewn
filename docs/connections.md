@@ -193,8 +193,8 @@ Each connection reports its health: **connected**, **expired** (sign in again) o
 Click a connection on the **Connections** page. Its sections are in the order an app's page has them:
 - **Operations:** run any of them from a form. `health` is among them only when its check fails, with when it ran and what it found
 - **Allowed to:** its key and the sites it reaches
-  - The key shows when you set it, never its value. **Replace…** opens the same sheet as **Set up**, where you paste a new one.
-  - A site it asks for and you haven't allowed has **Allow** beside it.
+  - The key's row says when you set it, never the key itself. **Replace…** opens the same sheet as **Set up**, where you paste a new one.
+  - A site it asks for and you haven't allowed has **Deny** and **Allow** beside it.
 - **Agents:** which of your agents can use it
 - **Settings**, when it has any: sign in again, and its settings, each saved when you leave the box
 - **Used by:** the apps that call it

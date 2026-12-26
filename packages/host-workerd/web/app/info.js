@@ -627,7 +627,8 @@ async function connectionPage(c, cap, all, agents, calls) {
 
   // Allowed to, as an app's: its key, when it was set and never its value, with Replace… (Hewn's own key sheet); then
   // each site it reaches. A site still to allow has Allow, as on an app's page.
-  const replace = (s) => keySheet(cap, { secret: s, tile: c }).then((ok) => ok && refresh());
+  // Closed either way, the page is drawn again: a key the service refused is still stored, with its new date.
+  const replace = (s) => keySheet(cap, { secret: s, tile: c }).then(refresh);
   const keyRows = new Map();
   const secretRow = (i) => {
     const s = i.grant.slice(7);
@@ -642,7 +643,7 @@ async function connectionPage(c, cap, all, agents, calls) {
   const grantRow = (i) => {
     if (i.kind === "secret") return secretRow(i);
     const waiting = !i.approved;
-    const text = i.kind === "host" ? h("span", { class: "mono clip-1" }, i.host ?? i.grant.slice(5)) : grantText(i, all);
+    const text = i.kind === "host" ? (i.host ? h("span", { class: "mono clip-1" }, i.host) : grantText(i, all)) : grantText(i, all);
     const actions = waiting && (i.kind === "host" || i.kind === "capability") ? [!declined.has(i.grant) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => allow(i) }, "Allow")] : waiting && h("button", { class: "sm primary", onclick: () => grantsSheet(id).then(refresh) }, "Allow…");
     return h("li", {}, waiting && h("span", { class: "dot warn" }), kindPill(i), h("div", { class: "grow" }, text, waiting && h("span", { class: "sub" }, declined.has(i.grant) ? "You said no" : "Asked for, not allowed yet")), actions);
   };
@@ -652,23 +653,34 @@ async function connectionPage(c, cap, all, agents, calls) {
   // Settings: #666's boxes, each saved when the owner leaves it; one that couldn't save turns red, with Try again.
   const config = cap.authorization?.config ?? [];
   const box = (x) => {
-    const input = h("input", { type: "text", value: x.value ?? "", placeholder: x.suggested ?? "", autocomplete: "off", spellcheck: false });
+    // A suggested value opens in the box, for the owner to confirm by leaving it (ABI 2.6), as in the setup sheet.
+    const input = h("input", { type: "text", value: x.value ?? x.suggested ?? "", placeholder: x.description ?? "", autocomplete: "off", spellcheck: false });
     const field = h("label", { class: "field" }, h("span", { class: "label" }, nameWords(x.name)), input);
     let saved = x.value ?? "";
-    const store = async () => {
-      if (input.value === saved) return;
+    // A suggested value isn't stored until the owner leaves its box: then it is, changed or not.
+    let stored = x.value !== null;
+    // One still missing, or one a site is read from: the head, its health and Allowed to are drawn again once it's saved.
+    const redraw = cap.status.missingConfig.includes(x.name) || (cap.requires?.hosts ?? []).includes(`config:${x.name}`);
+    // Leaving a changed box fires both change and blur: the one save in flight answers both.
+    let saving = null;
+    const store = () => (saving ??= save().finally(() => (saving = null)));
+    const save = async () => {
+      if (input.value === saved && stored) return;
       field.classList.remove("failed");
       field.querySelector(".field-error")?.remove();
       try {
         await api(`/capabilities/${enc(id)}/config/${enc(x.name)}`, { method: "PUT", body: { value: input.value } });
         saved = input.value;
+        stored = true;
+        if (redraw) return refresh();
         invalidateCaps();
       } catch (e) {
         field.classList.add("failed");
-        field.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, e.message || "Couldn't save"), h("button", { type: "button", onclick: () => store() }, "Try again")));
+        field.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, `Couldn't save${e.message ? `: ${e.message}` : ""}`), h("button", { type: "button", onclick: () => store() }, "Try again")));
       }
     };
     input.addEventListener("change", store);
+    if (!stored && input.value) input.addEventListener("blur", store);
     return field;
   };
   const settings =
@@ -739,7 +751,8 @@ async function connectionPage(c, cap, all, agents, calls) {
       const ok = hl.status === "connected";
       // Refused (expired): its key isn't taken. A red Failed under the name, the key's row says who refused it, and
       // Replace… is that row's main button (#674).
-      const refused = hl.status === "expired" && !signIn && keyRows.size > 0;
+      // With one key, it's that key the service refused; with more, the health line says which.
+      const refused = hl.status === "expired" && !signIn && keyRows.size === 1;
       if (refused) {
         put(healthLine, h("span", { class: "pill danger with-dot" }, "Failed"));
         const [, row] = [...keyRows][0];

@@ -145,6 +145,73 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       assert.equal(refused.key.sub, "Refused by Site Connection");
       assert.deepEqual([refused.key.button, refused.key.primary], ["Replace…", true]);
       assert.deepEqual(page.errors, []);
+      // "expired" is in the fixture's code: a stored key that a file holds would stop the next install.
+      t.platform.setSecret(USER, "site-connection", "API_KEY", "good-key-1234");
+    } finally {
+      await b.close();
+    }
+  });
+
+  /** Waits in the page until an expression is true (or throws after a few seconds). */
+  const until = (expr: string) => `new Promise((done, fail) => { const end = Date.now() + 8000; const look = () => { if (${expr}) return done(true); if (Date.now() > end) return fail(new Error("waited for: " + ${JSON.stringify(expr)})); setTimeout(look, 50); }; look(); })`;
+  const rowWith = (text: string) => `[...document.querySelectorAll(".info-section .list > li")].find((li) => li.textContent.includes(${JSON.stringify(text)}))`;
+  const press = (within: string, name: string) => `[...(${within})?.querySelectorAll("button") ?? []].find((b) => b.textContent === ${JSON.stringify(name)}).click()`;
+
+  test("Replace… sets the key alone: a site the owner said no to stays so; Deny and Allow on a site's row; a setting that can't be saved says so; a phone stacks it in Info's order", async () => {
+    const two = mkdtempSync(join(tmpdir(), "hewn-two-sites-"));
+    cpSync(join(FIXTURES, "site-connection"), two, { recursive: true });
+    const m = JSON.parse(readFileSync(join(two, "capability.json"), "utf8"));
+    writeFileSync(join(two, "capability.json"), JSON.stringify({ ...m, id: "two-sites", name: "Two Sites", requires: { ...m.requires, hosts: [...m.requires.hosts, "api.example.net"] } }));
+    await installFrom(t.platform, two);
+    rmSync(two, { recursive: true, force: true });
+    t.platform.setConfig(USER, "two-sites", "SITE_URL", "https://example.com");
+    t.platform.approveGrant(USER, "two-sites", "host:config:SITE_URL");
+    t.platform.setSecret(USER, "two-sites", "API_KEY", "good-key-1");
+    const port = (server.address() as AddressInfo).port;
+    const b = await launchBrowser(browser!);
+    try {
+      const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+      await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+      await page.goto(`http://hewn.localhost:${port}/#/c/two-sites`, 1500);
+      const site = rowWith("api.example.net");
+
+      // Deny: the row says so, and nothing is allowed.
+      await page.eval(press(site, "Deny"));
+      await page.eval(until(`${site}?.textContent.includes("You said no")`));
+      assert.ok(!t.platform.granted("two-sites").has("host:api.example.net"));
+
+      // Replace… opens the key's sheet; saving a new key leaves the site as the owner left it.
+      await page.eval(press(rowWith("API key"), "Replace…"));
+      await page.eval(until(`document.querySelector("dialog[open] input[type=password]")`));
+      await page.eval(`(() => { const i = document.querySelector("dialog[open] input[type=password]"); i.value = "good-key-2"; i.dispatchEvent(new Event("input")); [...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Save").click(); })()`);
+      // Not ready while a site it asks for is refused, so its health can't check the key: the sheet says the key is saved.
+      await page.eval(until(`document.querySelector("dialog[open] [role=alert]")?.textContent.includes("It's saved")`));
+      await page.eval(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Not now").click()`);
+      await page.eval(until(`!document.querySelector("dialog[open]")`));
+      assert.equal(t.platform.readiness("two-sites").pendingGrants.join(), "host:api.example.net");
+      await page.eval(until(`${site}?.textContent.includes("You said no")`));
+      assert.ok(!t.platform.granted("two-sites").has("host:api.example.net"), "replacing the key allowed a site the owner said no to");
+
+      // Allow, from the row.
+      await page.eval(press(site, "Allow"));
+      for (let i = 0; i < 80 && !t.platform.granted("two-sites").has("host:api.example.net"); i++) await new Promise((r) => setTimeout(r, 50));
+      assert.ok(t.platform.granted("two-sites").has("host:api.example.net"));
+
+      // A setting a site is read from that names no site isn't saved: its box turns red, with Try again.
+      await page.eval(until(`document.querySelector(".form-grid input")`));
+      await page.eval(`(() => { const i = document.querySelector(".form-grid input"); i.value = "not a site"; i.dispatchEvent(new Event("change")); })()`);
+      await page.eval(until(`document.querySelector(".form-grid .field.failed .field-error")`));
+      const said = await page.eval<string[]>(`[document.querySelector(".field-error > span").textContent, ...[...document.querySelectorAll(".field-error button")].map((b) => b.textContent)]`);
+      assert.match(said[0], /^Couldn't save/);
+      assert.deepEqual(said.slice(1), ["Try again"]);
+      assert.equal(t.platform.registry.config("two-sites").SITE_URL, "https://example.com");
+      assert.deepEqual(page.errors, []);
+
+      // A phone: one column, in Info's order.
+      const phone = await b.page({ name: "phone", width: 390, height: 844, mobile: true, scale: 2 });
+      await phone.goto(`http://hewn.localhost:${port}/#/c/two-sites`, 1500);
+      const order = await phone.eval<string[]>(`[...document.querySelectorAll(".info-section")].map((s) => [s.getBoundingClientRect().top, s.querySelector(".eyebrow").textContent]).sort((a, b) => a[0] - b[0]).map((x) => x[1])`);
+      assert.deepEqual(order, ["Operations", "Allowed to", "Agents", "Settings", "Used by", "Recent calls"]);
     } finally {
       await b.close();
     }
