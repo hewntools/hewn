@@ -141,7 +141,7 @@ describe("bundles: the zip and the scan", () => {
     const started = Date.now();
     const found = scanFiles({ "src/min.js": bytes(line) });
     assert.ok(Date.now() - started < 2000, `took ${Date.now() - started} ms`);
-    assert.deepEqual(found.filter((f) => f.label === "Looks like an API key").map((f) => f.text), ["sk-abcdefghijklmnopqrstuvwxyz"]);
+    assert.deepEqual(found.filter((f) => f.label === "Looks like a secret").map((f) => f.text), ["sk-abcdefghijklmnopqrstuvwxyz"]);
     const digits = scanFiles({ "src/n.js": bytes("1".repeat(300_000) + ".") });
     assert.deepEqual(digits.filter((f) => f.kind === "pii"), []);
   });
