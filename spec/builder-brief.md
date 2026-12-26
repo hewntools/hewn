@@ -366,7 +366,7 @@ The owner reads every word on the page. Fewer is better.
 - **Words, never ids, nulls or raw errors:** leave out a field that is null, and turn an error into one plain line. Operation names stay off the page.
 - **Another app or connection by name:** its capitalized name, never its id.
 - **Dates and times** in the owner's locale and time zone (`Intl.DateTimeFormat`), never UTC or ISO. A birthday is MM/DD in the US and DD/MM in Europe.
-- **App, not tool or screen:** in words the owner reads, a tool is an app, and its page is the app ("Open the app").
+- **App, not tool or screen:** in words the owner reads, a tool is an app, and its UI is the app ("Open the app"), or its page where it is one of the app's parts.
 
 Before you stop, answer these in a message (from your screenshots, when you have them) and fix what you find: Does the eye land on the answer first? Is the data drawn, or listed? What looks generated ("Looks to avoid")? Does dark mode hold up? Does the phone lead with the answer, action and visual?
 
