@@ -1,16 +1,16 @@
 {
-  "hue": 48,
+  "hue": 90,
   "palette": {
-    "ember": "#e9823c",
-    "ember-dark": "#f39a55",
-    "ember-ink": "#a8501a",
-    "ember-ink-dark": "#f6b886",
+    "ember": "oklch(0.8 0.16 90)",
+    "ember-dark": "oklch(0.86 0.15 92)",
+    "ember-ink": "oklch(0.5 0.11 82)",
+    "ember-ink-dark": "oklch(0.88 0.12 94)",
     "stage-raw": "#8a929f",
     "stage-exploring": "#2b8a99",
     "stage-exploring-dark": "#6fc8d4",
     "stage-validating": "#c49a24",
     "stage-validating-dark": "#e8c766",
-    "stage-active": "#e9823c",
+    "stage-active": "#e9823c (orange: its own, apart from the lamp yellow)",
     "stage-parked": "#8b7fa6",
     "stage-shipped": "#2f8a55",
     "stage-shipped-dark": "#73d39b",
@@ -26,5 +26,5 @@
   },
   "layout": "Bulb board: the Ideas heading with the bulb glyph, a full-width quick-capture bar, a quiet search-and-tag row, then five stage columns (raw to shipped) of cards, best first; Parked and Killed are chips under the board. On phones the columns scroll sideways, one at a time.",
   "signature": "The stage columns: each has its stage colour as a top edge, and a card dragged across them leaves a dashed slot where it will sit.",
-  "mood": "Warm workshop light: ideas start cool and warm up as they move from raw to active, then turn green when shipped."
+  "mood": "Lamp light: ideas start cool and warm up as they move from raw to active, then turn green when shipped. The bulb and the stars are the lamp's yellow."
 }

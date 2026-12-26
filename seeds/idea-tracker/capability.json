@@ -4,7 +4,7 @@
   "purpose": "Capture business and product ideas quickly and see the best ones first. Each idea has a one-line pitch, an optional link, tags, a status (raw, exploring, validating, active, parked, shipped, killed), a 1–5 star gut rating and dated notes as it develops.",
   "abi": "2.8",
   "license": "Apache-2.0",
-  "hue": 48,
+  "hue": 90,
   "tags": ["ideas", "business", "notes"],
   "ui": { "available": true },
   "operations": [

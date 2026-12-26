@@ -362,7 +362,7 @@ function renderBoard() {
   $("#off").replaceChildren(...OFF.map((s) => {
     const n = inStage(s).length;
     return h("button", {
-      type: "button", class: `chip st-${s}`, "data-drop": s, "aria-pressed": String(state.off === s),
+      type: "button", class: `chip plain st-${s}`, "data-drop": s, "aria-pressed": String(state.off === s),
       "aria-controls": "off-list", onclick: () => { state.off = state.off === s ? null : s; renderBoard(); },
     }, h("i", { class: "sq", "aria-hidden": "true" }), `${LABEL[s]} ${n}`);
   }));

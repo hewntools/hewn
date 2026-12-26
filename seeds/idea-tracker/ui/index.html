@@ -7,12 +7,12 @@
 <link rel="stylesheet" href="/_platform/ui.css">
 <link rel="stylesheet" href="/_platform/parts.css">
 <style>
-  /* ---------- Look: "Bulb board". Hue 48 ember leads; stages warm up as an idea moves along. ---------- */
+  /* ---------- Look: "Bulb board". Hue 90, lamp light, leads; stages warm up as an idea moves along. ---------- */
   :root {
-    --ember: light-dark(oklch(0.72 0.165 48), oklch(0.77 0.15 52));
-    --ember-ink: light-dark(oklch(0.52 0.15 45), oklch(0.83 0.12 58));
-    --ember-soft: light-dark(oklch(0.72 0.165 48 / 0.14), oklch(0.77 0.15 52 / 0.16));
-    --ember-text: light-dark(oklch(0.24 0.06 45), oklch(0.2 0.05 45));
+    --ember: light-dark(oklch(0.8 0.16 90), oklch(0.86 0.15 92));
+    --ember-ink: light-dark(oklch(0.5 0.11 82), oklch(0.88 0.12 94));
+    --ember-soft: light-dark(oklch(0.8 0.16 90 / 0.18), oklch(0.86 0.15 92 / 0.16));
+    --ember-text: light-dark(oklch(0.25 0.06 80), oklch(0.2 0.05 80));
 
     --accent: var(--ember);
     --accent-text: var(--ember-text);
@@ -23,7 +23,7 @@
     --st-raw: light-dark(oklch(0.66 0.02 255), oklch(0.7 0.02 255));
     --st-exploring: light-dark(oklch(0.6 0.1 205), oklch(0.78 0.1 205));
     --st-validating: light-dark(oklch(0.7 0.14 85), oklch(0.84 0.13 88));
-    --st-active: var(--ember);
+    --st-active: light-dark(oklch(0.72 0.165 48), oklch(0.77 0.15 52));
     --st-parked: light-dark(oklch(0.62 0.06 295), oklch(0.74 0.06 295));
     --st-shipped: light-dark(oklch(0.58 0.13 152), oklch(0.8 0.14 152));
     --st-killed: light-dark(oklch(0.56 0.15 25), oklch(0.72 0.14 25));
@@ -110,8 +110,9 @@
   body.dragging .board-wrap { scroll-snap-type: none; }
   /* Off the way: Parked and Killed, as chips that open their lists. */
   .off { display: flex; flex-wrap: wrap; gap: 8px; margin-top: var(--s4); }
-  .off .chip { gap: 7px; }
-  .off .chip .sq { width: 8px; height: 8px; border-radius: 2px; background: var(--st); }
+  /* The design system's pill spacing: the same inset both sides, and .with-dot's dot and gap. */
+  .off .chip { gap: 5px; }
+  .off .chip .sq { width: 6px; height: 6px; border-radius: 1px; background: var(--st); }
   .off .chip.over { border-color: var(--st); background: color-mix(in oklch, var(--st) 14%, var(--panel)); }
   #off-list .lane { margin-top: var(--s3); border-top-width: 1px; border-left: 4px solid var(--st); }
   #off-list .cards { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
@@ -189,7 +190,7 @@
 <body>
 <main class="page">
   <header class="masthead">
-    <span class="app-icon" style="--hue: 48" aria-hidden="true">
+    <span class="app-icon" style="--hue: 90" aria-hidden="true">
       <svg viewBox="0 0 5 5" fill="currentColor" shape-rendering="crispEdges"><rect x="1" y="0" width="3" height="1"/><rect x="0" y="1" width="5" height="1"/><rect x="1" y="2" width="3" height="1"/><rect x="1" y="4" width="3" height="1"/></svg>
     </span>
     <div class="long">
