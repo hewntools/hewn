@@ -72,6 +72,7 @@ export const MANIFEST_SCHEMA: JSONSchema = {
                   },
                 },
               },
+              afterSave: { type: "string", minLength: 1, maxLength: 300 },
             },
           },
         },

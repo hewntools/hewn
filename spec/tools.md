@@ -320,9 +320,11 @@ Keep connections generic (`list_issues`, `create_issue`); use-case logic belongs
 
 ### A secret's setup steps (since 2.9)
 
-A secret can say how to get it, as `steps`: one to eight short sentences, each with an optional `link` (`https://`). Put the words the link goes on in square brackets, as in `"Open [BotFather], and press Start."`: the sheet shows them as the link, with ↗. The sheets that ask for the secret show the steps numbered, with "Paste the token here." (or "the key") as the last, and no description above them. Keep `description` to what the secret is, for agents and for a sheet without steps.
+A secret can say how to get it, as `steps`: one to eight short sentences, each with an optional `link` (`https://`). Put the words the link goes on in square brackets, as in `"Open [BotFather], and press Start."`: the sheet shows them as the link, with ↗ and the link's host after them (`BotFather ↗ t.me`), so every link shows where it goes. The sheets that ask for the secret show the steps numbered, with "Paste the token here." (or "the key") as the last, and no description above them. Keep `description` to what the secret is, for agents and for a sheet without steps.
 
-A step can carry `suggest`, a value the sheet offers to copy at that step. `bot_username` is a fresh Telegram bot username that's likely free, such as `hewn_family_k7_bot`.
+A step can carry `suggest`, a value the sheet offers to copy at that step. `bot_username` is a fresh Telegram bot username that's likely free, such as `hewn_family_k7q2m_bot`.
+
+`afterSave` is one sentence the sheets show under the paste box, for what's left to do once the secret is saved.
 
 ```json
 "secrets": [{
@@ -333,7 +335,8 @@ A step can carry `suggest`, a value the sheet offers to copy at that step. `bot_
     { "text": "Send it /newbot, then give your bot a name." },
     { "text": "Give it a username that ends in bot. This one is likely free:", "suggest": "bot_username" },
     { "text": "BotFather answers with your bot's token. Copy it." }
-  ]
+  ],
+  "afterSave": "After Save, open its page to pair your chat."
 }]
 ```
 

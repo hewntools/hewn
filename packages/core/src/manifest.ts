@@ -35,6 +35,7 @@ export const ABI_FEATURES: AbiFeature[] = [
   { name: 'the widget size "strip"', since: "2.8", used: (m) => (m.widgets ?? []).some((w) => w.sizes.includes("strip")) },
   { name: '"optional" in requires.capabilities', since: "2.9", used: (m) => (m.requires?.capabilities ?? []).some((c) => c.optional !== undefined) },
   { name: '"steps" in requires.secrets', since: "2.9", used: (m) => (m.requires?.secrets ?? []).some((s) => s.steps !== undefined) },
+  { name: '"afterSave" in requires.secrets', since: "2.9", used: (m) => (m.requires?.secrets ?? []).some((s) => s.afterSave !== undefined) },
 ];
 
 /** ctx members added after 2.0, each exposed only to code whose manifest declares at least `since`. */

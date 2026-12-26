@@ -4,11 +4,12 @@ import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBl
 import { HEALTH } from "./accounts.js";
 import { put, settings } from "./frame.js";
 import { hostOf, privateHost } from "./hosts.js";
+import { botUsername, pasteStep, stepParts } from "./secret-steps.js";
 import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { botUsername, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, keyName, kindPill, setUpText, perCall, providerKeyBlock, reachText, settingRow, signInDialog, tierModel, TIERS, wontRun };
+export { botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, keyName, kindPill, setUpText, perCall, providerKeyBlock, reachText, settingRow, signInDialog, tierModel, TIERS, wontRun };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
@@ -28,23 +29,15 @@ function grantText(i, all, { inSentence = false, tool = "" } = {}) {
 /** Where a key is made, as a link button: "Open t.me/BotFather ↗". */
 const keyLink = (href) => h("a", { class: "link self-start", href, target: "_blank", rel: "noopener noreferrer" }, `Open ${href.replace(/^https:\/\//, "").replace(/\/$/, "")} ↗`);
 
-const BOT_WORDS = ["family", "home", "notes", "garden", "kitchen", "desk", "porch", "attic", "harbor", "meadow", "lantern", "orchard"];
-const BOT_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
-/** A fresh Telegram bot username, likely free (they're unique across Telegram): "hewn_family_k7_bot". */
-const botUsername = () => {
-  const r = crypto.getRandomValues(new Uint8Array(3));
-  return `hewn_${BOT_WORDS[r[0] % BOT_WORDS.length]}_${BOT_CHARS[r[1] % BOT_CHARS.length]}${BOT_CHARS[r[2] % BOT_CHARS.length]}_bot`;
-};
-
 /**
- * A step's sentence, its link on its own words: "Open [BotFather], and press Start." links "BotFather ↗". A step with a
- * link and no [words] is a link as a whole.
+ * A step's sentence, its link on its own words and the link's host after them, muted: "Open BotFather ↗ t.me, and press
+ * Start." Every link shows where it goes, an Official app's too.
  */
 const stepText = (s) => {
-  if (!s.link) return h("span", {}, s.text.replace(/[[\]]/g, ""));
-  const m = /^(.*?)\[([^\[\]]+)\](.*)$/s.exec(s.text) ?? [null, "", s.text.replace(/[[\]]/g, ""), ""];
-  const a = h("a", { class: "link", href: s.link, target: "_blank", rel: "noopener noreferrer" }, `${m[2]} ↗`);
-  return h("span", {}, m[1], a, m[3].replace(/[[\]]/g, ""));
+  const p = stepParts(s);
+  if (!s.link) return h("span", {}, p.before);
+  const a = h("a", { class: "link", href: s.link, target: "_blank", rel: "noopener noreferrer" }, `${p.words} ↗`);
+  return h("span", {}, p.before, a, p.host && h("span", { class: "faint" }, ` ${p.host}`), p.after);
 };
 
 /**
@@ -53,8 +46,6 @@ const stepText = (s) => {
  */
 const secretStepItems = (steps) =>
   steps.map((s) => h("li", {}, h("div", {}, stepText(s), s.suggest === "bot_username" && commandBlock(botUsername(), "Bot username"))));
-/** The last step, where the key goes: "Paste the token here." for a token, else "Paste the key here." */
-const pasteStep = (name) => `Paste the ${/token/i.test(name) ? "token" : "key"} here.`;
 
 const ACRONYMS = new Set(["API", "ID", "URL", "SSH", "AWS", "IMAP", "SMTP", "HTTP", "HTTPS", "PAT", "OAUTH"]);
 /**
@@ -231,14 +222,34 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
     // missing and has a field (one stored, or a sign-in, has its description instead).
     sub: i.kind === "capability" ? `${i.grant.split("/").at(-1).split("@")[0]}${i.optional ? " · optional" : ""}` : i.kind === "secret" && !withSteps ? i.description : null,
     mono: i.kind === "capability",
-    extra: secretName ? (withSteps ? keyStepsAnd(i.steps, field, secretName) : field) : null,
+    extra: secretName ? (withSteps ? keyStepsAnd(i.steps, field, secretName, i.afterSave) : field) : null,
     control: sw,
   };
 }
 
-/** A secret's field with its steps (ABI 2.9) numbered above it, and "Paste the token here." as the last. */
-const keyStepsAnd = (steps, field, name) =>
-  h("ol", { class: "numbered-steps key-numbered" }, secretStepItems(steps), h("li", {}, h("div", {}, h("span", {}, pasteStep(name)), field)));
+/**
+ * A secret's field with its steps (ABI 2.9) numbered above it, "Paste the token here." as the last, and what's left
+ * once it's saved (`afterSave`) quietly under the field.
+ */
+const keyStepsAnd = (steps, field, name, afterSave) =>
+  h("ol", { class: "numbered-steps key-numbered" }, secretStepItems(steps), h("li", {}, h("div", {}, h("span", {}, pasteStep(name)), field, afterSave && h("span", { class: "small faint" }, afterSave))));
+
+/**
+ * "Secrets go to your Keychain.", only where they do: a Hewn on a Mac that keeps its secrets' key in the Keychain
+ * (/status). Empty until it knows, and on a hosted Hewn or any other store.
+ */
+let storeStatus = null;
+function keychainLine() {
+  const line = h("div", { class: "small faint", hidden: true });
+  if (settings?.hosted) return line;
+  storeStatus ??= api("/status").catch(() => ({}));
+  storeStatus.then((s) => {
+    if (s?.secretsKey !== "keychain") return;
+    line.textContent = "Secrets go to your Keychain.";
+    line.hidden = false;
+  });
+  return line;
+}
 
 /**
  * What a tool may do: pending (a Request, "wants to", one Authorize) or approved ("is allowed to",
@@ -351,9 +362,11 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         config.set(x.name, input);
         return row;
       };
+      // Its box is named for its app ("Telegram secret"), or by its own name when it has two.
+      const secretCount = items.filter((i) => i.kind === "secret").length;
       const keyField = (name) => {
         if (signIn) return null;
-        const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Set · paste to replace", "aria-label": `${c.name} secret`, oninput: check });
+        const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Set · paste to replace", "aria-label": secretCount > 1 ? keyName(name, c.name) : `${c.name} secret`, oninput: check });
         secrets.set(name, input);
         return input;
       };
@@ -371,11 +384,9 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         cap.status.unsupportedAbi && h("div", { class: "notice danger" }, h("span", {}, `This version ${cap.status.unsupportedAbi}. Upgrade Hewn, or roll it back.`)),
         rows,
         keyBlock,
-        h(
-          "div",
-          { class: "small faint" },
-          signIn ? "Next, you sign in to the service here in Hewn. Agents never see your password or tokens." : pending.some((i) => i.kind === "secret") && !settings?.hosted ? "Secrets go to your Keychain." : null,
-        ),
+        signIn
+          ? h("div", { class: "small faint" }, "Next, you sign in to the service here in Hewn. Agents never see your password or tokens.")
+          : pending.some((i) => i.kind === "secret") && keychainLine(),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), authorize),
         unsetNote,
       ];

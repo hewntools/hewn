@@ -21,7 +21,7 @@ An agent you let make new apps can make a connection too. While it waits for [yo
 
 When it's built, the connection asks you for what it needs (its [grants](concepts.md#grants)):
 - **hosts** it may reach, such as `api.todoist.com`
-- **a key** (API token), with where to find it in the service
+- **a secret**, such as an API token, with numbered steps for getting it in the service. Each step's link shows its address after it, such as **BotFather ↗** t.me, so you see where it goes before you open it
 - **settings** that aren't secret, such as your server's address
 - **a sign-in**, for services you sign in to with a username and password instead of a key: Hewn walks you through it step by step, with the code the service sends if it sends one
 
@@ -73,8 +73,8 @@ Hewn's own Telegram connection sends messages to you, and does nothing else:
 - **forget_chat:** forgets your chat and makes a new code, for when it should send to another Telegram account.
 
 It asks to reach `api.telegram.org` and for a bot's token. To set it up:
-1. In Telegram, write `/newbot` to [@BotFather](https://t.me/BotFather), and pick a name and a username for your bot.
-2. Paste the token BotFather gives you in **Set up** on the connection's page in Connections.
+1. On Connections, open Telegram and choose **Set up**. Its steps take you from getting Telegram to making a bot with [@BotFather](https://t.me/BotFather): you write `/newbot`, then give your bot a name and a username. The step for the username offers one that's likely free to copy, such as `hewn_family_k7q2m_bot`.
+2. Paste the token BotFather gives you, and choose **Save**.
 3. Click the connection on Connections. Its health, under **Operations**, shows a link with a pairing code in full (`t.me/<your bot>?start=<code>`). Open it in Telegram and press **Start**, or write `/start <code>` to your bot.
 4. Open the connection's page again. Your bot tells you in Telegram that it sends there now, and the page says **Sends to** and your name in Telegram ("Sends to Ada Lovelace (@ada), as @your_bot").
 

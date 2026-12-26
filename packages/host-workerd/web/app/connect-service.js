@@ -2,9 +2,9 @@
 // Get started's Connect path (#489): a service's connection from Official Tools, its key, then the Official tool made
 // for it, each in Hewn's own sheet over Get started. The key goes into Hewn's sheet only: Get started hears "done" or
 // "not-now", never a value.
-import { api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
-import { go, settings } from "./frame.js";
-import { grantsSheet, keyLink, pasteStep, secretStepItems } from "./grants.js";
+import { andList, api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
+import { go } from "./frame.js";
+import { grantsSheet, keychainLine, keyLink, pasteStep, secretStepItems } from "./grants.js";
 import { installSheet, toolRef } from "./install.js";
 import { OPEN_WAIT_MS, settled } from "./install-wait.js";
 import { openCapability } from "./tool-actions.js";
@@ -45,6 +45,8 @@ function keySheet(cap, { steps, tile } = {}) {
   const secret = cap.requires?.secrets?.find((s) => cap.status.missingSecrets.includes(s.name)) ?? cap.requires?.secrets?.[0];
   const word = /token/i.test(secret.name) ? "token" : "key";
   const href = linkIn(secret.description);
+  // What Save allows, named: the hosts the connection reaches with it.
+  const hosts = (cap.requires?.hosts ?? []).filter((x) => !x.startsWith("config:"));
   return modal(
     (close) => {
       // Headed and boxed as the Allow sheet does it: "Todoist secret" (the service's own word is in the steps), "Paste
@@ -90,9 +92,10 @@ function keySheet(cap, { steps, tile } = {}) {
           "ol",
           { class: "numbered-steps" },
           secret.steps?.length ? secretStepItems(secret.steps) : h("li", {}, h("div", {}, h("span", {}, secret.description || `Make a ${word} on ${cap.name}.`), href && keyLink(href))),
-          h("li", {}, h("div", {}, h("span", {}, pasteStep(secret.name)), input, said)),
+          h("li", {}, h("div", {}, h("span", {}, pasteStep(secret.name)), input, said, secret.afterSave && h("span", { class: "small faint" }, secret.afterSave))),
         ),
-        !settings?.hosted && h("div", { class: "small faint" }, "Secrets go to your Keychain."),
+        hosts.length > 0 && h("div", { class: "small faint" }, "Save lets the ", capRef(tile ?? cap, cap.id, { size: 14 }), ` connection reach ${andList(hosts)}.`),
+        keychainLine(),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), save),
       ];
     },

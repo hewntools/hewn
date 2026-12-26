@@ -333,7 +333,10 @@ interface OperationManifest {
   - `steps` (since 2.9): how to get the secret, which the setup sheets show as numbered steps above the paste box. One to eight steps, each `{ text, link?, suggest? }`:
     - `text`: one sentence. With a `link`, the words in `[` `]` carry it (`"Open [BotFather], and press Start."`); with none marked, the whole sentence does;
     - `link`: an `https://` address the step opens;
-    - `suggest`: a value the sheet offers to copy at that step. `bot_username` is a fresh, likely-free Telegram bot username, such as `hewn_family_k7_bot`.
+    - `suggest`: a value the sheet offers to copy at that step. `bot_username` is a fresh, likely-free Telegram bot username, such as `hewn_family_k7q2m_bot`.
+
+    A link shows on its words with ↗, and its host after them, whatever manifest it comes from.
+  - `afterSave` (since 2.9): one sentence under the paste box, for what's left to do once the secret is saved.
 - **`capabilities`**: other capabilities' operations this one calls through `ctx.call`, pinned as `name@N` (at least one per entry). An entry marked `optional` (since 2.9) is one it works with but doesn't need: it is ready while that capability is missing, and while the owner hasn't granted its operations; until both are in place, a call to it fails with an error naming it, whose `code` the calling code can test to go on without it. The error doesn't say which of the two is missing: an ungranted call fails with `code` `"not_allowed"` whether or not the capability is installed, and only a granted call to one that has since gone fails with `code` `"not_installed"` ([how a tool catches them](tools.md)). Once that capability is installed, its operations are asked for as grants like any other, and none of them stands in the way of being ready.
 - **`model`** (since 2.2): a model the platform runs for it through `ctx.model.generate`. Exactly one of `tier` (`light` | `standard` | `strong` | `max`, mapped to a model by the owner) or `model` (pinned `<provider>/<model-id>`, provider `anthropic` | `openai` | `openrouter`). `input` lists what prompts carry (`text`, `image`).
 
