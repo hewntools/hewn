@@ -1,0 +1,390 @@
+{
+  "id": "ghost",
+  "name": "Ghost",
+  "purpose": "Read your Ghost site's posts and write drafts for you to finish and publish.",
+  "description": "A connection to a Ghost site's Admin API with the Admin API key of a custom integration. It lists the site's posts (drafts, published and scheduled, by title or tag), reads one with its body, and creates drafts. It never publishes, schedules, changes or deletes a post: a draft it creates stays a draft until you publish it in Ghost.",
+  "abi": "2.8",
+  "license": "Apache-2.0",
+  "kind": "connection",
+  "hue": 0,
+  "saturation": 0,
+  "tags": [
+    "ghost",
+    "blog",
+    "writing"
+  ],
+  "config": [
+    {
+      "name": "GHOST_API_URL",
+      "description": "Your site's API URL, e.g. https://example.ghost.io"
+    }
+  ],
+  "requires": {
+    "hosts": [
+      "config:GHOST_API_URL"
+    ],
+    "secrets": [
+      {
+        "name": "GHOST_ADMIN_KEY",
+        "description": "The Admin API key of a custom integration: in Ghost Admin, open Settings › Integrations, choose Add custom integration, name it Hewn, and copy its Admin API key (it looks like id:secret). The API URL on the same screen is this connection's other setting."
+      }
+    ]
+  },
+  "operations": [
+    {
+      "name": "health",
+      "description": "Whether the key works on the site, and the site's name.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "expired",
+              "broken"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "list_posts",
+      "description": "List your site's posts. Newest change first, a page at a time (15 by default, at most 50): drafts, published or scheduled posts, or all; by words in the title or by a tag. Each comes with its status, its link on the site, its link in Ghost's editor, its excerpt and its tags, without the body (get_post has it).",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "published",
+              "scheduled",
+              "all"
+            ],
+            "description": "all by default"
+          },
+          "search": {
+            "type": "string",
+            "description": "Words the title contains"
+          },
+          "tag": {
+            "type": "string",
+            "description": "A tag's slug, e.g. getting-started"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "posts",
+          "page",
+          "pages",
+          "total"
+        ],
+        "properties": {
+          "posts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "slug",
+                "status",
+                "url",
+                "edit_url",
+                "excerpt",
+                "tags",
+                "updated_at",
+                "published_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Ghost's id, 24 hex characters"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "description": "draft, published or scheduled"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Where it reads on the site (a preview link for a draft)"
+                },
+                "edit_url": {
+                  "type": "string",
+                  "description": "Where the owner opens it in Ghost's editor"
+                },
+                "excerpt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "published_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pages": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_post",
+      "description": "Read one post with its body. The body comes as HTML, with its tags and feature image; the id is the one list_posts gives.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Ghost's id, 24 hex characters"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "status",
+          "url",
+          "edit_url",
+          "excerpt",
+          "tags",
+          "updated_at",
+          "published_at",
+          "html",
+          "feature_image"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Ghost's id, 24 hex characters"
+          },
+          "title": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "draft, published or scheduled"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where it reads on the site (a preview link for a draft)"
+          },
+          "edit_url": {
+            "type": "string",
+            "description": "Where the owner opens it in Ghost's editor"
+          },
+          "excerpt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "published_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "html": {
+            "type": "string",
+            "description": "The post's body as HTML"
+          },
+          "feature_image": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "create_draft",
+      "description": "Write a draft on your site. It's always a draft: nothing here publishes or schedules it, and it waits in Ghost for you to finish and publish. The body is HTML (Ghost turns it into its own editor's cards); tags are made when they don't exist yet. Returns the draft with its link in Ghost's editor.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "1–255 characters"
+          },
+          "html": {
+            "type": "string",
+            "description": "The body, as HTML"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "A short excerpt, up to 300 characters"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tag names"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "slug",
+          "status",
+          "url",
+          "edit_url",
+          "excerpt",
+          "tags",
+          "updated_at",
+          "published_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Ghost's id, 24 hex characters"
+          },
+          "title": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "draft, published or scheduled"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where it reads on the site (a preview link for a draft)"
+          },
+          "edit_url": {
+            "type": "string",
+            "description": "Where the owner opens it in Ghost's editor"
+          },
+          "excerpt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "published_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

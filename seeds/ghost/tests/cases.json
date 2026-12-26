@@ -1,0 +1,8 @@
+[
+  { "name": "no site or key yet: broken, and says what to set", "operation": "health", "expect": { "status": "broken", "detail": "$any" } },
+  { "name": "no site yet: listing posts fails", "operation": "list_posts", "secrets": { "GHOST_ADMIN_KEY": "fake" }, "expectError": true },
+  { "name": "a site's address needs https", "operation": "list_posts", "config": { "GHOST_API_URL": "http://example.com" }, "secrets": { "GHOST_ADMIN_KEY": "fake" }, "expectError": true },
+  { "name": "a key that isn't id:secret is refused before anything is sent", "operation": "health", "config": { "GHOST_API_URL": "https://example.com" }, "secrets": { "GHOST_ADMIN_KEY": "fake" }, "expect": { "status": "broken", "detail": "$any" } },
+  { "name": "a post's id is Ghost's", "operation": "get_post", "input": { "id": "hello-world" }, "config": { "GHOST_API_URL": "https://example.com" }, "secrets": { "GHOST_ADMIN_KEY": "fake" }, "expectError": true },
+  { "name": "a draft has a title", "operation": "create_draft", "input": { "title": "  " }, "config": { "GHOST_API_URL": "https://example.com" }, "secrets": { "GHOST_ADMIN_KEY": "fake" }, "expectError": true }
+]

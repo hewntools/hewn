@@ -1,0 +1,63 @@
+{
+  "line": "Read your Ghost posts and write drafts, never publishing",
+  "tags": [
+    "Connection",
+    "Writing"
+  ],
+  "version": 1,
+  "versions": [
+    {
+      "version": 1,
+      "line": "Lists posts, reads one, writes drafts",
+      "date": "2026-12-26"
+    }
+  ],
+  "summary": {
+    "message": "Use your Ghost site's posts in your apps and agents, and have them write drafts for you to finish.",
+    "keeps": "Nothing: the connection keeps no data. The key is kept as a secret, apart from the app's data, and the site's API URL as its setting.",
+    "reaches": "Requests go only to your site's API URL, with a token made from your key that lasts five minutes, to read posts and create drafts.",
+    "findings": [
+      {
+        "kind": "ok",
+        "title": "Nothing is published, changed or deleted",
+        "detail": "A draft is always sent as a draft, and no request changes or deletes a post.",
+        "file": "src/index.ts",
+        "line": 164
+      },
+      {
+        "kind": "warn",
+        "title": "An Admin API key can do more than this connection does",
+        "detail": "Ghost's key for a custom integration can publish and delete. This connection only reads and writes drafts, and the key stays in Hewn, but delete the integration in Ghost if you stop using it."
+      },
+      {
+        "kind": "ok",
+        "title": "Requests go only to your site, the one host allowed",
+        "file": "src/index.ts",
+        "line": 54
+      }
+    ]
+  },
+  "secret": {
+    "title": "Your Ghost Admin API key",
+    "kind": "You make it in Ghost Admin, as a custom integration",
+    "can": [
+      {
+        "what": "Read your posts",
+        "word": "yes",
+        "tone": "yes"
+      },
+      {
+        "what": "Write drafts",
+        "word": "yes",
+        "tone": "yes"
+      },
+      {
+        "what": "Publish or delete",
+        "word": "never",
+        "tone": "no"
+      }
+    ],
+    "note": "Ghost Admin shows the key and the site's API URL on the same screen: Settings › Integrations › your integration.",
+    "where": "https://ghost.org/docs/admin-api/#token-authentication"
+  }
+}
