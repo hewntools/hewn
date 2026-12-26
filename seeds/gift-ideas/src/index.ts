@@ -304,7 +304,7 @@ export function parseSuggestions(
 // ---------------------------------------------------------------- widget (pure)
 
 /**
- * Why the model call for suggestions failed, as one line the person can act on: no model key (or another model
+ * Why the model call for suggestions failed, as one line the person can act on: no model secret (or another model
  * setting), this month's budget spent, or a preview without a model. Anything else gets a generic line. Hewn's own
  * words go to the log.
  */
@@ -312,7 +312,7 @@ export function modelTrouble(e: unknown): string {
   const m = String((e as { message?: unknown })?.message ?? e);
   console.log(`Suggestions failed: ${m.slice(0, 300)}`);
   if (/can't use a model/.test(m)) {
-    return /API key/i.test(m) ? "Suggestions need a model key. Add one in Settings › AI › Models." : "Suggestions need a model that's set up. Check it in Settings › AI › Models.";
+    return /API key|secret/i.test(m) ? "Suggestions need a model. Add its secret in Settings › AI › Models." : "Suggestions need a model that's set up. Check it in Settings › AI › Models.";
   }
   if (/model budget/.test(m)) return `This month's model budget is spent. Raise it in ${/Settings › AI › Models/.test(m) ? "Settings › AI › Models" : "the app's model settings"}.`;
   if (/isn't available in a preview|aren't available in the visual check|can't use the model/.test(m)) return "Suggestions aren't available in a preview.";

@@ -32,12 +32,12 @@
       {
         "kind": "ok",
         "title": "No requests go out from the app",
-        "detail": "Everything from Todoist comes through the connection, which holds the token."
+        "detail": "Everything from Todoist comes through the connection, which holds the secret."
       },
       {
         "kind": "warn",
         "title": "Your agents can tick tasks off and add them",
-        "detail": "Ticking off and adding are writes: an agent you allowed to use this app does them without asking you first, as it would in Todoist with your token."
+        "detail": "Ticking off and adding are writes: an agent you allowed to use this app does them without asking you first, as it would in Todoist with your secret."
       }
     ]
   },

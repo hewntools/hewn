@@ -49,7 +49,7 @@
       {
         "kind": "ok",
         "title": "No requests go out from the app",
-        "detail": "Every brief goes through the connection, which holds the bot's token."
+        "detail": "Every brief goes through the connection, which holds the bot's secret."
       },
       {
         "kind": "warn",

@@ -14,8 +14,8 @@
   ],
   "summary": {
     "message": "Read your Garmin sleep, activities, steps and recovery.",
-    "keeps": "The key is kept in the secret store, and the short-lived token made from it is kept in memory.",
-    "reaches": "Requests go to Garmin's Personal API (personal.connectapi.garmin.com) with your key, to get a token and read your own data.",
+    "keeps": "Your secret is kept in the secret store, and the short-lived token Garmin trades it for is kept in memory.",
+    "reaches": "Requests go to Garmin's Personal API (personal.connectapi.garmin.com) with your secret, to get a short-lived token and read your own data.",
     "findings": [
       {
         "kind": "warn",
@@ -25,7 +25,7 @@
       {
         "kind": "ok",
         "title": "Nothing is written to Garmin",
-        "detail": "The one POST trades the key for a token. Every read is a GET, and no operation creates, changes or deletes anything.",
+        "detail": "The one POST trades the secret for a token. Every read is a GET, and no operation creates, changes or deletes anything.",
         "file": "src/index.ts",
         "line": 57
       },
@@ -36,7 +36,7 @@
     ]
   },
   "secret": {
-    "title": "A Garmin Personal API key",
+    "title": "Garmin secret",
     "kind": "Made in Garmin Connect, lasts a year at most",
     "can": [
       {

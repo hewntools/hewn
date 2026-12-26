@@ -21,7 +21,7 @@
   "operations": [
     {
       "name": "health",
-      "description": "Check that the token works.",
+      "description": "Check that the secret works.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
@@ -36,7 +36,7 @@
     },
     {
       "name": "get_account",
-      "description": "See whose GitHub account the token belongs to. It gives the account's login, name and page, and when the token expires, if it has an expiry date.",
+      "description": "See whose GitHub account the secret belongs to. It gives the account's login, name and page, and when the secret expires, if it has an expiry date.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
@@ -47,7 +47,7 @@
           "login": { "type": "string" },
           "name": { "type": ["string", "null"] },
           "url": { "type": "string" },
-          "expires": { "type": ["string", "null"], "description": "When the token expires, as GitHub gives it, or null when it doesn't say." }
+          "expires": { "type": ["string", "null"], "description": "When the secret expires, as GitHub gives it, or null when it doesn't say." }
         }
       }
     },

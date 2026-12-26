@@ -37,7 +37,7 @@
       {
         "kind": "ok",
         "title": "No requests go out from the app",
-        "detail": "Everything from GitHub comes through the GitHub connection, which holds the token."
+        "detail": "Everything from GitHub comes through the GitHub connection, which holds the secret."
       },
       {
         "kind": "ok",

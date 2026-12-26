@@ -24,7 +24,7 @@ class NotionError extends Error {
 /** A request to Notion's API with the key; the JSON answer when it's 2xx, else a NotionError that says what to do. */
 async function request<T>(ctx: Ctx, method: "GET" | "POST" | "PATCH", path: string, what: string, body?: unknown): Promise<T> {
   const token = ctx.secrets.NOTION_TOKEN;
-  if (!token) throw new NotionError(0, `No Notion token yet. ${NEW_KEY}`);
+  if (!token) throw new NotionError(0, `No Notion secret yet. ${NEW_KEY}`);
   const r = await fetch(`${API}${path}`, {
     method,
     headers: { authorization: `Bearer ${token}`, "notion-version": VERSION, ...(body === undefined ? {} : { "content-type": "application/json" }) },
@@ -41,12 +41,12 @@ async function request<T>(ctx: Ctx, method: "GET" | "POST" | "PATCH", path: stri
   })();
   // Hewn's own refusal (a host not approved, the network off) isn't Notion's answer.
   if (r.status === 403 && said.startsWith("egress denied")) throw new NotionError(403, `The request wasn't sent: ${said.slice("egress denied: ".length)}.`);
-  if (r.status === 401) throw new NotionError(401, `Notion refused the token. It's wrong, revoked or has run out (a personal access token lasts at most a year). ${NEW_KEY}`);
+  if (r.status === 401) throw new NotionError(401, `Notion refused the secret. It's wrong, revoked or has run out (a personal access token lasts at most a year). ${NEW_KEY}`);
   if (r.status === 429) {
     const after = Number(r.headers.get("retry-after"));
     throw new NotionError(429, `Notion asks to slow down${Number.isFinite(after) && after > 0 ? `: try again in ${after} seconds` : ""}.`);
   }
-  if (r.status === 404) throw new NotionError(404, `${what} isn't there, or isn't shared with the token. ${SHARE}`);
+  if (r.status === 404) throw new NotionError(404, `${what} isn't there, or isn't shared with the secret. ${SHARE}`);
   throw new NotionError(r.status, `Notion answered ${r.status} for ${what}${message ? `: ${message}` : ""}.`);
 }
 
@@ -215,11 +215,11 @@ function toNotion(name: string, s: Pick<Schema[string], "type" | "select" | "mul
 
 export const operations = {
   async "health@1"(_input: unknown, ctx: Ctx) {
-    if (!ctx.secrets.NOTION_TOKEN) return { status: "broken", detail: `No token yet. ${NEW_KEY}` };
+    if (!ctx.secrets.NOTION_TOKEN) return { status: "broken", detail: `No secret yet. ${NEW_KEY}` };
     try {
       const seen = await searchDatabases(ctx, 1);
       // A status line only when it needs you: a token that sees no database yet.
-      if (!seen.results.length) return { status: "connected", detail: `No database is shared with the token yet. ${SHARE}` };
+      if (!seen.results.length) return { status: "connected", detail: `No database is shared with the secret yet. ${SHARE}` };
       return { status: "connected" };
     } catch (e) {
       if (e instanceof NotionError && e.status === 401) return { status: "expired", detail: e.message };
@@ -230,7 +230,7 @@ export const operations = {
   async "list_databases@1"(input: { cursor?: string; page_size?: number }, ctx: Ctx) {
     const r = await searchDatabases(ctx, input.page_size ?? 30, input.cursor);
     const databases = r.results.map(database);
-    return { databases, next_cursor: r.has_more ? r.next_cursor : null, hint: databases.length || input.cursor ? null : `The token sees no database yet. ${SHARE}` };
+    return { databases, next_cursor: r.has_more ? r.next_cursor : null, hint: databases.length || input.cursor ? null : `The secret sees no database yet. ${SHARE}` };
   },
 
   async "list_items@1"(input: { database_id: string; cursor?: string; page_size?: number; property?: string; done?: boolean }, ctx: Ctx) {

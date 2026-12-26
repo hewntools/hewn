@@ -26,7 +26,7 @@
   "operations": [
     {
       "name": "health",
-      "description": "Check that the token works.",
+      "description": "Check that the secret works.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {

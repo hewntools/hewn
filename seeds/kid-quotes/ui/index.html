@@ -61,9 +61,10 @@
     .date-box:focus-within .date-text { border-color: var(--accent-ink); box-shadow: 0 0 0 3px var(--accent-soft); }
     .field.failed .date-text { border-color: var(--danger); }
     .date-box input[type=date] { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
-    /* With focus, the date input itself shows over the box, so a date typed on the keyboard is seen as it's typed. */
-    .date-box:focus-within .date-text { color: transparent; }
-    .date-box input[type=date]:focus { opacity: 1; padding: 0 12px; border: 0; background: transparent; box-shadow: none; outline: none; color: var(--text); font: inherit; font-size: max(var(--fs-field-min), var(--fs)); }
+    /* Reached by the keyboard (app.js sets .typing), the date input itself shows over the box, so a date typed is seen as
+       it's typed. A tap or a click opens the picker and keeps the day in your own words. */
+    .date-box.typing .date-text { color: transparent; }
+    .date-box.typing input[type=date] { opacity: 1; padding: 0 12px; border: 0; background: transparent; box-shadow: none; outline: none; color: var(--text); font: inherit; font-size: max(var(--fs-field-min), var(--fs)); }
     .meta .field-label, .meta .label { font-size: 13px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; }
     @media (max-width: 480px) { .meta { grid-template-columns: minmax(0, 1fr); } }
     .composer-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--s3); margin-top: 16px; flex-wrap: wrap; }

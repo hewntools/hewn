@@ -79,14 +79,22 @@ function formatDate(iso) {
   return dateFmt.format(day(iso));
 }
 
-// A date box: the day in your own words over the date input, which opens the picker. With focus the input itself
-// shows (the page's CSS), so the keyboard can type a date.
+// A date box: the day in your own words over the date input, which opens the picker. Reached by the keyboard (Tab), or
+// typed in, the input itself shows (.typing, the page's CSS), so the keyboard can type a date; a tap or a click doesn't
+// show it, as the browser's own date format isn't yours. Not :focus-visible: Chrome matches it on a click into an input.
 const fieldDateFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long", year: "numeric" });
+let byKeyboard = false;
+addEventListener("keydown", (e) => e.key === "Tab" && (byKeyboard = true), true);
+addEventListener("pointerdown", () => (byKeyboard = false), true);
 function dateBox(input) {
-  const text = input.closest(".date-box").querySelector(".date-text");
+  const box = input.closest(".date-box");
+  const text = box.querySelector(".date-text");
   const show = () => (text.textContent = !input.value ? "" : input.value === localToday() ? "Today" : fieldDateFmt.format(day(input.value)));
   input.addEventListener("input", show);
   input.addEventListener("change", show);
+  input.addEventListener("focus", () => box.classList.toggle("typing", byKeyboard));
+  input.addEventListener("blur", () => box.classList.remove("typing"));
+  input.addEventListener("keydown", (e) => !["Tab", "Shift", "Escape", "Enter"].includes(e.key) && box.classList.add("typing"));
   input.addEventListener("click", () => {
     try {
       input.showPicker?.();

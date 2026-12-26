@@ -1032,7 +1032,7 @@ try {
       const field = key.locator('input[type="password"]');
       const said = key.getByRole("alert");
       for (const [answer, refused] of [
-        [(r: any) => r.fulfill({ json: { status: "expired", detail: "GitHub refused the token." } }), true],
+        [(r: any) => r.fulfill({ json: { status: "expired", detail: "GitHub refused the secret." } }), true],
         [(r: any) => r.fulfill({ json: { status: "broken", detail: "GitHub answered 502." } }), false],
         [(r: any) => r.fulfill({ status: 503, json: { error: "unavailable" } }), false],
         [(r: any) => r.abort("internetdisconnected"), false],
@@ -1041,7 +1041,7 @@ try {
         try {
           await field.fill("github_pat_e2e");
           await key.getByRole("button", { name: "Save" }).click();
-          await said.filter({ hasText: refused ? "GitHub refused the token." : "GitHub couldn't be reached to check the token. It's saved: press Save to check again." }).waitFor();
+          await said.filter({ hasText: refused ? "GitHub refused the secret." : "GitHub couldn't be reached to check the token. It's saved: press Save to check again." }).waitFor();
           if ((await field.inputValue()) !== (refused ? "" : "github_pat_e2e")) throw new Error(`after ${refused ? "a refusal" : "no reach"}, the field holds "${await field.inputValue()}"`);
           if (!(await key.isVisible())) throw new Error("the token sheet closed");
         } finally {
@@ -1976,7 +1976,7 @@ try {
     // Source code ›, with the code glyph before its words (#675).
     await page.locator(".hub-what .install-source", { hasText: "Source code ›" }).locator(".btn-glyph").waitFor();
     const key = page.locator(".secret-card");
-    await key.getByText("A GitHub token", { exact: true }).waitFor();
+    await key.getByText("GitHub secret", { exact: true }).waitFor();
     await key.getByText("Paste it under Connections › GitHub › Set up once it's installed. Only this connection can use it.", { exact: true }).waitFor();
     const where = await key.getByRole("link", { name: "Where to make one ›" }).getAttribute("href");
     if (where !== "https://github.com/settings/personal-access-tokens/new") throw new Error(`Where to make one: ${where}`);
@@ -2306,7 +2306,7 @@ try {
       const long = `Steps:\n${"A step that happened. ".repeat(400)}`;
       await fb.getByLabel("Subject").fill("A long one");
       await fb.getByLabel("Body").fill(long);
-      await fb.getByText("Too long for GitHub's page. Post on GitHub puts the text on your clipboard, to paste there.", { exact: true }).waitFor();
+      await fb.getByText("Too long for GitHub's page. Press Post on GitHub to copy the text, then paste it there.", { exact: true }).waitFor();
       const [tab2] = await Promise.all([page.context().waitForEvent("page"), fb.getByRole("link", { name: "Post on GitHub ↗" }).click()]);
       await tab2.waitForLoadState();
       const asked = new URL(tab2.url()).searchParams;

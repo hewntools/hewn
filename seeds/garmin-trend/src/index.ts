@@ -73,7 +73,7 @@ const addDays = (date: string, n: number) => {
 };
 const now = () => new Date().toISOString();
 const message = (e: unknown) => {
-  if ((e as { code?: unknown })?.code === "not_ready") return "Add your Garmin Personal API key in Connections.";
+  if ((e as { code?: unknown })?.code === "not_ready") return "The Garmin connection has no secret yet. Add it in Connections.";
   return String((e as { message?: unknown })?.message ?? e).slice(0, 500);
 };
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);

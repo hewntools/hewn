@@ -154,14 +154,15 @@ const said = (e: unknown) => ((e as Error)?.message ?? String(e)).slice(0, 300);
  */
 const why = (e: unknown) => {
   const m = said(e);
-  if (/^github is not ready/.test(m)) return "The GitHub connection isn't set up yet: give it a token under Connections.";
+  if (/^github is not ready/.test(m)) return "The GitHub connection isn't set up yet: give it a secret under Connections.";
   console.log(`GitHub couldn't be read: ${m}`);
-  // The GitHub connection's words: "GitHub refused the token…" (401), "…rate limit for this token is used up…",
-  // "… isn't there, or this token can't read it." (404), "GitHub answered 403 for …", "The request wasn't sent: …".
-  if (/refused the token|\b401\b|bad credentials/i.test(m)) return "GitHub refused the token. Replace it in Connections.";
+  // The GitHub connection's words: "GitHub refused the secret…" (401), "…rate limit for this secret is used up…",
+  // "… isn't there, or this secret can't read it." (404), "GitHub answered 403 for …", "The request wasn't sent: …".
+  // A status is matched only in those words: an issue's own number (#401 in o/r) is in the message too.
+  if (/refused the secret|bad credentials/i.test(m)) return "GitHub refused the secret. Replace it in Connections.";
   if (/rate limit/i.test(m)) return "GitHub is asking to wait a while before it's read again.";
-  if (/isn't there/i.test(m)) return "It isn't on GitHub, or the token can't read it.";
-  if (/\b403\b|can't read it/i.test(m)) return "GitHub didn't let the token read it. Check it in Connections.";
+  if (/isn't there/i.test(m)) return "It isn't on GitHub, or the secret can't read it.";
+  if (/GitHub answered 403\b|can't read it/i.test(m)) return "GitHub didn't let the secret read it. Check it in Connections.";
   if (/timed? ?out|fetch failed|network|ENOTFOUND|ECONNRE|request wasn't sent/i.test(m)) return "GitHub couldn't be reached.";
   return "GitHub couldn't be read.";
 };

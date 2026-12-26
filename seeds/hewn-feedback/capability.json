@@ -476,7 +476,7 @@
                   "ok",
                   "failed"
                 ],
-                "description": "unknown: not looked yet; missing: the GitHub connection isn't installed or allowed; not_ready: installed without its token; failed: the last look failed (error says why)."
+                "description": "unknown: not looked yet; missing: the GitHub connection isn't installed or allowed; not_ready: installed without its secret; failed: the last look failed (error says why)."
               },
               "login": {
                 "type": [
@@ -782,7 +782,7 @@
                   "ok",
                   "failed"
                 ],
-                "description": "unknown: not looked yet; missing: the GitHub connection isn't installed or allowed; not_ready: installed without its token; failed: the last look failed (error says why)."
+                "description": "unknown: not looked yet; missing: the GitHub connection isn't installed or allowed; not_ready: installed without its secret; failed: the last look failed (error says why)."
               },
               "login": {
                 "type": [

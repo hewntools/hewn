@@ -14,8 +14,8 @@
   ],
   "summary": {
     "message": "Follow issues and pull requests in your repositories.",
-    "keeps": "The token is kept in the secret store.",
-    "reaches": "Requests go to GitHub's API (api.github.com) with your token, to read issues and the token's account.",
+    "keeps": "Your secret is kept in the secret store.",
+    "reaches": "Requests go to GitHub's API (api.github.com) with your secret, to read issues and the account it belongs to.",
     "findings": [
       {
         "kind": "warn",
@@ -36,7 +36,7 @@
     ]
   },
   "secret": {
-    "title": "A GitHub token",
+    "title": "GitHub secret",
     "kind": "Fine-grained, made on GitHub",
     "can": [
       {

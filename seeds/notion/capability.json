@@ -27,7 +27,7 @@
   "operations": [
     {
       "name": "health",
-      "description": "Check that the token works and that a database is shared with it.",
+      "description": "Check that the secret works and that a database is shared with it.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -57,7 +57,7 @@
     },
     {
       "name": "list_databases",
-      "description": "List the databases the token can see. They come a page at a time, each with its properties and their types (and the options of a select or status). A status also has its groups (To-do, In progress, Complete), each with its options: an item whose status is in Complete is done. When it sees none, `hint` says how to share a database with it. `next_cursor` is the cursor to ask for next, or null on the last page.",
+      "description": "List the databases the secret can see. They come a page at a time, each with its properties and their types (and the options of a select or status). A status also has its groups (To-do, In progress, Complete), each with its options: an item whose status is in Complete is done. When it sees none, `hint` says how to share a database with it. `next_cursor` is the cursor to ask for next, or null on the last page.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {

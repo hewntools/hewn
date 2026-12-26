@@ -136,7 +136,7 @@ describe("seeds", () => {
     // Its card no longer shows it (#675): the page and the install sheet do.
     assert.ok(!("secret" in t.platform.hubCards(USER, shelf).find((c) => c.id === "github")!));
     const page = t.platform.hubDetail(USER, shelf, "github");
-    assert.equal(page.secretCard?.title, "A GitHub token");
+    assert.equal(page.secretCard?.title, "GitHub secret");
     assert.ok(page.secretCard?.can.some((r) => r.what === "Write anything" && r.word === "none" && r.tone === "no"));
     assert.equal(t.platform.hubDetail(USER, shelf, "habits").secretCard, null);
   });
@@ -187,7 +187,7 @@ describe("seeds", () => {
   test("gift ideas: a suggestion that fails says what to do about a missing key or a spent budget, and one plain line otherwise", () => {
     const log = mock.method(console, "log", () => {});
     try {
-      assert.equal(modelTrouble(new Error("gift-ideas can't use a model: no Anthropic API key is set (Settings › AI › Models)")), "Suggestions need a model key. Add one in Settings › AI › Models.");
+      assert.equal(modelTrouble(new Error("gift-ideas can't use a model: no Anthropic API key is set (Settings › AI › Models)")), "Suggestions need a model. Add its secret in Settings › AI › Models.");
       assert.equal(modelTrouble(new Error("gift-ideas can't use a model: x/y is no longer available; choose a replacement (Settings › AI › Models)")), "Suggestions need a model that's set up. Check it in Settings › AI › Models.");
       assert.equal(modelTrouble(new Error("model budget: this call could cost up to $0.0100, and gift-ideas has spent $1.00 of its $1.00 this month (raise it under Settings › AI › Models)")), "This month's model budget is spent. Raise it in Settings › AI › Models.");
       assert.equal(modelTrouble(new Error("model budget: gift-ideas has used 5 of its 5 Credits this month (raise it in the app's model settings)")), "This month's model budget is spent. Raise it in the app's model settings.");
@@ -377,7 +377,7 @@ describe("seeds", () => {
         // A pull request reads like an issue; merged is why it was closed.
         const pr = await call("github", "get_issue", { repo: "o/r", number: 6 });
         assert.deepEqual([pr.number, pr.pull_request, pr.state, pr.state_reason], [6, true, "closed", "merged"]);
-        await assert.rejects(call("github", "list_issues", { repo: "o/private" }), /isn't there, or this token can't read it/);
+        await assert.rejects(call("github", "list_issues", { repo: "o/private" }), /isn't there, or this secret can't read it/);
         // Reading only: every request a GET to api.github.com, with the token.
         assert.ok(fake.seen.length >= 6);
         for (const s of fake.seen) assert.deepEqual([s.method, s.url.host, s.auth], ["GET", "api.github.com", `Bearer ${TOKEN}`]);
@@ -419,7 +419,7 @@ describe("seeds", () => {
       try {
         await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /failed: The request wasn't sent: api\.github\.com is not in this capability's approved hosts\.$/);
         answer = () => Response.json({ message: "API rate limit exceeded" }, { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Date.parse("2026-12-22T15:30:00Z") / 1000) } });
-        await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub's rate limit for this token is used up(\. Try again in \d+ minutes?)?\./);
+        await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub's rate limit for this secret is used up(\. Try again in \d+ minutes?)?\./);
         answer = () => Response.json({ message: "Resource not accessible by personal access token" }, { status: 403 });
         await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub answered 403 for The repository o\/r: Resource not accessible by personal access token\./);
       } finally {
@@ -447,7 +447,7 @@ describe("seeds", () => {
         const refused = await health();
         assert.equal(refused.status, "expired");
         assert.match(refused.detail!, /wrong, expired or revoked\. Make a fine-grained token at github\.com\/settings\/personal-access-tokens\/new/);
-        await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub refused the token/);
+        await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub refused the secret/);
       } finally {
         fake.restore();
       }
@@ -470,11 +470,11 @@ describe("seeds", () => {
         expires = inDays(30);
         assert.deepEqual(await health(), { status: "connected", detail: undefined });
         expires = inDays(14);
-        assert.deepEqual(await health(), { status: "connected", detail: "The token expires in 14 days." });
+        assert.deepEqual(await health(), { status: "connected", detail: "The secret expires in 14 days." });
         expires = inDays(3);
-        assert.deepEqual(await health(), { status: "connected", detail: "The token expires in 3 days." });
+        assert.deepEqual(await health(), { status: "connected", detail: "The secret expires in 3 days." });
         expires = inDays(1);
-        assert.deepEqual(await health(), { status: "connected", detail: "The token expires within a day." });
+        assert.deepEqual(await health(), { status: "connected", detail: "The secret expires within a day." });
       } finally {
         fake.restore();
       }
@@ -637,7 +637,7 @@ describe("seeds", () => {
         try {
           const first = await call("issue-tracker", "follow_issue", { repo: "o/r", number: 5 });
           assert.equal(first.follows[0].issues, 0);
-          assert.equal(first.follows[0].error, "The GitHub connection isn't set up yet: give it a token under Connections.");
+          assert.equal(first.follows[0].error, "The GitHub connection isn't set up yet: give it a secret under Connections.");
           assert.equal(fake.seen.length, 0, "no token: nothing is sent");
           assert.match((await call("issue-tracker", "list_follows")).follows[0].error, /isn't set up yet/);
           assert.equal((await call("issue-tracker", "widget_attention")).failed, true);
@@ -661,14 +661,31 @@ describe("seeds", () => {
           const error = async () => (await call("issue-tracker", "refresh")).follows[0].error;
           assert.equal((await call("issue-tracker", "follow_repo", { repo: "o/r" })).follows[0].error, "GitHub is asking to wait a while before it's read again.");
           answer = () => Response.json({ message: "Bad credentials" }, { status: 401 });
-          assert.equal(await error(), "GitHub refused the token. Replace it in Connections.");
+          assert.equal(await error(), "GitHub refused the secret. Replace it in Connections.");
           answer = () => Response.json({ message: "Not Found" }, { status: 404 });
-          assert.equal(await error(), "It isn't on GitHub, or the token can't read it.");
+          assert.equal(await error(), "It isn't on GitHub, or the secret can't read it.");
           answer = () => Response.json({ message: "Resource not accessible by personal access token" }, { status: 403 });
-          assert.equal(await error(), "GitHub didn't let the token read it. Check it in Connections.");
+          assert.equal(await error(), "GitHub didn't let the secret read it. Check it in Connections.");
           answer = () => Response.json({ message: "Server Error" }, { status: 500 });
           assert.equal(await error(), "GitHub couldn't be read.");
           assert.equal((await call("issue-tracker", "list_follows")).follows[0].error, "GitHub couldn't be read.");
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("an issue numbered 401 or 403 is read by GitHub's answer, not by its number", async () => {
+        await connect();
+        await tracker();
+        let answer = () => Response.json({ message: "Not Found" }, { status: 404 });
+        const fake = fakeGitHub(() => answer());
+        try {
+          const follow = async (number: number) => (await call("issue-tracker", "follow_issue", { repo: "o/r", number })).follows[0].error;
+          assert.equal(await follow(401), "It isn't on GitHub, or the secret can't read it.");
+          answer = () => Response.json({ message: "Server Error" }, { status: 500 });
+          assert.equal(await follow(403), "GitHub couldn't be read.");
+          answer = () => Response.json({ message: "Resource not accessible by personal access token" }, { status: 403 });
+          assert.equal(await follow(401), "GitHub didn't let the secret read it. Check it in Connections.");
         } finally {
           fake.restore();
         }
@@ -814,9 +831,9 @@ describe("seeds", () => {
         };
         try {
           answer = () => Response.json({ message: "Bad credentials" }, { status: 401 });
-          assert.deepEqual(await said(), ["failed", "GitHub refused the token. Replace it in Connections."]);
+          assert.deepEqual(await said(), ["failed", "GitHub refused the secret. Replace it in Connections."]);
           answer = () => Response.json({ message: "Resource not accessible by personal access token" }, { status: 403 });
-          assert.deepEqual(await said(), ["failed", "GitHub didn't let the token read your issues. Check it in Connections."]);
+          assert.deepEqual(await said(), ["failed", "GitHub didn't let the secret read your issues. Check it in Connections."]);
           answer = () => Response.json({ message: "API rate limit exceeded" }, { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "2000000000" } });
           assert.deepEqual(await said(), ["failed", "GitHub is asking to wait a while before it's read again."]);
         } finally {
@@ -1223,7 +1240,7 @@ describe("seeds", () => {
         const added = await call("todoist", "add_task", { content: "Buy milk", due_string: "tomorrow", priority: 4 });
         assert.deepEqual([added.id, added.content, added.priority], ["n3", "Buy milk", 4]);
         assert.deepEqual(fake.seen.find((s) => s.method === "POST" && s.url.pathname === "/api/v1/tasks")!.body, { content: "Buy milk", due_string: "tomorrow", priority: 4 }, "only what was given is sent");
-        await assert.rejects(call("todoist", "get_task", { id: "gone" }), /The task gone isn't there, or this token can't reach it\./);
+        await assert.rejects(call("todoist", "get_task", { id: "gone" }), /The task gone isn't there, or this secret can't reach it\./);
 
         // Every request to api.todoist.com with the token; the only POSTs close a task or add one.
         for (const s of fake.seen) assert.deepEqual([s.url.host, s.auth], ["api.todoist.com", `Bearer ${TOKEN}`]);
@@ -1240,7 +1257,7 @@ describe("seeds", () => {
       try {
         await assert.rejects(call("todoist", "list_tasks"), /failed: The request wasn't sent: api\.todoist\.com is not in this capability's approved hosts\.$/);
         answer = () => Response.json({ error: "Too many requests", error_extra: { retry_after: 12 } }, { status: 429 });
-        await assert.rejects(call("todoist", "add_task", { content: "x" }), /Todoist's rate limit for this token is used up\. Try again in 12 seconds\./);
+        await assert.rejects(call("todoist", "add_task", { content: "x" }), /Todoist's rate limit for this secret is used up\. Try again in 12 seconds\./);
         answer = () => Response.json({ error: "Invalid argument value", error_code: 20 }, { status: 400 });
         await assert.rejects(call("todoist", "list_tasks", { filter: "((" }), /Todoist answered 400 for the filter "\(\(": Invalid argument value\./);
       } finally {
@@ -1268,7 +1285,7 @@ describe("seeds", () => {
         const refused = await health();
         assert.equal(refused.status, "expired");
         assert.match(refused.detail!, /wrong, or it was reset\. Copy your API token from Todoist \(Settings › Integrations › Developer/);
-        await assert.rejects(call("todoist", "list_tasks"), /Todoist refused the token/);
+        await assert.rejects(call("todoist", "list_tasks"), /Todoist refused the secret/);
       } finally {
         fake.restore();
       }
@@ -1350,13 +1367,13 @@ describe("seeds", () => {
           await call("todoist-today", "refresh");
           fail = true;
           const r = await call("todoist-today", "refresh");
-          assert.match(r.error, /Todoist refused the token/);
+          assert.match(r.error, /Todoist refused the secret/);
           assert.deepEqual(r.due_today.map((x: { id: string }) => x.id), ["a1"], "the last list stays");
           assert.equal((await call("todoist-today", "widget_today")).failed, true);
           assert.deepEqual((await call("todoist-today", "brief_lines")).lines.map((l: { id: string }) => l.id), ["today"], "the brief uses the last list");
           const widget = await call("todoist-today", "widget_today");
           assert.deepEqual([widget.failed, widget.count, widget.shown], [true, 1, "1"], "the widget draws the kept list, and says it couldn't be read");
-          assert.match(widget.text, / Todoist couldn't be read the last time: Todoist refused the token.* This is the list read on (\d{1,2} \w+|\w+ \d{1,2})(,| at) \d{2}:\d{2}(\s[AP]M)?\.$/);
+          assert.match(widget.text, / Todoist couldn't be read the last time: Todoist refused the secret.* This is the list read on (\d{1,2} \w+|\w+ \d{1,2})(,| at) \d{2}:\d{2}(\s[AP]M)?\.$/);
           // Three days on, the kept list isn't today's: the brief says Todoist couldn't be read, and when the last list is from.
           mock.timers.enable({ apis: ["Date"], now: Date.now() + 3 * 86_400_000 });
           try {
@@ -1726,7 +1743,7 @@ describe("seeds", () => {
         const expired = await health();
         assert.equal(expired.status, "expired");
         assert.match(expired.detail!, /wrong, expired or revoked .*Make a new key in Garmin Connect on the web \(connect\.garmin\.com\/app\/settings\/personalApiToken\)/);
-        await assert.rejects(call("garmin", "get_sleep"), /Garmin refused the Personal API key/);
+        await assert.rejects(call("garmin", "get_sleep"), /Garmin refused the secret/);
         // A new key, pasted on the same connection: back without installing it again.
         t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-new-key-test-only");
         assert.equal((await health()).status, "connected");
@@ -1900,7 +1917,7 @@ describe("seeds", () => {
         await trendTool();
         const r = await call("garmin-trend", "refresh");
         assert.equal(r.refreshed_at, null);
-        assert.equal(r.error, "Add your Garmin Personal API key in Connections.");
+        assert.equal(r.error, "The Garmin connection has no secret yet. Add it in Connections.");
         assert.deepEqual(await call("garmin-trend", "brief_lines"), { lines: [] });
       });
 
@@ -2007,7 +2024,7 @@ describe("seeds", () => {
         assert.equal(items.done_property, "Status");
         assert.equal(items.next_cursor, null);
         assert.deepEqual(fake.seen.at(-1)!.body, { page_size: 30, start_cursor: "abc" });
-        await assert.rejects(call("notion", "list_items", { database_id: "33333333333333333333333333333333" }), /isn't there, or isn't shared with the token\. .*••• › Connections/);
+        await assert.rejects(call("notion", "list_items", { database_id: "33333333333333333333333333333333" }), /isn't there, or isn't shared with the secret\. .*••• › Connections/);
         for (const s of fake.seen) assert.deepEqual([s.url.host, s.auth, s.version], ["api.notion.com", `Bearer ${TOKEN}`, "2022-06-28"]);
       } finally {
         fake.restore();
@@ -2150,15 +2167,15 @@ describe("seeds", () => {
         t.platform.setSecret(USER, "notion", "NOTION_TOKEN", TOKEN);
         const empty = await health();
         assert.equal(empty.status, "connected", "an empty answer isn't a broken connection");
-        assert.match(empty.detail!, /^No database is shared with the token yet\. .*open the database in Notion, then ••• › Connections, and add the connection\./);
-        assert.match((await call("notion", "list_databases")).hint, /The token sees no database yet\. .*••• › Connections/);
+        assert.match(empty.detail!, /^No database is shared with the secret yet\. .*open the database in Notion, then ••• › Connections, and add the connection\./);
+        assert.match((await call("notion", "list_databases")).hint, /The secret sees no database yet\. .*••• › Connections/);
         answer = () => Response.json({ object: "list", results: [database({ Name: NAME })], has_more: false, next_cursor: null });
         assert.deepEqual(await health(), { status: "connected", detail: undefined });
         answer = () => Response.json({ object: "error", status: 401, code: "unauthorized", message: "API token is invalid." }, { status: 401 });
         const refused = await health();
         assert.equal(refused.status, "expired");
         assert.match(refused.detail!, /has run out \(a personal access token lasts at most a year\)/);
-        await assert.rejects(call("notion", "list_databases"), /Notion refused the token/);
+        await assert.rejects(call("notion", "list_databases"), /Notion refused the secret/);
         answer = () => new Response("egress denied: api.notion.com is not in this capability's approved hosts", { status: 403 });
         await assert.rejects(call("notion", "list_databases"), /The request wasn't sent: api\.notion\.com is not in this capability's approved hosts\.$/);
       } finally {

@@ -164,7 +164,7 @@
 .small-empty { padding: var(--s5) var(--s4); }
 
 .done-list { list-style: none; margin: 0; padding: 0; }
-.done-list > li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto 84px 28px; grid-template-areas: "s t r w x" "s a r w x"; align-items: center; column-gap: var(--s3); row-gap: 1px; padding: 9px 0; border-top: 1px solid var(--border); }
+.done-list > li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto minmax(84px, auto) 28px; grid-template-areas: "s t r w x" "s a r w x"; align-items: center; column-gap: var(--s3); row-gap: 1px; padding: 9px 0; border-top: 1px solid var(--border); }
 .done-list > li:first-child { border-top: 0; padding-top: 2px; }
 /* A small cover: Open Library's, or the book's cloth as a plain placeholder. */
 .swatch { position: relative; grid-area: s; width: 28px; height: 40px; border-radius: 2px 3px 3px 2px; background: linear-gradient(90deg, oklch(0 0 0 / 0.22) 0 3px, transparent 3px), var(--cloth); box-shadow: 0 1px 2px oklch(0 0 0 / 0.2); overflow: hidden; }
