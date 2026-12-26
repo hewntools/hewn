@@ -3941,7 +3941,7 @@ export const operations = {
     await tab.goto(`${web}/#/b/${held.buildId}/try`);
     await tab.locator(".try-strip").waitFor();
     // A screenshot and the play tile open the same preview, each in one tab of its own.
-    for (const opener of [page.getByRole("link", { name: /^Try it: its page/ }).first(), page.locator("a.look-play")]) {
+    for (const opener of [page.getByRole("link", { name: /^Try it: the page/ }).first(), page.locator("a.look-play")]) {
       const tabs = page.context().pages().length;
       const [more] = await Promise.all([page.context().waitForEvent("page"), opener.click()]);
       await more.waitForURL(new RegExp(`#/b/${held.buildId}/try$`));
