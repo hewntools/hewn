@@ -113,13 +113,14 @@ const SVG = "http://www.w3.org/2000/svg";
 /** A glyph from rows like "..#../.###./…": one square per #. */
 function glyph(rows) {
   const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", "0 0 5 5");
-  svg.setAttribute("shape-rendering", "crispEdges");
+  // As Home draws a glyph (kit.js pixelGlyph): separate pixels, 0.8 cells with a 0.2 gap, a little margin round them.
+  svg.setAttribute("viewBox", "-0.2 -0.2 5.2 5.2");
+  svg.setAttribute("class", "glyph");
   rows.split("/").forEach((line, y) =>
     [...line].forEach((c, x) => {
       if (c !== "#") return;
       const r = document.createElementNS(SVG, "rect");
-      for (const [k, v] of Object.entries({ x, y, width: 1, height: 1 })) r.setAttribute(k, v);
+      for (const [k, v] of Object.entries({ x, y, width: 0.8, height: 0.8, rx: 0.08 })) r.setAttribute(k, v);
       svg.append(r);
     }),
   );
