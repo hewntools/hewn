@@ -257,7 +257,7 @@ export function settingsProblems(next: Record<string, unknown>, opts: { remote?:
   const dataMB = (n: unknown) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= MAX_TOOL_DATA_MB;
   if (next.toolDataLimitMB !== undefined && !dataMB(next.toolDataLimitMB)) bad.push(`toolDataLimitMB must be a whole number of MB from 1 to ${MAX_TOOL_DATA_MB}`);
   if (next.toolDataLimitsMB !== undefined && !(isObj(next.toolDataLimitsMB) && Object.entries(next.toolDataLimitsMB).every(([id, n]) => /^[a-z0-9][a-z0-9-]*$/.test(id) && dataMB(n))))
-    bad.push(`toolDataLimitsMB must look like { "plant-log": 500 }: a tool's id and a whole number of MB from 1 to ${MAX_TOOL_DATA_MB}`);
+    bad.push(`toolDataLimitsMB must look like { "plant-log": 500 }: an app's id and a whole number of MB from 1 to ${MAX_TOOL_DATA_MB}`);
   bad.push(...ownerPrefProblems(next), ...modelPrefProblems(next));
   return bad;
 }

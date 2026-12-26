@@ -1386,7 +1386,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     if (toolsRestarting) return;
     toolsRestarting = true;
     try {
-      log(`Hewn's tools stopped responding (${why}; a tool may be stuck in a loop); restarting them`);
+      log(`Hewn's apps stopped responding (${why}; an app may be stuck in a loop); restarting them`);
       await admin("tools-stalled", { at: new Date().toISOString(), why }, 3000).catch((e) => log(`couldn't tell Hewn what was running: ${(e as Error).message}`));
       await tools.stop("SIGKILL", "restart now");
     } finally {

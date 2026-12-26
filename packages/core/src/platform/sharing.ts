@@ -523,7 +523,7 @@ export class Sharing extends Domain {
     const named = slugify(name);
     if (!named) throw new PlatformError("invalid_request", "the name needs a letter or a digit");
     if (RESERVED_IDS.has(named)) throw new PlatformError("invalid_request", `'${named}' is reserved; choose another name`);
-    if (nameTaken(this.registry, named)) throw new PlatformError("conflict", `You already have a tool called ${name}. Pick another name.`);
+    if (nameTaken(this.registry, named)) throw new PlatformError("conflict", `You already have an app called ${name}. Pick another name.`);
     // A deleted tool keeps its id (it's kept with its data, to bring back), not its name; nor does a tool of another
     // name on that id ("Todoist" on todoist-2 holds "Todoist 2"'s). This one takes the next free id, or that of a create
     // of its name that never went live (submit takes it over, or refuses while it builds).
@@ -682,7 +682,7 @@ export class Sharing extends Domain {
   async hubUpdate(owner: Agent, shelf: ShelfTool[], capabilityId: string): Promise<BuildView> {
     requireOwner(owner);
     const u = this.updateOf(capabilityId, shelf);
-    if (!u) throw new PlatformError("conflict", `${capabilityId} has no update from Official Tools: it's at their version, or it was changed since it was installed`);
+    if (!u) throw new PlatformError("conflict", `${capabilityId} has no update from Official Apps: it's at their version, or it was changed since it was installed`);
     const t = shelfTool(shelf, u.id);
     const cap = this.registry.getCapability(capabilityId)!;
     const mine = this.registry.getVersion(capabilityId, cap.activeVersion!)!.manifest;
@@ -700,7 +700,7 @@ export class Sharing extends Domain {
     // Its id and name stay yours, and the record of where it came from moves to the new version. What it changed (its
     // request: the version list's line) is what Official Tools say it brings, never their numbers.
     const files = { ...t.files, "capability.json": bytes(JSON.stringify(stampSource({ ...manifestOf(t.files), id: capabilityId, name: mine.name }, source), null, 2) + "\n") };
-    return this.d.builds.submit(owner, { files, capabilityId, baseVersion: cap.activeVersion!, builder: "bundle", request: u.changes.length ? u.changes.map((c) => c.line).join("; ") : `Updated from Official Tools to v${u.to}`, source });
+    return this.d.builds.submit(owner, { files, capabilityId, baseVersion: cap.activeVersion!, builder: "bundle", request: u.changes.length ? u.changes.map((c) => c.line).join("; ") : `Updated from Official Apps to v${u.to}`, source });
   }
 
   /**
@@ -715,14 +715,14 @@ export class Sharing extends Domain {
   hubUpdateNotNow(owner: Agent, shelf: ShelfTool[], capabilityId: string): void {
     requireOwner(owner);
     const u = this.updateOf(capabilityId, shelf);
-    if (!u) throw new PlatformError("conflict", `${capabilityId} has no update from Official Tools`);
+    if (!u) throw new PlatformError("conflict", `${capabilityId} has no update from Official Apps`);
     this.registry.setKv(UPDATES_NOT_NOW, { ...this.registry.getKv<Record<string, number>>(UPDATES_NOT_NOW), [capabilityId]: u.official.to });
   }
 
   /** Whether updates are offered for one of your tools (in the Inbox and as the band on its page). On by default. */
   setHubUpdatesOffered(owner: Agent, capabilityId: string, offered: boolean): void {
     requireOwner(owner);
-    if (!this.registry.getCapability(capabilityId)) throw new PlatformError("not_found", `no tool ${capabilityId}`);
+    if (!this.registry.getCapability(capabilityId)) throw new PlatformError("not_found", `no app ${capabilityId}`);
     const off = new Set(this.registry.getKv<string[]>(UPDATES_NOT_OFFERED) ?? []);
     if (offered) off.delete(capabilityId);
     else off.add(capabilityId);
@@ -897,9 +897,9 @@ function refuseBlocked(check: ShareCheck): ShareCheck {
   if (check.blocked?.kind === "secret" || check.blocked?.kind === "key") {
     const keys = check.findings.filter((f) => f.blocks);
     const what = (f: Finding) => (f.kind === "secret" ? `is ${f.label}` : `${f.label[0].toLowerCase()}${f.label.slice(1)}`);
-    throw new PlatformError("conflict", `${keys.map((f) => `${f.file}:${f.line} ${what(f)}`).join("; ")}. Remove ${keys.length > 1 ? "them" : "it"}, then share again${keys.some((f) => f.kind !== "secret") ? " (a tool with a key in it doesn't install anywhere)" : ""}.`, { blocked: check.blocked });
+    throw new PlatformError("conflict", `${keys.map((f) => `${f.file}:${f.line} ${what(f)}`).join("; ")}. Remove ${keys.length > 1 ? "them" : "it"}, then share again${keys.some((f) => f.kind !== "secret") ? " (an app with a key in it doesn't install anywhere)" : ""}.`, { blocked: check.blocked });
   }
-  if (check.blocked?.kind === "no-sample") throw new PlatformError("conflict", `${check.id} has no sample data (${SAMPLE_FILE}), and a tool needs it to be shared. Ask the builder to add some, or write it yourself.`, { blocked: check.blocked });
+  if (check.blocked?.kind === "no-sample") throw new PlatformError("conflict", `${check.id} has no sample data (${SAMPLE_FILE}), and an app needs it to be shared. Ask the builder to add some, or write it yourself.`, { blocked: check.blocked });
   return check;
 }
 
@@ -931,7 +931,7 @@ function refuseUnreadable(zip: Uint8Array): { files: Files; sidecar: Sidecar; ma
   const problems = validateManifest(stampSource(manifest, null), manifest.id);
   if (problems.length) refuse(`Its capability.json isn't one Hewn can install: ${problems.slice(0, 3).map((p) => p.replace(/\.$/, "")).join("; ")}${problems.length > 3 ? ` (and ${problems.length - 3} more)` : ""}.`, { problems });
   const tool = unpacked.sidecar.tool;
-  if (typeof tool?.id !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(tool.id) || !Number.isInteger(tool.version) || tool.version < 1 || typeof tool.hash !== "string" || !/^[0-9a-f]{64}$/.test(tool.hash)) refuse("Its hewn-bundle.json doesn't say which tool and version it is.");
+  if (typeof tool?.id !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(tool.id) || !Number.isInteger(tool.version) || tool.version < 1 || typeof tool.hash !== "string" || !/^[0-9a-f]{64}$/.test(tool.hash)) refuse("Its hewn-bundle.json doesn't say which app and version it is.");
   const deps = dependencyProblems(unpacked.files);
   if (deps.length) refuse(`Hewn won't install ${manifest.name}: ${deps.join("; ")}.`, { refusal: "dependencies", problems: deps });
   // What the install will submit, held to submit's rules now: a file the install would refuse isn't
@@ -945,7 +945,7 @@ function refuseUnreadable(zip: Uint8Array): { files: Files; sidecar: Sidecar; ma
     const named = paths.length > 4 ? `${paths.slice(0, 4).join(", ")} and ${paths.length - 4} more` : paths.join(", ");
     refuse(
       paths.length
-        ? `Hewn won't install ${manifest.name}: it carries ${named}, which a tool never keeps (a builder's settings, files Hewn writes for builders, or build output). Whoever shared it can share it again without ${paths.length === 1 ? "it" : "them"}.`
+        ? `Hewn won't install ${manifest.name}: it carries ${named}, which an app never keeps (a builder's settings, files Hewn writes for builders, or build output). Whoever shared it can share it again without ${paths.length === 1 ? "it" : "them"}.`
         : `Hewn won't install ${manifest.name}: ${problems[0] ?? e.message}.`,
       { refused, problems },
     );
@@ -969,7 +969,7 @@ function andWords(xs: string[]): string {
 
 function shelfTool(shelf: ShelfTool[], id: string): ShelfTool {
   const t = shelf.find((x) => x.id === id);
-  if (!t) throw new PlatformError("not_found", `${id} isn't one of the Official Tools`);
+  if (!t) throw new PlatformError("not_found", `${id} isn't one of the Official Apps`);
   return t;
 }
 
