@@ -744,11 +744,12 @@ try {
     await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: "ready", screen: "agents" }));
     await page.reload();
     await getStarted().getByRole("heading", { name: "Let your agents use it" }).waitFor();
-    for (let i = 0; i < 4 && !(await getStarted().getByRole("heading", { name: "Send anonymous usage counts?" }).isVisible()); i++) {
+    // Each Next is clicked on its own screen, once that screen is drawn: a screen is drawn only after its save_progress
+    // answers, so a click on a timer can land on the screen before again and the walk ends a screen short.
+    for (const next of ["When an agent changes a tool", "Reach Hewn from outside", "Keep a copy of your data", "Send anonymous usage counts?"]) {
       await getStarted().getByRole("button", { name: "Next", exact: true }).click();
-      await page.waitForTimeout(300);
+      await getStarted().getByRole("heading", { name: next }).waitFor();
     }
-    await getStarted().getByRole("heading", { name: "Send anonymous usage counts?" }).waitFor({ timeout: 2000 });
     const shots = async (name: string, show: (p: any) => Promise<void>) => {
       for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const)
         for (const scheme of ["light", "dark"] as const) {
