@@ -14,7 +14,7 @@ export { allowanceWords, creditWords, keySheet, modelPicker, modelsPage, PROVIDE
 const PROVIDERS = {
   anthropic: { label: "Anthropic", sub: "Claude models", keys: "https://console.anthropic.com/settings/keys" },
   openai: { label: "OpenAI", sub: "GPT models", keys: "https://platform.openai.com/api-keys" },
-  openrouter: { label: "OpenRouter", sub: "Many vendors with one key", keys: "https://openrouter.ai/keys" },
+  openrouter: { label: "OpenRouter", sub: "Many vendors with one secret", keys: "https://openrouter.ai/keys" },
 };
 const TIER_TEXT = { light: "Quick, cheap work: tags, short explanations", standard: "Most work", strong: "Harder reasoning", max: "The most capable" };
 const usd = (n) => (n >= 0.01 ? `$${n.toFixed(2)}` : n > 0 ? `$${n.toFixed(4)}` : "$0");
@@ -33,10 +33,10 @@ function keySheet(m, providerId, { use = false } = {}) {
   const prov = m.providers.find((p) => p.id === providerId);
   const replace = !!prov?.keySet;
   return formSheet({
-    title: `${replace ? "Replace the " : ""}${PROVIDERS[providerId].label} API key`,
+    title: `${replace ? "Replace the " : ""}${PROVIDERS[providerId].label} secret`,
     sub: replace ? null : "Apps call models with it, metered.",
     build: (close) => {
-      const key = h("input", { type: "password", autocomplete: "off", placeholder: replace ? "Paste the new key" : "Paste API key", "aria-label": "API key" });
+      const key = h("input", { type: "password", autocomplete: "off", placeholder: replace ? "Paste the new secret" : "Paste the secret", "aria-label": "Secret" });
       const expires = h("input", { type: "date", value: prov?.expiresOn ?? "", "aria-label": "Expires on" });
       const save = h("button", { class: "primary" }, replace ? "Check and replace" : "Check and save");
       const submit = async () => {
@@ -47,7 +47,7 @@ function keySheet(m, providerId, { use = false } = {}) {
         try {
           let next = await api(`/models/keys/${providerId}`, { method: "PUT", body: dateOnly ? { expiresOn: expires.value || null } : { key: key.value.trim(), expiresOn: expires.value || null } });
           if (use && next.provider !== providerId) next = await api("/models", { method: "PUT", body: { provider: providerId } });
-          toast(dateOnly ? (expires.value ? `${PROVIDERS[providerId].label} key: expires on ${dayText(expires.value)}` : `${PROVIDERS[providerId].label} key: no expiry date`) : `${PROVIDERS[providerId].label} key works`);
+          toast(dateOnly ? (expires.value ? `${PROVIDERS[providerId].label} secret: expires on ${dayText(expires.value)}` : `${PROVIDERS[providerId].label} secret: no expiry date`) : `${PROVIDERS[providerId].label} secret works`);
           close(next);
         } catch (e) {
           save.disabled = false;
@@ -59,7 +59,7 @@ function keySheet(m, providerId, { use = false } = {}) {
       expires.addEventListener("keydown", (e) => e.key === "Enter" && submit());
       setTimeout(() => key.focus());
       return [
-        h("label", { class: "field" }, h("span", { class: "label" }, replace ? "New key" : "Key"), key, h("span", { class: "hint" }, "Get one at ", h("a", { href: PROVIDERS[providerId].keys, target: "_blank", rel: "noopener noreferrer" }, PROVIDERS[providerId].keys.replace(/^https:\/\//, "")))),
+        h("label", { class: "field" }, h("span", { class: "label" }, replace ? "New secret" : "Secret"), key, h("span", { class: "hint" }, "Create an API key at ", h("a", { href: PROVIDERS[providerId].keys, target: "_blank", rel: "noopener noreferrer" }, PROVIDERS[providerId].keys.replace(/^https:\/\//, "")))),
         h("label", { class: "field" }, h("span", { class: "label" }, "Expires on"), expires),
         sheetActions(h("button", { onclick: () => close(null) }, "Cancel"), save),
       ];
@@ -261,7 +261,7 @@ async function modelsPage() {
     // reminder's week (the pill says which is in use).
     const left = p.keySet && p.expiresOn ? Date.parse(`${p.expiresOn}T00:00:00Z`) - Date.now() : Infinity;
     const expiry = left < 0 ? `Expired on ${dayText(p.expiresOn)}` : left < 7 * 86_400_000 ? `Expires ${dayText(p.expiresOn)}` : "";
-    const state = !p.keySet ? "No key" : p.check?.ok ? "" : (p.check?.error ?? "Key saved");
+    const state = !p.keySet ? "No secret" : p.check?.ok ? "" : (p.check?.error ?? "Secret saved");
     const status = [state, expiry && (state ? expiry.toLowerCase() : expiry)].filter(Boolean).join(", ");
     const checkBtn = p.keySet && p.check && !p.check.ok && h("button", { class: "sm ghost", onclick: () => api(`/models/check/${p.id}`, { method: "POST" }).then(again, fail) }, "Check again");
     return h(
@@ -275,7 +275,7 @@ async function modelsPage() {
         ? kindTag("in use", "ok")
         : p.keySet
           ? h("button", { class: "sm", onclick: () => api("/models", { method: "PUT", body: { provider: p.id } }).then(() => (toast(`Now using ${PROVIDERS[p.id].label}`), again()), fail) }, "Use")
-          : h("button", { class: "sm", onclick: () => keySheet(m, p.id, { use: !m.provider }).then(reload) }, "Add key"),
+          : h("button", { class: "sm", onclick: () => keySheet(m, p.id, { use: !m.provider }).then(reload) }, "Add secret"),
     );
   };
   const tierRow = (tier) => {

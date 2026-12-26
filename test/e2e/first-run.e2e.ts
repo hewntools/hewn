@@ -1277,8 +1277,8 @@ try {
     // A model key: the provider, then its key sheet. A key typed and cancelled: not now, no key kept.
     await setUp("A model key, for tools that think").click();
     await dialog("A model key").getByText("Anthropic").click();
-    const key = dialog("API key");
-    await key.getByRole("textbox", { name: "API key" }).or(key.locator("input[type=password]")).first().fill("sk-ant-e2e-partial");
+    const key = dialog("Anthropic secret");
+    await key.getByRole("textbox", { name: "Secret" }).or(key.locator("input[type=password]")).first().fill("sk-ant-e2e-partial");
     await page.screenshot({ path: shot("get-started-sheet-key") });
     await key.getByRole("button", { name: "Cancel" }).click();
     await page.waitForFunction(() => !document.querySelector("dialog[open]"));

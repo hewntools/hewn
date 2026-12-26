@@ -122,7 +122,7 @@ function timeZoneSheet(current) {
 function runsOnSheet(current, keySet) {
   const CHOICES = [
     ["sign-in", "Your sign-in", "The Claude account Claude Code is signed in with on this Hewn."],
-    ["key", "Your API key", keySet ? "Your Anthropic key from Models, billed by Anthropic. Best for builds agents start while you're away." : "Add an Anthropic key under Models first."],
+    ["key", "Your Anthropic secret", keySet ? "The Anthropic secret from Models, billed by Anthropic. Best for builds agents start while you're away." : "Add an Anthropic secret under Models first."],
   ];
   return formSheet({
     title: "Runs on",
@@ -136,7 +136,7 @@ function runsOnSheet(current, keySet) {
       save.addEventListener("click", () => {
         const chosen = radios.find((x) => x.r.checked);
         close();
-        if (chosen && chosen.value !== current) saveSettings({ claudeRunsOn: chosen.value }, `Claude Code runs on ${chosen.value === "key" ? "your API key" : "your sign-in"}`);
+        if (chosen && chosen.value !== current) saveSettings({ claudeRunsOn: chosen.value }, `Claude Code runs on ${chosen.value === "key" ? "your Anthropic secret" : "your sign-in"}`);
       });
       return [h("div", { class: "stack-xs" }, radios.map((x) => x.row)), sheetActions(h("button", { onclick: () => close() }, "Cancel"), save)];
     },
@@ -196,7 +196,7 @@ async function aiSection() {
     h(
       "div",
       { class: "setting" },
-      h("div", { class: "grow" }, h("span", { class: "strong" }, "Runs on"), h("span", { class: "sub" }, onKey ? (anthropicKey ? "Your Anthropic API key" : "Your sign-in, with no Anthropic key in Models") : "Your sign-in")),
+      h("div", { class: "grow" }, h("span", { class: "strong" }, "Runs on"), h("span", { class: "sub" }, onKey ? (anthropicKey ? "Your Anthropic secret" : "Your sign-in, with no Anthropic secret in Models") : "Your sign-in")),
       h("button", { class: "sm", onclick: () => runsOnSheet(s.claudeRunsOn ?? "sign-in", anthropicKey) }, "Change…"),
     );
   // As the server has it (the owner's ticks, else its default for this agent).
@@ -277,14 +277,14 @@ async function aiSection() {
                 ? `For builds, talks and apps that think. ${allowanceWords(m.host.allowance)}`
                 : m.host.charges.totals.length ? `${m.host.charges.totals.map(creditWords).join(", ")} used this month` : "Included"
               : prov
-                ? [providerTile(prov.id, 20), `${PROVIDERS[prov.id].label} API on your key, ${usd(m.spend.totalUsd)} of ${usd(m.spend.capUsd)} this month`]
+                ? [providerTile(prov.id, 20), `${PROVIDERS[prov.id].label}, on your secret, ${usd(m.spend.totalUsd)} of ${usd(m.spend.capUsd)} this month`]
                 : "No provider yet",
           ),
         ),
         h("a", { class: "btn sm", href: "#/settings/ai/models" }, "Models ›"),
       ),
     ),
-    !builder?.remote && h("div", { class: "small faint" }, "Builds run on the builder's own account (a subscription, an API key or a cloud provider), also those an agent asks for. Apps that think use your model key, metered."),
+    !builder?.remote && h("div", { class: "small faint" }, "Builds run on the builder's own account (a subscription, an Anthropic secret or a cloud provider), also those an agent asks for. Apps that think use your model secret, metered."),
     h("div", { class: "small faint" }, "Agents that use your apps are on ", h("a", { href: "#/agents" }, "Agents"), "."),
   );
 }
