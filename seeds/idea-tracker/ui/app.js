@@ -71,6 +71,22 @@ function ago(iso) {
 }
 
 const fullDate = (iso) => dateTime.format(new Date(iso));
+const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+const dayMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
+const dayMonthYear = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
+
+// A note's date, the same in every Official App: relative while recent (this week), else a short date ("26 Dec"),
+// with the year only when it isn't this year's.
+function noteDate(iso) {
+  const t = new Date(iso);
+  const s = (Date.now() - t.getTime()) / 1000;
+  if (s < 60) return "Just now";
+  if (s < 3600) return cap(rtf.format(-Math.floor(s / 60), "minute"));
+  if (s < 86400) return cap(rtf.format(-Math.floor(s / 3600), "hour"));
+  const days = Math.floor(s / 86400);
+  if (days < 7) return cap(rtf.format(-days, "day"));
+  return (t.getFullYear() === new Date().getFullYear() ? dayMonth : dayMonthYear).format(t);
+}
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const short = (text, n = 60) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
 
@@ -894,6 +910,7 @@ function renderDetail(d) {
     if (res.error) { toast("Couldn't move it. Try again."); return; }
     detail.data = res.result;
     renderHead();
+    renderMenu();
     refresh();
   };
   const renderHead = () => {
@@ -904,8 +921,8 @@ function renderDetail(d) {
         ...FLOW.map((s, i) => h("button", { type: "button", class: at >= 0 && i < at ? "done" : i === at ? "now" : "", "aria-pressed": String(i === at), onclick: () => { if (s !== detail.data.status) setStatus(s); } }, h("span", {}, LABEL[s])))),
       h("div", { class: "d-sub" },
         at < 0 ? statusPill(cur) : "",
-        h("span", { title: fullDate(detail.data.status_changed_at) }, `${LABEL[cur]} since ${ago(detail.data.status_changed_at)}`),
-        h("span", { title: fullDate(detail.data.created_at) }, `Added ${ago(detail.data.created_at)}`),
+        h("span", { title: `Since ${fullDate(detail.data.status_changed_at)}; added ${fullDate(detail.data.created_at)}` },
+          `${LABEL[cur]} since ${ago(detail.data.status_changed_at)}. Added ${ago(detail.data.created_at)}.`),
       ),
     );
   };
@@ -918,6 +935,7 @@ function renderDetail(d) {
       detail.data = res.result;
       heading.textContent = res.result.title;
       renderHead();
+      renderMenu();
       renderLink();
       refresh();
     }
@@ -1002,7 +1020,7 @@ function renderDetail(d) {
         ? h("ul", { class: "list notes" }, ...notes.map((n, ix) => h("li", {},
             h("div", { class: "grow long" },
               h("div", { class: "pre" }, n.body),
-              h("div", { class: "note-when" }, h("span", { title: fullDate(n.created_at) }, ago(n.created_at))),
+              h("div", { class: "note-when" }, h("span", { title: fullDate(n.created_at) }, noteDate(n.created_at))),
             ),
             h("button", { type: "button", class: "del-x", "aria-label": `Delete the note from ${fullDate(n.created_at)}`, onclick: () => deleteNote(n, ix) }),
           )))
@@ -1024,15 +1042,22 @@ function renderDetail(d) {
     refresh();
   }
 
-  // The ⋯ menu: off the path (Parked, Killed), and the idea's delete, which asks first.
+  // The ⋯ menu: back to its stage when it's parked or killed, off the path (Parked, Killed), and the idea's delete,
+  // named and asking first.
   const menu = h("div", { class: "menu more-menu", role: "menu", hidden: true });
   const moreBtn = h("button", { type: "button", class: "ghost sm icon-only", id: "d-more", "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": "More" }, moreGlyph());
   const showMenu = (on) => { menu.hidden = !on; moreBtn.setAttribute("aria-expanded", String(on)); };
-  const renderMenu = () => menu.replaceChildren(
-    ...["parked", "killed"].filter((s) => s !== detail.data.status).map((s) => h("button", { type: "button", class: "menu-item", role: "menuitem", onclick: () => { showMenu(false); setStatus(s).then(renderMenu); } }, `Move to ${LABEL[s]}`)),
-    h("hr"),
-    h("button", { type: "button", class: "menu-item danger", role: "menuitem", onclick: () => { showMenu(false); deleteIdea(); } }, "Delete idea…"),
-  );
+  const moveItem = (s, words) => h("button", { type: "button", class: "menu-item", role: "menuitem", onclick: () => { showMenu(false); setStatus(s); } }, words);
+  const renderMenu = () => {
+    const back = detail.data.stage_before;
+    menu.replaceChildren(
+      back && (detail.data.status === "parked" || detail.data.status === "killed") ? moveItem(back, `Move back to ${LABEL[back]}`) : "",
+      ...["parked", "killed"].filter((s) => s !== detail.data.status).map((s) => moveItem(s, `Move to ${LABEL[s]}`)),
+      h("hr"),
+      h("button", { type: "button", class: "menu-item danger named", role: "menuitem", onclick: () => { showMenu(false); deleteIdea(); } },
+        h("span", {}, "Delete\u00a0"), h("span", { class: "cut" }, detail.data.title), h("span", {}, "…")),
+    );
+  };
   renderMenu();
   moreBtn.addEventListener("click", (ev) => { ev.stopPropagation(); showMenu(menu.hidden); if (!menu.hidden) menu.querySelector("button")?.focus(); });
   menu.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); showMenu(false); moreBtn.focus(); } });

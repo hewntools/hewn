@@ -38,8 +38,32 @@ const monthDayFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: 
 const shortMonthDayFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
 const monthShortFmt = new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" });
 const weekdayFmt = new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone: "UTC" });
-const noteDateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-const numFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+const noteRtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+const noteDayMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+const noteDayMonthYear = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+// A note's date, the same in every Official App: relative while recent (this week), else a short date ("26 Dec"),
+// with the year only when it isn't this year's.
+function noteDate(iso) {
+  const days = Math.round((utcOf(localToday()) - utcOf(iso)) / 86400000);
+  if (days >= 0 && days < 7) { const w = noteRtf.format(-days, "day"); return w.charAt(0).toUpperCase() + w.slice(1); }
+  return (iso.slice(0, 4) === localToday().slice(0, 4) ? noteDayMonth : noteDayMonthYear).format(new Date(utcOf(iso)));
+}
+
+// A price in the currency of the reader's region; a plain number where the region's currency isn't known.
+const CURRENCY = {
+  SE: "SEK", NO: "NOK", DK: "DKK", IS: "ISK", GB: "GBP", US: "USD", CA: "CAD", AU: "AUD", NZ: "NZD", CH: "CHF",
+  JP: "JPY", CN: "CNY", IN: "INR", PL: "PLN", CZ: "CZK", HU: "HUF", MX: "MXN", BR: "BRL", ZA: "ZAR", KR: "KRW", SG: "SGD",
+  ...Object.fromEntries(["AT", "BE", "CY", "DE", "EE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PT", "SI", "SK"].map((r) => [r, "EUR"])),
+};
+const moneyFmt = (() => {
+  let region = "";
+  try { region = new Intl.Locale(navigator.language).maximize().region ?? ""; } catch {}
+  const currency = CURRENCY[region];
+  return currency
+    ? new Intl.NumberFormat(undefined, { style: "currency", currency, minimumFractionDigits: 0, maximumFractionDigits: 2 })
+    : new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+})();
 const MONTHS = Array.from({ length: 12 }, (_, i) =>
   new Intl.DateTimeFormat(undefined, { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2000, i, 1))));
 
@@ -618,7 +642,7 @@ async function renderPerson(id) {
     return `<li>
       ${box(state)}
       <div class="grow"><span>${esc(g.idea)}${link}</span>${sub.length ? `<span class="sub">${esc(sub.join(" "))}</span>` : ""}</div>
-      ${g.price !== null && g.price !== undefined ? `<span class="price">${numFmt.format(g.price)}</span>` : ""}
+      ${g.price !== null && g.price !== undefined ? `<span class="price">${moneyFmt.format(g.price)}</span>` : ""}
       <div class="actions-inline">${buttons}</div>
     </li>`;
   };
@@ -645,7 +669,7 @@ async function renderPerson(id) {
       <h2 id="pd-name">${esc(p.name)}</h2>
       <span class="more-wrap">
         <button type="button" class="ghost sm icon-only" id="pd-more" aria-haspopup="menu" aria-expanded="false" aria-label="More">${MORE_GLYPH}</button>
-        <div class="menu more-menu hidden" role="menu" id="pd-menu"><button type="button" class="menu-item danger" role="menuitem" id="delete-person">Delete ${esc(p.name)}…</button></div>
+        <div class="menu more-menu hidden" role="menu" id="pd-menu"><button type="button" class="menu-item danger named" role="menuitem" id="delete-person"><span>Delete&nbsp;</span><span class="cut">${esc(p.name)}</span><span>…</span></button></div>
       </span>
       <button type="button" class="ghost sm" data-close>Close</button>
     </div>
@@ -656,7 +680,7 @@ async function renderPerson(id) {
       <label class="field full" data-save="notes"><span class="label">About</span><textarea name="notes" rows="2" maxlength="5000">${esc(p.notes)}</textarea></label>
     </form>
 
-    <section>
+    <section class="ruled">
       <div class="sec-head"><h3>Ideas ${count(data.ideas.length)}</h3>
         <button type="button" class="sm primary" id="suggest">Suggest ideas</button></div>
       ${ideas}
@@ -667,9 +691,9 @@ async function renderPerson(id) {
     ${bought}
     ${given}
 
-    <section>
+    <section class="ruled">
       <h3>Notes ${count(notes.length)}</h3>
-      ${notes.length ? `<ul class="gifts">${notes.map((n) => `<li><div class="grow"><span>${esc(n.text)}</span><span class="sub">${esc(noteDateFmt.format(new Date(n.date + "T12:00:00")))}</span></div><button type="button" class="del-x" data-delete-note="${n.id}" aria-label="Delete the note ${esc(short(n.text))}"></button></li>`).join("")}</ul>` : ""}
+      ${notes.length ? `<ul class="gifts">${notes.map((n) => `<li><div class="grow"><span>${esc(n.text)}</span><span class="sub">${esc(noteDate(n.date))}</span></div><button type="button" class="del-x" data-delete-note="${n.id}" aria-label="Delete the note ${esc(short(n.text))}"></button></li>`).join("")}</ul>` : ""}
       <div class="field" id="add-note-field"><input type="text" class="add-line" id="add-note" maxlength="1000" placeholder="Add a note" aria-label="Add a note" enterkeyhint="done"></div>
     </section>`;
 
@@ -759,7 +783,7 @@ function bindDetails(p) {
       await call("update_person", { id: p.id, name });
       $("#pd-name").textContent = name;
       $("#pd-avatar").textContent = initial(name);
-      $("#delete-person").textContent = `Delete ${name}…`;
+      $("#delete-person .cut").textContent = name;
       p.name = name;
       refresh().catch(() => {});
     },

@@ -197,10 +197,15 @@
     dialog.confirm p { margin: 0; }
     dialog.confirm .actions { justify-content: flex-end; margin-top: var(--s5); }
     dialog section { margin-top: var(--s5); }
+    /* A line above a section of the sheet, as in Idea Tracker's. */
+    dialog section.ruled { padding-top: var(--s4); border-top: 1px solid var(--border); }
     dialog h3 { font: 650 16px/1.2 var(--display); margin: 0 0 var(--s2); }
     .dialog-head { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto auto; gap: 14px; align-items: center; }
     .dialog-head { margin-bottom: var(--s4); }
     .more-wrap { position: relative; }
+    .more-menu { max-width: min(300px, 80vw); }
+    .menu-item.named { display: flex; gap: 0; justify-content: flex-start; }
+    .menu-item.named .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .more-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
     dialog h3 .n { margin-left: 6px; font: 450 var(--fs-sm) var(--font); color: var(--text-3); }
     .dialog-head .avatar { width: 52px; height: 52px; font-size: 22px; border-radius: 16px; grid-row: auto; }
@@ -212,7 +217,7 @@
     .gifts > li:first-child { border-top: 0; }
     .gifts .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
     .gifts .sub { font-size: var(--fs-sm); color: var(--text-2); white-space: normal; }
-    .gifts .price { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+    .gifts .price { flex: none; margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
     .gifts .actions-inline { display: flex; gap: var(--s1); flex: none; }
     .gifts button.sm { min-height: 32px; }
     .gifts.suggest > li .box { color: var(--rose); }
@@ -232,8 +237,6 @@
       .occ-main > .chips, .occ-main > .shared { margin-top: 6px; }
       .tag { width: 44px; height: 48px; }
       dialog { padding: 18px 16px; }
-      .gifts > li { flex-wrap: wrap; }
-      .gifts .actions-inline { margin-left: 28px; }
       .person { grid-template-columns: 40px minmax(0, 1fr) auto; padding: 12px 14px; }
       .p-next { grid-column: 3; grid-row: 1 / span 2; flex-direction: column; align-items: flex-end; justify-content: center; gap: 2px; margin-top: 0; text-align: right; }
       .shelf { margin-top: 6px; padding-top: 8px; }

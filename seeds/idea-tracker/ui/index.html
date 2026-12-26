@@ -241,6 +241,9 @@
   .more-wrap { position: relative; flex: none; }
   .more-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .more-menu[hidden] { display: none; }
+  .more-menu { max-width: min(300px, 80vw); }
+  .menu-item.named { display: flex; gap: 0; justify-content: flex-start; }
+  .menu-item.named .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #detail .form-grid { margin-top: var(--s2); }
   #detail .label-row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); }
   #detail .label-row .field-label { margin-bottom: 4px; }
