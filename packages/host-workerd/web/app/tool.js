@@ -361,7 +361,7 @@ let sheetOpen = false;
 /**
  * One of Hewn's own sheets over a tool's screen, at its ask (session.js `hewn.ask`, since Hewn 0.5.0): "builder" (who builds
  * tools), "new" (the box for a new tool, in a drawer), "usage-counts" (the usage counts' question), "connect", or "install" and
- * "open" (one of the Official Tools, installed in place or opened). Only Get started as shipped with Hewn may ask, only from the
+ * "open" (one of the Official Apps, installed in place or opened). Only Get started as shipped with Hewn may ask, only from the
  * owner's click in its frame; anything else is refused. The tool hears "done" or "not-now", never a value: what's set
  * is set in Hewn's sheet, by the owner.
  */
@@ -385,7 +385,7 @@ async function answerAsk(m, frame, shipped, drawerApi) {
       sheetOpen = false;
     }
   }
-  // One of the Official apps, installed in place, or opened (#679): `app` names it on the shelf.
+  // One of the Official Apps, installed in place, or opened (#679): `app` names it on the shelf.
   if ((m.sheet === "install" || m.sheet === "open") && typeof m.app === "string") {
     if (sheetOpen) return answer("refused");
     sheetOpen = true;
