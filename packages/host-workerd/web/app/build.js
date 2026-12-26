@@ -5,7 +5,7 @@ import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
 import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
 import { goAfter, goWith, hues, moment, onLeave, put, rewriter, sandboxNotice, settings, stillHere, topBar, view } from "./frame.js";
-import { grantsSheet, signInDialog, wontRun } from "./grants.js";
+import { grantsSheet, setUpText } from "./grants.js";
 import { sourceSheet } from "./install.js";
 import { modelWords } from "./home.js";
 import { pollInbox } from "./inbox.js";
@@ -60,15 +60,18 @@ const submittedSteps = (b) => [
 ];
 /** No builder runs: an install from a file, a link, Official Tools or a directory, a client's submission, or a change that needs none. */
 const noBuilder = (b) => b.builder === "keep" || b.builder === "bundle" || b.builder === "submitted" || String(b.builder ?? "").startsWith("copy:");
-/** Retry runs the same builder again; an install from a file, a submission or your own edit had none (Hewn refuses), so it's done again instead. */
-const retryable = (b) => b.builder !== "bundle" && b.builder !== "keep" && b.builder !== "submitted";
+/**
+ * Retry runs the same builder again; an install from a file, a submission or your own edit had none (Hewn refuses), so it's done again instead.
+ * A Polish from before Polish was removed (#692) isn't run again either.
+ */
+const retryable = (b) => b.builder !== "bundle" && b.builder !== "keep" && b.builder !== "submitted" && !b.request?.polish;
 
 /** How the build that took a retried one over stands, in words, by its status. */
 const RETRY_STATE = { waiting: "waiting its turn", open: "building", building: "building", validating: "building", review: "waiting for your approval", failed: "failed too", cancelled: "stopped" };
 const retryState = (r) => (r.status === "promoted" ? (r.version ? `live as v${r.version}` : "live") : r.paused ? "paused" : (RETRY_STATE[r.status] ?? r.status));
 /** "Continued as b-…", "Retried as b-… · live as v3": the build that took this one over, one link away. */
 const takenOverLine = (label, id, tail = "") => h("div", { class: "small muted row tight wrap" }, `${label} `, h("a", { href: `#/b/${enc(id)}` }, id), tail);
-/** A Polish's steps: its builder writes no code, only sample data when the tool has none (else that step is done at once). */
+/** A Polish's steps (one from before Polish was removed, #692): its builder wrote no code, only sample data when the tool has none (else that step is done at once). */
 const POLISH_STEPS = STEPS.map(([k, label]) => [k, k === "code" ? "Sample data" : label]);
 /** The steps, with the passes the build runs (`passes`, from its step) right after its tests. */
 const stepsOf = (b, passes) => {
@@ -410,8 +413,8 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
       const c = all.get(b.capabilityId) ?? cap();
       const tests = b.tests ? `${b.tests.passed} of ${b.tests.total} tests passed` : "";
       const connection = detail?.kind === "connection";
-      const signIn = connection && detail.operations.some((o) => o.name === "connect");
-      if (detail && !detail.status.ready && !connection) {
+      // A tool or a connection that doesn't run yet: its sheet, the same for both (a connection's key or sign-in is in it).
+      if (detail && !detail.status.ready) {
         // Its steps as Hewn last sent them (the passes it ran, each one's time), now at yours.
         step = { ...step, step: "auth" };
         live();
@@ -419,15 +422,16 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
         const stillWaits = allowedHere || !(await grantsSheet(b.capabilityId, { here: () => !gone }));
         if (gone) return;
         if (stillWaits) {
-          // Live but not ready: what won't work, said plainly in the warning style, and Authorize… to fix it.
+          // Live but not ready: what it still needs, as one instruction in the warning style, and Allow… (a connection's
+          // Set up…) to give it.
           const st = detail.status;
           const items = detail.authorization?.items ?? [];
           const wants = requiredGrants(st).map((g) => items.find((i) => i.grant === g) ?? { grant: g, kind: g.split(":")[0] });
-          const lines = wontRun(c.name, { wants, unset: [...(st.missingConfig ?? []), ...(st.missingSecrets ?? [])], model: !!st.missingModel }, all);
+          const needs = setUpText(c.name, { wants, secrets: st.missingSecrets ?? [], settings: st.missingConfig ?? [], model: !!st.missingModel }, all);
           return put(
             card,
-            head(appIcon(c, { size: compact ? 36 : 64, badge: "warn" }), `${c.name} needs you`, "Live, but it won't run yet.", h("button", { class: "primary", onclick: () => grantsSheet(b.capabilityId).then((ok) => ok && ready()) }, "Authorize…")),
-            lines.length > 0 && h("div", { class: "notice warn review-warning" }, h("span", { class: "stack-sm" }, lines.map((l) => h("span", {}, l)))),
+            head(appIcon(c, { size: compact ? 36 : 64, badge: "warn" }), `${c.name} needs you`, connection ? null : "Live, but it won't run yet.", h("button", { class: "primary", onclick: () => grantsSheet(b.capabilityId).then((ok) => ok && ready()) }, connection ? "Set up…" : "Allow…")),
+            needs && h("div", { class: "notice warn review-warning" }, h("span", {}, needs)),
             logBlock(false),
           );
         }
@@ -474,15 +478,6 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
           logBlock(false),
         );
       }
-      // H5: a new connection ends with its sign-in, not Open.
-      if (connection && (signIn || !detail.status.ready))
-        return put(
-          card,
-          head(appIcon(c, { size: 56 }), `${c.name} is ready`, tests),
-          h("div", { class: "notice warn-soft" }, h("span", { class: "grow" }, signIn ? "Sign in to finish setting it up." : "Set it up to finish.")),
-          h("div", { class: "row tight" }, h("a", { class: "btn", href: "#/connections" }, "Later"), h("button", { class: "primary", onclick: () => { const goOn = goAfter(); (signIn && requiredGrants(detail.status).length === 0 ? signInDialog(c.id) : grantsSheet(c.id)).then(() => goOn(`#/c/${enc(c.id)}`)); } }, signIn ? "Sign in" : "Set up")),
-          logBlock(false),
-        );
       // An agent's own tool that went live: what your builder read in it, or why it wasn't read and Check it yourself.
       const reading = b.builder === "submitted" && readingBlock(id);
       put(
@@ -543,8 +538,8 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
       const attempt = f.attempt && f.maxAttempts ? ` · attempt ${f.attempt} of ${f.maxAttempts}` : "";
       // Refused by the builder's host (e.g. over the month's builds), or the builder isn't signed in: asking it to fix can't help.
       const refused = /^(refused|not signed in|sign-in unused|key refused): /.test([...b.log].reverse().find((l) => /FAILED: /.test(l))?.split("FAILED: ")[1] ?? "");
-      // Not on one put aside: its files went with it.
-      const fix = !refused && !noBuilder(b) && !b.discardedAt && h("button", { class: "primary" }, "Ask builder to fix");
+      // Not on one put aside: its files went with it. Nor on a Polish from before Polish was removed (#692).
+      const fix = !refused && !noBuilder(b) && !b.discardedAt && !b.request?.polish && h("button", { class: "primary" }, "Ask builder to fix");
       const retry = retryable(b) && h("button", { class: refused || !fix ? "primary" : "" }, "Retry");
       const again = (path, btn) => async () => {
         btn.disabled = true;

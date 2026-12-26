@@ -26,7 +26,7 @@ Right-click a tool for its menu. On a phone, press and hold it: the menu opens a
   - **Edit Home**.
   - **Show on Home**, a switch: turn it off to take the tool off Home. You can still find it by searching, marked *Hidden*, and your agents can still find it as normal. **Undo** on the message that says so, Edit Home's **Hidden** or the same switch on the tool's own page puts it back. If Hewn can't save the change, the tile stays on Home and Hewn says why.
 - **Manage** holds the rest, in two parts:
-  - **Build:** **Widgets…** (the tool's widgets, each with the sizes it comes in as shapes), **Polish…** (a tool with a screen of its own: a second look at its design, [below](#a-tools-page)) and **Versions**.
+  - **Build:** **Widgets…** (the tool's widgets, each with the sizes it comes in as shapes) and **Versions**.
   - **Name and share:** **Rename**, **Set icon…** (draw a 5×5 glyph and pick its colour, or upload an image), **Share…** (the tool as a file or a link: [Sharing tools](sharing.md)) and **Export data**.
 - **Delete…**, at the end.
 
@@ -47,7 +47,7 @@ Right-click a widget for its menu (on a phone, press and hold it):
 
 - **Make one:** drag a tool onto the middle of another and hold it there a moment. The tool under it shows as a folder, ringed; let go, and the folder stands where that tool was, with both in it and its name ready to type. Without dragging: right-click a tool, choose **Move to folder**, then **New folder**.
 - **Put a tool in:** drag it onto the folder's middle, hold until the folder grows and is ringed, and let go. Or **Move to folder** in the tool's menu, then the folder.
-- **Open it:** click the folder. It grows out of its tile over Home; a click outside it, or Esc, closes it, and it shrinks back into its tile. With your system set to reduce motion, it opens and closes at once.
+- **Open it:** click the folder. It grows out of its tile over Home, its tools as far apart as Home's **Spacing** sets them; a click outside it, or Esc, closes it, and it shrinks back into its tile. With your system set to reduce motion, it opens and closes at once.
 - **Take a tool out:** drag it out of the open folder. Past the folder's edge the folder closes and the tool is on Home: let go where you want it. Or **Move out of folder** in the tool's menu.
 - **Put its tools in order:** in the open folder, drag a tool before or after another. Or use **← Earlier** and **Later →** in a tool's menu, one place at a time.
 - **On a phone** the dragging is done in Edit Home, where a hold lifts a tile; a folder opens there with a tap. The menus work outside Edit Home. To get there with a tool in hand, hold it until its menu comes up, then move your finger (**Edit Home**, below). Typing a folder's name leaves Home as it is: the page doesn't zoom in, here or in any of Hewn's boxes.
@@ -56,7 +56,7 @@ Right-click a widget for its menu (on a phone, press and hold it):
 - Right-click the folder to **Open** it, **Rename** it, move it one place with **← Earlier** or **Later →** (in My order), use **Edit Home** (not there while Edit Home is open), or **Remove folder**, which puts its tools back on Home where the folder was. A folder left without a tool goes away by itself.
 - Search finds a folder's tools by the folder's name too, and their rows say the folder.
 
-**Edit Home:** click the faint pencil in the window's bottom right corner, or press `e`. Home leaves room under its last row for the pencil, so scrolled to the end no name is under it. A right-click on Home's empty space, or a press and hold there on a phone, opens a menu with **Edit Home** too. While it is open, tools and widgets have no menu, so nothing takes you out of Edit Home before **Done**; with the keyboard, Shift+F10 on a tile offers only **← Earlier** and **Later →**. A folder's menu stays. Then:
+**Edit Home:** click the faint pencil in the window's bottom right corner, or press `e`. Home leaves room under its last row for the pencil, so scrolled to the end no name is under it. A right-click on Home's empty space, or a press and hold there on a phone, opens Home's own menu: **Add widget**, **New…** and **Edit Home**. While it is open, tools and widgets have no menu, so nothing takes you out of Edit Home before **Done**; with the keyboard, Shift+F10 on a tile offers only **← Earlier** and **Later →**. A folder's menu stays. Then:
 
 - Drag tiles to move them; the others slide out of the way. A widget lifts and follows the pointer, and a dashed gap shows where it will land. On a phone, hold a tile until it lifts, then drag it: a dashed gap shows where it will land. Outside Edit Home a hold opens the tile's menu; move your finger without lifting it, and the menu closes, Edit Home opens and the tile follows your finger. Let go where you want it, then tap **Done**. A swipe still scrolls Home, and a lifted tile held at the top or bottom of the screen scrolls it too. Without dragging: a tile's menu has **← Earlier** and **Later →**, one place at a time. In Edit Home, Shift+F10 on the tile opens it. On a phone, open that menu outside Edit Home (press and hold the tile): in Edit Home a hold lifts the tile.
 - **My order** or **A–Z** sets how your tools are ordered. With **A–Z** they stay in alphabetical order, and a new tool lands in its place. A folder stands among the tools by its name. Widgets stay where they are, and you can still drag a widget. A tool can't be moved to another place, but you can still drag it onto a tool or a folder to put it in a folder, and out of an open folder. **My order** puts your tools back in your own order, as you had them before A–Z, with tools new since at the end, and tools move again. Hewn keeps your own order while A–Z is on.
@@ -76,7 +76,7 @@ Home keeps itself up to date while it's open: a tool being built fills in as it 
 
 **New** offers, under its box, **Or install**: **Official Tools**, or **A file or a link someone shared** ([Sharing tools](sharing.md#installing-a-tool-someone-shared)).
 
-**Official Tools** ship with Hewn, so they work offline. Each card shows what the tool is for, what it needs ("reaches api.met.no"), the tools it works with but doesn't need ("works with Reading List") and whether you have it. A card for one you don't have has **Install** at its bottom right, which opens the install sheet at once; it's off while a tool it needs isn't installed yet, and pointing at it or tapping it says why, with a link to the tool to install first. The rest of the card opens the tool's page, with its screenshots, light or dark as the page is (a connection has no screen: its card shows its icon), Hewn's reading of its code, its operations and **Source code**. **Install** opens the install sheet ([Sharing tools](sharing.md#official-tools)); one you have already offers **Open** and **Install a copy**.
+**Official Tools** ship with Hewn, so they work offline. Each card shows what the tool is for, the tools it needs ("uses GitHub"), the tools it works with but doesn't need ("works with Reading List") and whether you have it. A card for one you don't have has **Install** at its bottom right, which opens the install sheet at once; it's off while a tool it needs isn't installed yet, and pointing at it or tapping it says why, with a link to the tool to install first. The rest of the card opens the tool's page, with its screenshots, light or dark as the page is (a connection has no screen: its card shows its icon), Hewn's reading of its code, its operations, the hosts it reaches and **Source code**; the install sheet lists the hosts too. **Install** opens the install sheet ([Sharing tools](sharing.md#official-tools)); one you have already offers **Open** and **Install a copy**.
 
 ![Official Tools: search, Install from a file or link, the Official and tag filters, and eight Official Tools, each with a screenshot, what it needs and the Official mark (Running Log is Installed)](images/hewns-tools.png)
 
@@ -138,7 +138,7 @@ One thing doesn't wait in the Inbox: an agent's call to a *destructive* operatio
 
 Anything that needs you (something to authorize, a failed change, a model to set up, a paused schedule, **Resume** for a suspended tool) sits at the top with its one button. Every section shows, with a way to add one when it's empty. In a wide window the sections sit in two columns.
 
-Type into the **Change it** box to ask for a change ([Building tools](building-tools.md#changing-a-tool)); **Polish…** in the menu's **Manage** asks for a second look at its design ([Polishing a tool](building-tools.md#polishing-a-tool)).
+Type into the **Change it** box to ask for a change ([Building tools](building-tools.md#changing-a-tool)).
 
 **When something in a tool fails** (an operation, a widget, a schedule's run), **Ask builder to fix this** opens a change with what failed in the box (the operation, the error, its input, the last log lines). Add what you know, and send it.
 
@@ -158,7 +158,7 @@ Everything that happened, newest first: builds, calls, and access changes (agent
 
 ![Activity: today's calls, builds and access changes, newest first, each with who did it and when](images/activity.png)
 
-Builds show their milestones (spec, code, tests, and for a new tool or a Polish the design review and fixing details) as they happen. Open one for its steps and its log ([A build](#a-build)).
+Builds show their milestones (spec, code, tests, and for a new tool the design review and fixing details) as they happen. Open one for its steps and its log ([A build](#a-build)).
 
 Click a call to open it: its operation, its error if it failed, how long it took, and the lines the tool's code printed during it (`| ` for a log line, `! ` for a warning or an error). An agent reading a tool's log shows here too, as "read the call log": one row while it keeps reading, with how many times.
 
@@ -169,9 +169,9 @@ Call logs are kept for two weeks by default (Settings › Data).
 A build's page lists its steps while it runs. So does the change panel while a change you asked for there builds; the tool keeps running its current version meanwhile.
 
 - **Spec agreed:** click it for the [spec](building-tools.md#asking-hewns-builder) the builder works from. **Conversation**, above the steps, has what you and the [intake](concepts.md#hewns-two-jobs) said.
-- **Writing code:** the builder at work, with its log below, where each check it runs on its own work shows ("Checking its work (1 of 10)", "Check: 2 problems to fix"). A Polish has **[Sample data](sharing.md#sample-data)** here instead: written first when the tool has none, else done at once.
+- **Writing code:** the builder at work, with its log below, where each check it runs on its own work shows ("Checking its work (1 of 10)", "Check: 2 problems to fix").
 - **Running tests:** how many have passed so far.
-- **Reviewing the design** and **Fixing details:** a new tool's second look, and a Polish's ([The build](building-tools.md#the-build)).
+- **Reviewing the design** and **Fixing details:** a new tool's second look ([The build](building-tools.md#the-build)).
 - **Your authorization:** anything new it asks for (a host, a key, another tool, a model), once it's built.
 
 ![A new tool's build page, Bike Care: the builder, its model and effort, Conversation, then the steps, with Spec agreed, Writing code and Running tests done and timed, Reviewing the design running, Fixing details and Your authorization to come, and the log below](images/build-second-look.png)

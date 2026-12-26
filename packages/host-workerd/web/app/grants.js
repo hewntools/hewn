@@ -8,12 +8,12 @@ import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { grantRow, grantsSheet, grantText, hostOf, kindPill, perCall, providerKeyBlock, reachText, settingRow, signInDialog, tierModel, TIERS, wontRun };
+export { grantRow, grantsSheet, grantText, hostOf, keyName, kindPill, setUpText, perCall, providerKeyBlock, reachText, settingRow, signInDialog, tierModel, TIERS, wontRun };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
 /** Capability-ref text for an authorization item: "Write to <Running Log>", "Reach host", "SECRET". */
-function grantText(i, all, { inSentence = false } = {}) {
+function grantText(i, all, { inSentence = false, tool = "" } = {}) {
   // Inside a sentence ("Wants to read …") the verb starts lower case; on its own row it starts the line.
   const w = (s) => (inSentence ? s[0].toLowerCase() + s.slice(1) : s);
   if (i.kind === "capability") {
@@ -22,7 +22,46 @@ function grantText(i, all, { inSentence = false } = {}) {
   }
   if (i.kind === "host") return h("span", {}, `${w("Reach")} `, hostName(reachText(i.grant.slice(5), i.host)));
   if (i.kind === "model") return h("span", {}, w("Use a model"));
-  return h("span", { class: "mono" }, i.grant.slice(7));
+  return h("span", {}, keyName(i.grant.slice(7), tool));
+}
+
+const ACRONYMS = new Set(["API", "ID", "URL", "SSH", "AWS", "IMAP", "SMTP", "HTTP", "HTTPS", "PAT", "OAUTH"]);
+/**
+ * A key by the person's words, not its variable's: GITHUB_TOKEN of GitHub is "GitHub token", API_TOKEN "API token".
+ * A word that is the tool's name (`tool`) is written as the tool writes it; an acronym stays upper case.
+ */
+function keyName(name, tool = "") {
+  const own = new Map(tool.split(/\s+/).filter(Boolean).map((w) => [w.toUpperCase(), w]));
+  const whole = tool.replace(/\s+/g, "").toUpperCase();
+  const words = name.split(/[_\s]+/).filter(Boolean);
+  const said = [];
+  for (let k = 0; k < words.length; k++) {
+    const w = words[k].toUpperCase();
+    if (whole && k === 0 && w === whole) said.push(tool);
+    else if (own.has(w)) said.push(own.get(w));
+    else if (ACRONYMS.has(w)) said.push(w === "OAUTH" ? "OAuth" : w);
+    else said.push(k === 0 ? w[0] + w.slice(1).toLowerCase() : w.toLowerCase());
+  }
+  return said.join(" ") || name;
+}
+
+/**
+ * What a tool or connection that doesn't run yet needs, as one instruction: "Allow api.github.com and add the GitHub
+ * token." `wants`: what it needs allowed (hosts, other tools, a model); `secrets` and `settings`: what's unset;
+ * `model`: no model is set up.
+ */
+function setUpText(name, { wants = [], secrets = [], settings = [], model = false }, all) {
+  const hosts = wants.filter((i) => i.kind === "host").map((i) => i.host ?? (i.grant.startsWith("host:config:") ? `the host in ${i.grant.slice(12)}` : reachText(i.grant.slice(5))));
+  const others = wants.filter((i) => i.kind !== "host").map((i) => (i.kind === "capability" ? `${i.sideEffect === "read" ? "reading" : "writing to"} ${all.get(i.target)?.name ?? i.target}` : i.kind === "model" ? "using a model" : null)).filter(Boolean);
+  const parts = [
+    (hosts.length || others.length) && `allow ${andList([...hosts, ...others])}`,
+    secrets.length && `add the ${andList(secrets.map((s) => keyName(s, name)))}`,
+    settings.length && `fill in ${andList(settings)}`,
+    model && "set up a model in Settings › AI › Models",
+  ].filter(Boolean);
+  if (!parts.length) return "";
+  const text = andList(parts);
+  return `${text[0].toUpperCase()}${text.slice(1)}.`;
 }
 /**
  * A host as one piece (.host-name): it moves to the next line whole if it fits there ("api.met.no" isn't split),
@@ -53,15 +92,16 @@ function wontRun(name, { wants = [], unset = [], model = false, change = false }
           : null;
   const words = wants.map(does).filter(Boolean);
   return [
-    words.length && `${until} you allow it to ${andList(words)}, on its Info page.`,
+    words.length && `${until} you allow it to ${andList(words)}, on the Info page.`,
     unset.length && `${name} won't run until ${andList(unset)} ${unset.length === 1 ? "is" : "are"} filled in.`,
     model && `${until} a model is set up (Settings › AI › Models).`,
   ].filter(Boolean);
 }
+// A row's kind tag, in sentence case: Site, Key, Read, Write, Model, Setting.
 const kindPill = (i) =>
   i.kind === "capability"
-    ? kindTag(i.sideEffect === "read" ? "read" : i.sideEffect === "missing" ? "missing" : "write", i.sideEffect === "read" ? "" : i.sideEffect === "missing" ? "danger" : "accent")
-    : kindTag(i.kind, i.kind === "model" ? "accent" : "");
+    ? kindTag(i.sideEffect === "read" ? "Read" : i.sideEffect === "missing" ? "Missing" : "Write", i.sideEffect === "read" ? "" : i.sideEffect === "missing" ? "danger" : "accent")
+    : kindTag(i.kind === "host" ? "Site" : i.kind === "secret" ? "Key" : i.kind[0].toUpperCase() + i.kind.slice(1), i.kind === "model" ? "accent" : "");
 
 const TIERS = ["light", "standard", "strong", "max"];
 /** Under a model's row: the tier asked for and about what a call costs ("Asked for Light · about $0.002 a call"). */
@@ -127,7 +167,7 @@ function providerKeyBlock(m, onReady) {
  */
 function settingRow(x, onInput) {
   const input = h("input", { type: "text", autocomplete: "off", value: x.suggested ?? "", placeholder: x.description, "aria-label": x.name, oninput: onInput });
-  return { row: { pill: kindTag("setting"), main: h("span", { class: "mono" }, x.name), sub: x.description, extra: input }, input };
+  return { row: { pill: kindTag("Setting"), main: h("span", { class: "mono" }, x.name), sub: x.description, extra: input }, input };
 }
 
 /**
@@ -137,7 +177,7 @@ function settingRow(x, onInput) {
  * `keyField(name)`: a key's field, or null (a connection that signs in, a key already stored); `model`: what it asks
  * for, with `m` (/models) its tier's cost; `tierSelect`: the model row's control instead of a switch.
  */
-function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, model = null, m = null, tierSelect = null, modelSwitch = false }) {
+function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, model = null, m = null, tierSelect = null, modelSwitch = false, tool = "" }) {
   const secretName = i.kind === "secret" ? i.grant.slice(7) : null;
   const switchable = !secretName && !i.approved && (i.kind !== "model" || modelSwitch);
   let sw = null;
@@ -152,7 +192,7 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
   }
   return {
     pill: kindPill(i),
-    main: grantText(i, all),
+    main: grantText(i, all, { tool }),
     // An optional tool's operation (one it works with but doesn't need) says so, as on its page and in the install sheet.
     sub: i.kind === "capability" ? `${i.grant.split("/").at(-1).split("@")[0]}${i.optional ? " · optional" : ""}` : i.kind === "secret" ? i.description : null,
     mono: i.kind === "capability",
@@ -214,7 +254,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
   const keyBlock = needsKey ? providerKeyBlock(m, (ok) => ((keyOk = ok), check())) : null;
   return modal(
     (close) => {
-      const authorize = h("button", { class: "primary", disabled: true }, "Authorize");
+      const authorize = h("button", { class: "primary", disabled: true }, "Allow");
       // Settings don't hold the grants back: Authorize approves them whatever is set, and this line names what's still
       // unset (the tool isn't ready until it is).
       const unsetNote = h("div", { class: "small muted" });
@@ -225,7 +265,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         authorize.disabled = !keyOk || [...secrets.entries()].some(([name, input]) => missingSecrets.has(name) && !input.value) || (settingsOnly && left.length === config.size);
         // Every switch off and nothing else to give: the button says what it does (a setting typed in is still saved).
         const saysNo = picks.size > 0 && ![...picks.values()].some((sw) => sw.checked) && !pending.some((i) => !picks.has(i.grant));
-        authorize.textContent = saysNo ? "Deny" : settingsOnly ? "Save" : "Authorize";
+        authorize.textContent = saysNo ? "Deny" : settingsOnly ? "Save" : "Allow";
         authorize.classList.toggle("primary", !saysNo);
         // Said no to something it needs: setting the rest wouldn't make it run, so nothing asks for them. A no to an
         // optional ask alone holds nothing back, so the settings still to set are named.
@@ -250,13 +290,13 @@ async function grantsSheet(capId, { here = () => true } = {}) {
           for (const g of left) if (!declined.has(g)) await api(`/capabilities/${id}/grants/decline`, { method: "POST", body: { grant: g } });
           invalidateCaps();
           const now = await api(`/capabilities/${id}`);
-          // What was said: a switch left off is a no, so "Authorized" only when something was.
+          // What was said: a switch left off is a no, so "Allowed" only when something was.
           const yes = pending.filter((i) => !i.approved && !left.includes(i.grant)).length;
           const saidNo = !yes && left.length > 0;
           // A no to an optional ask holds nothing back: only the ones it needs are "won't run until you allow".
           const needed = left.filter((g) => !pending.find((i) => i.grant === g)?.optional);
           const wontRun = !needed.length ? [] : [" ", capRef(c, c.id), ` won't run until you allow ${needed.length < left.length ? (needed.length === 1 ? "the one it needs" : "the ones it needs") : left.length === 1 ? "it" : "them"}.`];
-          const said = saidNo ? [`Said no to ${left.length === 1 ? "it" : `${left.length} things`}.`, ...wontRun] : left.length ? `Authorized. Said no to ${left.length === 1 ? "one thing" : `${left.length} things`}.` : pending.length ? "Authorized" : "Saved";
+          const said = saidNo ? [`Said no to ${left.length === 1 ? "it" : `${left.length} things`}.`, ...wontRun] : left.length ? `Allowed. Said no to ${left.length === 1 ? "one thing" : `${left.length} things`}.` : pending.length ? "Allowed" : "Saved";
           // The settings still to set, unless it was a no to everything it needs (they wouldn't make it run).
           const rest = stillUnset.length && !(saidNo && needed.length) ? `${[said].flat().at(-1).endsWith(".") ? "" : "."} Set ${andList(stillUnset)} before it runs.` : "";
           if (!otherTier) toast(now.status.ready ? [capRef(c, c.id), " is ready"] : [said, rest].flat(), { dot: yes ? "ok" : "" });
@@ -280,12 +320,13 @@ async function grantsSheet(capId, { here = () => true } = {}) {
       };
       const tierSelect =
         modelReq?.tier && h("select", { class: "tier-select", "aria-label": "Tier", onchange: (e) => (tier = e.target.value) }, TIERS.map((t) => h("option", { value: t, selected: t === tier }, `${titleCase(t)} tier`)));
-      const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, model: modelReq, m, tierSelect });
+      const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, model: modelReq, m, tierSelect, tool: c.name });
       // The rows first: their fields (a suggested value already in one) decide whether Authorize starts enabled.
       const rows = requestRows([...missingConfig.map(configRow), ...pending.map(row)]);
       check();
       return [
-        sheetHead(appIcon(c, { size: 48 }), `${c.name} wants to`, requestedBy && `Requested by ${actorLabel(requestedBy, all)}`),
+        // Who asked, when it wasn't the owner: an agent, or another tool.
+        sheetHead(appIcon(c, { size: 48 }), `Allow ${c.name} to`, requestedBy && actorLabel(requestedBy, all) !== "You" && `Requested by ${actorLabel(requestedBy, all)}`),
         requests[0]?.note && h("div", { class: "small quote" }, `“${requests[0].note}”`),
         cap.status.missingDependencies?.length > 0 && h("div", { class: "notice danger" }, h("span", {}, "Depends on operations that no longer exist. ", h("a", { href: changeHref(c) }, "Change it"))),
         cap.status.unsupportedAbi && h("div", { class: "notice danger" }, h("span", {}, `This version ${cap.status.unsupportedAbi}. Upgrade Hewn, or roll it back.`)),
@@ -294,7 +335,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         h(
           "div",
           { class: "small faint" },
-          signIn ? "Next, you sign in to the service here in Hewn. Agents never see your password or tokens." : pending.some((i) => i.kind === "secret") ? "Secrets go to your Keychain only." : null,
+          signIn ? "Next, you sign in to the service here in Hewn. Agents never see your password or tokens." : pending.some((i) => i.kind === "secret") ? "Secrets go to your Keychain." : null,
         ),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), authorize),
         unsetNote,
@@ -308,14 +349,14 @@ async function grantsSheet(capId, { here = () => true } = {}) {
 
 function approvedSheet(capId, c, cap, items, all, close) {
   const id = enc(capId);
-  const list = h("ul", { class: "list" });
+  const list = h("ul", { class: "list request-rows" });
   const render = (current) => {
     put(
       list,
       ...current.map((i) => {
         const isSecret = i.kind === "secret";
         const action = i.kind === "model" ? null : h("button", { class: "link sm" }, isSecret ? "Replace" : "Revoke");
-        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all), isSecret && i.description && h("span", { class: "sub" }, i.description), i.kind === "model" && h("span", { class: "sub" }, i.label)), action);
+        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: c.name }), isSecret && i.description && h("span", { class: "sub" }, i.description), i.kind === "model" && h("span", { class: "sub" }, i.label)), action);
         action?.addEventListener("click", async () => {
           if (isSecret) {
             const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste new value" });

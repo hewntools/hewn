@@ -744,11 +744,12 @@ try {
     await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: "ready", screen: "agents" }));
     await page.reload();
     await getStarted().getByRole("heading", { name: "Let an agent use your apps" }).waitFor();
-    for (let i = 0; i < 4 && !(await getStarted().getByRole("heading", { name: "Send anonymous usage counts?" }).isVisible()); i++) {
+    // Each Next is clicked on its own screen, once that screen is drawn: a screen is drawn only after its save_progress
+    // answers, so a click on a timer can land on the screen before again and the walk ends a screen short.
+    for (const next of ["Reach Hewn from outside", "When an agent changes an app", "Keep a copy of your data", "Send anonymous usage counts?"]) {
       await getStarted().getByRole("button", { name: "Next ›" }).click();
-      await page.waitForTimeout(300);
+      await getStarted().getByRole("heading", { name: next }).waitFor();
     }
-    await getStarted().getByRole("heading", { name: "Send anonymous usage counts?" }).waitFor({ timeout: 2000 });
     const shots = async (name: string, show: (p: any) => Promise<void>) => {
       for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const)
         for (const scheme of ["light", "dark"] as const) {
@@ -1933,15 +1934,19 @@ try {
     await page.keyboard.press("Escape");
   });
 
-  await step("a connection that asks for a secret shows it: a chip on its card, and on its page \"Secret\" above \"What it needs\", with what the secret may do, where to paste it and where to make one (follow-up to #392)", async () => {
+  await step("a connection that asks for a secret shows it on its page: \"Secret\" above \"What it needs\", with what the secret may do, where to paste it and where to make one (follow-up to #392); its card in Official Tools names neither the secret nor the hosts it reaches (#675)", async () => {
     await page.goto(`${web}/#/new/tools`);
     await page.locator(".hub-card", { hasText: "Habits" }).waitFor();
-    if (await page.locator(".hub-card", { hasText: "Habits" }).locator(".secret-chip").count()) throw new Error("Habits asks for no secret, yet its card has a chip");
-    // GitHub's card, on whichever page of Official Tools it is: found by its name.
+    // GitHub's card, on whichever page of Official Tools it is: found by its name. Its secret and hosts are on its
+    // install sheet and its page.
     await page.getByRole("searchbox", { name: "Search Official Tools" }).fill("GitHub");
-    const card = page.locator(".hub-card", { hasText: "GitHub" }).filter({ has: page.locator(".secret-chip") });
-    await card.locator(".secret-chip", { hasText: "Your GitHub token · read-only" }).waitFor();
+    const card = page.locator(".hub-card", { hasText: "GitHub" }).first();
+    await card.waitFor();
+    const said = (await card.innerText()).replace(/\s+/g, " ");
+    if (/reaches|Your GitHub token/.test(said)) throw new Error(`GitHub's card in Official Tools: "${said}" (no hosts, no secret)`);
     await page.goto(`${web}/#/new/tools/github`);
+    // Source code ›, with the code glyph before its words (#675).
+    await page.locator(".hub-what .install-source", { hasText: "Source code ›" }).locator(".btn-glyph").waitFor();
     const key = page.locator(".secret-card");
     await key.getByText("A GitHub token", { exact: true }).waitFor();
     await key.getByText("Paste it under Connections › GitHub › Set up once it's installed. Only this connection can use it.", { exact: true }).waitFor();
@@ -1959,7 +1964,7 @@ try {
           const p = await ctx.newPage();
           await p.goto(`${web}/#/new/tools`);
           await p.getByRole("searchbox", { name: "Search Official Tools" }).fill("GitHub");
-          await p.locator(".secret-chip").first().evaluate((e: Element) => e.closest(".hub-card")!.scrollIntoView({ block: "center" }));
+          await p.locator(".hub-card", { hasText: "GitHub" }).first().evaluate((e: Element) => e.scrollIntoView({ block: "center" }));
           await p.screenshot({ path: shot(`secret-card-${form}-${scheme}`) });
           await p.goto(`${web}/#/new/tools/github`);
           await p.locator(".secret-card").evaluate((e: Element, block: string) => e.scrollIntoView({ block: block as ScrollLogicalPosition }), form === "phone" ? "start" : "center");
@@ -2296,7 +2301,7 @@ try {
     while (Date.now() < until && !(await sv.admin("status", {})).capabilities.find((c: any) => c.id === "github")?.version) await new Promise((r) => setTimeout(r, 500));
     try {
       const build = await install("hewn-feedback", "Hewn Feedback");
-      const sheet = page.locator("dialog[open]", { hasText: "Hewn Feedback wants to" });
+      const sheet = page.locator("dialog[open]", { hasText: "Allow Hewn Feedback to" });
       await sheet.getByText("· optional").first().waitFor({ timeout: 120_000 });
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
       await page.waitForURL(/#\/app\/hewn-feedback$/);
@@ -2312,6 +2317,31 @@ try {
         await sv.admin("call", { method: "archive", args: [id] }).catch(() => {});
         await sv.admin("call", { method: "purge", args: [id, id] }).catch(() => {});
       }
+    }
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").waitFor();
+  });
+
+  await step("a connection from Official Tools ends on its build page as a tool does: its sheet opens, with its key; Not now leaves a card that says in one line what it still needs, and Set up… opens the sheet again (#658)", async () => {
+    await page.goto(`${web}/#/new/tools/github`);
+    await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
+    await page.locator("dialog[open]", { hasText: "Install GitHub" }).getByRole("button", { name: "Install", exact: true }).click();
+    await page.waitForURL(/#\/b\//);
+    try {
+      const sheet = page.locator("dialog[open]", { hasText: "Allow GitHub to" });
+      await sheet.getByPlaceholder("Paste value").waitFor({ timeout: 120_000 });
+      await page.screenshot({ path: shot("connection-done-sheet") });
+      await sheet.getByRole("button", { name: "Not now", exact: true }).click();
+      const card = page.locator(".card", { hasText: "GitHub needs you" });
+      await card.locator(".notice.warn").getByText("Allow api.github.com and add the GitHub token.", { exact: true }).waitFor();
+      if (await page.getByText("Set it up to finish.").count()) throw new Error("the connection's own done card is still there");
+      await page.screenshot({ path: shot("connection-done-card") });
+      await card.getByRole("button", { name: "Set up…", exact: true }).click();
+      await sheet.getByRole("button", { name: "Not now", exact: true }).click();
+      await card.waitFor();
+    } finally {
+      await sv.admin("call", { method: "archive", args: ["github"] }).catch(() => {});
+      await sv.admin("call", { method: "purge", args: ["github", "github"] }).catch(() => {});
     }
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").waitFor();
@@ -2498,7 +2528,7 @@ try {
     if (!r.ready) throw new Error(`not ready after Save: ${JSON.stringify(r)}`);
   });
 
-  await step("Authorize approves a tool's grants whatever its settings, and names the ones still unset; the Inbox does too; a Deny of everything doesn't ask for them", async () => {
+  await step("Allow approves a tool's grants whatever its settings, and names the ones still unset; the Inbox does too; a Deny of everything doesn't ask for them", async () => {
     // A counter that asks to reach two hosts and has two settings, installed by the owner.
     const install = async (id: string, name: string) => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-grants-settings-"));
@@ -2511,13 +2541,13 @@ try {
     await install("upstream-counter", "Upstream Counter");
     await page.goto(`${web}/#/c/upstream-counter`);
     await page.getByRole("button", { name: "Give it what it needs" }).click();
-    const authorize = page.locator("dialog").getByRole("button", { name: "Authorize" });
+    const authorize = page.locator("dialog").getByRole("button", { name: "Allow", exact: true });
     await authorize.waitFor();
     if (!(await authorize.isEnabled())) throw new Error("Authorize disabled with the settings empty");
     await page.locator("dialog").getByText("Set UPSTREAM_REPO and MAINTAINER before it runs.").waitFor();
     await page.screenshot({ path: shot("authorize-unset") });
     await authorize.click();
-    await page.getByText("Authorized. Set UPSTREAM_REPO and MAINTAINER before it runs.").waitFor();
+    await page.getByText("Allowed. Set UPSTREAM_REPO and MAINTAINER before it runs.").waitFor();
     const r = await sv.admin("readiness", { capabilityId: "upstream-counter" });
     if (r.ready || r.pendingGrants.length || r.missingConfig.join() !== "UPSTREAM_REPO,MAINTAINER") throw new Error(`after Authorize: ${JSON.stringify(r)}`);
     const need = await inboxNeed("upstream-counter");
@@ -3259,7 +3289,7 @@ export const operations = {
     // Switched off, the warning names what won't work (and the row says so); back on, neither does.
     await hostRow.locator("input.switch").uncheck();
     // A change to a tool that works now: switched off, the whole tool stops (a tool not ready takes no calls).
-    await card.locator(".notice.warn").getByText("Once it's live, UI Counter stops working until you allow it to reach api.example.com, on its Info page.").waitFor();
+    await card.locator(".notice.warn").getByText("Once it's live, UI Counter stops working until you allow it to reach api.example.com, on the Info page.").waitFor();
     // CITY is still empty: the change waits for it, and "keeps working" isn't said beside "stops working".
     await card.locator(".notice.warn").getByText("This change goes live once CITY is filled in, so Allow waits until it is.", { exact: true }).waitFor();
     await hostRow.getByText("Switched off: UI Counter stops working without it.").waitFor();
@@ -6078,6 +6108,27 @@ export const operations = {
         const phone = await ctx.newPage();
         const onPhone = await roomUnder(phone);
         if (onPhone.lines <= oneLine.lines || Math.abs(onPhone.under - oneLine.under) > 2) throw new Error(`on a phone, the room under a folder's last row: ${onPhone.under} px under two lines, ${oneLine.under} px under one on a desktop`);
+        // Its tools at Home's spacing, at each of the three (#675): the panel is outside Home's container, whose phone
+        // rules it takes from Home as Home has them, inside the panel.
+        for (const density of ["compact", "between", "spacious"]) {
+          await okJson(`Home at ${density}`, ownerApi("/home/layout", "PUT", { entries: (await okJson("Home", ownerApi("/home"))).layout.map(storedEntry), density }));
+          await phone.goto(`${web}/#/`);
+          await phone.reload();
+          await phone.locator(`.home-grid.d-${density} > .tile[data-folder]`).click();
+          await phone.locator("dialog.folder[open]").waitFor();
+          const at = await phone.evaluate(() => {
+            const home = getComputedStyle(document.querySelector(".home-grid:not(.folder-grid)")!);
+            const grid = document.querySelector("dialog.folder .folder-grid")!;
+            const g = getComputedStyle(grid);
+            const d = document.querySelector("dialog.folder")!.getBoundingClientRect();
+            const r = grid.getBoundingClientRect();
+            return { step: [home.getPropertyValue("--step").trim(), g.getPropertyValue("--step").trim()], rows: [home.rowGap, g.rowGap], inside: r.left >= d.left && r.right <= d.right };
+          });
+          await phone.keyboard.press("Escape");
+          await phone.locator("dialog.folder").waitFor({ state: "detached" });
+          if (at.step[0] !== at.step[1] || at.rows[0] !== at.rows[1] || !at.inside) throw new Error(`on a phone at ${density}, an open folder: ${JSON.stringify(at)} (Home's step and row gap, inside the panel)`);
+        }
+        await okJson("Home at Between again", ownerApi("/home/layout", "PUT", { entries: (await okJson("Home", ownerApi("/home"))).layout.map(storedEntry), density: before.density ?? "between" }));
         await phone.locator(".home-edit").tap();
         await phone.locator(".home-grid.editing").waitFor();
         const phoneGaps = await barGaps(phone);
@@ -6799,7 +6850,6 @@ export const operations = {
       await menu.getByRole("menuitem", { name: "Manage" }).hover();
       await sub.waitFor();
       const sections = await sub.locator('[role="group"]').evaluateAll((gs: Element[]) => gs.map((g) => `${document.getElementById(g.getAttribute("aria-labelledby")!)?.textContent}: ${[...g.querySelectorAll("button")].map((b) => b.textContent).join(", ")}`));
-      // These tools have no screen, so no Polish… (polish.test.ts finds it under Build for a tool with one).
       same("Manage's two sections, each named", sections, ["Build: Widgets…, Versions", "Name and share: Rename, Set icon…, Share…, Export data"]);
       if ((await sub.getAttribute("aria-label")) !== "Manage") throw new Error("the submenu isn't named by its line");
       await page.keyboard.press("Escape");
@@ -8252,8 +8302,8 @@ export const operations = {
       if (keyed.open !== 1 || !keyed.focused || !keyed.ring) throw new Error(`${browserName}: Shift+F10 on a tool: ${said(keyed)} (its menu, the first line focused with a ring)`);
       await closeMenu(p);
 
-      // Item 4: a long press on Home's empty space: no selection while the finger rests, then Home's own menu, Edit
-      // Home, as a right-click there gives, its line without a ring.
+      // Item 4: a long press on Home's empty space: no selection while the finger rests, then Home's own menu (Add
+      // widget, New… and Edit Home, #677), as a right-click there gives, its first line focused without a ring.
       await p.evaluate(() => scrollTo(0, 0));
       await ringedTool(p);
       const empty = await emptySpace(p);
@@ -8265,7 +8315,10 @@ export const operations = {
       const bg = await menu(p);
       await away();
       if (!refusedEarly || !refusedLate) throw new Error(`${browserName}: a finger held on Home's empty space lets text be selected: ${said([refusedEarly, refusedLate])} (before the menu, after it)`);
-      if (bg.open !== 1 || said(bg.lines) !== said(["Edit Home"]) || !bg.focused || bg.ring) throw new Error(`${browserName}: a long press on Home's empty space: ${said(bg)} (Edit Home, focused without a ring)`);
+      if (bg.open !== 1 || said(bg.lines) !== said(["Add widget", "New…", "Edit Home"]) || !bg.focused || bg.ring) throw new Error(`${browserName}: a long press on Home's empty space: ${said(bg)} (Add widget, New… and Edit Home, focused without a ring)`);
+      // Three equal lines, each with its glyph beside its word, no line between them (#677).
+      const lined = await p.locator(".menu.context").evaluate((m: Element) => ({ glyphs: m.querySelectorAll("[role=menuitem] .menu-glyph").length, lines: m.querySelectorAll("hr").length }));
+      if (lined.glyphs !== 3 || lined.lines !== 0) throw new Error(`${browserName}: Home's own menu: ${said(lined)} (three glyphs, no line between)`);
       await closeMenu(p);
       await p.mouse.click(empty.x, empty.y, { button: "right" });
       const right = await menu(p);
@@ -8286,6 +8339,25 @@ export const operations = {
       if (editing.open) throw new Error(`${browserName}: a long press on Home's empty space in Edit Home opened a menu: ${said(editing)}`);
       await p.locator(".topbar button", { hasText: "Done" }).click();
       await p.locator(".home-grid:not(.editing)").first().waitFor();
+      // Its Add widget opens the sheet that adds one; its New… goes to New (#677). A right-click on Home's empty space,
+      // found again each time (Home may be drawn anew), each wait saying what it waited for.
+      const fromHomesMenu = async (line: string, then: () => Promise<unknown>, what: string) => {
+        await p.evaluate(() => scrollTo(0, 0));
+        const at = await emptySpace(p);
+        await p.mouse.click(at.x, at.y, { button: "right" });
+        await p.locator(".menu.context [role=menuitem]", { hasText: line }).click({ timeout: 10_000 }).catch((e: Error) => {
+          throw new Error(`${browserName}: Home's own menu has no ${line} to click at ${said(at)}: ${e.message.split("\n")[0]}`);
+        });
+        await then().catch((e: Error) => {
+          throw new Error(`${browserName}: Home's ${line}: ${what}: ${e.message.split("\n")[0]}`);
+        });
+      };
+      await fromHomesMenu("Add widget", () => p.locator("dialog[open]", { hasText: "Add a widget" }).waitFor({ timeout: 10_000 }), "no Add a widget sheet");
+      await p.keyboard.press("Escape");
+      await p.locator("dialog[open]").waitFor({ state: "detached" });
+      await fromHomesMenu("New…", () => p.waitForURL(/#\/new$/, { timeout: 10_000 }), "not on New");
+      await p.goBack();
+      await p.locator(".home-grid > .tile").first().waitFor();
     };
     const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" as const };
     const ctx = await browser.newContext(phone);
@@ -10722,7 +10794,7 @@ export const operations = {
     }
   });
 
-  await step("what the page hands a box goes to the box it opens, once: a failed new tool's Ask builder to fix fills New's box and sends nothing; Polish from its address alone sends Polish it. on Send; Change it while the tool builds sends what was typed once, into the tool's thread under the build, and the box is empty once it lands", async () => {
+  await step("what the page hands a box goes to the box it opens, once: a failed new tool's Ask builder to fix fills New's box and sends nothing; an old Polish address opens the tool's Change panel, empty, with no Polish in it or in the tool's menu (#692); Change it while the tool builds sends what was typed once, into the tool's thread under the build, and the box is empty once it lands", async () => {
     intakeReply = () => ({ kind: "answer", message: "Noted." });
     const paste = async (hash: string) => (await page.goto("about:blank"), await page.goto(`${web}/${hash}`));
     const drawerBox = () => page.locator(".drawer").getByRole("textbox", { name: "Message" });
@@ -10744,14 +10816,23 @@ export const operations = {
       await page.waitForTimeout(600);
       if (toIntake) throw new Error(`a failed new tool's Ask builder to fix sent ${toIntake} times`);
       if (!(await box.inputValue()).includes("Fix what made the last build fail")) throw new Error(`the box: ${await box.inputValue()}`);
-      // Polish opened from its address alone: an empty box, and Send asks for a Polish.
+      // An old Polish address (Polish is gone, #692): the tool's Change panel as any Change opens it, its box empty and
+      // nothing sent (its thread may hold earlier steps' turns). No Polish in it, nor in the tool's menu.
       await page.evaluate(() => sessionStorage.clear());
+      toIntake = 0;
       await paste("#/app/link-counter?change=1&polish=1");
-      await nothingPut(page, "Polish from an address", drawerBox());
-      await page.locator(".drawer").getByRole("button", { name: "Send" }).click();
-      await page.locator(".drawer .bubble.me", { hasText: "Polish it." }).waitFor();
+      const oldPolish = drawerBox();
+      await oldPolish.waitFor();
       await page.waitForTimeout(600);
-      if (toIntake !== 1) throw new Error(`Polish's Send sent ${toIntake} times`);
+      if (await oldPolish.inputValue()) throw new Error(`an old Polish address: the box has ${JSON.stringify(await oldPolish.inputValue())}`);
+      if (toIntake) throw new Error(`an old Polish address sent ${toIntake} times`);
+      if (await page.locator(".drawer", { hasText: /Polish/ }).count()) throw new Error("the Change panel opened from an old Polish address says Polish");
+      await page.locator(".glass-bar").getByRole("button", { name: "More" }).first().click();
+      await page.locator(".menu.context").getByRole("menuitem", { name: "Manage" }).hover();
+      const manage = page.locator(".menu.context.sub");
+      await manage.getByRole("menuitem", { name: "Versions" }).waitFor();
+      if (await manage.getByRole("menuitem", { name: /Polish/ }).count()) throw new Error("a tool with a screen has Polish… in its menu");
+      await page.keyboard.press("Escape");
       await page.evaluate(() => sessionStorage.clear());
       toIntake = 0;
       // Change it while the tool builds: the thread follows the build, and what was typed is sent under it, once (#482).

@@ -67,15 +67,15 @@ A new tool an agent makes, or its change to one you have, waits for you once it 
 
 **Allow** makes it live; **Don't allow** leaves the tool as it is. Opening the tool shows the card too.
 
-One **Allow** does it all. The card has the rows the tool's **Authorize** sheet has: under **Fill in**, what it needs a value for; under **It wants to**, what it may do.
+One **Allow** does it all. The card has the rows the tool's **Allow** sheet has: under **Fill in**, what it needs a value for; under **It wants to**, what it may do.
 
-- A row for each host, other tool's operation (what it does there) and model (its tier, about what a call costs) it asks for, each with a switch, on. Switch one off and it's a no, as on the Authorize sheet: it goes live without it, and won't run until you allow it on its Info page.
+- A row for each host, other tool's operation (what it does there) and model (its tier, about what a call costs) it asks for, each with a switch, on. Switch one off and it's a no, as on the Allow sheet: it goes live without it, and won't run until you allow it on its Info page.
 - A host that comes from a setting reads as the setting's value gives it, as you type it, and an address on your own network says so. Where a name points isn't looked up.
 - A field for each setting it needs (its suggested value in it) and each key (always empty). Allow waits until they're filled in, then takes them with it, so nothing goes live half set up. A key you've stored is named under It wants to, with no field; a connection's sign-in comes after Allow.
 - Allow gives what's switched on and sets the values in the same step as the version goes live: if that fails, nothing is given or set.
-- Beside **Allow**, a warning says what won't work: a switch you turned off ("won't run until you allow it to reach …"; for a change to a tool you use, "stops working until": a tool that isn't ready takes no calls), or a field still empty, which is why Allow waits. After Allow, a tool that's live but not ready says the same on its build page, with **Authorize…** to fix it.
+- Beside **Allow**, a warning says what won't work: a switch you turned off ("won't run until you allow it to reach …"; for a change to a tool you use, "stops working until": a tool that isn't ready takes no calls), or a field still empty, which is why Allow waits. After Allow, a tool that's live but not ready says on its build page what it still needs, in one line ("Allow api.example.com and add the API token."), with **Allow…** to give it. A connection's says **Set up…**.
 - Anything you said no to on the version it replaces, and the card doesn't name, stays said no to.
-- To take access back later, use the tool's Info page. A change you make yourself goes live at once, and what it asks for is on the tool's **Authorize** sheet. That sheet opens on the build's page once it's live. If you've left the page by then, it doesn't open, and the tool's Info page has it.
+- To take access back later, use the tool's Info page. A change you make yourself goes live at once, and what it asks for is on the tool's **Allow** sheet. That sheet opens on the build's page once it's live. If you've left the page by then, it doesn't open, and the tool's Info page has it.
 
 **Try it** (when it has a screen), the play tile at the start of its row and the screenshots open a preview of that screen in a new tab, marked with the version it would be, on the tool's sample data, never yours, to use before you decide. A tool without sample data starts empty, and the card says so.
 
@@ -152,9 +152,9 @@ A **warning** is something worth your look that doesn't fail the tool. A tool wa
 - **Critique:** the builder lists the five biggest problems a demanding designer would see, against what you asked and your other tools, and fixes them.
 - **Craft:** fresh screenshots with Hewn's measurements; it fixes those without redesigning.
 
-Each pass goes through the checks again, with a second try. If it still fails, the build fails like any other: **Retry** builds it again, or **Ask builder to fix** puts why it failed in the box for you to send. Changes and installs don't get a second look; [Polish](#polishing-a-tool) gives one to a tool you have.
+Each pass goes through the checks again, with a second try. If it still fails, the build fails like any other: **Retry** builds it again, or **Ask builder to fix** puts why it failed in the box for you to send. Changes and installs don't get a second look.
 
-**Settings › AI › Second look for new tools** sets which passes a new tool gets: **Critique and craft** (both, the default), **Critique only** or **Off** ([Models](models.md#building-tools)). A Polish always gets both.
+**Settings › AI › Second look for new tools** sets which passes a new tool gets: **Critique and craft** (both, the default), **Critique only** or **Off** ([Models](models.md#building-tools)).
 
 Who made a tool decides what it gets and when it goes live:
 
@@ -188,15 +188,15 @@ The panel is the tool's thread: one per tool, kept in this Hewn. In it are what 
 - A build runs in the thread, then says **v4 is ready** there, with **Reload** and **Undo**. The box stays under it: a message you send while it builds asks for a change after it.
 - The intake knows the changes still on their way to the tool, so it builds on them: yours by what you asked, an agent's only by the agent's name, never its words.
 - A message goes on from the conversation since the last build. The chat also reads the thread's last 20 entries before that conversation, the same ones a build of yours gets, so you don't explain the tool again.
-- A build you ask for gets the conversation that asked for it, and the thread's last 20 entries before that conversation: your messages, the intake's replies, and each change asked for, with who asked and how it went. Your own changes come with what you asked; an agent's change shows only that the agent asked and how it went, never its words. So does your **Ask builder to fix** on an agent's change: what you typed for the fix is there as your message. From a conversation in a panel (a Polish, a fix, held work, or one picked up from a version), only your messages go, not the intake's replies. So "like the last one" is there for the builder. An entry older than that isn't sent; it stays in the thread for you. A change an agent asks for gets none of it.
+- A build you ask for gets the conversation that asked for it, and the thread's last 20 entries before that conversation: your messages, the intake's replies, and each change asked for, with who asked and how it went. Your own changes come with what you asked; an agent's change shows only that the agent asked and how it went, never its words. So does your **Ask builder to fix** on an agent's change: what you typed for the fix is there as your message. From a conversation in a panel (a fix, held work, or one picked up from a version), only your messages go, not the intake's replies. So "like the last one" is there for the builder. An entry older than that isn't sent; it stays in the thread for you. A change an agent asks for gets none of it.
 - **Start over** sets the conversation aside, once you confirm: it stays in the thread, and your next message starts a new one.
 - Text you type and don't send stays in that tab.
 - One reply at a time: while a reply is on its way, in this tab or another, **Send** is **Stop**, and **Build** waits until it comes.
 - A reply on its way goes on if you reload or close the tab, and shows in the thread when it comes. **Stop** stops it, and your message goes back in the box.
 - The thread keeps its newest 1,000 entries: past that, the oldest go.
 - The thread stays in this Hewn: a tool you [share](sharing.md), as a file or a link, carries none of it. **Delete** keeps it, so a tool you restore has its thread back. **Delete forever** deletes it with the tool.
-- Opened on a Polish, new widgets, held work or a failed build (**Ask builder to fix**), only that conversation is in the panel. Once you build from it, that conversation and its build go into the thread, where they happened.
-- A change an [agent](agents.md) asked for goes into the thread too, also one it made with its own files: **Claude Code asked**, with what it asked, then its build. A **Polish** and an **Ask builder to fix** show the same way, with what you sent.
+- Opened on new widgets, held work or a failed build (**Ask builder to fix**), only that conversation is in the panel. Once you build from it, that conversation and its build go into the thread, where they happened.
+- A change an [agent](agents.md) asked for goes into the thread too, also one it made with its own files: **Claude Code asked**, with what it asked, then its build. An **Ask builder to fix** shows the same way, with what you sent. So does a **Polish** made before Hewn 0.5.
 - Such a change doesn't end a conversation you're in: it shows where it happened, and your next message goes on from what you'd said before it.
 - Retrying a build adds nothing: the build's line says how the retry went. Official Tools updates, quick changes (a rename, a new icon) and going back to an earlier version stay out of the thread; the tool's [versions](#versions) list them.
 
@@ -208,21 +208,9 @@ A change can build a [connection](connections.md) first, then wait for it. It ca
 
 Changes to one tool take turns: a second one waits, then starts from whatever version the first leaves. An agent's change waiting for approval doesn't hold the next one up.
 
-Text Hewn puts in the box for you ("Polish it.", what failed, why a build failed) waits for you to send it. A tool without a screen shows its operations as forms; **Give it a proper screen** asks for one. Some changes need no builder (another model [tier](models.md#tiers), a widget deleted, **Allow** on a blocked site, sample data you write yourself) and are live at once. One at a time: while one is on its way, a second is refused until the first is done, so try it again then. One that fails has no **Retry**: make the same change again (it says which). A widget you delete leaves Home when the version without it goes live, so one whose deletion fails stays where it was.
+Text Hewn puts in the box for you (what failed, why a build failed) waits for you to send it. A tool without a screen shows its operations as forms; **Give it a proper screen** asks for one. Some changes need no builder (another model [tier](models.md#tiers), a widget deleted, **Allow** on a blocked site, sample data you write yourself) and are live at once. One at a time: while one is on its way, a second is refused until the first is done, so try it again then. One that fails has no **Retry**: make the same change again (it says which). A widget you delete leaves Home when the version without it goes live, so one whose deletion fails stays where it was.
 
 A change an agent makes, or asks Hewn's builder for, waits for [your approval](#your-approval).
-
-## Polishing a tool
-
-**Polish…**, in the menu of a tool with a screen, gives a tool you have the [second look](#the-build) a new tool gets. It's for tools built before 0.4.10. The tool keeps what it does and its character (concept, colour, palette), though a tinted page turns neutral.
-
-It opens the change panel with "Polish it." in the box: add what you'd like ("the count should lead") and send. The intake proposes a **Polish**; **Build polish** starts it. Ask for something that changes what the tool does and you get a change instead. The builder gets your past conversations about the tool (kept since 0.4.6), with this one last.
-
-A tool without sample data gets some first. A Polish takes about as long as a new tool's second look.
-
-**Show the builder my own data**, off unless you tick it, puts a copy of your entries in the screenshots instead of sample data. The builder's model then sees them; it's told to keep them out of the tool's files, and your data isn't touched.
-
-If a pass fails, nothing goes live and the tool stays as it was: **Retry** polishes it again, or **Ask builder to fix** puts why it failed in the box for you to send. Only you can start a Polish: it costs more than a change, and the choice about your data is yours.
 
 ## Instructions
 
@@ -235,7 +223,7 @@ Edit them, one rule per line, in Settings › AI › **Instructions for building
 The build says why (a failing test, an invalid manifest, an error on its screen, with a screenshot), with its log open. A tool you already had keeps running its version.
 
 - **Ask builder to fix** opens the change panel (for a new tool, New) with why it failed in the box. Add to it or cut it; nothing starts until you send it. It can't once you've discarded the build, or once the tool has another version: ask for the change again then.
-- What you send, and **Retry**, carry on from the build's files for a day after it failed, with the failure as context, so they take a fraction of the first attempt. A Polish carries on the same way. A build you stopped carries on too.
+- What you send, and **Retry**, carry on from the build's files for a day after it failed, with the failure as context, so they take a fraction of the first attempt. A build you stopped carries on too.
 - A build gets up to three attempts on its own (Settings › AI › Build attempts).
 - **Discard** puts a failed build aside: it leaves the Inbox, Activity keeps it, nothing about the tool changes.
 - A retried build's card says by which build and how that went.
