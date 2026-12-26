@@ -131,7 +131,7 @@ export const operations = {
       });
     // Streaks as of today: a habit not checked in yet today still has yesterday's run.
     const runs = day(db, date).filter((h) => h.streak >= 2).sort((a, b) => b.streak - a.streak).slice(0, 3);
-    if (runs.length) lines.push({ id: "streaks", label: "Streaks", text: `Streaks: ${runs.map((h) => `${h.name}, ${h.streak} days`).join("; ")}.`.slice(0, 300) });
+    if (runs.length) lines.push({ id: "streaks", label: "Streaks", text: `Streaks: ${runs.map((h) => `${h.name}, ${h.streak} days`).join(". ")}.`.slice(0, 300) });
     return { lines };
   },
 

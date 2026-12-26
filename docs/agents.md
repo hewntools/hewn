@@ -30,7 +30,7 @@ Or, in the web client: **Agents → Add… → An agent that uses your apps**. F
 - **Codex:** adds a pointer to `~/.codex/AGENTS.md` (Codex needs it to think of Hewn), then `codex mcp add hewn --url …`, which signs it in.
 - **OpenCode:** registers Hewn in its global config (`opencode mcp add hewn --url …`, in `~/.config/opencode/opencode.json`), adds a pointer to `~/.config/opencode/AGENTS.md` (OpenCode reads that, not Hewn's own description), then signs it in (`opencode mcp auth hewn`). If you had no `~/.config/opencode/AGENTS.md` before, OpenCode now reads it instead of `~/.claude/CLAUDE.md`: move any rules you kept there.
 
-Each one also gets the Skill **build a Hewn tool** ([Apps an agent writes itself](building-tools.md#tools-an-agent-writes-itself), [source on GitHub](https://github.com/hewntools/hewn/tree/main/skills/build-a-hewn-tool)): Claude Code in `~/.claude/skills/build-a-hewn-tool/`, Codex and OpenCode in `~/.agents/skills/build-a-hewn-tool/`. Setup and `hewn upgrade` keep it matching your Hewn; Hewn never touches your other skills.
+Each one also gets the Skill **build a Hewn app** ([Apps an agent writes itself](building-tools.md#tools-an-agent-writes-itself), [source on GitHub](https://github.com/hewntools/hewn/tree/main/skills/build-a-hewn-app)): Claude Code in `~/.claude/skills/build-a-hewn-app/`, Codex and OpenCode in `~/.agents/skills/build-a-hewn-app/`. Setup and `hewn upgrade` keep it matching your Hewn, and remove its folder under its old name, `build-a-hewn-tool`, where Hewn put it. Hewn never touches your other skills. After an upgrade, Hewn also rewrites the Hewn block in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.config/opencode/AGENTS.md` as it starts, so it names the Skill as it is now.
 
 Start a new agent session afterwards, so it sees the apps.
 
@@ -63,7 +63,7 @@ Then:
 
    ```
    ## Hewn
-   My personal data and tools (e.g. activity logs, trackers) live in the `hewn` MCP server.
+   My personal data and apps (e.g. activity logs, trackers) live in the `hewn` MCP server.
    When I ask about myself, my activities or my records, look there first: search for and use the hewn tools.
    ```
 

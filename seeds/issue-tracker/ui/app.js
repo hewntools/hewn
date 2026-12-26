@@ -123,7 +123,7 @@
         <span class="bars" role="group" aria-labelledby="p-${i.key}">${LEVELS.map((p, k) => `<button type="button" data-p="${p}" class="${k <= at ? "on" : ""}" aria-pressed="${i.priority === p}" aria-label="${WORD[p]}" title="${WORD[p]}"></button>`).join("")}</span>
         <span class="word">${i.priority ? WORD[i.priority] : "None"}</span>
       </div>
-      <label class="field"><span class="field-label">Your note</span><textarea maxlength="2000" data-note>${esc(i.note)}</textarea></label>
+      <label class="field"><span class="field-label">Note</span><textarea maxlength="2000" data-note>${esc(i.note)}</textarea></label>
     </div>`;
   }
 

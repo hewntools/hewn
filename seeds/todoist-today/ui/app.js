@@ -150,18 +150,21 @@
 
   async function add(ev) {
     ev.preventDefault();
-    const content = $("add-content").value.trim();
-    if (!content) return;
-    const when = $("add-when").value.trim();
-    $("add-go").disabled = true;
+    // The task, and when in Todoist's words ("tomorrow", "every friday"), today when left empty. Enter in either adds
+    // (#666: no Add button).
+    const box = $("add-content");
+    const whenBox = $("add-when");
+    const content = box.value.trim();
+    const when = whenBox.value.trim();
+    if (!content || box.readOnly) return;
+    box.readOnly = whenBox.readOnly = true;
     const r = await call("add", { content, ...(when ? { due_string: when } : {}) });
-    $("add-go").disabled = false;
+    box.readOnly = whenBox.readOnly = false;
     if (r.error) return toast(r.error);
     const { added, ...rest } = r.result;
     data = rest;
     draw();
-    $("add-content").value = "";
-    $("add-when").value = "";
+    box.value = whenBox.value = "";
     toast(added.today ? `“${added.content}” is in Todoist, for today.` : `“${added.content}” is in Todoist${added.due_date ? `, due ${short(added.due_date)}` : ""}.`);
   }
 
@@ -172,6 +175,10 @@
     if (u) untick(u.getAttribute("data-untick"));
   });
   $("add").addEventListener("submit", add);
+  // Two boxes and no button: a form submits on Enter only with one box, so Enter is taken here.
+  $("add").addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && !ev.isComposing) add(ev);
+  });
   $("refresh").addEventListener("click", () => refresh(false));
   $("retry").addEventListener("click", () => refresh(false));
 

@@ -5,7 +5,7 @@
 type Ctx = { secrets: Record<string, string | undefined> };
 
 const API = "https://api.todoist.com/api/v1";
-const NEW_TOKEN = "Copy your API token from Todoist (Settings › Integrations › Developer, app.todoist.com/app/settings/integrations/developer) and paste it on this connection's page.";
+const NEW_TOKEN = "Copy your API token from Todoist (Settings › Integrations › Developer, app.todoist.com/app/settings/integrations/developer) and paste it under Connections.";
 
 /** What went wrong with a request, with what to do about it. */
 class TodoistError extends Error {
@@ -19,7 +19,7 @@ class TodoistError extends Error {
 /** A request to Todoist's API with the token; the response when it's 2xx, else a TodoistError that says what to do. */
 async function request(ctx: Ctx, method: "GET" | "POST", path: string, what: string, body?: unknown): Promise<Response> {
   const token = ctx.secrets.TODOIST_TOKEN;
-  if (!token) throw new TodoistError(0, `No Todoist token yet. ${NEW_TOKEN}`);
+  if (!token) throw new TodoistError(0, `No Todoist secret yet. ${NEW_TOKEN}`);
   const headers: Record<string, string> = { accept: "application/json", authorization: `Bearer ${token}`, "user-agent": "hewn-todoist/1 (+https://github.com/hewntools/hewn)" };
   if (body !== undefined) headers["content-type"] = "application/json";
   const r = await fetch(`${API}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -34,13 +34,13 @@ async function request(ctx: Ctx, method: "GET" | "POST", path: string, what: str
   })();
   const message = parsed ? String(parsed.error ?? "") : said.slice(0, 200);
   // Hewn's own refusal (a host not approved, the network off) isn't Todoist's answer.
-  if (r.status === 403 && said.startsWith("egress denied")) throw new TodoistError(403, `Hewn didn't send the request: ${said.slice("egress denied: ".length)}.`);
-  if (r.status === 401) throw new TodoistError(401, `Todoist refused the token: it's wrong, or it was reset. ${NEW_TOKEN}`);
+  if (r.status === 403 && said.startsWith("egress denied")) throw new TodoistError(403, `The request wasn't sent: ${said.slice("egress denied: ".length)}.`);
+  if (r.status === 401) throw new TodoistError(401, `Todoist refused the secret. It's wrong, or it was reset. ${NEW_TOKEN}`);
   if (r.status === 429) {
     const wait = Number(r.headers.get("retry-after") ?? parsed?.error_extra?.retry_after);
-    throw new TodoistError(429, `Todoist's rate limit for this token is used up${Number.isFinite(wait) && wait > 0 ? `; try again in ${Math.ceil(wait)} seconds` : ""}.`);
+    throw new TodoistError(429, `Todoist's rate limit for this secret is used up${Number.isFinite(wait) && wait > 0 ? `. Try again in ${Math.ceil(wait)} seconds` : ""}.`);
   }
-  if (r.status === 404) throw new TodoistError(404, `${what[0]!.toUpperCase()}${what.slice(1)} isn't there, or this token can't reach it.`);
+  if (r.status === 404) throw new TodoistError(404, `${what[0]!.toUpperCase()}${what.slice(1)} isn't there, or this secret can't reach it.`);
   throw new TodoistError(r.status, `Todoist answered ${r.status} for ${what}${message ? `: ${message}` : ""}.`);
 }
 
@@ -84,10 +84,11 @@ const page = (input: { cursor?: string; limit?: number }) => {
 
 export const operations = {
   async "health@1"(_input: unknown, ctx: Ctx) {
-    if (!ctx.secrets.TODOIST_TOKEN) return { status: "broken", detail: `No token yet. ${NEW_TOKEN}` };
+    if (!ctx.secrets.TODOIST_TOKEN) return { status: "broken", detail: `No secret yet. ${NEW_TOKEN}` };
     try {
-      const u = (await (await request(ctx, "GET", "/user", "the token's account")).json()) as { full_name?: string | null };
-      return { status: "connected", detail: u.full_name ? `Connected as ${u.full_name}.` : "Connected." };
+      await (await request(ctx, "GET", "/user", "the secret's account")).json();
+      // A status line only when it needs you: none while the token works.
+      return { status: "connected" };
     } catch (e) {
       if (e instanceof TodoistError && e.status === 401) return { status: "expired", detail: e.message };
       return { status: "broken", detail: (e as Error).message };

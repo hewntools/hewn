@@ -70,16 +70,16 @@
 
   { "name": "widget shows 3 medium and 5 large rows", "operation": "widget_upcoming", "version": 1, "input": { "today": "2026-10-20" }, "expect": {
     "medium": { "template": "list", "items": [
-      { "title": "Ben · Birthday", "detail": "in 5 days", "value": "1 idea" },
-      { "title": "Ada · Birthday", "detail": "in 13 days", "value": "bought ✓" },
+      { "title": "Ben, Birthday", "detail": "in 5 days", "value": "1 idea" },
+      { "title": "Ada, Birthday", "detail": "in 13 days", "value": "bought ✓" },
       { "title": "Wedding anniversary", "detail": "in 21 days" }
     ] },
     "large": { "template": "list", "items": [
-      { "title": "Ben · Birthday" },
-      { "title": "Ada · Birthday" },
+      { "title": "Ben, Birthday" },
+      { "title": "Ada, Birthday" },
       { "title": "Wedding anniversary" },
-      { "title": "Ada · Christmas Eve", "detail": "in 65 days", "value": "1 idea" },
-      { "title": "Ben · Christmas Eve", "detail": "in 65 days", "value": "1 idea" }
+      { "title": "Ada, Christmas Eve", "detail": "in 65 days", "value": "1 idea" },
+      { "title": "Ben, Christmas Eve", "detail": "in 65 days", "value": "1 idea" }
     ] }
   } },
   { "name": "widget draws with defaults", "operation": "widget_upcoming", "version": 1, "input": {}, "expect": { "medium": { "template": "list" }, "large": { "template": "list" } } },

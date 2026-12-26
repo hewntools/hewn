@@ -7,7 +7,7 @@ type Ctx = { secrets: Record<string, string | undefined> };
 
 const API = "https://personal.connectapi.garmin.com";
 const TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token";
-const NEW_KEY = "Make a new key in Garmin Connect on the web (connect.garmin.com/app/settings/personalApiToken) and paste it on this connection's page.";
+const NEW_KEY = "Make a new key in Garmin Connect on the web (connect.garmin.com/app/settings/personalApiToken) and paste it under Connections.";
 const DAY = 86_400_000;
 
 /** What went wrong with a request, with what to do about it. `keyRefused` is Garmin refusing the key itself. */
@@ -34,7 +34,7 @@ async function said(r: Response): Promise<string> {
 async function hewnRefused(r: Response): Promise<void> {
   if (r.status !== 403) return;
   const body = await r.clone().text().catch(() => "");
-  if (body.startsWith("egress denied")) throw new GarminError(`Hewn didn't send the request: ${body.slice("egress denied: ".length)}.`);
+  if (body.startsWith("egress denied")) throw new GarminError(`The request wasn't sent: ${body.slice("egress denied: ".length)}.`);
 }
 
 /** When a token expires (ms), from its JWT `exp`; an hour from now if it doesn't say. */
@@ -58,14 +58,14 @@ async function exchange(key: string): Promise<string> {
   await hewnRefused(r);
   if (r.status === 400 || r.status === 401 || r.status === 403) {
     cached = null; // A key Garmin refuses reads nothing more, not even with the token it gave before.
-    throw new GarminError(`Garmin refused the Personal API key: it's wrong, expired or revoked (a key lasts a year at most). ${NEW_KEY}`, true);
+    throw new GarminError(`Garmin refused the secret. It's wrong, expired or revoked (a Personal API key lasts a year at most). ${NEW_KEY}`, true);
   }
   if (!r.ok) {
     const m = await said(r);
     throw new GarminError(`Garmin answered ${r.status} when asked for a token${m ? `: ${m}` : ""}.`);
   }
   const token = (await r.text()).trim();
-  if (!token) throw new GarminError("Garmin gave no token for the key.");
+  if (!token) throw new GarminError("Garmin gave no token for the secret.");
   cached = { key, token, expires: expiresAt(token) };
   return token;
 }
@@ -73,7 +73,7 @@ async function exchange(key: string): Promise<string> {
 /** A token for the key: the one in memory while it has more than five minutes left, else a new one. */
 async function token(ctx: Ctx, fresh = false): Promise<string> {
   const key = ctx.secrets.GARMIN_API_KEY?.trim();
-  if (!key) throw new GarminError(`No Personal API key yet. ${NEW_KEY}`, true);
+  if (!key) throw new GarminError(`No Garmin secret yet. ${NEW_KEY}`, true);
   if (!fresh && cached && cached.key === key && cached.expires - Date.now() > 300_000) return cached.token;
   return exchange(key);
 }
@@ -92,7 +92,7 @@ async function get(ctx: Ctx, path: string, query: Record<string, string | number
       const body = await r.text();
       return body.trim() ? JSON.parse(body) : null;
     }
-    if (r.status === 401) throw new GarminError(`Garmin refused the token it gave for the key. ${NEW_KEY}`, true);
+    if (r.status === 401) throw new GarminError(`Garmin refused the token it gave for the secret. ${NEW_KEY}`, true);
     if (r.status === 429) throw new GarminError("Garmin's limit on requests is used up for now. Try again later.");
     const m = await said(r);
     throw new GarminError(`Garmin answered ${r.status} for ${what}${m ? `: ${m}` : ""}.`);
@@ -113,7 +113,7 @@ function range(input: { start?: string; end?: string }, max: number): { start: s
   const startMs = Date.parse(`${start}T00:00:00Z`);
   if (!Number.isFinite(startMs) || iso(startMs) !== start) throw new Error(`${start} isn't a date.`);
   if (startMs > endMs) throw new Error(`start (${start}) is after end (${end}).`);
-  if ((endMs - startMs) / DAY + 1 > max) throw new Error(`Garmin gives at most ${max} days at a time; ${start} to ${end} is ${(endMs - startMs) / DAY + 1}.`);
+  if ((endMs - startMs) / DAY + 1 > max) throw new Error(`Garmin gives at most ${max} days at a time, and ${start} to ${end} is ${(endMs - startMs) / DAY + 1}.`);
   return { start, end };
 }
 
@@ -126,7 +126,7 @@ function list(body: unknown, what: string, field?: string): Record<string, unkno
   const v = field && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>)[field] : body;
   if (Array.isArray(v)) return v.filter((x): x is Record<string, unknown> => !!x && typeof x === "object");
   const sent = Array.isArray(body) ? "a list" : typeof body === "object" ? `an object with ${Object.keys(body).slice(0, 10).join(", ") || "no fields"}` : `a ${typeof body}`;
-  throw new GarminError(`Garmin's answer for ${what} wasn't the list this connection reads${field ? ` (under ${field})` : ""}: it sent ${sent}.`);
+  throw new GarminError(`Garmin's answer for ${what} wasn't a list${field ? ` (under ${field})` : ""}: it sent ${sent}.`);
 }
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -167,10 +167,11 @@ type Range = { start?: string; end?: string };
 
 export const operations = {
   async "health@1"(_input: unknown, ctx: Ctx) {
-    if (!ctx.secrets.GARMIN_API_KEY?.trim()) return { status: "broken", detail: `No Personal API key yet. ${NEW_KEY}` };
+    if (!ctx.secrets.GARMIN_API_KEY?.trim()) return { status: "broken", detail: `No secret yet. ${NEW_KEY}` };
     try {
-      const t = await token(ctx, true);
-      return { status: "connected", detail: `Garmin takes the key; its token lasts until ${new Date(expiresAt(t)).toISOString().slice(0, 16).replace("T", " ")} UTC.` };
+      await token(ctx, true);
+      // A status line only when it needs you: none while the key works.
+      return { status: "connected" };
     } catch (e) {
       if (e instanceof GarminError && e.keyRefused) return { status: "expired", detail: e.message };
       return { status: "broken", detail: (e as Error).message };

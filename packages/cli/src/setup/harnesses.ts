@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
-import { SKILL_NAME } from "@hewntools/core/skill.ts";
+import { basename, dirname, join } from "node:path";
+import { OLD_SKILL_NAMES, SKILL_NAME } from "@hewntools/core/skill.ts";
 import type { HarnessStatus } from "@hewntools/host-workerd/surface/host.ts";
 import { readSkill } from "../app-dir.ts";
 import { MARKDOWN, removeBlock, SHELL, writeBlock } from "./blocks.ts";
@@ -209,17 +209,38 @@ export function harnesses(exec: Exec = realExec): Harness[] {
  * Skill's folder there.
  */
 export type SkillsAt = "claude" | "agents";
-export const skillDir = (home: string, at: SkillsAt) => join(home, at === "claude" ? ".claude" : ".agents", "skills", SKILL_NAME);
+export const skillDir = (home: string, at: SkillsAt, name = SKILL_NAME) => join(home, at === "claude" ? ".claude" : ".agents", "skills", name);
 /** Both of Hewn's Skill folders in `home` (uninstall removes what's there). */
 export const skillDirs = (home: string) => [skillDir(home, "claude"), skillDir(home, "agents")];
 
-/** The Skill into an agent's skills folder, replacing what was there (none when this Hewn ships none). */
+/**
+ * The Skill's folders under an earlier name (build-a-hewn-tool) in `home` that Hewn wrote: nothing in them but
+ * a SKILL.md whose name is that one. Setup and the upgrade remove them, so no agent ends up with two; a folder
+ * with anything else in it isn't Hewn's alone, and stays.
+ */
+export function oldSkillDirs(home: string, at?: SkillsAt): string[] {
+  const ats: SkillsAt[] = at ? [at] : ["claude", "agents"];
+  return ats.flatMap((a) => OLD_SKILL_NAMES.map((name) => skillDir(home, a, name))).filter((dir) => {
+    const file = join(dir, "SKILL.md");
+    if (!existsSync(file)) return false;
+    const name = /^---\nname: (\S+)\n/.exec(readFileSync(file, "utf8"))?.[1];
+    return OLD_SKILL_NAMES.includes(name ?? "") && readdirSync(dir).every((f) => f === "SKILL.md");
+  });
+}
+
+/** The Skill into an agent's skills folder, replacing what was there (none when this Hewn ships none); the old-named one goes. */
 function skillSteps(home: string, at: SkillsAt): Step[] {
   const text = readSkill();
   if (!text) return [];
   const dir = skillDir(home, at);
   const file = join(dir, "SKILL.md");
-  return [{ describe: `write the Skill ${SKILL_NAME} to ${file}`, kind: "skill", file, run: () => (mkdirSync(dir, { recursive: true }), writeFileSync(file, text)) }];
+  // One step: the Skill written, then its old-named folder for this agent removed, if Hewn wrote one.
+  const run = () => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, text);
+    for (const old of oldSkillDirs(home, at)) rmSync(old, { recursive: true, force: true });
+  };
+  return [{ describe: `write the Skill ${SKILL_NAME} to ${file}`, kind: "skill", file, run }];
 }
 
 /**
@@ -228,12 +249,61 @@ function skillSteps(home: string, at: SkillsAt): Step[] {
  */
 export function refreshSkill(home: string, list: Harness[], text: string | undefined = readSkill()): string[] {
   if (!text) return [];
-  const dirs = new Set([...list.filter((h) => h.registered(home)).map((h) => skillDir(home, h.skills)), ...skillDirs(home).filter((d) => existsSync(join(d, "SKILL.md")))]);
+  const olds = (["claude", "agents"] as SkillsAt[]).map((at) => ({ at, dirs: oldSkillDirs(home, at) }));
+  const dirs = new Set([
+    ...list.filter((h) => h.registered(home)).map((h) => skillDir(home, h.skills)),
+    ...skillDirs(home).filter((d) => existsSync(join(d, "SKILL.md"))),
+    // Where setup put it under its old name, it goes under its new one.
+    ...olds.filter((o) => o.dirs.length).map((o) => skillDir(home, o.at)),
+  ]);
   for (const dir of dirs) {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "SKILL.md"), text);
   }
+  for (const old of olds.flatMap((o) => o.dirs)) rmSync(old, { recursive: true, force: true });
   return [...dirs];
+}
+
+/**
+ * On upgrade: the pointer block, as this Hewn now writes it, where setup put one (Claude Code's CLAUDE.md, Codex's
+ * and OpenCode's AGENTS.md), so it never names a Skill that's gone. Only the block changes. The files it changed.
+ */
+export function refreshPointers(home: string): string[] {
+  const files = [join(home, ".claude", "CLAUDE.md"), join(home, ".codex", "AGENTS.md"), join(opencodeConfigDir(home), "AGENTS.md")];
+  const changed: string[] = [];
+  for (const f of files) {
+    const before = existsSync(f) ? readFileSync(f, "utf8") : "";
+    if (!before.includes(MARKDOWN.begin)) continue;
+    writeBlock(f, AGENT_POINTER, MARKDOWN);
+    if (readFileSync(f, "utf8") !== before) changed.push(f);
+  }
+  return changed;
+}
+
+/**
+ * Whether this `hewn serve` is the owner's own Hewn, whose agents' files (the Skill, the pointer blocks in the user's
+ * home) it may bring up to date as it starts: the one the installed service runs, or, with no service installed, one
+ * on the default home (`hewn serve` in the foreground). Never a hosted Hewn (it has no agents of its own), a copy
+ * (a restore drill: HEWN_SCHEDULES, HEWN_NETWORK) or a Hewn on another home beside it (a test's, HEWN_HOME).
+ */
+export function agentFilesAreOurs(o: { homeRoot: string; env: NodeJS.ProcessEnv; hosted: boolean; copy: boolean; serviceHomeRoot?: string }): boolean {
+  if (o.hosted || o.copy) return false;
+  if (o.serviceHomeRoot !== undefined) return o.serviceHomeRoot === o.homeRoot;
+  return !o.env.HEWN_HOME;
+}
+
+/**
+ * Once per version, as Hewn starts: the Skill and the pointer blocks as this version writes them (refreshSkill,
+ * refreshPointers). An upgrade runs its own refresh from the process that was running before it, the old code, which
+ * knows the Skill only by its old name and path; this runs from the new code, on every way a Hewn gets new code (hewn
+ * upgrade, npm, a hosted Hewn's own update). `marker` (in Hewn's home) holds the version it last ran for.
+ */
+export function refreshAgentFilesOnce(home: string, list: Harness[], marker: string, version: string, text: string | undefined = readSkill()): { skill: string[]; pointers: string[] } | null {
+  if (existsSync(marker) && readFileSync(marker, "utf8").trim() === version) return null;
+  const done = { skill: refreshSkill(home, list, text), pointers: refreshPointers(home) };
+  mkdirSync(dirname(marker), { recursive: true });
+  writeFileSync(marker, `${version}\n`);
+  return done;
 }
 
 /** OpenCode's global config directory: `$XDG_CONFIG_HOME/opencode` for your own home, else `<home>/.config/opencode`. */

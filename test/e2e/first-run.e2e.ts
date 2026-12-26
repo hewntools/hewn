@@ -1050,7 +1050,7 @@ try {
       const field = key.locator('input[type="password"]');
       const said = key.getByRole("alert");
       for (const [answer, refused] of [
-        [(r: any) => r.fulfill({ json: { status: "expired", detail: "GitHub refused the token." } }), true],
+        [(r: any) => r.fulfill({ json: { status: "expired", detail: "GitHub refused the secret." } }), true],
         [(r: any) => r.fulfill({ json: { status: "broken", detail: "GitHub answered 502." } }), false],
         [(r: any) => r.fulfill({ status: 503, json: { error: "unavailable" } }), false],
         [(r: any) => r.abort("internetdisconnected"), false],
@@ -1059,7 +1059,7 @@ try {
         try {
           await field.fill("github_pat_e2e");
           await key.getByRole("button", { name: "Save" }).click();
-          await said.filter({ hasText: refused ? "GitHub refused the token." : "GitHub couldn't be reached to check the token. It's saved: press Save to check again." }).waitFor();
+          await said.filter({ hasText: refused ? "GitHub refused the secret." : "GitHub couldn't be reached to check the token. It's saved: press Save to check again." }).waitFor();
           if ((await field.inputValue()) !== (refused ? "" : "github_pat_e2e")) throw new Error(`after ${refused ? "a refusal" : "no reach"}, the field holds "${await field.inputValue()}"`);
           if (!(await key.isVisible())) throw new Error("the token sheet closed");
         } finally {
@@ -1994,7 +1994,7 @@ try {
     // Source code ›, with the code glyph before its words (#675).
     await page.locator(".hub-what .install-source", { hasText: "Source code ›" }).locator(".btn-glyph").waitFor();
     const key = page.locator(".secret-card");
-    await key.getByText("A GitHub token", { exact: true }).waitFor();
+    await key.getByText("GitHub secret", { exact: true }).waitFor();
     await key.getByText("Paste it under Connections › GitHub › Set up once it's installed. Only this connection can use it.", { exact: true }).waitFor();
     const where = await key.getByRole("link", { name: "Where to make one ›" }).getAttribute("href");
     if (where !== "https://github.com/settings/personal-access-tokens/new") throw new Error(`Where to make one: ${where}`);
@@ -2324,7 +2324,7 @@ try {
       const long = `Steps:\n${"A step that happened. ".repeat(400)}`;
       await fb.getByLabel("Subject").fill("A long one");
       await fb.getByLabel("Body").fill(long);
-      await fb.getByText("The text is too long to fill in on GitHub's page. Pressing Post puts it on your clipboard, to paste there.", { exact: true }).waitFor();
+      await fb.getByText("Too long for GitHub's page. Press Post on GitHub to copy the text, then paste it there.", { exact: true }).waitFor();
       const [tab2] = await Promise.all([page.context().waitForEvent("page"), fb.getByRole("link", { name: "Post on GitHub ↗" }).click()]);
       await tab2.waitForLoadState();
       const asked = new URL(tab2.url()).searchParams;
@@ -2361,7 +2361,7 @@ try {
     while (Date.now() < until && !(await sv.admin("status", {})).capabilities.find((c: any) => c.id === "github")?.version) await new Promise((r) => setTimeout(r, 500));
     try {
       const build = await install("hewn-feedback", "Hewn Feedback");
-      const sheet = page.locator("dialog[open]", { hasText: "Allow Hewn Feedback to" });
+      const sheet = page.locator("dialog[open]", { hasText: "Allow Hewn Feedback" });
       await sheet.getByText("· optional").first().waitFor({ timeout: 120_000 });
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
       await page.waitForURL(/#\/app\/hewn-feedback$/);
@@ -2434,7 +2434,7 @@ try {
     await page.locator("dialog[open]", { hasText: "Install GitHub" }).getByRole("button", { name: "Install", exact: true }).click();
     await page.waitForURL(/#\/b\//);
     try {
-      const sheet = page.locator("dialog[open]", { hasText: "Allow GitHub to" });
+      const sheet = page.locator("dialog[open]", { hasText: "Allow GitHub" });
       await sheet.getByPlaceholder("Paste value").waitFor({ timeout: 120_000 });
       await page.screenshot({ path: shot("connection-done-sheet") });
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
@@ -3413,7 +3413,7 @@ export const operations = {
       await row.getByText("waits for your approval").waitFor();
       if (!(await row.locator(".app-icon").count())) throw new Error("the row has no icon");
       if (await row.getByRole("button").count()) throw new Error("the row has a button");
-      if (await row.getByText("used by").count()) throw new Error("the row says what uses it");
+      if (await row.locator(".account-user").count()) throw new Error("the row shows what uses it");
       await page.screenshot({ path: shot("accounts-held") });
       // Home shows no connection, and the Inbox lists it.
       await page.goto(`${web}/#/`);
@@ -3506,8 +3506,9 @@ export const operations = {
       } finally {
         await tab.close();
       }
-      await row.getByText("used by").waitFor({ timeout: 15_000 });
-      if (await row.getByText("waits for your approval").count()) throw new Error("an allowed connection still waits");
+      // Allowed and connected: its name alone, no state (#673); no app uses it yet, so nothing at the right.
+      await row.getByText("waits for your approval").waitFor({ state: "detached", timeout: 15_000 });
+      if (await row.locator(".pill").count()) throw new Error(`a connected connection shows a state: ${await row.locator(".pill").first().innerText()}`);
       await row.click();
       await page.waitForURL(/#\/c\/secret-echo$/);
     } finally {
