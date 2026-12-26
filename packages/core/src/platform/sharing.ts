@@ -97,9 +97,10 @@ export interface HubCard {
   kind: "capability" | "connection";
   /**
    * What it needs: hosts it reaches, a model tier, other tools. Nothing when it needs nothing. `settingHosts`: the
-   * settings a host comes from (`config:NAME`), the owner's to set after install, such as a Ghost site's address.
+   * settings a host comes from (`config:NAME`), the owner's to set after install, such as a Ghost site's address,
+   * each with the setting's description to name it by.
    */
-  needs: { hosts: string[]; settingHosts: string[]; model: string | null; tools: string[] };
+  needs: { hosts: string[]; settingHosts: { name: string; description: string | null }[]; model: string | null; tools: string[] };
   /** Other tools it works with but doesn't need (marked optional, ABI 2.9): it runs without them. */
   worksWith: string[];
   /** The tools it needs (not those it works with) that you don't have yet, or not with the operations it calls: installed first, or its build fails. */
@@ -784,7 +785,7 @@ export class Sharing extends Domain {
       tags: t.listing.tags,
       version: t.listing.version,
       official: true,
-      needs: { hosts: (m.requires?.hosts ?? []).filter((x) => !x.startsWith("config:")), settingHosts: (m.requires?.hosts ?? []).filter((x) => x.startsWith("config:")).map((x) => x.slice(7)), model: m.requires?.model ? (m.requires.model.tier ?? "model") : null, tools: (m.requires?.capabilities ?? []).filter((c) => !c.optional).map((c) => c.id) },
+      needs: { hosts: (m.requires?.hosts ?? []).filter((x) => !x.startsWith("config:")), settingHosts: (m.requires?.hosts ?? []).filter((x) => x.startsWith("config:")).map((x) => ({ name: x.slice(7), description: (m.config ?? []).find((c) => c.name === x.slice(7))?.description?.trim() || null })), model: m.requires?.model ? (m.requires.model.tier ?? "model") : null, tools: (m.requires?.capabilities ?? []).filter((c) => !c.optional).map((c) => c.id) },
       worksWith: (m.requires?.capabilities ?? []).filter((c) => c.optional).map((c) => c.id),
       missing: this.missingFor(m),
       installed: this.installedAs(t) !== null,

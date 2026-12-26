@@ -24,6 +24,9 @@ const imageUrl = (c, name) => `/api/hub/${enc(c.id)}/image/${name}?v=${enc(c.rel
  * dark page, when it has one. It follows a change live: the owner's choice in Settings, or the system's while
  * Appearance follows it (themedImages).
  */
+/** A setting named by its description, cut before its example ("Your site's API URL, e.g. https://…" → "Your site's API URL"). */
+const settingName = (description) => description?.split(/[,;(]?\s*(?:e\.g\.|for example\b|such as\b)/i)[0].replace(/[.\s]+$/, "") || "An address";
+
 function shotImg(c, name, attrs = {}) {
   const light = imageUrl(c, name);
   const dark = c.images.includes(`${name}-dark`) ? imageUrl(c, `${name}-dark`) : light;
@@ -288,8 +291,8 @@ async function hubToolPage(id, q) {
   const names = { all: new Map(all.map((c) => [c.id, c])), shelf };
   const needs = [
     ...t.needs.hosts.map((x) => h("li", {}, h("span", { class: "pill" }, "host"), h("div", { class: "grow" }, h("span", {}, x)))),
-    // A host the owner sets (a Ghost site's address): named by its setting, as the grants sheet names it.
-    ...(t.needs.settingHosts ?? []).map((x) => h("li", {}, h("span", { class: "pill" }, "host"), h("div", { class: "grow" }, h("span", {}, "The host in ", h("span", { class: "mono" }, x)), h("span", { class: "sub" }, "You set it after install")))),
+    // A host the owner sets (a Ghost site's address): named in a sentence by its setting's description, without its example.
+    ...(t.needs.settingHosts ?? []).map((x) => h("li", {}, h("span", { class: "pill" }, "host"), h("div", { class: "grow" }, h("span", {}, `${settingName(x.description)}, which you set after install.`)))),
     t.needs.model && h("li", {}, h("span", { class: "pill accent" }, "model"), h("div", { class: "grow" }, h("span", {}, "Use a model"), h("span", { class: "sub" }, `${titleCase(t.needs.model)} tier · asked on first use`))),
     ...t.needs.tools.map((x) => h("li", {}, h("span", { class: "pill accent" }, "tool"), h("div", { class: "grow" }, h("span", {}, "Uses ", toolRef(x, names))))),
     ...(t.worksWith ?? []).map((x) => h("li", {}, h("span", { class: "pill" }, "tool"), h("div", { class: "grow" }, h("span", {}, "Works with ", toolRef(x, names)), h("span", { class: "sub" }, "Optional")))),

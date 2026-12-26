@@ -16,7 +16,7 @@
   "config": [
     {
       "name": "GHOST_API_URL",
-      "description": "Your site's API URL, e.g. https://example.ghost.io"
+      "description": "Your Ghost site's API URL, e.g. https://example.ghost.io"
     }
   ],
   "requires": {

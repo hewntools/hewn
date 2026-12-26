@@ -84,7 +84,7 @@ describe("Ghost connection (#685)", () => {
   test("its card in Official Tools says it reaches the host the owner sets", () => {
     const card = t.platform.hubCards(USER, readShelf(join(import.meta.dirname, "..", "seeds")).tools).find((c) => c.id === "ghost")!;
     assert.equal(card.kind, "connection");
-    assert.deepEqual(card.needs, { hosts: [], settingHosts: ["GHOST_API_URL"], model: null, tools: [] });
+    assert.deepEqual(card.needs, { hosts: [], settingHosts: [{ name: "GHOST_API_URL", description: "Your Ghost site's API URL, e.g. https://example.ghost.io" }], model: null, tools: [] });
   });
 
   test("its host is the site the owner sets, and health names the site", async () => {
