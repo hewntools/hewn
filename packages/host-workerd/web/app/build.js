@@ -6,7 +6,7 @@ import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
 import { goAfter, goWith, hues, moment, onLeave, put, rewriter, sandboxNotice, settings, stillHere, topBar, view } from "./frame.js";
 import { grantsSheet, setUpText } from "./grants.js";
-import { sourceSheet } from "./install.js";
+import { guideStrip, sourceSheet } from "./install.js";
 import { modelWords } from "./home.js";
 import { pollInbox } from "./inbox.js";
 import { route } from "./router.js";
@@ -98,6 +98,9 @@ const unresolvedFailures = (builds) =>
 /** V6 A build that waits its turn says for what, the same in the drawer, the Inbox and Activity. */
 const waitingPill = (b) => kindTag(b.queued ? "waiting for the change before it" : "waiting", "warn");
 
+/** Get started, the guide an install can come from (#679). */
+const GET_STARTED = "get-started";
+
 /** Real milestones only (no progress bars): spec ✓ code ✓ tests 4/6 (reviewing design) you, or waiting. */
 function milestones(b) {
   if (b.status === "waiting") return h("span", { class: "milestones" }, waitingPill(b));
@@ -116,9 +119,14 @@ function milestones(b) {
   );
 }
 
-async function buildPage(id) {
-  const panel = buildPanel(id, {});
-  view(...moment({ left: "-60px", bottom: "-20px" }, topBar(""), sandboxNotice(), h("div", { class: "build-center" }, panel.el)));
+async function buildPage(id, q) {
+  // An install from Official Apps while Get started is in progress (`?guide=get-started`, #679, 679-return): a strip
+  // over the card leads back to it, and Open keeps the way back in the app's bar.
+  const gs = q?.get("guide") === GET_STARTED ? await caps().then((all) => all.get(GET_STARTED), () => null) : null;
+  const guide = gs?.version ? gs : null;
+  const panel = buildPanel(id, guide ? { guide: GET_STARTED } : {});
+  const strip = guide && guideStrip(guide);
+  view(...moment({ left: "-60px", bottom: "-20px" }, topBar(""), sandboxNotice(), h("div", { class: "build-center" }, strip ? h("div", { class: "guide-return" }, strip, panel.el) : panel.el)));
 }
 
 /**
@@ -278,7 +286,7 @@ const readingBlock = (id, { fix, onRead, ...opts } = {}) => {
  * scrolled, kept when a card draws itself again on a tab's return. `inThread`: in a tool's thread, under the
  * conversation that led to it, so it doesn't show that again.
  */
-function buildPanel(id, { compact = false, onPromoted, carry, inThread = false } = {}) {
+function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, guide } = {}) {
   const card = h("div", { class: compact ? "build-panel stack-md" : "card build-card" }, skeleton("50%", "80%"));
   // What this card runs (its stream, clock and polls) stops when the page goes, or when a new card takes its place;
   // then the page's list lets go of it too.
@@ -296,7 +304,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
     const next = keep ? { specOpen: !!card.querySelector(".spec-step.spec-agreed[open]"), convoOpen: !!card.querySelector(".spec-step.conversation[open]"), follow, logScroll } : undefined;
     retire();
     put(card);
-    card.replaceWith(buildPanel(nextId, { compact, onPromoted, inThread, ...(next ? { carry: next } : {}) }).el);
+    card.replaceWith(buildPanel(nextId, { compact, onPromoted, inThread, guide, ...(next ? { carry: next } : {}) }).el);
   };
   const cancelBtn = h("button", { class: "sm" }, "Cancel build");
   const logPre = h("pre", { class: `log ${compact ? "short" : "tail"}` });
@@ -489,7 +497,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
       put(
         card,
         // Where it went, alone; its tests only when some failed, on a line of their own.
-        head(appIcon(c, { size: 64 }), `${c.name} is ready`, b.kind === "create" ? `Added to ${connection ? "Connections" : "Home"}` : ["Updated to ", verChip(updated(b) && b.request?.source?.version ? b.request.source.version : b.resultVersion ?? "?", { of: updated(b) ? null : c })], h("button", { class: "primary lg", onclick: () => openCapability({ ...c, ready: true }).catch(fail) }, "Open")),
+        head(appIcon(c, { size: 64 }), `${c.name} is ready`, b.kind === "create" ? `Added to ${connection ? "Connections" : "Home"}` : ["Updated to ", verChip(updated(b) && b.request?.source?.version ? b.request.source.version : b.resultVersion ?? "?", { of: updated(b) ? null : c })], h("button", { class: "primary lg", onclick: () => openCapability({ ...c, ready: true }, guide ? { guide } : {}).catch(fail) }, "Open")),
         b.tests && b.tests.passed < b.tests.total && h("div", { class: "small", style: { color: "var(--warn)" } }, `${b.tests.total - b.tests.passed} of ${b.tests.total} tests failed`),
         reading,
         builtWith(b),
