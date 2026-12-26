@@ -122,7 +122,7 @@ describe("Get started on a hosted Hewn (#491)", () => {
     const own = await open({ ...SELF, mac: true }, { path: "connect", screen: "agents", done: [] });
     try {
       const rows = await own.eval<string[]>(`[...document.querySelectorAll(".gslist li")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`);
-      assert.deepEqual(rows, ["Claude Code On this Mac Connect…", "Codex On this Mac Connect…", "claude.ai, ChatGPT In the cloud, with an address of your own (the next step)"]);
+      assert.deepEqual(rows, ["Claude Code On this Mac Connect…", "Codex On this Mac Connect…", "claude.ai, ChatGPT In the cloud, with an address of your own."]);
     } finally {
       await own.close();
     }
