@@ -34,6 +34,7 @@ import { webOrigin } from "@hewntools/host-workerd/surface/web.ts";
 import { SKILL_NAME } from "@hewntools/core/skill.ts";
 import { APP_DIR, BUNDLED, NPM_PREFIX } from "./app-dir.ts";
 import { tokenFetch } from "./token-fetch.ts";
+import { localTime } from "./local-time.ts";
 
 const [cmd, ...args] = process.argv.slice(2);
 // Before anything opens the home folder: `hewn mcp --inspect` lists the tools for a directory and touches nothing.
@@ -1060,7 +1061,7 @@ async function agentsCommand(c: PlatformClient) {
     case "list": {
       const agents = (await c.call("agents")) as { id: string; name: string; scopes: string[]; capabilities: "*" | string[]; except: string[]; via: string; lastUsedAt: string | null }[];
       if (!agents.length) console.log("No agents yet. Connect one: hewn setup (local), or add Hewn's address in the agent (hewn tunnel for cloud agents).");
-      for (const a of agents) console.log(`${a.id.padEnd(16)} ${a.scopes.join(",") || "(no access)"}${a.capabilities === "*" ? (a.except.length ? ` · every app except ${a.except.join(", ")}` : "") : ` · only ${a.capabilities.join(", ")}`} · ${a.via} · ${a.lastUsedAt ? `last used ${a.lastUsedAt.slice(0, 16).replace("T", " ")}` : "not used yet"}`);
+      for (const a of agents) console.log(`${a.id.padEnd(16)} ${a.scopes.join(",") || "(no access)"}${a.capabilities === "*" ? (a.except.length ? ` · every app except ${a.except.join(", ")}` : "") : ` · only ${a.capabilities.join(", ")}`} · ${a.via} · ${a.lastUsedAt ? `last used ${localTime(a.lastUsedAt)}` : "not used yet"}`);
       const pending = (await c.call("pendingAgents")) as unknown[];
       if (pending.length) console.log(`\n${pending.length} waiting for approval: hewn agents pending`);
       return;
@@ -1266,7 +1267,7 @@ async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>)
     return;
   }
   const prov = m.providers.find((p: any) => p.id === m.provider);
-  console.log(`Provider  ${m.provider}  ${prov.check?.ok ? `✔ key works (checked ${prov.check.at.slice(0, 16).replace("T", " ")})` : `✖ ${prov.check?.error ?? "not checked"}`}`);
+  console.log(`Provider  ${m.provider}  ${prov.check?.ok ? `✔ key works (checked ${localTime(prov.check.at)})` : `✖ ${prov.check?.error ?? "not checked"}`}`);
   console.log("Tiers");
   for (const t of m.tierNames) {
     const id = prov.tiers[t];

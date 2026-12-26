@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The page frame: navigation, shortcuts, the current screen's cleanups, the platform settings and
 // the top bars every screen uses.
-import { api, BRAND, caps, h, menuFrom, modal, pixelGlyph, rememberAgents, rowCells, tintOf } from "../kit.js";
+import { api, BRAND, caps, h, menuFrom, modal, pixelGlyph, rememberAgents, rowCells, tintOf, zoneWords } from "../kit.js";
 import { closeInbox, inboxBtn, inboxPanel, toggleInbox } from "./inbox.js";
 import { commandPalette } from "./palette.js";
 import { route } from "./router.js";
@@ -16,6 +16,7 @@ export {
   brand,
   brandTile,
   browserZone,
+  zoneWords,
   forgetHanded,
   glassBack,
   go,

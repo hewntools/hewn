@@ -18,6 +18,7 @@ import { checkSecretsFolder, secretsFolder } from "./secrets-dir.ts";
 import { findBrowser } from "./visual.ts";
 import { claudeBareDefault, claudeKeychain, claudeSignInUnclear, keychainForeignHelp, type KeychainState, claudeSignInCommand } from "./builders/sign-in.ts";
 import { APP_DIR, BUNDLED, workerdBinary } from "./app-dir.ts";
+import { localTime } from "./local-time.ts";
 
 const hasWorkerd = () => {
   try {
@@ -91,6 +92,9 @@ export interface DoctorDeps {
   /** Whether Claude Code runs on the owner's key here (Runs on, a key set; from the running Hewn): its sign-in isn't needed. */
   claudeOnKey?: () => Promise<boolean>;
   now?: Date;
+  /** How a time is shown, for tests: the terminal's locale and zone otherwise. */
+  locale?: string;
+  timeZone?: string;
 }
 
 /**
@@ -343,12 +347,12 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
     const name = "Cloud agents";
     if (!address) add({ name, state: "ok", detail: "no public address: this Hewn is reachable from this machine only (docs/remote-access.md)" });
     else {
-      const at = (d.now ?? new Date()).toISOString().slice(0, 16).replace("T", " ");
+      const at = localTime(d.now ?? new Date(), d.locale, d.timeZone);
       const answers = await (d.publicHealth ?? publicHealth)(address).catch(() => false);
       add(
         answers
-          ? { name, state: "ok", detail: `${address} answers from this machine (checked ${at} UTC): agents in the cloud connect at ${address}/mcp` }
-          : { name, state: "warn", detail: `${address} doesn't answer from this machine (checked ${at} UTC): agents in the cloud likely can't reach this Hewn`, fix: "docs/troubleshooting.md, Agents: \"The public address doesn't answer\"" },
+          ? { name, state: "ok", detail: `${address} answers from this machine (checked ${at}): agents in the cloud connect at ${address}/mcp` }
+          : { name, state: "warn", detail: `${address} doesn't answer from this machine (checked ${at}): agents in the cloud likely can't reach this Hewn`, fix: "docs/troubleshooting.md, Agents: \"The public address doesn't answer\"" },
       );
     }
   }

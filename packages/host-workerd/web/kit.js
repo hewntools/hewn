@@ -8,6 +8,7 @@ export const BRAND = "Hewn";
 /** The changelog, on the project's site (About's "What's new ›", and the Inbox's notice after an upgrade, at its version). */
 export { CHANGELOG_URL, changelogAt } from "./app/links.js";
 export const CLI = "hewn";
+export { zoneWords } from "./app/zones.js";
 
 /**
  * The server's web-client fingerprint (x-hewn-web). If it changes while this page is open, Hewn was
