@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Accounts: the connections, and adding one.
-import { api, appIcon, caps, enc, formSheet, h, requiredGrants, setWallpaper, sheetActions, skeleton } from "../kit.js";
+import { api, appIcon, caps, enc, formSheet, h, setWallpaper, sheetActions, skeleton } from "../kit.js";
 import { go, goWith, hues, onLeave, page, routeAgain, stillHere } from "./frame.js";
 import { buildingLabel } from "./home.js";
 
@@ -32,9 +32,9 @@ async function accountsPage({ auto = false, focus = "" } = {}) {
     const b = c.building;
     // An agent's new connection, built and held: its build page is where it's allowed or denied.
     const held = !b && !c.version && c.held;
-    // A state only when it needs you (#673, the maintainer's pick A): building, waiting for approval, or not connected.
-    const needsGrants = !b && !held && (requiredGrants(x.status).length > 0 || x.status?.missingConfig.length > 0);
-    const [tone, word] = b ? ["accent", buildingLabel(b)] : held ? ["warn", "Waits for your approval"] : x.health?.status === "connected" ? (needsGrants ? HEALTH.needs_setup : [null, null]) : (HEALTH[x.health?.status] ?? ["warn", "Needs setup"]);
+    // A state only when it needs you (#673, the maintainer's pick A): building, waiting for approval, or not connected
+    // (one that isn't ready, grants or settings missing, isn't "connected": its health says needs_setup).
+    const [tone, word] = b ? ["accent", buildingLabel(b)] : held ? ["warn", "Waits for your approval"] : x.health?.status === "connected" ? [null, null] : (HEALTH[x.health?.status] ?? ["warn", "Needs setup"]);
     const lit = b?.step === "tests" && b.tests?.total ? b.tests.passed / b.tests.total : b ? 0 : undefined;
     const href = b && !c.version ? `#/b/${enc(b.buildId)}` : held ? `#/b/${enc(held)}` : `#/c/${enc(x.id)}`;
     // The apps that use it, as their glyphs at the right, each named on hover and to a screen reader; nothing when none does.
@@ -48,7 +48,7 @@ async function accountsPage({ auto = false, focus = "" } = {}) {
       appIcon(c, { size: 32, progress: lit, waiting: b && !lit }),
       // Its name, and under it its state, at the start of the row (the list's middle is a column).
       h("span", { class: "grow" }, h("span", { class: "strong" }, x.name), word && h("span", { class: "row" }, h("span", { class: `pill ${tone} with-dot` }, word))),
-      !b && !held && users.length > 0 && h("span", { class: "row tight account-users" }, users),
+      !b && !held && users.length > 0 && h("span", { class: "row tight account-users", role: "group", "aria-label": "Used by" }, users),
     );
   };
   const newOnes = unbuilt.map((c) => ({ id: c.id, name: c.name, usedBy: [] }));

@@ -602,7 +602,8 @@ async function connectionPage(c, cap, all, agents, calls) {
     }
   });
   // A boolean: a count of 0 would be drawn as the text "0" (h() skips only false, null, undefined and "").
-  const needsSetup = !cap.status.ready && (requiredGrants(cap.status).length > 0 || cap.status.missingConfig.length > 0);
+  // A key it needs and hasn't got (removed, or a version rolled back to) is set up here too, unless a sign-in brings it.
+  const needsSetup = !cap.status.ready && (requiredGrants(cap.status).length > 0 || cap.status.missingConfig.length > 0 || (!signIn && cap.status.missingSecrets.length > 0));
   view(
     backBar("Connections", "#/connections", toolActions(c, { rename: () => inlineRename(c, name), extra: shareButton(c) })),
     sandboxNotice(),
