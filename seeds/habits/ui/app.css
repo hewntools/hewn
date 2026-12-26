@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 :root {
-  --violet: light-dark(#6a4bdc, #b4a0ff);
-  --violet-ink: light-dark(#5236c2, #c9bbff);
-  --violet-soft: light-dark(#f1edff, #262040);
-  --violet-line: light-dark(#d9cffc, #3d3366);
-  --violet-ring: light-dark(#bfb0f5, #6a5aa8);
-  --violet-past: light-dark(#bcaef0, #5a4b94);
-  --on-violet: light-dark(#ffffff, #17112e);
+  --violet: light-dark(#863ecd, #ca98f2);
+  --violet-ink: light-dark(#6c29b5, #d9b6f5);
+  --violet-soft: light-dark(#f6ecfc, #2d1d3c);
+  --violet-line: light-dark(#e4cbf5, #482f60);
+  --violet-ring: light-dark(#cfabeb, #7b549e);
+  --violet-past: light-dark(#cca9e7, #6a458b);
+  --on-violet: light-dark(#ffffff, #1d0f2b);
   --amber: light-dark(#a86400, #ffc061);
   --amber-soft: light-dark(#fff3df, #3a2c14);
   --amber-band: light-dark(rgb(255 190 90 / 0.18), rgb(255 192 97 / 0.09));
@@ -14,7 +14,7 @@
   --accent: var(--violet);
   --accent-text: var(--on-violet);
   --accent-ink: var(--violet-ink);
-  --accent-soft: light-dark(rgb(106 75 220 / 0.18), rgb(180 160 255 / 0.18));
+  --accent-soft: light-dark(rgb(134 62 205 / 0.18), rgb(202 152 242 / 0.18));
 
   --round: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
   --body: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -42,7 +42,7 @@ body { font-family: var(--body); }
 .meter-chain { min-width: 0; }
 .meter-chain svg { display: block; max-width: 100%; height: auto; overflow: visible; }
 .link { transition: stroke var(--dur-slow) var(--ease), fill var(--dur-slow) var(--ease); }
-.link { fill: none; stroke: light-dark(#d9cffc, #4c4180); }
+.link { fill: none; stroke: light-dark(#e4cbf5, #5a3c79); }
 .link.on { stroke: var(--violet); }
 .meter.all .meter-chain svg { animation: tug 520ms var(--ease); }
 @keyframes tug { 0% { transform: translateX(0); } 35% { transform: translateX(4px); } 70% { transform: translateX(-1px); } 100% { transform: none; } }
@@ -60,7 +60,7 @@ body { font-family: var(--body); }
   display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 14px;
   width: 100%; min-height: 68px; padding: 12px 18px 12px 14px; text-align: left; white-space: normal;
   font: inherit; color: var(--text); background: var(--surface-solid); border: 1px solid var(--border); border-radius: 18px;
-  box-shadow: var(--hl), 0 1px 2px light-dark(rgb(30 20 60 / 0.05), rgb(0 0 0 / 0.3));
+  box-shadow: var(--hl), 0 1px 2px light-dark(rgb(38 17 55 / 0.05), rgb(0 0 0 / 0.3));
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
 .habit:hover { background: var(--surface-solid); border-color: var(--violet-ring); }
@@ -120,7 +120,7 @@ body { font-family: var(--body); }
 .legend li { display: inline-flex; align-items: center; gap: 6px; }
 .legend svg { display: block; }
 
-.board { padding: var(--s4) var(--s5) var(--s3); background: var(--surface-solid); border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--hl), 0 1px 2px light-dark(rgb(30 20 60 / 0.04), rgb(0 0 0 / 0.3)); }
+.board { padding: var(--s4) var(--s5) var(--s3); background: var(--surface-solid); border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--hl), 0 1px 2px light-dark(rgb(38 17 55 / 0.04), rgb(0 0 0 / 0.3)); }
 .board-row { display: grid; grid-template-columns: minmax(160px, 250px) minmax(0, 1fr); column-gap: var(--s5); align-items: center; min-width: 0; }
 .axis-row { align-items: end; padding-bottom: 6px; }
 .lanes { list-style: none; margin: 0; padding: 0; }
@@ -139,12 +139,12 @@ body { font-family: var(--body); }
 
 .band { fill: var(--amber-band); }
 .pre { fill: var(--text-3); opacity: .35; }
-.gap { fill: light-dark(rgb(40 30 80 / 0.08), rgb(255 255 255 / 0.12)); }
+.gap { fill: light-dark(rgb(50 26 74 / 0.08), rgb(255 255 255 / 0.12)); }
 .ahead { fill: none; stroke: var(--border-strong); stroke-width: 1; stroke-dasharray: 2 2; }
 .run.live { fill: var(--violet); }
 .run.past { fill: var(--violet-past); }
 .run-n { font: 700 11px var(--round); fill: var(--on-violet); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
-.run-n.past { fill: light-dark(#ffffff, #e9e3ff); }
+.run-n.past { fill: light-dark(#ffffff, #f0e1fb); }
 .due { fill: var(--amber-soft); stroke: var(--amber); stroke-width: 1.5; stroke-dasharray: 3 2.5; }
 svg.narrow .due { stroke-dasharray: none; stroke-width: 1.25; }
 svg.narrow .ahead { stroke-dasharray: none; stroke: var(--border); }

@@ -6,7 +6,7 @@
   "abi": "2.8",
   "license": "Apache-2.0",
   "kind": "connection",
-  "hue": 195,
+  "hue": 245,
   "tags": ["garmin", "sleep", "fitness", "health"],
   "requires": {
     "hosts": ["personal.connectapi.garmin.com"],

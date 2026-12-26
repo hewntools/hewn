@@ -1,10 +1,10 @@
 {
-  "hue": 192,
+  "hue": 205,
   "palette": {
-    "teal": "#0b6470",
-    "tealDark": "#6fd6e2",
-    "tealSoft": "#e3f4f6",
-    "tealSoftDark": "#133338",
+    "teal": "#186278",
+    "tealDark": "#74d3ee",
+    "tealSoft": "#e4f3f8",
+    "tealSoftDark": "#15323b",
     "urgent": "#c4361b",
     "urgentDark": "#ff8a70",
     "high": "#a35a00",
