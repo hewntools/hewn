@@ -66,7 +66,7 @@ async function shareSheet(c, { version } = {}) {
         draw();
       };
       const revoke = async (l) => {
-        if (!(await confirmDialog({ title: "Revoke this link?", body: [`Nobody can install ${c.name} `, verChip(l.version), ` from it any more. Anyone who already did keeps their copy.`], confirm: "Revoke", danger: true }))) return;
+        if (!(await confirmDialog({ title: "Revoke this link?", body: [`Nobody can install ${c.name} `, verChip(l.version, { of: c }), ` from it any more. Anyone who already did keeps their copy.`], confirm: "Revoke", danger: true }))) return;
         await api(`/capabilities/${enc(c.id)}/links/${enc(l.id)}`, { method: "DELETE" });
         await reload();
       };
@@ -171,7 +171,7 @@ async function shareSheet(c, { version } = {}) {
               "div",
               {},
               h("div", { class: "eyebrow share-eyebrow" }, `Links · ${check.links.length}`),
-              h("ul", { class: "list" }, check.links.map((l) => h("li", {}, h("div", { class: "grow" }, h("span", {}, verChip(l.version)), h("span", { class: "sub" }, `${timeLeft(l.expiresAt)} · ${plural(l.downloads, "download")}`)), h("button", { class: "sm ghost danger", onclick: () => revoke(l).catch(fail) }, "Revoke")))),
+              h("ul", { class: "list" }, check.links.map((l) => h("li", {}, h("div", { class: "grow" }, h("span", {}, verChip(l.version, { of: c })), h("span", { class: "sub" }, `${timeLeft(l.expiresAt)} · ${plural(l.downloads, "download")}`)), h("button", { class: "sm ghost danger", onclick: () => revoke(l).catch(fail) }, "Revoke")))),
             ),
         );
       };
@@ -236,7 +236,7 @@ function linkSheet(c, version, license) {
         }
       });
       return [
-        h("div", { class: "sheet-title" }, `Link to ${c.name} `, verChip(version)),
+        h("div", { class: "sheet-title" }, `Link to ${c.name} `, verChip(version, { of: c })),
         h("div", { class: "small muted" }, "A newer version needs a new link, so it's checked again."),
         license && h("div", { class: "small faint" }, license.id === "none" ? "All rights reserved: no license goes with it." : `Under ${licenseWords(license.id)} · ${license.copyright}`),
         h("div", { class: "stack-sm" }, h("div", { class: "eyebrow" }, "Expires"), pick, line),

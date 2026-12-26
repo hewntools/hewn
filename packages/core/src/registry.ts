@@ -1504,7 +1504,7 @@ export class Registry {
   versionMakers(capabilityId: string): { version: number; builder: string | null; baseVersion: number | null; request: { source?: { from?: string; id?: string; version?: number } } | null }[] {
     return this.db
       .prepare(
-        `SELECT v.version, b.builder, b.base_version, CASE WHEN b.builder = 'bundle' THEN b.request END AS request
+        `SELECT v.version, b.builder, b.base_version, CASE WHEN b.builder = 'bundle' THEN json_object('source', json_extract(b.request, '$.source')) END AS request
          FROM capability_versions v LEFT JOIN builds b ON b.id = v.build_id
          WHERE v.capability_id = ? ORDER BY v.version`,
       )

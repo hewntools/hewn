@@ -116,7 +116,8 @@ export function madeByOfficial(registry: Registry, capabilityId: string): string
  * #672 The number the owner sees for each version of a tool from Official Apps, by its own number: a version installed
  * or updated from them is their number for it ("3"), and a change counts on from the one it was made from ("3.1",
  * "3.2"), until the next from them (the owner's ruling). A change made after a rollback counts from the Official
- * number its base came from, after the last of that number's changes, so no two versions show one number. Null for a
+ * number its base came from, after the last of that number's changes. (Taking the same update twice, after a rollback
+ * to the version before it, shows its number twice: both came from that Official version.) Null for a
  * tool none of whose versions came from Official Apps: its own numbers are the ones shown, as for a version made
  * before any came from them (not in the map).
  */

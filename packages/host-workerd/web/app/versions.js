@@ -122,10 +122,10 @@ async function versionPage(id, n, q) {
       const t = v.buildId ? await api(`/builds/${enc(v.buildId)}/transcript`) : null;
       return t?.text ? h("pre", { class: "log version-log" }, t.text.split("\n").slice(-500).join("\n")) : h("div", { class: "muted" }, "No log was kept.");
     },
-    files: async () => codeBrowser(versionSource(id, v.version)),
+    files: async () => codeBrowser(versionSource(id, v.version, all.get(id))),
   };
   let part = parts[q?.get("tab")] ? q.get("tab") : "conversation";
-  const menu = h("nav", { class: "side-list", "aria-label": `v${v.version}` });
+  const menu = h("nav", { class: "side-list", "aria-label": `v${v.label ?? v.version}` });
   // The tool on top, as the way back to its Info; then the version's parts.
   const drawMenu = () => put(menu, backRef(c, id, "side-back"), PARTS.map(([k, label]) => h("button", { "aria-pressed": String(k === part), onclick: () => show(k) }, label)));
   // Switching parts keeps the page (and the URL, for a reload) without a new route.

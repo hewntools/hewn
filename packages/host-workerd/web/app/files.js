@@ -10,7 +10,9 @@ import { segmented } from "./widgets.js";
 export { codeBrowser, versionSource };
 
 /** Where a tool's version's code comes from: `list()` the files, `file(path)` one of them. */
-const versionSource = (id, version) => ({
+const versionSource = (id, version, of = null) => ({
+  // The app, for the number its versions show (#672's verOf): "Changed since v3", not its own v1.
+  of,
   list: () => api(`/capabilities/${enc(id)}/code?version=${version}`),
   file: (path) => api(`/capabilities/${enc(id)}/code?version=${version}&path=${enc(path)}`),
 });
@@ -102,7 +104,7 @@ function codeBrowser(src, { at } = {}) {
   const drawSide = () =>
     put(
       side,
-      h("div", { class: "eyebrow" }, mode === "changes" ? ["Changed since ", verChip(data.base)] : src.label ? `${shown().length} files in ${src.label}` : `${shown().length} files`),
+      h("div", { class: "eyebrow" }, mode === "changes" ? ["Changed since ", verChip(data.base, { of: src.of })] : src.label ? `${shown().length} files in ${src.label}` : `${shown().length} files`),
       shown().map((f) =>
         h(
           "button",

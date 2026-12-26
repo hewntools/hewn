@@ -1091,7 +1091,7 @@ async function askFeedbackOnOpen(c, drawerApi, slot) {
   const gone = () => el.remove();
   put(
     el,
-    h("span", { class: "grow" }, verChip(last.label ?? last.version), " Got what you asked for?"),
+    h("span", { class: "grow" }, "Got what you asked for in ", verChip(last.label ?? last.version), "?"),
     h("button", { class: "link sm", onclick: () => send("yes").then(() => (gone(), toast("Noted.")), fail) }, "Yes"),
     h("button", { class: "link sm", onclick: () => send("no").then(() => (gone(), drawerApi.open?.()), fail) }, "Not quite"),
     h("button", { class: "ghost sm icon-only", "aria-label": "Skip", title: "Skip", onclick: () => send("skip").then(gone, fail) }, "×"),

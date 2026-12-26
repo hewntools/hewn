@@ -117,7 +117,7 @@ function activityRow(g, all, showCap) {
     // With Runs on set to the key (Settings › AI): what it ran on, the owner's Anthropic key, else the builder's sign-in.
     const account = g.buildModel?.ranOn === "key" ? "on your API key" : g.buildModel?.ranOn === "sign-in" ? "on your sign-in (no API key set)" : "";
     const ran = [buildModelWords({ model: g.buildModel }), account, chargeWords(g.charge)].filter(Boolean).join(" · ");
-    if (g.outcome === "promoted") text = on(g.installed ? ["Installed ", verChip(g.version), ` ${g.installed}`] : [`${what} `, verChip(g.version)], ref && ["·", ref], g.submittedBy ? h("span", { class: "faint" }, `· submitted by ${actorLabel(g.submittedBy)}`) : ran && h("span", { class: "faint" }, `· ${ran}`));
+    if (g.outcome === "promoted") text = on(g.installed ? ["Installed ", verChip(g.version, { of: all.get(g.capabilityId) }), ` ${g.installed}`] : [`${what} `, verChip(g.version, { of: all.get(g.capabilityId) })], ref && ["·", ref], g.submittedBy ? h("span", { class: "faint" }, `· submitted by ${actorLabel(g.submittedBy)}`) : ran && h("span", { class: "faint" }, `· ${ran}`));
     else if (g.outcome === "review") (dot = "warn"), (text = on(g.submittedBy ? `Submitted by ${actorLabel(g.submittedBy)}: waits for you` : "Waits for your review", ref && ["·", ref]));
     else if (g.outcome === "failed" && g.failure?.paused) (dot = "warn"), (text = on("Build paused", ref && ["·", ref], g.charge && h("span", { class: "faint" }, `· ${chargeWords(g.charge)}`)));
     else if (g.outcome === "failed") (dot = g.discarded ? "" : "danger"), (text = on(h("span", { class: "gives" }, `Build failed: ${g.reason || g.failure?.title || "see log"}`), ref && ["·", ref], g.discarded && h("span", { class: "faint" }, "· discarded"), g.charge && h("span", { class: "faint" }, `· ${chargeWords(g.charge)}`)));
@@ -276,7 +276,7 @@ async function buildsView(head, only, all0) {
     // A paused build's Continue spends more of the host's allowance: it's chosen on the build page, next to the host's note (as from the Inbox and Info).
     const right = (b) =>
       b.status === "promoted"
-        ? b.resultVersion ? verChip(b.resultVersion) : kindTag("done", "ok")
+        ? b.resultVersion ? verChip(b.resultVersion, { of: all.get(b.capabilityId) }) : kindTag("done", "ok")
         : b.status === "failed"
           ? b.discardedAt
             ? kindTag("discarded")

@@ -354,8 +354,9 @@ One component, the same everywhere: the top bar, Info, Versions, one version's p
 - The live version is `--ok` (`.ver.live`, with `.pill.with-dot`'s dot): its outline is `--ok` at 60 % and it has a 6 px square dot before the number. No "· live". `.ver-said` says "live" to a screen reader alone.
 - It sits inline after a word, with no dot separator: "Source code" plus the chip, "Official App" plus the chip, "back on" plus the chip.
 - Versions lists the newest version first.
-- An app from Official Apps shows one number, the Official one: on Info after the Official pill, on the Official Apps page, and in "v4 is available".
-  - Versions keeps the app's own numbers, because Restore works on them. The row that came from Official Apps says it in words: "Installed from Official Apps, version 3".
+- An app from Official Apps shows the Official number everywhere: the top bar, Info (after the Official pill), Versions, one version's page, the drawer, toasts, the Official Apps page and "v4 is available".
+  - A change the owner makes counts on from it: v3.1, v3.2, until the next version from Official Apps. Info drops the Official pill for it.
+  - Versions says it in words too: "Installed from Official Apps, version 3", "changed from Official App version 3". Restore works on the app's own numbers behind the chips.
 
 ### Colours and glyphs of the Official Apps (#678)
 - **Spread over the wheel, by subject.** No two apps sit in one colour family when another hue fits their subject. The hues, as picked:

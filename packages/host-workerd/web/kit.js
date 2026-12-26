@@ -140,18 +140,21 @@ export function h(tag, props = {}, ...children) {
 }
 
 /**
- * #672 The number version `n` of tool `c` shows: for an Official App, Official Apps' number ("3"), and each change after
- * it counts on from that ("3.1"), as the list gives it (`labels`); a version still to come counts on from the newest.
- * Any other tool's, or one before it came from Official Apps: its own number.
+ * #672 The number version `n` of app `c` shows: for an app from Official Apps, Official Apps' number ("3"), and each
+ * change after it counts on from that ("3.1"), as the list gives it (`labels`). A version still to come is a change of
+ * the live one, as the server counts it (versionLabels): it counts on from the live version's Official number, after
+ * the changes of it there are already. Any other app's, or one before it came from Official Apps: its own number.
  */
 export function verOf(c, n) {
   const labels = c?.labels;
   if (!labels || !Number.isFinite(Number(n))) return n;
   if (labels[n]) return labels[n];
   const top = Math.max(...Object.keys(labels).map(Number));
-  if (Number(n) <= top) return n;
-  const [base, since = "0"] = String(labels[top]).split(".");
-  return `${base}.${Number(since) + Number(n) - top}`;
+  const live = labels[c.version];
+  if (Number(n) <= top || !live) return n;
+  const base = String(live).split(".")[0];
+  const since = Math.max(0, ...Object.values(labels).map(String).filter((l) => l.split(".")[0] === base).map((l) => Number(l.split(".")[1] ?? 0)));
+  return `${base}.${since + Number(n) - top}`;
 }
 
 /**

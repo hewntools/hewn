@@ -401,7 +401,7 @@ async function infoPage(id) {
     const waited = buttonWaits(btn, "Saving…");
     // The new version is waited for as a model change's is: a dropped connection doesn't lose it.
     await quickBuild(() => api(`/capabilities/${enc(id)}/sites/allow`, { method: "POST", body: { host: b.host } }))
-      .then((v) => (waited(false), v && (toast([verChip(v.resultVersion), ` can reach ${b.host}`]), refresh())))
+      .then((v) => (waited(false), v && (toast([verChip(v.resultVersion, { of: c }), ` can reach ${b.host}`]), refresh())))
       .catch((e) => (waited(), fail(e)));
   };
   const ignoreSite = (b) => api(`/capabilities/${enc(id)}/sites/ignore`, { method: "POST", body: { host: b.host } }).then(() => (toast("Put away"), refresh()), fail);
