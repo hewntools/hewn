@@ -9744,6 +9744,8 @@ export const operations = {
       const shelved = await sv.admin("install", { name: "Chat Books", purpose: "Books in a chat", dir: books, wait: true });
       rmSync(books, { recursive: true, force: true });
       if (shelved.status !== "promoted") throw new Error(shelved.log?.join("\n"));
+      // Its covers' hosts allowed, as the owner's Allow does: until then it isn't ready, and a call is refused (409).
+      await sv.admin("approve", { capabilityId: "chat-books" });
       for (const [title, author, pages, page] of [["Middlemarch", "George Eliot", 880, 308], ["The Left Hand of Darkness", "Ursula K. Le Guin", 304, 241]] as const) {
         await ownerCall("chat-books", "add_book", { title, author, pages, status: "reading" });
         const book = ((await ownerCall("chat-books", "list_books", { status: "reading" })).books as { bookId: string; title: string }[]).find((b) => b.title === title)!;
