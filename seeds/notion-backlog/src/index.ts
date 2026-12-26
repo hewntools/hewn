@@ -11,7 +11,8 @@ type Database = { id: string; title: string; url: string; properties: Property[]
 type NotionItem = { id: string; title: string; url: string; properties: Record<string, unknown>; created_time: string; last_edited_time: string; done: boolean | null };
 /** An open item as this tool keeps it: `tag` is the value of the property shown beside it, in words. */
 type Item = { id: string; title: string; url: string | null; tag: string | null; created_time: string | null; last_edited_time: string | null };
-type Done = { id: string; title: string; done_on: string; done_at: string };
+/** An item ticked off here: done_at is when. (A done_on kept by an earlier version is no longer read.) */
+type Done = { id: string; title: string; done_at: string };
 type Row = {
   database_id: string | null;
   database_title: string | null;
@@ -39,8 +40,6 @@ const PAGES = 5;
 /** At most this many pages of 100 databases are listed for the owner to pick from. */
 const DB_PAGES = 3;
 
-const pad = (n: number) => String(n).padStart(2, "0");
-const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 /** A time zone this runtime knows (an IANA name, or an offset such as +01:00), else undefined. */
 function knownZone(zone: unknown): string | undefined {
   if (typeof zone !== "string" || !zone || zone.length > 64) return undefined;
@@ -51,12 +50,24 @@ function knownZone(zone: unknown): string | undefined {
     return undefined;
   }
 }
-/** Today (YYYY-MM-DD) in the owner's time zone, the one their browser sent (kept); else the runtime's, UTC on the host. */
-function today(db: DatabaseSync): string {
-  const zone = knownZone((db.prepare("SELECT zone FROM backlog WHERE one = 1").get() as { zone: string | null }).zone);
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+/** The day (YYYY-MM-DD) a moment falls on in a time zone; with none, in the runtime's, UTC on the host. */
+function dayIn(zone: string | undefined, at: Date): string {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(at);
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "01";
   return `${part("year")}-${part("month")}-${part("day")}`;
+}
+/**
+ * What of `done` was ticked off today, in the owner's time zone: the one their browser sent (kept), else the
+ * runtime's. Each tick's day comes from when it was made, counted in the zone as it is now, so a tick made before
+ * the zone was kept (by an agent, just after midnight) still counts as today's once it is.
+ */
+function doneToday(db: DatabaseSync, done: Done[]): Done[] {
+  const zone = knownZone((db.prepare("SELECT zone FROM backlog WHERE one = 1").get() as { zone: string | null }).zone);
+  const today = dayIn(zone, new Date());
+  return done.filter((d) => {
+    const at = new Date(d.done_at);
+    return !Number.isNaN(at.getTime()) && dayIn(zone, at) === today;
+  });
 }
 /** Keep the time zone the owner's browser sent, when this runtime knows it. */
 function keepZone(db: DatabaseSync, input: unknown) {
@@ -91,10 +102,9 @@ function tagText(v: unknown): string | null {
  */
 function view(db: DatabaseSync) {
   const r = row(db);
-  const date = today(db);
   const saved = r.database_id === SAMPLE;
   const items = (JSON.parse(r.items) as Item[]).map((i) => ({ ...i, url: saved ? null : notionUrl(i.id) }));
-  const done = (JSON.parse(r.done) as Done[]).filter((d) => d.done_on === date);
+  const done = doneToday(db, JSON.parse(r.done) as Done[]);
   return {
     database: r.database_id
       ? { id: r.database_id, title: r.database_title ?? "", url: saved ? null : notionUrl(r.database_id), title_property: r.title_property, done_property: r.done_property!, tag_property: r.tag_property, tag_type: r.tag_type }
@@ -143,8 +153,7 @@ async function refresh(ctx: Ctx) {
     // Read again: a tick, or another database picked, may have come in while Notion answered.
     const k = row(ctx.db);
     if (k.database_id !== r.database_id) return;
-    const date = today(ctx.db);
-    const off = (JSON.parse(k.done) as Done[]).filter((d) => d.done_on === date);
+    const off = doneToday(ctx.db, JSON.parse(k.done) as Done[]);
     const open = items.filter((i) => !off.some((d) => sameId(d.id, i.id)));
     ctx.db.prepare("UPDATE backlog SET items = ?, refreshed_at = ?, error = NULL WHERE one = 1").run(JSON.stringify(open), now());
   } catch (e) {
@@ -207,13 +216,13 @@ export const operations = {
     // Only an item of the backlog is ticked off: one of its open items as last read from its database, read once more
     // if it isn't among them (added in Notion since). Any other page the connection sees is refused, untouched.
     const kept = (k: Row) => (JSON.parse(k.items) as Item[]).some((i) => sameId(i.id, input.id));
-    const doneToday = (k: Row) => (JSON.parse(k.done) as Done[]).some((d) => d.done_on === today(ctx.db) && sameId(d.id, input.id));
+    const tickedToday = (k: Row) => doneToday(ctx.db, JSON.parse(k.done) as Done[]).some((d) => sameId(d.id, input.id));
     if (!kept(r)) {
-      if (doneToday(r)) return view(ctx.db);
+      if (tickedToday(r)) return view(ctx.db);
       if (r.database_id !== SAMPLE) await refresh(ctx);
       r = needsDatabase(ctx.db);
       if (!kept(r)) {
-        if (doneToday(r)) return view(ctx.db);
+        if (tickedToday(r)) return view(ctx.db);
         throw new Error(`That isn't an open item of ${r.database_title ? `“${r.database_title}”` : "the backlog"}: only its open items can be ticked off here.`);
       }
     }
@@ -224,8 +233,7 @@ export const operations = {
     if (k.database_id !== r.database_id) return view(ctx.db);
     const items = JSON.parse(k.items) as Item[];
     const it = items.find((i) => sameId(i.id, input.id)) ?? (JSON.parse(r.items) as Item[]).find((i) => sameId(i.id, input.id));
-    const date = today(ctx.db);
-    const done = [...(JSON.parse(k.done) as Done[]).filter((d) => d.done_on === date && !sameId(d.id, input.id)), { id: input.id, title: it?.title ?? "An item", done_on: date, done_at: now() }];
+    const done = [...doneToday(ctx.db, JSON.parse(k.done) as Done[]).filter((d) => !sameId(d.id, input.id)), { id: input.id, title: it?.title ?? "An item", done_at: now() }];
     ctx.db.prepare("UPDATE backlog SET items = ?, done = ? WHERE one = 1").run(JSON.stringify(items.filter((i) => !sameId(i.id, input.id))), JSON.stringify(done));
     return view(ctx.db);
   },
