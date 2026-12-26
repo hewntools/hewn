@@ -180,6 +180,6 @@ async function openReady(id) {
   const capId = (await readyApp(id))?.installedAs;
   const cap = capId && (await caps(true)).get(capId);
   if (!cap) return "refused";
-  await openCapability(cap);
+  await openCapability(cap, { guide: "get-started" });
   return "done";
 }
