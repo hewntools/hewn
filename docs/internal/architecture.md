@@ -137,8 +137,8 @@ request → build row ("waiting" while its `after` build hasn't promoted, or, fo
   → workspace: a skeleton or the active version, plus BUILDER.md (the request), BRIEF.md (the brief) and PLATFORM_UI.css
   → up to maxBuildAttempts (default 3): run the builder, then validate (without promoting);
     a failed validation goes back to the builder as feedback
-  → a new tool with a screen, or a Polish: its passes (buildPasses, default critique then craft; a
-    Polish, both), each a resumed run of the builder with screenshots of the candidate before it, then validated;
+  → a new tool with a screen: its passes (buildPasses, default critique then craft), each a resumed run of the
+    builder with screenshots of the candidate before it, then validated;
     one that doesn't leave a valid candidate (after PASS_TRIES, or paused, refused) ends the build as an attempt would
   → promoted, review, failed or cancelled
 ```

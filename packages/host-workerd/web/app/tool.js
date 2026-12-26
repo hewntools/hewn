@@ -83,7 +83,7 @@ function resizable(el, grip) {
 /**
  * The change drawer beside an opened tool (P1). Opened on the tool, it is the tool's thread (#482): every turn, each
  * build in it as it runs (P3), "vN is ready" with Reload and Undo (P4) in its place, the box at its foot. Opened on a
- * Polish, new widgets, held work or a failed build: the intake as a component, then the build. The tool stays live on
+ * new widgets, held work or a failed build: the intake as a component, then the build. The tool stays live on
  * the left. Closing it while a build runs is fine: the tile and the Inbox take over.
  */
 function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false, create = false, onSent }) {
@@ -225,7 +225,7 @@ function withDrawer(c, q, main, { reload, rewrite, noUi = false, api: drawerApi 
   const setUrl = (open) => {
     const p = new URLSearchParams(q);
     if (open) (p.set("change", "1"), ["m", "send", "fix"].forEach((k) => p.delete(k)));
-    else for (const k of ["change", "m", "send", "widget", "from", "fix", "polish", "held", "failed"]) p.delete(k);
+    else for (const k of ["change", "m", "send", "widget", "from", "fix", "held", "failed"]) p.delete(k);
     rewrite(`#/${noUi ? "run" : "app"}/${enc(c.id)}${[...p].length ? `?${p}` : ""}`);
   };
   // Closing the drawer hides it: the conversation (and a build in progress) is there again on Change.
@@ -247,7 +247,7 @@ function withDrawer(c, q, main, { reload, rewrite, noUi = false, api: drawerApi 
       change.setAttribute("aria-pressed", "false");
       // Opened on held work, or a failed build, and closed unsent: the next Change is an ordinary one, not built on it.
       const onHeld = q.has("held") || q.has("failed");
-      for (const k of ["m", "send", "widget", "from", "fix", "polish", "held", "failed"]) q.delete(k);
+      for (const k of ["m", "send", "widget", "from", "fix", "held", "failed"]) q.delete(k);
       if (onHeld) (drawer.el.remove(), (drawer = null));
       setUrl(false);
       // Closed without Reload on a version it said was ready: the page says it now.

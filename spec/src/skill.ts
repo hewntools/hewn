@@ -51,7 +51,7 @@ const SWAPS: [string, string][] = [
   ["Keep `id` equal to the capability id in `BUILDER.md`.", 'Keep `id` equal to the tool\'s id: for a change, the `capabilityId` you packed; for a new tool, its name in lowercase letters, digits and dashes ("Plant Care" → `plant-care`).'],
   ["after reading `BUILDER.md`, this brief, and any `OWNERS_WORDS.md` and `OTHER_TOOLS.md`,", "after reading this brief and the pack's `OTHER_TOOLS.md`,"],
   ["The owner's other capabilities are named at the end of `BUILDER.md`; `CONTRACTS.md` lists their operations,", "The owner's other capabilities are in the pack's `CONTRACTS.md`, which lists their operations,"],
-  [" A widgets or Polish build's narrower scope in `BUILDER.md` wins.", ""],
+  [" A widgets build's narrower scope in `BUILDER.md` wins.", ""],
   ["when your workspace has `owner-instructions/`", "when the pack has `owner-instructions/`"],
   // Hewn's Home draws a build's icon while its builder works; nothing shows a client's work until it's handed in.
   ["your first implementation changes: Home shows them while you build.", "part of the tool from the start: the owner's review card and Home show them."],
