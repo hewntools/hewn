@@ -657,6 +657,58 @@ describe("seeds", () => {
           fake.restore();
         }
       });
+
+      test("a draft never opened from here says nothing of GitHub, yet once posted it's picked up as its issue; an issue older than the draft isn't it (#669)", async () => {
+        await installFrom(t.platform, join(SEEDS, "github"));
+        t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
+        t.platform.approveGrants(USER, "github");
+        await feedback();
+        let issues: unknown[] = [];
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/user") return Response.json({ login: "octo", name: "Octo Cat", html_url: "https://github.com/octo" });
+          if (url.pathname === "/repos/hewntools/hewn/issues") return Response.json(issues);
+          return new Response("[]", { status: 404 });
+        });
+        try {
+          // An issue with the same title, opened long before the draft: not the one it was posted as.
+          issues = [issue(30, { title: "Pin a tool", created_at: "2026-01-01T10:00:00Z" })];
+          const d = await call("hewn-feedback", "add_draft", { title: "Pin a tool", body: "First on Home." });
+          assert.equal(d.opened_at, null, "written, not opened");
+          assert.equal((await call("hewn-feedback", "refresh")).matched, 0);
+          assert.deepEqual((await call("hewn-feedback", "list_feedback")).drafts.map((x: { id: number; opened_at: string | null }) => [x.id, x.opened_at]), [[d.id, null]]);
+          // Posted from somewhere else (its GitHub page never opened from here): picked up on the next read.
+          issues = [issue(42, { title: "Pin a tool", created_at: new Date(Date.now() + 1000).toISOString() }), ...issues];
+          assert.equal((await call("hewn-feedback", "refresh")).matched, 1);
+          const all = await call("hewn-feedback", "list_feedback");
+          assert.deepEqual(all.drafts, [], "the posted draft is its issue now");
+          assert.deepEqual(all.issues.map((i: { number: number; draft: number | null }) => [i.number, i.draft]), [[42, d.id], [30, null]]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a label added and one taken off are two changes, each its own", async () => {
+        await installFrom(t.platform, join(SEEDS, "github"));
+        t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
+        t.platform.approveGrants(USER, "github");
+        await feedback();
+        let labels = [{ name: "idea" }];
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/user") return Response.json({ login: "octo", name: "Octo Cat", html_url: "https://github.com/octo" });
+          if (url.pathname === "/repos/hewntools/hewn/issues") return Response.json([issue(7, { labels })]);
+          return new Response("[]", { status: 404 });
+        });
+        try {
+          await call("hewn-feedback", "refresh");
+          await call("hewn-feedback", "mark_seen", {});
+          labels = [{ name: "bug" }];
+          await call("hewn-feedback", "refresh");
+          const [i] = (await call("hewn-feedback", "list_feedback")).issues;
+          assert.deepEqual(i.changes.filter((c: { kind: string }) => c.kind === "labels"), [{ kind: "labels", text: "Labelled bug" }, { kind: "labels", text: "Unlabelled idea" }]);
+        } finally {
+          fake.restore();
+        }
+      });
     });
   });
   describe("telegram", () => {

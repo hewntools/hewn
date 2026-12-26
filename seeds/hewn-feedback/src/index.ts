@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Hewn Feedback: drafts written here, posted by the owner on GitHub's own New issue page, and the owner's issues on
 // hewntools/hewn followed through the GitHub connection. Nothing here posts to GitHub: the connection's operations
-// this tool may call all read, and posting is a link the owner opens and submits themselves.
+// this app may call all read, and posting is a link the owner opens and submits themselves.
 import type { DatabaseSync } from "node:sqlite";
 
 type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown> };
@@ -18,7 +18,7 @@ const PAGES = 3;
 const RECHECK = 10;
 /** A refresh reads no more issues one by one after this long: a call has 30 s in all. */
 const BUDGET_MS = 20_000;
-/** A draft matches an issue opened from this long before its page was last opened (clocks differ a little). */
+/** A draft matches an issue opened from this long before the draft was written (clocks differ a little). */
 const SLACK_MS = 10 * 60_000;
 
 type GitHubIssue = {
@@ -97,8 +97,8 @@ function changes(r: IssueRow, login: string | null): Change[] {
   const is: string[] = JSON.parse(r.labels);
   const added = is.filter((l) => !was.includes(l));
   const removed = was.filter((l) => !is.includes(l));
-  const said = [added.length ? `labelled ${added.join(", ")}` : "", removed.length ? `unlabelled ${removed.join(", ")}` : ""].filter(Boolean).join("; ");
-  if (said) out.push({ kind: "labels", text: said[0].toUpperCase() + said.slice(1) });
+  if (added.length) out.push({ kind: "labels", text: `Labelled ${added.join(", ")}` });
+  if (removed.length) out.push({ kind: "labels", text: `Unlabelled ${removed.join(", ")}` });
   if ((r.seen_milestone ?? null) !== (r.milestone ?? null)) out.push({ kind: "milestone", text: r.milestone ? `In milestone ${r.milestone}` : "Taken out of its milestone" });
   if (r.seen_title !== null && r.seen_title !== r.title) out.push({ kind: "title", text: "Retitled" });
   return out;
@@ -163,13 +163,17 @@ function upsert(db: DatabaseSync, i: GitHubIssue, baseline: boolean) {
   );
 }
 
-/** Match drafts whose New issue page was opened to an issue with the same title, opened after it and not matched yet. */
+/**
+ * Match drafts to the issues they were posted as: an issue with the same title, opened after the draft was written and
+ * not matched yet. Any draft, whether or not its GitHub page was opened from here (#669): one posted from another
+ * device, or with the page opened from somewhere else, is picked up too. Those opened from here go first.
+ */
 function match(db: DatabaseSync): number {
-  const waiting = db.prepare("SELECT id, title, body, created_at, updated_at, opened_at, issue FROM drafts WHERE opened_at IS NOT NULL AND issue IS NULL ORDER BY opened_at").all() as DraftRow[];
+  const waiting = db.prepare("SELECT id, title, body, created_at, updated_at, opened_at, issue FROM drafts WHERE issue IS NULL ORDER BY opened_at IS NULL, opened_at, id").all() as DraftRow[];
   let matched = 0;
   for (const d of waiting) {
     const free = db.prepare("SELECT number, title, created_at FROM issues WHERE number NOT IN (SELECT issue FROM drafts WHERE issue IS NOT NULL) ORDER BY created_at DESC, number DESC").all() as { number: number; title: string; created_at: string | null }[];
-    const since = Date.parse(d.opened_at!) - SLACK_MS;
+    const since = Date.parse(d.created_at) - SLACK_MS;
     const hit = free.find((i) => norm(i.title) === norm(d.title) && (!i.created_at || Date.parse(i.created_at) >= since));
     if (!hit) continue;
     db.prepare("UPDATE drafts SET issue = ? WHERE id = ?").run(hit.number, d.id);
@@ -184,7 +188,16 @@ function failure(e: unknown): { status: "missing" | "not_ready" | "failed"; erro
   if (code === "not_allowed" || code === "not_installed") return { status: "missing", error: null };
   const message = String((e as { message?: unknown })?.message ?? e).slice(0, 300);
   if (code === "not_ready" || /^github is not ready/.test(message)) return { status: "not_ready", error: null };
-  return { status: "failed", error: message };
+  // What the owner reads: one plain line; the connection's own words go to the log.
+  console.log(`GitHub couldn't be read: ${message}`);
+  const said = /401|bad credentials|unauthori[sz]ed/i.test(message)
+    ? "GitHub didn't accept the connection's secret."
+    : /403|rate limit/i.test(message)
+      ? "GitHub is asking to wait a while before it's read again."
+      : /timed? ?out|fetch failed|network|ENOTFOUND|ECONNRE/i.test(message)
+        ? "GitHub couldn't be reached."
+        : "GitHub couldn't be read.";
+  return { status: "failed", error: said };
 }
 
 const changedCount = (db: DatabaseSync) => issues(db).filter((i) => i.changes.length > 0).length;
