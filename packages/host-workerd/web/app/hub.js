@@ -3,10 +3,10 @@
 // release, so it works offline. A tool's page: its screens, Hewn's reading, its operations, what it
 // needs, Source code, Install (or Open and Install a copy). Installing opens the one install sheet.
 // (The file keeps the name of the Hub tab it was until 0.4.11.)
-import { api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, opDescription, setWallpaper, sheetActions, skeleton, toast, verChip } from "../kit.js";
+import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, modal, opDescription, setWallpaper, sheetActions, skeleton, toast, verChip } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
 import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, settings, stillHere, topBar, view } from "./frame.js";
-import { bundleTile, firstNotice, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolRef } from "./install.js";
+import { bundleTile, firstNotice, guideStrip, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolRef } from "./install.js";
 import { isDark } from "./appearance.js";
 import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
@@ -181,31 +181,6 @@ const GUIDE = "guide=get-started";
 /** Get started, when the address asks for it and it's installed: its card, or null. */
 const guided = (q, all) => (q?.get("guide") === GET_STARTED && all?.get(GET_STARTED)?.version ? all.get(GET_STARTED) : null);
 
-/**
- * Get started's card over Official Tools (#488, design pass gs3-install): what a tool is made of, and Back to Get
- * started. Drawn by Hewn, in its own words; the tool's own steps stay in its screen.
- */
-function guideCard(gs) {
-  const part = (title, sub) => h("div", { class: "guide-part" }, h("span", { class: "strong" }, title), h("span", { class: "small muted" }, sub));
-  return h(
-    "section",
-    { class: "card guide-card", "aria-label": "Get started" },
-    h(
-      "div",
-      { class: "row guide-head" },
-      appIcon(gs, { size: 28 }),
-      // bare-name: the eyebrow is Get started's label beside its own icon.
-      h("span", { class: "eyebrow" }, "Get started"),
-      // Its steps, as Get started draws them: what first (done), this way in (here), and the six screens after it.
-      h("span", { class: "guide-steps grow", role: "img", "aria-label": "Step 2 of 8" }, h("i", { class: "done" }), h("i", { class: "here" }), ...Array.from({ length: 6 }, () => h("i"))),
-      h("a", { class: "btn link sm", href: `#/app/${GET_STARTED}` }, "Back to ", capRef(gs, GET_STARTED, { size: 16 })),
-    ),
-    h("h2", { class: "flush" }, "Start with something ready"),
-    h("p", { class: "muted flush" }, "An app can have four parts, and so can any app you build later. Pick one below and install it. It opens right after, so you can record one real thing."),
-    h("div", { class: "guide-parts" }, part("A page", "Opens from Home"), part("A widget", "On Home, at a glance"), part("Things your agents can do", "Ask it, record in it"), part("Its own data", "Kept in your Hewn")),
-  );
-}
-
 /** Official Tools are a step into + New: their back button goes to New. */
 const TO_NEW = { back: ["New", "#/new"] };
 
@@ -249,7 +224,7 @@ async function hubPage(q) {
   page(
     TO_NEW,
     960,
-    guide && guideCard(guide),
+    guide && guideStrip(guide),
     h("div", { class: "row hub-head" }, h("h1", { class: "flush" }, "Official Apps"), search, installButton({ onclick: () => installFromFileOrLink().catch(fail) }, "Install from a file or link…")),
     h("div", { class: "row" }, chips),
     grid,
