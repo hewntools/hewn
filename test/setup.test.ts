@@ -140,14 +140,14 @@ describe("hewn setup", () => {
     assert.equal(removeBlock(profile, SHELL), false, "gone");
   });
 
-  test("the Skill build-a-hewn-tool: into each agent's skills folder (Claude Code's own; ~/.agents for Codex and OpenCode), written again on every setup and on upgrade; nothing else there touched", async () => {
+  test("the Skill build-a-hewn-app: into each agent's skills folder (Claude Code's own; ~/.agents for Codex and OpenCode), written again on every setup and on upgrade; nothing else there touched", async () => {
     const mine = join(userHome, ".agents", "skills", "my-own", "SKILL.md");
     mkdirSync(join(userHome, ".agents", "skills", "my-own"), { recursive: true });
     writeFileSync(mine, "mine");
     assert.deepEqual(refreshSkill(userHome, harnesses(exec), "next"), [], "no agent set up with Hewn: nowhere");
     await run({ agents: ["claude-code", "codex"], yes: true, pointer: false });
     const skill = readSkill()!;
-    assert.match(skill, /^---\nname: build-a-hewn-tool\n/);
+    assert.match(skill, /^---\nname: build-a-hewn-app\n/);
     for (const dir of skillDirs(userHome)) assert.equal(readFileSync(join(dir, "SKILL.md"), "utf8"), skill, dir);
     writeFileSync(join(skillDir(userHome, "agents"), "SKILL.md"), "stale");
     await run({ agents: ["codex"], yes: true });
@@ -166,13 +166,42 @@ describe("hewn setup", () => {
     assert.ok(!existsSync(skillDir(userHome, "claude")), "not for an agent Hewn isn't set up with");
   });
 
+  test("the Skill's old folder (build-a-hewn-tool) that Hewn wrote goes on setup and on upgrade, the new one in its place; one with anything else in it stays (#739)", async () => {
+    const old = (at: ".claude" | ".agents") => join(userHome, at, "skills", "build-a-hewn-tool");
+    const oldSkill = "---\nname: build-a-hewn-tool\ndescription: …\n---\n";
+    // Setup: Codex's old folder goes as its new one is written.
+    mkdirSync(old(".agents"), { recursive: true });
+    writeFileSync(join(old(".agents"), "SKILL.md"), oldSkill);
+    await run({ agents: ["codex"], yes: true, pointer: false });
+    assert.ok(!existsSync(old(".agents")), "setup removes it");
+    assert.equal(readFileSync(join(skillDir(userHome, "agents"), "SKILL.md"), "utf8"), readSkill());
+    // Upgrade: Claude Code's old folder, from setup before the rename, is moved to the new name.
+    mkdirSync(old(".claude"), { recursive: true });
+    writeFileSync(join(old(".claude"), "SKILL.md"), oldSkill);
+    assert.ok(refreshSkill(userHome, harnesses(exec), "next").includes(skillDir(userHome, "claude")));
+    assert.ok(!existsSync(old(".claude")), "the upgrade removes it");
+    assert.equal(readFileSync(join(skillDir(userHome, "claude"), "SKILL.md"), "utf8"), "next");
+    // Not Hewn's alone: the owner put a file of their own in it.
+    mkdirSync(old(".claude"), { recursive: true });
+    writeFileSync(join(old(".claude"), "SKILL.md"), oldSkill);
+    writeFileSync(join(old(".claude"), "notes.md"), "mine");
+    refreshSkill(userHome, harnesses(exec), "next");
+    assert.equal(readFileSync(join(old(".claude"), "notes.md"), "utf8"), "mine", "kept");
+    // A folder of that name that isn't Hewn's Skill stays too.
+    rmSync(old(".claude"), { recursive: true, force: true });
+    mkdirSync(old(".claude"), { recursive: true });
+    writeFileSync(join(old(".claude"), "SKILL.md"), "---\nname: something-else\n---\n");
+    refreshSkill(userHome, harnesses(exec), "next");
+    assert.ok(existsSync(join(old(".claude"), "SKILL.md")), "not Hewn's: kept");
+  });
+
   test("connecting from the web (Agents → Add…) gives the agent the Skill too", async () => {
     const h = harnesses(exec).find((x) => x.agentId === "codex")!;
     const events: [string, any][] = [];
     const ok = await connectHarness(h, { url: "http://127.0.0.1:7717/mcp", userHome }, (name, data) => void events.push([name, data]), { login: async () => 0 });
     assert.ok(ok, JSON.stringify(events));
     const plan = events.find(([n]) => n === "plan")![1].steps;
-    assert.ok(plan.some((s: { kind: string; file?: string }) => s.kind === "skill" && s.file === "~/.agents/skills/build-a-hewn-tool/SKILL.md"), JSON.stringify(plan));
+    assert.ok(plan.some((s: { kind: string; file?: string }) => s.kind === "skill" && s.file === "~/.agents/skills/build-a-hewn-app/SKILL.md"), JSON.stringify(plan));
     assert.equal(readFileSync(join(skillDir(userHome, "agents"), "SKILL.md"), "utf8"), readSkill());
   });
 

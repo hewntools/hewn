@@ -173,7 +173,7 @@ async function recentCalls(platform: Platform, owner: Agent, limit: number, perC
   return calls.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
 }
 
-/** The Agent Skill "build a Hewn tool" (SKILL_URL), public like the design system: any agent may load it, here or where it reaches MCP. */
+/** The Agent Skill "build a Hewn app" (SKILL_URL), public like the design system: any agent may load it, here or where it reaches MCP. */
 export const skillResponse = (platform: Platform) =>
   new Response(platform.skill(), { status: 200, headers: { "content-type": "text/markdown; charset=utf-8", "x-content-type-options": "nosniff", "cache-control": "no-cache", "access-control-allow-origin": "*" } });
 

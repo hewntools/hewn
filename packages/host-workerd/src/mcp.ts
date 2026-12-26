@@ -61,15 +61,15 @@ const toAgent = <T extends { name: string; purpose: string }>(c: T): T => ({ ...
  * purpose is quoted (as a JSON string, so it stays on its line): the capability's words, not Hewn's.
  */
 function catalog(caps: CapabilitySummary[]): string {
-  if (!caps.length) return "The user has no capabilities yet.";
+  if (!caps.length) return "The user has no apps yet.";
   const line = (summary: CapabilitySummary) => {
     const c = toAgent(summary);
     return `- ${c.name} (${c.id})${c.kind === "connection" ? " [connection]" : ""}: ${JSON.stringify(c.purpose)} Operations: ${c.operations.join(", ")}.${c.widgets ? ` Widgets: ${c.widgets.join(", ")}.` : ""}${c.ready ? "" : " NOT READY: needs user setup (see capabilities_get status)."}`;
   };
   const { capabilities, connections } = grouped(caps);
   return [
-    capabilities.length ? `The user's capabilities right now:\n${capabilities.map(line).join("\n")}` : "The user has no capabilities yet (only connections).",
-    connections.length && `Connections (external services the capabilities use; call their operations for raw data from that service, or build on them):\n${connections.map(line).join("\n")}`,
+    capabilities.length ? `The user's apps right now:\n${capabilities.map(line).join("\n")}` : "The user has no apps yet (only connections).",
+    connections.length && `Connections (external services the apps use; call their operations for raw data from that service, or build on them):\n${connections.map(line).join("\n")}`,
   ]
     .filter(Boolean)
     .join("\n\n");

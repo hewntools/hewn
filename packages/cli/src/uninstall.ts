@@ -5,7 +5,7 @@ import { claudeKeychainDir, removeClaudeKeychain } from "./builders/sign-in.ts";
 import type { KeySource } from "./supervisor/master-key.ts";
 import { MARKDOWN, removeBlock } from "./setup/blocks.ts";
 import { SKILL_NAME } from "@hewntools/core/skill.ts";
-import { type Exec, type Harness, opencodeConfigDir, opencodeForget, opencodeHewnEntry, skillDirs } from "./setup/harnesses.ts";
+import { type Exec, type Harness, oldSkillDirs, opencodeConfigDir, opencodeForget, opencodeHewnEntry, skillDirs } from "./setup/harnesses.ts";
 
 /**
  * `hewn uninstall`: what Hewn put outside its own folders, undone. The service, the agents'
@@ -56,6 +56,7 @@ export function uninstallPlan(o: {
     }
   }
   for (const dir of skillDirs(o.userHome)) if (existsSync(dir)) steps.push({ describe: `remove the Skill ${SKILL_NAME} (${dir})`, run: () => rmSync(dir, { recursive: true, force: true }) });
+  for (const dir of oldSkillDirs(o.userHome)) steps.push({ describe: `remove the Skill's old folder (${dir})`, run: () => rmSync(dir, { recursive: true, force: true }) });
   // Claude Code's keychain on this Hewn (macOS): its file and link (in Hewn's home) and its password in your login keychain.
   if (!o.linux && (o.claudeSignedInOnce || lstatSync(claudeKeychainDir(o.homeRoot), { throwIfNoEntry: false })))
     steps.push({ describe: "remove Claude Code's keychain on this Hewn, and its password in your login keychain", run: () => (o.removeClaudeKeychain ?? removeClaudeKeychain)(o.homeRoot) });

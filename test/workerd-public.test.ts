@@ -102,7 +102,7 @@ describe("workerd: the public socket", () => {
     const r = await get(SKILL_URL);
     assert.equal(r.status, 200);
     assert.match(r.headers.get("content-type")!, /^text\/markdown/);
-    assert.match(await r.text(), /^---\nname: build-a-hewn-tool\n/);
+    assert.match(await r.text(), /^---\nname: build-a-hewn-app\n/);
   });
 
   test("registration is rate limited per client address", async () => {

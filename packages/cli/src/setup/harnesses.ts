@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import { SKILL_NAME } from "@hewntools/core/skill.ts";
+import { OLD_SKILL_NAMES, SKILL_NAME } from "@hewntools/core/skill.ts";
 import type { HarnessStatus } from "@hewntools/host-workerd/surface/host.ts";
 import { readSkill } from "../app-dir.ts";
 import { MARKDOWN, removeBlock, SHELL, writeBlock } from "./blocks.ts";
@@ -209,17 +209,35 @@ export function harnesses(exec: Exec = realExec): Harness[] {
  * Skill's folder there.
  */
 export type SkillsAt = "claude" | "agents";
-export const skillDir = (home: string, at: SkillsAt) => join(home, at === "claude" ? ".claude" : ".agents", "skills", SKILL_NAME);
+export const skillDir = (home: string, at: SkillsAt, name = SKILL_NAME) => join(home, at === "claude" ? ".claude" : ".agents", "skills", name);
 /** Both of Hewn's Skill folders in `home` (uninstall removes what's there). */
 export const skillDirs = (home: string) => [skillDir(home, "claude"), skillDir(home, "agents")];
 
-/** The Skill into an agent's skills folder, replacing what was there (none when this Hewn ships none). */
+/**
+ * The Skill's folders under an earlier name (build-a-hewn-tool) in `home` that Hewn wrote: nothing in them but
+ * a SKILL.md whose name is that one. Setup and the upgrade remove them, so no agent ends up with two; a folder
+ * with anything else in it isn't Hewn's alone, and stays.
+ */
+export function oldSkillDirs(home: string, at?: SkillsAt): string[] {
+  const ats: SkillsAt[] = at ? [at] : ["claude", "agents"];
+  return ats.flatMap((a) => OLD_SKILL_NAMES.map((name) => skillDir(home, a, name))).filter((dir) => {
+    const file = join(dir, "SKILL.md");
+    if (!existsSync(file)) return false;
+    const name = /^---\nname: (\S+)\n/.exec(readFileSync(file, "utf8"))?.[1];
+    return OLD_SKILL_NAMES.includes(name ?? "") && readdirSync(dir).every((f) => f === "SKILL.md");
+  });
+}
+
+/** The Skill into an agent's skills folder, replacing what was there (none when this Hewn ships none); the old-named one goes. */
 function skillSteps(home: string, at: SkillsAt): Step[] {
   const text = readSkill();
   if (!text) return [];
   const dir = skillDir(home, at);
   const file = join(dir, "SKILL.md");
-  return [{ describe: `write the Skill ${SKILL_NAME} to ${file}`, kind: "skill", file, run: () => (mkdirSync(dir, { recursive: true }), writeFileSync(file, text)) }];
+  return [
+    { describe: `write the Skill ${SKILL_NAME} to ${file}`, kind: "skill", file, run: () => (mkdirSync(dir, { recursive: true }), writeFileSync(file, text)) },
+    ...oldSkillDirs(home, at).map((old): Step => ({ describe: `remove the Skill's old folder ${old}`, kind: "cleanup", file: old, run: () => rmSync(old, { recursive: true, force: true }) })),
+  ];
 }
 
 /**
@@ -228,11 +246,18 @@ function skillSteps(home: string, at: SkillsAt): Step[] {
  */
 export function refreshSkill(home: string, list: Harness[], text: string | undefined = readSkill()): string[] {
   if (!text) return [];
-  const dirs = new Set([...list.filter((h) => h.registered(home)).map((h) => skillDir(home, h.skills)), ...skillDirs(home).filter((d) => existsSync(join(d, "SKILL.md")))]);
+  const olds = (["claude", "agents"] as SkillsAt[]).map((at) => ({ at, dirs: oldSkillDirs(home, at) }));
+  const dirs = new Set([
+    ...list.filter((h) => h.registered(home)).map((h) => skillDir(home, h.skills)),
+    ...skillDirs(home).filter((d) => existsSync(join(d, "SKILL.md"))),
+    // Where setup put it under its old name, it goes under its new one.
+    ...olds.filter((o) => o.dirs.length).map((o) => skillDir(home, o.at)),
+  ]);
   for (const dir of dirs) {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "SKILL.md"), text);
   }
+  for (const old of olds.flatMap((o) => o.dirs)) rmSync(old, { recursive: true, force: true });
   return [...dirs];
 }
 

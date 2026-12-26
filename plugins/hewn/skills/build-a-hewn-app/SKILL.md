@@ -1,26 +1,26 @@
 ---
-name: build-a-hewn-tool
-description: Build or change a tool (a capability) in the user's Hewn yourself, in a workspace of your own, then hand it to Hewn, which checks it and goes live or holds it for the owner. Use when the user asks you to write a Hewn tool instead of asking Hewn's builder. Needs Hewn's MCP tools capabilities_pack, capabilities_check and capabilities_submit.
+name: build-a-hewn-app
+description: Build or change an app (a capability) in the user's Hewn yourself, in a workspace of your own, then hand it to Hewn, which checks it and goes live or holds it for the owner. Use when the user asks you to write a Hewn app instead of asking Hewn's builder. Needs Hewn's MCP tools capabilities_pack, capabilities_check and capabilities_submit.
 license: Apache-2.0
 ---
 
-# Build a Hewn tool
+# Build a Hewn app
 
-Hewn holds the user's tools: durable capabilities with their own state, typed operations and an optional screen. You can write one yourself and hand it to Hewn, which validates it exactly as it validates its own builder's work (the contracts, the tests, the migrations on a copy of the owner's data, the screen) and decides what goes live. You never promote anything.
+Hewn holds the user's apps: durable capabilities with their own state, typed operations and an optional screen. You can write one yourself and hand it to Hewn, which validates it exactly as it validates its own builder's work (the contracts, the tests, the migrations on a copy of the owner's data, the screen) and decides what goes live. You never promote anything.
 
-1. **Fetch the pack:** `capabilities_pack` with `kind: "create"`, or `kind: "modify"` and the tool's `capabilityId`. The pack is what Hewn's builder finds in its workspace besides the request: the owner's instructions (`owner-instructions/`, if they have any), the owner's other tools' contracts (`CONTRACTS.md`, and `.hewn-contracts/<id>.md` with each one in full), their looks (`OTHER_TOOLS.md`) and the design system (`PLATFORM_UI.css`); for a change, the tool's current files too. With a shell, download the pack (`download.url`) and unzip it into your workspace, the folder you write the tool in: `curl -fsSL -o pack.zip '<download.url>'`, then unzip it there. The link works once, for 10 minutes: fetch it once, yourself; if it answers 404, call `capabilities_pack` again for a new one. Without a shell, page the pack: `files` is a page, `more` lists the rest, and `capabilities_pack` with `paths` fetches them a page at a time. Read its reference files there and write only the tool's own files into your workspace. A paged pack leaves out `.hewn-contracts/`: `capabilities_get` has a tool's contract. A change's pack also has `schedules`, the owner's schedules on the tool, each `{ operation, cadence, status }` with `operation` as `name@version`: a schedule runs exactly that operation version, so keep each one in `capability.json`, whatever its `status` (Hewn's checks fail a version without one). For a contract the pack didn't carry, `capabilities_get`.
-2. **Write the tool** by the contract below. What to build comes from the person you're talking to.
+1. **Fetch the pack:** `capabilities_pack` with `kind: "create"`, or `kind: "modify"` and the app's `capabilityId`. The pack is what Hewn's builder finds in its workspace besides the request: the owner's instructions (`owner-instructions/`, if they have any), the owner's other apps' contracts (`CONTRACTS.md`, and `.hewn-contracts/<id>.md` with each one in full), their looks (`OTHER_TOOLS.md`) and the design system (`PLATFORM_UI.css`); for a change, the app's current files too. With a shell, download the pack (`download.url`) and unzip it into your workspace, the folder you write the app in: `curl -fsSL -o pack.zip '<download.url>'`, then unzip it there. The link works once, for 10 minutes: fetch it once, yourself; if it answers 404, call `capabilities_pack` again for a new one. Without a shell, page the pack: `files` is a page, `more` lists the rest, and `capabilities_pack` with `paths` fetches them a page at a time. Read its reference files there and write only the app's own files into your workspace. A paged pack leaves out `.hewn-contracts/`: `capabilities_get` has an app's contract. A change's pack also has `schedules`, the owner's schedules on the app, each `{ operation, cadence, status }` with `operation` as `name@version`: a schedule runs exactly that operation version, so keep each one in `capability.json`, whatever its `status` (Hewn's checks fail a version without one). For a contract the pack didn't carry, `capabilities_get`.
+2. **Write the app** by the contract below. What to build comes from the person you're talking to.
 3. **Check it** with `capabilities_check` while you work, until it passes (the end of this file says how).
-4. **Submit it** with `capabilities_submit`: the tool's own files only, a `request` saying what it is or what the change does, and for a change `capabilityId` and the pack's `baseVersion`. Not the pack's files, `screenshots/`, dotfiles or a builder's instructions (`CLAUDE.md` and the like): Hewn refuses them, naming the rule. At most 5 MB of files, in a request of at most 8 MB: send text files as UTF-8, since base64 makes a file about a third bigger. Follow the build with `builds_wait`. Once it passes, a new tool or a change goes live or waits for the owner's approval (status `review`) by the mode the owner chose for you: on Checking required it waits; on Full auto it goes live once the automated checks pass, unless it asks for new access or a new setting. Tell them either way. What a new tool needs from the owner, a host or a key, they approve in Hewn too.
-5. **See it run.** Once it's live, call it (`capabilities_invoke`) and read what its code printed with `capabilities_logs`: its last calls, newest first, each with its outcome and what its `console` wrote (`log`, `info` and `debug` lines start `| `, `warn` and `error` lines `! `; `operation` narrows it to one operation). A line you log while you test shows there without waiting for a failure. The secrets the owner stored for the tool show as `[secret]`, and the owner sees your reads in Activity.
+4. **Submit it** with `capabilities_submit`: the app's own files only, a `request` saying what it is or what the change does, and for a change `capabilityId` and the pack's `baseVersion`. Not the pack's files, `screenshots/`, dotfiles or a builder's instructions (`CLAUDE.md` and the like): Hewn refuses them, naming the rule. At most 5 MB of files, in a request of at most 8 MB: send text files as UTF-8, since base64 makes a file about a third bigger. Follow the build with `builds_wait`. Once it passes, a new app or a change goes live or waits for the owner's approval (status `review`) by the mode the owner chose for you: on Checking required it waits; on Full auto it goes live once the automated checks pass, unless it asks for new access or a new setting. Tell them either way. What a new app needs from the owner, a host or a key, they approve in Hewn too.
+5. **See it run.** Once it's live, call it (`capabilities_invoke`) and read what its code printed with `capabilities_logs`: its last calls, newest first, each with its outcome and what its `console` wrote (`log`, `info` and `debug` lines start `| `, `warn` and `error` lines `! `; `operation` narrows it to one operation). A line you log while you test shows there without waiting for a failure. The secrets the owner stored for the app show as `[secret]`, and the owner sees your reads in Activity.
 
 ## Implementation contract
 
-Write a **candidate** in your workspace; Hewn owns validation and promotion. Passing candidates become immutable versions; an agent's new tool or change goes live or waits for the owner's review, by the mode the owner chose for that agent. The current version serves until promotion.
+Write a **candidate** in your workspace; Hewn owns validation and promotion. Passing candidates become immutable versions; an agent's new app or change goes live or waits for the owner's review, by the mode the owner chose for that agent. The current version serves until promotion.
 
-When the tool is complete, check it with `capabilities_check` until it passes, then submit it with `capabilities_submit` (above). Hewn validates it again; if that fails, the build says why: fix it and submit again.
+When the app is complete, check it with `capabilities_check` until it passes, then submit it with `capabilities_submit` (above). Hewn validates it again; if that fails, the build says why: fix it and submit again.
 
-**The owner's instructions:** when the pack has `owner-instructions/` (`every-tool.md`, the owner's rules for every tool; `this-tool.md`, for this one), read it before you write anything and follow it wherever it applies; this contract still holds.
+**The owner's instructions:** when the pack has `owner-instructions/` (`every-tool.md`, the owner's rules for every app; `this-tool.md`, for this one), read it before you write anything and follow it wherever it applies; this contract still holds.
 
 Workspace layout:
 
@@ -30,7 +30,7 @@ src/index.ts         implementation (TypeScript; the entry point the platform bu
 package.json         optional: npm dependencies (the platform installs and bundles them)
 migrations/NNN_*.sql state schema (SQLite), append-only
 tests/cases.json     test cases the platform runs before promotion
-sample/calls.json    sample data: calls that fill an empty tool with made-up entries (see below)
+sample/calls.json    sample data: calls that fill an empty app with made-up entries (see below)
 ui/index.html        optional human UI: static HTML, CSS and JS
 ui/icon.svg          app icon: a 5×5 pixel glyph (see "Icon")
 ui/look.json         with a UI: its look (palette, type, layout; see "Design it before you write it")
@@ -46,7 +46,7 @@ Call chains have 30 seconds, with up to 120 seconds of model waiting excluded; w
 
 Set `"abi"` to the lowest Hewn ABI (`major.minor`) whose features you use; this Hewn implements 2.9. Features after 2.0 are marked "(ABI 2.x)"; if you use none, write `"abi": "2.0"`. Using a feature newer than you declare fails validation.
 
-Keep `id` equal to the tool's id: for a change, the `capabilityId` you packed; for a new tool, its name in lowercase letters, digits and dashes ("Plant Care" → `plant-care`). Each operation has `name` (snake_case), `description`, `version` (contract major, integer ≥1), `inputSchema` and `outputSchema` (JSON Schema 2020-12; input must be `type: object`), and `sideEffect`:
+Keep `id` equal to the app's id: for a change, the `capabilityId` you packed; for a new app, its name in lowercase letters, digits and dashes ("Plant Care" → `plant-care`). Each operation has `name` (snake_case), `description`, `version` (contract major, integer ≥1), `inputSchema` and `outputSchema` (JSON Schema 2020-12; input must be `type: object`), and `sideEffect`:
 
 - `read`: changes nothing.
 - `write`: records or changes data.
@@ -56,22 +56,22 @@ Set `"hue"` (integer 0–359, OKLCH) to the colour the subject is known for (e.g
 
 `"saturation"` (ABI 2.4; integer 0–150, default 100) is how colourful the tile is. Set it only for a brand, with the brand's hue: `0` for a black-and-white service (Ghost, Notion, the BBC: black or white on grey), 30–60 for a muted brand, up to 150 for a loud one (Todoist red). A connection takes its service's main colour.
 
-The hue is the tool's whole colour, not only its tile: the page's palette in `ui/look.json` and its CSS starts from it, so a tool that changes its hue changes its palette with it. Leaf (130) is for Hewn's own apps (Get started and Hewn Feedback): keep a tool at least 20° from it.
+The hue is the app's whole colour, not only its tile: the page's palette in `ui/look.json` and its CSS starts from it, so an app that changes its hue changes its palette with it. Leaf (130) is for Hewn's own apps (Get started and Hewn Feedback): keep an app at least 20° from it.
 
-Never write `"source"` (ABI 2.5), or `hub` and `minVersion` in `requires.capabilities`: the platform writes them. Leave `"license"` (ABI 2.7) as you found it, and a `LICENSE` file too: the owner picks the license when they share the tool.
+Never write `"source"` (ABI 2.5), or `hub` and `minVersion` in `requires.capabilities`: the platform writes them. Leave `"license"` (ABI 2.7) as you found it, and a `LICENSE` file too: the owner picks the license when they share the app.
 
 Read `capability.json` back whole after each edit: a trailing comma or unquoted key fails the first step.
 
 ### Icon
 
-**New tools:** after reading this brief and the pack's `OTHER_TOOLS.md`, make `ui/icon.svg` and `"hue"` part of the tool from the start: the owner's review card and Home show them. On retries and changes, preserve the existing icon and hue unless the request asks for a new identity; add a missing icon when the build scope allows it.
+**New apps:** after reading this brief and the pack's `OTHER_TOOLS.md`, make `ui/icon.svg` and `"hue"` part of the app from the start: the owner's review card and Home show them. On retries and changes, preserve the existing icon and hue unless the request asks for a new identity; add a missing icon when the build scope allows it.
 
 Ship `ui/icon.svg` as a **5×5 pixel glyph**, even with no other UI:
 
 - `viewBox="0 0 5 5"`, whole-unit `<rect>`s only (`width="1" height="1"`)
 - `fill="currentColor"` and `shape-rendering="crispEdges"` on `<svg>`; no colours in the file
 - 7–17 lit cells, one simple idea from the subject, readable at 28px
-- its own: no two tools share a glyph, so draw the subject's own object, not a generic chart, list or tick
+- its own: no two apps share a glyph, so draw the subject's own object, not a generic chart, list or tick
 - centred: the lit cells' bounding box sits mid-grid (an empty column left needs one right, an empty row top one bottom; a 4-wide shape uses columns 0–3 or 1–4 only when it reads better)
 
 Running Log (a rising slope):
@@ -133,7 +133,7 @@ A capability that needs the network declares its hosts:
 **Only connections hold credentials (ABI 2.1).** A service needing a key, token or login is wrapped by a *connection* (`"kind": "connection"`, see "Connections"); ordinary capabilities can't declare `secrets` and call its operations instead. A public keyless API (e.g. weather) is a plain host.
 
 - `fetch` reaches declared, owner-approved `hosts` only; anything else gets `403`.
-- Builders never see production credentials. At runtime a connection reads its secrets as `ctx.secrets.API_TOKEN` and saves a refreshed one with `ctx.updateSecret(name, value)`. Test cases pass fakes: `"secrets": { "API_TOKEN": "fake" }`. Never write anything shaped like a key into a tool's files, fakes included (`sk-…`, `ghp_…`, `AKIA…`, `xoxb-…`, a JWT, a private key block): validation fails it, naming the file and line. A long random string is a warning the owner sees on the build (a hash or an id can stay).
+- Builders never see production credentials. At runtime a connection reads its secrets as `ctx.secrets.API_TOKEN` and saves a refreshed one with `ctx.updateSecret(name, value)`. Test cases pass fakes: `"secrets": { "API_TOKEN": "fake" }`. Never write anything shaped like a key into an app's files, fakes included (`sk-…`, `ghp_…`, `AKIA…`, `xoxb-…`, a JWT, a private key block): validation fails it, naming the file and line. A long random string is a warning the owner sees on the build (a hash or an id can stay).
 - Operations that don't need the network work offline; network operations fail with a clear error when offline or missing secrets. Put pure logic (parsing, aggregation) in functions test cases can exercise.
 - **Readiness:** until every declared grant (hosts, other operations, model), secret and config value is in place, ordinary calls fail with `not_ready`, even for operations that don't use them (an optional capability's operations aside, see below). The owner approves new authority after promotion, so request the minimum and prefer other capabilities' read operations.
 
@@ -162,7 +162,7 @@ Use another capability's public operations instead of duplicating its data (reco
    gone. Catch those two codes (test `e.code`, never the message) and go on without the part; rethrow any
    other error. The owner is asked for its operations once it's installed, and the calls then
    work with no new version. Test the part both ways: a case with the call mocked, and one whose mock is
-   missing (the call fails as it does while the tool isn't installed). Don't mark a capability optional
+   missing (the call fails as it does while the app isn't installed). Don't mark a capability optional
    that yours can't do its job without.
 
 ### Using a model (ABI 2.2)
@@ -202,7 +202,7 @@ For work only a language model can do (explain a word, summarise a note, read a 
 
 ### Widgets (ABI 2.8)
 
-A widget is the tool at a glance on the owner's Home. **Draw the tool's own:** a layout file with your markup and CSS, which Hewn fills with what a **read** operation returns and shows in a frame the size of the widget. Declare it (up to eight per tool):
+A widget is the app at a glance on the owner's Home. **Draw the app's own:** a layout file with your markup and CSS, which Hewn fills with what a **read** operation returns and shows in a frame the size of the widget. Declare it (up to eight per app):
 
 ```json
 "abi": "2.8",
@@ -244,17 +244,17 @@ The layout, `ui/widgets/today.html`: `<style>` for every size, then one `<templa
 </template>
 ```
 
-- **Its own look:** the tool's palette, type and signature visual (from `ui/look.json`, or the icon's hue for a tool without a screen), made small: the glass filling, the shelf, the ring, drawn in SVG or CSS, not a number alone in a box. Give each colour a light and a dark value (`light-dark()`); the host's tokens work (`var(--text)`, `var(--text-2)`, `var(--surface-2)`). The background is yours to paint, or leave it for the host's surface. "Looks to avoid" (under UI) holds here too.
+- **Its own look:** the app's palette, type and signature visual (from `ui/look.json`, or the icon's hue for an app without a screen), made small: the glass filling, the shelf, the ring, drawn in SVG or CSS, not a number alone in a box. Give each colour a light and a dark value (`light-dark()`); the host's tokens work (`var(--text)`, `var(--text-2)`, `var(--surface-2)`). The background is yours to paint, or leave it for the host's surface. "Looks to avoid" (under UI) holds here too.
 - **One glance per size,** each the same box on a phone and a desktop: `strip` (158 × 60 px) one line; `small` (158 × 158) one number and its visual; `medium` (338 × 158) the number with context, a few rows or a short chart; `large` (338 × 354) the fuller picture (the week, all of today's rows). Offer only sizes the content fits (one is fine); a bigger size shows more, not the same thing bigger.
 - **The frame:** no script you write runs, and Hewn copies in only plain HTML (`div`, `span`, `p`, `b`, `small`, lists, tables, headings, `time`, `img` with a `data:` src) and SVG (shapes, `text`, gradients, `clipPath`, `mask`), with `class`, `id`, `style`, `title`, `hidden`, `aria-*` and SVG's geometry and paint. Links, forms, fields, inline handlers and any outside address (`url(https://…)`, `@import`, a web font) are left out, and the check fails a layout that has them. System fonts only. Style the layout's own elements, never `html`, `body` or `:root`. Keep the top right 36 × 36 px empty for Hewn's icon: no text, shape, image or tap target there. Nothing may be cut off or scroll.
 - **A date fits at its widest:** a widget that shows a date is checked with each part of each date at the widest of its own form (Wednesday 10 September, 22nd with an ordinal ending, Wed 10 May written short), not only as the day it is built. Give the date room for it, or show a short weekday at a small size. Only dates in English words are checked so, and a day of the month sent on its own under a `day` key.
 - **Filling:** `{{name}}` prints a value as text (`{{book.title}}`, `{{.}}` the current item); `{{#name}}…{{/name}}` repeats for each item of a list, or shows once for a value that's set; `{{^name}}…{{/name}}` shows when it's empty. A value goes only in text or inside a quoted attribute; in `style` only a number (`style="width:{{pct}}%"`). Give every list item every key its row prints. No `<script>` or `<style>` inside a template. The file is ≤ 64 KB; one size's filled markup and the CSS ≤ 24 KB each.
-- **Taps:** mark a part of the layout; a tap anywhere else goes where `open` says (`"ui#section"` sets the UI's `location.hash`; default: the tool's page).
-  - `data-run="name@1"` with `data-input='{"id": {{id}}}'` (values bare, filled as JSON) runs one of the tool's own operations as the owner, writes included, then redraws; a `destructive` one asks first.
-  - `data-open="ui#place-{{id}}"` opens the tool's screen there (needs a UI; a place is ≤ 40 letters, digits, `-`, `_`).
+- **Taps:** mark a part of the layout; a tap anywhere else goes where `open` says (`"ui#section"` sets the UI's `location.hash`; default: the app's page).
+  - `data-run="name@1"` with `data-input='{"id": {{id}}}'` (values bare, filled as JSON) runs one of the app's own operations as the owner, writes included, then redraws; a `destructive` one asks first.
+  - `data-open="ui#place-{{id}}"` opens the app's screen there (needs a UI; a place is ≤ 40 letters, digits, `-`, `_`).
   - `data-show="answer"` shows the `hidden` element with that `id` (an answer, the details), and hides it on the next tap. Nothing is written.
   - A target shows at least 36 × 36 px and has words (its text or an `aria-label`); at most 24 per size, so show only the rows that fit.
-- **No Refresh button.** Home redraws a widget within seconds of any write to its tool, and `refresh.every` (5m–24h, default 30m) covers the clock and other tools' data. Data from outside (a forecast, a feed) is fetched by an operation the tool's schedule runs and stored; the widget shows what's stored.
+- **No Refresh button.** Home redraws a widget within seconds of any write to its app, and `refresh.every` (5m–24h, default 30m) covers the clock and other apps' data. Data from outside (a forecast, a feed) is fetched by an operation the app's schedule runs and stored; the widget shows what's stored.
 - **Drawing is read-only; taps are not.** The widget operation is `"sideEffect": "read"` and runs with read-only state (any INSERT/UPDATE/DELETE/CREATE throws), other capabilities' read operations only, no `ctx.model`, secret updates dropped. Compute from stored data; never fetch or generate on render. If it takes input (e.g. which list), the owner sets it when placing the widget; default every property so `{}` works.
 - Every widget needs a test case, its result must fill the layout, and so must the sample data; seed data with earlier cases so it shows something real. Hewn draws every size in light and dark with the sample data whenever you change `widgets` or a layout (your check runs the same): it fails one that's cut off, scrolls, draws in the icon's corner, has a tap target too small or without words, or lets data become markup.
 
@@ -291,7 +291,7 @@ A connection wraps **one** credentialed service (GitHub, Notion, a self-hosted s
 - **Generic API operations only** (`list_files`, `upload_file`, `create_issue`…). Use-case logic (a weekly digest) belongs in the capability calling the connection. Leave operations out to restrict it (no `delete_file`: nothing can delete).
 - **`health@1` is required:** a `read` operation with no required input, returning `{ "status": "connected" | "expired" | "broken", "detail"?: string }` for the owner's Connections page. Keep it cheap: one authenticated request, or none without credentials.
 - **Credentials live only in the secret store:** refreshed tokens go back via `ctx.updateSecret`, never the database.
-- **Config (any tool, ABI 2.1):** settings the owner fills in that aren't secret, with unique names matching `^[A-Z][A-Z0-9_]*$`, read as `ctx.config.SERVER_URL`. `"config:SERVER_URL"` in `requires.hosts` means the host in that value. Test cases pass fakes: `"config": { "SERVER_URL": "https://cloud.example.com" }`. A setting with an obvious answer gets `"suggested": "<value>"` (ABI 2.6: set `"abi": "2.6"`): the setup form opens with it and the owner confirms. Never `"default"` (refused), never in the description, and never on a setting `requires.hosts` names as `config:NAME` (the owner types the host).
+- **Config (any app, ABI 2.1):** settings the owner fills in that aren't secret, with unique names matching `^[A-Z][A-Z0-9_]*$`, read as `ctx.config.SERVER_URL`. `"config:SERVER_URL"` in `requires.hosts` means the host in that value. Test cases pass fakes: `"config": { "SERVER_URL": "https://cloud.example.com" }`. A setting with an obvious answer gets `"suggested": "<value>"` (ABI 2.6: set `"abi": "2.6"`): the setup form opens with it and the owner confirms. Never `"default"` (refused), never in the description, and never on a setting `requires.hosts` names as `config:NAME` (the owner types the host).
 - **Sign-in step (optional):** for a login rather than a pasted key, add a `connect` operation (`write`). Only the owner runs it, in Hewn (never agents or schedules). It may run before secrets exist, but other grants, config and dependencies must be ready. Its input is the sign-in form (passwords `"format": "password"`); it signs in, stores tokens with `ctx.updateSecret` and returns `{ "status": "connected" }`. For a second step (a code from email or an app), return
   `{ "status": "needs_input", "message": "Enter the code we sent you", "inputSchema": { …the next fields… }, "state": "<opaque>" }`;
   the owner's next call carries your `state` plus the new fields. Ask only what's needed up front. Its secrets arrive only through it, so describe them as "stored by signing in".
@@ -322,19 +322,19 @@ else render(out.result);
 
 #### The UI is the product
 
-The owner judges the tool by this screen: a correct backend behind a bland form is a failed build. The request is the floor, not the ceiling; make a screen the owner is delighted to open. Aim high in design, not scope: no operations, grants or workflows the request didn't ask for.
+The owner judges the app by this screen: a correct backend behind a bland form is a failed build. The request is the floor, not the ceiling; make a screen the owner is delighted to open. Aim high in design, not scope: no operations, grants or workflows the request didn't ask for.
 
 #### Design it before you write it
 
-For a **new UI or requested redesign**, read `OTHER_TOOLS.md` when present. Before UI code (after a new tool's icon), write a short design plan as a message:
+For a **new UI or requested redesign**, read `OTHER_TOOLS.md` when present. Before UI code (after a new app's icon), write a short design plan as a message:
 
 1. **Moment:** who opens it, when, and what they need within five seconds. Put that answer first and largest; keep the main action beside what it acts on, with minimal typing. Say what the first phone screen (390 px) shows: the answer, the action, the visual.
-2. **Three directions:** explore different concepts, layouts, type and signature visuals from the subject's world (race bib, recipe cards, workshop manual). Pick the strongest for the owner's task and say why; distinguish it from their other tools by more than colour.
+2. **Three directions:** explore different concepts, layouts, type and signature visuals from the subject's world (race bib, recipe cards, workshop manual). Pick the strongest for the owner's task and say why; distinguish it from their other apps by more than colour.
 3. **Palette and type:** lead with the manifest hue, then a second colour family, an accent and neutrals, each with light and dark values; backgrounds stay neutral (see "Backgrounds" in the checklist). Specify display, body, number and small-label font stacks, the layout and the signature visual. Check "Looks to avoid" below.
 4. **Data:** the drawn data is the main content: at least one large custom SVG/canvas visual that fits it better than a table or form (timeline, calendar heatmap, gauge, ring, room map), labelled and sized to its data, and an intentional empty state that leads to the main action.
 5. **Something extra:** one or two touches nobody asked for (a computed insight, a streak, a learned default), built on the requested operations.
 
-Record the result in `ui/look.json`: `{"hue": …, "palette": {"name": "#hex", …}, "type": {"display": "…", "body": "…"}, "layout": "…", "signature": "…", "mood": "…"}`. Other tools' builders see this record.
+Record the result in `ui/look.json`: `{"hue": …, "palette": {"name": "#hex", …}, "type": {"display": "…", "body": "…"}, "layout": "…", "signature": "…", "mood": "…"}`. Other apps' builders see this record.
 
 **Changes:** keep the concept, icon, hue, palette, type and layout unless the request asks for a new look, but make a tinted page background neutral. Design additions to fit, and skip the three directions for routine changes. Keep `ui/look.json` accurate, or record the existing look if it's missing. A new hue brings a new palette: the page's colours follow it.
 
@@ -362,7 +362,7 @@ Every model reaches for these, so they look generated. Lead with the subject; ju
 #### Checklist (do all of these)
 
 - **Hierarchy:** one primary answer, and each piece of data in one place. Use the desktop width without half-empty panels. Show the 5–8 list items that matter and a way to see all; a long history reads better as a visual. Forms other than the main action live behind a button, sheet or disclosure.
-- **Backgrounds:** the page and its surfaces are always white or pale grey in light, black or near-black grey in dark (the base's `--bg` and `--surface` already are). The tool's colour goes into its data, visuals and accents, never the page.
+- **Backgrounds:** the page and its surfaces are always white or pale grey in light, black or near-black grey in dark (the base's `--bg` and `--surface` already are). The app's colour goes into its data, visuals and accents, never the page.
 - **Dark mode:** give every colour both values, `--leaf: light-dark(#2f7a4a, #8fd4a6)`, and use colour tokens inside shadows and gradients. This follows Hewn's Light, Dark and System settings; a plain `prefers-color-scheme` follows System only.
 - **Phone:** design from 375 px (validation uses 390) in the plan's order, then the rest. Use `min-width: 0` on grid and flex children, `max-width: 100%` on images and SVG, wrapping rows and `overflow-wrap: anywhere`, and keep chart labels from colliding. Tap targets are at least 36 px.
 - **Forms:** sensible defaults; Enter submits; the first field is focused when the form opens; the button is disabled while saving. Success clears or closes the form and shows the change at once; failure keeps the input and shows the error beside the form (`.notice.danger`).
@@ -389,7 +389,7 @@ The owner reads every word on the page. Fewer is better.
 
 Before you stop, answer these in a message (from your screenshots, when you have them) and fix what you find: Does the eye land on the answer first? Is the data drawn, or listed? What looks generated ("Looks to avoid")? Does dark mode hold up? Does the phone lead with the answer, action and visual?
 
-**The platform renders your UI before promotion** on empty and sample-filled databases, and the owner sees the screenshot. An uncaught error, `console.error` or failed request fails the build. These renders are offline: no network, other tools or model, and test cases' `calls` and `model` fakes don't apply. Operations the page calls on load must return a schema-valid empty or unavailable result when a source is out of reach, so no request fails. Show that state honestly; never hardcode fake results.
+**The platform renders your UI before promotion** on empty and sample-filled databases, and the owner sees the screenshot. An uncaught error, `console.error` or failed request fails the build. These renders are offline: no network, other apps or model, and test cases' `calls` and `model` fakes don't apply. Operations the page calls on load must return a schema-valid empty or unavailable result when a source is out of reach, so no request fails. Show that state honestly; never hardcode fake results.
 
 - `POST /api/invoke` takes `{ operation, input, operationVersion? }`; without `operationVersion` it calls the **latest** version. Pass it when the UI depends on one.
 - `hewn.manifest()` or `GET /api/manifest` returns the manifest and readiness `status`. `session.js` adds the API headers to your requests.
@@ -431,7 +431,7 @@ Cases run on the real clock: give inputs fixed ISO dates (a month end, a DST cha
 
 ### sample/calls.json (ABI 2.5)
 
-Sample data shows the tool in use: on install, on Start over, when shared and in screenshots. A new tool with a UI requires it; keep it valid when operations change.
+Sample data shows the app in use: on install, on Start over, when shared and in screenshots. A new app with a UI requires it; keep it valid when operations change.
 
 ```json
 [
@@ -440,10 +440,10 @@ Sample data shows the tool in use: on install, on Start over, when shared and in
 ]
 ```
 
-Between 1 and 200 calls, in order; aim for 5–20 writes that fill the UI and widgets. `version` defaults to the highest, `input` to `{}`. They replay on a fresh database before promotion and when the owner installs or starts over, with no secrets, config values, network, other tools or model; a call that fails fails validation. Inside it, `ctx.call` to another tool fails with `code` `"not_allowed"`: catch that one and keep what it would fetch as not there yet ("Not fetched yet"), not as an error or as nothing at all. Use made-up data that looks real, never the owner's data or conversation. A tool with no data of its own (it reads other tools or the network) can use a local read that returns an honest empty or unavailable result; don't add storage or fake behaviour just for screenshots. This file needs no `"abi"` change.
+Between 1 and 200 calls, in order; aim for 5–20 writes that fill the UI and widgets. `version` defaults to the highest, `input` to `{}`. They replay on a fresh database before promotion and when the owner installs or starts over, with no secrets, config values, network, other apps or model; a call that fails fails validation. Inside it, `ctx.call` to another app fails with `code` `"not_allowed"`: catch that one and keep what it would fetch as not there yet ("Not fetched yet"), not as an error or as nothing at all. Use made-up data that looks real, never the owner's data or conversation. An app with no data of its own (it reads other apps or the network) can use a local read that returns an honest empty or unavailable result; don't add storage or fake behaviour just for screenshots. This file needs no `"abi"` change.
 
 ### Check your work: `capabilities_check`
 
-Before you submit, call `capabilities_check` with the tool's files (and `capabilityId` for a change). It runs Hewn's pre-promotion checks (manifest, bundling, contracts, migrations on empty tables, `tests/cases.json`, `sample/calls.json`, widgets) and renders your UI headless, empty and with sample data, at 1280 and 390 px, light and dark. It answers PASS or FAIL with every failure and warning, UI measurements (overflow past the phone edge, cut text, page errors, buttons that break the page) and four screenshots as images, the top of a long page. The text names a long page's further parts; `screenshots: "all"` sends them too, after the four, so ask for them when the page goes on below the screen. `structuredContent.screenshots` names the images sent, in order. With `screenshots: false` no images come back; the UI is still rendered and measured.
+Before you submit, call `capabilities_check` with the app's files (and `capabilityId` for a change). It runs Hewn's pre-promotion checks (manifest, bundling, contracts, migrations on empty tables, `tests/cases.json`, `sample/calls.json`, widgets) and renders your UI headless, empty and with sample data, at 1280 and 390 px, light and dark. It answers PASS or FAIL with every failure and warning, UI measurements (overflow past the phone edge, cut text, page errors, buttons that break the page) and four screenshots as images, the top of a long page. The text names a long page's further parts; `screenshots: "all"` sends them too, after the four, so ask for them when the page goes on below the screen. `structuredContent.screenshots` names the images sent, in order. With `screenshots: false` no images come back; the UI is still rendered and measured.
 
-Fix failures and measured defects, and what you can of the warnings (they don't fail it, but the owner sees each one on the build), then look at every screenshot and fix what looks broken, cramped, cut off or unreadable; check again until it passes. PASS can still come with visual defects: answer the UI checklist's questions before your last check. You have 30 checks an hour. Checks never promote: `capabilities_submit` validates exactly the files you send, and runs your migrations on a copy of the owner's data too. Don't save the screenshots into the tool: `screenshots/` is never part of one.
+Fix failures and measured defects, and what you can of the warnings (they don't fail it, but the owner sees each one on the build), then look at every screenshot and fix what looks broken, cramped, cut off or unreadable; check again until it passes. PASS can still come with visual defects: answer the UI checklist's questions before your last check. You have 30 checks an hour. Checks never promote: `capabilities_submit` validates exactly the files you send, and runs your migrations on a copy of the owner's data too. Don't save the screenshots into the app: `screenshots/` is never part of one.

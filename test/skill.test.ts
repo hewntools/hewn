@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Agent Skill "build a Hewn tool": the builder brief for a client that writes a tool itself,
+// The Agent Skill "build a Hewn app": the builder brief for a client that writes an app itself,
 // generated, checked in, served by a Hewn and through hewn_docs.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -17,15 +17,15 @@ import { serve, setup, TOKENS } from "./helpers.ts";
 const ROOT = join(import.meta.dirname, "..");
 const brief = () => readFileSync(join(ROOT, "spec", "builder-brief.md"), "utf8");
 
-describe("the Skill: build a Hewn tool", () => {
+describe("the Skill: build a Hewn app", () => {
   test("the checked-in SKILL.md is the brief's (run npm run skill after changing spec/builder-brief.md)", () => {
-    assert.equal(readFileSync(join(ROOT, SKILL_PATH), "utf8"), skillText(brief()), "skills/build-a-hewn-tool/SKILL.md is stale: npm run skill");
+    assert.equal(readFileSync(join(ROOT, SKILL_PATH), "utf8"), skillText(brief()), "skills/build-a-hewn-app/SKILL.md is stale: npm run skill");
   });
 
   test("it's an Agent Skill that names the three calls, and nothing only Hewn's builder's workspace has", () => {
     const s = skillText(brief());
     // Frontmatter first (an agent reads its name and description from it), with its licence, the spec's.
-    assert.match(s, /^---\nname: build-a-hewn-tool\ndescription: .+\nlicense: Apache-2.0\n---\n/);
+    assert.match(s, /^---\nname: build-a-hewn-app\ndescription: .+\nlicense: Apache-2.0\n---\n/);
     for (const call of ["capabilities_pack", "capabilities_check", "capabilities_submit", "builds_wait", "baseVersion"]) assert.ok(s.includes(call), call);
     // How to read the pack's schedules, and what the check sends back.
     for (const how of ["`schedules`", "`name@version`", "`structuredContent.screenshots`", "`screenshots: false`", "`screenshots: \"all\"`"]) assert.ok(s.includes(how), how);
