@@ -8,7 +8,7 @@ import type { PendingRequest } from "@hewntools/core/agents.ts";
 import { openHome, type Home } from "@hewntools/cli/home.ts";
 import { MARKDOWN, removeBlock, SHELL, upsertBlock } from "@hewntools/cli/setup/blocks.ts";
 import { readSkill } from "@hewntools/cli/app-dir.ts";
-import { type Exec, harnesses, refreshSkill, skillDir, skillDirs } from "@hewntools/cli/setup/harnesses.ts";
+import { AGENT_POINTER, type Exec, harnesses, refreshPointers, refreshSkill, skillDir, skillDirs } from "@hewntools/cli/setup/harnesses.ts";
 import { authorizeUrl, connectHarness } from "@hewntools/cli/setup/connect.ts";
 import { runSetup } from "@hewntools/cli/setup/wizard.ts";
 
@@ -203,6 +203,20 @@ describe("hewn setup", () => {
     const plan = events.find(([n]) => n === "plan")![1].steps;
     assert.ok(plan.some((s: { kind: string; file?: string }) => s.kind === "skill" && s.file === "~/.agents/skills/build-a-hewn-app/SKILL.md"), JSON.stringify(plan));
     assert.equal(readFileSync(join(skillDir(userHome, "agents"), "SKILL.md"), "utf8"), readSkill());
+  });
+
+  test("an upgrade brings the pointer blocks setup wrote up to date, so none names the Skill's old name; the rest of the file and a file without one stay (#739)", () => {
+    const claude = join(userHome, ".claude", "CLAUDE.md");
+    const codex = join(userHome, ".codex", "AGENTS.md");
+    mkdirSync(join(userHome, ".claude"), { recursive: true });
+    mkdirSync(join(userHome, ".codex"), { recursive: true });
+    const old = "## Hewn\nTo build or change a Hewn tool yourself, use the Skill build-a-hewn-tool (also in hewn_docs).";
+    writeFileSync(claude, upsertBlock("# Mine\n", old, MARKDOWN));
+    writeFileSync(codex, "# Codex rules, no Hewn block\n");
+    assert.deepEqual(refreshPointers(userHome), [claude]);
+    const now = readFileSync(claude, "utf8");
+    assert.ok(now.startsWith("# Mine\n") && now.includes(AGENT_POINTER) && !now.includes("build-a-hewn-tool"), now);
+    assert.equal(readFileSync(codex, "utf8"), "# Codex rules, no Hewn block\n");
   });
 
   test("re-running is idempotent and keeps user edits", async () => {

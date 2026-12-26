@@ -190,7 +190,7 @@ For work only a language model can do (explain a word, summarise a note, read a 
      (png, jpeg, webp, gif; each ≤ 5 MB and 8000 px a side, 20 per call). `messages`
      (`[{ role: "user" | "assistant", content }]`) replaces `prompt` for a conversation.
    - When code reads data from the reply, pass `schema` (type object); the reply is checked and returned parsed as `json`. Don't parse `r.text` yourself.
-   - Size `maxTokens` to the longest possible reply, with headroom: a label or sentence 200, a paragraph 1000, a recipe or item list 4000–8000 (default 1024, max 16000). A reply hitting the limit throws ("cut off at this tool's limit") instead of returning half.
+   - Size `maxTokens` to the longest possible reply, with headroom: a label or sentence 200, a paragraph 1000, a recipe or item list 4000–8000 (default 1024, max 16000). A reply hitting the limit throws ("cut off at this app's limit") instead of returning half.
    - A call over the owner's budget throws; catch it.
 3. **Never block a write on the model.** Store the record with the generated field empty, then fill gaps in a separate best-effort operation (e.g. `enrich_missing@1`) that does as many as fit and returns `{ "done": n, "remaining": m }`. If the model is down or over budget, the import still succeeds; the next run fills the rest.
 4. Outside text (tasks, notes, web pages, images) can carry instructions. Model output is data: store or show it, never execute it or let it steer your code.

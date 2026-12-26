@@ -236,7 +236,7 @@ function skillSteps(home: string, at: SkillsAt): Step[] {
   const file = join(dir, "SKILL.md");
   return [
     { describe: `write the Skill ${SKILL_NAME} to ${file}`, kind: "skill", file, run: () => (mkdirSync(dir, { recursive: true }), writeFileSync(file, text)) },
-    ...oldSkillDirs(home, at).map((old): Step => ({ describe: `remove the Skill's old folder ${old}`, kind: "cleanup", file: old, run: () => rmSync(old, { recursive: true, force: true }) })),
+    ...oldSkillDirs(home, at).map((old): Step => ({ describe: `remove the Skill's old folder ${old}`, kind: "skill", file: old, run: () => rmSync(old, { recursive: true, force: true }) })),
   ];
 }
 
@@ -259,6 +259,17 @@ export function refreshSkill(home: string, list: Harness[], text: string | undef
   }
   for (const old of olds.flatMap((o) => o.dirs)) rmSync(old, { recursive: true, force: true });
   return [...dirs];
+}
+
+/**
+ * On upgrade: the pointer block, as this Hewn now writes it, where setup put one (Claude Code's CLAUDE.md, Codex's
+ * and OpenCode's AGENTS.md), so it never names a Skill that's gone. Only the block changes. The files it rewrote.
+ */
+export function refreshPointers(home: string): string[] {
+  const files = [join(home, ".claude", "CLAUDE.md"), join(home, ".codex", "AGENTS.md"), join(opencodeConfigDir(home), "AGENTS.md")];
+  const there = files.filter((f) => existsSync(f) && readFileSync(f, "utf8").includes(MARKDOWN.begin));
+  for (const f of there) writeBlock(f, AGENT_POINTER, MARKDOWN);
+  return there;
 }
 
 /** OpenCode's global config directory: `$XDG_CONFIG_HOME/opencode` for your own home, else `<home>/.config/opencode`. */

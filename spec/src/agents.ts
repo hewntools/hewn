@@ -420,7 +420,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     scopes: ["create", "modify"],
     description:
       "Get the pack for writing an app yourself instead of asking Hewn's builder: what its builder finds in its workspace besides the request (the owner's instructions for building, the user's other apps' contracts and looks, the design system; for a change, also the app's current files, its baseVersion and its schedules). Use it first, then follow the Skill \"build a Hewn app\" (hewn_docs page skills/build-a-hewn-app/SKILL.md): capabilities_check while you work, capabilities_submit when the check passes. " +
-      "With a shell, fetch download.url, the whole pack as a zip, once and yourself, not through a tool that may fetch it first (curl -fsSL -o pack.zip '<url>'), and unzip it into your workspace: it works once, for 10 minutes; on a 404, call this again. Without one, files is a page of the pack (about 40 KB) and more lists the rest; fetch them with paths (a capability's full contract: capabilities_get), and write only the tool's own files.",
+      "With a shell, fetch download.url, the whole pack as a zip, once and yourself, not through a tool that may fetch it first (curl -fsSL -o pack.zip '<url>'), and unzip it into your workspace: it works once, for 10 minutes; on a 404, call this again. Without one, files is a page of the pack (about 40 KB) and more lists the rest; fetch them with paths (a capability's full contract: capabilities_get), and write only the app's own files.",
     inputSchema: obj(
       {
         kind: { type: "string", enum: ["create", "modify"], description: "'create' for a new capability, 'modify' for a change to the one capabilityId names" },
