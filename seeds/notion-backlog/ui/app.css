@@ -6,6 +6,8 @@
   --ochre: light-dark(#a8651a, #f2b25c);
   --ochre-soft: light-dark(#f7ead6, #3a2c19);
   --leaf: light-dark(#2e7a4c, #7fd3a0);
+  --leaf-soft: light-dark(#e3f1e7, #1b3424);
+  --leaf-edge: light-dark(#c4e1cd, #2c5139);
 
   --accent: light-dark(#2b2a28, #f1ede4);
   --accent-text: light-dark(#fffdf7, #1d1c1a);
@@ -57,9 +59,13 @@
 .box:hover, .box:active { background: transparent; }
 .box svg { position: relative; width: 13px; height: 13px; stroke: transparent; stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .box:hover svg, .box:focus-visible svg { stroke: var(--text-3); }
-.item.ticking .box::before { background: var(--leaf); border-color: var(--leaf); }
-.item.ticking .box svg { stroke: #fff; }
-.item.ticking .i-title { text-decoration: line-through; color: var(--text-2); }
+.item.ticking .box::before, .item.done .box::before { background: var(--leaf); border-color: var(--leaf); }
+.item.ticking .box svg, .item.done .box svg { stroke: #fff; }
+.item.ticking .i-title { color: var(--text-2); }
+/* Ticked off today: its card and place kept, tinted leaf, its margin line leaf, its title readable (#682). */
+.item.done { background: var(--leaf-soft); border-color: var(--leaf-edge); border-left-color: var(--leaf); box-shadow: none; }
+.item.done .i-title { color: var(--leaf); }
+.item.done .box { cursor: default; }
 .i-body { flex: 1; min-width: 0; }
 .i-title { margin: 0; font: 500 17px/1.35 var(--serif); overflow-wrap: anywhere; }
 .i-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 4px 0 0; font-size: 12.5px; color: var(--text-2); }
@@ -68,10 +74,6 @@
 .i-open:hover { color: var(--text); }
 
 .calm { margin: var(--s4) 0 0; font: 600 17px/1.3 var(--serif); color: var(--leaf); }
-.done { margin-top: var(--s5); }
-.done summary { cursor: pointer; color: var(--text-2); font-size: 14px; }
-.done-list { list-style: none; margin: var(--s2) 0 0; padding: 0; }
-.done-list li { padding: 5px 2px; color: var(--text-2); text-decoration: line-through; text-decoration-color: var(--leaf); font-family: var(--serif); }
 
 .foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: var(--s6); padding-top: var(--s3); border-top: 1px solid var(--border); flex-wrap: wrap; }
 .foot-actions { display: flex; gap: 8px; }

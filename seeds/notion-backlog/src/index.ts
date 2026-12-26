@@ -11,8 +11,12 @@ type Database = { id: string; title: string; url: string; properties: Property[]
 type NotionItem = { id: string; title: string; url: string; properties: Record<string, unknown>; created_time: string; last_edited_time: string; done: boolean | null };
 /** An open item as this tool keeps it: `tag` is the value of the property shown beside it, in words. */
 type Item = { id: string; title: string; url: string | null; tag: string | null; created_time: string | null; last_edited_time: string | null };
-/** An item ticked off here: done_at is when. (A done_on kept by an earlier version is no longer read.) */
-type Done = { id: string; title: string; done_at: string };
+/**
+ * An item ticked off here: done_at is when. `item` is the item as it was, and `place` where it was in the list (#682): today,
+ * it keeps its card and place there, marked done. (A done_on kept by an earlier version is no longer read; a tick kept
+ * before 0.5.0 has no item or place, and goes to the end.)
+ */
+type Done = { id: string; title: string; done_at: string; item?: Item; place?: number };
 type Row = {
   database_id: string | null;
   database_title: string | null;
@@ -96,6 +100,19 @@ function tagText(v: unknown): string | null {
 }
 
 /**
+ * The list as the screen shows it (#682): the open items in Notion's order, with each item ticked off today back in its
+ * place, marked done. Put back in the order they had (by place), so each lands where it was.
+ */
+function inPlace(items: Item[], done: Done[]) {
+  const list: (Item & { done: boolean })[] = items.map((i) => ({ ...i, done: false }));
+  for (const d of [...done].sort((a, b) => (a.place ?? Infinity) - (b.place ?? Infinity))) {
+    const item = d.item ?? { id: d.id, title: d.title, url: null, tag: null, created_time: null, last_edited_time: null };
+    list.splice(Math.min(d.place ?? list.length, list.length), 0, { ...item, done: true });
+  }
+  return list;
+}
+
+/**
  * What the screen, the widget and an agent get: the database picked, its open items in Notion's order, today's done.
  * `saved`: a backlog saved here (save_backlog, the sample data), not read from Notion: refreshed_at stays null, so
  * nothing takes it for Notion's (the brief, the "read" line), its items have no page in Notion, and a tick stays here.
@@ -115,6 +132,7 @@ function view(db: DatabaseSync) {
     count: items.length,
     items,
     done_today: done.map(({ id, title, done_at }) => ({ id, title, done_at })),
+    list: inPlace(items, done).map((i) => ({ ...i, url: saved ? null : notionUrl(i.id) })),
   };
 }
 
@@ -233,7 +251,10 @@ export const operations = {
     if (k.database_id !== r.database_id) return view(ctx.db);
     const items = JSON.parse(k.items) as Item[];
     const it = items.find((i) => sameId(i.id, input.id)) ?? (JSON.parse(r.items) as Item[]).find((i) => sameId(i.id, input.id));
-    const done = [...doneToday(ctx.db, JSON.parse(k.done) as Done[]).filter((d) => !sameId(d.id, input.id)), { id: input.id, title: it?.title ?? "An item", done_at: now() }];
+    const before = doneToday(ctx.db, JSON.parse(k.done) as Done[]).filter((d) => !sameId(d.id, input.id));
+    // Its place: where it is in the list as shown now, today's done ones in theirs.
+    const place = inPlace(items, before).findIndex((i) => sameId(i.id, input.id));
+    const done = [...before, { id: input.id, title: it?.title ?? "An item", done_at: now(), ...(it ? { item: { ...it, url: null } } : {}), ...(place >= 0 ? { place } : {}) }];
     ctx.db.prepare("UPDATE backlog SET items = ?, done = ? WHERE one = 1").run(JSON.stringify(items.filter((i) => !sameId(i.id, input.id))), JSON.stringify(done));
     return view(ctx.db);
   },

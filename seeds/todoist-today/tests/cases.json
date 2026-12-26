@@ -180,7 +180,7 @@
   "expectError": true
  },
  {
-  "name": "ticking off a task of a saved list stays here: Todoist isn't asked",
+  "name": "ticking off a task of a saved list stays here: Todoist isn't asked; it stays in Today, done, in its place (#682)",
   "operation": "complete",
   "input": {
    "id": "b"
@@ -192,6 +192,26 @@
     {
      "id": "b",
      "content": "Call the bank"
+    }
+   ],
+   "today_list": [
+    {
+     "id": "d",
+     "done": false
+    },
+    {
+     "id": "e",
+     "done": false
+    },
+    {
+     "id": "c",
+     "done": false
+    },
+    {
+     "id": "b",
+     "content": "Call the bank",
+     "done": true,
+     "overdue": false
     }
    ]
   }

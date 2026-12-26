@@ -22,9 +22,9 @@
     <!-- The backlog. -->
     <section id="list" hidden>
       <header class="hero">
-        <p class="from">From Notion<span id="db-open"></span></p>
+        <p class="from" id="from">From Notion</p>
         <h1 id="db-title">Backlog</h1>
-        <p class="sub"><span class="n" id="count">0</span> <span id="count-word">open items</span><span id="done-sum"></span></p>
+        <p class="sub"><span class="n" id="count">0</span> open</p>
       </header>
 
       <div class="notice danger" id="fetch-error" role="alert" hidden>
@@ -40,11 +40,6 @@
 
       <ol class="cards" id="items" aria-live="polite"></ol>
       <p class="calm" id="calm" hidden>Nothing open. Every item is done.</p>
-
-      <details class="done" id="done" hidden>
-        <summary id="done-word">Done today</summary>
-        <ul class="done-list" id="done-list"></ul>
-      </details>
 
       <footer class="foot">
         <p class="fetched" id="fetched"></p>

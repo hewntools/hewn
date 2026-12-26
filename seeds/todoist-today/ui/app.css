@@ -65,9 +65,13 @@ body { font-family: var(--body); }
 .task.p1 .tick::before { border-color: var(--p1); }
 .task.p2 .tick::before { border-color: var(--p2); }
 .task.p3 .tick::before { border-color: var(--p3); }
-.task.ticking .tick::before { background: var(--leaf); border-color: var(--leaf); }
-.task.ticking .tick svg { stroke: #fff; }
-.task.ticking .t-content { text-decoration: line-through; color: var(--text-2); }
+.task.ticking .tick::before, .task.done .tick::before { background: var(--leaf); border-color: var(--leaf); }
+.task.ticking .tick svg, .task.done .tick svg { stroke: #fff; }
+.task.ticking .t-content { color: var(--text-2); }
+/* Ticked off today: in its place in Today, tinted leaf, its words readable (#682). */
+.task.done { background: var(--leaf-soft); margin: 0 -10px; padding-inline: 12px; border-radius: 10px; border-bottom-color: transparent; }
+.task.done .t-content { color: var(--leaf); }
+.task.done .tick { cursor: default; }
 .t-body { flex: 1; min-width: 0; }
 .t-content { margin: 0; font-size: 15.5px; line-height: 1.35; overflow-wrap: anywhere; }
 .t-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 3px 0 0; font-size: 12.5px; color: var(--text-2); }
@@ -85,11 +89,6 @@ body { font-family: var(--body); }
 .add .when { flex: 0 0 8.5em; }
 
 /* Done today, folded. */
-.done { margin-top: var(--s5); }
-.done summary { cursor: pointer; color: var(--text-2); font-size: 14px; }
-.done-list { list-style: none; margin: var(--s2) 0 0; padding: 0; }
-.done-list li { display: flex; align-items: center; gap: 10px; padding: 6px 2px; color: var(--text-2); text-decoration: line-through; text-decoration-color: var(--leaf); }
-.done-list li::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--leaf); }
 
 .foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: var(--s6); padding-top: var(--s3); border-top: 1px solid var(--border); }
 .fetched { margin: 0; font-size: 12.5px; color: var(--text-3); }

@@ -63,8 +63,10 @@
         ? `<span class="time">${esc(t.time)}</span>`
         : "";
     const meta = [when, t.project ? `<span>${esc(t.project)}</span>` : "", t.recurring ? `<span>↻ ${esc(t.due_string)}</span>` : ""].filter(Boolean).join("");
-    return `<li class="task${p}${ticking.has(t.id) ? " ticking" : ""}" data-id="${esc(t.id)}">
-      <button type="button" class="tick" data-tick="${esc(t.id)}" aria-label="Tick off ${esc(t.content)}">${CHECK}</button>
+    // Ticked off today: it stays in Today, in its place, in leaf (#682).
+    const tick = t.done ? `<span class="tick" role="img" aria-label="Done">${CHECK}</span>` : `<button type="button" class="tick" data-tick="${esc(t.id)}" aria-label="Tick off ${esc(t.content)}">${CHECK}</button>`;
+    return `<li class="task${p}${t.done ? " done" : ticking.has(t.id) ? " ticking" : ""}" data-id="${esc(t.id)}">
+      ${tick}
       <div class="t-body"><p class="t-content">${esc(t.content)}</p>${meta ? `<p class="t-meta">${meta}</p>` : ""}</div>
       ${t.url && t.url.startsWith("https://app.todoist.com/") ? `<a class="t-open" href="${esc(t.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(t.content)} in Todoist">Todoist ↗</a>` : ""}
     </li>`;
@@ -92,15 +94,15 @@
     $("overdue-group").hidden = overdue.length === 0;
     $("overdue").innerHTML = overdue.map(row).join("");
     $("overdue-n").textContent = String(overdue.length);
-    $("today").innerHTML = today.map(row).join("");
-    $("today-n").textContent = today.length ? String(today.length) : "";
+    // Today as one list: today's tasks with the ones ticked off today among them (#682).
+    const shown = data.today_list ?? today;
+    const doneN = shown.filter((t) => t.done).length;
+    $("today").innerHTML = shown.map(row).join("");
+    $("today-n").textContent = doneN ? `${doneN} of ${shown.length} done` : today.length ? String(today.length) : "";
     const unread = data.refreshed_at === null && !data.saved;
     $("unread").hidden = !unread;
     $("calm").hidden = unread || today.length + overdue.length > 0;
     drawRing(overdue.length + today.length, data.done_today.length);
-    $("done").hidden = data.done_today.length === 0;
-    $("done-word").textContent = `Done today · ${data.done_today.length}`;
-    $("done-list").innerHTML = data.done_today.map((t) => `<li>${esc(t.content)}</li>`).join("");
     $("fetched").textContent = data.saved ? "These tasks were saved here, not read from Todoist." : unread ? "Todoist hasn't been read yet." : `Todoist read ${ago(data.refreshed_at)}.`;
     $("fetch-error").hidden = !data.error;
     $("fetch-error-text").textContent = data.error ? `Todoist couldn't be read: ${data.error}` : "";

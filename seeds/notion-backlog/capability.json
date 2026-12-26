@@ -306,6 +306,57 @@
           "saved": {
             "type": "boolean",
             "description": "true: the backlog was saved here (save_backlog, the sample data), not read from Notion. refreshed_at stays null, its items have no page in Notion, and a tick stays here."
+          },
+          "list": {
+            "type": "array",
+            "description": "The list as shown (#682): the open items in Notion's order, with each item ticked off here today back in its place, done: true.",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "tag",
+                "created_time",
+                "last_edited_time",
+                "done"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tag": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_edited_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "done": {
+                  "type": "boolean"
+                }
+              }
+            }
           }
         }
       }
@@ -479,6 +530,57 @@
           "saved": {
             "type": "boolean",
             "description": "true: the backlog was saved here (save_backlog, the sample data), not read from Notion. refreshed_at stays null, its items have no page in Notion, and a tick stays here."
+          },
+          "list": {
+            "type": "array",
+            "description": "The list as shown (#682): the open items in Notion's order, with each item ticked off here today back in its place, done: true.",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "tag",
+                "created_time",
+                "last_edited_time",
+                "done"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tag": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_edited_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "done": {
+                  "type": "boolean"
+                }
+              }
+            }
           }
         }
       }
@@ -487,7 +589,7 @@
       "name": "backlog",
       "version": 1,
       "sideEffect": "read",
-      "description": "The database picked and its open items, as Notion last gave them (refresh reads it again), in Notion's order, with the items ticked off here today.",
+      "description": "The database picked and its open items, as Notion last gave them (refresh reads it again), in Notion's order, with the items ticked off here today. `list` is the list as the screen shows it, each item ticked off today in its place.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -652,6 +754,57 @@
           "saved": {
             "type": "boolean",
             "description": "true: the backlog was saved here (save_backlog, the sample data), not read from Notion. refreshed_at stays null, its items have no page in Notion, and a tick stays here."
+          },
+          "list": {
+            "type": "array",
+            "description": "The list as shown (#682): the open items in Notion's order, with each item ticked off here today back in its place, done: true.",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "tag",
+                "created_time",
+                "last_edited_time",
+                "done"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tag": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_edited_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "done": {
+                  "type": "boolean"
+                }
+              }
+            }
           }
         }
       }
@@ -660,7 +813,7 @@
       "name": "tick",
       "version": 1,
       "sideEffect": "write",
-      "description": "Tick an item off in Notion: its checkbox ticked, or its status set to Complete. Nothing else on it changes. It leaves the list.",
+      "description": "Tick an item off in Notion: its checkbox ticked, or its status set to Complete. Nothing else on it changes. It leaves the open items, and stays in the list in its place, done, for the rest of the day.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -828,6 +981,57 @@
           "saved": {
             "type": "boolean",
             "description": "true: the backlog was saved here (save_backlog, the sample data), not read from Notion. refreshed_at stays null, its items have no page in Notion, and a tick stays here."
+          },
+          "list": {
+            "type": "array",
+            "description": "The list as shown (#682): the open items in Notion's order, with each item ticked off here today back in its place, done: true.",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "tag",
+                "created_time",
+                "last_edited_time",
+                "done"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tag": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_edited_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "done": {
+                  "type": "boolean"
+                }
+              }
+            }
           }
         }
       }
@@ -1027,6 +1231,57 @@
           "saved": {
             "type": "boolean",
             "description": "true: the backlog was saved here (save_backlog, the sample data), not read from Notion. refreshed_at stays null, its items have no page in Notion, and a tick stays here."
+          },
+          "list": {
+            "type": "array",
+            "description": "The list as shown (#682): the open items in Notion's order, with each item ticked off here today back in its place, done: true.",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "tag",
+                "created_time",
+                "last_edited_time",
+                "done"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tag": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_edited_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "done": {
+                  "type": "boolean"
+                }
+              }
+            }
           }
         }
       }
@@ -1256,6 +1511,57 @@
           "saved": {
             "type": "boolean",
             "description": "true: the backlog was saved here (save_backlog, the sample data), not read from Notion. refreshed_at stays null, its items have no page in Notion, and a tick stays here."
+          },
+          "list": {
+            "type": "array",
+            "description": "The list as shown (#682): the open items in Notion's order, with each item ticked off here today back in its place, done: true.",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "tag",
+                "created_time",
+                "last_edited_time",
+                "done"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tag": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_edited_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "done": {
+                  "type": "boolean"
+                }
+              }
+            }
           }
         }
       }

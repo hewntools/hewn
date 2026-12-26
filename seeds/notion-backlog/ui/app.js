@@ -103,10 +103,14 @@
 
   // --- The backlog ---
 
+  /** An item's card: one ticked off today keeps its card and place, in leaf (#682). */
   function card(i) {
     const meta = [i.tag ? `<span class="tag">${esc(tagWords(i.tag, data.database.tag_type))}</span>` : "", i.created_time ? `<span>Added ${esc(ago(i.created_time))}</span>` : ""].filter(Boolean).join("");
-    return `<li class="item${ticking.has(i.id) ? " ticking" : ""}">
-      <button type="button" class="box" data-tick="${esc(i.id)}" aria-label="Tick off ${esc(i.title)}">${CHECK}</button>
+    const box = i.done
+      ? `<span class="box" role="img" aria-label="Done">${CHECK}</span>`
+      : `<button type="button" class="box" data-tick="${esc(i.id)}" aria-label="Tick off ${esc(i.title)}">${CHECK}</button>`;
+    return `<li class="item${i.done ? " done" : ticking.has(i.id) ? " ticking" : ""}">
+      ${box}
       <div class="i-body"><p class="i-title">${esc(i.title)}</p>${meta ? `<p class="i-meta">${meta}</p>` : ""}</div>
       ${notion(i.url) ? `<a class="i-open" href="${esc(i.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(i.title)} in Notion">Notion ↗</a>` : ""}
     </li>`;
@@ -117,15 +121,11 @@
     $("list").hidden = false;
     const d = data.database;
     $("db-title").textContent = d.title;
-    $("db-open").innerHTML = notion(d.url) ? ` · <a href="${esc(d.url)}" target="_blank" rel="noopener">open it ↗</a>` : "";
+    $("from").innerHTML = notion(d.url) ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">Open in Notion ↗</a>` : "From Notion";
     $("count").textContent = String(data.count);
-    $("count-word").textContent = data.count === 1 ? "open item" : "open items";
-    $("done-sum").textContent = data.done_today.length ? ` · ${data.done_today.length} done today` : "";
-    $("items").innerHTML = data.items.map(card).join("");
+    // One list (#682): the open items, each ticked off today in its place.
+    $("items").innerHTML = (data.list ?? data.items).map(card).join("");
     $("calm").hidden = (data.refreshed_at === null && !data.saved) || data.count > 0;
-    $("done").hidden = data.done_today.length === 0;
-    $("done-word").textContent = `Done today · ${data.done_today.length}`;
-    $("done-list").innerHTML = data.done_today.map((t) => `<li>${esc(t.title)}</li>`).join("");
     $("fetched").textContent = data.saved ? "These items were saved here, not read from Notion." : data.refreshed_at === null ? "Notion hasn't been read yet." : `Notion read ${ago(data.refreshed_at)}. Marks done: ${d.done_property}.`;
     $("fetch-error").hidden = !data.error;
     $("fetch-error-text").textContent = data.error ? `Notion couldn't be read: ${data.error}` : "";
