@@ -251,7 +251,7 @@ const serviceAt = (screen) => SERVICES.find((x) => x.toolId && screen === `conne
 const node = (pic, lbl, sub, hl) => el("div", { class: hl ? "node hl" : "node" }, pic, el("div", { class: "col" }, el("span", { class: "lbl" }, lbl), sub && el("span", { class: "sub" }, sub)));
 const arrow = (a = "→") => el("span", { class: "arrow", "aria-hidden": "true" }, a);
 const lesson = (...parts) => el("div", { class: "lesson" }, parts);
-const you = (size = 32) => tile(YOU, OWN.hue, size);
+const you = (size = 32) => tile(YOU, OWN.hue, size, 0);
 const wire = () => el("div", { class: "wire", "aria-hidden": "true" });
 /** Who's on the first view's either side: a picture, a name and a line. */
 const actor = (pic, name, line) => el("div", { class: "actor" }, pic, el("b", {}, name), line && el("span", {}, line));
