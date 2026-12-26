@@ -1,7 +1,7 @@
 {
   "id": "habits",
   "name": "Habits",
-  "purpose": "Check off a few daily habits and keep your streaks going, from Home or from an agent you allow.",
+  "purpose": "Check off a few daily habits and keep your streaks going.",
   "description": "A short list of daily habits with one check-in per day each, streaks, and a widget for today that checks habits off with a tap. Dates are local calendar dates, YYYY-MM-DD.",
   "abi": "2.8",
   "license": "Apache-2.0",

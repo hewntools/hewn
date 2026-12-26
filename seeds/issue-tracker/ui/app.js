@@ -151,7 +151,7 @@
         <textarea maxlength="2000" data-note>${esc(state.drafts[i.key] ?? i.note)}</textarea>
       </label>
       <div class="acts">
-        ${i.changes.length ? '<button type="button" data-seen>Mark looked at</button>' : ""}
+        ${i.changes.length ? '<button type="button" data-seen>Mark as seen</button>' : ""}
         ${i.url ? `<a class="btn" href="${esc(i.url)}" target="_blank" rel="noopener">Open on GitHub</a>` : ""}
       </div>
     </div>`;
@@ -334,7 +334,7 @@
     busy(async () => {
       const r = await call("mark_seen", {});
       if (r.error) return toast(r.error);
-      toast(`${plural(r.result.marked, "issue")} looked at.`);
+      toast(`${plural(r.result.marked, "issue")} marked as seen.`);
       await load();
     }),
   );

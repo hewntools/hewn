@@ -37,7 +37,6 @@ body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
   background: var(--paper); color: var(--text); box-shadow: 0 1px 2px rgb(28 36 69 / 0.08), 0 8px 24px rgb(51 75 135 / 0.08);
   font-size: var(--fs); line-height: 1.4;
 }
-.bubble-head { margin: 0 0 6px; font-weight: 650; }
 .bubble-lines { margin: 0; padding: 0 0 0 1.1em; }
 .bubble-lines li { margin: 3px 0; overflow-wrap: anywhere; }
 .bubble-lines li::marker { color: var(--sun); }

@@ -55,8 +55,8 @@
     $("dawn-sub").textContent = fmtDay.format(new Date(`${p.date}T12:00:00`));
     const b = $("bubble");
     b.replaceChildren();
-    const [head, , ...rest] = p.text.split("\n");
-    b.append(el("p", "bubble-head", head));
+    // The message's first line ("Your brief for …") is Telegram's: here the day is on the band above.
+    const [, , ...rest] = p.text.split("\n");
     const list = el("ul", "bubble-lines");
     for (const r of rest) list.append(el("li", r.startsWith("• ") ? "" : "quiet", r.replace(/^• /, "")));
     b.append(list);
@@ -155,7 +155,7 @@
       d.append(sum);
       if (s.error) d.append(el("p", "sent-why", s.error));
       else if (s.to) d.append(el("p", "sent-to", `To ${s.to}`));
-      d.append(el("pre", "sent-text", s.text));
+      d.append(el("pre", "sent-text", s.text.replace(/^Your brief for [^\n]*\n\n?/, "")));
       li.append(d);
       list.append(li);
     }

@@ -1,5 +1,5 @@
 {
-  "line": "Check off a few daily habits and keep your streaks going, from Home or from an agent you allow.",
+  "line": "Check off a few daily habits and keep your streaks going.",
   "tags": [
     "Health",
     "Daily"
@@ -23,7 +23,7 @@
     }
   ],
   "summary": {
-    "message": "Check off a few daily habits and keep your streaks going, from Home or from an agent you allow.",
+    "message": "Check off a few daily habits and keep your streaks going.",
     "keeps": "Your habits, when each was added and the days you checked each one off are kept in the app.",
     "reaches": "",
     "findings": [

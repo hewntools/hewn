@@ -49,7 +49,7 @@ On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), as
 Issue Tracker, in Official Apps, follows issues on GitHub through this connection. Install the connection first: Issue Tracker's page in Official Apps says so, with a link to it, and its **Install** waits until you have it.
 - **Follow:** a repository (`owner/name`, its open issues) or one issue or pull request (`owner/name#12`), or paste its GitHub link. What is there when you start following doesn't count as new.
 - **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date. Its sample data follows three public repositories (Hewn, workerd and the Model Context Protocol). They show as not fetched yet until you press Refresh: they are fetched like any you follow.
-- **Since you last looked:** each issue says what changed: new, closed, reopened, new comments, labels, a new title. **Mark looked at** clears it, for one issue or **Mark all looked at** for all.
+- **Since you last looked:** each issue says what changed: new, closed, reopened, new comments, labels, a new title. **Mark as seen** clears it for one issue, and **Mark all as seen** for all.
 - **Yours:** a priority (urgent, high, normal, low) and a note on each issue. They stay in the app: GitHub never sees them.
 - **Needs you:** every issue with something new since you looked, the ones you marked urgent or high first. A priority on its own doesn't put an issue there. The page, the widget and your agents (`needs_attention`) get the same list.
 

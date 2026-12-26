@@ -721,7 +721,8 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
         pid: shared ? null : u.person_id,
         who: shared ? u.name : (u.person_name ?? u.name),
         what: shared ? (names.length > 3 ? `${names.slice(0, 2).join(", ")} and ${names.length - 2} more` : names.join(", ")) : u.person_id === null ? "For everyone" : u.kind === "birthday" ? (u.turning ? `Turns ${u.turning}` : "Birthday") : u.name,
-        status: u.person_id === null ? formatDay(u.date) : shared ? `${bought} of ${g.length} bought` : statusOf(u),
+        // An occasion for everyone has no status of its own: its date is on the right already.
+        status: u.person_id === null ? "" : shared ? `${bought} of ${g.length} bought` : statusOf(u),
         when: u.days_until === 0 ? "today" : u.days_until === 1 ? "tomorrow" : u.days_until <= 30 ? `${u.days_until} d` : formatDay(u.date),
         soon: worst.person_id !== null && worst.ready === "none" && u.days_until <= 21,
         cls: giftState(worst),
@@ -732,7 +733,7 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
     const next = first ? { ...first, unit: first.days === 1 ? "day" : "days", when: first.days === 0 ? "today" : first.days === 1 ? "tomorrow" : `in ${first.days} days` } : null;
     const bought = list.filter((u) => u.person_id !== null && u.ready === "bought").length;
     const text = first
-      ? `Coming up: ${rows.slice(0, 8).map((r) => `${r.who}, ${r.what}, ${r.when} (${r.status})`).join(". ")}.`.slice(0, 2000)
+      ? `Coming up: ${rows.slice(0, 8).map((r) => `${r.who}, ${r.what}, ${r.when}${r.status ? ` (${r.status})` : ""}`).join(". ")}.`.slice(0, 2000)
       : `${empty}.`;
     return {
       text,
