@@ -182,7 +182,7 @@ async function builderSignIn(extra: string[] = []): Promise<boolean> {
     }
     const on = new Date().toISOString().slice(0, 10);
     writeConfig(home, { claudeTermsAccepted: on });
-    console.log(`Accepted for this Hewn (${on}).\n`);
+    console.log("Accepted for this Hewn.\n");
   }
   return claudeSignIn(home.root, { io: { print: (l) => console.log(l) }, extra });
 }
@@ -588,7 +588,7 @@ async function main() {
           s = await ask(true);
         }
         if (s.state === "done") return console.log(`✔ ${CLI_AGENTS[which].label} ${s.version}. Sign it in: ${(await import("./builders/fetch.ts")).DOCKER_SIGN_IN[which]}`);
-        throw new Error(`couldn't download ${CLI_AGENTS[which].label}: ${s.why ?? s.error ?? `HTTP ${s.status}`}`);
+        throw new Error(`couldn't download ${CLI_AGENTS[which].label}${s.why ? `: ${s.why}` : ". Try again in a minute."}`);
       }
       if (sub === undefined || sub === "status") {
         const s = await claudeSignedIn(home.root);
@@ -634,7 +634,7 @@ async function main() {
         console.log(`Hewn at ${c.url}`);
         console.table(caps.map((x: any) => ({ id: x.id, name: x.name, ready: x.ready })));
         if (st) {
-          console.log(`up ${st.upSeconds}s · restarts: Hewn ${st.restarts}, apps ${st.toolsRestarts ?? 0} · secrets key: ${st.keySource} · sandbox ${st.sandbox ? "on" : "OFF"} · last backup ${st.backups.last?.date ?? "none"}${st.schedules === "off" ? " · schedules off" : ""}${st.network && st.network !== "on" ? ` · network ${st.network === "get" ? "GET only" : "off"}` : ""}${st.channel === "ports" ? " · local ports" : ""}`);
+          console.log(`up ${st.upSeconds}s · restarts: Hewn ${st.restarts}, apps ${st.toolsRestarts ?? 0} · secrets key ${KEY_WORDS[st.keySource] ?? st.keySource} · sandbox ${st.sandbox ? "on" : "OFF"} · last backup ${st.backups.last?.date ?? "none"}${st.schedules === "off" ? " · schedules off" : ""}${st.network && st.network !== "on" ? ` · network ${st.network === "get" ? "GET only" : "off"}` : ""}${st.channel === "ports" ? " · local ports" : ""}`);
           if (st.idle) console.log(idleLine(st.idle));
         }
       });
@@ -851,7 +851,7 @@ async function main() {
       const ctl = async (path: string, body: unknown = {}) => {
         const res = await tokenFetch(`${info!.control.url}${path}`, "x-hewn-control", info!.control.token, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
         const out = (await res.json()) as any;
-        if (!res.ok) throw new Error(out.error ?? `HTTP ${res.status}`);
+        if (!res.ok) throw new Error(out.error ?? "the running Hewn sent back an error");
         return out;
       };
       const dir = backupLocation(home, readConfig(home).backupDir).dir;
@@ -1047,6 +1047,9 @@ async function askHidden(rl: ReturnType<typeof createInterface>, prompt: string)
   }
 }
 
+/** Where the secrets key is, as `hewn doctor` says it. */
+const KEY_WORDS: Record<string, string> = { keychain: "in the macOS Keychain", libsecret: "in the desktop keyring", file: "in a file", given: "handed in at start" };
+const VIA_WORDS: Record<string, string> = { local: "on this computer", tunnel: "through the tunnel" };
 const SCOPE_WORDS: Record<string, string> = { discover: "see your apps", invoke: "use them", create: "make new ones", modify: "change existing ones", inbox: "read your inbox", manage: "manage", delete: "delete" };
 
 async function agentsCommand(c: PlatformClient) {
@@ -1061,7 +1064,7 @@ async function agentsCommand(c: PlatformClient) {
     case "list": {
       const agents = (await c.call("agents")) as { id: string; name: string; scopes: string[]; capabilities: "*" | string[]; except: string[]; via: string; lastUsedAt: string | null }[];
       if (!agents.length) console.log("No agents yet. Connect one: hewn setup (local), or add Hewn's address in the agent (hewn tunnel for cloud agents).");
-      for (const a of agents) console.log(`${a.id.padEnd(16)} ${a.scopes.join(",") || "(no access)"}${a.capabilities === "*" ? (a.except.length ? ` · every app except ${a.except.join(", ")}` : "") : ` · only ${a.capabilities.join(", ")}`} · ${a.via} · ${a.lastUsedAt ? `last used ${localTime(a.lastUsedAt)}` : "not used yet"}`);
+      for (const a of agents) console.log(`${a.id.padEnd(16)} ${a.scopes.map((s) => SCOPE_WORDS[s] ?? s).join(", ") || "no access"}${a.capabilities === "*" ? (a.except.length ? ` · every app except ${a.except.join(", ")}` : "") : ` · only ${a.capabilities.join(", ")}`} · ${VIA_WORDS[a.via] ?? a.via} · ${a.lastUsedAt ? `last used ${localTime(a.lastUsedAt)}` : "not used yet"}`);
       const pending = (await c.call("pendingAgents")) as unknown[];
       if (pending.length) console.log(`\n${pending.length} waiting for approval: hewn agents pending`);
       return;

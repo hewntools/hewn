@@ -34,9 +34,9 @@ Hewn hides a key where a connection hands it out in a result, an error or a log 
 ## Hewn's GitHub connection
 
 Hewn's own GitHub connection reads issues and writes nothing to GitHub:
-- **list_issues:** a repository's issues, open, closed or all of them, and only those one person opened if you name them (pull requests are left out)
-- **get_issue:** one issue or pull request with its state, labels, milestone and comments
-- **get_account:** whose token it holds
+- `list_issues`: a repository's issues, open, closed or all of them, and only those one person opened if you name them (pull requests are left out)
+- `get_issue`: one issue or pull request with its state, labels, milestone and comments
+- `get_account`: whose token it holds
 
 It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in the connection's **Set up** on Connections. A token GitHub refuses (wrong, expired or revoked) shows as **expired** there, with where to make a new one.
 
@@ -68,9 +68,9 @@ It posts nothing to GitHub: no agent can post through it.
 ## Hewn's Telegram connection
 
 Hewn's own Telegram connection sends messages to you, and does nothing else:
-- **send_message:** a message, as plain text, to your own chat with your bot. It takes no destination, so it can't reach any other chat. `silent` sends it without a sound.
-- **pairing_code:** the one-time code that sets your chat, and the link that sends it (only for you).
-- **forget_chat:** forgets your chat and makes a new code, for when it should send to another Telegram account.
+- `send_message`: a message, as plain text, to your own chat with your bot. It takes no destination, so it can't reach any other chat. `silent` sends it without a sound.
+- `pairing_code`: the one-time code that sets your chat, and the link that sends it (only for you).
+- `forget_chat`: forgets your chat and makes a new code, for when it should send to another Telegram account.
 
 It asks to reach `api.telegram.org` and for a bot's token. To set it up:
 1. In Telegram, write `/newbot` to [@BotFather](https://t.me/BotFather), and pick a name and a username for your bot.
@@ -82,7 +82,7 @@ Anyone can find a bot by its name and write to it, so only a message with the co
 
 The health check is what finds the code: it reads the bot's messages, and when one carries the code it keeps that chat. It is the one time this check changes anything: it keeps your chat, marks the bot's messages read at Telegram and sends your chat one message saying it sends there. It also makes more than one request then. Once your chat is set it makes one, reads no more messages and changes nothing. Telegram keeps a message for a day, so open the connection's page within a day of pressing **Start**.
 
-If you paste the token of another bot, the connection shows **expired** and names both bots: paste the token of the bot your chat is with, or use **forget_chat** and pair your chat with the new bot.
+If you paste the token of another bot, the connection shows **expired** and names both bots: paste the token of the bot your chat is with, or use `forget_chat` and pair your chat with the new bot.
 
 Install [Daily Brief](#daily-brief), ask for an app that uses it ("Message me on Telegram when a build fails"), or let an agent call it.
 
@@ -98,10 +98,10 @@ Apps you build yourself aren't in the brief. To add your own apps to it, open **
 ## Hewn's Garmin connection
 
 Hewn's own Garmin connection reads your own Garmin Connect data through Garmin's Personal API, and writes nothing to Garmin. Each operation takes a range of days, by default the last week up to today wherever you are:
-- **get_sleep:** sleep per night, up to 31 nights at a time. Each night has its seconds asleep, napping, in deep, light and REM sleep and awake, how many times you woke, the sleep score, when it started and ended (in UTC and by the clock where you slept), and the night's average heart rate, breathing rate and stress
-- **list_activities:** your activities, newest first, with their kind, start, duration, distance, calories and heart rate
-- **get_steps:** steps per day, with the day's goal and distance, up to 28 days at a time
-- **get_recovery:** overnight heart rate variability (last night's average and highest 5 minutes, the weekly average and Garmin's status), and how much the Body Battery charged and drained each day, up to 31 days at a time
+- `get_sleep`: sleep per night, up to 31 nights at a time. Each night has its seconds asleep, napping, in deep, light and REM sleep and awake, how many times you woke, the sleep score, when it started and ended (in UTC and by the clock where you slept), and the night's average heart rate, breathing rate and stress
+- `list_activities`: your activities, newest first, with their kind, start, duration, distance, calories and heart rate
+- `get_steps`: steps per day, with the day's goal and distance, up to 28 days at a time
+- `get_recovery`: overnight heart rate variability (last night's average and highest 5 minutes, the weekly average and Garmin's status), and how much the Body Battery charged and drained each day, up to 31 days at a time
 
 Every value has its own name and type, and one Garmin didn't record is null (a night with no heart rate variability reading has no status). Garmin's own numbering (its ids for your profile, your device and each summary) stays out.
 
@@ -129,12 +129,12 @@ It writes nothing to Garmin.
 ## Hewn's Todoist connection
 
 Hewn's own Todoist connection reads your tasks, and changes them only by completing one or adding one:
-- **list_tasks:** your open tasks that match a Todoist filter, `today | overdue` unless you give another (`today`, `#Work`, `p1`)
-- **get_task:** one task with its description, project, labels, priority and due date
-- **list_projects:** your projects, the Inbox among them
-- **complete_task:** ticks a task off (a recurring one moves on to its next date)
-- **reopen_task:** reopens a task ticked off; a recurring one stays on its next date
-- **add_task:** adds a task, with a due date in words (`tomorrow`, `every friday`), a project, a priority and labels if you like
+- `list_tasks`: your open tasks that match a Todoist filter, `today | overdue` unless you give another (`today`, `#Work`, `p1`)
+- `get_task`: one task with its description, project, labels, priority and due date
+- `list_projects`: your projects, the Inbox among them
+- `complete_task`: ticks a task off (a recurring one moves on to its next date)
+- `reopen_task`: reopens a task ticked off; a recurring one stays on its next date
+- `add_task`: adds a task, with a due date in words (`tomorrow`, `every friday`), a project, a priority and labels if you like
 
 It has no operation that edits or deletes a task or a project. It asks to reach `api.todoist.com` and for your API token: in Todoist, **Settings › Integrations › Developer**, then **Copy API token**. Todoist's token can do anything in your account, so the connection's operations are what limit it. Paste it in the connection's **Set up** on Connections. A token Todoist refuses later (wrong, or reset) shows as **expired** there, with where to find it: paste the new one with **Replace** on the connection's page.
 
@@ -155,11 +155,11 @@ Todoist stays where your tasks live: nothing is edited or deleted there, and a t
 ## Hewn's Notion connection
 
 Hewn's own Notion connection reads your databases, ticks items off and adds items:
-- **list_databases:** the databases it can see, with their properties; a status has its groups too (To-do, In progress, Complete)
-- **list_items:** a database's items, with their properties as plain values and whether each is done, by the same rule as **mark_done**; it can list only the items not done, or only those done
-- **mark_done:** marks an item done, by its checkbox or its status (the first option in the status's **Complete** group), and changes nothing else on it; an item already done is left as it is
-- **mark_undone:** the undo of **mark_done**: clears the checkbox, or sets the status to the first option in its **To-do** group
-- **add_item:** adds an item with its title and, if you give them, other properties; a select takes one of its options, and adds none
+- `list_databases`: the databases it can see, with their properties; a status has its groups too (To-do, In progress, Complete)
+- `list_items`: a database's items, with their properties as plain values and whether each is done, by the same rule as `mark_done`; it can list only the items not done, or only those done
+- `mark_done`: marks an item done, by its checkbox or its status (the first option in the status's **Complete** group), and changes nothing else on it; an item already done is left as it is
+- `mark_undone`: the undo of `mark_done`: clears the checkbox, or sets the status to the first option in its **To-do** group
+- `add_item`: adds an item with its title and, if you give them, other properties; a select takes one of its options, and adds none
 
 It has no operation that deletes or archives, and none that changes an item's other properties.
 

@@ -6,7 +6,7 @@ import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
 import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
-import { grantsSheet, grantText, kindPill, signInDialog, TIERS } from "./grants.js";
+import { grantsSheet, grantText, kindPill, opSummary, signInDialog, TIERS } from "./grants.js";
 import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
 import { firstNotice, toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
@@ -218,7 +218,7 @@ async function infoPage(id) {
   if (shownPending.length === 1 && oneTap(shownPending[0]) && !missingConfig.length) {
     const i = shownPending[0];
     // One sentence that wraps as a whole, the operation in brackets kept on one line; on a phone, Deny and Authorize go below.
-    notices.push(h("div", { class: `notice ${i.optional ? "info" : "warn"} info-notice info-ask-notice` }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all, { inSentence: true }), i.kind === "capability" && [" ", h("span", { class: "mono faint" }, `(${i.grant.split("/").at(-1).split("@")[0]})`)], i.optional && h("span", { class: "faint" }, " · optional")), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Authorize"))));
+    notices.push(h("div", { class: `notice ${i.optional ? "info" : "warn"} info-notice info-ask-notice` }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all, { inSentence: true }), i.optional && h("span", { class: "faint" }, " · optional")), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Authorize"))));
   } else if (shownNeeded.length || missingConfig.length) {
     const n = shownNeeded.length + missingConfig.length;
     notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `Needs ${plural(n, "thing")} from you before it can run`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Give it what it needs")));
@@ -276,7 +276,7 @@ async function infoPage(id) {
     else if (isPending) actions = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, i.kind === "secret" ? "Set…" : "Authorize…");
     else if (i.kind === "secret") actions = h("button", { class: "sm ghost", onclick: (e) => replaceSecret(i, e.currentTarget) }, "Replace");
     else actions = h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke");
-    const sub = isPending && i.optional ? (denied(i) ? "You said no · optional" : "Optional") : isPending ? (denied(i) ? "You said no" : "Asked for, not allowed yet") : i.kind === "capability" ? i.grant.split("/").at(-1).split("@")[0] : i.kind === "secret" ? i.description : null;
+    const sub = isPending && i.optional ? (denied(i) ? "You said no · optional" : "Optional") : isPending ? (denied(i) ? "You said no" : "Asked for, not allowed yet") : i.kind === "capability" ? opSummary(i) || null : i.kind === "secret" ? i.description : null;
     // An optional ask holds nothing back: its dot tells (as the notice above does), it doesn't warn.
     return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all), sub && h("span", { class: "sub" }, sub)), actions);
   };

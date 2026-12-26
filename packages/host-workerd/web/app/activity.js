@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Activity: All · Builds · Calls · Access.
 import { actorLabel, ago, api, rememberSchedules, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip } from "../kit.js";
+import { scopeSentence } from "./agents.js";
 import { changeLine } from "./brief.js";
 import { askedBy, buildModelWords, chargeWords, kindWord, LIVE_BUILD, milestones, mmss, retryable, unresolvedFailures, waitingPill } from "./build.js";
 import { go, goAfter, hues, onLeave, page, put, stillHere } from "./frame.js";
@@ -141,8 +142,12 @@ function activityRow(g, all, showCap) {
       agent_declined: () => on(`Declined ${g.subject}`),
       agent_revoked: () => ((dot = "warn"), on(`Disconnected ${subject}`)),
       agent_tool: () => on(g.detail === "on" ? `${subject} can use` : `${subject} can no longer use`, ref ?? "this app"),
-      agent_scopes: () => on(`${subject} may now: ${g.detail || "nothing"}`),
-      agent_capabilities: () => on(`${subject} sees: ${g.detail === "*" ? "everything" : g.detail || "nothing"}`),
+      agent_scopes: () => on(g.detail ? `${subject} can now ${scopeSentence(g.detail.split(" "))}` : `${subject} has no access now`),
+      agent_capabilities: () => {
+        if (g.detail === "*") return on(`${subject} sees every app`);
+        const names = (g.detail ?? "").split(" ").filter(Boolean).map((id) => all.get(id)?.name ?? id);
+        return on(names.length ? `${subject} sees only ${names.join(", ")}` : `${subject} sees no apps`);
+      },
       agent_approval_mode: () => on(g.detail === "live" ? `Put ${subject} on Full auto` : `Put ${subject} on Checking required`),
       secret_set: () => on("Set secret", h("span", { class: "mono" }, g.subject), ref && ["·", ref]),
       secret_removed: () => ((dot = "warn"), on("Removed secret", h("span", { class: "mono" }, g.subject), ref && ["·", ref])),

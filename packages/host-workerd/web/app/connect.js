@@ -90,7 +90,7 @@ function connectDialog(agentId) {
           cloud && !address && settings?.hosted
             ? h("div", { class: "notice" }, h("span", {}, "Your address isn't ready yet. Try again in a minute."))
             : cloud && !address
-            ? [h("div", { class: "notice" }, h("span", {}, m.tunnel?.kind ? `Your tunnel is ${m.tunnel.state}${m.tunnel.error ? `: ${m.tunnel.error}` : ""}.` : "Agents in the cloud need a public address. Only MCP and sign-in go through it.")), h("div", { class: "small" }, "Start a tunnel in a terminal (only a terminal can):"), commandBlock(`${CLI} tunnel start --quick`)]
+            ? [h("div", { class: "notice" }, h("span", {}, m.tunnel?.kind ? `Your tunnel is ${m.tunnel.state}.` : "Agents in the cloud need a public address. Only MCP and sign-in go through it.")), h("div", { class: "small" }, "Start a tunnel in a terminal (only a terminal can):"), commandBlock(`${CLI} tunnel start --quick`)]
             : commandBlock(address, "Address"),
           address &&
             (desktop

@@ -216,7 +216,7 @@ export const ago = (iso) => {
   const d = Math.round(s / 86400);
   return d === 1 ? "yesterday" : `${d} days ago`;
 };
-export const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+export const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 /** A day's heading: Today, Yesterday, or its weekday and date. */
 export const dayLabel = (iso) => {
   const d = new Date(iso);

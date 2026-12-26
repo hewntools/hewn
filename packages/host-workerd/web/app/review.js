@@ -2,7 +2,7 @@
 // Review of an agent's change: what's new, and what else changes.
 import { actorLabel, ago, andList, api, builderLabel, capRef, h, pixelGlyph, requestRows, rowCells } from "../kit.js";
 import { put } from "./frame.js";
-import { grantRow, grantText, hostOf, perCall, providerKeyBlock, settingRow, tierModel, wontRun } from "./grants.js";
+import { grantRow, grantText, summaryOf, hostOf, perCall, providerKeyBlock, settingRow, tierModel, wontRun } from "./grants.js";
 import { privateHost } from "./hosts.js";
 import { titleCase, usd } from "./models.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -32,11 +32,7 @@ function reviewTitle(b, all) {
   return h("span", { class: "title-ref" }, ops.length ? [`${who} wants to add ${andList(ops)} to `, ref] : [`${who} wants to change `, ref]);
 }
 
-/** A description's first sentence (cut at 200 characters), and the rest. */
-const summaryOf = (d = "") => {
-  const first = /^[\s\S]+?[.!?](?=\s|$)/.exec(d.trim())?.[0] ?? d.trim();
-  return first.length > 200 ? `${first.slice(0, 199).replace(/\s+\S*$/, "")}…` : first;
-};
+/** A description's first sentence is summaryOf (grants.js); the rest. */
 const restOf = (d = "") => {
   const t = d.trim();
   const first = /^[\s\S]+?[.!?](?=\s|$)/.exec(t)?.[0] ?? t;

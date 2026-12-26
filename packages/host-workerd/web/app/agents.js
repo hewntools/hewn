@@ -37,6 +37,7 @@ import { pollInbox } from "./inbox.js";
 import { PROVIDERS } from "./models.js";
 
 export {
+  scopeSentence,
   addSheet,
   AGENT_CATALOG,
   agentModelsSheet,
@@ -72,6 +73,11 @@ const APPROVAL = [
   ["wait", "Checking required", ["Everything waits for your approval."]],
   ["live", "Full auto", ["Goes live once the automated checks pass.", "New access and new settings still wait for you."]],
 ];
+/** Scopes as a sentence's end, for Activity: "see your apps, use apps and read your inbox". */
+const scopeSentence = (scopes) => {
+  const parts = SCOPES.filter(([k]) => scopes.includes(k)).map(([, , words]) => words);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0] ?? "";
+};
 /** Scopes in words: "see, use, make". */
 const scopeWords = (scopes) => {
   const s = new Set(scopes);
@@ -258,7 +264,7 @@ async function modelSheet(t) {
         const radio = h("input", { type: "radio", name, checked: m.id === chosen });
         radio.addEventListener("change", () => ((chosen = m.id), fillEffort(effort.value)));
         // The model's own description (a family's or the default's says what it does), its successor, and whether it failed lately.
-        const sub = [m.description ?? kindWords[m.kind], m.upgrade && `${m.upgrade} replaces it`, m.failed && `didn't run ${ago(m.failed.at)}: ${m.failed.reason}`].filter(Boolean).join(" · ");
+        const sub = [m.description ?? kindWords[m.kind], m.upgrade && `${m.upgrade} replaces it`, m.failed && `didn't run ${ago(m.failed.at)}`].filter(Boolean).join(" · ");
         return h("label", { class: "job-option" }, radio, h("span", { class: "grow col" }, h("span", {}, m.label), sub && h("span", { class: "sub" }, sub)));
       });
       if (catalog.other) {

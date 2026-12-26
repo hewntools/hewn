@@ -13,6 +13,8 @@ export { addScheduleSheet, cadenceText, proposalSheet, runFailure, scheduleRow, 
 // ---------- K: schedules ----------
 
 /** "daily 07:00" → "Daily 07:00", "weekly mon 07:00" → "Weekly Mon 07:00"; cron stays as it is. */
+/** A schedule's input as words, "days: 3, list: today", not JSON (#653). */
+const inputWords = (input) => Object.entries(input).map(([k, v]) => `${k.replaceAll("_", " ")}: ${typeof v === "object" && v !== null ? (Array.isArray(v) ? v.join(", ") : "…") : v}`).join(", ");
 const cadenceText = (c = "") => c.replace(/^(hourly|daily|weekly)\b/, (w) => titleCase(w)).replace(/\b(mon|tue|wed|thu|fri|sat|sun)\b/, (d) => titleCase(d));
 /** "in 3 h", "in 12 min", "tomorrow": how far off a run is. */
 const inFuture = (iso) => {
@@ -189,7 +191,7 @@ async function proposalSheet(x) {
     title: `${who} wants to run ${opName} ${when}`,
     sub: `It runs as you, with what ${c.name} is already allowed to do`,
     quote: x.note,
-    rows: [{ pill: op ? sidePill(op.sideEffect) : kindTag("run"), main: capRef(c, x.capabilityId), sub: `${opName} · ${cadenceText(x.cadence)}${x.input && Object.keys(x.input).length ? ` · ${JSON.stringify(x.input)}` : ""}`, mono: false }],
+    rows: [{ pill: op ? sidePill(op.sideEffect) : kindTag("run"), main: capRef(c, x.capabilityId), sub: `${opName} · ${cadenceText(x.cadence)}${x.input && Object.keys(x.input).length ? ` · ${inputWords(x.input)}` : ""}`, mono: false }],
     decline: "Decline",
     accept: "Enable",
     onAccept: async (close) => {
