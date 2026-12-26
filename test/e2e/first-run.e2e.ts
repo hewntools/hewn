@@ -2314,6 +2314,31 @@ try {
     await page.locator(".start-options").waitFor();
   });
 
+  await step("a connection from Official Tools ends on its build page as a tool does: its sheet opens, with its key; Not now leaves a card that says it isn't set up yet, and Set up… opens the sheet again (#658)", async () => {
+    await page.goto(`${web}/#/new/tools/github`);
+    await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
+    await page.locator("dialog[open]", { hasText: "Install GitHub" }).getByRole("button", { name: "Install", exact: true }).click();
+    await page.waitForURL(/#\/b\//);
+    try {
+      const sheet = page.locator("dialog[open]", { hasText: "GitHub wants to" });
+      await sheet.getByPlaceholder("Paste value").waitFor({ timeout: 120_000 });
+      await page.screenshot({ path: shot("connection-done-sheet") });
+      await sheet.getByRole("button", { name: "Not now", exact: true }).click();
+      const card = page.locator(".card", { hasText: "GitHub needs you" });
+      await card.getByText("Installed, but it isn't set up yet.", { exact: true }).waitFor();
+      if (await page.getByText("Set it up to finish.").count()) throw new Error("the connection's own done card is still there");
+      await page.screenshot({ path: shot("connection-done-card") });
+      await card.getByRole("button", { name: "Set up…", exact: true }).click();
+      await sheet.getByRole("button", { name: "Not now", exact: true }).click();
+      await card.waitFor();
+    } finally {
+      await sv.admin("call", { method: "archive", args: ["github"] }).catch(() => {});
+      await sv.admin("call", { method: "purge", args: ["github", "github"] }).catch(() => {});
+    }
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").waitFor();
+  });
+
   await step("a tool's page in Official Tools and its install sheet keep what's kept and sent behind one fold, closed until it's opened, by keyboard too", async () => {
     const keeps = "What you write, until it's posted, and your issues on hewntools/hewn.";
     await page.goto(`${web}/#/new/tools/hewn-feedback`);
