@@ -621,7 +621,7 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
     assert.deepEqual(r.errors, []);
   });
 
-  test("the other Official Tools' own widgets keep the icon corner free with their widest heads: big counts, Today, a long page number", { skip }, async () => {
+  test("the other Official Tools' own widgets keep the icon corner free with their widest heads: big counts, Today, a long page number, a week's km", { skip }, async () => {
     const layoutOf = (id: string, file: string, sizes: string[]) => parseLayout(readFileSync(join(FIXTURES, `../../seeds/${id}/ui/widgets/${file}.html`), "utf8"), sizes).layout!;
     const SM = ["small", "medium"];
     const widgets: VisualWidget[] = [];
@@ -638,6 +638,10 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
       const first = { title: "The Left Hand of Darkness", author: "Ursula K. Le Guin", cloth: 1, counted: percent > 0, percent, page, left: "" };
       add("reading-list", "nightstand", ["small"], `${percent}% page ${page}`, { count: 1, first, others: [], also: "", more: 0 });
     }
+    // Running Log's week: the widest km it writes (one decimal under 100 km, whole from there), many runs, and a long last run.
+    const days = (today: number) => [4, 0, 10.2, 0, 7.3, 21.1, 5].map((km, i) => ({ letter: "MTWTFSS"[i], run: km > 0, h: km > 0 ? Math.max(6, Math.round((km / 21.1) * 100)) : 0, today: i === today }));
+    for (const [km, runs] of [["99.9", "1 run"], ["188", "14 runs"], ["1234", "128 runs"]]) add("running-log", "week", SM, `${km} km`, { text: "", count: 2, km, runs, days: days(6), last: { km: "42.2", pace: "10:59" } });
+    add("running-log", "week", SM, "no runs this week", { text: "", count: 0, km: "0.0", runs: "0 runs", days: days(0).map((d) => ({ ...d, run: false, h: 0 })), last: { km: "123", pace: "12:34" } });
     const r = await sheet(widgets);
     assert.deepEqual(r.errors.filter((e) => e.includes("under the tool's icon")), []);
   });

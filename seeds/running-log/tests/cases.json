@@ -1,4 +1,6 @@
 [
+  { "name": "an empty week on Home", "operation": "widget_week", "input": {},
+    "expect": { "count": 0, "km": "0.0", "text": "No runs this week.", "last": null } },
   { "name": "empty summary", "operation": "get_summary", "input": {},
     "expect": { "runCount": 0, "totalDistanceKm": 0, "averageDistanceKm": null, "averagePaceSecondsPerKm": null } },
   { "name": "record a run", "operation": "record_run", "version": 1,
@@ -16,5 +18,27 @@
   { "name": "rejects negative distance", "operation": "record_run", "input": { "distanceKm": -1, "durationSeconds": 60 }, "expectError": true },
   { "name": "deleting an unknown run fails", "operation": "delete_run", "version": 1, "input": { "runId": "no-such-run" }, "expectError": true },
   { "name": "a failed delete leaves the runs", "operation": "get_summary", "input": {}, "expect": { "runCount": 2 } },
-  { "name": "rejects unknown field", "operation": "record_run", "input": { "distanceKm": 1, "durationSeconds": 60, "mood": "great" }, "expectError": true }
+  { "name": "rejects unknown field", "operation": "record_run", "input": { "distanceKm": 1, "durationSeconds": 60, "mood": "great" }, "expectError": true },
+  { "name": "without Garmin, runs can't come in from it, and the line says what to do", "operation": "import_runs", "input": {},
+    "expect": { "added": 0, "matched": 0, "problem": "Connect Garmin to bring in your runs." } },
+  { "name": "without Garmin, the page shows Connect Garmin", "operation": "garmin_status", "input": {}, "expect": { "connected": false, "lastImportAt": null } },
+  { "name": "runs from Garmin: the hand-typed 10 km is matched, the ride left out, the trail run added", "operation": "import_runs", "input": {},
+    "calls": { "garmin/list_activities@1": { "start": "2026-10-01", "end": "2026-10-31", "next_offset": null, "activities": [
+          { "id": 11, "name": "Morning run", "type": "running", "start_local": "2026-10-03 07:00:00", "duration_s": 3290.4, "distance_m": 10120, "calories": null, "average_hr": null, "max_hr": null, "steps": null },
+          { "id": 12, "name": "Ride", "type": "cycling", "start_local": "2026-10-04 09:00:00", "duration_s": 3600, "distance_m": 30000, "calories": null, "average_hr": null, "max_hr": null, "steps": null },
+          { "id": 13, "name": "Trail", "type": "trail_running", "start_local": "2026-10-05 08:00:00", "duration_s": 2700.6, "distance_m": 8020, "calories": null, "average_hr": null, "max_hr": null, "steps": null }
+        ] } },
+    "expect": { "added": 1, "matched": 1, "from": "$any", "to": "$any" } },
+  { "name": "runs from Garmin are marked", "operation": "list_runs", "input": { "from": "2026-10-03", "to": "2026-10-05" },
+    "expect": { "runs": [{ "date": "2026-10-03", "distanceKm": 10, "fromGarmin": true }, { "date": "2026-10-05", "distanceKm": 8.02, "durationSeconds": 2701, "notes": "Trail", "fromGarmin": true }] } },
+  { "name": "after an import, Garmin isn't asked again to know it's there", "operation": "garmin_status", "input": {}, "expect": { "connected": true, "lastImportAt": "$any" } },
+  { "name": "a deleted run is put back", "operation": "restore_run",
+    "input": { "run": { "runId": "run-back", "date": "2026-10-07", "distanceKm": 4, "durationSeconds": 1300, "notes": "Back again", "recordedAt": "2026-10-07T08:00:00.000Z" } },
+    "expect": { "runId": "run-back" } },
+  { "name": "a run already in the log can't be put back again", "operation": "restore_run",
+    "input": { "run": { "runId": "run-back", "date": "2026-10-07", "distanceKm": 4, "durationSeconds": 1300, "recordedAt": "2026-10-07T08:00:00.000Z" } },
+    "expectError": true },
+  { "name": "a run today", "operation": "record_run", "input": { "distanceKm": 5, "durationSeconds": 1500 }, "expect": { "runId": "$any" } },
+  { "name": "this week on Home", "operation": "widget_week", "input": {},
+    "expect": { "count": 1, "km": "5.0", "runs": "1 run", "last": { "km": "5.0", "pace": "5:00" } } }
 ]

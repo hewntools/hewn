@@ -117,7 +117,7 @@ Garmin lets a key last a year at most. When it has run out (or you revoked it), 
 
 Trading the key for a token is a POST, so with `HEWN_NETWORK=get` ([trying a backup](data.md#trying-a-backup-without-it-acting-for-you)) the connection can't read.
 
-On its own it shows nothing on Home. Install [Garmin Trend](#garmin-trend), ask for an app that uses it ("Show last night's sleep from Garmin on Home"), or let an agent call it.
+On its own it shows nothing on Home. Install [Garmin Trend](#garmin-trend), bring your runs into [Running Log](#running-log), ask for an app that uses it ("Show last night's sleep from Garmin on Home"), or let an agent call it.
 
 ### Garmin Trend
 
@@ -129,6 +129,19 @@ Garmin Trend, in Official Apps, shows how training and recovery are trending, fr
 - **Refresh:** the page reads Garmin again when you open it, if the last read was over half an hour ago, and **Refresh** reads it at any time. Its install sheet suggests a schedule for `refresh` each morning at 07:00: Garmin's data comes a day at a time, so once a day has the widget ready with last night's numbers. The last 28 days read stay in the app, a row a day, without Garmin's ids: a day older than that is deleted at the next read. When part of Garmin can't be read, the rest is read and the page says what wasn't.
 - **Your agents and Daily Brief:** `trend` gives agents you allow the same numbers the page draws. [Daily Brief](#daily-brief) gets two lines: last night, and the trend.
 - **Your day:** the four weeks end on today in your time zone, the one your browser sends when the page opens.
+
+It writes nothing to Garmin.
+
+### Running Log
+
+Running Log, in Official Apps, keeps your runs, and works without Garmin. With the Garmin connection installed and allowed, your runs come in from Garmin:
+- **Get runs from Garmin:** the button under your runs on Running Log's page brings them in. Without the connection, the page has a **Connect Garmin** link to Connections there instead.
+- **What comes in:** your runs, trail runs, treadmill runs and track runs, each with its date, distance, time, and Garmin's name for it as its note. Rides, walks and other activities stay out. A run from Garmin shows a small Garmin mark on its row.
+- **Which days:** the first time, the last 30 days. After that, from 2 days before the last time up to today, so a run you upload late still comes in.
+- **No doubles:** a run that's already in comes in once. A run you typed in yourself on the same day, within 10% of Garmin's distance, counts as Garmin's and keeps your numbers.
+- **Deleted stays deleted:** a run from Garmin you delete doesn't come back at the next import. **Undo** puts it back.
+- **Each morning:** its install sheet suggests a schedule for `import_runs` each day at 06:00, so last night's and yesterday's runs are in by morning. It starts off.
+- **On Home:** its widget shows this week's km and how many runs. The medium size adds a bar for each day, Monday to Sunday, and your last run's distance and pace.
 
 It writes nothing to Garmin.
 
