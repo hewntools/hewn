@@ -71,7 +71,7 @@ export async function runFirstSetup(o: FirstSetup): Promise<{ skipped: string[] 
   // 3. Claude Code's sign-in for Hewn's builds, when it's here and not signed in. Codex and OpenCode use their own.
   if (!(await o.builder.done())) {
     io.print("");
-    if (await confirm(io, "Sign Claude Code in for Hewn's builds? It's signed in once, for this Hewn; your own Claude Code stays as it is.")) {
+    if (await confirm(io, "Sign Claude Code in for builds? It's signed in once, for this Hewn. Your own Claude Code stays as it is.")) {
       if (!(await o.builder.run())) skipped.push("builder");
     } else skipped.push("builder");
   }
