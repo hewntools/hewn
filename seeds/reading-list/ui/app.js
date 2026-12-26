@@ -84,6 +84,36 @@
       books = r.result.books || [];
     }
     render();
+    loadCovers();
+  }
+
+  // ---------- covers: from Open Library by ISBN, kept by the app; the drawn cloth cover until one comes ----------
+  const coverSrc = new Map(); // bookId → data: URL
+  const asked = new Set(); // books whose cover was fetched on this visit
+  const srcOf = (c) => `data:${c.media_type};base64,${c.image}`;
+  async function loadCovers() {
+    const kept = books.filter((b) => b.cover === "found" && !coverSrc.has(b.bookId)).map((b) => b.bookId);
+    for (let i = 0; i < kept.length; i += 100) {
+      const r = await api("get_covers", { bookIds: kept.slice(i, i + 100) });
+      for (const c of r.result?.covers ?? []) coverSrc.set(c.bookId, srcOf(c));
+    }
+    paintCovers();
+    for (const b of books.filter((x) => x.cover === "not_fetched" && !asked.has(x.bookId))) {
+      asked.add(b.bookId);
+      const r = await api("fetch_cover", { bookId: b.bookId });
+      if (!r.result) continue; // Open Library unreachable: the drawn cover stays, and the next visit asks again
+      b.cover = r.result.cover ? "found" : "missing";
+      if (r.result.cover) coverSrc.set(b.bookId, srcOf(r.result.cover));
+      paintCovers();
+    }
+  }
+  function paintCovers() {
+    for (const n of $$("[data-cover]")) {
+      const src = coverSrc.get(n.dataset.cover);
+      if (!src || n.querySelector("img")) continue;
+      n.classList.add("has-img");
+      n.append(el("img", { src, alt: "" }));
+    }
   }
 
   function render() {
@@ -94,6 +124,7 @@
     renderPile(want);
     renderYear(done);
     renderDoneList(done);
+    paintCovers();
     if (firstRender) {
       firstRender = false;
       const target = location.hash && document.getElementById(location.hash.slice(1));
@@ -131,8 +162,7 @@
         el("div", { class: "empty now-empty" },
           nightstandGlyph(),
           el("strong", { text: "Nothing on the nightstand" }),
-          el("span", { text: hasPile ? "Start a book from your pile, or add one you've just picked up." : "Add the book you're reading and keep your place here." }),
-          el("button", { type: "button", class: "primary", onclick: () => openAdd("reading") }, "Add a book I'm reading"),
+          el("button", { type: "button", class: "primary", onclick: () => openAdd("reading") }, "Add a book you're reading"),
         ),
       );
       return;
@@ -196,7 +226,7 @@
     const left = b.pages ? b.pages - b.page : null;
     const eta = pace && left > 0 ? `${spanWords(Math.ceil(left / pace))} at your pace` : null;
     return el("article", { class: "now-card" + (atEnd ? " at-end" : ""), style: `--cloth:${cloth(b)}`, "aria-label": b.title },
-      el("div", { class: "cover", "aria-hidden": "true" },
+      el("div", { class: "cover", "aria-hidden": "true", "data-cover": b.bookId },
         el("span", { class: "cover-t", text: b.title }),
         b.author ? el("span", { class: "cover-a", text: b.author }) : null,
       ),
@@ -210,10 +240,9 @@
           : el("div", { class: "pct" }, el("span", { class: "unit", text: "page" }), el("span", { class: "big", text: num.format(b.page) })),
       ),
       b.pages ? bookmark(b, p) : null,
-      el("p", { class: "togo" },
+      left == null ? null : el("p", { class: "togo" },
         el("strong", { text:
-          left == null ? "No page count, so just your place."
-            : atEnd ? "Last page reached."
+          atEnd ? "Last page reached."
             : b.page === 0 ? `Not started, ${num.format(b.pages)} pages ahead`
             : `${num.format(left)} ${left === 1 ? "page" : "pages"} to go` }),
         eta ? el("span", { class: "eta", text: eta }) : null,
@@ -256,7 +285,6 @@
     if (!want.length) {
       wrap.append(el("div", { class: "empty small-empty" },
         el("strong", { text: "The pile is empty" }),
-        el("span", { text: "Books you mean to read wait here." }),
         el("button", { type: "button", onclick: () => openAdd("want") }, "Add one to the pile"),
       ));
       return;
@@ -328,7 +356,7 @@
     const years = [...new Set(done.filter((b) => b.finishedOn).map((b) => Number(b.finishedOn.slice(0, 4))))].sort((a, b) => b - a);
     if (shelfYear == null || !years.includes(shelfYear)) shelfYear = !years.length || years.includes(thisYear) ? thisYear : years[0];
     const y = shelfYear;
-    $("#yearH").textContent = y === thisYear ? `${y} on the shelf` : `${y}, finished`;
+    $("#yearH").textContent = String(y);
 
     const pick = $("#yearPick");
     pick.replaceChildren();
@@ -350,7 +378,7 @@
       const future = y === thisYear && m > nowMonth;
       ol.append(el("li", {
         class: "bay" + (future ? " future" : "") + (y === thisYear && m === nowMonth ? " now" : "") + (list.length ? " has" : ""),
-        "aria-label": `${monLong.format(d)}: ${list.length ? list.map((b) => b.title + (b.rating ? `, ${b.rating} of 5` : "")).join("; ") : future ? "still to come" : "none finished"}`,
+        "aria-label": `${monLong.format(d)}: ${list.length ? list.map((b) => b.title + (b.rating ? `, ${b.rating} of 5` : "")).join(". ") : future ? "still to come" : "none finished"}`,
       },
         el("div", { class: "bay-books", "aria-hidden": "true" }, ...list.map(spine)),
         el("span", { class: "mon", "aria-hidden": "true", text: monShort.format(d) }),
@@ -358,9 +386,6 @@
     }
     const wrap = $("#yearShelf");
     wrap.replaceChildren(ol);
-    if (!inYear.length) {
-      wrap.append(el("p", { class: "shelf-note" }, "Finished books stand here in the month you finish them, your rating in gilt on the spine."));
-    }
   }
 
   function spine(b) {
@@ -422,7 +447,6 @@
     if (!done.length) {
       wrap.append(el("div", { class: "empty small-empty" },
         el("strong", { text: "Nothing finished yet" }),
-        el("span", { text: "When you close the last page, press Finished it and rate the book." }),
       ));
       return;
     }
@@ -431,7 +455,7 @@
     const ul = el("ul", { class: "done-list", "aria-label": "Finished books, most recent first" });
     for (const b of shown) {
       ul.append(el("li", {},
-        el("span", { class: "swatch", style: `--cloth:${cloth(b)}`, "aria-hidden": "true" }),
+        el("span", { class: "swatch", style: `--cloth:${cloth(b)}`, "aria-hidden": "true", "data-cover": b.bookId }),
         el("span", { class: "dt", text: b.title }),
         el("span", { class: "sub", text: b.author || "" }),
         b.rating ? stars(b.rating) : el("span", { class: "unrated", text: "Not rated" }),
@@ -479,7 +503,7 @@
   $("#addForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const form = e.currentTarget;
-    const f = { title: form.elements.namedItem("title"), author: form.elements.namedItem("author"), pages: form.elements.namedItem("pages") };
+    const f = { title: form.elements.namedItem("title"), author: form.elements.namedItem("author"), pages: form.elements.namedItem("pages"), isbn: form.elements.namedItem("isbn") };
     const title = f.title.value.trim();
     const author = f.author.value.trim();
     const pagesRaw = f.pages.value.trim();
@@ -492,6 +516,8 @@
     f.title.removeAttribute("aria-invalid");
     const input = { title, status: addStatus };
     if (author) input.author = author;
+    const isbn = f.isbn.value.trim();
+    if (isbn) input.isbn = isbn;
     if (pagesRaw) {
       const n = Number(pagesRaw);
       if (!Number.isInteger(n) || n < 1) { showErr($("#addError"), "Pages should be a whole number above zero."); f.pages.focus(); return; }

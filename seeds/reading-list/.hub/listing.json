@@ -3,7 +3,7 @@
   "tags": [
     "Reading"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
@@ -12,19 +12,26 @@
     },
     {
       "version": 2,
-      "line": "A screen: what you're reading, how far in, and the year's books on a shelf",
+      "line": "The app: what you're reading, how far in and the year's books on a shelf",
       "date": "2026-11-06"
+    },
+    {
+      "version": 3,
+      "line": "Covers from Open Library for books with an ISBN",
+      "date": "2026-12-26"
     }
   ],
   "summary": {
-    "message": "Keep the books you want to read, are reading and have finished, with your page in each.",
-    "keeps": "Your books, with title, author, pages, your page, status, rating and finish date, are kept in the tool.",
-    "reaches": "",
+    "message": "Keep the books you want to read, are reading and have finished.",
+    "keeps": "Your books, with title, author, pages, ISBN, your page, status, rating and finish date, and their covers, are kept in the app.",
+    "reaches": "A book's ISBN goes to Open Library (covers.openlibrary.org) for its cover, which comes from archive.org, where Open Library keeps its covers.",
     "findings": [
       {
         "kind": "ok",
-        "title": "No requests go out from the tool itself",
-        "detail": "Your agents read your books through its operations."
+        "title": "Only a book's ISBN goes to Open Library",
+        "detail": "Your agents read and change your books through operations.",
+        "file": "src/index.ts",
+        "line": 180
       },
       {
         "kind": "ok",

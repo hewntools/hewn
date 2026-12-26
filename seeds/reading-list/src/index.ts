@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
@@ -13,6 +14,7 @@ type BookRow = {
   page: number;
   rating: number | null;
   finished_on: string | null;
+  isbn: string | null;
 };
 
 function today(): string {
@@ -22,7 +24,7 @@ function today(): string {
 
 function book(db: DatabaseSync, bookId: string): BookRow {
   const row = db.prepare("SELECT * FROM books WHERE id = ?").get(bookId) as BookRow | undefined;
-  if (!row) throw new Error(`no book with id ${bookId}`);
+  if (!row) throw new Error("That book isn't on the list anymore.");
   return row;
 }
 
@@ -48,6 +50,36 @@ function newBookId(db: DatabaseSync, title: string): string {
   return `${base}-${randomUUID().slice(0, 8)}`;
 }
 
+// An ISBN as printed, its hyphens and spaces dropped, checked by its check digit: 10 or 13 characters, or null.
+export function cleanIsbn(raw: unknown): string | null {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const s = String(raw).replace(/[\s-]/g, "").toUpperCase();
+  const bad = () => new Error("That ISBN doesn't look right. Check its digits.");
+  if (/^\d{9}[\dX]$/.test(s)) {
+    const sum = [...s].reduce((n, c, i) => n + (c === "X" ? 10 : Number(c)) * (10 - i), 0);
+    if (sum % 11) throw bad();
+    return s;
+  }
+  if (/^\d{13}$/.test(s)) {
+    const sum = [...s].reduce((n, c, i) => n + Number(c) * (i % 2 ? 3 : 1), 0);
+    if (sum % 10) throw bad();
+    return s;
+  }
+  throw bad();
+}
+
+// Covers come from Open Library's Covers API, by ISBN, and are kept by ISBN: a missing one is kept as missing (no data).
+// Its answer redirects to archive.org's storage, so those hosts are declared too.
+const COVER_URL = (isbn: string) => `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false`;
+const MAX_COVER_BYTES = 1024 * 1024;
+type CoverRow = { isbn: string; media_type: string | null; data: string | null };
+const coverOf = (db: DatabaseSync, isbn: string) => db.prepare("SELECT isbn, media_type, data FROM covers WHERE isbn = ?").get(isbn) as CoverRow | undefined;
+const coverState = (db: DatabaseSync, isbn: string | null): "found" | "missing" | "not_fetched" | null => {
+  if (!isbn) return null;
+  const c = coverOf(db, isbn);
+  return !c ? "not_fetched" : c.data ? "found" : "missing";
+};
+
 const percent = (b: Pick<BookRow, "page" | "pages">) => (b.pages ? Math.min(100, Math.round((b.page / b.pages) * 100)) : null);
 
 // The cloth a book is bound in, 1 to 6: the same one the tool's own screen gives it (ui/app.js).
@@ -58,14 +90,16 @@ function cloth(bookId: string): number {
 }
 
 export const operations = {
-  "add_book@1"(input: { title: string; author?: string; pages?: number; status?: "want" | "reading" }, { db }: Ctx) {
+  "add_book@1"(input: { title: string; author?: string; pages?: number; status?: "want" | "reading"; isbn?: string }, { db }: Ctx) {
+    const isbn = cleanIsbn(input.isbn);
     const bookId = newBookId(db, input.title);
-    db.prepare("INSERT INTO books (id, title, author, status, pages, added_at) VALUES (?, ?, ?, ?, ?, ?)").run(
+    db.prepare("INSERT INTO books (id, title, author, status, pages, isbn, added_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
       bookId,
       input.title,
       input.author ?? null,
       input.status ?? "want",
       input.pages ?? null,
+      isbn,
       new Date().toISOString(),
     );
     return { bookId };
@@ -106,13 +140,66 @@ export const operations = {
         ...(r.pages !== null ? { pages: r.pages } : {}),
         ...(r.rating !== null ? { rating: r.rating } : {}),
         ...(r.finished_on !== null ? { finishedOn: r.finished_on } : {}),
+        ...(r.isbn !== null ? { isbn: r.isbn, cover: coverState(db, r.isbn) } : {}),
       })),
     };
   },
 
   "remove_book@1"(input: { bookId: string }, { db }: Ctx) {
+    const was = db.prepare("SELECT isbn FROM books WHERE id = ?").get(input.bookId) as { isbn: string | null } | undefined;
     const r = db.prepare("DELETE FROM books WHERE id = ?").run(input.bookId);
+    // Its cover goes with it, unless another book on the list has the same ISBN.
+    if (was?.isbn) db.prepare("DELETE FROM covers WHERE isbn = ? AND NOT EXISTS (SELECT 1 FROM books WHERE isbn = ?)").run(was.isbn, was.isbn);
     return { removed: Number(r.changes) > 0 };
+  },
+
+  "set_isbn@1"(input: { bookId: string; isbn: string | null }, { db }: Ctx) {
+    const b = book(db, input.bookId);
+    const isbn = cleanIsbn(input.isbn);
+    db.prepare("UPDATE books SET isbn = ? WHERE id = ?").run(isbn, b.id);
+    return { bookId: b.id, isbn, cover: coverState(db, isbn) };
+  },
+
+  "get_covers@1"(input: { bookIds: string[] }, { db }: Ctx) {
+    const covers = [];
+    for (const bookId of input.bookIds) {
+      const row = db.prepare("SELECT isbn FROM books WHERE id = ?").get(bookId) as { isbn: string | null } | undefined;
+      const c = row?.isbn ? coverOf(db, row.isbn) : undefined;
+      if (c?.data) covers.push({ bookId, media_type: c.media_type!, image: c.data });
+    }
+    return { covers };
+  },
+
+  async "fetch_cover@1"(input: { bookId: string }, { db }: Ctx) {
+    const b = book(db, input.bookId);
+    if (!b.isbn) return { bookId: b.id, cover: null };
+    const kept = coverOf(db, b.isbn);
+    if (!kept) {
+      let res: Response;
+      try {
+        res = await fetch(COVER_URL(b.isbn));
+      } catch {
+        throw new Error("Couldn't reach Open Library for the cover. Try again later.");
+      }
+      const now = new Date().toISOString();
+      if (res.status === 404) {
+        db.prepare("INSERT INTO covers (isbn, media_type, data, fetched_at) VALUES (?, NULL, NULL, ?)").run(b.isbn, now);
+      } else if (!res.ok) {
+        throw new Error("Couldn't get the cover from Open Library right now. Try again later.");
+      } else {
+        const type = (res.headers.get("content-type") ?? "").split(";")[0].trim();
+        const bytes = Buffer.from(await res.arrayBuffer());
+        const image = /^image\/(jpeg|png|webp|gif)$/.test(type) && bytes.length > 0 && bytes.length <= MAX_COVER_BYTES;
+        db.prepare("INSERT INTO covers (isbn, media_type, data, fetched_at) VALUES (?, ?, ?, ?)").run(
+          b.isbn,
+          image ? type : null,
+          image ? bytes.toString("base64") : null,
+          now,
+        );
+      }
+    }
+    const c = coverOf(db, b.isbn)!;
+    return { bookId: b.id, cover: c.data ? { media_type: c.media_type!, image: c.data } : null };
   },
 
   // Widgets get a read-only database: compute from what's stored, write nothing. This one is drawn by the tool

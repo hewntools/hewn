@@ -1,17 +1,18 @@
 {
   "id": "reading-list",
   "name": "Reading List",
-  "purpose": "Keep the books the owner wants to read, is reading and has finished, so any authorized agent can add a book, log progress or say what's next.",
-  "description": "Books with a status (want, reading, finished), page progress and a 1–5 rating when finished. The nightstand widget shows what's being read.",
+  "purpose": "Keep the books you want to read, are reading and have finished.",
+  "description": "Books with a status (want, reading, finished), page progress and a 1–5 rating when finished. A book with an ISBN gets its cover from Open Library. The nightstand widget shows what's being read.",
   "abi": "2.8",
   "license": "Apache-2.0",
-  "hue": 15,
+  "hue": 20,
   "tags": ["books", "reading"],
   "ui": { "available": true },
+  "requires": { "hosts": ["covers.openlibrary.org", "archive.org", "*.archive.org"] },
   "operations": [
     {
       "name": "add_book",
-      "description": "Add a book. status defaults to want.",
+      "description": "Add a book. status defaults to want. With an isbn, its cover can be fetched (fetch_cover).",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -22,7 +23,8 @@
           "title": { "type": "string", "minLength": 1, "maxLength": 200 },
           "author": { "type": "string", "maxLength": 200 },
           "pages": { "type": "integer", "minimum": 1 },
-          "status": { "enum": ["want", "reading"] }
+          "status": { "enum": ["want", "reading"] },
+          "isbn": { "type": "string", "maxLength": 20, "description": "ISBN-10 or ISBN-13, hyphens and spaces allowed; its cover comes from Open Library" }
         }
       },
       "outputSchema": {
@@ -33,7 +35,7 @@
     },
     {
       "name": "set_progress",
-      "description": "Set the page the owner is on. A book still on the want list moves to reading.",
+      "description": "Set the page you're on. A book still on the want list moves to reading.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -78,7 +80,7 @@
     },
     {
       "name": "list_books",
-      "description": "List books, newest first, optionally only one status.",
+      "description": "List your books. Newest first, optionally only one status. A book with an ISBN says whether its cover is found, missing at Open Library or not fetched yet.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -103,7 +105,9 @@
                 "pages": { "type": "integer" },
                 "page": { "type": "integer" },
                 "rating": { "type": "integer" },
-                "finishedOn": { "type": "string" }
+                "finishedOn": { "type": "string" },
+                "isbn": { "type": "string" },
+                "cover": { "enum": ["found", "missing", "not_fetched"] }
               }
             }
           }
@@ -128,8 +132,82 @@
       }
     },
     {
+      "name": "set_isbn",
+      "description": "Set a book's ISBN, so its cover can be fetched. null clears it.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["bookId", "isbn"],
+        "properties": {
+          "bookId": { "type": "string" },
+          "isbn": { "type": ["string", "null"], "maxLength": 20, "description": "ISBN-10 or ISBN-13, hyphens and spaces allowed" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["bookId", "isbn", "cover"],
+        "properties": {
+          "bookId": { "type": "string" },
+          "isbn": { "type": ["string", "null"] },
+          "cover": { "enum": ["found", "missing", "not_fetched", null] }
+        }
+      }
+    },
+    {
+      "name": "fetch_cover",
+      "description": "Get a book's cover from Open Library, by its ISBN. A cover is fetched once and kept; cover is null when the book has no ISBN or Open Library has no cover for it.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["bookId"],
+        "properties": { "bookId": { "type": "string" } }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["bookId", "cover"],
+        "properties": {
+          "bookId": { "type": "string" },
+          "cover": {
+            "type": ["object", "null"],
+            "required": ["media_type", "image"],
+            "properties": { "media_type": { "type": "string" }, "image": { "type": "string", "description": "Base64 image data" } }
+          }
+        }
+      }
+    },
+    {
+      "name": "get_covers",
+      "description": "Read the kept covers of some books. Books with no cover kept are left out.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["bookIds"],
+        "properties": { "bookIds": { "type": "array", "items": { "type": "string" }, "maxItems": 100 } }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["covers"],
+        "properties": {
+          "covers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["bookId", "media_type", "image"],
+              "properties": { "bookId": { "type": "string" }, "media_type": { "type": "string" }, "image": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "widget_nightstand",
-      "description": "Widget: the books being read, with how far along each is.",
+      "description": "Show the books you're reading and how far in you are.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
