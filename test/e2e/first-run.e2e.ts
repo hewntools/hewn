@@ -1385,24 +1385,24 @@ try {
       };
       await shoot("agents-answers-closed");
       await getStarted().getByText("Change the answers").click({ timeout: 15_000 });
-      for (const [q, a] of [["Before a change goes live", "Full auto"], ["Reading code", "When I ask"], ["Second look for new apps", "Off"]])
+      for (const [q, a] of [["Before a change goes live", "Full auto"], ["Reading code", "When I ask"], ["Second look for new tools", "Off"]])
         if (!(await answer(q, a).isChecked({ timeout: 5_000 }))) throw new Error(`Hands-off's answer for ${q} isn't ${a}`);
       // An answer changed stays changed, when the owner comes back too, and sets nothing.
-      await answer("Second look for new apps", "Critique only").check({ timeout: 15_000 });
+      await answer("Second look for new tools", "Critique only").check({ timeout: 15_000 });
       await page.waitForTimeout(500);
       await page.reload();
       await heading().waitFor({ timeout: 15_000 });
       await getStarted().getByText("Change the answers").click({ timeout: 15_000 });
-      if (!(await answer("Second look for new apps", "Critique only").isChecked({ timeout: 5_000 })) || (await pressed("Hands-off")) !== "true") throw new Error("the answer changed isn't kept");
+      if (!(await answer("Second look for new tools", "Critique only").isChecked({ timeout: 5_000 })) || (await pressed("Hands-off")) !== "true") throw new Error("the answer changed isn't kept");
       if (JSON.stringify(await settingsNow()) !== JSON.stringify(start)) throw new Error("an answer changed set something before Allow");
       await shoot("agents-answers-open");
       // Another style picked: its answers, the change gone. Picked back, the style's own answers.
       await getStarted().getByRole("button", { name: /^Balanced/ }).click({ timeout: 15_000 });
-      if (!(await answer("Second look for new apps", "Critique and craft").isChecked({ timeout: 5_000 })) || !(await answer("Reading code", "Every time").isChecked())) throw new Error("Balanced's answers aren't selected");
+      if (!(await answer("Second look for new tools", "Critique and craft").isChecked({ timeout: 5_000 })) || !(await answer("Reading code", "Every time").isChecked())) throw new Error("Balanced's answers aren't selected");
       await getStarted().getByRole("button", { name: /^Hands-off/ }).click({ timeout: 15_000 });
-      if (!(await answer("Second look for new apps", "Off").isChecked({ timeout: 5_000 }))) throw new Error("Hands-off picked again doesn't bring its answers");
+      if (!(await answer("Second look for new tools", "Off").isChecked({ timeout: 5_000 }))) throw new Error("Hands-off picked again doesn't bring its answers");
       // Changed again: what Set it up asks for is what's shown.
-      await answer("Second look for new apps", "Critique only").check({ timeout: 15_000 });
+      await answer("Second look for new tools", "Critique only").check({ timeout: 15_000 });
       await page.waitForTimeout(500);
       // Set it up: Hewn's Allow lists the changes; Not now sets nothing.
       const sheet = page.locator("dialog.allow-sheet[open]");
