@@ -369,6 +369,8 @@ export class Platform {
 
   readiness(capabilityId: string, viewer?: Agent): Readiness { return this.d.grants.readiness(capabilityId, viewer); }
   usedBy(capabilityId: string): { id: string; name: string; operations: string[] }[] { return this.d.grants.usedBy(capabilityId); }
+  /** What a tool is allowed: a grant to call another tool only while the tool it was approved for answers (Grants.granted). */
+  granted(capabilityId: string): Set<string> { return this.d.grants.granted(capabilityId); }
   authorization(capabilityId: string) { return this.d.grants.authorization(capabilityId); }
   requestAccess(agent: Agent, capabilityId: string, note: string) { return this.d.grants.requestAccess(agent, capabilityId, note); }
   approveGrants(owner: Agent, capabilityId: string): string[] { return this.d.grants.approveGrants(owner, capabilityId); }

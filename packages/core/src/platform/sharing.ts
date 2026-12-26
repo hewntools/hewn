@@ -15,7 +15,7 @@ import { abiBelow, abiOf, abiUnsupported, type CapabilityManifest, isConnection,
 import type { Files } from "../ports.ts";
 import type { BuildRow, ShareLink } from "../registry.ts";
 import { randomToken, sha256 } from "../sha256.ts";
-import { archivedConflict, type BuildView, RESERVED_IDS, slugify } from "./builds.ts";
+import { type BuildView, freeId, nameTaken, RESERVED_IDS, slugify } from "./builds.ts";
 import { breather, Domain, madeByOfficial } from "./context.ts";
 import { type CodeFile, codeFiles, type CodeText, codeText } from "../code.ts";
 import { MODEL_KEYS } from "./models.ts";
@@ -522,13 +522,14 @@ export class Sharing extends Domain {
     const s = await this.loadStaged(token);
     const name = String(req.name ?? "").trim();
     if (!name) throw new PlatformError("invalid_request", "give it a name");
-    const id = slugify(name);
-    if (!id) throw new PlatformError("invalid_request", "the name needs a letter or a digit");
-    if (RESERVED_IDS.has(id)) throw new PlatformError("invalid_request", `'${id}' is reserved; choose another name`);
-    const taken = this.registry.getCapability(id);
-    // A deleted one keeps its name while it's kept: say so, and where to bring it back.
-    if (taken?.archivedAt) throw archivedConflict(taken);
-    if (taken) throw new PlatformError("conflict", `You already have a tool called ${name}. Pick another name.`);
+    const named = slugify(name);
+    if (!named) throw new PlatformError("invalid_request", "the name needs a letter or a digit");
+    if (RESERVED_IDS.has(named)) throw new PlatformError("invalid_request", `'${named}' is reserved; choose another name`);
+    if (nameTaken(this.registry, named)) throw new PlatformError("conflict", `You already have a tool called ${name}. Pick another name.`);
+    // A deleted tool keeps its id (it's kept with its data, to bring back), not its name; nor does a tool of another
+    // name on that id ("Todoist" on todoist-2 holds "Todoist 2"'s). This one takes the next free id, or that of a create
+    // of its name that never went live (submit takes it over, or refuses while it builds).
+    const id = freeId(this.registry, named);
     const source: ToolSource = { id: s.sidecar.tool.id, name: s.manifest.name, version: s.sidecar.tool.version, hash: s.sidecar.tool.hash, from: s.staged.from, ...(s.staged.host ? { host: s.staged.host } : {}) };
     const sample = !!req.sample && !!s.files[SAMPLE_FILE];
     const schedules = chosenSchedules(req.schedules, s.staged.from === "hub" ? suggestedSchedules(s.sidecar.schedules, s.manifest) : []);
@@ -574,12 +575,12 @@ export class Sharing extends Domain {
     };
   }
 
-  /** "Plant Log", or "Plant Log 2", "Plant Log 3"… when the id is taken. */
+  /** "Plant Log", or "Plant Log 2", "Plant Log 3"… when one of yours has the name. A deleted one doesn't. */
   private freeName(name: string): string {
     for (let n = 1; n < 100; n++) {
       const candidate = n === 1 ? name : `${name} ${n}`;
       const id = slugify(candidate);
-      if (id && !RESERVED_IDS.has(id) && !this.registry.getCapability(id)) return candidate;
+      if (id && !RESERVED_IDS.has(id) && !nameTaken(this.registry, id)) return candidate;
     }
     return `${name} ${Date.now()}`;
   }
@@ -767,7 +768,7 @@ export class Sharing extends Domain {
   /** What the calls `c` names do, from the tool you have (see CallEffect). */
   private effectOf(c: { id: string; operations: string[] }): CallEffect {
     if (!this.offersAll(c)) return null;
-    const ops = this.activeManifest(c.id).operations;
+    const ops = this.activeManifest(this.d.grants.standIn(c.id)).operations;
     return c.operations.every((op) => {
       const [name, v] = op.split("@");
       return ops.find((o) => o.name === name && o.version === Number(v))?.sideEffect === "read";

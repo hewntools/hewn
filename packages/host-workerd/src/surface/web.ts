@@ -305,7 +305,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
           // Where it came from, when it was installed from outside, in Hewn's words (Info's pill).
           origin: m.source ? sourceWords(m.source, true) : null,
           versions: platform.registry.versions(id),
-          grants: [...platform.registry.grants(id)],
+          grants: [...platform.granted(id)],
           authorization: platform.authorization(id),
           // Sites it tried and Hewn blocked (Info, under Allowed to, with Allow and Ignore).
           blockedSites: platform.blockedSites(owner, id),
