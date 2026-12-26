@@ -589,6 +589,8 @@ dialog .sheet-steps { flex-wrap: wrap; }
 .card.size-stage { padding: 0; }
 /* #676 An install's widgets at the foot of its ready page, under a line. */
 .ready-widgets { border-top: 1px solid var(--border); padding-top: var(--s4); }
+/* Its On Home pill in the UI's font, as a state in words (not a mono tag). */
+.ready-widgets .pill { font-family: var(--font); letter-spacing: normal; }
 .size-stage > .scroll-bar { margin: 0 var(--s4) var(--s2); }
 /* A folder, open (#271): its tools on Home's own tiles, up to four in a row (three on a phone), centred in the panel. */
 /* Its tools stand at Home's spacing (its d- class, #675), four to a row. */
