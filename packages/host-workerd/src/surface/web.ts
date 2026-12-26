@@ -300,11 +300,17 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     switch (`${method} ${sub ?? ""}`) {
       case "GET ": {
         const m = platform.get(owner, id);
+        // #672 The numbers the owner sees, for an app from Official Apps: theirs, and changes since counted on from it.
+        const labels = platform.versionLabels(id);
+        const active = platform.registry.getCapability(id)?.activeVersion;
         return {
           ...m,
           // Where it came from, when it was installed from outside, in Hewn's words (Info's pill).
           origin: m.source ? sourceWords(m.source, true) : null,
-          versions: platform.registry.versions(id),
+          // An app from Official Apps: the number Info shows for its live version, Official Apps' ("3"), or a change since
+          // counted on from it ("3.1"), #672. Null for any other.
+          official: (active && labels?.get(active)) ?? null,
+          versions: platform.registry.versions(id).map((v) => ({ ...v, label: labels?.get(v.version) ?? null })),
           grants: [...platform.granted(id)],
           authorization: platform.authorization(id),
           // Sites it tried and Hewn blocked (Info, under Allowed to, with Allow and Ignore).
@@ -1300,6 +1306,7 @@ async function capabilityList(platform: Platform, owner: Agent) {
     // Its kind only: the icon itself is fetched by the page, and Home asks for this list again and again.
     const iconKind = await platform.iconKind(c.id).catch(() => null);
     const last = latest.get(c.id);
+    const labels = platform.versionLabels(c.id);
     caps.push({
       ...c,
       hasIcon: !!iconKind,
@@ -1311,6 +1318,10 @@ async function capabilityList(platform: Platform, owner: Agent) {
       // Get started as shipped with Hewn (unchanged since Official Tools made it): its screen may ask Hewn to open a sheet.
       getStarted: shippedGetStarted(platform, c.id),
       version: row?.activeVersion ?? null,
+      // An app from Official Apps: the number its top bar shows ("3", or "3.1" for a change since), and its versions'
+      // (verOf counts on from them for one still to come), #672. Null for any other.
+      official: (row?.activeVersion && labels?.get(row.activeVersion)) ?? null,
+      labels: labels ? Object.fromEntries(labels) : null,
       requests: platform.registry.accessRequests(c.id).length,
       // Not ready only because the owner said no (Deny) to what it asks: nothing to nag about.
       saidNo: !c.ready && !!platform.readiness(c.id).onlySaidNo,

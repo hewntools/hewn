@@ -22,6 +22,7 @@ import {
   sheetHead,
   switchLine,
   toast,
+  verChip,
 } from "../kit.js";
 import { go, goAfter, goWith, put, routeAgain } from "./frame.js";
 import { grantsSheet } from "./grants.js";
@@ -32,7 +33,7 @@ export { askFix, askFixLatest, capabilityMenu, changeHref, download, fixButton, 
 
 // ---------- tool actions (menu, change, rename, delete, icon, versions) ----------
 
-async function openCapability(c) {
+async function openCapability(c, { guide } = {}) {
   // The tool opens once its sheets are answered, only while the owner is still where they asked for it (hewn #346).
   const goOn = goAfter();
   if (c.building && !c.version) return go(`#/b/${c.building.buildId}`);
@@ -44,7 +45,10 @@ async function openCapability(c) {
     c = (await caps(true)).get(c.id) ?? c;
   }
   if (!c.ready && !(await grantsSheet(c.id))) return;
-  goOn(c.ui ? `#/app/${enc(c.id)}` : `#/run/${enc(c.id)}`);
+  // `guide`: the guide it was opened from (Get started's ways in, #679), so its back button goes there. Not `from`,
+  // which the Change drawer reads as the build to continue from.
+  const q = guide ? `?guide=${enc(guide)}` : "";
+  goOn(c.ui ? `#/app/${enc(c.id)}${q}` : `#/run/${enc(c.id)}${q}`);
 }
 
 // ---------- a tool Hewn suspended (it kept Hewn's tools from responding) ----------
@@ -243,7 +247,7 @@ async function rollbackTo(c, version) {
   const id = enc(c.id);
   const r = await api(`/capabilities/${id}/rollback`, { method: "POST", body: { version } });
   invalidateCaps();
-  toast([capRef(c, c.id), ` is back on v${r.to}`], {
+  toast([capRef(c, c.id), " is back on ", verChip(r.to, { of: c })], {
     // The page shown when Undo is pressed, drawn again once it's done, if the owner is still there: its path, as a tool's
     // page rewrites its query when the drawer opens or closes (replaceState).
     undo: () => {

@@ -3,10 +3,10 @@
 // release, so it works offline. A tool's page: its screens, Hewn's reading, its operations, what it
 // needs, Source code, Install (or Open and Install a copy). Installing opens the one install sheet.
 // (The file keeps the name of the Hub tab it was until 0.4.11.)
-import { api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
+import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast, verChip } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
 import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, settings, stillHere, topBar, view } from "./frame.js";
-import { bundleTile, firstNotice, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolRef } from "./install.js";
+import { bundleTile, firstNotice, guideStrip, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolRef } from "./install.js";
 import { isDark } from "./appearance.js";
 import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
@@ -172,7 +172,7 @@ async function modelIsReady() {
 /** Stage an Official tool and open the install sheet (Hewn's reading ships with it; a name you have already is offered as "<name> 2"). `open`: the tool opens once it's installed (Get started's way in). */
 async function installFromHub(id, { open = false } = {}) {
   const preview = await api(`/hub/${enc(id)}/stage`, { method: "POST" });
-  return installSheet(preview, { from: "From Official Apps", open });
+  return installSheet(preview, { from: "Official App", open });
 }
 
 /** Get started's way into Official Tools (#488): its address asks for it, and Get started is there to go back to. */
@@ -180,31 +180,6 @@ const GET_STARTED = "get-started";
 const GUIDE = "guide=get-started";
 /** Get started, when the address asks for it and it's installed: its card, or null. */
 const guided = (q, all) => (q?.get("guide") === GET_STARTED && all?.get(GET_STARTED)?.version ? all.get(GET_STARTED) : null);
-
-/**
- * Get started's card over Official Tools (#488, design pass gs3-install): what a tool is made of, and Back to Get
- * started. Drawn by Hewn, in its own words; the tool's own steps stay in its screen.
- */
-function guideCard(gs) {
-  const part = (title, sub) => h("div", { class: "guide-part" }, h("span", { class: "strong" }, title), h("span", { class: "small muted" }, sub));
-  return h(
-    "section",
-    { class: "card guide-card", "aria-label": "Get started" },
-    h(
-      "div",
-      { class: "row guide-head" },
-      appIcon(gs, { size: 28 }),
-      // bare-name: the eyebrow is Get started's label beside its own icon.
-      h("span", { class: "eyebrow" }, "Get started"),
-      // Its steps, as Get started draws them: what first (done), this way in (here), and the six screens after it.
-      h("span", { class: "guide-steps grow", role: "img", "aria-label": "Step 2 of 8" }, h("i", { class: "done" }), h("i", { class: "here" }), ...Array.from({ length: 6 }, () => h("i"))),
-      h("a", { class: "btn link sm", href: `#/app/${GET_STARTED}` }, "Back to ", capRef(gs, GET_STARTED, { size: 16 })),
-    ),
-    h("h2", { class: "flush" }, "Start with something ready"),
-    h("p", { class: "muted flush" }, "An app can have four parts, and so can any app you build later. Pick one below and install it. It opens right after, so you can record one real thing."),
-    h("div", { class: "guide-parts" }, part("A page", "Opens from Home"), part("A widget", "On Home, at a glance"), part("Things your agents can do", "Ask it, record in it"), part("Its own data", "Kept in your Hewn")),
-  );
-}
 
 /** Official Tools are a step into + New: their back button goes to New. */
 const TO_NEW = { back: ["New", "#/new"] };
@@ -249,7 +224,7 @@ async function hubPage(q) {
   page(
     TO_NEW,
     960,
-    guide && guideCard(guide),
+    guide && guideStrip(guide),
     h("div", { class: "row hub-head" }, h("h1", { class: "flush" }, "Official Apps"), search, installButton({ onclick: () => installFromFileOrLink().catch(fail) }, "Install from a file or link…")),
     h("div", { class: "row" }, chips),
     grid,
@@ -283,7 +258,7 @@ async function hubToolPage(id, q) {
   const shots = t.images.includes("screen") ? ["screen"] : t.images.filter((n) => n === "widget");
   const install = oneAtATime(() => installFromHub(t.id, { open: guide }).catch(fail));
   // Q5 its source: the install sheet's code browser, on the tool as it ships.
-  const source = () => sourceSheet(t, { code: `/hub/${enc(t.id)}/code`, origin: "Official" }).catch(fail);
+  const source = () => sourceSheet(t, { code: `/hub/${enc(t.id)}/code` }).catch(fail);
   // The tools it names, by name with their glyphs.
   const names = { all: new Map(all.map((c) => [c.id, c])), shelf };
   const needs = [
@@ -306,7 +281,7 @@ async function hubToolPage(id, q) {
         "div",
         { class: "info-head" },
         bundleTile(t, 64),
-        h("div", { class: "grow col" }, h("h1", { class: "title-xl" }, t.name), h("div", { class: "row tight wrap" }, h("span", { class: "pill accent" }, "Official"), h("span", { class: "pill" }, `v${t.version}`), mine && h("span", { class: "pill ok" }, "Installed"))),
+        h("div", { class: "grow col" }, h("h1", { class: "title-xl" }, t.name), h("div", { class: "row tight wrap hub-pills" }, h("span", { class: "pill accent" }, "Official"), verChip(t.version), mine && h("span", { class: "pill ok" }, "Installed"))),
         mine ? h("span", { class: "row tight" }, installButton({ onclick: install }, "Install a copy"), h("button", { class: "primary lg", onclick: () => openCapability(mine).catch(fail) }, "Open")) : installButton({ class: "primary lg", onclick: install, disabled: t.missing.length > 0 }),
       ),
       // A tool it calls that you don't have: installed first, so Install waits.
@@ -330,7 +305,7 @@ async function hubToolPage(id, q) {
             "div",
             { class: "card info-section" },
             h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "Versions")),
-            h("ul", { class: "list" }, t.versions.map((v) => h("li", { class: "link", tabindex: 0, onclick: source, onkeydown: (e) => e.key === "Enter" && source() }, h("div", { class: "grow col" }, h("span", {}, `v${v.version}`), h("span", { class: "sub" }, `${v.line} · ${new Date(v.date).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" })}`)), h("span", { class: "faint install-source" }, btnGlyph("code"), h("span", {}, "Source code ›"))))),
+            h("ul", { class: "list" }, [...t.versions].sort((a, b) => b.version - a.version).map((v) => h("li", { class: "hub-version", tabindex: 0, onclick: source, onkeydown: (e) => e.key === "Enter" && source() }, verChip(v.version), h("span", { class: "grow" }, v.line), h("span", { class: "col hub-version-side" }, h("span", { class: "small faint" }, new Date(v.date).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" })), h("span", { class: "faint install-source" }, btnGlyph("code"), h("span", {}, "Source code ›")))))),
           ),
         ),
       ),
@@ -418,10 +393,11 @@ async function updatesSheet(only) {
           h(
             "div",
             { class: "grow col" },
-            h("span", {}, `${u.name} · v${u.from} → v${u.to}`),
+            // In Official Apps' numbers, as Info and the band have them (#672).
+            h("span", {}, `${u.name} `, verChip(u.official.from), " → ", verChip(u.official.to)),
             // What it brings: one line, or one for each Official version since, newest first.
             (u.changes?.length ?? 0) > 1 ? h("ul", { class: "upd-changes sub" }, u.changes.map((c) => h("li", {}, c.line))) : u.line && h("span", { class: "sub" }, u.line),
-            needs && firstNotice(u.missing, close, { subject: `v${u.to}`, cls: "sub upd-needs" }),
+            needs && firstNotice(u.missing, close, { subject: verChip(u.official.to), cls: "sub upd-needs" }),
             !only && off,
           ),
           update,
