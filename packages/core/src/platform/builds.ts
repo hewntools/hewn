@@ -243,9 +243,9 @@ const HELD_GLYPHS = 64;
 export type BuildGlyph = { svg: string; hue: number | null; saturation: number | null };
 
 /**
- * A new tool on the id of one the owner deleted (kept with its data, Settings › Data › Deleted tools). The message is
- * an agent's; `details.archived` lets the web client and the CLI say it their own way (where to bring it back, or
- * which command).
+ * A new tool on the id of one the owner deleted (kept with its data, Settings › Data › Deleted tools): a directory's
+ * install, whose capability.json names the id. The message is an agent's; `details.archived` lets the CLI name the
+ * commands (restore, purge).
  */
 export const archivedConflict = (c: { id: string; name: string; displayName?: string | null }) =>
   new PlatformError("conflict", `'${c.id}' was deleted by the owner and is kept with its data; use another id, or ask the owner to restore it`, { archived: { id: c.id, name: c.displayName ?? c.name } });
@@ -711,10 +711,10 @@ export class Builds extends Domain {
     const named = slugify(req.name);
     if (!named) throw new PlatformError("invalid_request", "name must contain letters or digits");
     if (RESERVED_IDS.has(named)) throw new PlatformError("invalid_request", `'${named}' is reserved; choose another name`);
-    // A deleted tool keeps its id, not its name: a new one of its name takes the next free id. A live one's name is its.
-    const held = this.registry.getCapability(named);
-    if (!(held?.activeVersion && !held.archivedAt) && nameTaken(this.registry, named)) throw new PlatformError("conflict", `You already have an app called ${req.name.trim()}. Pick another name.`);
-    const id = held?.archivedAt ? freeId(this.registry, named) : named;
+    // A live tool's name is its own. Otherwise the name is free, and the tool takes the next free id: one a deleted
+    // tool keeps, or a live one shown by another name ("Running Log" renamed "Runs"), is passed over.
+    if (nameTaken(this.registry, named)) throw new PlatformError("conflict", `You already have an app called ${req.name.trim()}. Pick another name.`);
+    const id = freeId(this.registry, named);
     const existing = this.registry.getCapability(id);
     if (existing?.activeVersion) throw new PlatformError("conflict", `capability '${id}' already exists`);
     // A create that never promoted (it failed or was cancelled) keeps its id for a retry; a new
@@ -2795,6 +2795,16 @@ export function freeId(registry: Rows, base: string): string {
 /** Whether a name (as its id, `slug`) is one of yours: a live tool is shown by it. A deleted tool's name is free. */
 export function nameTaken(registry: Rows, slug: string): boolean {
   return registry.listActiveCapabilities().some((c) => slugify(c.displayName ?? c.name) === slug);
+}
+
+/** "Plant Log", or "Plant Log 2", "Plant Log 3"… when one of yours has the name. A deleted one doesn't. */
+export function freeName(registry: Rows, name: string): string {
+  for (let n = 1; n < 100; n++) {
+    const candidate = n === 1 ? name : `${name} ${n}`;
+    const id = slugify(candidate);
+    if (id && !RESERVED_IDS.has(id) && !nameTaken(registry, id)) return candidate;
+  }
+  return `${name} ${Date.now()}`;
 }
 
 /** No builder runs: the workspace is the candidate as given (an owner's edit, a client's submission), or it's installed from a file or a directory. */

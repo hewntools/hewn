@@ -366,6 +366,17 @@ export class Widgets extends Domain {
   }
 
   /**
+   * A tool deleted for good leaves Home: its icon, its widgets and its place in a folder go from the stored layout
+   * (a deleted tool keeps them, for a restore). A tool installed again under its id then starts with nothing on Home.
+   */
+  dropFromHome(capabilityId: string) {
+    const stored = this.registry.getKv<HomeEntry[]>(HOME_LAYOUT);
+    if (!stored) return;
+    const kept = stored.flatMap((e): HomeEntry[] => (e.type === "folder" ? [{ ...e, ids: e.ids.filter((id) => id !== capabilityId) }] : e.id === capabilityId ? [] : [e]));
+    this.registry.setKv(HOME_LAYOUT, kept);
+  }
+
+  /**
    * A press on a placed widget's button (Home), in one step: Hewn runs it only if the widget's current view (its last
    * one, at its size) declares that button with that input, as the owner, then runs the widget again and gives back
    * its redrawn view. A destructive one runs only once the owner said yes (`confirmed`): without it, the answer is

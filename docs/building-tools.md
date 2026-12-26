@@ -176,7 +176,7 @@ A build takes a few minutes; the second look adds about as much again, in time a
 
 Once it's live, the app may still need you: it isn't ready until you authorize its [grants](concepts.md#grants) (**Allowed to** on its Info, and the Inbox). A setting may come with a suggested value in its field; nothing is saved until you save.
 
-Within a week of a build, the app asks once: **Got what you asked for?** **Not quite** opens a change. Answers stay in your Hewn. `hewn feedback` lists recent builds with your answers and how they worked out (retried, fixed within a day, restored, deleted).
+Within a week of a build, the app asks once: **Got what you asked for?** **Not quite** opens a change. An app you installed doesn't ask, as no builder made it for you. Answers stay in your Hewn. `hewn feedback` lists recent builds with your answers and how they worked out (retried, fixed within a day, restored, deleted).
 
 <a id="changing-a-tool"></a>
 
@@ -260,7 +260,7 @@ Operations are versioned too (`list_runs@1`). A breaking change adds `list_runs@
 
 ## Deleting an app
 
-**Delete…** removes an app from Hewn and your agents but keeps its data. Its schedules stop until you restore it, with no notices about them meanwhile. Settings › Data › Deleted apps can **Restore** it (its schedules run again), or **Delete forever** (code, versions, data, logs and secrets; only a [backup](data.md#backups) brings it back). Its name is free meanwhile: install it again, and the new one takes its name. One installed from Official Apps is found by the apps that need it, which ask you again before they call it. Restore puts the deleted app back beside it, with the same name, and the apps that call the new one stay with it.
+**Delete…** removes an app from Hewn and your agents but keeps its data. Its schedules stop until you restore it, with no notices about them meanwhile. Settings › Data › Deleted apps can **Restore** it (its schedules run again), or **Delete forever** (code, versions, data, logs and secrets; only a [backup](data.md#backups) brings it back). Its name is free meanwhile: install it again, and the new one takes its name. One installed from Official Apps is found by the apps that need it, which ask you again before they call it. A folder whose `capability.json` names the deleted app's id is refused by `hewn install <dir>` until you restore it or delete it forever. Restore puts the deleted app back beside the new one under a free name ("Notion 2"), and the apps that call the new one stay with it. **Delete forever** also takes it off Home, so one installed again under its id starts with nothing there.
 
 ## From the terminal
 
