@@ -345,7 +345,8 @@ body.app-mode #app { height: 100vh; }
 .share-ways.off { opacity: .45; }
 .share-version { width: 90px; }
 .license-select { width: 190px; flex: none; }
-.install-source { padding: 0; }
+/* Source code ›, with its code glyph before the words (#675). */
+.install-source { padding: 0; display: inline-flex; align-items: center; gap: 6px; }
 dialog.wide-sheet .code-body { max-height: 56vh; }
 .sample-cols { display: flex; gap: var(--s4); align-items: flex-start; }
 .sample-guide { width: 360px; flex: none; }

@@ -130,7 +130,7 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const installHead = (p, from) => h("div", { class: "row sheet-head" }, bundleTile(p), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, `Install ${p.name}`), h("div", { class: "small faint" }, `${from} · v${p.version}`)));
 
 /** Source code ›: every file, before it's installed. */
-const sourceLink = (p) => h("button", { class: "link self-start install-source", onclick: () => sourceSheet(p).catch(fail) }, "Source code ›");
+const sourceLink = (p) => h("button", { class: "link self-start install-source", onclick: () => sourceSheet(p).catch(fail) }, btnGlyph("code"), h("span", {}, "Source code ›"));
 
 /** Where a finding is in the code ("src/index.ts:14"). */
 const findingAt = (f) => `${f.file}${f.line ? `:${f.line}` : ""}`;

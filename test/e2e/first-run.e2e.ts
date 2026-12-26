@@ -1944,6 +1944,8 @@ try {
     const said = (await card.innerText()).replace(/\s+/g, " ");
     if (/reaches|Your GitHub token/.test(said)) throw new Error(`GitHub's card in Official Tools: "${said}" (no hosts, no secret)`);
     await page.goto(`${web}/#/new/tools/github`);
+    // Source code ›, with the code glyph before its words (#675).
+    await page.locator(".install-source", { hasText: "Source code ›" }).locator(".btn-glyph").waitFor();
     const key = page.locator(".secret-card");
     await key.getByText("A GitHub token", { exact: true }).waitFor();
     await key.getByText("Paste it under Connections › GitHub › Set up once it's installed. Only this connection can use it.", { exact: true }).waitFor();
