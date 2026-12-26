@@ -10,6 +10,8 @@ What you change in a page's sheet shows on the page once the sheet closes. If yo
 
 An action that ends on another page, such as a build it starts, a version restored or a tool deleted, takes you there only if you're still where you started it.
 
+The back button at the top left goes to the page you came from, and says where when that's the page above it, such as a tool's name on its Versions. A page you opened from a link, with nothing before it in the tab, goes to the page above it.
+
 ## Home
 
 Home holds your tools as icons, and the widgets you've put there, in one grid of columns. How many depends on Edit Home's **Spacing** (below) and the window: at **Between**, the default, three on a phone and seven, ten or thirteen on a wider screen; a window too narrow for them gets as many as fit, so a wider window gets more of them, not bigger ones. A widget is small (2 columns by 2 rows), medium (4 × 2) or large (4 × 4), and lines up with the tools around it; a widget its tool draws can also be a strip (2 × 1). On a phone a medium or large widget covers the row's three tools. Click a tool to open it: its own screen if it has one, otherwise its [operations](concepts.md#tools) as forms. A tool with a dot opens what the dot is about instead: a failed build's page (with a link to the tool), or what it waits for you on. The **New** tile asks for a new tool ([Building tools](building-tools.md)), or installs one ([below](#official-tools)).

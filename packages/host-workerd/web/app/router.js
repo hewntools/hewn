@@ -3,7 +3,7 @@
 import { empty, errorBox, h, setWallpaper } from "../kit.js";
 // No module reads another's binding as it loads, so the order below is free; the client starts at the end of this module.
 import "./appearance.js";
-import { forgetHanded, holdDraws, hues, leaving, loadSettings, moved, page, releaseHeld } from "./frame.js";
+import { forgetHanded, holdDraws, hues, leaving, loadSettings, moved, page, pageTrail, releaseHeld } from "./frame.js";
 import { accountsPage } from "./accounts.js";
 import { activityPage } from "./activity.js";
 import { passkeyPage } from "./add-passkey.js";
@@ -98,8 +98,10 @@ async function route() {
   }
 }
 
-window.addEventListener("hashchange", () => (hops++, moved(), route(), pollInbox()));
+// The trail first: the page drawn next names its Back from it.
+window.addEventListener("hashchange", () => (hops++, moved(), pageTrail.moved(location.hash), route(), pollInbox()));
 // Here signed in: the signed-out page that sent this browser on is done with it.
 opened();
 // Until the first screen is drawn the page is empty: boot.js, the page's first module, shows the loader there.
+pageTrail.moved(location.hash);
 loadSettings().then(() => (route(), pollInbox()));
