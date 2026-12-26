@@ -7519,7 +7519,7 @@ export const operations = {
       // Its tile carries one badge, the most urgent of its tools': Drag Gamma needs the owner. Allowed, the badge goes.
       const badge = page.locator(`${F} .folder-tile > .badge`);
       await badge.waitFor();
-      if ((await page.locator(F).getAttribute("aria-label")) !== "Pair, folder, 2 tools, an app needs you") throw new Error(`the folder says: ${await page.locator(F).getAttribute("aria-label")}`);
+      if ((await page.locator(F).getAttribute("aria-label")) !== "Pair, folder, 2 apps, an app needs you") throw new Error(`the folder says: ${await page.locator(F).getAttribute("aria-label")}`);
       await page.screenshot({ path: shot("folder-badge") });
       // Allowed while the folder is open: Home isn't drawn again under the panel (its tiles are that drawing's), and
       // is once the panel closes, without the badge.
@@ -7533,7 +7533,7 @@ export const operations = {
       await panel.waitFor({ state: "detached" });
       await badge.waitFor({ state: "detached", timeout: 15_000 });
       if ((await homeDraws()) === drawsOpen) throw new Error("Home wasn't drawn again once the folder closed");
-      if ((await page.locator(F).getAttribute("aria-label")) !== "Pair, folder, 2 tools") throw new Error(`the folder says, with nothing to do: ${await page.locator(F).getAttribute("aria-label")}`);
+      if ((await page.locator(F).getAttribute("aria-label")) !== "Pair, folder, 2 apps") throw new Error(`the folder says, with nothing to do: ${await page.locator(F).getAttribute("aria-label")}`);
 
       // Held over a folder's middle, then Esc: nothing holds, and the tool stays out.
       await drag(await on(page, T("drag-beta")), [await on(page, F)], { keep: true });
