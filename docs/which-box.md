@@ -10,7 +10,7 @@ Agents on the same machine (Claude Code, Codex, OpenCode) work whenever it's awa
 
 <a id="what-sleeps-and-what-doesnt"></a>
 
-## Sleep
+## What sleeps
 
 | Box | Sleeps | Hewn on it |
 | --- | --- | --- |

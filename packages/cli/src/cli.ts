@@ -1190,10 +1190,10 @@ async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>)
   const PROVIDERS = ["anthropic", "openai", "openrouter"];
   if (sub === "key") {
     if (!a || !PROVIDERS.includes(a)) throw new Error("usage: hewn models key anthropic|openai|openrouter [--from <path>|--remove] [--expires YYYY-MM-DD]");
-    if (flag("remove")) return void (await c.call("setModelKey", a, null), console.log(`✔ ${a} key removed`));
+    if (flag("remove")) return void (await c.call("setModelKey", a, null), console.log(`✔ ${a} secret removed`));
     const from = option("from");
     const key = from ? readSecretSource(from) : await askHidden(rl, `${a} secret (input hidden): `);
-    if (!key) throw new Error("empty key, nothing stored");
+    if (!key) throw new Error("empty secret, nothing stored");
     // Checked before it's stored: a key that doesn't pass leaves the one you had.
     const m = await c.call("setModelKey", a, key, { expiresOn: option("expires") ?? null });
     const p = m.providers.find((p: any) => p.id === a);
@@ -1292,7 +1292,7 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
     for (const i of items) {
       const secret = i.kind === "secret" ? i.grant.slice(7) : null;
       const value = secret ? (st.missingSecrets.includes(secret) ? " (value missing)" : " (value set)") : "";
-      console.log(`  ${i.approved ? "✔" : "·"} ${i.label}${value}${i.approved ? "" : st.declinedGrants?.includes(i.grant) ? "  [you said no]" : i.optional ? "  [optional]" : "  [not allowed]"}`);
+      console.log(`  ${i.approved ? "✔" : "·"} ${i.label}${value}${i.approved ? "" : st.declinedGrants?.includes(i.grant) ? "  [you said no]" : i.optional ? "  [optional]" : "  [not allowed yet]"}`);
     }
     for (const x of (await c.call("authorization", id)).config ?? []) console.log(`  ${x.value === null ? "·" : "✔"} config ${x.name}: ${x.value ?? (x.suggested !== undefined ? `(not set; suggested: ${x.suggested})` : "(not set)")}  ${x.description}`);
     for (const d of st.missingDependencies) console.log(`  ✖ depends on ${d}, which no longer exists`);

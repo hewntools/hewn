@@ -23,7 +23,7 @@ How each kind of agent connects:
 hewn setup
 ```
 
-On a new install it first offers to run Hewn in the background, and it ends with Claude Code's sign-in for builds and Get started ([Start it](quickstart.md#start-it)). For the agents alone: `hewn setup --agents claude-code,codex,opencode`.
+On a new install it first offers to run Hewn in the background, and it ends with Claude Code's sign-in for builds and Get started ([Setup](quickstart.md#start-it)). For the agents alone: `hewn setup --agents claude-code,codex,opencode`.
 
 Or, in the web client: **Agents › Add… › An agent that uses your apps**. Each one is set up like this:
 - **Claude Code:** Hewn is registered (`claude mcp add … hewn http://127.0.0.1:7717/mcp`), then signed in (`claude mcp login hewn`).
@@ -71,7 +71,7 @@ Then:
 
 ### Tunnel
 
-To try a cloud agent without setting up a domain, `hewn tunnel` opens a tunnel to a separate listener. There, only MCP, the sign-in pages and [share links](sharing.md#links) answer: never the web client, app UIs or admin. Requests there are rate limited and logged.
+To try a cloud agent without setting up a domain, `hewn tunnel start` opens a tunnel to a separate listener. There, only MCP, the sign-in pages and [share links](sharing.md#links) answer: never the web client, app UIs or admin. Requests there are rate limited and logged.
 
 1. Install `cloudflared` (`brew install cloudflared` on macOS, or [Cloudflare's packages](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) on Linux).
 2. `hewn tunnel start --quick`. It prints an `https://….trycloudflare.com` address and the connector address, `…/mcp`.

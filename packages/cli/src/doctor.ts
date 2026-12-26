@@ -287,7 +287,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
       // The tripwire: Claude Code's announced change that would stop `claude -p` using the sign-in.
       const help = await (d.claudeHelp ?? claudeHelp)();
       const why = help && claudeBareDefault(help);
-      if (help) add(why ? { name: "Claude -p", state: "fail", detail: `${why}: builds and talks on the sign-in would fail`, fix: "keep the Claude Code version before this one until Hewn handles it, or set Runs on to Your API key in Settings › AI (docs/troubleshooting.md)" } : { name: "Claude -p", state: "ok", detail: "uses Claude Code's sign-in" });
+      if (help) add(why ? { name: "Claude -p", state: "fail", detail: `${why}: builds and talks on the sign-in would fail`, fix: "keep the Claude Code version before this one until a Hewn update handles it, or set Runs on to Your Anthropic secret in Settings › AI (docs/troubleshooting.md)" } : { name: "Claude -p", state: "ok", detail: "uses Claude Code's sign-in" });
     }
     // Its sandbox, and the intake's: each CLI still runs in it (a CLI update may need something it doesn't allow).
     const sandboxed = [...new Set([agent, cfg.intake])].filter((a): a is CliAgentName => !!a && isCliAgent(a) && which(CLI_AGENTS[a].bin));

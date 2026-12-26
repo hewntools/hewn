@@ -8,7 +8,7 @@ Settings › Data has most of this page in one place:
 
 ## Backups
 
-A backup is made every night: one zipped snapshot of all apps' data and everything else Hewn keeps. The last 7 days are kept, and one a week for 4 weeks before that. A backup never contains secrets in plain text or usable agent tokens.
+A backup is made every night: one zipped snapshot of all apps' data and Hewn's own state (agents, grants, settings). The last 7 days are kept, and one a week for 4 weeks before that. A backup never contains secrets in plain text or usable agent tokens.
 
 Backups go to `~/.hewn-backups` (next to the home, named after it). Put them somewhere safer, such as a synced folder or another disk:
 

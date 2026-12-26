@@ -228,7 +228,7 @@ In Settings › AI, the choices for **Reading code** and **Second look for new a
 
 <a id="hewns-mark"></a>
 
-## Mark
+## The H mark
 
 Behind a new app, a build and the sign-in page is the Hewn mark, drawn in dots: the thirteen pixels of the H run together into one pixel and part again, every 26 seconds. On a phone, before you start talking, a new app's page has it below the small **New app** and **Install** lines. It pauses while the tab is hidden. With your system's reduce motion setting on, it rests on the H. A browser without WebGL 2 shows the H standing still.
 

@@ -42,7 +42,7 @@ Apps are **versioned**. Each change is a new version, tested before it becomes a
 
 **Agents** are the AI assistants you use: Claude Code, Codex, OpenCode, claude.ai and Claude Desktop, ChatGPT, or any MCP client. They connect to Hewn over MCP.
 - **Approval:** they sign in with OAuth, and you approve each one in Hewn.
-- **Scopes:** they get only what you approve: *see* your apps, *use* them, *make* new ones, *change* existing ones. Optionally, only some apps ([What agents can do](agents.md#what-agents-can-do)).
+- **Scopes:** they get only what you approve: *see* your apps, *use* them, *make* new ones, *change* existing ones. Optionally, only some apps ([Scopes](agents.md#what-agents-can-do)).
 - **Owner-only actions:** agents can't approve anything for themselves: grants, secrets, schedules, other agents.
 - **Destructive operations** wait for your confirmation in Hewn.
 
@@ -127,9 +127,7 @@ The **[Inbox](using-hewn.md#the-inbox)** holds what needs you:
 
 See [The web client](using-hewn.md).
 
-<a id="where-it-runs"></a>
-
-## Runtime
+## Where it runs
 
 On a machine of yours that stays on. Agents in the cloud call Hewn when you're not there, and schedules run on its clock, so a laptop that sleeps is the place to try it ([which box](which-box.md)). Run it on a server or a NAS with [Hewn in Docker](docker.md), and give it a public address with [Using Hewn from anywhere](remote-access.md).
 

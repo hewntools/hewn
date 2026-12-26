@@ -191,7 +191,7 @@ Hewn checks the key it's handed: one that isn't the home's (it opens none of the
 
 <a id="moving-your-hewn-here"></a>
 
-## Migration
+## Moving here
 
 To bring a Hewn you already run (on a Mac, or a server without Docker), with its stored secrets:
 
