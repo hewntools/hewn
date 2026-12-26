@@ -5,18 +5,19 @@
 <style>
 .fw { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; color: var(--text);
   font: 13px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif;
-  --ink: light-dark(#3442a8, #aab4ff); --open: light-dark(#2a7a4b, #7fd8a2); --closed: light-dark(#7a4ab0, #c9a8ff);
+  --ink: light-dark(#3f7a2c, #a3d98a); --open: light-dark(#1a7f37, #3fb950); --closed: light-dark(#6b7280, #9ca3af);
   --draft: light-dark(#a86400, #ffbf5c); --talk: var(--draft); /* new comments: marigold, the colour of a change, as on the screen */ --label: light-dark(#6b7280, #a3a9b5);
   --serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif; }
 .fw * { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
 .fw .head { display: flex; align-items: baseline; gap: 7px; padding-right: 30px; }
-.fw .count { font: 600 44px/0.9 var(--serif); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.fw .count { font: 600 44px/0.9 var(--serif); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--open); }
 .fw .word { font: 500 15px/1.1 var(--serif); color: var(--text); white-space: nowrap; }
 .fw .dots { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .fw .mk { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--open); }
 .fw .mk.closed { background: var(--closed); border-color: var(--closed); }
 .fw .mk.draft { border: 1.5px dashed var(--draft); }
 .fw .sub { font-size: 11.5px; color: var(--text-2); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fw .sub span + span { margin-left: 10px; }
 .fw .hint { font-size: 12px; color: var(--text-2); line-height: 1.3; }
 .fw .calm { font: 500 14px/1.2 var(--serif); color: var(--text-2); }
 .fw .row { display: flex; align-items: center; gap: 8px; min-height: 38px; }
@@ -61,7 +62,7 @@
 <template data-size="medium">
   <div class="fw m">
     <div class="top"><div class="head"><p class="count">{{shown}}</p><p class="word">{{word}}</p></div><div class="dots">{{#dots}}<i class="mk {{k}}"></i>{{/dots}}</div></div>
-    {{#none}}<p class="hint">{{#missing}}Following your issues needs the GitHub connection. Writing and posting work without it.{{/missing}}{{^missing}}No issues on GitHub yet. Write one on the tool's screen.{{/missing}}</p>{{/none}}
+    {{#none}}<p class="hint">{{#missing}}Following your issues needs the GitHub connection.{{/missing}}{{^missing}}No issues on GitHub yet. Open the app to write one.{{/missing}}</p>{{/none}}
     {{#calm}}<p class="calm">Nothing new since you last looked</p>{{/calm}}
     <div class="rows">
       {{#m}}<div class="row {{tone}}"><i class="bar"></i><div class="txt"><p class="title">{{title}}</p><p class="meta"><span class="num">{{at}}</span><b>{{what}}</b></p></div></div>{{/m}}
@@ -73,8 +74,8 @@
   <div class="fw l">
     <div class="head"><p class="count">{{shown}}</p><p class="word">{{word}}</p></div>
     <div class="dots">{{#dots}}<i class="mk {{k}}"></i>{{/dots}}</div>
-    <p class="sub">{{closed}} closed · {{drafts}} {{draftWord}}</p>
-    {{#none}}<p class="hint">{{#missing}}Following your issues needs the GitHub connection. Writing and posting work without it.{{/missing}}{{^missing}}No issues on GitHub yet. Write one on the tool's screen, and post it there.{{/missing}}</p>{{/none}}
+    <p class="sub"><span>{{closed}} closed</span><span>{{drafts}} {{draftWord}}</span></p>
+    {{#none}}<p class="hint">{{#missing}}Following your issues needs the GitHub connection.{{/missing}}{{^missing}}No issues on GitHub yet. Open the app to write one.{{/missing}}</p>{{/none}}
     {{#calm}}<p class="calm">Nothing new since you last looked</p>{{/calm}}
     {{^none}}<div class="rows">
       {{#l}}<div class="row {{tone}}"><i class="bar"></i><div class="txt"><p class="title">{{title}}</p><p class="meta"><span class="num">{{at}}</span><b>{{what}}</b></p></div></div>{{/l}}

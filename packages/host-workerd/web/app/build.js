@@ -15,7 +15,7 @@ import { titleCase } from "./models.js";
 import { changeList, reviewAllow, reviewAsks, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk } from "./review.js";
 import { appBar } from "./tool.js";
 import { openCapability, openChange } from "./tool-actions.js";
-import { addWidgetSheet, widgetPreview } from "./widgets.js";
+import { addWidgetSheet, readyWidgets, widgetPreview } from "./widgets.js";
 
 /** What a failed build's "Ask builder to fix" puts in the box: why it failed, as its log said it (else in words). */
 const failedAsk = (b, f) => {
@@ -480,15 +480,22 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
       }
       // An agent's own tool that went live: what your builder read in it, or why it wasn't read and Check it yourself.
       const reading = b.builder === "submitted" && readingBlock(id);
+      // An install's widgets at the foot of the page (#676), in place of the picture of them.
+      const installed = b.kind === "create" && b.builder === "bundle" && !connection;
+      const widgets = installed ? h("div", {}) : null;
+      if (widgets) readyWidgets(c, widgets).catch(() => widgets.remove());
       put(
         card,
-        head(appIcon(c, { size: 64 }), `${c.name} is ready`, b.kind === "create" ? `Added to ${connection ? "Connections" : "Home"}${tests ? ` · ${tests}` : ""}` : `Updated to v${b.resultVersion ?? "?"}${tests ? ` · ${tests}` : ""}`, h("button", { class: "primary lg", onclick: () => openCapability({ ...c, ready: true }).catch(fail) }, "Open")),
+        // Where it went, alone; its tests only when some failed, on a line of their own.
+        head(appIcon(c, { size: 64 }), `${c.name} is ready`, b.kind === "create" ? `Added to ${connection ? "Connections" : "Home"}` : `Updated to v${b.resultVersion ?? "?"}`, h("button", { class: "primary lg", onclick: () => openCapability({ ...c, ready: true }).catch(fail) }, "Open")),
+        b.tests && b.tests.passed < b.tests.total && h("div", { class: "small", style: { color: "var(--warn)" } }, `${b.tests.total - b.tests.passed} of ${b.tests.total} tests failed`),
         reading,
         builtWith(b),
-        b.screenshot && h("img", { class: "build-shot", src: shotUrl(id), alt: `${c.name}, as rendered during validation` }),
-        b.widgetSheet && h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "Its widgets in every size, as drawn during validation" }),
+        b.screenshot && h("div", { class: "build-frame" }, h("img", { class: "build-shot", src: shotUrl(id), alt: `${c.name}, as rendered during validation` })),
+        !installed && b.widgetSheet && h("div", { class: "build-frame" }, h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "Its widgets in every size, as drawn during validation" })),
         convoView,
         specView,
+        widgets,
         logBlock(false),
       );
     };
@@ -593,8 +600,8 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
         head(appIcon(cap(), { size: compact ? 36 : 56, badge: "danger" }), f.title, [toolLink(), ` · ${kindWord(b)}${attempt}`]),
         f.detail && h("div", { class: "notice danger" }, f.notSignedIn ? withCommand(f.detail) : h("span", {}, f.detail)),
         builtWith(b),
-        b.screenshot && h("img", { class: "build-shot", src: shotUrl(id), alt: "The screen as rendered during validation" }),
-        b.widgetSheet && h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "Its widgets in every size, as drawn during validation" }),
+        b.screenshot && h("div", { class: "build-frame" }, h("img", { class: "build-shot", src: shotUrl(id), alt: "The screen as rendered during validation" })),
+        b.widgetSheet && h("div", { class: "build-frame" }, h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "Its widgets in every size, as drawn during validation" })),
         convoView,
         specView,
         controls(),
@@ -727,7 +734,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
         checksFix,
         reading,
         screen,
-        b.widgetSheet && [h("div", { class: "eyebrow" }, "Its widgets"), h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "Its widgets in every size, as drawn during validation" })],
+        b.widgetSheet && [h("div", { class: "eyebrow" }, "Its widgets"), h("div", { class: "build-frame" }, h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "Its widgets in every size, as drawn during validation" }))],
         b.review.newOperations.length > 0 && h("div", { class: "eyebrow" }, create ? "What agents can do with it" : "New"),
         ...b.review.newOperations.map((o) => reviewOp(o, { full: true })),
         // New access is in its rows below (One Allow): then it isn't "nothing else".

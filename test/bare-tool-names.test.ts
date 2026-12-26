@@ -151,7 +151,12 @@ test("a glyph an Official tool's screen draws for another tool (window.hewnCapRe
     for (const [, x, y, w, h] of svg.matchAll(/<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)"/g)) for (let j = +y; j < +y + +h; j++) for (let i = +x; i < +x + +w; i++) grid[j][i] = "#";
     return grid.map((r) => r.join("")).join("/");
   };
-  const byName = new Map(shelf.map((id, i) => [tools[i].name, { id, hue: (JSON.parse(readFileSync(join(ROOT, `seeds/${id}/capability.json`), "utf8")) as { hue: number }).hue }]));
+  const byName = new Map(
+    shelf.map((id, i) => {
+      const m = JSON.parse(readFileSync(join(ROOT, `seeds/${id}/capability.json`), "utf8")) as { hue: number; saturation?: number };
+      return [tools[i].name, { id, hue: m.hue, saturation: (m.saturation ?? 100) / 100 }];
+    }),
+  );
   let seen = 0;
   for (const id of shelf) {
     let code: string;
@@ -160,12 +165,13 @@ test("a glyph an Official tool's screen draws for another tool (window.hewnCapRe
     } catch {
       continue;
     }
-    // hewnCapRef("Name", CONST) or hewnCapRef("Name", { ...CONST, size }), with `const CONST = { glyph: "…", hue: N }` in the same file.
+    // hewnCapRef("Name", CONST) or hewnCapRef("Name", { ...CONST, size }), with `const CONST = { glyph: "…", hue: N }` in the same
+    // file, and `, saturation: S` when the tool's manifest sets one (GitHub and Notion are 0).
     for (const [, name, ref] of code.matchAll(/hewnCapRef\("([^"]+)", (?:\{ \.\.\.)?(\w+)/g)) {
-      const def = new RegExp(`const ${ref} = \\{ glyph: "([.#/]+)", hue: (\\d+) \\}`).exec(code);
+      const def = new RegExp(`const ${ref} = \\{ glyph: "([.#/]+)", hue: (\\d+)(?:, saturation: ([\\d.]+))? \\}`).exec(code);
       const tool = byName.get(name);
       assert.ok(def && tool, `${id}: ${name}'s glyph is a const in the file, and ${name} is an Official tool`);
-      assert.deepEqual([def[1], Number(def[2])], [rows(tool.id), tool.hue], `${id} draws ${name} with its own glyph and hue`);
+      assert.deepEqual([def[1], Number(def[2]), def[3] === undefined ? 1 : Number(def[3])], [rows(tool.id), tool.hue, tool.saturation], `${id} draws ${name} with its own glyph, hue and saturation`);
       seen++;
     }
   }
