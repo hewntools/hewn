@@ -403,7 +403,10 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 @media (max-width: 760px) { .settings-layout > .settings-main { align-self: stretch; } .settings-card .sub.mono { overflow-wrap: anywhere; } }
 .backup-dir { flex-wrap: nowrap; }
 .backup-dir input { flex: 1; min-height: 32px; }
+/* A picture of the build in a frame (#684): a screen's fills it; the widget sheet, cut to its widgets, sits in the middle at its own size. */
 .build-shot { display: block; width: 100%; border-radius: var(--radius); border: 1px solid var(--border); }
+.build-frame { display: flex; justify-content: center; align-items: center; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg); overflow: hidden; }
+.build-frame > .build-shot { width: auto; max-width: 100%; height: auto; border: 0; border-radius: 0; }
 /* A held build's four renders (1280 and 390 px, light and dark): side by side, the top of each, the whole image a click away. */
 .review-shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .review-shots img { max-height: 360px; object-fit: cover; object-position: top; }

@@ -53,7 +53,7 @@ describe("Hewn over MCP", () => {
     const headers = { authorization: `Bearer ${TOKENS.claude}`, "content-type": "application/json", accept: "application/json, text/event-stream" };
     const said = await fetch(url, { method: "POST", headers, body });
     assert.equal(said.status, 413);
-    assert.match((await said.json()).error.message, /^This request is 9\.1 MB: Hewn takes MCP requests of at most 8 MB\. A tool's files may come to 5 MB in all; as they travel, base64 makes a file about a third bigger/);
+    assert.match((await said.json()).error.message, /^This request is 9\.1 MB: Hewn takes MCP requests of at most 8 MB\. An app's files may come to 5 MB in all; as they travel, base64 makes a file about a third bigger/);
     // Just over: it doesn't read as the limit.
     const over = await fetch(url, { method: "POST", headers: { ...headers, "content-length": String(8 * 1024 * 1024 + 1) }, body: "x".repeat(8 * 1024 * 1024 + 1) });
     assert.match((await over.json()).error.message, /^This request is 8\.1 MB: /);

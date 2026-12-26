@@ -1,3 +1,3 @@
 ### New
 
-- **Hewn Feedback** is in Official Tools: write feedback on Hewn in one box, post it as an issue on hewntools/hewn from GitHub's own page, and follow your issues there (open or closed, labels, milestone, new comments) on its screen and in a widget. Nothing is posted from the tool, so no agent can post through it. Following needs the GitHub connection; writing and posting work without it. See [Hewn Feedback](docs/connections.md#hewn-feedback).
+- **Hewn Feedback** is in Official Apps. Write feedback on Hewn in one box, post it as an issue on hewntools/hewn from GitHub's own page, and follow your issues in the app and in a widget. Open issues are listed and closed ones folded, with their labels, milestone and new comments. Following needs the GitHub connection. See [Hewn Feedback](docs/connections.md#hewn-feedback).

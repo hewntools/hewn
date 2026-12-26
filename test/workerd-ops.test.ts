@@ -108,7 +108,7 @@ describe("hewn serve killed hard", () => {
     let second: ChildProcess | undefined;
     try {
       await started(first);
-      assert.match(output.join(""), /platform\.json has "builder", which hewn serve doesn't read: who builds tools is chosen in Settings › AI/);
+      assert.match(output.join(""), /platform\.json has "builder", which hewn serve doesn't read: who builds apps is chosen in Settings › AI/);
       // supervisor.json carries the supervisor's start mark, so hewn doctor can tell it from a later process with its pid (#334).
       assert.equal(JSON.parse(readFileSync(join(root, "supervisor.json"), "utf8")).start, startMark(first.pid!));
       first.kill("SIGKILL");

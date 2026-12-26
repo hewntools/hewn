@@ -104,8 +104,8 @@ const LIVED: Record<string, () => Promise<void>> = {
   // read from the stand-in GitHub (BEFORE). Two drafts; a first look, then a second after GitHub changed (comments, a
   // label and a milestone, one closed), so What changed has something in it.
   "hewn-feedback": async () => {
-    await call("hewn-feedback", "add_draft", { title: "Let a widget show two tools side by side", body: "On the phone, two small widgets would fit where one medium does." });
-    await call("hewn-feedback", "add_draft", { title: "Search could find a tool by what it keeps", body: "" });
+    await call("hewn-feedback", "add_draft", { title: "Let a widget show two apps side by side", body: "On the phone, two small widgets would fit where one medium does." });
+    await call("hewn-feedback", "add_draft", { title: "Search could find an app by what it keeps", body: "" });
     await call("hewn-feedback", "refresh", {});
     FEEDBACK.change();
     await call("hewn-feedback", "refresh", {});
@@ -144,7 +144,7 @@ const FEEDBACK = (() => {
     issue(9060, "Schedules could skip a run on holidays", 2),
     issue(9041, "A widget's Refresh could say when it last fetched", 9, { labels: [{ name: "idea" }], comments: 1 }),
     issue(9017, "The install sheet scrolls under the keyboard on a phone", 16, { labels: [{ name: "bug" }] }),
-    issue(8990, "Export a tool's data as CSV from its Info page", 25, { comments: 2 }),
+    issue(8990, "Export an app's data as CSV from its Info page", 25, { comments: 2 }),
     issue(8950, "Dark mode: the code browser's line numbers are hard to read", 37, { labels: [{ name: "bug" }], comments: 3 }),
   ];
   const comments = (n: number) => Array.from({ length: n }, (_, i) => ({ user: { login: i === n - 1 ? "maintainer" : "you" }, body: "", created_at: at(1), html_url: "https://github.com/hewntools/hewn" }));

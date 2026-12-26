@@ -1,16 +1,17 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Neutral page and surfaces; the tool's own colours only in the big number, the Post button and the marks. */
 :root {
-  --ink: light-dark(#3442a8, #aab4ff);
-  --on-ink: light-dark(#ffffff, #10132b);
-  --open: light-dark(#2a7a4b, #7fd8a2);
-  --closed: light-dark(#7a4ab0, #c9a8ff);
+  /* Leaf, as Hewn's own apps are (#678): leaf for the count and the Post button. Open is green and closed grey, as GitHub marks them; marigold is a draft or a change. */
+  --ink: light-dark(#3f7a2c, #a3d98a);
+  --on-ink: light-dark(#ffffff, #142210);
+  --open: light-dark(#1a7f37, #3fb950);
+  --closed: light-dark(#6b7280, #9ca3af);
   --draft: light-dark(#a86400, #ffbf5c);
 
   --accent: var(--ink);
   --accent-text: var(--on-ink);
   --accent-ink: var(--ink);
-  --accent-soft: light-dark(rgb(52 66 168 / 0.12), rgb(170 180 255 / 0.14));
+  --accent-soft: light-dark(rgb(63 122 44 / 0.12), rgb(163 217 138 / 0.14));
 
   --serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -30,7 +31,7 @@ button.quiet:hover { background: var(--surface-2); color: var(--text); }
 .hero { display: flex; flex-direction: column; gap: 6px; }
 .hero-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); }
 .hero h1 { margin: 0; display: flex; align-items: baseline; gap: 12px; line-height: 1; }
-.count { font: 600 92px/0.85 var(--serif); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.count { font: 600 92px/0.85 var(--serif); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--open); }
 .count-word { font: 500 30px/1 var(--serif); color: var(--text); }
 .hero-sub { margin: 6px 0 0; font-size: var(--fs-sm); color: var(--text-2); }
 .strip { list-style: none; margin: 18px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 14px 18px; }
@@ -79,14 +80,22 @@ button.linkish:hover { background: transparent; text-decoration: underline; text
 .row-end { flex: none; display: flex; align-items: center; gap: 6px; max-width: 45%; }
 .row-what { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-sm); color: var(--text-2); }
 .ch { font-weight: 600; color: var(--text-2); }
+/* Changes side by side, apart, with no dots between them. */
+.row-what .ch + .ch { margin-left: 10px; }
 .ch.open { color: var(--open); }
 .ch.closed { color: var(--closed); }
 .ch.new { color: var(--draft); }
-button.tick, button.x { width: 32px; height: 32px; padding: 0; border-radius: 50%; border-color: transparent; background: transparent; color: var(--text-3); font-size: 15px; line-height: 1; }
+button.tick { width: 32px; height: 32px; padding: 0; border-radius: 50%; border-color: transparent; background: transparent; color: var(--text-3); font-size: 15px; line-height: 1; }
 button.tick:hover { color: var(--open); background: var(--surface-2); }
-button.x:hover { color: var(--danger); background: var(--surface-2); }
 .empty { margin: 0; padding: var(--s4); text-align: center; color: var(--text-2); font-size: var(--fs-sm); border: 1px dashed var(--border-strong); border-radius: 14px; }
-.about { margin: 0; text-align: center; font-size: var(--fs-xs); color: var(--text-2); }
+/* Closed issues, folded under one line (#669): opened by a click. */
+.closed-fold { margin-top: 10px; }
+.closed-fold > summary { cursor: pointer; padding: 6px 2px; font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); list-style: none; display: flex; align-items: center; gap: 8px; }
+.closed-fold > summary::-webkit-details-marker { display: none; }
+.closed-fold > summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s; }
+.closed-fold[open] > summary::before { transform: rotate(45deg); }
+.closed-fold > summary:hover { color: var(--text); }
+.closed-fold > .rows { margin-top: 6px; }
 
 @media (max-width: 640px) {
   .fb { padding-top: var(--s5); gap: var(--s5); }
@@ -96,8 +105,11 @@ button.x:hover { color: var(--danger); background: var(--surface-2); }
   .strip .mk { width: 34px; height: 34px; }
   .row { gap: 10px; padding-inline: 12px; }
   .row-end { max-width: 40%; }
-  /* One change per row on a phone: the title keeps its room. */
-  .row-what .ch:not(:first-child) { display: none; }
+  /* A row with news: the news under the title, as a second line, every change in it. */
+  .row.news { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; column-gap: 10px; row-gap: 2px; padding-block: 10px; }
+  .row.news > .row-end { display: contents; }
+  .row.news > .row-end > .row-what { grid-column: 3; grid-row: 2; white-space: normal; }
+  .row.news > .row-end > .tick { grid-column: 4; grid-row: 1 / span 2; align-self: center; }
 }
 
 /* In a button, the connection's name takes the button's own size and weight. */

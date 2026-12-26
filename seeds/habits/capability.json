@@ -5,7 +5,7 @@
   "description": "A short list of daily habits with one check-in per day each, streaks, and a widget for today that checks habits off with a tap. Dates are local calendar dates, YYYY-MM-DD.",
   "abi": "2.8",
   "license": "Apache-2.0",
-  "hue": 280,
+  "hue": 296,
   "tags": ["habits", "daily", "streaks"],
   "ui": { "available": true },
   "operations": [

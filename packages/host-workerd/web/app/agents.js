@@ -60,10 +60,10 @@ export {
 // ---------- L: Agents (agents that use your tools), O: who works for Hewn ----------
 
 const SCOPES = [
-  ["discover", "See your tools", "see your tools"],
-  ["invoke", "Use them", "use tools"],
-  ["create", "Make new ones", "make tools"],
-  ["modify", "Change existing ones", "change tools"],
+  ["discover", "See your apps", "see your apps"],
+  ["invoke", "Use them", "use apps"],
+  ["create", "Make new ones", "make apps"],
+  ["modify", "Change existing ones", "change apps"],
   // Apart from the rest: the Inbox names other agents and what they asked for.
   ["inbox", "Read your inbox", "read your inbox"],
 ];
@@ -81,8 +81,8 @@ const scopeWords = (scopes) => {
 /** Its tools in words: "every tool except Aurora Watch, Gift Ideas", "only Running Log", or "" for every tool. Deleted tools aren't named. */
 const toolWords = (a, all) => {
   const names = (a.capabilities === "*" ? a.except ?? [] : a.capabilities).map((id) => all.get(id)).filter((c) => c?.version).map((c) => c.name).join(", ");
-  if (a.capabilities === "*") return names && `every tool except ${names}`;
-  return names ? `only ${names}` : "no tools";
+  if (a.capabilities === "*") return names && `every app except ${names}`;
+  return names ? `only ${names}` : "no apps";
 };
 
 /**
@@ -214,12 +214,12 @@ async function jobPicker({ thenModel = false } = {}) {
     ...AGENT_CATALOG.filter((c) => c.buildSoon).map((c) => ({ value: c.id, label: c.label, tile: agentTile(c.id, c.label, 28), disabled: true, sub: "Coming soon" })),
   ];
   const chosen = buildsChosen(s) ? s.builder : null;
-  const pick = await pickerSheet({ title: "Who builds tools?", options, value: chosen, note: "It talks each request through with you, then builds it.", confirm: (v) => `Use ${tools.find((t) => t.name === v)?.label ?? "it"}`, unchanged: false });
+  const pick = await pickerSheet({ title: "Who builds apps?", options, value: chosen, note: "It talks each request through with you, then builds it.", confirm: (v) => `Use ${tools.find((t) => t.name === v)?.label ?? "it"}`, unchanged: false });
   if (!pick) return null;
   await setJobs(ALL_JOBS, pick);
   const t = tools.find((x) => x.name === pick);
   if (t?.fetchable) return (await fetchBuilder(t), pick);
-  toast(`${t?.label ?? pick} builds tools`);
+  toast(`${t?.label ?? pick} builds apps`);
   if (thenModel && pick !== chosen) await modelSheet(t ?? { name: pick, label: pick });
   return pick;
 }
@@ -236,7 +236,7 @@ async function modelSheet(t) {
   const kindWords = { default: "lets it decide", family: "follows the newest", pinned: "stays on this one" };
   return formSheet({
     icon: agentTileOf(t, 44),
-    title: "Model for building tools",
+    title: "Model for building apps",
     sub: t.label,
     width: 520,
     build: (close) => {
@@ -274,7 +274,7 @@ async function modelSheet(t) {
         const model = chosen && chosen !== "default" ? chosen : undefined;
         try {
           await saveBuildModel(s, t.name, { model, effort: effort.value || undefined });
-          toast(`Builds tools: ${modelWords({ model, effort: effort.value || undefined }, catalog)}`);
+          toast(`Builds apps: ${modelWords({ model, effort: effort.value || undefined }, catalog)}`);
           close(true);
         } catch (e) {
           fail(e);
@@ -337,8 +337,8 @@ async function agentsPage() {
   const from = (a) => (a.via === "local" ? `On ${machine.word}` : a.via === "tunnel" ? `Through ${a.address ?? "the public address"}` : "Connected");
   const roleChips = (a) => {
     const tool = toolOf(a);
-    const jobChip = a.via === "local" && tool && s.builder === tool && buildsChosen(s) && h("a", { class: "pill", href: "#/settings/ai", onclick: (e) => e.stopPropagation() }, "builds tools");
-    return h("div", { class: "role-chips" }, h("span", { class: "pill accent" }, "uses your tools"), jobChip);
+    const jobChip = a.via === "local" && tool && s.builder === tool && buildsChosen(s) && h("a", { class: "pill", href: "#/settings/ai", onclick: (e) => e.stopPropagation() }, "builds apps");
+    return h("div", { class: "role-chips" }, h("span", { class: "pill accent" }, "uses your apps"), jobChip);
   };
   const recent = (a) => a.lastUsedAt && Date.now() - Date.parse(a.lastUsedAt) < 5 * 60000;
   const row = (a) =>
@@ -392,15 +392,15 @@ function agentSheet(a, all) {
           }),
           (() => {
             const some = a.capabilities !== "*";
-            const sw = h("input", { type: "checkbox", class: "switch", checked: some, "aria-label": "Only some tools" });
+            const sw = h("input", { type: "checkbox", class: "switch", checked: some, "aria-label": "Only some apps" });
             sw.addEventListener("change", () => {
               // Either way it starts afresh: no tool stays switched off (the server forgets them too).
               const except = a.except;
               a.except = [];
-              save({ capabilities: sw.checked ? [] : "*" }, sw.checked ? `${a.name} sees no tools until you pick some` : `${a.name} sees all your tools`).catch((e) => ((a.except = except), fail(e)));
+              save({ capabilities: sw.checked ? [] : "*" }, sw.checked ? `${a.name} sees no apps until you pick some` : `${a.name} sees all your apps`).catch((e) => ((a.except = except), fail(e)));
             });
             return [
-              h("label", { class: "setting compact" }, h("div", { class: "grow" }, h("span", {}, "Only some tools")), sw),
+              h("label", { class: "setting compact" }, h("div", { class: "grow" }, h("span", {}, "Only some apps")), sw),
               some &&
                 h(
                   "div",
@@ -419,16 +419,16 @@ function agentSheet(a, all) {
                       });
                     }),
                 ),
-              !some && toolWords(a, all) && h("div", { class: "small faint" }, `Sees ${toolWords(a, all)}. Change that on each tool's page.`),
+              !some && toolWords(a, all) && h("div", { class: "small faint" }, `Sees ${toolWords(a, all)}. Change that on each app's page.`),
             ];
           })(),
           // Its approval mode: what happens to its new tools and its changes to yours once they pass the checks.
           (max.has("create") || max.has("modify")) && [
-            h("div", { class: "eyebrow", style: { "margin-top": "var(--s4)" } }, "New tools and changes"),
+            h("div", { class: "eyebrow", style: { "margin-top": "var(--s4)" } }, "New apps and changes"),
             // Two modes, so a switch, as on the sheet where the agent was approved: the line under it says what the chosen one does.
             (() => {
               let mode = a.approvalMode ?? "wait";
-              const toggle = h("div", { class: "segmented self-start", role: "group", "aria-label": "New tools and changes" });
+              const toggle = h("div", { class: "segmented self-start", role: "group", "aria-label": "New apps and changes" });
               const line = h("div", { class: "small muted" });
               const draw = () => {
                 put(toggle, APPROVAL.map(([m, text]) => h("button", { type: "button", "aria-pressed": String(mode === m), onclick: () => m !== mode && ((mode = m), draw(), save({ approvalMode: m }, `${a.name}: ${text}`).catch(fail)) }, text)));
@@ -476,7 +476,7 @@ async function agentRequestSheet(p, { inline } = {}) {
   const picked = new Set(p.suggested);
   const name = h("input", { type: "text", value: p.suggestedName, "aria-label": "Agent name", maxlength: 40 });
   const currentCaps = Array.isArray(p.current?.capabilities) ? p.current.capabilities : null;
-  const onlySome = h("input", { type: "checkbox", class: "switch", checked: !!currentCaps, "aria-label": "Only some tools" });
+  const onlySome = h("input", { type: "checkbox", class: "switch", checked: !!currentCaps, "aria-label": "Only some apps" });
   const capList = h("div", { class: "cap-pick row tight wrap", hidden: !currentCaps }, [...all.values()].filter((c) => c.version).map((c) => h("label", { class: "chip plain" }, h("input", { type: "checkbox", value: c.id, checked: !!currentCaps?.includes(c.id) }), appIcon(c, { size: 20 }), c.name)));
   onlySome.addEventListener("change", () => (capList.hidden = !onlySome.checked));
   // On a reconnect: the tools it was switched off for stay off, unless you pick some.
@@ -501,17 +501,17 @@ async function agentRequestSheet(p, { inline } = {}) {
   const extra = h(
     "div",
     { class: "stack-sm" },
-    h("label", { class: "setting compact" }, h("div", { class: "grow" }, h("span", {}, "Only some tools")), onlySome),
+    h("label", { class: "setting compact" }, h("div", { class: "grow" }, h("span", {}, "Only some apps")), onlySome),
     keeps,
     capList,
     asksMode &&
       h(
         "div",
         { class: "stack-xs" },
-        h("div", { class: "eyebrow" }, "New tools and changes"),
+        h("div", { class: "eyebrow" }, "New apps and changes"),
         (() => {
           // Two modes, so a switch: the line under it says what the chosen one does.
-          const toggle = h("div", { class: "segmented self-start", role: "group", "aria-label": "New tools and changes" });
+          const toggle = h("div", { class: "segmented self-start", role: "group", "aria-label": "New apps and changes" });
           const line = h("div", { class: "small muted" });
           const draw = () => {
             put(toggle, APPROVAL.map(([m, text]) => h("button", { type: "button", "aria-pressed": String(mode === m), onclick: () => ((mode = m), draw()) }, text)));
@@ -605,11 +605,11 @@ async function addSheet() {
         h(
           "ul",
           { class: "list" },
-          choice("agent", "An agent that uses your tools", "Claude Code, Codex, OpenCode, claude.ai, ChatGPT, any MCP client", () => connectDialog()),
+          choice("agent", "An agent that uses your apps", "Claude Code, Codex, OpenCode, claude.ai, ChatGPT, any MCP client", () => connectDialog()),
           // Hosted: the host builds; there are no agents on the machine to work for Hewn.
-          !settings?.hosted && choice("hammer", "An agent that works for Hewn", "Builds tools · runs on this machine", () => hewnAgentsSheet()),
+          !settings?.hosted && choice("hammer", "An agent that works for Hewn", "Builds apps · runs on this machine", () => hewnAgentsSheet()),
           // Hosted: tools that think run on the host's models.
-          !settings?.hosted && choice("chip", "A model provider", "Anthropic, OpenAI, OpenRouter · for tools that think", () => go("#/settings/ai/models")),
+          !settings?.hosted && choice("chip", "A model provider", "Anthropic, OpenAI, OpenRouter · for apps that think", () => go("#/settings/ai/models")),
         ),
         sheetActions(h("button", { onclick: () => close() }, "Close")),
       ];
@@ -631,7 +631,7 @@ function hewnAgentsSheet() {
       const detail = h("div", {});
       const render = async () => {
         const [{ tools, ready, settings: s }, machine] = await Promise.all([buildJobs(), hewnMachine()]);
-        const does = (t) => (s.builder === t.name && buildsChosen(s) ? ["builds tools"] : []);
+        const does = (t) => (s.builder === t.name && buildsChosen(s) ? ["builds apps"] : []);
         put(
           list,
           tools.map((t) =>
@@ -658,7 +658,7 @@ function hewnAgentsSheet() {
       };
       const pickJob = async (t) => {
         await setJobs(ALL_JOBS, t.name);
-        toast(`${t.label} builds tools`);
+        toast(`${t.label} builds apps`);
         render();
       };
       render();

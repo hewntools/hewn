@@ -260,7 +260,7 @@ describe("a tool that won't stop when its call's deadline comes", () => {
     assert.equal(h.sv.toolsRestarts(), before.tools + 1, "the tools were restarted once");
     assert.equal(h.sv.restarts(), before.platform, "the platform wasn't");
     const log: string[] = (await h.sv.admin("logs", { capabilityId: "runaway", n: 20 })).lines;
-    assert.equal(log.filter((l) => / spin@1 ERROR stalled: Hewn's tools stopped responding while this ran/.test(l)).length, 1, log.join("\n"));
+    assert.equal(log.filter((l) => / spin@1 ERROR stalled: Hewn's apps stopped responding while this ran/.test(l)).length, 1, log.join("\n"));
     assert.equal(log.filter((l) => / spin@1 ERROR operation_failed/.test(l)).length, 0, "told once, as a stall");
     await h.invoke("runaway", "tick", { tag: "after" });
     assert.equal((await h.invoke("runaway", "count")).result.rows.after, 1, "the tool runs again");
@@ -648,7 +648,7 @@ describe("which code held up the tools, on the real host", () => {
     const [w, q, f] = await Promise.all([waiting, queued, fetching]);
     for (const end = Date.now() + 5000; h.sv.toolsRestarts() === before && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
     assert.equal(h.sv.toolsRestarts(), before + 1);
-    for (const e of [w, q, ...(f ? [f] : [])]) assert.match(e.message, /another tool's code held up Hewn's tools while this ran, and they were restarted/);
+    for (const e of [w, q, ...(f ? [f] : [])]) assert.match(e.message, /another app's code held up Hewn's apps while this ran, and they were restarted/);
     const lines = async (id: string) => (await h.sv.admin("logs", { capabilityId: id, n: 20 })).lines as string[];
     assert.equal((await lines("runaway")).filter((l) => / waiter spin@1 ERROR stalled: /.test(l) || / spin@1 ERROR stalled: /.test(l)).length, 1, (await lines("runaway")).join("\n"));
     for (const id of ["waiter", "running-log", "fetcher"]) assert.deepEqual((await lines(id)).filter((l) => / ERROR stalled: /.test(l)), [], id);

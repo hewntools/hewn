@@ -2542,7 +2542,7 @@
    "rated": true,
    "lvl": "good",
    "word": "Good",
-   "line": "Kp 3.67 · 17% cloud",
+   "line": "Kp 3.67, 17% cloud",
    "dark": "15:37–07:43",
    "best": "21:00–22:00",
    "moon": "half moon (41%)",
@@ -3196,5 +3196,30 @@
   "expect": {
    "nights": []
   }
+ },
+ {
+  "name": "a search needs two letters",
+  "operation": "search_places",
+  "input": {
+   "query": " T "
+  },
+  "expectError": true
+ },
+ {
+  "name": "a search that long isn't a place's name",
+  "operation": "search_places",
+  "input": {
+   "query": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  "expectError": true
+ },
+ {
+  "name": "a time zone needs coordinates on Earth",
+  "operation": "find_timezone",
+  "input": {
+   "latitude": 91,
+   "longitude": 18.96
+  },
+  "expectError": true
  }
 ]

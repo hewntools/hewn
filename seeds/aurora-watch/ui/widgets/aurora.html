@@ -26,7 +26,8 @@
 .aw .on { position: relative; flex: 1; display: flex; flex-direction: column; text-shadow: 0 1px 3px rgb(3 5 13 / 0.6); }
 /* the rating word, in its colour */
 .aw .word { font: 760 28px/1 var(--display); letter-spacing: -0.01em; white-space: nowrap; }
-.aw .lvl-good { color: #5fe0a0; } .aw .lvl-possible { color: #63d3dc; } .aw .lvl-low { color: #c3c9d8; } .aw .lvl-none { color: #f0cf6e; }
+.aw .lab.split { display: flex; justify-content: space-between; gap: 8px; }
+.aw .lvl-good { color: #1ee1ca; } .aw .lvl-possible { color: #69d0eb; } .aw .lvl-low { color: #c3c9d8; } .aw .lvl-none { color: #f0cf6e; }
 .aw .k { font-family: var(--num); font-variant-numeric: tabular-nums; }
 .aw .sub { font-size: 12px; font-weight: 600; color: rgb(242 244 255 / 0.86); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .aw .soft { font-size: 11.5px; color: rgb(242 244 255 / 0.72); }
@@ -91,11 +92,11 @@
 <template data-size="medium">
 <div class="aw m {{#dusk}}dusk{{/dusk}}">{{#m}}<svg class="sky" viewBox="0 0 {{w}} {{h}}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="ray-m" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="{{gy1}}" y2="{{gy2}}"><stop offset="0" class="sv" stop-opacity="0"/><stop offset="0.3" class="sv" stop-opacity="{{vo}}"/><stop offset="0.75" class="sa" stop-opacity="0.95"/><stop offset="1" class="sa" stop-opacity="0"/></linearGradient><radialGradient id="mg-m"><stop offset="0" class="sm" stop-opacity="0.5"/><stop offset="1" class="sm" stop-opacity="0"/></radialGradient></defs>{{#stars}}<circle class="star" cx="{{x}}" cy="{{y}}" r="{{r}}" opacity="{{o}}"/>{{/stars}}{{#moon}}<circle cx="{{cx}}" cy="{{cy}}" r="{{halo}}" fill="url(#mg-m)" opacity="{{ho}}"/><circle class="mdark" cx="{{cx}}" cy="{{cy}}" r="{{r}}"/>{{#full}}<circle class="mlit" cx="{{cx}}" cy="{{cy}}" r="{{r}}"/>{{/full}}{{#lit}}<path class="mlit" d="{{lit}}"/>{{/lit}}{{/moon}}<g class="curt">{{#curtains}}<path d="{{d}}" fill="url(#ray-m)" opacity="{{o}}"/>{{/curtains}}</g><g class="clouds">{{#clouds}}<ellipse class="cl" cx="{{cx}}" cy="{{cy}}" rx="{{rx}}" ry="{{ry}}" opacity="{{o}}"/>{{/clouds}}</g><path class="far" d="{{far}}"/><path class="near" d="{{near}}"/>{{#cabin}}<path class="near" d="{{body}}"/><path class="near" d="{{roof}}"/><rect class="win" x="{{lx}}" y="{{ly}}" width="{{ls}}" height="{{ls}}"/>{{/cabin}}</svg>{{/m}}
   <div class="on">
-    {{#rated}}<div class="left"><div class="lab">Tonight · {{place}}</div><div class="word lvl-{{lvl}}">{{word}}</div><div class="sub clip2 wrap">{{verdict}}</div></div>
+    {{#rated}}<div class="left"><div class="lab">Tonight at {{place}}</div><div class="word lvl-{{lvl}}">{{word}}</div><div class="sub clip2 wrap">{{verdict}}</div></div>
     {{^light}}<dl class="facts">{{#line}}<dt>Sky</dt><dd class="k">{{line}}</dd>{{/line}}<dt>Dark</dt><dd class="k">{{dark}}</dd>{{#best}}<dt>Best</dt><dd class="k">{{best}}</dd>{{/best}}</dl>{{/light}}{{/rated}}
-    {{#unfetched}}<div class="left"><div class="lab">Tonight · {{place}}</div><div class="word w22">Not fetched yet</div><div class="soft clip2">Open to fetch, or schedule fetch_tonight on its page</div></div>
+    {{#unfetched}}<div class="left"><div class="lab">Tonight at {{place}}</div><div class="word w22">Not fetched yet</div><div class="soft clip2">Open to fetch tonight</div></div>
     <dl class="facts"><dt>Dark</dt><dd class="k">{{dark}}</dd>{{#moon}}<dt>Moon</dt><dd>{{moon}}</dd>{{/moon}}</dl>{{/unfetched}}
-    {{#noplace}}<div class="left"><div class="word w22">Choose your place</div><div class="soft clip2">Open Aurora Watch to choose where you watch from, and it rates each night's chances there</div></div>{{/noplace}}
+    {{#noplace}}<div class="left"><div class="word w22">Choose your place</div><div class="soft clip2">Open the app to choose where you watch from</div></div>{{/noplace}}
   </div>
 </div>
 </template>
@@ -103,18 +104,18 @@
 <template data-size="large">
 <div class="aw l {{#dusk}}dusk{{/dusk}}">{{#l}}<svg class="sky" viewBox="0 0 {{w}} {{h}}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="ray-l" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="{{gy1}}" y2="{{gy2}}"><stop offset="0" class="sv" stop-opacity="0"/><stop offset="0.3" class="sv" stop-opacity="{{vo}}"/><stop offset="0.75" class="sa" stop-opacity="0.95"/><stop offset="1" class="sa" stop-opacity="0"/></linearGradient><radialGradient id="mg-l"><stop offset="0" class="sm" stop-opacity="0.5"/><stop offset="1" class="sm" stop-opacity="0"/></radialGradient></defs>{{#stars}}<circle class="star" cx="{{x}}" cy="{{y}}" r="{{r}}" opacity="{{o}}"/>{{/stars}}{{#moon}}<circle cx="{{cx}}" cy="{{cy}}" r="{{halo}}" fill="url(#mg-l)" opacity="{{ho}}"/><circle class="mdark" cx="{{cx}}" cy="{{cy}}" r="{{r}}"/>{{#full}}<circle class="mlit" cx="{{cx}}" cy="{{cy}}" r="{{r}}"/>{{/full}}{{#lit}}<path class="mlit" d="{{lit}}"/>{{/lit}}{{/moon}}<g class="curt">{{#curtains}}<path d="{{d}}" fill="url(#ray-l)" opacity="{{o}}"/>{{/curtains}}</g><g class="clouds">{{#clouds}}<ellipse class="cl" cx="{{cx}}" cy="{{cy}}" rx="{{rx}}" ry="{{ry}}" opacity="{{o}}"/>{{/clouds}}</g><path class="far" d="{{far}}"/><path class="near" d="{{near}}"/>{{#cabin}}<path class="near" d="{{body}}"/><path class="near" d="{{roof}}"/><rect class="win" x="{{lx}}" y="{{ly}}" width="{{ls}}" height="{{ls}}"/>{{/cabin}}</svg>{{/l}}
   <div class="on">
-    {{#rated}}<div class="top"><div class="lab">Tonight · {{place}}</div><div class="word lvl-{{lvl}}">{{word}}</div><div class="sub">{{#line}}{{line}}{{/line}}</div>{{#verdict}}<div class="soft clip2">{{verdict}}</div>{{/verdict}}</div>
+    {{#rated}}<div class="top"><div class="lab">Tonight at {{place}}</div><div class="word lvl-{{lvl}}">{{word}}</div><div class="sub">{{#line}}{{line}}{{/line}}</div>{{#verdict}}<div class="soft clip2">{{verdict}}</div>{{/verdict}}</div>
     <div class="ground">
-      {{^light}}<div class="lab">Kp by 3 hours · {{needKp}} is enough here</div>
+      {{^light}}<div class="lab split"><span>Kp by 3 hours</span><span>{{needKp}} is enough here</span></div>
       <div class="plot"><div class="bars">{{#slots}}<div class="bar lvl-{{lvl}}" style="height:{{ht}}%"><i style="opacity:{{veil}}"></i></div>{{/slots}}</div><b class="need" style="bottom:{{need}}%"></b></div>
       <div class="times">{{#slots}}<span class="t">{{at}}</span>{{/slots}}</div>
       <div class="facts"><div><span class="lab">Dark</span><b class="k">{{dark}}</b></div>{{#best}}<div><span class="lab">Best hour</span><b class="k">{{best}}</b></div>{{/best}}{{#moon}}<div><span class="lab">Moon</span><b>{{moon}}</b></div>{{/moon}}{{#fetched}}<div><span class="lab">Fetched</span><b>{{fetched}}</b></div>{{/fetched}}</div>{{/light}}
       {{#light}}{{#fetched}}<div class="soft">Fetched {{fetched}}</div>{{/fetched}}{{/light}}
     </div>{{/rated}}
-    {{#unfetched}}<div class="top"><div class="lab">Tonight · {{place}}</div><div class="word w26">Not fetched yet</div></div>
+    {{#unfetched}}<div class="top"><div class="lab">Tonight at {{place}}</div><div class="word w26">Not fetched yet</div></div>
     <div class="ground"><div class="facts"><div><span class="lab">Dark</span><b class="k">{{dark}}</b></div>{{#moon}}<div><span class="lab">Moon</span><b>{{moon}}</b></div>{{/moon}}</div>
-      <div class="soft">Opening Aurora Watch fetches tonight's Kp and cloud. To keep it fresh, add a schedule for fetch_tonight on its page, say daily at 18:00.</div></div>{{/unfetched}}
-    {{#noplace}}<div class="top"><div class="word w26">Choose your place</div></div><div class="ground"><div class="soft">Open Aurora Watch to choose where you watch from, and it rates each night's chances there: Kp, cloud, darkness and the moon.</div></div>{{/noplace}}
+      <div class="soft">Open the app to fetch tonight's forecast.</div></div>{{/unfetched}}
+    {{#noplace}}<div class="top"><div class="word w26">Choose your place</div></div><div class="ground"><div class="soft">Open the app to choose where you watch from.</div></div>{{/noplace}}
   </div>
 </div>
 </template>

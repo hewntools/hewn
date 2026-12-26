@@ -50,7 +50,7 @@ const WALK_END_MS = 3000;
  */
 const SHEET_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Widgets</title><link rel="stylesheet" href="/_platform/ui.css"><link rel="stylesheet" href="/_platform/parts.css"><link rel="stylesheet" href="/sheet.css"></head><body><main id="sheet"></main><script type="module" src="/sheet.js"></script></body></html>`;
 const SHEET_CSS = `body { padding: 24px; } #sheet { display: flex; flex-wrap: wrap; gap: 28px 20px; align-items: flex-start; }
-figure { margin: 0; display: flex; flex-direction: column; gap: 6px; } figcaption { font: 11px var(--mono); color: var(--text-3); }
+figure { margin: 0; display: flex; flex-direction: column; gap: 6px; } figcaption { font-size: 12px; color: var(--text-3); }
 .cell { display: flex; --font: ${FIT_FONT}; font-family: var(--font); letter-spacing: ${FIT_TRACK}; }
 .cell .jw-value { letter-spacing: calc(-0.03em + ${FIT_TRACK}); } .cell .jw .jw-value.jw-value-sm { letter-spacing: calc(-0.01em + ${FIT_TRACK}); } .cell .jw-unit { letter-spacing: ${FIT_TRACK}; }
 .cell button { letter-spacing: ${FIT_TRACK}; } .cell .chart { letter-spacing: normal; } .cell > .jw { flex: 1; } .strip { width: 158px; height: 60px; } .small { width: 158px; height: 158px; } .medium { width: 338px; height: 158px; } .large { width: 338px; height: 354px; }`;
@@ -109,7 +109,10 @@ for (const w of widgets) for (const size of w.sizes) {
   } else renderWidget(cell, w.view, { size, title: w.title, onButton: () => {} });
   const fig = document.createElement("figure");
   const cap = document.createElement("figcaption");
-  cap.textContent = w.name + " · " + size;
+  // In words (#684): the widget's title and its size, as the picture shows them to people.
+  cap.textContent = (w.title || w.name) + ", " + size;
+  // The builder's lines name the widget by its id, as its manifest does.
+  fig.dataset.label = w.name + " · " + size;
   fig.append(cell, cap);
   sheet.append(fig);
 }
@@ -237,7 +240,7 @@ for (const f of frames) f.drawn ? look(f) : console.error(\`widget \${f.label}: 
 const clipped = (el) => el && el.scrollHeight > el.clientHeight + 2;
 if (window.fitFont) for (const fig of sheet.children) {
   if (fig.querySelector("iframe")) continue;
-  const label = fig.querySelector("figcaption").textContent;
+  const label = fig.dataset.label;
   const body = () => fig.querySelector(".jw-body");
   if (clipped(body()) || clipped(fig.querySelector(".jw-text"))) console.error(\`widget \${label}: the content doesn't fit. Show less at this size, or don't offer it.\`);
   const show = fig.querySelector(".jw-show");
@@ -529,6 +532,8 @@ export interface Page extends MeasuredPage {
   scheme(value: "light" | "dark"): Promise<void>;
   /** What's on screen, as PNG. */
   shot(): Promise<Buffer>;
+  /** What's in this box of the page, in CSS px from its top left, as PNG. */
+  shotOf(clip: { width: number; height: number }): Promise<Buffer>;
   /** Make the screen as tall as the page, up to `maxHeight` CSS px, so `shot` takes all of it with every frame in it painted. */
   grow(maxHeight?: number): Promise<void>;
   /** The whole page, down to `maxHeight` CSS px, as PNG. */
@@ -720,6 +725,9 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
         async shot() {
           return Buffer.from((await s("Page.captureScreenshot", { format: "png" })).data, "base64");
         },
+        async shotOf(clip) {
+          return Buffer.from((await s("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, ...clip, scale: 1 } })).data, "base64");
+        },
         async grow(maxHeight = 5000) {
           const { cssContentSize } = await s("Page.getLayoutMetrics");
           const height = Math.min(Math.ceil(cssContentSize.height), maxHeight);
@@ -818,10 +826,16 @@ export function chromiumCheck(browser: string | undefined = findBrowser()): Visu
         // A widget its tool draws is in a frame, which draws itself again when the scheme turns: each picture waits for that.
         const drawnIn = (scheme: "light" | "dark") => (frames ? Promise.race([sheet.eval(`window.sheetIn?.("${scheme}")`).catch(() => undefined), sleep(DRAW_MS + WALK_MS + WALK_END_MS + 1000)]) : undefined);
         await drawnIn("light");
-        const light = await sheet.shot();
+        // The picture is the widgets with the sheet's margin around them, no more (#684): the frame it's shown in on the
+        // build's page and the shelf fits the tallest widget, not the screen.
+        const box = await sheet
+          .eval<{ right: number; bottom: number } | null>(`(() => { const r = [...document.getElementById("sheet").children].map((c) => c.getBoundingClientRect()); return r.length ? { right: Math.max(...r.map((x) => x.right)), bottom: Math.max(...r.map((x) => x.bottom)) } : null; })()`)
+          .catch(() => null);
+        const clip = box && { width: Math.min(desktop.width, Math.ceil(box.right) + 24), height: Math.ceil(box.bottom) + 24 };
+        const light = clip ? await sheet.shotOf(clip) : await sheet.shot();
         await sheet.scheme("dark");
         await drawnIn("dark");
-        const dark = await sheet.shot();
+        const dark = clip ? await sheet.shotOf(clip) : await sheet.shot();
         const fit = await sheet.eval<boolean>("window.fitFont !== false").catch(() => true);
         // The frame's policy also logs each handler it refused, from Hewn's own script: the sheet's line names them for the builder.
         const errors = [...new Set(sheet.errors)].filter((e) => !/^security: .*Content Security Policy.*\(\/_platform\/widget-own\.js\)$/.test(e));

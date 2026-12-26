@@ -1,8 +1,8 @@
 {
-  "hue": 25,
+  "hue": 42,
   "palette": {
-    "ember": "#c4422b",
-    "ember-dark": "#ff8f70",
+    "ember": "#b75300",
+    "ember-dark": "#f89754",
     "lake": "#1d6f8f",
     "lake-dark": "#72c7e8",
     "gold": "#a86b0c",

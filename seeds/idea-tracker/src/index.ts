@@ -485,6 +485,41 @@ function deleteIdea(input: { id: string }, ctx: Ctx) {
   return { deleted: true as const };
 }
 
+// ---- the widget ----
+const LABELS: Record<Status, string> = {
+  raw: "Raw", exploring: "Exploring", validating: "Validating", active: "Active", parked: "Parked", shipped: "Shipped", killed: "Killed",
+};
+const BOARD: Status[] = ["raw", "exploring", "validating", "active", "shipped"];
+const ON_WAY: Status[] = ["raw", "exploring", "validating", "active"];
+
+function widgetIdeas(_input: Record<string, never>, ctx: Ctx) {
+  const db = ctx.db;
+  const counts = new Map(
+    (db.prepare("SELECT status, COUNT(*) AS n FROM ideas GROUP BY status").all() as { status: Status; n: number }[]).map((r) => [r.status, Number(r.n)]),
+  );
+  const total = [...counts.values()].reduce((a, b) => a + b, 0);
+  // The best bet: the highest-rated idea still on its way; the last changed first among equals.
+  const top = db
+    .prepare(`SELECT id, title, status, rating FROM ideas WHERE status IN (${ON_WAY.map(() => "?").join(", ")})
+      ORDER BY (rating IS NULL) ASC, rating DESC, updated_at DESC, rowid DESC LIMIT 1`)
+    .get(...ON_WAY) as { id: string; title: string; status: Status; rating: number | null } | undefined;
+  const max = Math.max(0, ...BOARD.map((s) => counts.get(s) ?? 0));
+  const stages = BOARD.map((s) => {
+    const n = counts.get(s) ?? 0;
+    return { st: s, label: LABELS[s], n, ht: n && max ? Math.max(8, Math.round((n / max) * 100)) : 2 };
+  });
+  const rating = top?.rating === null || top?.rating === undefined ? 0 : Number(top.rating);
+  const best = top
+    ? { id: top.id, title: top.title, st: top.status, stage: LABELS[top.status], rating: rating || null, on: "★".repeat(rating), off: "★".repeat(5 - rating) }
+    : null;
+  const text = !total
+    ? "Idea Tracker has no ideas yet."
+    : `Idea Tracker: ${stages.map((s) => `${s.n} ${s.label.toLowerCase()}`).join(", ")}.${
+        best ? ` The best bet is “${best.title}”${rating ? `, ${rating} of 5 stars` : ""}, ${best.stage.toLowerCase()}.` : ""
+      }`;
+  return { best, any: total > 0, stages, text };
+}
+
 export const operations = {
   "add_idea@1": (input: AddIdeaInput, ctx: Ctx) => addIdea(input, ctx, 1),
   "add_idea@2": (input: AddIdeaInput, ctx: Ctx) => addIdea(input, ctx, 2),
@@ -504,4 +539,5 @@ export const operations = {
   "list_ideas@3": (input: ListInput, ctx: Ctx) => listIdeas(input, ctx, 3),
   "list_tags@1": listTags,
   "delete_idea@1": deleteIdea,
+  "widget_ideas@1": widgetIdeas,
 };
