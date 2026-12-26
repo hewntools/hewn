@@ -3,7 +3,7 @@
   "name": "Garmin",
   "purpose": "Read your own Garmin Connect data through Garmin's Personal API: sleep per night, activities, daily steps, and recovery (HRV and Body Battery). It writes nothing to Garmin.",
   "description": "A connection to Garmin's Personal API with a Personal API key that the owner makes in Garmin Connect on the web. It trades the key for a short-lived token by itself and renews it as needed, so no password is typed into Hewn. It reads sleep summaries, activities, daily steps, overnight HRV and Body Battery reports for a range of days (the last week by default). It has no operation that creates, changes or deletes anything on Garmin.",
-  "abi": "2.8",
+  "abi": "2.9",
   "license": "Apache-2.0",
   "kind": "connection",
   "hue": 245,
@@ -13,7 +13,11 @@
     "secrets": [
       {
         "name": "GARMIN_API_KEY",
-        "description": "A Personal API key. In Garmin Connect on the web: Settings › Personal API (connect.garmin.com/app/settings/personalApiToken) › create a key. Garmin shows it once and lets it last a year at most: paste it here when it's shown, and make a new one when this connection says it has expired."
+        "description": "A Personal API key from Garmin Connect. It lasts a year at most, and the connection says when it has expired.",
+        "steps": [
+          {"text": "Open Personal API in Garmin Connect's settings, on the web.", "link": "https://connect.garmin.com/app/settings/personalApiToken"},
+          {"text": "Create a key, and copy it: Garmin shows it only once."}
+        ]
       }
     ]
   },

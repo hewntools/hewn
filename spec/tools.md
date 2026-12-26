@@ -74,7 +74,7 @@ The `abi` field says which version of the contract the tool is written against. 
 | 2.6 | `config[].suggested` |
 | 2.7 | `license` (the host's to write, when the owner shares the tool) |
 | 2.8 | A widget's `layout` (a [widget the tool draws](#a-widget-the-tool-draws-since-28)), and the widget size `strip` |
-| 2.9 | `requires.capabilities[]` `optional`: [another tool it works with but doesn't need](#a-tool-it-can-do-without-since-29) |
+| 2.9 | `requires.capabilities[]` `optional`: [another tool it works with but doesn't need](#a-tool-it-can-do-without-since-29); `requires.secrets[]` `steps`: [how to get the secret](#a-secrets-setup-steps-since-29) |
 
 Declare the lowest version whose features you use. The history is also in [`src/abi.ts`](src/abi.ts) (`ABI_HISTORY`).
 
@@ -317,6 +317,25 @@ A connection:
 - has no UI and no widgets.
 
 Keep connections generic (`list_issues`, `create_issue`); use-case logic belongs in the tools that call them.
+
+### A secret's setup steps (since 2.9)
+
+A secret can say how to get it, as `steps`: one to eight short sentences, each with an optional `link` (`https://`). The sheets that ask for the secret show them as numbered steps, with "Paste it here." as the last. Keep `description` to what the secret is; the steps say where to make it.
+
+A step can carry `suggest`, a value the sheet offers to copy at that step. `bot_username` is a fresh Telegram bot username that's likely free, such as `hewn_family_k7_bot`.
+
+```json
+"secrets": [{
+  "name": "BOT_TOKEN",
+  "description": "Your bot's token, from Telegram's BotFather",
+  "steps": [
+    { "text": "Open BotFather, Telegram's own bot for making bots, and press Start.", "link": "https://t.me/BotFather" },
+    { "text": "Send it /newbot, then give your bot a name." },
+    { "text": "Give it a username that ends in bot. This one is likely free:", "suggest": "bot_username" },
+    { "text": "BotFather answers with your bot's token. Copy it." }
+  ]
+}]
+```
 
 ## Config (since 2.1)
 

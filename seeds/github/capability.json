@@ -3,7 +3,7 @@
   "name": "GitHub",
   "purpose": "Read issues on GitHub: list a repository's issues, all of them or those one person opened, and read one issue or pull request with its labels, milestone and comments. It writes nothing to GitHub.",
   "description": "A connection to GitHub's API with a fine-grained token that can only read, which GitHub lets read every public repository. It lists issues (pull requests are left out) and reads one issue or pull request with its comments, and says whose token it holds. It has no operation that creates, changes or deletes anything on GitHub.",
-  "abi": "2.8",
+  "abi": "2.9",
   "license": "Apache-2.0",
   "kind": "connection",
   "hue": 215,
@@ -14,7 +14,14 @@
     "secrets": [
       {
         "name": "GITHUB_TOKEN",
-        "description": "A fine-grained token that can only read. On GitHub: Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token (github.com/settings/personal-access-tokens/new). Under Repository access choose Public repositories, and leave every permission off: it then reads public repositories and nothing else."
+        "description": "A fine-grained token that can only read public repositories",
+        "steps": [
+          {"text": "Open GitHub's page for a new fine-grained token, and sign in if it asks.", "link": "https://github.com/settings/personal-access-tokens/new"},
+          {"text": "Name it Hewn, and choose when it expires."},
+          {"text": "Under Repository access, choose Public repositories."},
+          {"text": "Leave every permission off, so the token can only read."},
+          {"text": "Choose Generate token, and copy it."}
+        ]
       }
     ]
   },

@@ -3,7 +3,7 @@
   "name": "Notion",
   "purpose": "Read and add to Notion databases: list the databases the token can see and a database's items with their properties and whether each is done (or only the open ones), mark an item done or not done and add an item. Nothing else on an item changes, and nothing is deleted or archived.",
   "description": "A connection to Notion's API with an internal connection token, which sees only the pages and databases shared with it, or a personal access token, which sees what you see. It reads databases and their items, ticks an item off or back on (its checkbox or its status) and adds items. It has no operation that deletes, archives or changes an item's other properties.",
-  "abi": "2.8",
+  "abi": "2.9",
   "license": "Apache-2.0",
   "kind": "connection",
   "hue": 30,
@@ -20,7 +20,12 @@
     "secrets": [
       {
         "name": "NOTION_TOKEN",
-        "description": "An internal connection token (recommended): make an internal connection for your workspace at notion.so/profile/integrations and copy its token. It sees only what you share with it: in Notion, open a database, then ••• › Connections, and add the connection. Or, the quick way, a personal access token from Notion's settings: it sees what you see, with no sharing step, and runs out within a year."
+        "description": "The token of an internal connection you make in Notion. It sees only the databases you share with it. A personal access token from Notion's settings works too: it sees what you see, and runs out within a year.",
+        "steps": [
+          {"text": "Open Notion's page for connections, and make a new internal connection for your workspace.", "link": "https://www.notion.so/profile/integrations"},
+          {"text": "Name it Hewn, save it, and copy its token."},
+          {"text": "In Notion, open each database it should see, then ••• › Connections, and add Hewn."}
+        ]
       }
     ]
   },

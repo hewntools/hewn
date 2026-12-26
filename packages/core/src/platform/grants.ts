@@ -7,7 +7,7 @@ import type { Deadline } from "../deadline.ts";
 import { PlatformError } from "../errors.ts";
 import { SECRET_CHARS } from "../abi.ts";
 import { secretsRefusal } from "../secrets.ts";
-import { abiOf, abiUnsupported, type CapabilityManifest, connectOperation, isConnection, modelGrant, opKey } from "../manifest.ts";
+import { abiOf, abiUnsupported, type CapabilityManifest, connectOperation, type SecretStep, isConnection, modelGrant, opKey } from "../manifest.ts";
 import { resolveModel } from "../models.ts";
 import type { Confirmation, GrantKind } from "../registry.ts";
 import { randomToken, sha256 } from "../sha256.ts";
@@ -208,7 +208,7 @@ export class Grants extends Domain {
     const manifest = this.activeManifest(capabilityId);
     const req = manifest.requires ?? {};
     const granted = this.granted(capabilityId);
-    const items: { grant: string; kind: "capability" | "host" | "secret" | "model"; approved: boolean; label: string; sideEffect?: string; target?: string; description?: string; host?: string | null; optional?: boolean }[] = [];
+    const items: { grant: string; kind: "capability" | "host" | "secret" | "model"; approved: boolean; label: string; sideEffect?: string; target?: string; description?: string; steps?: SecretStep[]; host?: string | null; optional?: boolean }[] = [];
     // Optional as optionalGrants has it: an operation also named in an entry without "optional" is needed.
     const optional = optionalGrants(manifest);
     for (const c of req.capabilities ?? []) {
@@ -242,7 +242,7 @@ export class Grants extends Domain {
       items.push({ grant: `host:${h}`, kind: "host", approved: granted.has(`host:${h}`), label, host });
     }
     for (const s of req.secrets ?? []) {
-      items.push({ grant: `secret:${s.name}`, kind: "secret", approved: granted.has(`secret:${s.name}`), label: `use secret ${s.name}`, description: s.description });
+      items.push({ grant: `secret:${s.name}`, kind: "secret", approved: granted.has(`secret:${s.name}`), label: `use secret ${s.name}`, description: s.description, ...(s.steps ? { steps: s.steps } : {}) });
     }
     if (req.model) {
       const g = modelGrant(req.model);

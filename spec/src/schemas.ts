@@ -3,7 +3,7 @@
 // ../schemas/*.json are generated from them (npm run spec:schemas) and published with the spec.
 // Rules a schema can't express (a feature used below its declared ABI, duplicate operations,
 // requires.model's tier-or-model) are described in capability-model.md and checked by the host.
-import { MODEL_TIERS, RUNTIME_PROFILES, SIDE_EFFECTS, WIDGET_SIZES, type JSONSchema } from "./manifest.ts";
+import { MODEL_TIERS, RUNTIME_PROFILES, SECRET_SUGGESTIONS, SIDE_EFFECTS, WIDGET_SIZES, type JSONSchema } from "./manifest.ts";
 
 export const MANIFEST_SCHEMA: JSONSchema = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
@@ -54,7 +54,25 @@ export const MANIFEST_SCHEMA: JSONSchema = {
           items: {
             type: "object",
             required: ["name", "description"],
-            properties: { name: { type: "string", pattern: "^[A-Z][A-Z0-9_]*$" }, description: { type: "string" } },
+            properties: {
+              name: { type: "string", pattern: "^[A-Z][A-Z0-9_]*$" },
+              description: { type: "string" },
+              steps: {
+                type: "array",
+                minItems: 1,
+                maxItems: 8,
+                items: {
+                  type: "object",
+                  required: ["text"],
+                  additionalProperties: false,
+                  properties: {
+                    text: { type: "string", minLength: 1, maxLength: 300 },
+                    link: { type: "string", pattern: "^https://[^\\s]+$" },
+                    suggest: { enum: [...SECRET_SUGGESTIONS] },
+                  },
+                },
+              },
+            },
           },
         },
         hosts: { type: "array", items: { type: "string", pattern: "^((\\*\\.)?[a-z0-9.-]+|config:[A-Z][A-Z0-9_]*)$" } },

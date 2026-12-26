@@ -3,7 +3,7 @@
 // for it, each in Hewn's own sheet over Get started. The key goes into Hewn's sheet only: Get started hears "done" or
 // "not-now", never a value.
 import { api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
-import { grantsSheet } from "./grants.js";
+import { grantsSheet, keyLink, secretStepItems } from "./grants.js";
 import { installSheet, toolRef } from "./install.js";
 
 export { connectService, readyMadeFor };
@@ -80,11 +80,12 @@ function keySheet(cap, { steps, tile } = {}) {
       return [
         steps,
         sheetHead(appIcon(tile ?? cap, { size: 44 }), `${cap.name}'s ${word}`, ["For the ", capRef(tile ?? cap, cap.id, { size: 16 }), " connection"]),
+        // Its own steps when it has them (ABI 2.9), else its description and the link in it; the paste box is the last step.
         h(
           "ol",
-          { class: "key-steps" },
-          h("li", {}, h("span", {}, secret.description || `Make a ${word} on ${cap.name}.`), href && h("a", { class: "btn link sm self-start", href, target: "_blank", rel: "noopener noreferrer" }, `Open ${href.slice("https://".length)} ↗`)),
-          h("li", {}, h("span", {}, "Paste it here."), h("label", { class: "field flush" }, h("span", { class: "label" }, word === "token" ? "Token" : "Key"), input), said),
+          { class: "numbered-steps" },
+          secret.steps?.length ? secretStepItems(secret.steps) : h("li", {}, h("div", {}, h("span", {}, secret.description || `Make a ${word} on ${cap.name}.`), href && keyLink(href))),
+          h("li", {}, h("div", {}, h("span", {}, "Paste it here."), h("label", { class: "field flush" }, h("span", { class: "label" }, word === "token" ? "Token" : "Key"), input), said)),
         ),
         h("div", { class: "notice info" }, h("span", { class: "grow" }, "Only the ", capRef(tile ?? cap, cap.id), ` connection can use it, to reach ${hosts.join(", ") || "its service"}. Your tools and your agents never see it.`)),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), save),

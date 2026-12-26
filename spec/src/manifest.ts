@@ -45,6 +45,17 @@ export interface ToolSource {
   host?: string;
 }
 
+/** One step of getting a connection's secret (ABI 2.9): a sentence, a link to where it's done, a value to copy there. */
+export interface SecretStep {
+  text: string;
+  /** An https address the step opens. */
+  link?: string;
+  /** What the sheet offers to copy at this step. */
+  suggest?: SecretSuggestion;
+}
+export const SECRET_SUGGESTIONS = ["bot_username"] as const;
+export type SecretSuggestion = (typeof SECRET_SUGGESTIONS)[number];
+
 export interface CapabilityManifest {
   id: string;
   name: string;
@@ -85,7 +96,12 @@ export interface CapabilityManifest {
   config?: { name: string; description: string; suggested?: string }[];
   /** Authority the implementation needs. Usable only once the user grants it. */
   requires?: {
-    secrets?: { name: string; description: string }[];
+    /**
+     * A connection's credentials. `steps` (ABI 2.9): how to get one, as short numbered steps the setup sheets show above
+     * the paste box, each a sentence with an optional `link` (https). A step's `suggest` makes the sheet offer a value
+     * to copy at that step: `bot_username`, a fresh, likely-free Telegram bot username such as `hewn_family_k7_bot`.
+     */
+    secrets?: { name: string; description: string; steps?: SecretStep[] }[];
     /** Hostnames reachable over HTTPS (443) or HTTP; "*.example.com" allowed; "config:NAME" = the host in that config value. */
     hosts?: string[];
     /**

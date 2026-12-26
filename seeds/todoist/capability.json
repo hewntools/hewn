@@ -3,7 +3,7 @@
   "name": "Todoist",
   "purpose": "Read your Todoist tasks by a filter (today, overdue), one task and your projects; complete a task, reopen it and add one. It doesn't edit or delete anything.",
   "description": "A connection to Todoist's API (v1) with your API token. It lists tasks by a Todoist filter, reads one task and lists your projects. It writes three things: it completes a task, reopens one, and adds a task. It has no operation that edits or deletes a task or a project.",
-  "abi": "2.8",
+  "abi": "2.9",
   "license": "Apache-2.0",
   "kind": "connection",
   "hue": 30,
@@ -19,7 +19,11 @@
     "secrets": [
       {
         "name": "TODOIST_TOKEN",
-        "description": "Your Todoist API token. In Todoist: Settings › Integrations › Developer, then Copy API token (app.todoist.com/app/settings/integrations/developer). The token can do anything in your Todoist; this connection only reads, completes and adds."
+        "description": "Your Todoist API token. It can do anything in your Todoist, and this connection only reads, completes and adds tasks.",
+        "steps": [
+          {"text": "Open the Developer page of Todoist's settings.", "link": "https://app.todoist.com/app/settings/integrations/developer"},
+          {"text": "Choose Copy API token."}
+        ]
       }
     ]
   },

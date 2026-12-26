@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The grants sheet (what a tool may do, to authorize or revoke), and signing in to a connection.
-import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, kindTag, modal, requestRows, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
+import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, enc, fail, h, invalidateCaps, kindTag, modal, requestRows, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { put } from "./frame.js";
 import { hostOf, privateHost } from "./hosts.js";
@@ -8,7 +8,7 @@ import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { grantRow, grantsSheet, grantText, hostOf, keyName, kindPill, setUpText, perCall, providerKeyBlock, reachText, settingRow, signInDialog, tierModel, TIERS, wontRun };
+export { botUsername, keyLink, secretStepItems, grantRow, grantsSheet, grantText, hostOf, keyName, kindPill, setUpText, perCall, providerKeyBlock, reachText, settingRow, signInDialog, tierModel, TIERS, wontRun };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
@@ -24,6 +24,24 @@ function grantText(i, all, { inSentence = false, tool = "" } = {}) {
   if (i.kind === "model") return h("span", {}, w("Use a model"));
   return h("span", {}, keyName(i.grant.slice(7), tool));
 }
+
+/** Where a key is made, as a link button: "Open t.me/BotFather ↗". */
+const keyLink = (href) => h("a", { class: "link self-start", href, target: "_blank", rel: "noopener noreferrer" }, `Open ${href.replace(/^https:\/\//, "").replace(/\/$/, "")} ↗`);
+
+const BOT_WORDS = ["family", "home", "notes", "garden", "kitchen", "desk", "porch", "attic", "harbor", "meadow", "lantern", "orchard"];
+const BOT_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
+/** A fresh Telegram bot username, likely free (they're unique across Telegram): "hewn_family_k7_bot". */
+const botUsername = () => {
+  const r = crypto.getRandomValues(new Uint8Array(3));
+  return `hewn_${BOT_WORDS[r[0] % BOT_WORDS.length]}_${BOT_CHARS[r[1] % BOT_CHARS.length]}${BOT_CHARS[r[2] % BOT_CHARS.length]}_bot`;
+};
+
+/**
+ * A secret's own setup steps (ABI 2.9), as `.numbered-steps` items: each sentence, the link it opens, and the value it
+ * offers to copy there (`suggest`). Both sheets that ask for a key put them above the paste box.
+ */
+const secretStepItems = (steps) =>
+  steps.map((s) => h("li", {}, h("div", {}, h("span", {}, s.text), s.link && keyLink(s.link), s.suggest === "bot_username" && commandBlock(botUsername(), "Bot username"))));
 
 const ACRONYMS = new Set(["API", "ID", "URL", "SSH", "AWS", "IMAP", "SMTP", "HTTP", "HTTPS", "PAT", "OAUTH"]);
 /**
@@ -196,10 +214,14 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
     // An optional tool's operation (one it works with but doesn't need) says so, as on its page and in the install sheet.
     sub: i.kind === "capability" ? `${i.grant.split("/").at(-1).split("@")[0]}${i.optional ? " · optional" : ""}` : i.kind === "secret" ? i.description : null,
     mono: i.kind === "capability",
-    extra: secretName ? keyField(secretName) : null,
+    extra: secretName ? keyStepsAnd(i.steps, keyField(secretName)) : null,
     control: sw,
   };
 }
+
+/** A key's field, with its steps (ABI 2.9) numbered above it and "Paste it here." as the last; just the field without. */
+const keyStepsAnd = (steps, field) =>
+  field && steps?.length ? h("ol", { class: "numbered-steps key-numbered" }, secretStepItems(steps), h("li", {}, h("div", {}, h("span", {}, "Paste it here."), field))) : field;
 
 /**
  * What a tool may do: pending (a Request, "wants to", one Authorize) or approved ("is allowed to",

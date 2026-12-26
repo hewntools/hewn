@@ -139,6 +139,34 @@
               },
               "description": {
                 "type": "string"
+              },
+              "steps": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "text"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    },
+                    "link": {
+                      "type": "string",
+                      "pattern": "^https://[^\\s]+$"
+                    },
+                    "suggest": {
+                      "enum": [
+                        "bot_username"
+                      ]
+                    }
+                  }
+                }
               }
             }
           }
