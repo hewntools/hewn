@@ -12,6 +12,7 @@ import { listingSecretProblems, packBundle, readSample, scanFiles, suggestedSche
 import { text } from "@hewntools/core/files.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
 import { BLUR_PAD, widgetData as auroraWidget } from "../seeds/aurora-watch/src/widget.ts";
+import { modelTrouble } from "../seeds/gift-ideas/src/index.ts";
 import { installFrom, setup } from "./helpers.ts";
 
 const SEEDS = resolve(import.meta.dirname, "../seeds");
@@ -180,6 +181,33 @@ describe("seeds", () => {
       bookId, title: "Middlemarch", author: "George Eliot", status: "finished", pages: 880, page: 880, rating: 5, finishedOn: "2026-10-19",
     });
     await assert.rejects(call("reading-list", "set_progress", { bookId, page: 1 }), /already finished/);
+  });
+
+  test("gift ideas: a suggestion that fails says what to do about a missing key or a spent budget, and one plain line otherwise", () => {
+    const log = mock.method(console, "log", () => {});
+    try {
+      assert.equal(modelTrouble(new Error("gift-ideas can't use a model: no Anthropic API key is set (Settings › AI › Models)")), "Suggestions need a model key. Add one in Settings › AI › Models.");
+      assert.equal(modelTrouble(new Error("gift-ideas can't use a model: x/y is no longer available; choose a replacement (Settings › AI › Models)")), "Suggestions need a model that's set up. Check it in Settings › AI › Models.");
+      assert.equal(modelTrouble(new Error("model budget: this call could cost up to $0.0100, and gift-ideas has spent $1.00 of its $1.00 this month (raise it under Settings › AI › Models)")), "This month's model budget is spent. Raise it in Settings › AI › Models.");
+      assert.equal(modelTrouble(new Error("model budget: gift-ideas has used 5 of its 5 Credits this month (raise it in the app's model settings)")), "This month's model budget is spent. Raise it in the app's model settings.");
+      assert.equal(modelTrouble(new Error("the model isn't available in a preview")), "Suggestions aren't available in a preview.");
+      assert.equal(modelTrouble(new Error("model provider anthropic: 529 overloaded")), "Couldn't get suggestions right now. Try again in a moment.");
+    } finally {
+      log.mock.restore();
+    }
+  });
+
+  test("running log: deleting a run takes it out of the list and the summary; the other run stays", async () => {
+    await installFrom(t.platform, join(SEEDS, "running-log"));
+    const { runId } = await call("running-log", "record_run", { distanceKm: 5, durationSeconds: 1680, date: "2026-10-01" });
+    await call("running-log", "record_run", { distanceKm: 10, durationSeconds: 3300, date: "2026-10-03" });
+    assert.equal((await call("running-log", "get_summary")).runCount, 2);
+    assert.deepEqual(await call("running-log", "delete_run", { runId }), { deleted: true, runId });
+    const summary = await call("running-log", "get_summary");
+    assert.equal(summary.runCount, 1);
+    assert.equal(summary.totalDistanceKm, 10);
+    assert.deepEqual((await call("running-log", "list_runs")).runs.map((r: { runId: string; distanceKm: number }) => r.distanceKm), [10]);
+    await assert.rejects(call("running-log", "delete_run", { runId }), "a run deleted once can't be deleted again");
   });
 
   test("aurora watch: no place of its own; the owner's place sets the nights, their time zone and the Kp it takes", async () => {
@@ -423,6 +451,33 @@ describe("seeds", () => {
         fake.restore();
       }
     });
+
+    test("health on Connections: a token two weeks or less from expiring says how many days it has left; one further off says nothing", async () => {
+      await installFrom(t.platform, join(SEEDS, "github"));
+      t.platform.approveGrants(USER, "github");
+      t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
+      // GitHub's header: "2026-12-30 10:00:00 UTC".
+      let expires = "";
+      const fake = fakeGitHub(() => Response.json({ login: "octo" }, { headers: expires ? { "github-authentication-token-expiration": expires } : {} }));
+      const inDays = (d: number) => new Date(Date.now() + d * 86_400_000 - 60_000).toISOString().replace("T", " ").slice(0, 19) + " UTC";
+      const health = async () => {
+        const { status, detail } = await t.platform.connectionHealth(USER, "github");
+        return { status, detail };
+      };
+      try {
+        assert.deepEqual(await health(), { status: "connected", detail: undefined }, "a token that never expires");
+        expires = inDays(30);
+        assert.deepEqual(await health(), { status: "connected", detail: undefined });
+        expires = inDays(14);
+        assert.deepEqual(await health(), { status: "connected", detail: "The token expires in 14 days." });
+        expires = inDays(3);
+        assert.deepEqual(await health(), { status: "connected", detail: "The token expires in 3 days." });
+        expires = inDays(1);
+        assert.deepEqual(await health(), { status: "connected", detail: "The token expires within a day." });
+      } finally {
+        fake.restore();
+      }
+    });
     describe("Issue Tracker, through the GitHub connection", () => {
       const tracker = async () => {
         await installFrom(t.platform, join(SEEDS, "issue-tracker"));
@@ -591,6 +646,28 @@ describe("seeds", () => {
           assert.deepEqual(again.follows, [{ repo: "o/r", number: 5, issues: 1, error: null }]);
           // Its first fetch is where you start from: nothing in it is new.
           assert.deepEqual((await call("issue-tracker", "get_issue", { repo: "o/r", number: 5 })).changes, []);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a follow that fails keeps one plain line for why, never GitHub's minutes or the call's name", async () => {
+        await connect();
+        await tracker();
+        let answer = () => Response.json({ message: "API rate limit exceeded" }, { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Math.floor(Date.now() / 1000) + 1800) } });
+        const fake = fakeGitHub(() => answer());
+        try {
+          const error = async () => (await call("issue-tracker", "refresh")).follows[0].error;
+          assert.equal((await call("issue-tracker", "follow_repo", { repo: "o/r" })).follows[0].error, "GitHub is asking to wait a while before it's read again.");
+          answer = () => Response.json({ message: "Bad credentials" }, { status: 401 });
+          assert.equal(await error(), "GitHub refused the token. Replace it in Connections.");
+          answer = () => Response.json({ message: "Not Found" }, { status: 404 });
+          assert.equal(await error(), "It isn't on GitHub, or the token can't read it.");
+          answer = () => Response.json({ message: "Resource not accessible by personal access token" }, { status: 403 });
+          assert.equal(await error(), "GitHub didn't let the token read it. Check it in Connections.");
+          answer = () => Response.json({ message: "Server Error" }, { status: 500 });
+          assert.equal(await error(), "GitHub couldn't be read.");
+          assert.equal((await call("issue-tracker", "list_follows")).follows[0].error, "GitHub couldn't be read.");
         } finally {
           fake.restore();
         }
@@ -1249,13 +1326,13 @@ describe("seeds", () => {
           assert.deepEqual((await call("todoist-today", "brief_lines")).lines.map((l: { id: string }) => l.id), ["today"], "the brief uses the last list");
           const widget = await call("todoist-today", "widget_today");
           assert.deepEqual([widget.failed, widget.count, widget.shown], [true, 1, "1"], "the widget draws the kept list, and says it couldn't be read");
-          assert.match(widget.text, / Todoist couldn't be read the last time: Todoist refused the token.* This is the list read on \d{1,2} \w+(,| at) \d{2}:\d{2}\.$/);
+          assert.match(widget.text, / Todoist couldn't be read the last time: Todoist refused the token.* This is the list read on (\d{1,2} \w+|\w+ \d{1,2})(,| at) \d{2}:\d{2}(\s[AP]M)?\.$/);
           // Three days on, the kept list isn't today's: the brief says Todoist couldn't be read, and when the last list is from.
           mock.timers.enable({ apis: ["Date"], now: Date.now() + 3 * 86_400_000 });
           try {
             const { lines } = await call("todoist-today", "brief_lines");
             assert.equal(lines.length, 1);
-            assert.match(lines[0].text, /^Todoist couldn't be read for this brief, so today's tasks aren't here\. The last list was read on \d{1,2} [A-Z][a-z]+\.$/);
+            assert.match(lines[0].text, /^Todoist couldn't be read for this brief, so today's tasks aren't here\. The last list was read on (\d{1,2} [A-Z][a-z]+|[A-Z][a-z]+ \d{1,2})\.$/);
           } finally {
             mock.timers.reset();
           }
@@ -2038,7 +2115,7 @@ describe("seeds", () => {
       try {
         assert.deepEqual(await health(), { status: "needs_setup", detail: "needs NOTION_TOKEN" });
         const asked = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["capability.json"])).requires.secrets[0].description;
-        assert.match(asked, /^An internal connection token, .*••• › Connections, or a personal access token\. \(notion\.so\/profile\/integrations\)$/);
+        assert.match(asked, /^An internal connection token, .*••• › Connections, or a personal access token\. Make one at notion\.so\/profile\/integrations\.$/);
         assert.equal(fake.seen.length, 0, "no key: nothing is sent");
         t.platform.setSecret(USER, "notion", "NOTION_TOKEN", TOKEN);
         const empty = await health();

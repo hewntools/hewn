@@ -24,8 +24,8 @@
     "findings": [
       {
         "kind": "warn",
-        "title": "What is in your Notion is passed on as it is",
-        "detail": "The text of the databases and items the token can see goes as it is to the apps and agents that use the Notion connection. With a personal access token that is everything you can see in Notion."
+        "title": "Apps and agents read whatever the token can see in Notion",
+        "detail": "With a personal access token, that is everything you can see in Notion."
       },
       {
         "kind": "ok",
@@ -46,12 +46,12 @@
     "can": [
       {
         "what": "Databases you share with it",
-        "word": "read, add",
+        "word": "read, tick off, add",
         "tone": "yes"
       },
       {
         "what": "Your whole workspace, with a personal access token",
-        "word": "read, add",
+        "word": "read, tick off, add",
         "tone": "warn"
       },
       {

@@ -78,9 +78,9 @@
   function noLines(tool) {
     const p = el("p", "group-none");
     const old = BEFORE_05.has(tool.id);
-    // Allowed to is in this app's Info (••• › Info), not on this page.
+    // Allowed to is in this app's Info (••• › Info), not on this page: "here" says whose, under another app's name.
     // One way on, in order: have a version that gives lines (install it, or update one from before 0.5), then allow it.
-    p.append(old ? "No lines yet. Install or update it from Official Apps, then allow it in " : "No lines yet. Install it from Official Apps, then allow it in ", el("b", "", "Info › Allowed to"), ".");
+    p.append(old ? "No lines yet. Install or update it from Official Apps, then allow it here in " : "No lines yet. Install it from Official Apps, then allow it here in ", el("b", "", "Info › Allowed to"), ".");
     return p;
   }
   // The apps that give lines, each named with its own glyph and hue (its icon.svg and manifest), as Hewn names one.

@@ -303,6 +303,22 @@ export function parseSuggestions(
 
 // ---------------------------------------------------------------- widget (pure)
 
+/**
+ * Why the model call for suggestions failed, as one line the person can act on: no model key (or another model
+ * setting), this month's budget spent, or a preview without a model. Anything else gets a generic line. Hewn's own
+ * words go to the log.
+ */
+export function modelTrouble(e: unknown): string {
+  const m = String((e as { message?: unknown })?.message ?? e);
+  console.log(`Suggestions failed: ${m.slice(0, 300)}`);
+  if (/can't use a model/.test(m)) {
+    return /API key/i.test(m) ? "Suggestions need a model key. Add one in Settings › AI › Models." : "Suggestions need a model that's set up. Check it in Settings › AI › Models.";
+  }
+  if (/model budget/.test(m)) return `This month's model budget is spent. Raise it in ${/Settings › AI › Models/.test(m) ? "Settings › AI › Models" : "the app's model settings"}.`;
+  if (/isn't available in a preview|aren't available in the visual check|can't use the model/.test(m)) return "Suggestions aren't available in a preview.";
+  return "Couldn't get suggestions right now. Try again in a moment.";
+}
+
 export function widgetValue(u: Upcoming): string {
   if (u.ready === "bought") return "bought ✓";
   if (u.ready === "ideas") return u.idea_count === 1 ? "1 idea" : `${u.idea_count} ideas`;
@@ -315,7 +331,7 @@ function shorten(s: string, max: number): string {
 
 export function widgetItems(list: Upcoming[], n: number) {
   return list.slice(0, n).map((u) => ({
-    title: shorten(u.person_name ? `${u.person_name} · ${u.name}` : u.name, 60),
+    title: shorten(u.person_name ? `${u.person_name}, ${u.name}` : u.name, 60),
     detail: daysLabel(u.days_until),
     ...(u.person_id === null ? {} : { value: widgetValue(u) }),
   }));
@@ -592,7 +608,7 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
       count: count + 2,
       nextOccasion: next ? `${next.name} on ${next.date}` : null,
     });
-    if (!ctx.model) throw new Error("No model is available for suggestions");
+    if (!ctx.model) throw new Error("Suggestions need a model, and none is available here.");
     let reply: { text?: string; json?: unknown };
     try {
       reply = await ctx.model.generate({
@@ -610,8 +626,8 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
         },
         maxTokens: 4000,
       });
-    } catch {
-      throw new Error("Couldn't get suggestions right now.");
+    } catch (e) {
+      throw new Error(modelTrouble(e));
     }
     const { suggestions, excluded } = parseSuggestions(reply, gifts.map((g) => g.idea), count);
     return { person_id: person.id, count: suggestions.length, excluded, suggestions };

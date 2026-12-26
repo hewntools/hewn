@@ -29,8 +29,8 @@
       },
       {
         "kind": "warn",
-        "title": "What your tasks say is passed on as it is",
-        "detail": "A task's text can come from someone you share a project with, or from an email you forwarded to Todoist. It goes as it is to the apps and agents that use the Todoist connection."
+        "title": "A task's text can be written by someone else",
+        "detail": "Someone you share a project with, or an email you forward to Todoist, can write a task that apps and agents then read."
       },
       {
         "kind": "ok",

@@ -13,7 +13,7 @@
     "secrets": [
       {
         "name": "GARMIN_API_KEY",
-        "description": "A Personal API key from Settings › Personal API in Garmin Connect on the web. Garmin shows it once. (connect.garmin.com/app/settings/personalApiToken)"
+        "description": "A Personal API key from Settings › Personal API in Garmin Connect on the web, at connect.garmin.com/app/settings/personalApiToken. Garmin shows it once."
       }
     ]
   },

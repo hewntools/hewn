@@ -19,8 +19,8 @@
     "findings": [
       {
         "kind": "warn",
-        "title": "Health data is passed on as it is",
-        "detail": "Sleep, heart rate variability and activities are health data, and go as they are to the apps and agents that use the Garmin connection."
+        "title": "Sleep, heart rate and activities are health data",
+        "detail": "The apps and agents that use the Garmin connection read it."
       },
       {
         "kind": "ok",

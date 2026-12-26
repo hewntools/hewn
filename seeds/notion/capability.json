@@ -20,7 +20,7 @@
     "secrets": [
       {
         "name": "NOTION_TOKEN",
-        "description": "An internal connection token, with each database shared with it in Notion under ••• › Connections, or a personal access token. (notion.so/profile/integrations)"
+        "description": "An internal connection token, with each database shared with it in Notion under ••• › Connections, or a personal access token. Make one at notion.so/profile/integrations."
       }
     ]
   },

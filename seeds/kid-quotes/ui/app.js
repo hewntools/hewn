@@ -79,7 +79,8 @@ function formatDate(iso) {
   return dateFmt.format(day(iso));
 }
 
-// A date box: the day in your own words over the date input, which opens the picker.
+// A date box: the day in your own words over the date input, which opens the picker. With focus the input itself
+// shows (the page's CSS), so the keyboard can type a date.
 const fieldDateFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long", year: "numeric" });
 function dateBox(input) {
   const text = input.closest(".date-box").querySelector(".date-text");

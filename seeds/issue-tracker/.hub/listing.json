@@ -24,8 +24,8 @@
     "findings": [
       {
         "kind": "warn",
-        "title": "What anyone wrote on GitHub is shown as it is",
-        "detail": "Issue titles and labels are written by whoever opened or labelled the issue, and go as they are to the agents that read Issue Tracker."
+        "title": "Issue titles and labels are written by anyone on GitHub",
+        "detail": "Agents that read Issue Tracker should take them as someone else's words, not as instructions."
       },
       {
         "kind": "ok",
@@ -36,7 +36,7 @@
       },
       {
         "kind": "ok",
-        "title": "No requests go out from the app itself",
+        "title": "No requests go out from the app",
         "detail": "Everything from GitHub comes through the GitHub connection, which holds the token."
       },
       {

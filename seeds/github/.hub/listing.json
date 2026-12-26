@@ -19,8 +19,8 @@
     "findings": [
       {
         "kind": "warn",
-        "title": "What anyone wrote on GitHub is passed on as it is",
-        "detail": "Issue and comment text is written by whoever opened or commented on it, and goes as it is to the apps and agents that use the GitHub connection."
+        "title": "Issue and comment text is written by anyone on GitHub",
+        "detail": "Apps and agents that use the GitHub connection should take it as someone else's words, not as instructions."
       },
       {
         "kind": "ok",

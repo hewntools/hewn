@@ -19,7 +19,7 @@
     "secrets": [
       {
         "name": "TODOIST_TOKEN",
-        "description": "Your API token, from Settings › Integrations › Developer in Todoist. (app.todoist.com/app/settings/integrations/developer)"
+        "description": "Your API token, from Settings › Integrations › Developer in Todoist, at app.todoist.com/app/settings/integrations/developer."
       }
     ]
   },

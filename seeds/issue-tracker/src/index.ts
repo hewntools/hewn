@@ -145,10 +145,25 @@ const firstFetch = (db: DatabaseSync, repo: string, number: number) =>
 const follow = (db: DatabaseSync, repo: string, number: number) =>
   db.prepare("INSERT INTO follows (repo, number, added_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").run(repo, number, now());
 
-/** Why a call to the GitHub connection failed: as it said, but for the connection not being set up yet. */
+/** What the GitHub connection said when a call failed, its own words. */
+const said = (e: unknown) => ((e as Error)?.message ?? String(e)).slice(0, 300);
+
+/**
+ * Why a call to the GitHub connection failed, as the one plain line kept on the follow and shown with it, maybe hours
+ * later (so no "try again in N minutes"). The connection's own words go to the log.
+ */
 const why = (e: unknown) => {
-  const m = ((e as Error)?.message ?? String(e)).slice(0, 300);
-  return /^github is not ready/.test(m) ? "The GitHub connection isn't set up yet: give it a token under Connections." : m;
+  const m = said(e);
+  if (/^github is not ready/.test(m)) return "The GitHub connection isn't set up yet: give it a token under Connections.";
+  console.log(`GitHub couldn't be read: ${m}`);
+  // The GitHub connection's words: "GitHub refused the token…" (401), "…rate limit for this token is used up…",
+  // "… isn't there, or this token can't read it." (404), "GitHub answered 403 for …", "The request wasn't sent: …".
+  if (/refused the token|\b401\b|bad credentials/i.test(m)) return "GitHub refused the token. Replace it in Connections.";
+  if (/rate limit/i.test(m)) return "GitHub is asking to wait a while before it's read again.";
+  if (/isn't there/i.test(m)) return "It isn't on GitHub, or the token can't read it.";
+  if (/\b403\b|can't read it/i.test(m)) return "GitHub didn't let the token read it. Check it in Connections.";
+  if (/timed? ?out|fetch failed|network|ENOTFOUND|ECONNRE|request wasn't sent/i.test(m)) return "GitHub couldn't be reached.";
+  return "GitHub couldn't be read.";
 };
 
 /** Fetch one follow through the GitHub connection. Its issues stay as they were when it fails; the error is kept with it. */
@@ -179,7 +194,7 @@ async function fetchFollow(ctx: Ctx, repo: string, number: number): Promise<{ re
           upsert(db, repo, (await ctx.call(GITHUB, "get_issue@1", { repo, number: n })) as GitHubIssue, false);
         } catch (e) {
           // Deleted (404) or gone (410): it goes, unless it's followed on its own. Anything else: the next refresh reads it again.
-          if (!/isn't there|answered 410/.test(why(e))) break;
+          if (!/isn't there|answered 410/.test(said(e))) break;
           if (!db.prepare("SELECT 1 FROM follows WHERE repo = ? AND number = ?").get(repo, n)) db.prepare("DELETE FROM issues WHERE repo = ? AND number = ?").run(repo, n);
         }
       }

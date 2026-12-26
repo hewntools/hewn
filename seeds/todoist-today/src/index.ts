@@ -305,7 +305,7 @@ export const operations = {
       if (read === null) return { lines: [] };
       const readOn = dayAndTime(new Date(read), zone).day;
       if (readOn !== date) {
-        const on = new Intl.DateTimeFormat("en-GB", { timeZone: zone, day: "numeric", month: "long" }).format(new Date(read));
+        const on = new Intl.DateTimeFormat(undefined, { timeZone: zone, day: "numeric", month: "long" }).format(new Date(read));
         return { lines: [{ id: "today", label: "Due today", text: `Todoist couldn't be read for this brief, so today's tasks aren't here. The last list was read on ${on}.` }] };
       }
       list = tasks(ctx.db);
@@ -330,8 +330,9 @@ export const operations = {
     const unread = refreshed_at === null && !saved;
     // Todoist couldn't be read the last time, with a list kept from before: the list is drawn, with a line that says so.
     const failed = !unread && !!error;
-    // When the kept list was read, as a person reads a date (#651: never ISO), in the owner's zone.
-    const at = refreshed_at ? new Intl.DateTimeFormat("en-GB", { timeZone: zoneOf(db), day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(refreshed_at)) : null;
+    // When the kept list was read, as a person reads a date (#651: never ISO), in the owner's zone. A tool isn't told
+    // the owner's locale, so the format is the runtime's own.
+    const at = refreshed_at ? new Intl.DateTimeFormat(undefined, { timeZone: zoneOf(db), day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(refreshed_at)) : null;
     const stale = failed ? ` Todoist couldn't be read the last time: ${error!.replace(/\.?$/, ".")} This is the list ${at ? `read on ${at}` : "saved here"}.` : "";
     const text = unread
       ? `Todoist hasn't been read yet${error ? `: ${error}` : "."}`
