@@ -60,7 +60,6 @@
     box-shadow: var(--shadow); transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
   }
   .composer-bar:focus-within { border-color: var(--ember-ink); box-shadow: 0 0 0 4px var(--ember-soft), var(--shadow); }
-  .composer-bar .bulb { flex: none; width: 22px; height: 22px; color: var(--ember); }
   .composer-bar input#q-title { flex: 1; min-width: 0; min-height: 44px; border: 0; padding: 0; background: transparent; box-shadow: none; font-size: 17px; }
   .composer-bar input#q-title:focus { box-shadow: none; background: transparent; }
   .composer-bar button.primary { min-height: 44px; padding: 0 18px; font-size: var(--fs); border-radius: 11px; font-weight: 650; }
@@ -72,10 +71,12 @@
   /* ---------- Search and tag: one quiet row ---------- */
   .filters { display: flex; gap: var(--s2); align-items: center; margin-top: var(--s5); }
   .filters[hidden] { display: none; }
-  .search { position: relative; flex: 1 1 200px; min-width: 0; }
+  /* Quiet: no fill, 36 px, about half the width, so the capture box stays the main thing. */
+  .search { position: relative; flex: 0 1 50%; min-width: 0; }
   .search svg { position: absolute; left: 11px; top: 50%; width: 15px; height: 15px; margin-top: -7.5px; color: var(--text-3); pointer-events: none; }
-  .search input { padding-left: 34px; min-height: 36px; }
-  .filters select { width: auto; min-height: 36px; }
+  .search input, .filters select { height: 36px; min-height: 36px; background-color: transparent; box-shadow: none; font-size: var(--fs-sm); }
+  .search input { padding-left: 34px; }
+  .filters select { width: auto; }
 
   /* ---------- The board: a column per stage, cards best first ---------- */
   .board-wrap { margin-top: var(--s3); overflow-x: auto; scrollbar-width: none; }
@@ -116,6 +117,7 @@
   #off-list .cards { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
   .sbar { display: none; }
   @media (max-width: 600px) {
+    .search { flex: 1 1 auto; }
     .board-wrap { margin-inline: calc(var(--s4) * -1); padding-inline: var(--s4); scroll-snap-type: x mandatory; scroll-padding-inline: var(--s4); }
     .cols { grid-template-columns: repeat(5, 78vw); }
     .lane { scroll-snap-align: start; }
@@ -188,7 +190,7 @@
 <main class="page">
   <header class="masthead">
     <span class="app-icon" style="--hue: 48" aria-hidden="true">
-      <svg viewBox="0 0 5 5"><rect x="1" y="0" width="1" height="1"/><rect x="2" y="0" width="1" height="1"/><rect x="3" y="0" width="1" height="1"/><rect x="0" y="1" width="1" height="1"/><rect x="1" y="1" width="1" height="1"/><rect x="2" y="1" width="1" height="1"/><rect x="3" y="1" width="1" height="1"/><rect x="4" y="1" width="1" height="1"/><rect x="1" y="2" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="3" y="2" width="1" height="1"/><rect x="1" y="4" width="1" height="1"/><rect x="2" y="4" width="1" height="1"/><rect x="3" y="4" width="1" height="1"/></svg>
+      <svg viewBox="0 0 5 5" fill="currentColor" shape-rendering="crispEdges"><rect x="1" y="0" width="3" height="1"/><rect x="0" y="1" width="5" height="1"/><rect x="1" y="2" width="3" height="1"/><rect x="1" y="4" width="3" height="1"/></svg>
     </span>
     <div class="long">
       <h1>Ideas</h1>
@@ -197,7 +199,6 @@
 
   <form class="composer" id="quick" novalidate autocomplete="off" aria-label="Add an idea">
     <div class="composer-bar">
-      <svg class="bulb" viewBox="0 0 5 5" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><rect x="1" y="0" width="3" height="1"/><rect x="0" y="1" width="5" height="1"/><rect x="1" y="2" width="3" height="1"/><rect x="1" y="4" width="3" height="1"/></svg>
       <label for="q-title" class="vh">New idea</label>
       <input type="text" id="q-title" name="title" required autofocus aria-describedby="q-title-msg" placeholder="What's the idea?">
       <button type="submit" class="primary" id="q-submit">Add</button>

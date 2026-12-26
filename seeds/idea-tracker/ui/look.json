@@ -24,7 +24,7 @@
     "numbers": "ui-rounded, tabular figures",
     "labels": "system-ui 12–13px, weight 600, sentence case"
   },
-  "layout": "Bulb board: masthead with the best-bet line, a full-width quick-capture bar, then a two-column board (idea list left, sticky map right; one column on phones with the map first). Rows are aligned columns: idea, stage, stars, last change; a coloured stage edge on each row.",
-  "signature": "The stage × rating map: every idea is a pixel square (the bulb icon's pixel motif) placed by stage (rows, raw to shipped, with parked and killed off the path) and gut rating (columns, warming towards 5 stars). Stage labels filter the list; hovering a square lights up its row.",
+  "layout": "Bulb board: the Ideas heading with the bulb glyph, a full-width quick-capture bar, a quiet search-and-tag row, then five stage columns (raw to shipped) of cards, best first; Parked and Killed are chips under the board. On phones the columns scroll sideways, one at a time.",
+  "signature": "The stage columns: each has its stage colour as a top edge, and a card dragged across them leaves a dashed slot where it will sit.",
   "mood": "Warm workshop light: ideas start cool and warm up as they move from raw to active, then turn green when shipped."
 }
