@@ -333,26 +333,6 @@ function clean(s: unknown): string | null {
   return t === "" ? null : t;
 }
 
-/** A gift's link: a web link (http or https, with a host), or none. Anything else is invalid input. */
-function webLink(s: unknown): string | null {
-  const u = clean(s);
-  if (u === null) return null;
-  const bad = () => {
-    const e = new Error("A link must be a web link, starting with http:// or https://") as Error & { code: string };
-    e.code = "INVALID_INPUT";
-    throw e;
-  };
-  if (/\s/.test(u) || !/^https?:\/\//i.test(u)) bad();
-  let parsed: URL | null = null;
-  try {
-    parsed = new URL(u);
-  } catch {
-    parsed = null;
-  }
-  if (!parsed || (parsed.protocol !== "http:" && parsed.protocol !== "https:") || !parsed.hostname) bad();
-  return u;
-}
-
 function checkBirthday(b: string | null): string | null {
   if (b === null) return null;
   parseMonthDay(b);
@@ -533,7 +513,7 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
     const now = nowIso();
     const r = ctx.db
       .prepare("INSERT INTO gifts (person_id, idea, link, price, occasion, year, status, created_at, given_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(person.id, idea, webLink(input.link), input.price ?? null, occasion, input.year ?? null, status, now, status === "given" ? now : null);
+      .run(person.id, idea, clean(input.link), input.price ?? null, occasion, input.year ?? null, status, now, status === "given" ? now : null);
     return getGiftRow(ctx.db, Number(r.lastInsertRowid));
   },
 
@@ -544,7 +524,7 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
     const g = getGiftRow(ctx.db, input.id);
     const idea = input.idea === undefined ? g.idea : clean(input.idea);
     if (!idea) throw new Error("Write the idea");
-    const link = input.link === undefined ? g.link : webLink(input.link);
+    const link = input.link === undefined ? g.link : clean(input.link);
     const price = input.price === undefined ? g.price : input.price;
     const occasion = input.occasion ?? g.occasion;
     let year = input.year === undefined ? g.year : input.year;

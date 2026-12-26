@@ -1,3 +1,3 @@
 ### Changes
 
-- **Gift Ideas accepts only web links.** A gift's link starts with http:// or https://. Anything else kept from before shows as plain text.
+- **Gift Ideas shows only web links as links.** A gift's link that starts with http:// or https:// opens it. Any other text kept as a link shows as plain text.
