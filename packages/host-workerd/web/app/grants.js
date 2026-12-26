@@ -165,8 +165,11 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
  * What a tool may do: pending (a Request, "wants to", one Authorize) or approved ("is allowed to",
  * revoke with Undo). A model is a grant row with a tier select; with no provider yet, the key goes
  * in right here. Resolves true if the tool ended up ready.
+ * `here`: for a sheet opened on its own, not by a click (a build that went live): asked once what the sheet shows has
+ * been read, it says whether the owner is still on the page it was opened from. Once they've gone on, nothing opens over
+ * the page they went to, and it resolves false (hewn #657).
  */
-async function grantsSheet(capId) {
+async function grantsSheet(capId, { here = () => true } = {}) {
   const id = enc(capId);
   const [cap, all] = await Promise.all([api(`/capabilities/${id}`), caps()]);
   const c = all.get(capId) ?? { id: capId, name: cap.name };
@@ -178,6 +181,7 @@ async function grantsSheet(capId) {
   const missingConfig = (cap.authorization?.config ?? []).filter((x) => cap.status.missingConfig.includes(x.name));
   const modelReq = cap.requires?.model;
   const m = modelReq ? await api("/models").catch(() => null) : null;
+  if (!here()) return false;
   // No usable provider: the key block, even when the grant itself is approved.
   // Hosted: the host runs tools' model calls; no key to give.
   const needsKey = !!modelReq && !!m && !m.host && (!m.provider || !m.providers.find((p) => p.id === m.provider)?.keySet);
