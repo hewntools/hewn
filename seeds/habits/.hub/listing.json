@@ -4,7 +4,7 @@
     "Health",
     "Daily"
   ],
-  "version": 3,
+  "version": 4,
   "versions": [
     {
       "version": 1,
@@ -20,6 +20,11 @@
       "version": 3,
       "line": "Lines for the daily brief: how yesterday went, and the streaks",
       "date": "2026-12-22"
+    },
+    {
+      "version": 4,
+      "line": "Rename and delete a habit, and uncheck one on the widget",
+      "date": "2026-12-26"
     }
   ],
   "summary": {
@@ -34,8 +39,8 @@
       },
       {
         "kind": "ok",
-        "title": "An agent has nothing to delete",
-        "detail": "The only thing an agent can take back is one day's check-in."
+        "title": "An agent's delete waits for you",
+        "detail": "An agent can rename a habit or take back a day's check-in. Deleting a habit takes its check-ins with it, so an agent's delete waits for your OK in Hewn."
       }
     ]
   }

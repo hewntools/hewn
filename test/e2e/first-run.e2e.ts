@@ -2519,6 +2519,75 @@ try {
     await page.locator(".start-options").waitFor();
   });
 
+  await step("Habits: ⋯ › Rename makes the name a box that saves when it's left, Escape leaves it as it was; ⋯ › Delete… asks with its check-ins counted and deletes it with them; a done tick on its Home widget unchecks in place (#668)", async () => {
+    const installed = await sv.admin("install", { name: "Habits", purpose: "Check off a few daily habits", dir: resolve(import.meta.dirname, "../../seeds/habits"), wait: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    try {
+      await okJson("approve", ownerApi("/capabilities/habits/grants/approve", "POST"));
+      const run = (operation: string, input: unknown) => okJson(operation, ownerApi("/capabilities/habits/invoke", "POST", { operation, input }));
+      const walk = (await run("add_habit", { name: "Walk" })).result.habitId;
+      const read = (await run("add_habit", { name: "Read" })).result.habitId;
+      const pad = (n: number) => String(n).padStart(2, "0");
+      const ago = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+      for (const n of [0, 1, 2]) await run("check_in", { habitId: read, date: ago(n) });
+      await run("check_in", { habitId: walk, date: ago(0) });
+      await page.goto(`${web}/#/app/habits`);
+      const app = page.frameLocator(".app-frame");
+      const tile = (name: string) => app.locator("button.habit", { hasText: name });
+      await tile("Walk").waitFor();
+
+      // Rename: a box in the tile's place; Escape puts it back as it was, nothing saved.
+      await app.getByRole("button", { name: "More for Walk" }).click();
+      await app.getByRole("menuitem", { name: "Rename" }).click();
+      const box = app.locator("#rename-input");
+      await box.fill("Walk the dog");
+      await box.press("Escape");
+      await tile("Walk").waitFor();
+      const named = async () => (await run("get_day", {})).result.habits.map((h: { name: string }) => h.name).join();
+      if ((await named()) !== "Walk,Read") throw new Error(`Escape saved: ${await named()}`);
+      // Enter saves, and the tile has the new name.
+      await app.getByRole("button", { name: "More for Walk" }).click();
+      await app.getByRole("menuitem", { name: "Rename" }).click();
+      await box.fill("Walk the dog");
+      await box.press("Enter");
+      await tile("Walk the dog").waitFor();
+      if ((await named()) !== "Walk the dog,Read") throw new Error(`not renamed: ${await named()}`);
+
+      // Delete…: asks, saying its check-ins go with it; Cancel keeps it, Delete deletes both.
+      await app.getByRole("button", { name: "More for Read" }).click();
+      await app.getByRole("menuitem", { name: /^Delete/ }).click();
+      const ask = app.locator("dialog#confirm[open]");
+      await ask.getByText("Delete Read and 3 check-ins?", { exact: true }).waitFor();
+      await ask.getByText("It can't be undone.", { exact: true }).waitFor();
+      await ask.getByRole("button", { name: "Cancel" }).click();
+      await ask.waitFor({ state: "detached" });
+      await app.getByRole("button", { name: "More for Read" }).click();
+      await app.getByRole("menuitem", { name: /^Delete/ }).click();
+      await ask.getByRole("button", { name: "Delete", exact: true }).click();
+      await tile("Read").waitFor({ state: "detached" });
+      if ((await named()) !== "Walk the dog") throw new Error(`not deleted: ${await named()}`);
+
+      // The widget on Home: a done tick unchecks it there, without opening the app.
+      await okJson("add widget", ownerApi("/home/widgets", "POST", { id: "habits", widget: "today", size: "medium" }));
+      await page.goto(`${web}/#/`);
+      const frame = async () => {
+        for (let i = 0; i < 60; i++) {
+          const f = page.frames().find((x: any) => x.url().includes("widget-frame"));
+          if (f && (await f.locator('[aria-label="Uncheck Walk the dog"]').count())) return f;
+          await page.waitForTimeout(250);
+        }
+        throw new Error("the widget has no Uncheck tap");
+      };
+      await (await frame()).locator('[aria-label="Uncheck Walk the dog"]').click();
+      for (let i = 0; i < 40 && (await run("get_day", {})).result.habits[0].done; i++) await page.waitForTimeout(250);
+      if ((await run("get_day", {})).result.habits[0].done) throw new Error("the widget's tap didn't uncheck it");
+      if (!/#\/$/.test(page.url())) throw new Error(`the tap opened ${page.url()}`);
+    } finally {
+      await sv.admin("call", { method: "archive", args: ["habits"] }).catch(() => {});
+      await sv.admin("call", { method: "purge", args: ["habits", "habits"] }).catch(() => {});
+    }
+  });
+
   await step("a tool's page in Official Tools and its install sheet keep what's kept and sent behind one fold, closed until it's opened, by keyboard too", async () => {
     const keeps = "What you write, until it's posted, and your issues on hewntools/hewn.";
     await page.goto(`${web}/#/new/tools/hewn-feedback`);

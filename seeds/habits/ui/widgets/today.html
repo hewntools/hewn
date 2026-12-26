@@ -107,7 +107,7 @@
     <div class="col"><div class="day"><b>{{weekday}}</b> {{date}}</div>{{#chain}}<div class="links">{{#links10}}<i class="lk {{#on}}on{{/on}}"></i>{{/links10}}</div>{{/chain}}</div></div>
   <div class="pair">{{#four}}<div class="habit {{#done}}done{{/done}}">
     {{^done}}<span class="tick" data-run="check_in@1" data-input='{"habitId": {{id}}}' aria-label="Check in {{name}}"><i></i></span>{{/done}}
-    {{#done}}<span class="tick on"><i><svg viewBox="0 0 14 14"><path d="M2.5 7.4l3 3 6-6.6"/></svg></i></span>{{/done}}
+    {{#done}}<span class="tick on" data-run="undo_check_in@2" data-input='{"habitId": {{id}}}' aria-label="Uncheck {{name}}"><i><svg viewBox="0 0 14 14"><path d="M2.5 7.4l3 3 6-6.6"/></svg></i></span>{{/done}}
     <span class="name">{{name}}</span></div>{{/four}}</div>{{/total}}
   {{^total}}<div class="none">No habits yet</div>{{/total}}
 </div>
@@ -122,7 +122,7 @@
     <div class="axisrow"><div class="axis">{{#axis}}<span class="{{#today}}today{{/today}}">{{letter}}</span>{{/axis}}</div></div>
     {{#five}}<div class="habit {{#done}}done{{/done}}">
       {{^done}}<span class="tick" data-run="check_in@1" data-input='{"habitId": {{id}}}' aria-label="Check in {{name}}"><i></i></span>{{/done}}
-      {{#done}}<span class="tick on"><i><svg viewBox="0 0 14 14"><path d="M2.5 7.4l3 3 6-6.6"/></svg></i></span>{{/done}}
+      {{#done}}<span class="tick on" data-run="undo_check_in@2" data-input='{"habitId": {{id}}}' aria-label="Uncheck {{name}}"><i><svg viewBox="0 0 14 14"><path d="M2.5 7.4l3 3 6-6.6"/></svg></i></span>{{/done}}
       <span class="name">{{name}}</span>
       <span class="week">{{#days}}<i class="{{c}}"></i>{{/days}}</span>
       <span class="run {{^streak}}zero{{/streak}}">{{streak}} d</span>

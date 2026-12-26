@@ -307,6 +307,42 @@ describe("seeds", () => {
     assert.deepEqual((await call("habits", "widget_today")).next, { id: read, name: "Read twenty pages daily" });
   });
 
+  test("habits: rename keeps the check-ins; delete takes them with it; uncheck is a write, its @1 deprecated for it; the widget's done tick unchecks (#668)", async () => {
+    await installFrom(t.platform, join(SEEDS, "habits"));
+    const m = JSON.parse(readFileSync(join(SEEDS, "habits", "capability.json"), "utf8"));
+    const op = (name: string, version: number) => m.operations.find((o: { name: string; version: number }) => o.name === name && o.version === version);
+    assert.deepEqual([op("undo_check_in", 2).sideEffect, op("undo_check_in", 1).deprecated.replacement, op("rename_habit", 1).sideEffect, op("delete_habit", 1).sideEffect], ["write", "undo_check_in@2", "write", "destructive"]);
+    const { habitId } = await call("habits", "add_habit", { name: "Stretch" });
+    const { habitId: walk } = await call("habits", "add_habit", { name: "Walk" });
+    for (const date of ["2026-01-10", "2026-01-11", "2026-01-12"]) await call("habits", "check_in", { habitId, date });
+    await call("habits", "check_in", { habitId: walk, date: "2026-01-12" });
+
+    assert.deepEqual(await call("habits", "rename_habit", { habitId, name: "  Stretch ten minutes " }), { habitId, name: "Stretch ten minutes" });
+    const day = (await call("habits", "get_day", { date: "2026-01-12" })).habits;
+    assert.deepEqual(day.map((h: { name: string; streak: number }) => [h.name, h.streak]), [["Stretch ten minutes", 3], ["Walk", 1]]);
+    await assert.rejects(t.platform.invoke(USER, { capabilityId: "habits", operation: "rename_habit", input: { habitId, name: "   " } }), /can't be empty/);
+    assert.equal((await call("habits", "get_history", { to: "2026-01-12", days: 7 })).habits[0].checkIns, 3);
+
+    // Unchecking: @2 by default, @1 still answers the same.
+    assert.deepEqual(await call("habits", "undo_check_in", { habitId, date: "2026-01-12" }), { undone: true });
+    assert.deepEqual((await t.platform.invoke(USER, { capabilityId: "habits", operation: "undo_check_in", operationVersion: 1, input: { habitId, date: "2026-01-11" } })).result, { undone: true });
+    assert.deepEqual((await call("habits", "get_history", { to: "2026-01-12", days: 7 })).habits[0].days, ["2026-01-10"]);
+    // Checked in again, an undone day is back, and counts.
+    await call("habits", "check_in", { habitId, date: "2026-01-12" });
+    assert.deepEqual((await call("habits", "get_history", { to: "2026-01-12", days: 7 })).habits[0].days, ["2026-01-10", "2026-01-12"]);
+    await call("habits", "undo_check_in", { habitId, date: "2026-01-12" });
+
+    assert.deepEqual(await call("habits", "delete_habit", { habitId }), { deleted: true, habitId, name: "Stretch ten minutes", checkIns: 1 });
+    assert.deepEqual((await call("habits", "get_history", { to: "2026-01-12", days: 7 })).habits.map((h: { name: string; days: string[] }) => [h.name, h.days]), [["Walk", ["2026-01-12"]]]);
+    await assert.rejects(t.platform.invoke(USER, { capabilityId: "habits", operation: "delete_habit", input: { habitId } }), /no habit with id/);
+
+    // The widget: an open tick checks in, a done one unchecks, in place (no tick opens the app).
+    const layout = readFileSync(join(SEEDS, "habits", "ui", "widgets", "today.html"), "utf8");
+    const ticks = [...layout.matchAll(/<span class="tick( on)?"([^>]*)>/g)];
+    assert.ok(ticks.length >= 5);
+    for (const [, on, attrs] of ticks) assert.match(attrs, on ? /data-run="undo_check_in@2"/ : /data-run="check_in@1"/);
+  });
+
   test("habits: with more habits than links, the chain lights every link only when all are done, and one when any is", async () => {
     await installFrom(t.platform, join(SEEDS, "habits"));
     const ids: string[] = [];
