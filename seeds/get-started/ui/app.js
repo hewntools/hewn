@@ -818,7 +818,7 @@ const SETUP = [
   // Not a sheet: only a terminal does it (the row shows its command).
   ["background", "Hewn runs in the background", "Keeps running when the terminal closes, and starts with your computer.", null, null],
   ["builder", "Who builds your apps", "Pick a coding agent that writes the apps you describe.", "builder"],
-  ["modelKey", "A model key, for apps that think", "A model provider's key, for apps that summarise or answer.", "modelKey"],
+  ["modelKey", "A model secret, for apps that think", null, "modelKey"],
   ["agents", "An agent connected", "Claude Code, Codex, ChatGPT or another, using your apps for you.", "agent"],
   ["publicAddress", "Reach Hewn from anywhere", "An address of your own, for your phone, claude.ai and ChatGPT.", "publicAddress"],
   ["passkey", "A passkey", "Signs you in from your phone and other devices.", "passkey"],
@@ -892,7 +892,7 @@ function setupList() {
                 "li",
                 { "data-step": key },
                 el("span", { class: "dot", "aria-hidden": "true" }),
-                el("div", { class: "col" }, el("span", {}, label), el("span", { class: "small muted" }, why)),
+                el("div", { class: "col" }, el("span", {}, label), why && el("span", { class: "small muted" }, why)),
                 sheet ? el("button", { class: "btn sm", "aria-label": `Set up: ${label}`, onclick: askHewn(sheet) }, "Set it up") : el("a", { class: "btn sm", href }, "Set it up"),
               ),
         ),
