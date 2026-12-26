@@ -576,7 +576,8 @@ async function appPage(id, q) {
     const m = e.data;
     if (m.type === "meta") {
       const title = typeof m.title === "string" ? m.title.trim() : "";
-      subtitle.textContent = title && title !== c.name ? title : "";
+      // The page's own title, unless it only repeats the app's name ("Gift ideas" on Gift Ideas).
+      subtitle.textContent = title && title.toLowerCase() !== c.name.toLowerCase() ? title : "";
       // Only a plain colour value: it's someone else's string.
       const color = typeof m.themeColor === "string" && /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|oklch\([\d\s.%/]+\))$/i.test(m.themeColor.trim()) ? m.themeColor.trim() : "";
       if (color) barEl.style.setProperty("--app-theme", color);
