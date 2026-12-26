@@ -90,12 +90,12 @@ const broken = (file: string, code: string) => brokenRules(file, code).map((b) =
 
 /**
  * What the web client said when the check came in, before the rest of its copy pass (#650): each a file and a string,
- * once for each rule it breaks. A string fixed comes off the list (the check fails until it does), and a new one never
+ * once for each rule it breaks. A string fixed can come off the list (until it does, the check notes it), and a new one never
  * goes on it. The web client's copy pass (#650) empties it, and then #654 is done.
  */
 const KNOWN: [file: string, text: string][] = JSON.parse(readFileSync(join(import.meta.dirname, "copy-rules-known.json"), "utf8"));
 
-test("the web client's and the Official Apps' words keep the copy rules", () => {
+test("the web client's and the Official Apps' words keep the copy rules", (t) => {
   assert.ok(FILES.length > 60, `the files are read (${FILES.length})`);
   const found = FILES.flatMap((f) => brokenRules(relative(ROOT, f), readFileSync(f, "utf8")));
   const left = [...KNOWN.map(([file, text]) => `${file} ${JSON.stringify(text)}`)];
@@ -110,9 +110,11 @@ test("the web client's and the Official Apps' words keep the copy rules", () => 
     [],
     "copy that breaks a rule. Rewrite it by the rules (design/hewn/DESIGN-SYSTEM.md, Content fundamentals). Where the pattern is right (code, a prompt to a model, mono text), " +
       "say why with `// copy-ok: <why>` on the string's own line or the line just above it (in a page, `<!-- copy-ok: <why> -->`). " +
-      "Never add to test/copy-rules-known.json. A listed string that changes keeps none of the rules it broke: its entry then shows below as fixed.",
+      "Never add to test/copy-rules-known.json. A listed string that changes must keep none of the rules it broke: changed, it isn't the listed one.",
   );
-  assert.deepEqual(left, [], "fixed: take these off test/copy-rules-known.json");
+  // A fixed string's entry is a note, not a failure: pull requests that fix copy would each fail on their next merge of
+  // the release. The copy pass that empties the list takes out what's stale.
+  for (const e of left) t.diagnostic(`fixed, can come off test/copy-rules-known.json: ${e}`);
 });
 
 test("the check catches each rule in a string or a page, and lets code, markup and a marked line be", () => {
