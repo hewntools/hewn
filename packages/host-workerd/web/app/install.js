@@ -319,7 +319,8 @@ async function installSheet(p, { from, open = false, stay = false, steps = null 
   return modal(
     (close, dlg) => {
       const name = h("input", { type: "text", value: p.suggestedName, "aria-label": "Name", maxLength: 60 });
-      const sample = h("input", { type: "checkbox", checked: !!p.sample });
+      // Unticked until the owner ticks it: a tool starts with their own data (hewn #664).
+      const sample = h("input", { type: "checkbox", checked: false });
       // The schedules one of the Official Tools suggests: a switch each, on until the owner turns it off.
       // Each runs in Hewn's time zone, named on its row as the Add schedule form names it.
       const zone = settings?.timeZone ?? browserZone();
