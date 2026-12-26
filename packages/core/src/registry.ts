@@ -163,7 +163,7 @@ export interface OwnerInstructions {
 /**
  * One entry of a tool's thread (`thread_entries`): a turn of the owner's conversation with the intake, a build, or a
  * line that ends a conversation without a build (schedules set). `aside`: a build asked for another way (an agent, a
- * Polish's or a fix's panel) while a conversation was going on, and the turns that asked for it: they don't end that
+ * fix's panel, or a Polish's from before Polish was removed) while a conversation was going on, and the turns that asked for it: they don't end that
  * conversation or join it. `apart`: an intake turn whose words don't go to a build or the chat (`Threads.recent`), as
  * its conversation may have carried an agent's words: one joined from outside the thread, a fix of an agent's work, or
  * one from before threads.

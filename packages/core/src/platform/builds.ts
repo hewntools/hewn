@@ -13,7 +13,7 @@ import { ABI, callableOperations, type CapabilityManifest, DEFAULT_ABI, isConnec
 import { saneCharge } from "../models.ts";
 import { EFFORT, MODEL_NAME } from "../build-models.ts";
 import type { BuildPass, Files } from "../ports.ts";
-import { isPolish, type Pass, PASS_TRIES, PASSES, POLISH_KEEPS, passRequest } from "../passes.ts";
+import { isPolish, type Pass, PASS_TRIES, passRequest } from "../passes.ts";
 import { SAMPLE_FILE } from "../bundle.ts";
 import type { BuildContext, BuildFeedback, BuildKind, CapabilityRow, BuildModel, BuildReading, BuildReview, BuildRow, BuildTurn, GrantKind, RecentEntry } from "../registry.ts";
 import { RECENT_THREAD_ENTRIES } from "./threads.ts";
@@ -208,8 +208,6 @@ const MAX_TURNS = 200;
 export const MAX_TURN_CHARS = 50_000;
 /** The longest note with the owner's answer to "Got what you asked for?". */
 const MAX_FEEDBACK_NOTE = 1000;
-/** The longest note the owner may give a Polish ("try a bolder look"). */
-const MAX_POLISH_NOTE = 2000;
 
 /** One build in the feedback report (`hewn feedback`): what it ran on, how it ended, what the owner said, and the signs in the record. */
 export interface BuildReportRow {
@@ -345,9 +343,9 @@ export class Builds extends Domain {
   /**
    * At start: the scratch states no validation runs on any more, on every live tool and on the tools of the builds the
    * restart interrupted (a new tool's, too: its host was made when its validation began, or is made empty here). A
-   * build's, its builder's check's (`<build>-check`) and a client's check's (`chk-…`) are each a copy of tool data, a
-   * Polish's of the owner's. Each is listed first and dropped unless its run is going on (a build, a check started
-   * since). A Try it's state (`try:<build>`) stays only while its Try it is open. Nothing else is named `<kind>:<id>`.
+   * build's, its builder's check's (`<build>-check`) and a client's check's (`chk-…`) are each a copy of tool data (a
+   * Polish's, from before Polish was removed, of the owner's). Each is listed first and dropped unless its run is
+   * going on (a build, a check started since). A Try it's state (`try:<build>`) stays only while its Try it is open. Nothing else is named `<kind>:<id>`.
    */
   private async sweepScratch(alsoTools: string[]) {
     // A Try it's state lives on a held build's tool (a new tool's isn't active), and every one whose drop failed keeps an entry.
@@ -1194,46 +1192,6 @@ export class Builds extends Domain {
     return this.buildView(this.registry.getBuild(buildId)!);
   }
 
-  /**
-   * Polish: a change that runs the passes (critique, then craft) on a tool already live, filled with its
-   * sample data; one without any has its builder write it first (`runBuilder`). Owner only: it costs
-   * more than a change, and `realData` (the passes see a copy of the tool's own data instead) is
-   * theirs to allow. `note`: what the owner asks of it, if anything ("a bolder look"). It keeps the
-   * tool's identity unless the note asks for a new look. `conversation`: the owner's with the intake
-   * that asked for it (the Change drawer's Polish), kept with the build as a change's is.
-   * `marks`: a retry's, from `retryBuild`.
-   */
-  async polish(owner: Agent, req: { capabilityId: string; note?: string; realData?: boolean; conversation?: BuildTurn[] } & ModelAsk, marks: RetryMarks = {}): Promise<BuildView> {
-    requireOwner(owner);
-    const conversation = this.checkConversation(owner, req.conversation) ?? this.retried(marks);
-    // A retry's note may carry why the last build failed ("Ask builder to fix"), past the owner's own limit.
-    if (req.note !== undefined && (typeof req.note !== "string" || (req.note.length > MAX_POLISH_NOTE && !marks.retryOf))) throw new PlatformError("invalid_request", `note: text of at most ${MAX_POLISH_NOTE} characters`);
-    if (req.realData !== undefined && typeof req.realData !== "boolean") throw new PlatformError("invalid_request", "realData must be true or false");
-    const cap = this.visibleActive(owner, req.capabilityId);
-    this.ownersWorkNotLocked(owner, cap.id, cap.activeVersion, marks);
-    const manifest = this.activeManifest(cap.id);
-    if (isConnection(manifest)) throw new PlatformError("invalid_request", `${cap.id} is a connection; it has no screen to polish`);
-    if (!manifest.ui?.available) throw new PlatformError("invalid_request", `${cap.id} has no screen to polish`);
-    const builder = this.requireBuilder();
-    if (noBuilderRuns(builder)) throw new PlatformError("conflict", "Polish needs a builder (Settings → builder)");
-    const model = this.modelFor(owner, builder, req);
-    const dependsOn = this.queueBehind(cap.id, marks);
-    const note = req.note?.trim() ?? "";
-    // `request` as every change has it (what Versions and Activity show); `note` as the owner wrote it.
-    const request = { capabilityId: cap.id, request: note ? `Polish: ${note}` : "Polish", ...(note ? { note } : {}), polish: true, ...(req.realData ? { realData: true } : {}), ...pickAsk(req), ...marks };
-    const buildId = newBuildId();
-    this.registry.transaction(() => {
-      this.registry.insertBuild({ id: buildId, capabilityId: cap.id, kind: "modify", request, requestedBy: owner.id, baseVersion: dependsOn ? null : cap.activeVersion, builder, dependsOn });
-      this.registry.setBuildModel(buildId, model);
-      this.recordContext(buildId, cap.id, conversation);
-      this.takePlace(buildId, marks);
-      if (!marks.retryOf) this.d.threads.joined(cap.id, buildId, conversation);
-    });
-    if (dependsOn) this.waitFor(buildId, cap.id, dependsOn, `build ${buildId} [polish ${cap.id} by ${owner.id}]`, true);
-    else await this.startModify(buildId);
-    return this.buildView(this.registry.getBuild(buildId)!);
-  }
-
   /** Open a modify (or widgets) build's workspace from the active version (at start time) and start its builder. */
   private async startModify(buildId: string) {
     const b = this.mustBuild(buildId);
@@ -1257,29 +1215,13 @@ export class Builds extends Domain {
     this.registry.updateBuild(buildId, { baseVersion: cap.activeVersion });
     const request = (b.request as { request?: string }).request ?? "";
     const attached = await this.d.attachments.attachmentsForBuild(buildId);
-    const polish = isPolish(b.request);
     const context = this.registry.buildContext(buildId);
-    // A Polish's OWNERS_WORDS.md: the conversations that led to the tool as it is, then its own (or its note, without what "Ask builder to fix" added).
-    const history = polish ? this.historyOf(cap.id) : [];
-    const polishAsk = { note: String(b.request.note ?? "").split(FIX_MARK)[0].trim(), ...(context?.conversation?.length ? { conversation: context.conversation } : {}) };
-    const words = polish ? polishWords(history, polishAsk) : "";
-    const requestText = polish
-      ? polishRequest({
-          note: String(b.request.note ?? ""),
-          needsSample: !base.files[SAMPLE_FILE],
-          // What validation will fill the screenshots with: the owner's own data only when they allowed it and there is some.
-          real: b.request.realData === true && (await this.hasOwnData(cap.id, base.code)),
-          ...(words ? { ownersWords: { history: history.length > 0, last: polishAsk.conversation ? ("conversation" as const) : polishAsk.note ? ("note" as const) : undefined } } : {}),
-        })
-      : b.kind === "widgets"
-        ? widgetsRequest(request)
-        : `Requested change: ${request}${(b.request as RetryMarks).fixOf ? HELD_NOTE : ""}`;
+    const requestText = b.kind === "widgets" ? widgetsRequest(request) : `Requested change: ${request}${(b.request as RetryMarks).fixOf ? HELD_NOTE : ""}`;
     const ask = `${requestText}${scheduledNote((b.request as { schedules?: ApprovedSchedule[] }).schedules, b.kind)}${attached.note}`;
-    // versionFiles: versions stored before builder configuration was dropped may still carry it. A Polish's
-    // request says where its owner's words are (BUILDER.md's own note on them is for a single conversation).
+    // versionFiles: versions stored before builder configuration was dropped may still carry it.
     // THREAD.md only for the owner's own ask (an owner's retry of an agent's build counts as the agent's).
     const recent = ownersAsk(b, (id) => this.registry.getBuild(id)) ? this.recentThread(b) : "";
-    const readFiles: Files = { "BUILDER.md": bytes(this.builderText(b.kind, cap.id, `${ask}${recent ? THREAD_NOTE : ""}`, polish && context ? { ...context, conversation: undefined } : context)), ...this.briefFile(), ...(recent ? { "THREAD.md": bytes(recent) } : {}), ...(polish ? (words ? { "OWNERS_WORDS.md": bytes(words) } : {}) : this.ownersWordsFile(buildId)), ...ownerInstructionFiles(context?.ownerInstructions), ...this.contractFiles(cap.id), ...(isConnection(this.activeManifest(cap.id)) ? {} : await this.looksFile(cap.id, b.kind)), ...attached.files, ...this.agentsFile(buildId), ...(await this.designSystemFile()) };
+    const readFiles: Files = { "BUILDER.md": bytes(this.builderText(b.kind, cap.id, `${ask}${recent ? THREAD_NOTE : ""}`, context)), ...this.briefFile(), ...(recent ? { "THREAD.md": bytes(recent) } : {}), ...this.ownersWordsFile(buildId), ...ownerInstructionFiles(context?.ownerInstructions), ...this.contractFiles(cap.id), ...(isConnection(this.activeManifest(cap.id)) ? {} : await this.looksFile(cap.id, b.kind)), ...attached.files, ...this.agentsFile(buildId), ...(await this.designSystemFile()) };
     const carried = await this.openWorkspace(b, readFiles, versionFiles(base.files), cap.activeVersion);
     if (this.cancelledWhileOpening(buildId)) return;
     const retryOf = (b.request as RetryMarks).retryOf;
@@ -1301,8 +1243,7 @@ export class Builds extends Domain {
    * own after a restart): its workspace as it was left, as a later attempt does (to start over, the owner asks again). Not its builder's session: that names the old workspace's paths, so the
    * builder starts afresh, told the work is there and what failed. Only builders on this machine (a host's builder
    * keeps its own work and carries on from it by `retryOf`), not a paused build (that's the host's Continue), and for a
-   * change only from the version it started from (a newer one would be undone). A Polish too: its builder fixes what
-   * failed before the checks and its passes run again.
+   * change only from the version it started from (a newer one would be undone).
    */
   private carriedFrom(b: BuildRow, activeVersion?: number): string | undefined {
     const from = (b.request as RetryMarks).retryOf;
@@ -1466,6 +1407,8 @@ export class Builds extends Domain {
     if (old.builder === "bundle") throw new PlatformError("conflict", "this was an install from a file; install the file again instead of retrying");
     if (old.builder === "submitted") throw new PlatformError("conflict", `${old.request.submittedBy ?? old.requestedBy} wrote this one; it submits its files again instead of retrying`);
     if (old.request.filesOnly) throw new PlatformError("conflict", "this saved files you wrote; save them again instead of retrying");
+    // A Polish from before Polish was removed (#692): nothing runs one any more.
+    if (isPolish(old.request)) throw new PlatformError("conflict", "this was a Polish, which Hewn no longer has; ask for the change in the tool's Change panel instead of retrying");
     const req: Record<string, any> = { ...old.request };
     delete req.retryOf;
     delete req.autoRetryOf;
@@ -1480,7 +1423,7 @@ export class Builds extends Domain {
       // "Ask builder to fix": the same request plus why the last build failed, in the owner's words from the box (they
       // started as that) or, for an agent's or the CLI's fix, as Hewn words it.
       const context = `${FIX_MARK}\n${opts.text?.trim() ?? failedChecks(old.log)}`;
-      const field = old.kind === "create" ? "requirements" : old.request.polish ? "note" : "request";
+      const field = old.kind === "create" ? "requirements" : "request";
       req[field] = `${String(req[field] ?? "").split(FIX_MARK)[0].trimEnd()}\n\n${context}`;
       if (opts.ask) Object.assign(req, opts.ask);
       // The drawer's: a build to wait for (a connection it needs), the schedules ticked now.
@@ -1501,8 +1444,6 @@ export class Builds extends Domain {
       return v;
     };
     return fixed((async () => {
-      // A Polish again, with its conversation (`polish` takes it from the build it retries).
-      if (old.kind === "modify" && isPolish(old.request)) return this.polish(agent, { capabilityId: old.capabilityId, ...(typeof req.note === "string" ? { note: req.note } : {}), ...(req.realData ? { realData: true } : {}), ...pickAsk(req) }, marks);
       if (old.kind === "modify") return this.modify(agent, { ...(req as { capabilityId: string; request: string; after?: string }), ...(kept ? { conversation: kept } : {}) }, marks);
       if (old.kind === "widgets") return this.addWidgets(agent, req as { capabilityId: string; request?: string; after?: string }, marks);
       const cap = this.registry.getCapability(old.capabilityId);
@@ -1840,23 +1781,9 @@ export class Builds extends Domain {
     this.planPasses(buildId, passes);
     const submitter = `builder ${builder}`;
     // Carrying on from a failed or stopped build: its builder works first, told what failed (as Ask builder to fix
-    // is; a stopped one, that the owner stopped it), then the checks run as on any attempt; a Polish's passes after them.
+    // is; a stopped one, that the owner stopped it), then the checks run as on any attempt.
     const carried = this.carriedOn.has(buildId) ? this.registry.getBuild(String(build.request.retryOf)) : undefined;
     let feedback = carried?.status === "failed" ? failedChecks(carried.log) : undefined;
-    // A Polish of a tool with sample data has nothing to build first: the live version, checked as it
-    // is today, goes straight to the passes (one that fails the checks goes to the builder to fix).
-    if (!carried && isPolish(build.request) && (await this.workbench.file(buildId, SAMPLE_FILE))) {
-      this.assertSubmittable(build);
-      const label = `v${build.baseVersion}`;
-      const v = await this.validateCandidate(build, "Hewn", { measure: passes[0] === "craft" });
-      run.history.push(...v.log.map((l) => `${label}: ${l}`));
-      if (!v.candidate) feedback = v.log.join("\n");
-      else {
-        const failure = await this.passesThenPromote(run, { candidate: v.candidate, label, ...(v.tests ? { tests: v.tests } : {}) }, passes);
-        if (failure === undefined) return;
-        feedback = failure.join("\n");
-      }
-    }
     for (let attempt = 1; attempt <= max; attempt++) {
       const label = `attempt ${attempt}`;
       const r = await this.runOnce(run, { label, n: attempt, max, feedback });
@@ -2038,11 +1965,10 @@ export class Builds extends Domain {
 
   /**
    * The passes a build runs once its candidate validates: a new tool's (not a connection's or an
-   * install's), as the owner set them; a Polish's, both always (they're what the owner asked for).
+   * install's), as the owner set them.
    */
   private passesFor(build: BuildRow, builder: string): Pass[] {
     if (noBuilderRuns(builder)) return [];
-    if (build.kind === "modify" && isPolish(build.request)) return [...PASSES];
     if (build.kind !== "create" || (build.request as CreateRequest).kind === "connection") return [];
     return this.platform.buildPasses();
   }
@@ -2061,12 +1987,10 @@ export class Builds extends Domain {
    * it; resumes the builder's session with what the pass asks; and validates what it leaves. The last
    * pass's candidate is the one promoted. A pass that ends without a valid one (after its tries, or
    * paused, declined, its builder gone) ends the build as an attempt would, saying why. Nothing
-   * to look at (the UI wasn't rendered): no passes, and a Polish (that's all it is) ends there.
+   * to look at (the UI wasn't rendered): no passes.
    */
   private async runPasses(run: BuilderRun, first: PassCandidate, passes: Pass[]): Promise<PassCandidate | "cancelled" | RunEnd> {
-    const polish = isPolish(run.build.request);
     if (!first.candidate.shots?.length) {
-      if (polish) return { end: "nothing to polish: Hewn couldn't render the tool's screen to show the builder (the log says why)" };
       this.planPasses(run.build.id, []);
       return first;
     }
@@ -2076,7 +2000,7 @@ export class Builds extends Domain {
     for (const [i, pass] of passes.entries()) {
       const shots = Object.fromEntries((current.candidate.shots ?? []).map((s) => [`screenshots/${s.name}.png`, s.png]));
       await this.workbench.writeFolder(run.build.id, "screenshots", shots);
-      const request = passRequest(pass, { files: Object.keys(shots), sampled: !!current.candidate.sampled, real: !!current.candidate.real, defects: current.candidate.defects ?? [], ownersWords, otherTools, polish });
+      const request = passRequest(pass, { files: Object.keys(shots), sampled: !!current.candidate.sampled, defects: current.candidate.defects ?? [], ownersWords, otherTools });
       const next = await this.runPass(run, pass, request, passes[i + 1] === "craft");
       if (next === "cancelled" || "end" in next) return next;
       current = next;
@@ -2713,29 +2637,6 @@ export class Builds extends Domain {
   }
 
   /**
-   * The conversations that led to a tool as it is: from its active version's build back through the
-   * version each was built on to its create, the builds that kept one (the owner's, since Hewn keeps
-   * them), oldest first, each named by its kind, version and day. A change undone by a restore isn't on the way back.
-   */
-  private historyOf(capabilityId: string): OwnersConversation[] {
-    const history: OwnersConversation[] = [];
-    const seen = new Set<number>();
-    for (let v = this.registry.getCapability(capabilityId)?.activeVersion ?? null; v !== null && !seen.has(v); ) {
-      seen.add(v);
-      const row = this.registry.getVersion(capabilityId, v);
-      const b = row && this.registry.getBuild(row.buildId);
-      if (!b) break;
-      const turns = this.registry.buildContext(b.id)?.conversation;
-      const what = b.kind === "create" ? "The tool as first asked for" : b.kind === "widgets" ? "Its widgets" : isPolish(b.request) ? "A Polish" : "A change";
-      // The same conversation on two builds in a row (a create's widgets build carries the create's): once, under the earlier.
-      if (turns?.length && JSON.stringify(turns) === JSON.stringify(history[0]?.turns)) history.shift();
-      if (turns?.length) history.unshift({ heading: `${what} (v${v}, ${b.createdAt.slice(0, 10)})`, turns });
-      v = b.baseVersion;
-    }
-    return history;
-  }
-
-  /**
    * BUILDER.md: the request, first saying to read BRIEF.md whole before writing anything; where the
    * owner's own words are and how they count, where the owner's instructions are (as the build recorded
    * them, `build_context`), the other capabilities' names, and the order to read the brief again.
@@ -3030,31 +2931,10 @@ export function ownersWords(conversation: BuildTurn[] | undefined): string {
   return ownersFile(`Their conversation with the intake, oldest first. ${ownersRule("The request in \`BUILDER.md\`")}`, [{ turns: conversation }]);
 }
 
-/** One conversation in OWNERS_WORDS.md, under a heading when the file holds several (a Polish's). */
+/** One conversation in OWNERS_WORDS.md, under a heading when the file holds several. */
 export interface OwnersConversation {
   heading?: string;
   turns: BuildTurn[];
-}
-
-/**
- * A Polish's OWNERS_WORDS.md: the conversations that led to the tool as it is (`history`: its create's,
- * its changes', each under its build), oldest first, then this Polish's own: the owner's conversation
- * that asked for it (the Change drawer's), else their note, as their latest word. Empty when there's
- * no conversation in it (built from an agent's request, or before Hewn kept them, and a Polish asked
- * for without one): a note alone is in BUILDER.md.
- */
-export function polishWords(history: OwnersConversation[], asked: { note?: string; conversation?: BuildTurn[] }): string {
-  const parts = history.filter((c) => c.turns.length);
-  if (!parts.length && !asked.conversation?.length) return "";
-  const last = asked.conversation?.length
-    ? [{ heading: "This Polish: the conversation that asked for it", turns: asked.conversation }]
-    : asked.note
-      ? [{ heading: "This Polish: what the owner asked of it", turns: [{ role: "user" as const, content: asked.note }] }]
-      : [];
-  const intro = parts.length
-    ? `Their conversations with the intake that led to this tool as it is, oldest first, each under a heading (a line starting "## ") naming the build it led to${last.length ? ", and last what they asked of this Polish" : ""}.`
-    : `Their conversation with the intake that asked for this Polish (none led to the tool itself).`;
-  return ownersFile(`${intro} ${ownersRule("The request in \`BUILDER.md\` (this Polish)")}`, [...parts, ...last]);
 }
 
 /**
@@ -3282,17 +3162,6 @@ export function contractText({ id, manifest: m, calls }: Callee): string {
   const ops = callableOperations(m, calls);
   return shortLines(`# \`${id}\`\n\n${MAKERS_NOTE}\n\nname: ${makers(m.name)}\npurpose: ${makers(m.purpose)}\n\nThe operations you may call: the newest version of each${calls.length ? ", and the ones this tool calls today" : ""}. Call one with \`ctx.call("${id}", "<name>@<version>", input)\`, declared in \`requires.capabilities\` (see "Calling other capabilities" in \`BRIEF.md\`).\n\n${ops.length ? ops.map(op).join("\n\n") : "Nothing to call."}\n`);
 }
-
-/**
- * BUILDER.md's request for a Polish: what it's for, what its screenshots show (`real`: a copy of the
- * owner's own data), the sample data to write first when the tool has none, what it keeps, what the
- * owner asked of it (`note`), if anything, and what OWNERS_WORDS.md holds (`ownersWords`, when there is
- * one: the conversations that led to the tool, if any, and last this Polish's conversation or note).
- */
-const polishRequest = ({ note, needsSample, real, ownersWords }: { note: string; needsSample: boolean; real: boolean; ownersWords?: { history: boolean; last?: "conversation" | "note" } }) =>
-  `This is a **Polish**: the tool works and is live; this build lifts its design, not what it does. Hewn shows you screenshots of it filled with ${real ? "a copy of the owner's own data (they allowed it)" : "its sample data"} for two passes: a design review (the five biggest problems, fixed), then a craft pass (what's broken, cramped or cut off, fixed).
-
-${needsSample ? `First, before the passes: the tool has no sample data. Write ${SAMPLE_FILE} (see "${SAMPLE_FILE}" in \`BRIEF.md\`) with made-up entries that show what it does, change nothing else, and stop. Hewn validates it, then shows you the screenshots.\n\n` : ""}${POLISH_KEEPS} In the passes, change only ui/: the operations, state and tests stay as they are.${note ? `\n\nWhat the owner asks of this Polish: ${note}` : ""}${ownersWords ? `\n\nTHE OWNER'S OWN WORDS: ${ownersWords.history ? `their conversations with the intake that led to this tool as it is are in \`OWNERS_WORDS.md\` in your workspace, oldest first${ownersWords.last === "conversation" ? ", with the one that asked for this Polish last" : ownersWords.last === "note" ? ", with this Polish's note last" : ""}` : "their conversation with the intake that asked for this Polish is in `OWNERS_WORDS.md` in your workspace"}. Read all of it before the passes (in parts, if your reader cuts it short): the screen should still be what they asked for, and feel the way they wanted. It says how their words count.` : ""}`;
 
 /** A schema as a contract file shows it: on one line when it fits after "output: " (the longer label), else over several. */
 const schemaText = (schema: unknown) => {
