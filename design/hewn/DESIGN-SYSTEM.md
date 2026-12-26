@@ -336,6 +336,7 @@ For an Official App's forms, and the pattern for any app's page.
 - Nothing shows while it saves, and there is no "Saved" line. A field that couldn't save gets a red border and a line under it: "Couldn't save" and a Try again link.
 - A list you add to (notes, ideas) ends in one box, "Add a note". Enter adds it, with no button and no hint.
 - A limit shows when it is hit, never beforehand.
+- A date whose year may be unknown (a birthday) is three boxes on one row: month, day, and an optional year.
 
 ### Delete (#666)
 One look across the Official Apps.
@@ -382,8 +383,9 @@ Its sections come in the same order as an app's Info page.
 - A folder spaces its apps with Home's spacing class.
 
 ### After an install (#676)
-The page shown when an install is ready ends with a Widgets section: each widget with its sizes live and its own Add to Home.
-- Tap a size, then Add to Home. The button turns into an "On Home" pill, and that size keeps its ring.
+The page shown when an install is ready ends with a Widgets section: each widget once, by name, with its own Add to Home….
+- Add to Home… opens the add-widget sheet, where the size is picked. After that the button turns into an "On Home" pill.
+- The page shows no sizes of its own. One place picks a widget's size: the add-widget sheet.
 - Open stays at the top. No "Got what you wanted?" after an install. An app with no widgets has no Widgets section.
 
 ### Home's menu (#677)
