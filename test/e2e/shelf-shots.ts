@@ -77,7 +77,7 @@ const day = (n: number) => {
  */
 /** The tab its screen is shown on, when not the first. */
 const TAB: Record<string, RegExp> = { "issue-tracker": /^Open/ };
-/** A draft opened into the box before its screen is shot, so the editor shows something written (Hewn Feedback). */
+/** A draft opened into the editor before its page is shot, so the editor shows something written (Hewn Feedback). */
 const OPEN_DRAFT: Record<string, string> = { "hewn-feedback": "Let me pin an app to the top of Search" };
 const LIVED: Record<string, () => Promise<void>> = {
   habits: async () => {
@@ -104,7 +104,7 @@ const LIVED: Record<string, () => Promise<void>> = {
   },
   // Hewn Feedback has no sample data (its issues are the owner's own on GitHub): the picture is a few weeks of use,
   // read from the stand-in GitHub (BEFORE). Two drafts; a first look, then a second after GitHub changed (a new comment
-  // on #712, #655 closed), so Changes has something in it. Its screen is shot with a draft open in the editor.
+  // on #712, #655 closed), so Changes has something in it. Its page is shot with a draft open in the editor.
   "hewn-feedback": async () => {
     await call("hewn-feedback", "add_draft", { title: "Show when a schedule last ran", body: "Info › Schedules says when it runs next, not when it last ran or how that went." });
     await call("hewn-feedback", "add_draft", { title: "Let me pin an app to the top of Search", body: "I open Habits ten times a day, and Search lists it under apps I rarely use.\n\nA pinned app could sit first in Search, before what I type matches anything." });
