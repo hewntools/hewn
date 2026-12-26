@@ -104,7 +104,7 @@ export default {
  * The key of the isolate that runs `hash` with these hosts and limit (CapabilityHost.worker); `named`: the live tool's
  * own; `build`: a build's, which no other build shares (each reports the hosts it was refused to its own build). A held
  * build's Try it (`try:<build>`) has one of its own too: never shared with its build's validation or another's (a dry
- * run on a copy of the owner's data, a Polish's), and it reports nothing (its build's checks are over).
+ * run on a copy of the owner's data), and it reports nothing (its build's checks are over).
  */
 const isolateKey = (hash: string, hosts: string[], limit: number, named: boolean, build?: string) => `${hash}|${hosts.join(",")}|${limitBytes(limit)}${named ? "" : "|unnamed"}${build ? `|${build}` : ""}`;
 /** Whose isolate a scratch state runs in: a reporting build's (reportingBuild), a Try it's own (`try:<build>`), else the shared one. */

@@ -12,14 +12,25 @@ export const pageOf = (hash) => (hash || "#/").split("?")[0] || "#/";
 /**
  * The trail once the address is `hash`: a page already in it cuts it back to there (the same page again, with the query
  * as it is now; the page before, a step back; one further back, as an action that ends on a page the owner passed
- * through), and anything else is one page more. Hewn opened at "/" (no hash) is Home, "#/".
+ * through), and anything else is one page more. Hewn opened at "/" (no hash) is Home, "#/". `y`: how far down the page
+ * being left was scrolled, kept with it, so going back to it returns there (hewn #662).
  */
-export function step(trail, hash) {
+export function step(trail, hash, y) {
   const to = hash || "#/";
   const at = pageOf(to);
-  const i = trail.findLastIndex((x) => x.page === at);
-  if (i >= 0) return [...trail.slice(0, i), { page: at, hash: to }];
-  return [...trail, { page: at, hash: to }].slice(-MAX);
+  const left = typeof y === "number" && trail.length ? [...trail.slice(0, -1), { ...trail.at(-1), y }] : trail;
+  const i = left.findLastIndex((x) => x.page === at);
+  if (i >= 0) return [...left.slice(0, i), { ...left[i], page: at, hash: to }];
+  return [...left, { page: at, hash: to }].slice(-MAX);
+}
+
+/**
+ * Where the page at `hash` was scrolled to, when moving there goes back to a page earlier in the trail: its kept `y`.
+ * Null for a page new to the trail, or the page on screen again (a refresh, a new query): a new page opens at its top.
+ */
+export function scrollBack(trail, hash) {
+  const i = trail.findLastIndex((x) => x.page === pageOf(hash || "#/"));
+  return i >= 0 && i < trail.length - 1 && typeof trail[i].y === "number" ? trail[i].y : null;
 }
 
 /**
@@ -54,13 +65,19 @@ export function tabTrail(storeOf) {
   };
   return {
     read,
-    /** The address is `hash` now (a hashchange, or the first page drawn). */
-    moved(hash) {
+    /**
+     * The address is `hash` now (a hashchange, or the first page drawn). `y`: how far down the page left was scrolled.
+     * Returns where the page now is was scrolled to, when this goes back to it (scrollBack), else null.
+     */
+    moved(hash, y) {
+      const before = read();
       try {
-        store()?.setItem(KEY, JSON.stringify(step(read(), hash)));
+        store()?.setItem(KEY, JSON.stringify(step(before, hash, y)));
       } catch {
-        // Storage refused (private mode, full): Back goes to the parent.
+        // Storage refused (private mode, full): Back goes to the parent, and a page opens at its top.
+        return null;
       }
+      return scrollBack(before, hash);
     },
   };
 }

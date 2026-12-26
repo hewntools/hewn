@@ -12,9 +12,11 @@ An action that ends on another page, such as a build it starts, a version restor
 
 The back button at the top left goes to the page you came from, and says where when that's the page above it, such as a tool's name on its Versions. A page you opened from a link, with nothing before it in the tab, goes to the page above it.
 
+Another page opens at its top, wherever the one before it was scrolled to. While a sheet is open on a phone, a drag over it scrolls the sheet, never the page behind it.
+
 ## Home
 
-Home holds your tools as icons, and the widgets you've put there, in one grid of columns. How many depends on Edit Home's **Spacing** (below) and the window: at **Between**, the default, three on a phone and seven, ten or thirteen on a wider screen; a window too narrow for them gets as many as fit, so a wider window gets more of them, not bigger ones. A widget is small (2 columns by 2 rows), medium (4 × 2) or large (4 × 4), and lines up with the tools around it; a widget its tool draws can also be a strip (2 × 1). On a phone a medium or large widget covers the row's three tools. Click a tool to open it: its own screen if it has one, otherwise its [operations](concepts.md#tools) as forms. A tool with a dot opens what the dot is about instead: a failed build's page (with a link to the tool), or what it waits for you on. The **New** tile asks for a new tool ([Building tools](building-tools.md)), or installs one ([below](#official-tools)).
+Home holds your tools as icons, and the widgets you've put there, in one grid of columns. How many depends on Edit Home's **Spacing** (below) and the window: at **Between**, the default, three on a phone and seven, ten or thirteen on a wider screen; a window too narrow for them gets as many as fit, so a wider window gets more of them, not bigger ones. A widget is small (2 columns by 2 rows), medium (4 × 2) or large (4 × 4), and lines up with the tools around it; a widget its tool draws can also be a strip (2 × 1). On a phone a medium or large widget covers the row's three tools, and the rows fit it, so two widgets have the gap between two rows of tools between them. Click a tool to open it: its own screen if it has one, otherwise its [operations](concepts.md#tools) as forms. A tool with a dot opens what the dot is about instead: a failed build's page (with a link to the tool), or what it waits for you on. The **New** tile asks for a new tool ([Building tools](building-tools.md)), or installs one ([below](#official-tools)).
 
 ![Home with seven tools as icons (Running Log, Reading List, Habits, Plant Log, Kid Quotes, Aurora Watch, Gift Ideas), Aurora Watch marked as waiting for you, and four widgets below them: today's habits, the book on the nightstand at 79%, a kid quote, and the plants that need water](images/home.png)
 
@@ -26,7 +28,7 @@ Right-click a tool for its menu. On a phone, press and hold it: the menu opens a
   - **Edit Home**.
   - **Show on Home**, a switch: turn it off to take the tool off Home. You can still find it by searching, marked *Hidden*, and your agents can still find it as normal. **Undo** on the message that says so, Edit Home's **Hidden** or the same switch on the tool's own page puts it back. If Hewn can't save the change, the tile stays on Home and Hewn says why.
 - **Manage** holds the rest, in two parts:
-  - **Build:** **Widgets…** (the tool's widgets, each with the sizes it comes in as shapes), **Polish…** (a tool with a screen of its own: a second look at its design, [below](#a-tools-page)) and **Versions**.
+  - **Build:** **Widgets…** (the tool's widgets, each with the sizes it comes in as shapes) and **Versions**.
   - **Name and share:** **Rename**, **Set icon…** (draw a 5×5 glyph and pick its colour, or upload an image), **Share…** (the tool as a file or a link: [Sharing tools](sharing.md)) and **Export data**.
 - **Delete…**, at the end.
 
@@ -138,7 +140,7 @@ One thing doesn't wait in the Inbox: an agent's call to a *destructive* operatio
 
 Anything that needs you (something to authorize, a failed change, a model to set up, a paused schedule, **Resume** for a suspended tool) sits at the top with its one button. Every section shows, with a way to add one when it's empty. In a wide window the sections sit in two columns.
 
-Type into the **Change it** box to ask for a change ([Building tools](building-tools.md#changing-a-tool)); **Polish…** in the menu's **Manage** asks for a second look at its design ([Polishing a tool](building-tools.md#polishing-a-tool)).
+Type into the **Change it** box to ask for a change ([Building tools](building-tools.md#changing-a-tool)).
 
 **When something in a tool fails** (an operation, a widget, a schedule's run), **Ask builder to fix this** opens a change with what failed in the box (the operation, the error, its input, the last log lines). Add what you know, and send it.
 
@@ -158,7 +160,7 @@ Everything that happened, newest first: builds, calls, and access changes (agent
 
 ![Activity: today's calls, builds and access changes, newest first, each with who did it and when](images/activity.png)
 
-Builds show their milestones (spec, code, tests, and for a new tool or a Polish the design review and fixing details) as they happen. Open one for its steps and its log ([A build](#a-build)).
+Builds show their milestones (spec, code, tests, and for a new tool the design review and fixing details) as they happen. Open one for its steps and its log ([A build](#a-build)).
 
 Click a call to open it: its operation, its error if it failed, how long it took, and the lines the tool's code printed during it (`| ` for a log line, `! ` for a warning or an error). An agent reading a tool's log shows here too, as "read the call log": one row while it keeps reading, with how many times.
 
@@ -169,9 +171,9 @@ Call logs are kept for two weeks by default (Settings › Data).
 A build's page lists its steps while it runs. So does the change panel while a change you asked for there builds; the tool keeps running its current version meanwhile.
 
 - **Spec agreed:** click it for the [spec](building-tools.md#asking-hewns-builder) the builder works from. **Conversation**, above the steps, has what you and the [intake](concepts.md#hewns-two-jobs) said.
-- **Writing code:** the builder at work, with its log below, where each check it runs on its own work shows ("Checking its work (1 of 10)", "Check: 2 problems to fix"). A Polish has **[Sample data](sharing.md#sample-data)** here instead: written first when the tool has none, else done at once.
+- **Writing code:** the builder at work, with its log below, where each check it runs on its own work shows ("Checking its work (1 of 10)", "Check: 2 problems to fix").
 - **Running tests:** how many have passed so far.
-- **Reviewing the design** and **Fixing details:** a new tool's second look, and a Polish's ([The build](building-tools.md#the-build)).
+- **Reviewing the design** and **Fixing details:** a new tool's second look ([The build](building-tools.md#the-build)).
 - **Your authorization:** anything new it asks for (a host, a key, another tool, a model), once it's built.
 
 ![A new tool's build page, Bike Care: the builder, its model and effort, Conversation, then the steps, with Spec agreed, Writing code and Running tests done and timed, Reviewing the design running, Fixing details and Your authorization to come, and the log below](images/build-second-look.png)

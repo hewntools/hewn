@@ -15,7 +15,7 @@ import { abiBelow, abiOf, abiUnsupported, type CapabilityManifest, isConnection,
 import type { Files } from "../ports.ts";
 import type { BuildRow, ShareLink } from "../registry.ts";
 import { randomToken, sha256 } from "../sha256.ts";
-import { type BuildView, freeId, nameTaken, RESERVED_IDS, slugify } from "./builds.ts";
+import { type BuildView, freeId, freeName, nameTaken, RESERVED_IDS, slugify } from "./builds.ts";
 import { breather, Domain, madeByOfficial } from "./context.ts";
 import { type CodeFile, codeFiles, type CodeText, codeText } from "../code.ts";
 import { MODEL_KEYS } from "./models.ts";
@@ -567,21 +567,12 @@ export class Sharing extends Domain {
       schedules: staged.from === "hub" ? suggestedSchedules(sidecar.schedules, m) : [],
       license: m.license ?? null,
       files: Object.keys(files).length,
-      suggestedName: this.freeName(m.name),
+      suggestedName: freeName(this.registry, m.name),
       operations: newestOperations(m),
       icon: { hue: m.hue ?? null, saturation: m.saturation ?? null, glyph: files["ui/icon.svg"] ? (cellsFromSvg(text(files["ui/icon.svg"])) ?? null) : null },
     };
   }
 
-  /** "Plant Log", or "Plant Log 2", "Plant Log 3"… when one of yours has the name. A deleted one doesn't. */
-  private freeName(name: string): string {
-    for (let n = 1; n < 100; n++) {
-      const candidate = n === 1 ? name : `${name} ${n}`;
-      const id = slugify(candidate);
-      if (id && !RESERVED_IDS.has(id) && !nameTaken(this.registry, id)) return candidate;
-    }
-    return `${name} ${Date.now()}`;
-  }
 
   private async loadStaged(token: string) {
     const staged = (this.registry.getKv<Record<string, Staged>>("bundles:staged") ?? {})[token];
