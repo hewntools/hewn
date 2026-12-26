@@ -2581,8 +2581,8 @@ try {
       await app.getByRole("button", { name: "More for Read" }).click();
       await app.getByRole("menuitem", { name: /^Delete/ }).click();
       const ask = app.locator("dialog#confirm[open]");
-      await ask.getByText("Delete Read and 3 check-ins?", { exact: true }).waitFor();
-      await ask.getByText("It can't be undone.", { exact: true }).waitFor();
+      await ask.getByText("Delete “Read”?", { exact: true }).waitFor();
+      await ask.getByText("Its 3 check-ins are deleted too.", { exact: true }).waitFor();
       await ask.getByRole("button", { name: "Cancel" }).click();
       await ask.waitFor({ state: "detached" });
       await app.getByRole("button", { name: "More for Read" }).click();

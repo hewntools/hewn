@@ -412,8 +412,8 @@
     if (!h) return;
     const lane = state.hist ? state.hist.habits.find((x) => x.habitId === id) : null;
     const n = lane && typeof lane.checkIns === "number" ? lane.checkIns : 0;
-    const title = n ? `Delete ${h.name} and ${n} ${plural(n, "check-in", "check-ins")}?` : `Delete ${h.name}?`;
-    if (!(await confirmDelete(title, "It can't be undone."))) {
+    const text = n ? `Its ${n} ${plural(n, "check-in", "check-ins")} ${n === 1 ? "is" : "are"} deleted too.` : "";
+    if (!(await confirmDelete(`Delete “${h.name}”?`, text))) {
       const again = $("habits").querySelector(`[data-more="${CSS.escape(id)}"]`);
       if (again) again.focus();
       return;
@@ -433,6 +433,7 @@
   function confirmDelete(title, text) {
     $("confirm-title").textContent = title;
     $("confirm-text").textContent = text;
+    $("confirm-text").hidden = !text;
     return new Promise((resolve) => {
       const done = (answer) => {
         dialog.removeEventListener("close", onClose);
