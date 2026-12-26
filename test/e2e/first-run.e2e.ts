@@ -2443,12 +2443,17 @@ try {
       await page.goto(`${web}/#/c/habits/versions`);
       const changed = page.locator("main li").first();
       await changed.locator(".pill.ver.live", { hasText: `${official}.1` }).waitFor();
-      await changed.getByText(`changed from Official App version ${official.slice(1)}`).waitFor();
+      // Said in a line of its own, whole and in sentence case, with when at the right: no dot (the steward, #731).
+      await changed.getByText(`Changed from Official App version ${official.slice(1)}`, { exact: true }).waitFor();
+      await changed.locator(".version-when").waitFor();
+      if ((await changed.innerText()).includes("·")) throw new Error(`a changed Official App's row has a dot: ${await changed.innerText()}`);
       await page.locator("main li").nth(1).getByText(`Installed from Official Apps, version ${official.slice(1)}`).waitFor();
       // Info: the changed number, and no Official pill (the owner changed it).
       await page.goto(`${web}/#/c/habits`);
       await page.locator(".info-page .pill.ver", { hasText: `${official}.1` }).first().waitFor();
       if (await page.locator(".info-page .pill.accent", { hasText: /^Official$/ }).count()) throw new Error("a changed app is still marked Official");
+      // Nor where it came from: Versions says it.
+      if (await page.locator(".info-page .pill", { hasText: /from Official/ }).count()) throw new Error("a changed app's Info says where it came from");
     } finally {
       await sv.admin("call", { method: "archive", args: ["habits"] }).catch(() => {});
       await sv.admin("call", { method: "purge", args: ["habits", "habits"] }).catch(() => {});

@@ -41,15 +41,29 @@ function fromOfficial(v) {
  */
 function versionRow(c, v, active, all) {
   const from = fromOfficial(v);
-  const installed = from?.installed;
-  const what = installed ?? changed(v);
-  const how = installed ? null : (from?.how ?? madeBy(v, all));
+  const details = h("button", { class: "sm ghost", onclick: () => go(`#/c/${enc(c.id)}/v/${v.version}`) }, "Details");
+  const chip = verChip(v.label ?? v.version, { live: v.version === active });
+  // One from Official Apps says how in a whole line of its own that wraps ("Changed from Official App version 3"),
+  // with when at the right, so a phone shows all of it (the steward, #731).
+  if (from) {
+    const what = from.installed ?? changed(v);
+    const how = from.installed ? null : capital(from.how);
+    return h(
+      "li",
+      {},
+      chip,
+      h("div", { class: "grow" }, what ? h("span", {}, what) : h("span", {}, how), what && how && h("span", { class: "sub" }, how)),
+      h("span", { class: "sub version-when" }, ago(v.createdAt)),
+      details,
+    );
+  }
+  const what = changed(v);
   return h(
     "li",
     {},
-    verChip(v.label ?? v.version, { live: v.version === active }),
-    h("div", { class: "grow" }, h("span", { class: installed ? "" : "clip-1" }, what || ago(v.createdAt)), h("span", { class: "sub clip-1" }, [what && ago(v.createdAt), how].filter(Boolean).join(" · "))),
-    h("button", { class: "sm ghost", onclick: () => go(`#/c/${enc(c.id)}/v/${v.version}`) }, "Details"),
+    chip,
+    h("div", { class: "grow" }, h("span", { class: "clip-1" }, what || ago(v.createdAt)), h("span", { class: "sub clip-1" }, [what && ago(v.createdAt), madeBy(v, all)].filter(Boolean).join(" · "))),
+    details,
   );
 }
 

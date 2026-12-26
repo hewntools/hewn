@@ -883,4 +883,6 @@ body.routing::before { content: ""; position: fixed; z-index: 1000; top: 0; left
 .list > li.hub-version > .pill.ver { margin-top: 2px; }
 /* Its date over its Source code ›, at the right, so the line has the row's width. */
 .hub-version-side { flex: none; align-items: flex-end; gap: 2px; }
+/* When a version from Official Apps was made, at its row's right: its how-line wraps under what it is. */
+.list > li > .version-when { flex: none; }
 } /* @layer hewn */
