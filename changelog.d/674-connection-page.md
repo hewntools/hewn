@@ -1,0 +1,4 @@
+### Changes
+
+- **A connection's page, laid out like an app's.** Its key shows when you set it, with **Replace…** to paste a new one, and its sites sit beside it under **Allowed to**. Settings save when you leave the box. A key the service refuses shows **Failed** under the name, and the key's row says who refused it. See [A connection's page](docs/connections.md#a-connections-page).
+- **A link to the service.** A connection can name its service's site (`link`, ABI 2.9), and its page links to it under its name. The Official connections do. See [the manifest](spec/capability-model.md).

@@ -107,7 +107,7 @@ Every value has its own name and type, and one Garmin didn't record is null (a n
 
 It asks to reach `personal.connectapi.garmin.com` and for a Personal API key. Make one in Garmin Connect on the web, at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken), and paste it in **Set up** on the connection's page in Connections: Garmin shows it only once. No password is typed into Hewn. The connection trades the key for a short-lived token by itself and makes a new one when it runs out; that token stays in memory and is never stored.
 
-Garmin lets a key last a year at most. When it has run out (or you revoked it), the connection shows as **expired** on Connections; where to make a new one is on its page. Open the connection from Connections and **Replace** its key with the new one: it works again without installing it again.
+Garmin lets a key last a year at most. When it has run out (or you revoked it), the connection shows as **expired** on Connections; where to make a new one is on its page. Open the connection from Connections and press **Replace…** beside its key to paste the new one: it works again without installing it again.
 
 Trading the key for a token is a POST, so with `HEWN_NETWORK=get` ([trying a backup](data.md#trying-a-backup-without-it-acting-for-you)) the connection can't read.
 
@@ -190,12 +190,17 @@ Each connection reports its health: **connected**, **expired** (sign in again) o
 
 ## A connection's page
 
-Click a connection on the **Connections** page:
+Click a connection on the **Connections** page. Its sections are in the order an app's page has them:
 - **Operations:** run any of them from a form. `health` is among them only when its check fails, with when it ran and what it found
+- **Allowed to:** its key and the sites it reaches
+  - The key shows when you set it, never its value. **Replace…** opens the same sheet as **Set up**, where you paste a new one.
+  - A site it asks for and you haven't allowed has **Allow** beside it.
+- **Agents:** which of your agents can use it
+- **Settings**, when it has any: sign in again, and its settings, each saved when you leave the box
 - **Used by:** the apps that call it
-- **Settings**, when it has any: sign in again, and its settings, with one Save
+- **Recent calls:** its last calls, as in Activity
 
-The page's head shows the connection's health and what it still needs (a key, a setting), with **Set up** when you have to approve something or fill in a setting.
+The page's head shows the connection's health, with a link to the service's site under its name when the connection names one. **Set up** is there when you have to approve something or fill in a setting. When the service refuses the key, the head says **Failed**, the key's row says who refused it, and **Replace…** is that row's main button.
 
 ![Todo Service's page: connected, its operations (list_tasks, complete_task) and the app that uses it](images/connection-page.png)
 

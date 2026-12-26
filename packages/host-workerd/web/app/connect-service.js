@@ -9,7 +9,7 @@ import { installSheet, toolRef } from "./install.js";
 import { OPEN_WAIT_MS, settled } from "./install-wait.js";
 import { openCapability } from "./tool-actions.js";
 
-export { connectService, installReady, openReady, readyMadeFor };
+export { connectService, installReady, keySheet, openReady, readyMadeFor };
 
 /** The Official tool made for a connection: one on the shelf that needs it, and nothing else that isn't installed. */
 const readyMadeFor = (tools, service) =>
@@ -40,9 +40,10 @@ const linkIn = (text) => {
  * 401 or 403 there) says why under the field, which is empty for the next paste. When the service can't be reached
  * (another answer, a 5xx, a timeout, offline), the key stays in the field and saved, and Save asks again. The sheet
  * stays either way. True once the service takes it. `steps`: the path's steps over the sheet, this one marked.
+ * `secret`: the one to set by its name (a connection's page, Replace…, #674); else the first missing, or the first.
  */
-function keySheet(cap, { steps, tile } = {}) {
-  const secret = cap.requires?.secrets?.find((s) => cap.status.missingSecrets.includes(s.name)) ?? cap.requires?.secrets?.[0];
+function keySheet(cap, { steps, tile, secret: named } = {}) {
+  const secret = (named && cap.requires?.secrets?.find((s) => s.name === named)) || (cap.requires?.secrets?.find((s) => cap.status.missingSecrets.includes(s.name)) ?? cap.requires?.secrets?.[0]);
   const hosts = (cap.requires?.hosts ?? []).filter((x) => !x.startsWith("config:"));
   const word = /token/i.test(secret.name) ? "token" : "key";
   const href = linkIn(secret.description);
