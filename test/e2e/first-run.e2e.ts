@@ -2467,7 +2467,7 @@ try {
     await sv.admin("call", { method: "purge", args: ["long-host-counter", "long-host-counter"] });
   });
 
-  await step("on a phone (390 px): ☰ closes its menu when tapped again; the upload area's line wraps inside it; a page in Official Tools opened from far down the list opens at its top, its head stacked; Source code scrolls down to the code, never the page behind (#662)", async () => {
+  await step("on a phone (390 px): ☰ closes its menu when tapped again; the upload area's line wraps inside it; a page in Official Tools opened from far down the list opens at its top, its head stacked, and Back returns to where the list was; a new query keeps the scroll; Source code scrolls down to the code, never the page behind, and a file picked brings its code up (#662)", async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: "reduce" });
     try {
       await ctx.addCookies(await page.context().cookies());
@@ -2499,6 +2499,11 @@ try {
       await far.scrollIntoViewIfNeeded();
       const listY = await p.evaluate(() => scrollY);
       if (listY < 400) throw new Error(`the list wasn't scrolled far enough to tell (${listY} px)`);
+      // The same page with a new query is no new page: it stays where it was scrolled.
+      await p.evaluate(() => (location.hash = "#/new/tools?keep=1"));
+      await p.waitForTimeout(600);
+      const keptY = await p.evaluate(() => scrollY);
+      if (Math.abs(keptY - listY) > 2) throw new Error(`a new query on the same page moved it from ${listY} to ${keptY} px`);
       await far.tap();
       await p.waitForURL(/#\/new\/tools\/[a-z-]+/);
       const head = p.locator(".hub-page > .info-head");
@@ -2531,6 +2536,24 @@ try {
       if (moved.page !== before) throw new Error(`a drag over Source code scrolled the page behind it (${before} → ${moved.page})`);
       if (moved.sheet < 100) throw new Error(`a drag over Source code didn't scroll the sheet down to the code (${moved.sheet} px)`);
       if (moved.code < 300) throw new Error(`the code has ${Math.round(moved.code)} px under the files`);
+      // A file picked from the list, far above the code, brings its code into view.
+      await sheet.evaluate((d: Element) => (d.scrollTop = 0));
+      await sheet.locator(".code-files > button", { hasText: "capability.json" }).tap();
+      await sheet.locator(".code-head", { hasText: "capability.json" }).waitFor();
+      await p.waitForTimeout(700);
+      const inView = await sheet.evaluate((d: Element) => {
+        const [box, pane] = [d.getBoundingClientRect(), d.querySelector(".code-pane")!.getBoundingClientRect()];
+        return pane.top >= box.top - 1 && pane.top < box.bottom - 100;
+      });
+      if (!inView) throw new Error("a file picked in Source code didn't bring its code into view");
+      await p.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached" });
+      // Back to Official Tools: where the list was, not its top.
+      await p.locator(".glass-bar a", { hasText: "Official Tools" }).first().tap();
+      await cards.nth(6).waitFor();
+      await p.waitForTimeout(400);
+      const backY = await p.evaluate(() => scrollY);
+      if (Math.abs(backY - listY) > 2) throw new Error(`Back to Official Tools landed at ${backY} px, not where the list was (${listY})`);
     } finally {
       await ctx.close();
     }
@@ -4870,6 +4893,30 @@ export const operations = {
         } finally {
           await ctx.close();
         }
+      }
+
+      // Between on a phone (3 columns): a widget there is shorter than the rows it spans, so the rows fit it instead, and
+      // two widgets stacked are one row gap apart, as two rows of apps are (#662).
+      await okJson("Home at Between", compactly("between"));
+      const between = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+      try {
+        await between.addCookies(await page.context().cookies());
+        const p = await between.newPage();
+        await p.goto(`${web}/#/`);
+        await p.locator('.tile-widget.w-large[aria-label="Count, Size Counter widget"]').waitFor();
+        const stacked = await p.evaluate(() => {
+          const grid = document.querySelector(".home-grid")!;
+          const box = (size: string) => document.querySelector(`.tile-widget.w-${size}[aria-label="Count, Size Counter widget"]`)!.getBoundingClientRect();
+          const [medium, large] = [box("medium"), box("large")];
+          const [upper, lower] = medium.top < large.top ? [medium, large] : [large, medium];
+          return { columns: getComputedStyle(grid).gridTemplateColumns.split(" ").length, rowGap: parseFloat(getComputedStyle(grid).rowGap), gap: Math.round(lower.top - upper.bottom) };
+        });
+        if (stacked.columns !== 3) throw new Error(`Between on a 390 px phone has ${stacked.columns} columns, not 3`);
+        if (Math.abs(stacked.gap - stacked.rowGap) > 1) throw new Error(`two stacked widgets at Between on a phone are ${stacked.gap} px apart, not one row gap (${stacked.rowGap} px)`);
+        await p.screenshot({ path: shot("sizes-between-390"), fullPage: true });
+      } finally {
+        await between.close();
+        await okJson("Home at Compact", compactly("compact"));
       }
 
       // A widgets build's page on two phones: each size's preview keeps its box, a stage narrower than its preview

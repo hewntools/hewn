@@ -3,7 +3,7 @@
 import { empty, errorBox, h, setWallpaper } from "../kit.js";
 // No module reads another's binding as it loads, so the order below is free; the client starts at the end of this module.
 import "./appearance.js";
-import { forgetHanded, holdDraws, hues, leaving, loadSettings, moved, opensAtTop, page, pageTrail, releaseHeld } from "./frame.js";
+import { forgetHanded, holdDraws, hues, leaving, loadSettings, moved, opensAt, page, pageTrail, releaseHeld } from "./frame.js";
 import { pageOf } from "./trail.js";
 import { accountsPage } from "./accounts.js";
 import { activityPage } from "./activity.js";
@@ -48,14 +48,15 @@ let shownPage = "";
  */
 const HOLD_MS = 600;
 const BAR_MS = 120;
-async function route() {
+/** `back`: where the page was scrolled to, when this goes back to it in the trail (trail.js scrollBack). */
+async function route(back = null) {
   for (const fn of leaving.splice(0)) fn();
   forgetHanded();
   const refresh = hops === shownAt;
   // Going somewhere closes what's open. A refresh (this page drawn again, after one of its actions) keeps a sheet the
   // owner has opened since: it's theirs, and it's still over the page it belongs to (hewn #345).
   if (!refresh) for (const d of document.querySelectorAll("dialog[open]")) d.close();
-  if (!refresh && pageOf(location.hash) !== shownPage) opensAtTop();
+  if (!refresh && pageOf(location.hash) !== shownPage) opensAt(typeof back === "number" ? back : 0);
   shownPage = pageOf(location.hash);
   const n = ++routing;
   const { page: p, id, sub, arg, q } = parseHash();
@@ -104,7 +105,8 @@ async function route() {
 }
 
 // The trail first: the page drawn next names its Back from it.
-window.addEventListener("hashchange", () => (hops++, moved(), pageTrail.moved(location.hash), route(), pollInbox()));
+// The page left is still on screen here: how far down it was scrolled goes into the trail with it.
+window.addEventListener("hashchange", () => (hops++, moved(), route(pageTrail.moved(location.hash, scrollY)), pollInbox()));
 // Here signed in: the signed-out page that sent this browser on is done with it.
 opened();
 // Until the first screen is drawn the page is empty: boot.js, the page's first module, shows the loader there.

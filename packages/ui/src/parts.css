@@ -76,12 +76,11 @@ label.field.flush { margin: 0; }
 /* ---------- Small parts ---------- */
 /* A pixel glyph inside a button. */
 .btn-glyph { width: 12px; height: 12px; fill: currentColor; flex: none; }
-/* Where files are dropped; .over while one is dragged over it. */
-.drop-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 140px; border: 1.5px dashed var(--border-strong); border-radius: var(--radius-lg); background: var(--surface-2); }
-.drop-zone.over { border-color: var(--accent); background: var(--accent-soft); }
-/* A button's words stay on one line; a drop zone's wrap inside it, centred, on a phone too (hewn #662). */
-.drop-zone { white-space: normal; text-align: center; padding-inline: var(--s4); }
+/* Where files are dropped; .over while one is dragged over it. A button's words stay on one line; a drop zone's wrap
+   inside it, centred, on a phone too (hewn #662). */
+.drop-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 140px; padding-inline: var(--s4); border: 1.5px dashed var(--border-strong); border-radius: var(--radius-lg); background: var(--surface-2); white-space: normal; text-align: center; }
 .drop-zone > span { max-width: 100%; }
+.drop-zone.over { border-color: var(--accent); background: var(--accent-soft); }
 /* Code to edit, on the log surface (in a .code-pane, or on its own). */
 .code-edit { display: block; width: 100%; min-height: 360px; margin: 0; padding: 10px 14px; border: 0; border-radius: 0; resize: vertical; font: max(var(--fs-field-min), 12.5px)/1.75 var(--mono); background: var(--log-bg); color: var(--log-text); }
 .code-pane > textarea.code-edit { background: var(--log-bg); color: var(--log-text); border: 0; box-shadow: none; }
