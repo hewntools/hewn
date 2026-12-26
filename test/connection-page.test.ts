@@ -147,6 +147,10 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       assert.equal(refused.key.sub, "Refused by Site Connection");
       assert.deepEqual([refused.key.button, refused.key.primary], ["Replace…", true]);
       assert.deepEqual(page.errors, []);
+      // Connections says it in the same word.
+      await page.goto(`http://hewn.localhost:${port}/#/connections`, 1500);
+      await page.eval(`new Promise((done) => { const look = () => { const p = [...document.querySelectorAll(".account-row")].find((r) => r.textContent.includes("Site Connection"))?.querySelector(".account-state"); p ? done(true) : setTimeout(look, 50); }; look(); })`);
+      assert.equal(await page.eval<string>(`[...document.querySelectorAll(".account-row")].find((r) => r.textContent.includes("Site Connection")).querySelector(".account-state").textContent`), "Refused");
       // "expired" is in the fixture's code: a stored key that a file holds would stop the next install.
       t.platform.setSecret(USER, "site-connection", "API_KEY", "good-key-1234");
     } finally {

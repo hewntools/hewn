@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
 import { ago, api, appIcon, buttonWaits, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast, verChip } from "../kit.js";
-import { HEALTH } from "./accounts.js";
+import { healthWords } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
@@ -753,10 +753,9 @@ async function connectionPage(c, cap, all, agents, calls) {
   );
   api(`/capabilities/${enc(id)}/health`)
     .then((hl) => {
-      // A key connection's "expired" is the service refusing its key: one word for it on the page, Refused, in red (the
-      // steward's ruling on #674). One that signs in has a sign-in that ran out: Expired, as on Connections.
+      // A secret the service refused: Refused, as on Connections; a sign-in that ran out: Expired (#674).
       const refused = hl.status === "expired" && !signIn;
-      const [dot, word] = refused ? ["danger", "Refused"] : (HEALTH[hl.status] ?? ["warn", hl.status]);
+      const [dot, word] = healthWords(hl.status, { signIn }) ?? ["warn", hl.status];
       // Connected: the word and what it reaches (its detail), nothing more (#673). One that fails says when it was
       // checked too, for the owner to tell an old failure from a new one.
       const ok = hl.status === "connected";
