@@ -47,6 +47,7 @@ export interface ToolSource {
 
 /** One step of getting a connection's secret (ABI 2.9): a sentence, a link to where it's done, a value to copy there. */
 export interface SecretStep {
+  /** One sentence. With a `link`, the words in [ ] carry it ("Open [BotFather], and press Start."); none marked, all of it. */
   text: string;
   /** An https address the step opens. */
   link?: string;

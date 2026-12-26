@@ -22,7 +22,7 @@
         "name": "NOTION_TOKEN",
         "description": "The token of an internal connection you make in Notion. It sees only the databases you share with it. A personal access token from Notion's settings works too: it sees what you see, and runs out within a year.",
         "steps": [
-          {"text": "Open Notion's page for connections, and make a new internal connection for your workspace.", "link": "https://www.notion.so/profile/integrations"},
+          {"text": "Open [Notion's page for connections], and make a new internal connection for your workspace.", "link": "https://www.notion.so/profile/integrations"},
           {"text": "Name it Hewn, save it, and copy its token."},
           {"text": "In Notion, open each database it should see, then ••• › Connections, and add Hewn."}
         ]

@@ -8,7 +8,7 @@ import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { botUsername, keyLink, secretStepItems, grantRow, grantsSheet, grantText, hostOf, keyName, kindPill, setUpText, perCall, providerKeyBlock, reachText, settingRow, signInDialog, tierModel, TIERS, wontRun };
+export { botUsername, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, keyName, kindPill, setUpText, perCall, providerKeyBlock, reachText, settingRow, signInDialog, tierModel, TIERS, wontRun };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
@@ -37,11 +37,24 @@ const botUsername = () => {
 };
 
 /**
- * A secret's own setup steps (ABI 2.9), as `.numbered-steps` items: each sentence, the link it opens, and the value it
- * offers to copy there (`suggest`). Both sheets that ask for a key put them above the paste box.
+ * A step's sentence, its link on its own words: "Open [BotFather], and press Start." links "BotFather ↗". A step with a
+ * link and no [words] is a link as a whole.
+ */
+const stepText = (s) => {
+  if (!s.link) return h("span", {}, s.text.replace(/\[([^\]]+)\]/g, "$1"));
+  const m = /^(.*?)\[([^\]]+)\](.*)$/s.exec(s.text) ?? [null, "", s.text, ""];
+  const a = h("a", { class: "link", href: s.link, target: "_blank", rel: "noopener noreferrer" }, `${m[2]} ↗`);
+  return h("span", {}, m[1], a, m[3].replace(/\[([^\]]+)\]/g, "$1"));
+};
+
+/**
+ * A secret's own setup steps (ABI 2.9), as `.numbered-steps` items: each sentence with its link on its own words, and
+ * the value it offers to copy there (`suggest`). Both sheets that ask for a key put them above the paste box.
  */
 const secretStepItems = (steps) =>
-  steps.map((s) => h("li", {}, h("div", {}, h("span", {}, s.text), s.link && keyLink(s.link), s.suggest === "bot_username" && commandBlock(botUsername(), "Bot username"))));
+  steps.map((s) => h("li", {}, h("div", {}, stepText(s), s.suggest === "bot_username" && commandBlock(botUsername(), "Bot username"))));
+/** The last step, where the key goes: "Paste the token here." for a token, else "Paste the key here." */
+const pasteStep = (name) => `Paste the ${/token/i.test(name) ? "token" : "key"} here.`;
 
 const ACRONYMS = new Set(["API", "ID", "URL", "SSH", "AWS", "IMAP", "SMTP", "HTTP", "HTTPS", "PAT", "OAUTH"]);
 /**
@@ -212,16 +225,17 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
     pill: kindPill(i),
     main: grantText(i, all, { tool }),
     // An optional tool's operation (one it works with but doesn't need) says so, as on its page and in the install sheet.
-    sub: i.kind === "capability" ? `${i.grant.split("/").at(-1).split("@")[0]}${i.optional ? " · optional" : ""}` : i.kind === "secret" ? i.description : null,
+    // A key with its own steps says nothing more above them: the steps are how to make it.
+    sub: i.kind === "capability" ? `${i.grant.split("/").at(-1).split("@")[0]}${i.optional ? " · optional" : ""}` : i.kind === "secret" && !i.steps?.length ? i.description : null,
     mono: i.kind === "capability",
-    extra: secretName ? keyStepsAnd(i.steps, keyField(secretName)) : null,
+    extra: secretName ? keyStepsAnd(i.steps, keyField(secretName), secretName) : null,
     control: sw,
   };
 }
 
-/** A key's field, with its steps (ABI 2.9) numbered above it and "Paste it here." as the last; just the field without. */
-const keyStepsAnd = (steps, field) =>
-  field && steps?.length ? h("ol", { class: "numbered-steps key-numbered" }, secretStepItems(steps), h("li", {}, h("div", {}, h("span", {}, "Paste it here."), field))) : field;
+/** A key's field, with its steps (ABI 2.9) numbered above it and "Paste the token here." as the last; just the field without. */
+const keyStepsAnd = (steps, field, name) =>
+  field && steps?.length ? h("ol", { class: "numbered-steps key-numbered" }, secretStepItems(steps), h("li", {}, h("div", {}, h("span", {}, pasteStep(name)), field))) : field;
 
 /**
  * What a tool may do: pending (a Request, "wants to", one Authorize) or approved ("is allowed to",
@@ -336,7 +350,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
       };
       const keyField = (name) => {
         if (signIn) return null;
-        const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Set · paste to replace", oninput: check });
+        const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Set · paste to replace", "aria-label": keyName(name, c.name), oninput: check });
         secrets.set(name, input);
         return input;
       };

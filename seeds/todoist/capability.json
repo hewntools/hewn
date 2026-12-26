@@ -21,7 +21,7 @@
         "name": "TODOIST_TOKEN",
         "description": "Your Todoist API token. It can do anything in your Todoist, and this connection only reads, completes and adds tasks.",
         "steps": [
-          {"text": "Open the Developer page of Todoist's settings.", "link": "https://app.todoist.com/app/settings/integrations/developer"},
+          {"text": "Open [the Developer page of Todoist's settings].", "link": "https://app.todoist.com/app/settings/integrations/developer"},
           {"text": "Choose Copy API token."}
         ]
       }

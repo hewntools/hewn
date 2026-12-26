@@ -989,9 +989,15 @@ try {
       // Installed: its token sheet, Hewn's own, with where to make one and no field in Get started's screen.
       await getStarted().getByRole("button", { name: "Connect GitHub…" }).click();
       await install.getByRole("button", { name: "Install", exact: true }).click();
-      const key = page.locator("dialog[open]", { hasText: "GitHub's token" });
+      const key = page.locator("dialog[open]", { hasText: "GitHub token" });
       await key.waitFor({ timeout: 60_000 });
-      if ((await key.getByRole("link", { name: /Open github\.com\/settings\/personal-access-tokens\/new/ }).getAttribute("href")) !== "https://github.com/settings/personal-access-tokens/new") throw new Error("the token sheet doesn't link where to make one");
+      // Its steps, the link on their own words, headed by the key's name; its box without a label, as on the Allow sheet; the Keychain line.
+      if ((await key.getByRole("link", { name: "GitHub's page for a new fine-grained token ↗" }).getAttribute("href")) !== "https://github.com/settings/personal-access-tokens/new") throw new Error("the token sheet doesn't link where to make one");
+      await key.getByText("Paste the token here.", { exact: true }).waitFor();
+      await key.getByRole("textbox", { name: "GitHub token" }).or(key.getByPlaceholder("Paste value")).first().waitFor();
+      if (await key.locator("label.field").count()) throw new Error("the token's box has a label");
+      await key.getByText("Secrets go to your Keychain.", { exact: true }).waitFor();
+      if (await key.locator(".notice").count()) throw new Error("the token sheet still has its notice");
       if (await getStarted().locator("input").count()) throw new Error("Get started's screen has a field");
       await page.screenshot({ path: shot("get-started-connect-key") });
       await key.getByRole("button", { name: "Not now" }).click();

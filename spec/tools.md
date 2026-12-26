@@ -320,7 +320,7 @@ Keep connections generic (`list_issues`, `create_issue`); use-case logic belongs
 
 ### A secret's setup steps (since 2.9)
 
-A secret can say how to get it, as `steps`: one to eight short sentences, each with an optional `link` (`https://`). The sheets that ask for the secret show them as numbered steps, with "Paste it here." as the last. Keep `description` to what the secret is; the steps say where to make it.
+A secret can say how to get it, as `steps`: one to eight short sentences, each with an optional `link` (`https://`). Put the words the link goes on in square brackets, as in `"Open [BotFather], and press Start."`: the sheet shows them as the link, with ↗. The sheets that ask for the secret show the steps numbered, with "Paste the token here." (or "the key") as the last, and no description above them. Keep `description` to what the secret is, for agents and for a sheet without steps.
 
 A step can carry `suggest`, a value the sheet offers to copy at that step. `bot_username` is a fresh Telegram bot username that's likely free, such as `hewn_family_k7_bot`.
 
@@ -329,7 +329,7 @@ A step can carry `suggest`, a value the sheet offers to copy at that step. `bot_
   "name": "BOT_TOKEN",
   "description": "Your bot's token, from Telegram's BotFather",
   "steps": [
-    { "text": "Open BotFather, Telegram's own bot for making bots, and press Start.", "link": "https://t.me/BotFather" },
+    { "text": "Open [BotFather], Telegram's own bot for making bots, and press Start.", "link": "https://t.me/BotFather" },
     { "text": "Send it /newbot, then give your bot a name." },
     { "text": "Give it a username that ends in bot. This one is likely free:", "suggest": "bot_username" },
     { "text": "BotFather answers with your bot's token. Copy it." }

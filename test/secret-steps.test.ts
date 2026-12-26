@@ -56,8 +56,12 @@ describe("a secret's setup steps", () => {
         seen.push(d);
         assert.ok(s.steps?.length, `${d}: ${s.name} has no steps`);
         for (const step of s.steps!) {
-          assert.match(step.text, /^[A-Z].*[.:]$/u, `${d}: "${step.text}" is a whole sentence`);
-          if (step.link) assert.match(step.link, /^https:\/\//, `${d}: ${step.link}`);
+          assert.match(step.text.replace(/\[|\]/g, ""), /^[A-Z].*[.:]$/u, `${d}: "${step.text}" is a whole sentence`);
+          if (step.link) {
+            assert.match(step.link, /^https:\/\//, `${d}: ${step.link}`);
+            // The link sits on its own words, not on a bare address after the sentence.
+            assert.equal(step.text.match(/\[[^\]]+\]/g)?.length, 1, `${d}: "${step.text}" marks the words its link is on`);
+          } else assert.doesNotMatch(step.text, /\[|\]/, `${d}: "${step.text}" has no link to mark words for`);
         }
       }
     }

@@ -15,7 +15,7 @@
         "name": "GARMIN_API_KEY",
         "description": "A Personal API key from Garmin Connect. It lasts a year at most, and the connection says when it has expired.",
         "steps": [
-          {"text": "Open Personal API in Garmin Connect's settings, on the web.", "link": "https://connect.garmin.com/app/settings/personalApiToken"},
+          {"text": "Open [Personal API in Garmin Connect's settings], on the web.", "link": "https://connect.garmin.com/app/settings/personalApiToken"},
           {"text": "Create a key, and copy it: Garmin shows it only once."}
         ]
       }
