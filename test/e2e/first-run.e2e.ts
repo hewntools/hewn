@@ -971,12 +971,12 @@ try {
       await page.waitForURL(/#\/b\/[^?]+\?guide=get-started$/, { timeout: 60_000 });
       const strip = page.locator(".guide-strip");
       await page.getByText("Idea Tracker is ready").waitFor({ timeout: 60_000 });
-      await strip.getByRole("link", { name: "Back to Get started ›" }).waitFor();
+      await strip.getByRole("link", { name: /Back to .*Get started ›/ }).waitFor();
       await page.locator(".build-head").getByRole("button", { name: "Open" }).click();
       await page.waitForURL(/#\/app\/idea-tracker\?guide=get-started$/);
       await page.frameLocator(".app-frame").locator("body").waitFor();
       await page.goBack();
-      await strip.getByRole("link", { name: "Back to Get started ›" }).click();
+      await strip.getByRole("link", { name: /Back to .*Get started ›/ }).click();
       await page.waitForURL(/#\/app\/get-started$/);
       await getStarted().getByRole("heading", { name: "Let an agent use your apps" }).waitFor();
       // Home has it beside Get started, and stays Home: Get started opens by itself only while it's the only tool.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A build: its page, or the panel in the change drawer.
-import { actorLabel, api, appIcon, builderLabel, buttonWaits, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, requiredGrants, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, withCommand } from "../kit.js";
+import { actorLabel, api, appIcon, builderLabel, capRef, buttonWaits, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, requiredGrants, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, withCommand } from "../kit.js";
 import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
 import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -134,8 +134,7 @@ async function buildPage(id, q) {
       // bare-name: the strip's label beside Get started's own icon.
       h("b", {}, "Get started"),
       h("span", { class: "grow" }),
-      // bare-name: the strip's own icon and label name it, beside this link.
-      h("a", { class: "btn primary sm", href: `#/app/${GET_STARTED}` }, "Back to Get started ›"),
+      h("a", { class: "btn primary sm", href: `#/app/${GET_STARTED}` }, "Back to ", capRef(guide, GET_STARTED, { size: 16 }), " ›"),
     );
   view(...moment({ left: "-60px", bottom: "-20px" }, topBar(""), sandboxNotice(), h("div", { class: "build-center" }, strip ? h("div", { class: "guide-return" }, strip, panel.el) : panel.el)));
 }
