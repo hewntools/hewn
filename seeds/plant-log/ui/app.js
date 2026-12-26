@@ -136,6 +136,8 @@ const isDue = (p) => p.status === "overdue" || p.status === "today";
 const feedDue = (p) => p.feed_status === "overdue" || p.feed_status === "today";
 
 const EVENT_LABEL = { watered: "Watered", fed: "Fed", repotted: "Repotted", note: "Note" };
+// What an entry is, as a thing: "Watering deleted".
+const EVENT_NOUN = { watered: "Watering", fed: "Feeding", repotted: "Repotting", note: "Note" };
 
 // ---------- icons and the pot ----------
 
@@ -1256,7 +1258,7 @@ app.addEventListener("click", async (e) => {
       try {
         await call("delete_event", { id });
         const plantId = state.plant.id;
-        toast(`${EVENT_LABEL[ev.type]} entry deleted`, {
+        toast(`${EVENT_NOUN[ev.type] ?? "Entry"} deleted`, {
           label: "Undo",
           run: async () => {
             try {
