@@ -75,7 +75,7 @@ One **Allow** does it all. The card has the rows the tool's **Authorize** sheet 
 - Allow gives what's switched on and sets the values in the same step as the version goes live: if that fails, nothing is given or set.
 - Beside **Allow**, a warning says what won't work: a switch you turned off ("won't run until you allow it to reach …"; for a change to a tool you use, "stops working until": a tool that isn't ready takes no calls), or a field still empty, which is why Allow waits. After Allow, a tool that's live but not ready says the same on its build page, with **Authorize…** to fix it.
 - Anything you said no to on the version it replaces, and the card doesn't name, stays said no to.
-- To take access back later, use the tool's Info page. A change you make yourself goes live at once, and what it asks for is on the tool's **Authorize** sheet.
+- To take access back later, use the tool's Info page. A change you make yourself goes live at once, and what it asks for is on the tool's **Authorize** sheet. That sheet opens on the build's page once it's live. If you've left the page by then, it doesn't open, and the tool's Info page has it.
 
 **Try it** (when it has a screen), the play tile at the start of its row and the screenshots open a preview of that screen in a new tab, marked with the version it would be, on the tool's sample data, never yours, to use before you decide. A tool without sample data starts empty, and the card says so.
 

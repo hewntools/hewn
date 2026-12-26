@@ -324,14 +324,14 @@ describe("seeds", () => {
       assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect !== "read").map((o: { name: string }) => o.name), []);
     });
 
-    test("lists issues (pull requests left out), only one person's, a page at a time; reads one with labels, milestone and comments; names the token's account", async () => {
+    test("lists issues (pull requests left out), only one person's, a page at a time; reads one with labels, milestone and comments, a pull request too; names the token's account", async () => {
       await connect();
       const fake = fakeGitHub((url) => {
         if (url.pathname === "/user") return Response.json({ login: "octo", name: "Octo Cat", html_url: "https://github.com/octo" }, { headers: { "github-authentication-token-expiration": "2027-03-01 00:00:00 UTC" } });
         if (url.pathname === "/repos/o/r/issues") return Response.json([issue(7), issue(6, { pull_request: {} }), issue(5)], { headers: { link: '<https://api.github.com/repositories/1/issues?state=all&page=3>; rel="next", <https://api.github.com/repositories/1/issues?page=9>; rel="last"' } });
         if (url.pathname === "/repos/o/r/issues/7") return Response.json(issue(7, { comments: 2, state: "closed", state_reason: "completed", closed_at: "2026-12-03T10:00:00Z" }));
         if (url.pathname === "/repos/o/r/issues/7/comments") return Response.json([1, 2].map((n) => ({ user: { login: `c${n}` }, body: `Comment ${n}`, created_at: "2026-12-02T10:00:00Z", html_url: `https://github.com/o/r/issues/7#c${n}` })));
-        if (url.pathname === "/repos/o/r/issues/6") return Response.json(issue(6, { pull_request: {} }));
+        if (url.pathname === "/repos/o/r/issues/6") return Response.json(issue(6, { pull_request: { merged_at: "2026-12-03T10:00:00Z" }, state: "closed", closed_at: "2026-12-03T10:00:00Z" }));
         return Response.json({ message: "Not Found" }, { status: 404 });
       });
       try {
@@ -345,7 +345,10 @@ describe("seeds", () => {
         const one = await call("github", "get_issue", { repo: "o/r", number: 7 });
         assert.deepEqual([one.state, one.state_reason, one.labels, one.milestone, one.comment_count], ["closed", "completed", ["bug"], { number: 3, title: "0.5.0", state: "open", due_on: null }, 2]);
         assert.deepEqual(one.comments.map((c: { author: string; body: string }) => `${c.author}: ${c.body}`), ["c1: Comment 1", "c2: Comment 2"]);
-        await assert.rejects(call("github", "get_issue", { repo: "o/r", number: 6 }), /is a pull request, not an issue/);
+        assert.equal(one.pull_request, false);
+        // A pull request reads like an issue; merged is why it was closed.
+        const pr = await call("github", "get_issue", { repo: "o/r", number: 6 });
+        assert.deepEqual([pr.number, pr.pull_request, pr.state, pr.state_reason], [6, true, "closed", "merged"]);
         await assert.rejects(call("github", "list_issues", { repo: "o/private" }), /isn't there, or this token can't read it/);
         // Reading only: every request a GET to api.github.com, with the token.
         assert.ok(fake.seen.length >= 6);
@@ -479,14 +482,36 @@ describe("seeds", () => {
           assert.deepEqual([by(2).changes, by(2).priority, by(2).note], [[], "high", "Mine."]);
 
           const attention = await call("issue-tracker", "needs_attention");
-          assert.deepEqual(attention.issues.map((i: { number: number; reasons: string[] }) => [i.number, i.reasons]), [[2, ["High priority"]], [4, ["New"]], [3, ["3 new comments", "Labelled confirmed"]], [1, ["Closed as not planned"]]]);
-          assert.equal((await call("issue-tracker", "widget_attention")).count, 4);
+          // #2 is marked high but nothing changed on it: a priority alone doesn't make it need you.
+          assert.deepEqual(attention.issues.map((i: { number: number; reasons: string[] }) => [i.number, i.reasons]), [[4, ["New"]], [3, ["3 new comments", "Labelled confirmed"]], [1, ["Closed as not planned"]]]);
+          assert.equal((await call("issue-tracker", "widget_attention")).count, 3);
           await call("issue-tracker", "mark_seen", { repo: "o/r" });
-          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues.map((i: { number: number }) => i.number), [2]);
+          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues, []);
 
           assert.ok(fake.seen.length > 0);
           assert.deepEqual([...new Set(fake.seen.map((s) => `${s.method} ${s.url.host}`))], ["GET api.github.com"], "it only reads, and only GitHub's API");
           assert.ok(fake.seen.every((s) => s.auth === `Bearer ${TOKEN}`), "the token goes with the connection's requests");
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("follows a pull request like an issue: its link is read, and merging it is news", async () => {
+        await connect();
+        await tracker();
+        let merged = false;
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/repos/o/r/issues/9") return Response.json(issue(9, merged ? { pull_request: { merged_at: "2026-12-05T10:00:00Z" }, state: "closed", closed_at: "2026-12-05T10:00:00Z" } : { pull_request: { merged_at: null } }));
+          return new Response("[]", { status: 404 });
+        });
+        try {
+          assert.deepEqual(await call("issue-tracker", "follow_issue", { repo: "o/r", number: 9 }), { follows: [{ repo: "o/r", number: 9, issues: 1, error: null }], changed: 0 });
+          assert.deepEqual([(await call("issue-tracker", "get_issue", { repo: "o/r", number: 9 })).state], ["open"]);
+          merged = true;
+          await call("issue-tracker", "refresh");
+          const one = await call("issue-tracker", "get_issue", { repo: "o/r", number: 9 });
+          assert.deepEqual([one.state, one.state_reason, one.changes], ["closed", "merged", [{ kind: "closed", text: "Merged" }]]);
+          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues.map((i: { number: number; reasons: string[] }) => [i.number, i.reasons]), [[9, ["Merged"]]]);
         } finally {
           fake.restore();
         }
@@ -884,6 +909,8 @@ describe("seeds", () => {
           await installFrom(t.platform, join(SEEDS, "github"));
           await installFrom(t.platform, join(SEEDS, "issue-tracker"));
           t.platform.approveGrants(USER, "issue-tracker");
+          // The first save is what was there when following started; #7 comes after it, so it's new.
+          await call("issue-tracker", "save_issues", { repo: "o/r", issues: [{ number: 6, title: "Old", state: "closed", labels: [] }] });
           await call("issue-tracker", "save_issues", { repo: "o/r", issues: [{ number: 7, title: "Crash on start", state: "open", labels: [] }] });
           await call("issue-tracker", "set_note", { repo: "o/r", number: 7, priority: "urgent" });
           t.platform.approveGrants(USER, "daily-brief");
@@ -894,13 +921,13 @@ describe("seeds", () => {
             [
               ["habits", "yesterday", "Habits yesterday: 1 of 2 done. Missed: Walk.", true],
               ["habits", "streaks", "Streaks: Read, 3 days.", true],
-              ["issue-tracker", "attention", "Issues: 1 needs you. First: r#7 Crash on start (urgent).", true],
+              ["issue-tracker", "attention", "Issues: 1 needs you. First: r#7 Crash on start (new).", true],
             ],
           );
           await call("daily-brief", "set_line", { tool: "habits", line: "streaks", on: false });
           const sent = await call("daily-brief", "send_brief");
           assert.equal(sent.lines, 2);
-          assert.equal(briefs()[0].text, `${heading()}\n\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n• Issues: 1 needs you. First: r#7 Crash on start (urgent).`);
+          assert.equal(briefs()[0].text, `${heading()}\n\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n• Issues: 1 needs you. First: r#7 Crash on start (new).`);
           assert.equal((await call("daily-brief", "preview")).lines[1].on, false, "still listed, marked off");
         } finally {
           fake.restore();

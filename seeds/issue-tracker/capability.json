@@ -2,7 +2,7 @@
   "id": "issue-tracker",
   "name": "Issue Tracker",
   "purpose": "Follow issues on GitHub across the repositories you care about: each issue's state and labels, what changed since you last looked, your own priority and note on each, and what needs your attention by one rule, on its screen, in a widget and for agents. GitHub is read through the GitHub connection, and nothing is written there.",
-  "description": "Follows whole repositories (their open issues) or single issues, read through the GitHub connection's list_issues and get_issue. It keeps each issue as GitHub last gave it and as you last saw it, so it can say what changed: new, closed, reopened, new comments, labels, a new title. Your priority and note on an issue stay in the tool. What needs attention: anything changed since you looked, and open issues you marked urgent or high.",
+  "description": "Follows whole repositories (their open issues) or single issues, read through the GitHub connection's list_issues and get_issue. It keeps each issue as GitHub last gave it and as you last saw it, so it can say what changed: new, closed, reopened, new comments, labels, a new title. Your priority and note on an issue stay in the tool. A single pull request can be followed like an issue. What needs attention: anything changed since you looked; your priority orders it.",
   "abi": "2.8",
   "license": "Apache-2.0",
   "hue": 192,
@@ -959,7 +959,7 @@
     },
     {
       "name": "needs_attention",
-      "description": "What needs your attention, by one rule, the same list the screen and the widget show: every issue with something new since you last looked (new, closed, reopened, new comments, labels, retitled), and every open issue you marked urgent or high. Urgent first, then high, then the rest by their latest change. `reasons` says why each is there.",
+      "description": "What needs your attention, by one rule, the same list the screen and the widget show: every issue or pull request with something new since you last looked (new, closed, merged, reopened, new comments, labels, retitled). Open ones you marked urgent come first, then high, then the rest by their latest change; a priority alone doesn't put one on the list. `reasons` says why each is there.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {

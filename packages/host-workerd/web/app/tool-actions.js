@@ -58,7 +58,7 @@ const fixSuspended = (c) => openChange(c, { m: "It worked for more than 10 secon
 /** Resume: it runs again. Resolves whether it did. */
 const resumeSuspended = (c) =>
   api(`/capabilities/${enc(c.id)}/resume`, { method: "POST" }).then(
-    () => (invalidateCaps(), toast(`${c.name} resumed`), true),
+    () => (invalidateCaps(), toast([capRef(c, c.id), " resumed"]), true),
     (e) => (fail(e), false),
   );
 
@@ -175,7 +175,7 @@ async function setOnHome(c, on, undo = true) {
     const again = location.hash === "" || location.hash === "#/" ? routeAgain({ once: true }) : () => {};
     return setOnHome(c, true, false).then(() => again());
   };
-  toast(on ? `${c.name} is on Home again` : `${c.name} is off Home. You can still find it by searching, and your agents can still find it as normal.`, undo && !on ? { undo: back } : {});
+  toast([capRef(c, c.id), on ? " is on Home again" : " is off Home. You can still find it by searching, and your agents can still find it as normal."], undo && !on ? { undo: back } : {});
 }
 
 /**
@@ -243,7 +243,7 @@ async function rollbackTo(c, version) {
   const id = enc(c.id);
   const r = await api(`/capabilities/${id}/rollback`, { method: "POST", body: { version } });
   invalidateCaps();
-  toast(`${c.name} is back on v${r.to}`, {
+  toast([capRef(c, c.id), ` is back on v${r.to}`], {
     // The page shown when Undo is pressed, drawn again once it's done, if the owner is still there: its path, as a tool's
     // page rewrites its query when the drawer opens or closes (replaceState).
     undo: () => {
@@ -357,7 +357,7 @@ function inlineRename(c, labelEl, { onSaved } = {}) {
       invalidateCaps();
       labelEl.textContent = name;
       c.name = name;
-      toast(`Renamed to ${name}`);
+      toast(["Renamed to ", capRef({ ...c, name }, c.id)]);
       onSaved?.(name);
     } catch (e) {
       fail(e);
@@ -406,13 +406,13 @@ async function deleteDialog(c) {
   try {
     await api(`/capabilities/${enc(c.id)}`, { method: "DELETE", body: { confirm: c.id } });
     invalidateCaps();
-    toast(`Deleted ${c.name}`, {
+    toast(["Deleted ", capRef(c, c.id)], {
       dot: "",
       undo: async () => {
         const again = routeAgain({ once: true, ignoreQuery: true });
         await api(`/capabilities/${enc(c.id)}/restore`, { method: "POST" });
         invalidateCaps();
-        toast(`Restored ${c.name}`);
+        toast(["Restored ", capRef(c, c.id)]);
         again();
       },
     });
