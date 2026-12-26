@@ -28,7 +28,7 @@ const shareIcon = () =>
 const shareButton = (c, { version } = {}) => h("button", { class: "with-icon", onclick: () => shareSheet(c, { version }).catch(fail) }, shareIcon(), "Share…");
 
 /** What Ask builder asks for: sample data, written the way the brief says. */
-const ASK_SAMPLE = "Add sample data: sample/calls.json with made-up entries that show what the tool does (it fills an empty tool when someone installs it, and its screenshots).";
+const ASK_SAMPLE = "Add sample data: sample/calls.json with made-up entries that show what the app does (it fills an empty app when someone installs it, and its screenshots).";
 /** A finding that stops the share: one of your own keys, or anything shaped like a key (no Hewn would install it). */
 const blocks = (f) => !!f.blocks;
 
@@ -85,7 +85,7 @@ async function shareSheet(c, { version } = {}) {
         const select = h("select", { class: "license-select", "aria-label": "License", onchange: (e) => setLicense({ license: e.target.value }) }, l.choices.map((x) => h("option", { value: x.id, selected: x.id === l.id }, x.label)));
         // The line follows the name as it's typed; saving it redraws nothing, so a click on Download right after still counts.
         const notice = h("span", { class: "sub mono" }, l.copyright);
-        const holder = h("input", { type: "text", value: l.holder ?? "", placeholder: `the ${check.name} authors`, maxLength: 80, "aria-label": "Your name, for the copyright line of all your tools" });
+        const holder = h("input", { type: "text", value: l.holder ?? "", placeholder: `the ${check.name} authors`, maxLength: 80, "aria-label": "Your name, for the copyright line of all your apps" });
         holder.addEventListener("input", () => {
           const who = holder.value.trim() || `the ${check.name} authors`;
           notice.textContent = l.id === "CC0-1.0" ? `To the extent possible under law, ${who} ${holder.value.trim() ? "has" : "have"} waived all copyright and related or neighboring rights to ${check.name}.` : l.copyright.replace(/^(Copyright \(c\) \d+ ).*$/, (_, head) => head + who);
@@ -111,7 +111,7 @@ async function shareSheet(c, { version } = {}) {
                   { class: "grow stack-xs" },
                   notice,
                   // Someone else's work: never the owner's name, and the notice it came with travels on.
-                  l.elsewhere ? h("span", { class: "small faint" }, "Someone else's work: the notice it came with goes with it.") : h("label", { class: "field flush" }, h("span", { class: "label" }, "Your name, optional, for all your tools"), holder),
+                  l.elsewhere ? h("span", { class: "small faint" }, "Someone else's work: the notice it came with goes with it.") : h("label", { class: "field flush" }, h("span", { class: "label" }, "Your name, optional, for all your apps"), holder),
                 ),
               ),
           ),
@@ -143,7 +143,7 @@ async function shareSheet(c, { version } = {}) {
               "div",
               { class: "notice danger info-notice" },
               h("span", { class: "grow" }, keys.length === 1 ? [h("span", { class: "mono" }, where[0]), keys[0].kind === "secret" ? ` is ${keys[0].label}. Remove it, then share again.` : ` ${keys[0].label[0].toLowerCase()}${keys[0].label.slice(1)}. Remove it, then share again.`] : `${keys.length} ${keys.every((f) => f.kind === "secret") ? "of your own keys are" : "keys are"} in it (below). Remove them, then share again.`),
-              h("button", { class: "sm", onclick: () => (close(), openChange(c, { m: `Remove the ${where.length > 1 ? "values" : "value"} hard-coded in ${where.join(", ")}; ${where.length > 1 ? "they" : "it"} must not be in the code. Read ${where.length > 1 ? "them" : "it"} from a setting or a key the tool asks for instead.` })) }, "Change…"),
+              h("button", { class: "sm", onclick: () => (close(), openChange(c, { m: `Remove the ${where.length > 1 ? "values" : "value"} hard-coded in ${where.join(", ")}; ${where.length > 1 ? "they" : "it"} must not be in the code. Read ${where.length > 1 ? "them" : "it"} from a setting or a key the app asks for instead.` })) }, "Change…"),
             ),
           h(
             "div",
@@ -210,7 +210,7 @@ function linkSheet(c, version, license) {
       const line = h("div", { class: "small" });
       const sayLine = () => {
         line.className = expires === "never" ? "small error" : "small muted";
-        line.textContent = expires === "never" ? "Anyone with this link can install this tool until you revoke it." : `Anyone with this link can install this version for ${EXPIRES.find(([k]) => k === expires)[1]}, until you revoke it.`;
+        line.textContent = expires === "never" ? "Anyone with this link can install this app until you revoke it." : `Anyone with this link can install this version for ${EXPIRES.find(([k]) => k === expires)[1]}, until you revoke it.`;
       };
       const pick = segmented(EXPIRES, expires, (k) => ((expires = k), sayLine()), { label: "Expires" });
       pick.classList.add("self-start");
@@ -293,7 +293,7 @@ async function samplePage(id) {
     { class: "card info-section sample-guide" },
     h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "The format")),
     h("pre", { class: "log sample-example" }, `[\n  { "operation": "${writes[0]?.name ?? "add_item"}",\n    "input": { … } },\n  { "operation": "…", "version": 1,\n    "input": { … } }\n]`),
-    h("div", { class: "small muted" }, "A list of calls, run in order on an empty tool. ", h("span", { class: "mono" }, "input"), " is what the operation takes; ", h("span", { class: "mono" }, "version"), " pins an operation version (else the newest)."),
+    h("div", { class: "small muted" }, "A list of calls, run in order on an empty app. ", h("span", { class: "mono" }, "input"), " is what the operation takes; ", h("span", { class: "mono" }, "version"), " pins an operation version (else the newest)."),
     h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, `What it takes · ${writes.length}`)),
     h(
       "ul",
@@ -323,11 +323,11 @@ async function samplePage(id) {
     h(
       "main",
       { class: "column info", style: { "--w": "1100px" } },
-      h("div", { class: "info-head" }, appIcon(c, { size: 44 }), h("div", { class: "grow col" }, h("h1", { class: "title-lg" }, `Sample data · ${cap.name}`), h("span", { class: "muted small" }, "sample/calls.json · what the tool looks like in use"))),
+      h("div", { class: "info-head" }, appIcon(c, { size: 44 }), h("div", { class: "grow col" }, h("h1", { class: "title-lg" }, `Sample data · ${cap.name}`), h("span", { class: "muted small" }, "sample/calls.json · what the app looks like in use"))),
       h(
         "div",
         { class: "small muted" },
-        "Calls to its operations, in order, that show it in use: when someone installs it with sample data, and in its screenshots. Use local writes with made-up entries, or a local read for a tool with no data of its own. No keys, settings, network, other tools or model, and nothing of your own. ",
+        "Calls to its operations, in order, that show it in use: when someone installs it with sample data, and in its screenshots. Use local writes with made-up entries, or a local read for an app with no data of its own. No keys, settings, network, other apps or model, and nothing of your own. ",
         h("button", { class: "link sm", onclick: () => openChange(c, { m: ASK_SAMPLE }) }, "Ask builder instead ›"),
       ),
       h(
@@ -339,7 +339,7 @@ async function samplePage(id) {
           h("div", { class: "card code-pane" }, h("div", { class: "code-head" }, h("span", { class: "mono small grow" }, "sample/calls.json")), text),
           status,
           h("div", { class: "row end" }, h("a", { class: "btn", href: `#/c/${enc(id)}` }, "Cancel"), save),
-          h("div", { class: "small faint" }, "Saving makes a new version (no builder runs). It goes live only if every call replays without an error on an empty tool."),
+          h("div", { class: "small faint" }, "Saving makes a new version (no builder runs). It goes live only if every call replays without an error on an empty app."),
         ),
         guide,
       ),

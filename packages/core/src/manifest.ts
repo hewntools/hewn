@@ -99,7 +99,7 @@ export function stampSource(m: CapabilityManifest, source: ToolSource | null): C
  */
 export function sourceWords(s: ToolSource, long = false): string {
   if (long && s.from === "link") return `from a link · ${s.host ?? "unknown"}`;
-  const where = s.from === "hub" ? "from Official Tools" : s.from === "link" ? `from ${s.host ?? "a link"}` : "from a file";
+  const where = s.from === "hub" ? "from Official Apps" : s.from === "link" ? `from ${s.host ?? "a link"}` : "from a file";
   // "Official" is in the name already: nothing to add.
   return long && s.from !== "hub" ? `${where} · ${s.name ?? s.id} v${s.version}` : where;
 }

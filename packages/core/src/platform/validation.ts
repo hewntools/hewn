@@ -185,7 +185,7 @@ export class Validation extends Domain {
     // npm runs on the machine, outside the builder's sandbox: registry versions only, and no npm settings
     // (read from the whole workspace: an .npmrc never becomes part of a version, but npm would read it).
     const npmProblems = dependencyProblems(workspace);
-    if (npmProblems.length) fail("npm won't install this tool's dependencies", npmProblems);
+    if (npmProblems.length) fail("npm won't install this app's dependencies", npmProblems);
     const files = versionFiles(workspace);
     let bundled: { js: string; log: string[]; audit?: Audit };
     try {
@@ -219,7 +219,7 @@ export class Validation extends Domain {
     } catch (e) {
       const stalled = this.d.stalls.stalledRun(build.id);
       this.d.stalls.forgetRun(build.id);
-      return fail(stalled ? `${stalled}, so Hewn's tools were restarted` : `implementation failed to load: ${(e as Error).message}`);
+      return fail(stalled ? `${stalled}, so Hewn's apps were restarted` : `implementation failed to load: ${(e as Error).message}`);
     }
     const exported = new Set(exportedKeys);
     const missing = manifest.operations.map((o) => opKey(o.name, o.version)).filter((k) => !exported.has(k));
@@ -344,7 +344,7 @@ export class Validation extends Domain {
       // build or a check restarts Hewn's tools once at most.
       const stopIfStalled = () => {
         const stalled = this.d.stalls.stalledRun(build.id);
-        if (stalled) throw new Error(`${stalled}, so Hewn's tools were restarted; the rest wasn't run`);
+        if (stalled) throw new Error(`${stalled}, so Hewn's apps were restarted; the rest wasn't run`);
         if (this.registry.getBuild(build.id)?.status === "failed") throw new Error("stopped: the build failed");
       };
       await this.runtime.dropState(testState);
@@ -1095,7 +1095,7 @@ export class Validation extends Domain {
         const details = (e instanceof PlatformError ? e.details : undefined) as { stalled?: boolean; heldUp?: boolean } | undefined;
         const message = (e as Error).message;
         if (details?.stalled) return { skip: "stalled", stop: true };
-        if (details?.heldUp) return { skip: "another tool held Hewn's tools up while it ran" };
+        if (details?.heldUp) return { skip: "another app held Hewn's apps up while it ran" };
         if (/timed out \(call chain deadline\)$/.test(message)) return { skip: `the reads' ${NO_LOSS_READS_MS / 1000} s were up` };
         if (opts.twice && /read-only: refused/.test(message)) return { skip: "it writes when it reads" };
         return { error: message };
@@ -1117,7 +1117,7 @@ export class Validation extends Domain {
       }
       if ("stop" in r && r.stop) {
         const rest = reads.slice(i + 1).map((x) => x.key);
-        await opts.onSkip?.(`${key} left out (it worked for more than ${STALL_MS / 1000} seconds without a pause, so Hewn's tools were restarted)${rest.length ? `, and ${rest.join(", ")} not called` : ""}`);
+        await opts.onSkip?.(`${key} left out (it worked for more than ${STALL_MS / 1000} seconds without a pause, so Hewn's apps were restarted)${rest.length ? `, and ${rest.join(", ")} not called` : ""}`);
         break;
       }
       if ("skip" in r) {
@@ -1144,7 +1144,7 @@ export class Validation extends Domain {
       // Nothing is granted, so a call to another tool fails as any call before the owner's Allow does: `not_allowed`,
       // which a tool can read to show "not yet" rather than an error (spec/tools.md, Sample data).
       async (call) => {
-        throw new PlatformError("not_allowed", `sample data can't call other tools (${call.capabilityId})`);
+        throw new PlatformError("not_allowed", `sample data can't call other apps (${call.capabilityId})`);
       },
       manifest.requires?.model && abiAtLeast(manifest, "2.2")
         ? async () => {
