@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The grants sheet (what a tool may do, to authorize or revoke), and signing in to a connection.
-import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, kindTag, modal, requestRows, secretWords, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
+import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, kindTag, modal, requestRows, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { put } from "./frame.js";
 import { hostOf, privateHost } from "./hosts.js";
@@ -356,7 +356,7 @@ function approvedSheet(capId, c, cap, items, all, close) {
       ...current.map((i) => {
         const isSecret = i.kind === "secret";
         const action = i.kind === "model" ? null : h("button", { class: "link sm" }, isSecret ? "Replace" : "Revoke");
-        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: c.name }), isSecret && i.description && h("span", { class: "sub" }, secretWords(i.description)), i.kind === "model" && h("span", { class: "sub" }, i.label)), action);
+        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: c.name }), isSecret && i.description && h("span", { class: "sub" }, i.description), i.kind === "model" && h("span", { class: "sub" }, i.label)), action);
         action?.addEventListener("click", async () => {
           if (isSecret) {
             const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste new value" });

@@ -620,12 +620,6 @@ export function pickerSheet({ icon, title, sub, options, value = null, note, con
 }
 
 /** Step pills for a multi-step Form: "1 · Account ✓", "2 · Code". */
-/**
- * A secret's description as people read it (#651): a web address in brackets, where to make it, comes out of the words;
- * the sheet that asks for it shows it as its link instead.
- */
-export const secretWords = (text) => (text ?? "").replace(/\s*\((?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s)]*\)/gi, "").trim();
-
 /** A sheet's steps as pills. A label is words, or a function that draws it (a tool with its glyph: drawn anew each time). */
 export const sheetSteps = (labels, at) =>
   h("div", { class: "sheet-steps" }, labels.map((l, i) => h("span", { class: `pill ${i < at ? "ok" : i === at ? "accent" : ""}` }, `${i + 1} · `, typeof l === "function" ? l() : l, i < at ? " ✓" : "")));
