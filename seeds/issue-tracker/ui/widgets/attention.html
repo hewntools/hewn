@@ -69,7 +69,7 @@
   <div class="it m">
     <div class="head"><p class="count">{{shown}}</p><p class="word">{{word}}</p>{{#mMore}}<span class="rest">{{mMore}}</span>{{/mMore}}</div>
     {{#nothing}}<p class="hint">Follow a repository on Issue Tracker's page. What needs you shows here.</p>{{/nothing}}
-    {{#none}}<p class="calm">All caught up</p>{{#failed}}<p class="warn">Something couldn't be fetched: see the tool.</p>{{/failed}}{{/none}}
+    {{#none}}<p class="calm">All caught up</p>{{#failed}}<p class="warn">Something couldn't be fetched: see Issue Tracker's page.</p>{{/failed}}{{/none}}
     {{#unfetched}}<p class="hint">Not fetched from GitHub yet. Refresh on Issue Tracker's page, and what needs you shows here.</p>{{/unfetched}}
     <div class="rows">
       {{#m}}<div class="row {{tone}}" data-open="ui#i-{{key}}"><i class="flag"></i><div class="txt"><p class="title">{{title}}</p><p class="meta"><span>{{at}}</span><b>{{why}}</b><span>{{more}}</span></p></div></div>{{/m}}
@@ -82,7 +82,7 @@
     <div class="head"><p class="count">{{shown}}</p><p class="word">{{word}}</p></div>
     {{#nothing}}<p class="calm">Nothing followed yet</p><p class="hint">Follow a repository or an issue on Issue Tracker's page. When someone mentions you, or replies after your last comment, it shows here.</p>{{/nothing}}
     {{#unfetched}}<p class="calm">Not fetched yet</p><p class="hint">What you follow hasn't been fetched from GitHub yet. Refresh on Issue Tracker's page, and what needs you shows here.</p>{{/unfetched}}
-    {{#none}}<p class="calm">All caught up</p><p class="hint">Nobody is waiting on you.</p>{{#failed}}<p class="warn">Something couldn't be fetched: see the tool.</p>{{/failed}}{{/none}}
+    {{#none}}<p class="calm">All caught up</p><p class="hint">Nobody is waiting on you.</p>{{#failed}}<p class="warn">Something couldn't be fetched: see Issue Tracker's page.</p>{{/failed}}{{/none}}
     {{#count}}<div class="rows">
       {{#l}}<div class="row {{tone}}" data-open="ui#i-{{key}}"><i class="flag"></i><div class="txt"><p class="title">{{title}}</p><p class="meta"><span>{{at}}</span><b>{{why}}</b><span>{{more}}</span></p></div></div>{{/l}}
     </div>{{/count}}
