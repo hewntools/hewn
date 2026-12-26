@@ -34,17 +34,8 @@
       </ul>
 
       <div class="first" id="first" hidden>
-        <svg class="first-glyph" viewBox="0 0 5 5" aria-hidden="true">
-          <rect x="4" y="0" width="1" height="1"/>
-          <rect x="3" y="1" width="1" height="1"/><rect x="4" y="1" width="1" height="1"/>
-          <rect x="0" y="2" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="3" y="2" width="1" height="1"/>
-          <rect x="0" y="3" width="1" height="1"/><rect x="1" y="3" width="1" height="1"/><rect x="2" y="3" width="1" height="1"/>
-          <rect x="1" y="4" width="1" height="1"/>
-        </svg>
-        <div>
-          <strong>Nothing to check off yet</strong>
-          <p>Add one small thing you want to do every day. Tap it when it's done, and its chain starts.</p>
-        </div>
+        <svg class="glyph first-glyph" viewBox="-0.2 -0.2 5.2 5.2" fill="currentColor" aria-hidden="true"><rect x="4" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="4" width="0.8" height="0.8" rx="0.08"/></svg>
+        <strong>No habits yet.</strong>
       </div>
 
       <form class="add" id="add-form" autocomplete="off">
@@ -52,8 +43,7 @@
         <span class="add-plus" aria-hidden="true">
           <svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>
         </span>
-        <input type="text" id="add-name" name="name" maxlength="60" placeholder="Add a habit">
-        <button type="submit" class="primary" id="add-btn">Add</button>
+        <input type="text" id="add-name" name="name" maxlength="60" placeholder="Add a habit" enterkeyhint="done">
       </form>
       <div class="notice danger" id="add-error" role="alert" hidden></div>
     </section>

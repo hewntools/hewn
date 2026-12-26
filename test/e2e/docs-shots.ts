@@ -142,7 +142,7 @@ try {
   const { ticket } = await sv.admin("web-ticket", {});
   await page.goto(`${web}/auth?ticket=${ticket}`);
   await page.waitForURL(/#\/app\/get-started$/, { timeout: 60_000 });
-  await page.frameLocator(".app-frame").getByText("Connect something you already use").waitFor();
+  await page.frameLocator(".app-frame").getByText("Connect something you use").waitFor();
   await page.waitForTimeout(300);
   await shot("get-started", { width: 1280, height: 800 });
   await page.evaluate(() => fetch("/api/capabilities/get-started", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "get-started" }) }));
@@ -154,7 +154,7 @@ try {
     await fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ builder: "claude", intake: "claude", jobsChosen: ["builder", "intake"] }) });
   });
   await page.goto(`${web}/#/settings/ai`);
-  await page.getByText("Builds tools").first().waitFor();
+  await page.getByText("Builds apps").first().waitFor();
   await page.getByText(/Instructions/).first().waitFor();
   await page.waitForTimeout(300);
   const aiH = await page.evaluate(() => Math.ceil(document.documentElement.scrollHeight));

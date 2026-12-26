@@ -221,9 +221,9 @@ describe("Get started (#478)", () => {
     }
   });
 
-  test("a connection or a tool Get started names has its own glyph and hue there, as its icon.svg and manifest give them", () => {
+  test("a connection or an app Get started names or draws has its own glyph and hue there, as its icon.svg and manifest give them", () => {
     const app = readFileSync(resolve(import.meta.dirname, "../seeds/get-started/ui/app.js"), "utf8");
-    const services = new Function(`return ${/^const SERVICES = (\[[\s\S]*?\n\]);$/m.exec(app)?.[1]}`)() as { id: string; toolId?: string; connGlyph?: string; connHue?: number; toolGlyph?: string; toolHue?: number }[];
+    const services = new Function(`return ${/^const SERVICES = (\[[\s\S]*?\n\]);$/m.exec(app)?.[1]}`)() as { id: string; toolId?: string; connGlyph?: string; connHue?: number; connS?: number; toolGlyph?: string; toolHue?: number }[];
     /** An icon.svg's cells as Get started writes a glyph: five rows of five, # lit. */
     const rows = (id: string) => {
       const grid = Array.from({ length: 5 }, () => Array(5).fill("."));
@@ -231,10 +231,26 @@ describe("Get started (#478)", () => {
       for (const [, x, y, w, h] of svg.matchAll(/<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)"/g)) for (let j = +y; j < +y + +h; j++) for (let i = +x; i < +x + +w; i++) grid[j][i] = "#";
       return grid.map((r) => r.join("")).join("/");
     };
-    const hue = (id: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${id}/capability.json`), "utf8")).hue;
+    const manifest = (id: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${id}/capability.json`), "utf8"));
+    const hue = (id: string) => manifest(id).hue;
+    /** Its saturation as a tile's --s: the manifest's 0–150, default 100, over 100. */
+    const sat = (id: string) => (manifest(id).saturation ?? 100) / 100;
+    // A service's own tile is its connection's glyph (Todoist's list, #679), where it has one.
+    const todoist = services.find((x) => x.id === "todoist") as { glyph?: string; connGlyph?: string } | undefined;
+    assert.equal(todoist?.glyph, todoist?.connGlyph, "Todoist's tile in Get started is its connection's glyph");
     for (const s of services.filter((x) => x.toolId)) {
-      assert.deepEqual([s.connGlyph, s.connHue], [rows(s.id), hue(s.id)], `${s.id}: the connection's own glyph and hue`);
-      assert.deepEqual([s.toolGlyph, s.toolHue], [rows(s.toolId!), hue(s.toolId!)], `${s.toolId}: the tool's own glyph and hue`);
+      assert.deepEqual([s.connGlyph, s.connHue, s.connS ?? 1], [rows(s.id), hue(s.id), sat(s.id)], `${s.id}: the connection's own glyph, hue and saturation`);
+      assert.deepEqual([s.toolGlyph, s.toolHue, 1], [rows(s.toolId!), hue(s.toolId!), sat(s.toolId!)], `${s.toolId}: the tool's own glyph and hue, at full saturation`);
     }
+    // The apps the first view draws inside Hewn (#679), and Get started's own glyph and hue.
+    const ready = new Function(`return ${/^const READY = (\[[\s\S]*?\n\]);$/m.exec(app)?.[1]}`)() as { id: string; name: string; glyph: string; hue: number; line?: string }[];
+    assert.ok(ready.length > 0, "app.js has its READY list");
+    for (const a of ready) {
+      assert.deepEqual([a.glyph, a.hue], [rows(a.id), hue(a.id)], `${a.id}: the app's own glyph and hue`);
+      assert.equal(a.name, JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${a.id}/capability.json`), "utf8")).name, `${a.id}: its name`);
+      if ("line" in a) assert.equal(a.line, JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${a.id}/.hub/listing.json`), "utf8")).line, `${a.id}: the line its card has in Official Apps`);
+    }
+    const own = new Function(`return ${/^const OWN = (\{[^\n]*\});$/m.exec(app)?.[1]}`)() as { glyph: string; hue: number };
+    assert.deepEqual([own.glyph, own.hue], [rows("get-started"), hue("get-started")], "Get started's own glyph and hue");
   });
 });

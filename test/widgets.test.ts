@@ -221,7 +221,7 @@ describe("widgets: running", () => {
     assert.deepEqual(icons(), ["running-log", "ui-counter (hidden)", "widget-counter"]);
     t.platform.setHomeLayout(USER, [{ type: "folder", key: "f1", name: "Logs", ids: ["running-log"] }]);
     assert.throws(() => t.platform.showOnHome(USER, "running-log", false), /in a folder stays on Home/);
-    assert.throws(() => t.platform.showOnHome(USER, "not-installed", false), /no tool not-installed/);
+    assert.throws(() => t.platform.showOnHome(USER, "not-installed", false), /no app not-installed/);
     assert.throws(() => t.platform.showOnHome(t.claude, "ui-counter", true), /owner/);
   });
 
@@ -834,7 +834,7 @@ describe("widgets builds (kind widgets)", () => {
     assert.match(brief, /Draw each widget yourself, in the tool's own look/);
     assert.match(brief, /`ui\/widgets\/<name>\.html`/);
     assert.match(brief, /No Refresh button/);
-    assert.match(contract, /\*\*Draw the tool's own:\*\*[^]*#### Card widgets \(ABI 2\.3\)/, "BRIEF.md leads with the tool's own widget, cards after");
+    assert.match(contract, /\*\*Draw the app's own:\*\*[^]*#### Card widgets \(ABI 2\.3\)/, "BRIEF.md leads with the app's own widget, cards after");
     assert.match(b.log.join("\n"), /widgets only: count/);
     assert.equal(((await t.platform.widget(USER, "ui-counter", "count")).view as any).template, "stat");
   });

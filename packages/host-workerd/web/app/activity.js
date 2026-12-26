@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Activity: All · Builds · Calls · Access.
-import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf } from "../kit.js";
+import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip } from "../kit.js";
 import { changeLine } from "./brief.js";
 import { askedBy, buildModelWords, chargeWords, kindWord, LIVE_BUILD, milestones, mmss, retryable, unresolvedFailures, waitingPill } from "./build.js";
 import { go, goAfter, hues, onLeave, page, put, stillHere } from "./frame.js";
@@ -117,7 +117,7 @@ function activityRow(g, all, showCap) {
     // With Runs on set to the key (Settings › AI): what it ran on, the owner's Anthropic key, else the builder's sign-in.
     const account = g.buildModel?.ranOn === "key" ? "on your API key" : g.buildModel?.ranOn === "sign-in" ? "on your sign-in (no API key set)" : "";
     const ran = [buildModelWords({ model: g.buildModel }), account, chargeWords(g.charge)].filter(Boolean).join(" · ");
-    if (g.outcome === "promoted") text = on(g.installed ? `Installed ${g.installed} · v${g.version}` : `${what} v${g.version}`, ref && ["·", ref], g.submittedBy ? h("span", { class: "faint" }, `· submitted by ${actorLabel(g.submittedBy)}`) : ran && h("span", { class: "faint" }, `· ${ran}`));
+    if (g.outcome === "promoted") text = on(g.installed ? ["Installed ", verChip(g.version, { of: all.get(g.capabilityId) }), ` ${g.installed}`] : [`${what} `, verChip(g.version, { of: all.get(g.capabilityId) })], ref && ["·", ref], g.submittedBy ? h("span", { class: "faint" }, `· submitted by ${actorLabel(g.submittedBy)}`) : ran && h("span", { class: "faint" }, `· ${ran}`));
     else if (g.outcome === "review") (dot = "warn"), (text = on(g.submittedBy ? `Submitted by ${actorLabel(g.submittedBy)}: waits for you` : "Waits for your review", ref && ["·", ref]));
     else if (g.outcome === "failed" && g.failure?.paused) (dot = "warn"), (text = on("Build paused", ref && ["·", ref], g.charge && h("span", { class: "faint" }, `· ${chargeWords(g.charge)}`)));
     else if (g.outcome === "failed") (dot = g.discarded ? "" : "danger"), (text = on(h("span", { class: "gives" }, `Build failed: ${g.reason || g.failure?.title || "see log"}`), ref && ["·", ref], g.discarded && h("span", { class: "faint" }, "· discarded"), g.charge && h("span", { class: "faint" }, `· ${chargeWords(g.charge)}`)));
@@ -130,7 +130,7 @@ function activityRow(g, all, showCap) {
     // A stall's details read "spin@1", or "list_runs@1 — waiting on a fetch": what of the tool was there, and what it was doing.
     const [stallOp, stallState] = (g.detail ?? "").split(" — ");
     const op = h("span", { class: "mono" }, stallOp.split("@")[0]);
-    const words = { delete: "Deleted", restore: "Restored", purge: "Permanently deleted", rollback: `Rolled back ${g.detail}`, schedule, "start-over": "Started over: data emptied, a backup kept", sample: g.detail, share: `Shared ${g.detail}`, suspend: `Suspended: ${g.detail}`, resume: "Resumed", stalled: [op, stallState ? `was ${stallState} when Hewn's tools stopped responding, and Hewn couldn't tell which tool held them: restarted` : "worked for more than 10 seconds without a pause: Hewn's tools were restarted"], "held-up": [op, `was ${stallState ?? "waiting"} when another tool held up Hewn's tools: restarted, not its doing`], logs: [`${who} read the call log`, Number(g.detail) > 1 && h("span", { class: "faint" }, `${g.detail} times`)], "key-lock": g.detail, "update-undone": g.detail.replace(/^the update failed/, "An update failed") };
+    const words = { delete: "Deleted", restore: "Restored", purge: "Permanently deleted", rollback: `Rolled back ${g.detail}`, schedule, "start-over": "Started over: data emptied, a backup kept", sample: g.detail, share: `Shared ${g.detail}`, suspend: `Suspended: ${g.detail}`, resume: "Resumed", stalled: [op, stallState ? `was ${stallState} when Hewn's apps stopped responding, and Hewn couldn't tell which app held them: restarted` : "worked for more than 10 seconds without a pause: Hewn's apps were restarted"], "held-up": [op, `was ${stallState ?? "waiting"} when another app held up Hewn's apps: restarted, not its doing`], logs: [`${who} read the call log`, Number(g.detail) > 1 && h("span", { class: "faint" }, `${g.detail} times`)], "key-lock": g.detail, "update-undone": g.detail.replace(/^the update failed/, "An update failed") };
     // An update that went back to its backup may have undone calls' writes: worth a look.
     dot = g.outcome === "purge" || g.outcome === "delete" || g.outcome === "start-over" || g.outcome === "update-undone" ? "warn" : g.outcome === "stalled" || g.outcome === "suspend" ? "danger" : "";
     text = on(words[g.outcome] ?? g.outcome, ref && ["·", ref]);
@@ -140,7 +140,7 @@ function activityRow(g, all, showCap) {
       agent_connected: () => ((dot = "ok"), on(`Connected ${subject}`, g.detail && h("span", { class: "faint" }, g.detail))),
       agent_declined: () => on(`Declined ${g.subject}`),
       agent_revoked: () => ((dot = "warn"), on(`Disconnected ${subject}`)),
-      agent_tool: () => on(g.detail === "on" ? `${subject} can use` : `${subject} can no longer use`, ref ?? "this tool"),
+      agent_tool: () => on(g.detail === "on" ? `${subject} can use` : `${subject} can no longer use`, ref ?? "this app"),
       agent_scopes: () => on(`${subject} may now: ${g.detail || "nothing"}`),
       agent_capabilities: () => on(`${subject} sees: ${g.detail === "*" ? "everything" : g.detail || "nothing"}`),
       agent_approval_mode: () => on(g.detail === "live" ? `Put ${subject} on Full auto` : `Put ${subject} on Checking required`),
@@ -219,7 +219,7 @@ async function activityPage(q) {
   };
   const capChip = capability
     ? h("button", { class: "chip selected", onclick: () => setQ("capability", "") }, appIcon(all.get(capability) ?? { id: capability, name: capability }, { size: 24 }), all.get(capability)?.name ?? capability, h("span", { class: "x", "aria-label": "Clear" }, "×"))
-    : h("button", { class: "chip plain" }, "All tools", h("span", { class: "caret" }));
+    : h("button", { class: "chip plain" }, "All apps", h("span", { class: "caret" }));
   if (!capability) capChip.addEventListener("click", () => menuFrom(capChip, [...all.values()].filter((c) => c.version).map((c) => [capRef(c), () => setQ("capability", c.id)])));
   const agentChip = agent
     ? h("button", { class: "chip plain selected" }, agent === "you" ? "You" : actorLabel(agent, all), h("span", { class: "x", "aria-label": "Clear" }, "×"))
@@ -276,7 +276,7 @@ async function buildsView(head, only, all0) {
     // A paused build's Continue spends more of the host's allowance: it's chosen on the build page, next to the host's note (as from the Inbox and Info).
     const right = (b) =>
       b.status === "promoted"
-        ? kindTag(b.resultVersion ? `v${b.resultVersion}` : "done", "ok")
+        ? b.resultVersion ? verChip(b.resultVersion, { of: all.get(b.capabilityId) }) : kindTag("done", "ok")
         : b.status === "failed"
           ? b.discardedAt
             ? kindTag("discarded")

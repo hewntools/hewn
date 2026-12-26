@@ -163,7 +163,7 @@ export interface OwnerInstructions {
 /**
  * One entry of a tool's thread (`thread_entries`): a turn of the owner's conversation with the intake, a build, or a
  * line that ends a conversation without a build (schedules set). `aside`: a build asked for another way (an agent, a
- * Polish's or a fix's panel) while a conversation was going on, and the turns that asked for it: they don't end that
+ * fix's panel, or a Polish's from before Polish was removed) while a conversation was going on, and the turns that asked for it: they don't end that
  * conversation or join it. `apart`: an intake turn whose words don't go to a build or the chat (`Threads.recent`), as
  * its conversation may have carried an agent's words: one joined from outside the thread, a fix of an agent's work, or
  * one from before threads.
@@ -1494,6 +1494,25 @@ export class Registry {
 
   deletePasskey(credentialId: string) {
     this.db.prepare("DELETE FROM passkeys WHERE credential_id = ?").run(credentialId);
+  }
+
+  /**
+   * How each version of a tool was made, oldest first, read lean (Home's list asks for it, #404): its builder, and for
+   * an install or an update from a file, a link or Official Apps (builder "bundle") its request, which says where it
+   * came from. Other builds' requests (a builder's, with its spec) aren't read.
+   */
+  versionMakers(capabilityId: string): { version: number; builder: string | null; baseVersion: number | null; request: { source?: { from?: string; id?: string; version?: number } } | null }[] {
+    return this.db
+      .prepare(
+        `SELECT v.version, b.builder, b.base_version, CASE WHEN b.builder = 'bundle' THEN json_object('source', json_extract(b.request, '$.source')) END AS request
+         FROM capability_versions v LEFT JOIN builds b ON b.id = v.build_id
+         WHERE v.capability_id = ? ORDER BY v.version`,
+      )
+      .all(capabilityId)
+      .map((r) => {
+        const x = r as Row;
+        return { version: x.version as number, builder: (x.builder as string | null) ?? null, baseVersion: (x.base_version as number | null) ?? null, request: x.request ? JSON.parse(x.request as string) : null };
+      });
   }
 
   /** Implementation history with the build that produced each version, and whether it kept a conversation. */

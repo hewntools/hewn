@@ -1,11 +1,11 @@
 {
   "id": "habits",
   "name": "Habits",
-  "purpose": "Check off a few daily habits and keep the streaks going, from Home or from any authorized agent.",
+  "purpose": "Check off a few daily habits and keep your streaks going.",
   "description": "A short list of daily habits with one check-in per day each, streaks, and a widget for today that checks habits off with a tap. Dates are local calendar dates, YYYY-MM-DD.",
   "abi": "2.8",
   "license": "Apache-2.0",
-  "hue": 280,
+  "hue": 296,
   "tags": ["habits", "daily", "streaks"],
   "ui": { "available": true },
   "operations": [
@@ -28,7 +28,7 @@
     },
     {
       "name": "check_in",
-      "description": "Mark a habit done for a day (default today). Checking in twice is the same as once.",
+      "description": "Check off a habit for a day. The day defaults to today, as a local calendar date (YYYY-MM-DD). Checking in twice is the same as once.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -48,7 +48,7 @@
     },
     {
       "name": "undo_check_in",
-      "description": "Take back a check-in for a day (default today).",
+      "description": "Take back a check-in. The day defaults to today.",
       "version": 1,
       "sideEffect": "destructive",
       "inputSchema": {
@@ -68,7 +68,7 @@
     },
     {
       "name": "get_day",
-      "description": "Every habit for a day (default today): done or not, and its streak up to that day.",
+      "description": "See every habit for a day, done or not, with its streak. The day defaults to today.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -99,7 +99,7 @@
     },
     {
       "name": "get_history",
-      "description": "Every habit's check-ins over a span of days ending on `to` (default today, 35 days), with its current streak as of `to`, its longest run ever, and the first day it was tracked.",
+      "description": "See each habit's check-ins over the last weeks, with its streak and its best run. The span ends on `to` (default today) and covers `days` days (default 35), and each habit has the first day it was tracked.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -136,7 +136,7 @@
     },
     {
       "name": "brief_lines",
-      "description": "Lines for the daily brief: how yesterday went (how many habits were done, which were missed) and the streaks of two days or more. None while there are no habits.",
+      "description": "Lines for the daily brief, with how yesterday went and your streaks. Yesterday's line says how many habits were done and which were missed, and streaks of two days or more are listed. None while there are no habits.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
@@ -162,7 +162,7 @@
     },
     {
       "name": "widget_today",
-      "description": "Widget: today's habits, in Habits' own look: how many are done as a chain of links, a tick to check off each one still open, and on the large size each habit's week as streak chains. Returns what its layout (ui/widgets/today.html) is filled with, and its plain words as text.",
+      "description": "Today's habits on Home, with a tick to check off each one. How many are done shows as a chain of links, and the large size shows each habit's week as streak chains. Returns what its layout (ui/widgets/today.html) is filled with, and its plain words as text.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },

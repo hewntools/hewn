@@ -139,6 +139,31 @@ export function h(tag, props = {}, ...children) {
   return fill(el, props, children);
 }
 
+/**
+ * #672 The number version `n` of app `c` shows: for an app from Official Apps, Official Apps' number ("3"), and each
+ * change after it counts on from that ("3.1"), as the list gives it (`labels`). A version still to come is a change of
+ * the live one, as the server counts it (versionLabels): it counts on from the live version's Official number, after
+ * the changes of it there are already. Any other app's, or one before it came from Official Apps: its own number.
+ */
+export function verOf(c, n) {
+  const labels = c?.labels;
+  if (!labels || !Number.isFinite(Number(n))) return n;
+  if (labels[n]) return labels[n];
+  const top = Math.max(...Object.keys(labels).map(Number));
+  const live = labels[c.version];
+  if (Number(n) <= top || !live) return n;
+  const base = String(live).split(".")[0];
+  const since = Math.max(0, ...Object.values(labels).map(String).filter((l) => l.split(".")[0] === base).map((l) => Number(l.split(".")[1] ?? 0)));
+  return `${base}.${since + Number(n) - top}`;
+}
+
+/**
+ * #672 A version, one look everywhere: "v3" in an outline chip, inline after a word with no dot between. `live`: the
+ * version in use, green with a square dot (and "live" for a screen reader, as the dot says it to the eye). `of`: the
+ * tool, for the number it shows (verOf).
+ */
+export const verChip = (n, { live = false, of = null } = {}) => h("span", { class: live ? "pill ver live with-dot" : "pill ver" }, live && h("span", { class: "ver-said" }, "live "), `v${of ? verOf(of, n) : n}`);
+
 const SVG = "http://www.w3.org/2000/svg";
 export function svg(tag, attrs = {}, ...children) {
   const el = document.createElementNS(SVG, tag);
@@ -546,7 +571,7 @@ export const sheetHead = (icon, title, sub) =>
 
 /** A Request's rows: a kind pill, what it is (and a sub-line), and an optional control. */
 export const requestRows = (rows) =>
-  h("ul", { class: "list" }, rows.filter(Boolean).map((r) => h("li", {}, r.pill, h("div", { class: "grow" }, r.main, r.sub && h("span", { class: `sub ${r.mono ? "mono" : ""}` }, r.sub), r.extra), r.control)));
+  h("ul", { class: "list request-rows" }, rows.filter(Boolean).map((r) => h("li", {}, r.pill, h("div", { class: "grow" }, r.main, r.sub && h("span", { class: `sub ${r.mono ? "mono" : ""}` }, r.sub), r.extra), r.control)));
 
 /** Pill for a Request row: `kind` ("model" and writes are accent, destructive is danger). */
 export const kindTag = (text, tone = "") => h("span", { class: `pill ${tone}` }, text);
@@ -619,10 +644,10 @@ export function pickerSheet({ icon, title, sub, options, value = null, note, con
   );
 }
 
-/** Step pills for a multi-step Form: "1 · Account ✓", "2 · Code". */
 /** A sheet's steps as pills. A label is words, or a function that draws it (a tool with its glyph: drawn anew each time). */
+// In the UI's font, sentence case, the number and the step apart by the pill's gap: no dot between (the design steward, #679).
 export const sheetSteps = (labels, at) =>
-  h("div", { class: "sheet-steps" }, labels.map((l, i) => h("span", { class: `pill ${i < at ? "ok" : i === at ? "accent" : ""}` }, `${i + 1} · `, typeof l === "function" ? l() : l, i < at ? " ✓" : "")));
+  h("div", { class: "sheet-steps" }, labels.map((l, i) => h("span", { class: `pill ${i < at ? "ok" : i === at ? "accent" : ""}` }, h("span", {}, String(i + 1)), h("span", {}, typeof l === "function" ? l() : l), i < at ? "✓" : "")));
 
 /**
  * Form: edit values. `build(close, api)` returns the body; it calls api.actions(...) for the
@@ -653,10 +678,13 @@ export function confirmDialog({ title, body, confirm = "OK", danger = false, can
 // A menu is one panel, or two while a submenu is open beside it; on a phone it is a sheet over a scrim.
 let openMenuEl = null;
 let menuParts = [];
+/** The button the open menu came from (menuFrom): pressed again, it closes the menu. */
+let menuOwner = null;
 export function closeMenu() {
   for (const el of menuParts) el.remove();
   menuParts = [];
   openMenuEl = null;
+  menuOwner = null;
 }
 // Outside clicks close the menu, but not the click that opened it (it bubbles here right after), nor the one a finger
 // makes when it lifts after holding a tile (the menu came up under it): only a click whose press came after the menu.
@@ -734,6 +762,8 @@ const MENU_GLYPHS = {
   manage: ["..#..", "##.##", ".#.#.", "##.##", "..#.."],
   fix: ["##...", "###..", ".###.", "..###", "...##"],
   hidden: [".....", "#####", "#...#", "#.#.#", "#####"],
+  // New… (Home's own menu, #677): a plus, as the palette's.
+  new: ["..#..", "..#..", "#####", "..#..", "..#.."],
   // Home's three spacings (Edit Home's Spacing): squares a cell apart, blocks of four a cell apart, every cell.
   spacious: ["#.#.#", ".....", "#.#.#", ".....", "#.#.#"],
   between: ["##.##", "##.##", ".....", "##.##", "##.##"],
@@ -1018,10 +1048,16 @@ export function lineAside(b, text) {
   const words = b.querySelector(".menu-aside") ?? b.appendChild(h("span", { class: "menu-aside faint small", style: { "margin-left": "auto" } }));
   words.textContent = text;
 }
-/** Open a menu under a button. */
+/**
+ * Open a menu under a button. The button pressed again while its menu is open closes it (hewn #662: on a phone ☰
+ * opened its menu again, as its own click comes before the one that closes a menu from outside).
+ */
 export const menuFrom = (btn, items, { title } = {}) => {
+  if (openMenuEl && menuOwner === btn) return (closeMenu(), null);
   const r = btn.getBoundingClientRect();
-  return openMenu(items, r.left, r.bottom + 6, { returnFocus: btn, title });
+  const menu = openMenu(items, r.left, r.bottom + 6, { returnFocus: btn, title });
+  menuOwner = btn;
+  return menu;
 };
 
 /**

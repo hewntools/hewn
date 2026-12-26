@@ -1,9 +1,9 @@
 {
-  "line": "Ideas per person, by occasion",
+  "line": "Jot down gift ideas for family and friends, and see whose birthday is next.",
   "tags": [
     "Family"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
@@ -14,11 +14,16 @@
       "version": 2,
       "line": "Polished: the year's occasions as a ring, and a clearer list of what's coming up",
       "date": "2026-11-06"
+    },
+    {
+      "version": 3,
+      "line": "A person's sheet saves as you edit, and a row is deleted with its ✕, with Undo. Only a web link shows as a link",
+      "date": "2026-12-26"
     }
   ],
   "summary": {
     "message": "Jot down gift ideas for family and friends, and see whose birthday is next.",
-    "keeps": "The people you buy for (relation, birthday and notes), gift ideas, what was bought and given, dated wishes and occasions are kept in the tool.",
+    "keeps": "The people you buy for (relation, birthday and notes), gift ideas, what was bought and given, dated wishes and occasions are kept in the app.",
     "reaches": "When you ask for suggestions, or when they are prepared for an occasion coming up, the person's notes, wishes and past gifts go to the model.",
     "findings": [
       {
@@ -30,8 +35,8 @@
       },
       {
         "kind": "ok",
-        "title": "No requests go out from the tool itself",
-        "detail": "Your agents read the people and ideas through its operations. A person's notes, wishes and gift history go to the model when you ask for suggestions, and when they are prepared for an occasion coming up."
+        "title": "No requests go out from the app",
+        "detail": "Your agents can read the people and ideas. A person's notes, wishes and gift history go to the model when you ask for suggestions, and when they are prepared for an occasion coming up."
       }
     ]
   }

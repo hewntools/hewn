@@ -132,8 +132,8 @@ export class Threads extends Domain {
 
   /**
    * A build that changes a tool joins its thread as it starts, whichever way it was asked for (hewn #494): the Change
-   * drawer, an agent over MCP, a Polish, a fix from a build's page. The conversation that asked for it comes first when
-   * it isn't the thread's own (a Polish's or a fix's, in their panel); an agent's request is its card, which names the
+   * drawer, an agent over MCP, a fix from a build's page. The conversation that asked for it comes first when
+   * it isn't the thread's own (a fix's, in its panel); an agent's request is its card, which names the
    * agent. Once per build. Such a build while the owner is in a conversation in the thread is set aside: it doesn't end
    * that conversation, which goes on past it, nor do its turns join it.
    */
@@ -146,7 +146,7 @@ export class Threads extends Domain {
     // What was said and asked before it, without its own conversation: the thread's, when it's that one.
     const recent = this.recent(theThreads ? this.besideOpen(entries) : entries);
     this.registry.transaction(() => {
-      // A conversation from outside the thread (a Polish's, a fix's or held work's panel, one picked up from a version):
+      // A conversation from outside the thread (a fix's or held work's panel, one picked up from a version):
       // `apart`, as the intake there may have read an agent's words (its request, as the agent's).
       if (conversation?.length && !theThreads) for (const turn of conversation) this.registry.appendThread(capabilityId, { kind: turn.role, turn, ...(turn.role === "intake" ? { apart: true as const } : {}), ...aside });
       this.registry.appendThread(capabilityId, { kind: "build", buildId, ...aside });
@@ -173,6 +173,7 @@ export class Threads extends Domain {
       const b = this.registry.getBuild(e.buildId);
       if (!b) return [];
       const r = b.request as { request?: string; note?: string; polish?: boolean; purpose?: string };
+      // A Polish from before Polish was removed (#692) reads as one.
       const request = r.polish ? `Polish${r.note ? `: ${r.note}` : ""}` : String(r.request ?? r.purpose ?? "");
       const outcome = b.resultVersion ? `v${b.resultVersion}` : b.status;
       // Its words only when the owner alone asked: an owner's fix of an agent's change carries the agent's request (the

@@ -20,7 +20,7 @@ import type { ApprovalMode } from "../agents.ts";
 import type { SampleCall, TestCase } from "@hewntools/spec/cases.ts";
 import { KEY_LOCKED, OWNERS_WORK_LOCKED } from "./builds.ts";
 import { askedGrants, hostOf, optionalGrants, resolveHosts, wantedGrants } from "./grants.ts";
-import { isPart, isPolish } from "../passes.ts";
+import { isPart } from "../passes.ts";
 import { breather, Domain } from "./context.ts";
 import { codeKey, FUZZ_OLD_VIA, NO_LOSS_BASE_VIA, NO_LOSS_VIA, STALL_MS } from "./stalls.ts";
 import { dropFromHome } from "./widgets.ts";
@@ -42,10 +42,8 @@ export interface Candidate {
   shots?: VisualShot[];
   /** With `measure`: what the visual check measured for the builder to fix. */
   defects?: string[];
-  /** Whether `shots` show the tool filled with its sample data (else empty), or, with `real`, with a copy of its own. */
+  /** Whether `shots` show the tool filled with its sample data (else empty). */
   sampled?: boolean;
-  /** `shots` show a copy of the tool's own data: a Polish the owner let see it (`realData`). */
-  real?: boolean;
   /** The build page's screenshot of it (light, dark): written again when it's promoted, so the page shows this candidate. */
   screenshot?: Uint8Array;
   screenshotDark?: Uint8Array;
@@ -58,7 +56,10 @@ export interface Candidate {
   warnings: CheckWarning[];
 }
 
-/** The kinds of scratch state a validation run makes on its tool, each named `<kind>:<run id>`. */
+/**
+ * The kinds of scratch state a validation run makes on its tool, each named `<kind>:<run id>`. `real`: a Polish's copy
+ * of the owner's data, from before Polish was removed (#692), still swept at a restart.
+ */
 export const SCRATCH_KINDS = ["test", "visual", "dryrun", "sample", "real"];
 /** The scratch states a validation run (a build's, a check's copy) makes on its tool: dropped when it's done, or swept at a restart. */
 export const buildStates = (capabilityId: string, buildId: string): StateRef[] => SCRATCH_KINDS.map((k) => ({ capabilityId, scratch: `${k}:${buildId}` }));
@@ -184,7 +185,7 @@ export class Validation extends Domain {
     // npm runs on the machine, outside the builder's sandbox: registry versions only, and no npm settings
     // (read from the whole workspace: an .npmrc never becomes part of a version, but npm would read it).
     const npmProblems = dependencyProblems(workspace);
-    if (npmProblems.length) fail("npm won't install this tool's dependencies", npmProblems);
+    if (npmProblems.length) fail("npm won't install this app's dependencies", npmProblems);
     const files = versionFiles(workspace);
     let bundled: { js: string; log: string[]; audit?: Audit };
     try {
@@ -218,7 +219,7 @@ export class Validation extends Domain {
     } catch (e) {
       const stalled = this.d.stalls.stalledRun(build.id);
       this.d.stalls.forgetRun(build.id);
-      return fail(stalled ? `${stalled}, so Hewn's tools were restarted` : `implementation failed to load: ${(e as Error).message}`);
+      return fail(stalled ? `${stalled}, so Hewn's apps were restarted` : `implementation failed to load: ${(e as Error).message}`);
     }
     const exported = new Set(exportedKeys);
     const missing = manifest.operations.map((o) => opKey(o.name, o.version)).filter((k) => !exported.has(k));
@@ -315,8 +316,6 @@ export class Validation extends Domain {
     const visualState: StateRef = { capabilityId: id, scratch: `visual:${build.id}` };
     const dryRun: StateRef = { capabilityId: id, scratch: `dryrun:${build.id}` };
     const sampleState: StateRef = { capabilityId: id, scratch: `sample:${build.id}` };
-    // A copy of the tool's own data, for a Polish the owner let see it (not a builder's check: those show sample data).
-    const realState: StateRef = { capabilityId: id, scratch: `real:${build.id}` };
     // Sample calls run as they do after an install: nothing granted (no secrets, settings, hosts, other tools or model).
     // Validation's calls read the tool's settings and secrets through getters (abi.ts), for the schema fuzz.
     const watch = watchOf(manifest);
@@ -336,7 +335,7 @@ export class Validation extends Domain {
       const op = caseOperation(manifest, c);
       return op ? opKey(op.name, op.version) : c.operation;
     };
-    let rendered: { shots?: VisualShot[]; defects?: string[]; sampled?: boolean; real?: boolean } = {};
+    let rendered: { shots?: VisualShot[]; defects?: string[]; sampled?: boolean } = {};
     let kept: { screenshot?: Uint8Array; screenshotDark?: Uint8Array; widgetSheet?: Uint8Array; widgetSheetDark?: Uint8Array } = {};
     try {
       // One for all its loops of calls, so the time between them counts too.
@@ -345,7 +344,7 @@ export class Validation extends Domain {
       // build or a check restarts Hewn's tools once at most.
       const stopIfStalled = () => {
         const stalled = this.d.stalls.stalledRun(build.id);
-        if (stalled) throw new Error(`${stalled}, so Hewn's tools were restarted; the rest wasn't run`);
+        if (stalled) throw new Error(`${stalled}, so Hewn's apps were restarted; the rest wasn't run`);
         if (this.registry.getBuild(build.id)?.status === "failed") throw new Error("stopped: the build failed");
       };
       await this.runtime.dropState(testState);
@@ -390,10 +389,9 @@ export class Validation extends Domain {
         softFail((e as Error).message);
       }
       // A new tool with a screen is seen in use (its screenshots, the passes after its build, sharing):
-      // its builder writes sample data, as a Polish's does before its passes. An install brings what it has.
+      // its builder writes sample data. An install brings what it has.
       const installing = build.builder === "bundle" || !!build.builder?.startsWith("copy:");
-      const polish = isPolish(build.request);
-      if (sample === null && (build.kind === "create" || polish) && manifest.ui?.available && !installing) softFail(`${SAMPLE_FILE} is missing: ${polish ? "a Polish shows the builder the tool filled with sample data" : "a new tool with a screen needs sample data that fills it"} (see "sample/calls.json" in BRIEF.md)`);
+      if (sample === null && build.kind === "create" && manifest.ui?.available && !installing) softFail(`${SAMPLE_FILE} is missing: a new tool with a screen needs sample data that fills it (see "sample/calls.json" in BRIEF.md)`);
       if (sample) {
         await this.runtime.dropState(sampleState);
         await this.runtime.migrate(sampleState, migrations, code);
@@ -466,11 +464,8 @@ export class Validation extends Domain {
               return { result };
             },
           });
-        // A Polish the owner let see their data: rendered once more, filled with a copy of it, and that's what the
-        // builder is shown. A tool with none of its own (empty tables) shows its sample data instead.
-        const real = polish && build.request.realData === true && !opts.check && (await this.hasOwnData(id, base?.code ?? code));
         const measure = !!opts.measure;
-        const empty = await check(visualState, measure && !sample && !real);
+        const empty = await check(visualState, measure && !sample);
         if (empty.skipped) step(`visual check skipped: ${empty.skipped}`);
         else {
           if (empty.errors.length) {
@@ -478,26 +473,16 @@ export class Validation extends Domain {
             if (empty.screenshot) step("UI rendered with errors (screenshot attached)");
             softFail("UI didn't render cleanly", empty.errors);
           }
-          const filled = sample ? await check(sampleState, measure && !real) : undefined;
-          let own: VisualCheckResult | undefined;
-          if (real) {
-            await this.runtime.copyState({ capabilityId: id }, realState);
-            await this.runtime.migrate(realState, migrations, code);
-            own = await check(realState, measure);
-          }
-          const v = own && !own.skipped ? own : filled && !filled.skipped ? filled : empty;
+          const filled = sample ? await check(sampleState, measure) : undefined;
+          const v = filled && !filled.skipped ? filled : empty;
           await keep(v);
-          rendered = { shots: v.shots, defects: v.defects, sampled: v === filled || v === own, ...(v === own ? { real: true } : {}) };
+          rendered = { shots: v.shots, defects: v.defects, sampled: v === filled };
           if (filled?.errors.length) {
             if (filled.screenshot) step("UI renders empty, but with errors once filled with its sample data (screenshot attached, with the sample data)");
             softFail("UI didn't render cleanly with its sample data", filled.errors);
           }
-          if (own?.errors.length) {
-            if (own.screenshot) step("UI renders with errors filled with a copy of the owner's own data (screenshot attached, with the owner's own data)");
-            softFail("UI didn't render cleanly with the owner's own data", own.errors);
-          }
-          if (!empty.errors.length && !filled?.errors.length && !own?.errors.length)
-            step(v === own ? `UI renders without errors, empty${filled ? ", with its sample data" : ""} and with a copy of the owner's own data (screenshot attached, with the owner's own data)` : v === filled ? "UI renders without errors, empty and with its sample data (screenshot attached, with the sample data)" : "UI renders without errors (screenshot attached)");
+          if (!empty.errors.length && !filled?.errors.length)
+            step(v === filled ? "UI renders without errors, empty and with its sample data (screenshot attached, with the sample data)" : "UI renders without errors (screenshot attached)");
           shot = true;
         }
       }
@@ -760,7 +745,6 @@ export class Validation extends Domain {
       ...(rendered.shots ? { shots: rendered.shots } : {}),
       ...(rendered.defects ? { defects: rendered.defects } : {}),
       ...(rendered.shots ? { sampled: rendered.sampled } : {}),
-      ...(rendered.real ? { real: true } : {}),
       ...(kept.screenshot ? { screenshot: kept.screenshot } : {}),
       ...(kept.screenshotDark ? { screenshotDark: kept.screenshotDark } : {}),
       ...(kept.widgetSheet ? { widgetSheet: kept.widgetSheet } : {}),
@@ -1111,7 +1095,7 @@ export class Validation extends Domain {
         const details = (e instanceof PlatformError ? e.details : undefined) as { stalled?: boolean; heldUp?: boolean } | undefined;
         const message = (e as Error).message;
         if (details?.stalled) return { skip: "stalled", stop: true };
-        if (details?.heldUp) return { skip: "another tool held Hewn's tools up while it ran" };
+        if (details?.heldUp) return { skip: "another app held Hewn's apps up while it ran" };
         if (/timed out \(call chain deadline\)$/.test(message)) return { skip: `the reads' ${NO_LOSS_READS_MS / 1000} s were up` };
         if (opts.twice && /read-only: refused/.test(message)) return { skip: "it writes when it reads" };
         return { error: message };
@@ -1133,7 +1117,7 @@ export class Validation extends Domain {
       }
       if ("stop" in r && r.stop) {
         const rest = reads.slice(i + 1).map((x) => x.key);
-        await opts.onSkip?.(`${key} left out (it worked for more than ${STALL_MS / 1000} seconds without a pause, so Hewn's tools were restarted)${rest.length ? `, and ${rest.join(", ")} not called` : ""}`);
+        await opts.onSkip?.(`${key} left out (it worked for more than ${STALL_MS / 1000} seconds without a pause, so Hewn's apps were restarted)${rest.length ? `, and ${rest.join(", ")} not called` : ""}`);
         break;
       }
       if ("skip" in r) {
@@ -1160,7 +1144,7 @@ export class Validation extends Domain {
       // Nothing is granted, so a call to another tool fails as any call before the owner's Allow does: `not_allowed`,
       // which a tool can read to show "not yet" rather than an error (spec/tools.md, Sample data).
       async (call) => {
-        throw new PlatformError("not_allowed", `sample data can't call other tools (${call.capabilityId})`);
+        throw new PlatformError("not_allowed", `sample data can't call other apps (${call.capabilityId})`);
       },
       manifest.requires?.model && abiAtLeast(manifest, "2.2")
         ? async () => {

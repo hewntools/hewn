@@ -213,7 +213,7 @@ describe("model port: the platform", () => {
     await setUp();
     await configure();
     t.platform.setModelSettings(USER, { monthlyCapUsd: 0 });
-    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "word-explainer", operation: "explain", input: { word: "x" } }), /model budget: .*all tools together have spent \$0\.00 of the \$0\.00 monthly budget/);
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "word-explainer", operation: "explain", input: { word: "x" } }), /model budget: .*all apps together have spent \$0\.00 of the \$0\.00 monthly budget/);
     assert.equal(net.calls.length, 0);
     t.platform.setModelSettings(USER, { monthlyCapUsd: 5, capabilityCapsUsd: { "word-explainer": 0 } });
     await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "word-explainer", operation: "explain", input: { word: "x" } }), /word-explainer has spent/);
@@ -224,7 +224,7 @@ describe("model port: the platform", () => {
     await configure();
     await assert.rejects(
       t.platform.invoke(t.claude, { capabilityId: "word-explainer", operation: "explain", input: { word: "gruntled" } }),
-      /cut off at this tool's limit of \d+ tokens \(maxTokens\)\. The tool needs a fix: ask the builder to raise its limit\./,
+      /cut off at this app's limit of \d+ tokens \(maxTokens\)\. The app needs a fix: ask the builder to raise its limit\./,
     );
     assert.ok(t.platform.modelSpend(USER).totalUsd > 0, "the provider billed it");
   });
@@ -232,7 +232,7 @@ describe("model port: the platform", () => {
   test("a provider error fails the call and spends nothing", async () => {
     await setUp({ status: 401 });
     await configure();
-    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "word-explainer", operation: "explain", input: { word: "x" } }), /the API key was refused/);
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "word-explainer", operation: "explain", input: { word: "x" } }), /the secret was refused/);
     assert.equal(t.platform.modelSpend(USER).totalUsd, 0);
   });
 
@@ -422,10 +422,10 @@ describe("model port: the platform", () => {
       assert.equal(await notice(), undefined, "a month away: nothing yet");
       t.platform.setModelKeyExpiry(USER, "anthropic", day(5));
       const soon = await notice();
-      assert.deepEqual([soon.id, soon.title, soon.severity, soon.action], ["anthropic", "Anthropic API key", "warn", "Replace…"]);
+      assert.deepEqual([soon.id, soon.title, soon.severity, soon.action], ["anthropic", "Anthropic secret", "warn", "Replace…"]);
       assert.match(soon.detail, /^expires on \d+ \w+ \d{4}, in 5 days$/);
       t.platform.setModelKeyExpiry(USER, "anthropic", day(-1));
-      assert.match((await notice()).detail, /^expired on .*: tools that use it can't think$/);
+      assert.match((await notice()).detail, /^expired on .*: apps that use it can't think$/);
       assert.equal((await notice()).severity, "danger");
       // A new key without a date: the old key's date goes with it.
       assert.equal(expiry(await t.platform.setModelKey(USER, "anthropic", "sk-ant-second-key")), null);
@@ -443,7 +443,7 @@ describe("model port: the platform", () => {
     await setUp();
     assert.throws(() => t.platform.setModelSettings(USER, { tiers: { acme: { light: "x" } } }), /unknown provider/);
     assert.throws(() => t.platform.setModelSettings(USER, { tiers: { anthropic: { light: "anthropic/claude-haiku-5-5" } } }), /without "anthropic\/"/);
-    assert.throws(() => t.platform.setModelSettings(USER, { provider: "openai" }), /set the OpenAI API key first/);
+    assert.throws(() => t.platform.setModelSettings(USER, { provider: "openai" }), /set the OpenAI secret first/);
     assert.throws(() => t.platform.setModelSettings(USER, { monthlyCapUsd: -1 }), /USD/);
     await assert.rejects(t.platform.setModelKey(USER, "acme", "sk-123456789"), /unknown provider/);
     assert.throws(() => t.platform.setModelSettings(t.claude, { monthlyCapUsd: 1 }), /owner/);
@@ -511,7 +511,7 @@ describe("model port: hosted (tools' model calls on the host)", () => {
     answer = async () => {
       throw Object.assign(new Error("whatever the host said"), { stop: "max_tokens", charge: { amount: 3, unit: "Credits" } });
     };
-    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "word-explainer", operation: "explain", input: { word: "gruntled" } }), /cut off at this tool's limit of \d+ tokens/);
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "word-explainer", operation: "explain", input: { word: "gruntled" } }), /cut off at this app's limit of \d+ tokens/);
     assert.deepEqual(t.platform.hostCharges(USER).totals, [{ unit: "Credits", amount: 3.12 }]);
     // Nonsense from the host isn't counted.
     t.platform.recordHostCharge(USER, "intake", { amount: -1, unit: "Credits" });

@@ -4,7 +4,7 @@ Hewn is a personal capability platform that runs on the owner's own machine. A *
 
 Source: GitHub `hewntools/hewn` (main). See `packages/ui/src/ui.css` (the stylesheet), `packages/host-workerd/web/app/` and `web/app.css` (the web client), `packages/host-workerd/web/logos/`.
 
-**Jobs.** Hewn has two: **Builds tools** (talks the request through and builds it; one agent, one model and effort) and **Thinks inside tools** (a model provider's API, with your key).
+**Jobs.** Hewn has two: **Builds apps** (talks the request through and builds it; one agent, one model and effort) and **Thinks inside apps** (a model provider's API, with your key).
 
 **Direction:** dark smoked glass, a leaf-green signal accent, pixel glyphs, and a mono typeface for machine output. It should feel like a phone home screen for your own software: calm by default, alive only when something is being made.
 
@@ -47,10 +47,11 @@ What a change to anything built on `ui.css` is judged by. The design system stew
 - **The fact first, then what to do:** "Depends on ◎ GitHub connection, install it first." (2026-12-22: "this reads backwards").
 - Sentence case everywhere. Buttons are plain verbs: *Allow*, *Build it*, *Try again*, *Not now*, *View* (not "Give it what it needs", 2026-12-23). The word is Allow, never Authorize (2026-12-10).
 - Address the owner as "you". The platform doesn't speak as "I" or "we". Intake is the only conversational surface.
-- **The owner acts; things happen.** Say what happens to the owner's things and what the owner can do; Hewn, a page or a setting is never the actor. The thing that runs is the subject ("Schedules that are on run at their time once the tool is installed"), a control is an instruction ("Change them later in Info › Schedules"). Write a whole sentence when a fragment would hide what happens, when, or how to undo it.
+- **The owner acts; things happen.** Say what happens to the owner's things and what the owner can do; Hewn, a page or a setting is never the actor. The thing that runs is the subject ("Schedules that are on run at their time once the app is installed"), a control is an instruction ("Change them later in Info › Schedules"). Write a whole sentence when a fragment would hide what happens, when, or how to undo it.
   - Possessive included, on every screen: not "Hewn's GitHub" or "Its data", but "the Official Todoist connection" ("Hewn's Todoist Connection, one of the official tools" -> The Official Todoist connection, 2026-12-22).
 - **One name for one thing:**
-  - **Official Tools**, everywhere ("Official Tools everywhere", 2026-12-22).
+  - **Official Apps**, everywhere ("Official Tools everywhere", 2026-12-22; apps since #649, "app: OK page").
+  - **App**, not tool or capability; an app's own UI is its **page** (#649).
   - **Connections**, not Accounts (#511).
   - **Anonymous usage counts**, by that name everywhere, said to help guide development, with a link to [What Hewn sends](../../docs/what-hewn-sends.md) for the rest. No list of what is never sent: "It says anonymous, they can click the link if they want to know more" (2026-12-22).
 - A hosted Hewn never shows "this Mac" or the Keychain, on any screen.
@@ -81,6 +82,7 @@ Ruled after the owner's 0.5.0 smoke test ("Copy Rules OK, go."). Where one of th
 - **Words.**
   - Tools are **apps** in every word the owner reads ("It's what people naturally will call them"): "Official Apps", "New app", "This app depends on …". Code identifiers, the ABI, MCP operation names and URL paths keep "tool" and "capability".
   - "Screen" is gone ("i don't like the word 'screen' as used today"). A tool's own UI is **the app**: "Open the app", not "its screen". Where it is one of the app's parts, it is its **page**: "an app with its own page", "No page", "A page" ("app: OK page").
+  - **Secret**, everywhere ("Secrets everywhere", 2026-12-26). Every pill, tag, label and field says Secret, a model provider's too: not "Key", "Token" or "New key". A service's own term shows only inside a step that points at the service's page: "Copy the Admin API key".
 
 ## Tool screens (Official Tools and Hewn's own)
 Check a screen against this list before its pictures go to the design steward. The copy rules are in [Content fundamentals](#content-fundamentals).
@@ -229,11 +231,11 @@ Every Change… opens the tool with `.with-drawer > .drawer-main + .drawer` (400
 **The drawer is the tool's thread** (#482, topic 5 A of the 0.5.0 design pass, the maintainer's pick 2026-12-22). One thread per tool, kept in Hewn, the same from any tab on any day. It scrolls back through every turn, its box at its foot:
 - A day starts with `.thr-day` ("Today", "Yesterday", "Mon 14 Dec").
 - The owner's turns and the intake's replies are bubbles, as in any chat. What led to an earlier version shows as it was, its proposal read-only.
-- Each build started from the thread is its panel while it runs, then "vN is ready" with Reload and Undo in its place. Opened later, it is one `.thr-ver` line: a dot (`.dot.ok` on the live version), "v5 · live · what it changed", Details, and its time (`.thr-time`). A build that is held, failed or stopped says so on its line, with View.
+- Each build started from the thread is its panel while it runs, then "vN is ready" with Reload and Undo in its place. Opened later, it is one `.thr-ver` line: its version (`.ver`, green on the live one), what it changed, Details, and its time (`.thr-time`). A build that is held, failed or stopped says so on its line, with View.
 - Schedules set from the thread end its conversation with a `.thr-note`.
-- A build asked for another way (hewn #494) has a `.thr-turn` above it: a `.thr-turn-head` (the agent's tile, or the Polish or fix glyph; "**Claude Code** asked", "**Polish** · you sent", "**Ask builder to fix** · you sent"; its time) and what was asked as a `.quote`. A Polish's or a fix's conversation in its panel shows above it, as the thread's own does. A new pattern: the maintainer OK'd it on #568.
+- A build asked for another way (hewn #494) has a `.thr-turn` above it: a `.thr-turn-head` (the agent's tile, or the fix glyph; "**Claude Code** asked", "**Ask builder to fix** · you sent", or "**Polish** · you sent" for one made before Polish was removed in 0.5.0; its time) and what was asked as a `.quote`. A fix's conversation in its panel shows above it, as the thread's own does. A new pattern: the maintainer OK'd it on #568.
 - The box stays at the foot while a build runs. A message sent then is a change after it (the worker's call for the owner's look, not a ruling).
-- Opened on a Polish, new widgets, held work or a failed build, the drawer is that conversation only, as before.
+- Opened on new widgets, held work or a failed build, the drawer is that conversation only, as before.
 
 ### Proposals and builds
 - One `proposalCard` for every reply that proposes something (a tool, a change, ideas, widgets, a schedule, a connection): eyebrow "Proposal · N tools", a row per item (tick box when several, 40px icon, name, purpose, summary pills), ▸ for details on `--surface-2`. A revised proposal collapses the earlier one to one line.
@@ -247,8 +249,8 @@ Every Change… opens the tool with `.with-drawer > .drawer-main + .drawer` (400
 | Job (owner-facing) | Internal | Runs on | Paid by |
 |---|---|---|---|
 | Writes the spec | intake | an agent CLI on this machine | your subscription |
-| Builds tools | builder | an agent CLI on this machine | your subscription |
-| Thinks inside tools | model port | provider API | your API key, metered |
+| Builds apps | builder | an agent CLI on this machine | your subscription |
+| Thinks inside apps | model port | provider API | your API key, metered |
 
 Agents (inbound MCP) show one row per identity with `.role-chips` ("uses your tools" accent; "builds tools", "writes the spec" link to Settings › AI). "Add…" offers the three ways in. A model is a grant row with a tier select; with no provider, the key goes in the same sheet.
 
@@ -312,7 +314,7 @@ The drag, the ways out, the menu's line, A–Z and the badge below are the maint
 ### A tile's menu (#389)
 Way D of the steward's second board, the maintainer's pick (2026-12-19: "D", the use ranking and "44 yes"; then "389 as suggested, but edit home should have a "hidden tools drawer""). The most used first, the least used in a submenu. The part is `openMenu` in the web client's `kit.js`, styled in `parts.css` ([Menu](cards/components/overlays/menu.card.html)).
 
-- **A tool's menu:** `.menu-icons`, a row of Open, Change, Info and Activity, each a 5×5 glyph over its word (Activity's is the log: three lines, each with its dot, like the Activity page's rows). Then what arranges Home: `.menu-pair`, ← Earlier and Later → as one row (one it can't make is shown, faint, and can't be pressed); Move to folder ›, a submenu of the folders and New folder; Move out of folder; Edit Home; Show on Home, a switch (`menuitemcheckbox` with a `.switch` at the line's end). Then Manage › (`.has-sub`), a submenu in two sections (`.menu-group`) under small headings (`.menu-head`): **Build** (Widgets…, Polish…, Versions) and **Name and share** (Rename, Set icon…, Share…, Export data). Delete… stands apart at the end, after `hr.apart`. Each line has its glyph (`.menu-glyph`), in the line's quiet colour.
+- **A tool's menu:** `.menu-icons`, a row of Open, Change, Info and Activity, each a 5×5 glyph over its word (Activity's is the log: three lines, each with its dot, like the Activity page's rows). Then what arranges Home: `.menu-pair`, ← Earlier and Later → as one row (one it can't make is shown, faint, and can't be pressed); Move to folder ›, a submenu of the folders and New folder; Move out of folder; Edit Home; Show on Home, a switch (`menuitemcheckbox` with a `.switch` at the line's end). Then Manage › (`.has-sub`), a submenu in two sections (`.menu-group`) under small headings (`.menu-head`): **Build** (Widgets…, Versions) and **Name and share** (Rename, Set icon…, Share…, Export data). Delete… stands apart at the end, after `hr.apart`. Each line has its glyph (`.menu-glyph`), in the line's quiet colour.
 - **Away from Home** (a tool's page, its Info page, a version's page, under •••) the menu is the same, and of what arranges Home it keeps only Show on Home (#412): there it is how a hidden tool comes back, as it has no tile on Home. It opens at once with the line there, doing nothing, until Home answers: then the line gets its switch, or a few faint words at its end where the switch would be (*In a folder*, *Home couldn't be read*), and goes on doing nothing.
 - **A widget's menu:** its own row (Refresh, Open, Options, Change), its sizes as shapes, its moves, More › for its rare lines (Ask builder to fix this… when it couldn't refresh), and Remove widget apart.
 - **A folder's menu** is short and needs neither a row nor a submenu: Open, Rename, its moves, Edit Home (not while Edit Home is open), and Remove folder apart.
@@ -327,7 +329,7 @@ Way D of the steward's second board, the maintainer's pick (2026-12-19: "D", the
 **Proposed with the rulings and not yet confirmed by the maintainer:** the corner a tool keeps free is 36 × 36 px; Home behind an open folder is dimmed a little and not blurred (the folder's own glass does the blurring), which is what `dialog.folder`'s backdrop draws; in a chat a widget is 4 × 2 unless the agent names a size; the ring on the tile a dragged tool would join is 2 px of `--accent-ink`, 3 px off the icon; a tooltip's details past its glass (12 px text, the small radius, no arrow, 6 px from its control, 280 px wide at most, a 400 ms wait under the pointer, Escape puts it away); on keyboard focus the page scrolls a mark's tooltip into view.
 
 ## Pass 4: the 0.5.0 smoke test (#665)
-The maintainer picked these from sketches drawn on the real CSS, light and dark, desktop and phone (2026-12-26). The picks are recorded on each issue. Each pick applies once its build lands (#666, #672, #678).
+The maintainer picked these from sketches drawn on the real CSS, light and dark, desktop and phone (2026-12-26). The picks are recorded on each issue. Each pick applies once its build lands.
 
 ### Forms that save as you edit (#666)
 For an Official App's forms, and the pattern for any app's page.
@@ -336,6 +338,7 @@ For an Official App's forms, and the pattern for any app's page.
 - Nothing shows while it saves, and there is no "Saved" line. A field that couldn't save gets a red border and a line under it: "Couldn't save" and a Try again link.
 - A list you add to (notes, ideas) ends in one box, "Add a note". Enter adds it, with no button and no hint.
 - A limit shows when it is hit, never beforehand.
+- A date whose year may be unknown (a birthday) is three boxes on one row: month, day, and an optional year.
 
 ### Delete (#666)
 One look across the Official Apps.
@@ -347,22 +350,67 @@ One look across the Official Apps.
 - No word buttons ("Delete") on rows, no stroke ✕ icons, and no browser `confirm()`.
 
 ### A version (#672)
-One component, the same everywhere: the top bar, Info, Versions, one version's page, the Source code and Install sheets, toasts and sentences.
+One component, the same everywhere: the top bar, Info, Versions, one version's page, the Source code and Install sheets, toasts and sentences. It is `.pill.ver` in parts.css (the web client's `verChip`).
 - Mono at 12 px, 550 weight. A 1 px `--border-strong` outline, 6 px corners and no fill, in `--text-2`.
-- The live version is `--ok`: its outline is `--ok` at 60 % and it has a 6 px square dot before the number. No "· live".
+- The live version is `--ok` (`.ver.live`, with `.pill.with-dot`'s dot): its outline is `--ok` at 60 % and it has a 6 px square dot before the number. No "· live". `.ver-said` says "live" to a screen reader alone.
 - It sits inline after a word, with no dot separator: "Source code" plus the chip, "Official App" plus the chip, "back on" plus the chip.
 - Versions lists the newest version first.
-- An app from Official Apps shows one number, the Official one: on Info after the Official pill, on the Official Apps page, and in "v4 is available".
-  - Versions keeps the app's own numbers, because Restore works on them. The row that came from Official Apps says it in words: "Installed from Official Apps, version 3".
+- An app from Official Apps shows the Official number everywhere: the top bar, Info (after the Official pill), Versions, one version's page, the drawer, toasts, the Official Apps page and "v4 is available".
+  - A change the owner makes counts on from it: v3.1, v3.2, until the next version from Official Apps. Info drops the Official pill for it.
+  - Versions says it in words too: "Installed from Official Apps, version 3", "changed from Official App version 3". Restore works on the app's own numbers behind the chips.
 
 ### Colours and glyphs of the Official Apps (#678)
 - **Spread over the wheel, by subject.** No two apps sit in one colour family when another hue fits their subject. The hues, as picked:
   - Todoist Today 0, Reading List 20, Running Log 42, Notion Backlog 64, Idea Tracker 90, Plant Log 160, Aurora Watch 182, Issue Tracker 205, Daily Brief 252, Garmin Trend 274, Habits 296, Kid Quotes 318, Gift Ideas 340.
-- **Leaf (130) is for Hewn's own apps:** Get started and Hewn Feedback. Plum (320), leaf's complement, is their second colour inside their pages.
+- **Leaf (130) is for Hewn's own apps:** Get started and Hewn Feedback. Plum (320), leaf's complement, is their second colour inside their pages. A status keeps its own colour: Hewn Feedback's open issues are green, as on GitHub, not plum.
 - **A connection takes its service's colour.** A black-and-white brand is saturation 0: GitHub and Notion. The others: Garmin 245, Telegram 237, Todoist 30.
 - **No two apps share a glyph.** Get started is a sprout (`##.../.#.##/..##./..#../#####`).
+- **GitHub is a pixel octocat** (`#...#/#####/#####/.###./##.#.`): head with ears, body, a tentacle curling at the bottom left. The owner picked the octocat over a target (2026-12-26).
 - **"You" is a face** (`.###./#.#.#/#####/#...#/.###.`) on a grey tile. An agent is head and shoulders (`.###./.###./...../#####/#####`).
 - A new hue means a new palette inside the app's page too (its `look.json` and its CSS), not only the tile.
+
+### Connections (#673)
+One line per connection: its glyph and name, then the apps that use it as their glyphs on the right.
+- A state shows only when the connection needs you (a token close to expiring, or refused). Nothing shows for a healthy connection, or for one no app uses.
+
+### A connection's page (#674)
+Its sections come in the same order as an app's Info page.
+- Left: Operations, Allowed to, Agents, then Settings in Data's place. Right: Used by, then Recent calls.
+- Under the name, a link to the service (an optional manifest field, `link`).
+- Allowed to lists the key with when it was set and Replace…, which opens the key sheet, and each site it reaches.
+- Settings are #666's boxes.
+- Refused: a red Failed pill, the reason in words ("Refused by Telegram"), and Replace… as the primary button.
+
+### The shelf card, the code glyph and folders (#675)
+- A card on the Official Apps shelf shows the description and Install. What it reaches and the key it takes stay on the install sheet.
+- Source code's glyph is two short carets: `...../.#.#./#...#/.#.#./.....`.
+- A folder spaces its apps with Home's spacing class.
+
+### After an install (#676)
+The page shown when an install is ready ends with a Widgets section: each widget once, by name, with its own Add to Home….
+- Add to Home… opens the add-widget sheet, where the size is picked. After that the button turns into an "On Home" pill.
+- The page shows no sizes of its own. One place picks a widget's size: the add-widget sheet.
+- Open stays at the top. No "Got what you wanted?" after an install. An app with no widgets has no Widgets section.
+
+### Home's menu (#677)
+Right-click on Home gives three lines, each with its glyph beside its word: Add widget, New…, Edit Home.
+
+### Patterns for an app's page (#680–#683)
+- **A board.** An app whose items move through stages draws one column per stage, and a card is dragged to another column to move it. While dragging, the card fades in its old place and a dashed slot shows where it lands. Stages outside the flow (Parked, Killed) are chips below that take a dropped card and open their list. On a phone the columns scroll sideways, one at a time, with the small bar under them. (Idea Tracker, #680)
+- **One page, not tabs.** What needs you comes first, then the rest, and the less used lists are chips below that open them. A row that needs you says why in words ("Mira mentioned you"). (Issue Tracker, #681)
+- **Open on a service.** A row's link out is the service's own mark with the open-in-new icon, labelled "Open on GitHub" for screen readers. (#681)
+- **Done stays in place.** A ticked item keeps its card and its place in the list: the card is tinted leaf, its words stay readable in leaf with no strike, and its box fills leaf. Unticking puts it back. No "Done today" section. (Notion Backlog and Todoist Today, #682)
+- **Subject and body.** An editor for something posted elsewhere has a Subject box and a Body box, as GitHub has. What you type is kept as a draft. (Hewn Feedback, #683)
+- **Sample data.** An app that reads a service ships sample data, and its pictures show it, never an error.
+
+### Get started (#679)
+- The first view shows who uses the apps: you (the face glyph) and your agents on either side of a box for Hewn, both wired to the same apps inside it.
+- The steps are one progress bar in segments, each with its name under it. Done segments are leaf, and the current one is half filled with its name in bold. Each segment opens its step at any time. Back, Later and Next sit at the foot of every step.
+- An install from the guide waits on the app's own row, and its Allow sheet opens over the guide. After an install from Official Apps, the ready page has a Get started strip with Back to Get started.
+- "or try" is an app with its glyph, linking to its Info page.
+
+### Widget pictures (#684)
+On the page shown when a build is ready and on the shelf, the widget picture's frame fits the tallest widget with a little room. On the shelf it sits in the middle of the card's picture area.
 
 ## More classes in `ui.css`
 The classes not named above, by part. With the rest of this doc, every class selector in `ui.css` is named here.
@@ -381,7 +429,7 @@ The classes not named above, by part. With the rest of this doc, every class sel
 - **Inbox, drawer, Home and Settings:** `.inbox-head` (the panel's top line), `.drawer-grip` (the drawer's edge, which drags; `body.resizing` while it does), `.drawer .spec-card`, `.tile` and `.tile-widget` (Home's cells, which wiggle in `.home-grid.editing`), `.settings-main` (the part beside `.settings-layout`'s list).
 
 ## Parts from the web client
-`packages/ui/src/parts.css`, served at `/_platform/parts.css` and loaded after `ui.css` (same tokens, same cascade layer). Moved from `app.css` (2026-12) so another screen or product can use them, each looking as it did. Tools don't load it, and their builders never see it. It stands alone on top of `ui.css`: its cards load the two and nothing else. Every selector in it needs one of its own classes, so a page with both sheets draws `ui.css`'s own components as `ui.css` alone does. It is not in `ui.css` because a builder reads `ui.css` whole: its workspace copy (`PLATFORM_UI.css`, without comments) stays under 48 KB, as OpenCode reads 51,200 bytes of a file, and was at 48,023 bytes; these parts would take it to 63,175. Their cards: [Composer](cards/components/composer/composer.card.html), [Choices and rows](cards/components/choices/choices.card.html), [Small parts](cards/components/parts/parts.card.html), [Inbox and side list](cards/components/inbox/inbox.card.html), [Layout helpers](cards/guidelines/layout-helpers.card.html), [Home: sizes](cards/components/home/home-sizes.card.html), [Home: Edit Home](cards/components/home/edit-home.card.html), [Home: folders](cards/components/home/folders.card.html), [Tooltip](cards/components/tooltip/tooltip.card.html), [Build progress](cards/components/steps/steps.card.html) (the numbered steps) and the [Command palette](cards/components/palette/palette.card.html).
+`packages/ui/src/parts.css`, served at `/_platform/parts.css` and loaded after `ui.css` (same tokens, same cascade layer). Moved from `app.css` (2026-12) so another screen or product can use them, each looking as it did. Tools don't load it, and their builders never see it, but for the Official Apps, which load it for their forms and their delete (#666). It stands alone on top of `ui.css`: its cards load the two and nothing else. Every selector in it needs one of its own classes, so a page with both sheets draws `ui.css`'s own components as `ui.css` alone does. It is not in `ui.css` because a builder reads `ui.css` whole: its workspace copy (`PLATFORM_UI.css`, without comments) stays under 48 KB, as OpenCode reads 51,200 bytes of a file, and was at 48,023 bytes; these parts would take it to 63,175. Their cards: [Composer](cards/components/composer/composer.card.html), [Choices and rows](cards/components/choices/choices.card.html), [Small parts](cards/components/parts/parts.card.html), [Inbox and side list](cards/components/inbox/inbox.card.html), [Layout helpers](cards/guidelines/layout-helpers.card.html), [Home: sizes](cards/components/home/home-sizes.card.html), [Home: Edit Home](cards/components/home/edit-home.card.html), [Home: folders](cards/components/home/folders.card.html), [Tooltip](cards/components/tooltip/tooltip.card.html), [Build progress](cards/components/steps/steps.card.html) (the numbered steps) and the [Command palette](cards/components/palette/palette.card.html).
 - **Helpers:** `.col` (a column, 2px apart), `.grow` (the part of a row that takes the width), `.strong`, `.lead` (a larger first line), `.flush` and `label.field.flush` (no margin), `.actions.flush` (actions with no space above), `.clip` (three lines at most), `.time` (a row's time, right-aligned in 44px), `.wide` (full width), `.center` (text centred), `.pretty` (lines balanced), `.pointer` (where to go or what to type, on amber).
 - **Text and layout helpers:** `.row.tight` (a smaller gap), `.row.wrap`, `.row.end` (to the end), `.row.nowrap`, `.row.baseline`; a column with a gap between its parts: `.stack-xs` 4px, `.stack-sm` 8px, `.stack-lg` 12px, `.stack-md` 16px (the names are older than the sizes; the web client uses them all, so they stay); `.self-start`, `.self-center`; `.title-xl` and `.title-lg` (a page's and a section's big title); `.big-figure` (one number); `.clip-1` (one line, cut with …), `.clamp-2` (two lines at most), `.pre-line` (keeps the text's line breaks); `.danger-text`, `.warn-text`.
 - **Numbered steps:** `.numbered-steps`, an `ol` of things to do in order, each `li` with its number in a round badge and a `div` holding a short title (`.strong`) and what goes with it: a link, a `.command-block`, a line of what happens. About's card for a bigger update uses it.
@@ -404,5 +452,12 @@ The classes not named above, by part. With the rest of this doc, every class sel
   - *Reduced motion:* the H stands still at full strength. That is its resting state: the dimming belongs to the animation, because the system's general rule only cuts an animation short. The word then shows under the H from 44 px up; in a smaller loader it stays out of sight.
   - *In a button* it is 16 px, takes the button's text colour and has no glow. A button's children are not read as parts of their own, so there the loader is `aria-hidden` with no role, name or word, and the button says that it waits: `aria-busy="true"` and its own words ("Reading the code…"). Neither is read out when it changes, so the place also puts the waiting words into a status that is already on the page, out of sight if it likes, and empties it when the wait ends.
   - *Where it shows:* where nothing else says "wait". The maintainer picked the places on 2026-12-18; #373 records the pick and builds them. Opening Hewn before Home is drawn, 80 px; a tool's screen while its frame loads, 44 px; a button that waits. Since 0.4.17's first smoke round also a widget on Home its owner refreshed from its menu, 32 px over the tile with the drawing dimmed under it: it shows at once and stays 600 ms at least, so the owner sees that the Refresh went. Skeletons, a building tile and its progress blocks, the live dot, the typing dots, a loading widget's faded icon and the panels that dim say more than a loader does, and stay. So do the bar on top while a page changes and the large mark behind the first-run and build screens.
+- **Forms that save as you edit, and delete** (#666, the maintainer's picks: forms B, delete 1; the Official Apps use them, Gift Ideas and Idea Tracker first). Card: [Forms that save as you edit](cards/components/forms/save-as-you-edit.card.html).
+  - *Fields:* `.form-grid`, labelled boxes in two columns (one under 600 px), `.full` for one that takes the row; no hints and no Save button. Each change saves when the field is left, and nothing says it saved.
+  - *A failed save:* `.field.failed` turns the box red, and `.field-error` under it says why, with **Try again** where trying again could help.
+  - *Tags:* `.tag-box`, one box around the chips and the input that adds one. A tag's × stays as the chip has it.
+  - *Adding to a list:* `.add-line`, one box with the list ("Add a note", "Add an idea"). Enter adds what's typed. It sits at the end of a list in order (Gift Ideas), and above one that is newest first (Idea Tracker's notes).
+  - *Delete:* `.del-x`, a quiet pixel ✕ at a row's end, red under the pointer. A row goes at once, with Undo in a toast. A record (a person, an idea) is deleted from its ⋯ menu and asks first, in the app's own sheet, saying what goes with it.
+  - *Known limit:* these classes live in `parts.css`, and a builder's workspace has `PLATFORM_UI.css` only. A builder that changes Gift Ideas or Idea Tracker meets them with no definition, and a tool a builder makes can't use them. Moving them into `ui.css` would take about 2 KB of its 48 KB budget, which is full: other rules would have to move out first.
 - **Home's widgets and Edit Home** ([Pass 3](#pass-3-home-and-widgets-ruled-2026-12-hewn-250)): `.size-shape` (`.lg`), `.size-shapes`, `.size-strip`, `.size-pick`, `.size-preview`, `.scroll-bar`, `.resize-grip`, `.resize-outline`, `.home-edit`, `.tile-lifted`, `.tile-gap`, `.jw-own(.loading|.busy|.stale)`, `.tile-mark`, `.app-icon.folder-tile`, `dialog.folder`.
 - **Raw values they keep** (no token matches them; tokens took the rest; the drift test's `PARTS_DRIFT` list, which only shrinks): radii 14px (`.look`, `.inset-block`), 22px (`.composer.boxed`), 10px (`.palette-item`), 7px (`.palette-dot`), 6px (`.palette-btn kbd`, `.attachment img`, the tile's ×), 4px (`.attachment-name`), 1px (`.inbox-building`, the meter's bars), 50% (the ×); font sizes 20px (`.check-mark`), 16px (the palette button's ⌕ on a phone), 13px (the ×, `.attachment-ext`), 12.5px (`.code-edit`), 10px (`.meta-label`), 9px (`.attachment-name`); the family `ui-monospace, monospace` (`.user-code`, `.pointer`).

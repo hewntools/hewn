@@ -322,7 +322,7 @@ export function masterKey(
       if (record || opensNone) {
         const why = opensNone ? `it opens none of the ${held} secret${held === 1 ? "" : "s"} the home holds` : "the home was started with another";
         throw new Error(
-          `the secrets key handed in isn't this home's: ${why}. Hand in the home's key, or, to make this key the home's new one (the secrets it can't open then count as not set, and their tools ask for their keys again): ${newKeyCommand()}`,
+          `the secrets key handed in isn't this home's: ${why}. Hand in the home's key, or, to make this key the home's new one (the secrets it can't open then count as not set, and their apps ask for their keys again): ${newKeyCommand()}`,
         );
       }
     }

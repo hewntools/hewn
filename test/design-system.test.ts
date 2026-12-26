@@ -267,6 +267,20 @@ test("Home's cell and gap are the same numbers in app.css and in the web client'
   assert.deepEqual(js.slice(1), css.slice(1));
 });
 
+test("a build's pictures: framed ones sit at their own size, the held build's renders keep the full width and border", () => {
+  // #684 framed the ready and failed pages' pictures; the held build's four renders (.review-shots) use the same
+  // class without a frame, and shrank to narrow pictures with no border when the class itself was changed.
+  const all = rules(read("packages/host-workerd/web/app.css"));
+  const of = (selector: string) => all.find((r) => r.selector === selector)?.declarations.map((d) => d.replace(/\s+/g, " ")) ?? [];
+  const shot = of(".build-shot");
+  for (const d of ["width: 100%", "border: 1px solid var(--border)", "border-radius: var(--radius)"]) assert.ok(shot.includes(d), `.build-shot keeps ${d}`);
+  assert.ok(of(".build-frame").includes("border: 1px solid var(--border)"), "the frame draws the border");
+  const framed = of(".build-frame > .build-shot");
+  for (const d of ["width: auto", "max-width: 100%", "border: 0"]) assert.ok(framed.includes(d), `a framed picture has ${d}`);
+  const review = read("packages/host-workerd/web/app/build.js").match(/h\("div", \{ class: "review-shots" \}[^\n]*/)?.[0] ?? "";
+  assert.ok(review.includes('"build-shot"') && !review.includes("build-frame"), "the held build's renders are build-shot pictures, not framed");
+});
+
 test("every rule that sets user-select sets -webkit-user-select to the same: Safari reads only the prefixed one", () => {
   // Safari, on an iPhone too, takes `user-select` as valid and does nothing with it: a tile with it alone let a long
   // press select its name (smoke round 2 of 0.4.17).
@@ -419,8 +433,6 @@ const LAYOUT_DRIFT: Readonly<Record<string, readonly string[]>> = {
     ".look-shots img { border-radius: 10px }",
     ".look-play { border-radius: 10px }",
     ".spec-name { font-size: 22px }",
-    ".version-tile { border-radius: 16px }",
-    ".version-tile { font: 650 18px var(--mono) }",
     ".sample-example { font-size: 11.5px }",
     ".list.activity > li::after { font-size: 18px }",
     ".start-file { border-radius: 9px }",
@@ -527,6 +539,18 @@ function buttonCalls(src: string): string[] {
   }
   return calls;
 }
+
+test("Hewn's code glyph is one shape, in the web client's table and in its file, and every Source code link carries it (#675)", () => {
+  const rows = /^\s*code: \[([^\]]+)\]/m.exec(read(GLYPH_TABLE))?.[1].match(/[.#]{5}/g);
+  assert.equal(rows?.length, 5, `${GLYPH_TABLE} has a code glyph of five rows`);
+  assert.deepEqual(rowsOf(read("design/hewn/glyphs/hewn/code.svg")), rows, "design/hewn/glyphs/hewn/code.svg");
+  const APP = "packages/host-workerd/web/app";
+  for (const f of readdirSync(join(ROOT, APP)).filter((n) => n.endsWith(".js"))) {
+    for (const line of read(join(APP, f)).split("\n").filter((l) => l.includes('"Source code ›"'))) {
+      assert.match(line, /btnGlyph\("code"\), h\("span", \{\}, "Source code ›"\)/, `${f}: Source code › has the code glyph before its words`);
+    }
+  }
+});
 
 test("Hewn's install glyph is one shape, in the web client's table, in its file and on the icons card, and every Install button carries it", () => {
   const rows = /^\s*install: \[([^\]]+)\]/m.exec(read(GLYPH_TABLE))?.[1].match(/[.#]{5}/g);

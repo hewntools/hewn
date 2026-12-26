@@ -734,7 +734,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   const gate = builderGate(fetcher);
   /** In the image: download a builder; `wait`: answer once it's done (the terminal), else at once (the web). */
   const fetchBuilder = async (name: unknown, wait: boolean) => {
-    if (!fetcher) throw new Error("A builder is downloaded only in Hewn's Docker image");
+    if (!fetcher) throw new Error("A builder is downloaded only in the Docker image");
     if (!isCliAgent(String(name))) throw new Error(`no builder named ${String(name)}`);
     const n = name as CliAgentName;
     const done = fetcher.fetch(n);
@@ -743,7 +743,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     return wait ? await done : fetcher.status(n);
   };
   const fetchState = (name: unknown) => {
-    if (!fetcher) throw new Error("A builder is downloaded only in Hewn's Docker image");
+    if (!fetcher) throw new Error("A builder is downloaded only in the Docker image");
     if (!isCliAgent(String(name))) throw new Error(`no builder named ${String(name)}`);
     return fetcher.status(name as CliAgentName) ?? null;
   };
@@ -1386,7 +1386,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     if (toolsRestarting) return;
     toolsRestarting = true;
     try {
-      log(`Hewn's tools stopped responding (${why}; a tool may be stuck in a loop); restarting them`);
+      log(`Hewn's apps stopped responding (${why}; an app may be stuck in a loop); restarting them`);
       await admin("tools-stalled", { at: new Date().toISOString(), why }, 3000).catch((e) => log(`couldn't tell Hewn what was running: ${(e as Error).message}`));
       await tools.stop("SIGKILL", "restart now");
     } finally {

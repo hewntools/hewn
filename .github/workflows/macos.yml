@@ -69,7 +69,6 @@ on:
       - "test/bench.test.ts"
       - "test/connection-head.test.ts"
       - "test/passes.test.ts"
-      - "test/polish.test.ts"
       - "test/upgrade-notice.test.ts"
       - "test/visual.test.ts"
   workflow_dispatch:

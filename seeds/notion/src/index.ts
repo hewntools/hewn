@@ -8,9 +8,9 @@ type Ctx = { secrets: Record<string, string | undefined> };
 
 const API = "https://api.notion.com/v1";
 const VERSION = "2022-06-28";
-const NEW_KEY = "Make an internal connection at notion.so/profile/integrations and paste its token on this connection's page, or paste a personal access token from Notion's settings.";
+const NEW_KEY = "Make an internal connection at notion.so/profile/integrations and paste its token under Connections, or paste a personal access token from Notion's settings.";
 const SHARE =
-  "With an internal connection token it sees only what you share with it: in Notion, open the database, then ••• › Connections, and add this connection. A personal access token sees what you see, with no sharing step.";
+  "To share a database with an internal connection token, open the database in Notion, then ••• › Connections, and add the connection. A personal access token needs no sharing.";
 
 /** What went wrong with a request, with what to do about it. */
 class NotionError extends Error {
@@ -24,7 +24,7 @@ class NotionError extends Error {
 /** A request to Notion's API with the key; the JSON answer when it's 2xx, else a NotionError that says what to do. */
 async function request<T>(ctx: Ctx, method: "GET" | "POST" | "PATCH", path: string, what: string, body?: unknown): Promise<T> {
   const token = ctx.secrets.NOTION_TOKEN;
-  if (!token) throw new NotionError(0, `No Notion key yet. ${NEW_KEY}`);
+  if (!token) throw new NotionError(0, `No Notion secret yet. ${NEW_KEY}`);
   const r = await fetch(`${API}${path}`, {
     method,
     headers: { authorization: `Bearer ${token}`, "notion-version": VERSION, ...(body === undefined ? {} : { "content-type": "application/json" }) },
@@ -40,13 +40,13 @@ async function request<T>(ctx: Ctx, method: "GET" | "POST" | "PATCH", path: stri
     }
   })();
   // Hewn's own refusal (a host not approved, the network off) isn't Notion's answer.
-  if (r.status === 403 && said.startsWith("egress denied")) throw new NotionError(403, `Hewn didn't send the request: ${said.slice("egress denied: ".length)}.`);
-  if (r.status === 401) throw new NotionError(401, `Notion refused the key: it's wrong, revoked or has run out (a personal access token lasts at most a year). ${NEW_KEY}`);
+  if (r.status === 403 && said.startsWith("egress denied")) throw new NotionError(403, `The request wasn't sent: ${said.slice("egress denied: ".length)}.`);
+  if (r.status === 401) throw new NotionError(401, `Notion refused the secret. It's wrong, revoked or has run out (a personal access token lasts at most a year). ${NEW_KEY}`);
   if (r.status === 429) {
     const after = Number(r.headers.get("retry-after"));
     throw new NotionError(429, `Notion asks to slow down${Number.isFinite(after) && after > 0 ? `: try again in ${after} seconds` : ""}.`);
   }
-  if (r.status === 404) throw new NotionError(404, `${what} isn't there, or isn't shared with this connection. ${SHARE}`);
+  if (r.status === 404) throw new NotionError(404, `${what} isn't there, or isn't shared with the secret. ${SHARE}`);
   throw new NotionError(r.status, `Notion answered ${r.status} for ${what}${message ? `: ${message}` : ""}.`);
 }
 
@@ -215,11 +215,12 @@ function toNotion(name: string, s: Pick<Schema[string], "type" | "select" | "mul
 
 export const operations = {
   async "health@1"(_input: unknown, ctx: Ctx) {
-    if (!ctx.secrets.NOTION_TOKEN) return { status: "broken", detail: `No key yet. ${NEW_KEY}` };
+    if (!ctx.secrets.NOTION_TOKEN) return { status: "broken", detail: `No secret yet. ${NEW_KEY}` };
     try {
       const seen = await searchDatabases(ctx, 1);
-      if (!seen.results.length) return { status: "connected", detail: `Notion takes the key, but no database is shared with it yet. ${SHARE}` };
-      return { status: "connected", detail: `Sees ${seen.has_more ? "databases" : "one database"}, such as ${plain(seen.results[0].title) || "an untitled one"}.` };
+      // A status line only when it needs you: a token that sees no database yet.
+      if (!seen.results.length) return { status: "connected", detail: `No database is shared with the secret yet. ${SHARE}` };
+      return { status: "connected" };
     } catch (e) {
       if (e instanceof NotionError && e.status === 401) return { status: "expired", detail: e.message };
       return { status: "broken", detail: (e as Error).message };
@@ -229,7 +230,7 @@ export const operations = {
   async "list_databases@1"(input: { cursor?: string; page_size?: number }, ctx: Ctx) {
     const r = await searchDatabases(ctx, input.page_size ?? 30, input.cursor);
     const databases = r.results.map(database);
-    return { databases, next_cursor: r.has_more ? r.next_cursor : null, hint: databases.length || input.cursor ? null : `It sees no database yet. ${SHARE}` };
+    return { databases, next_cursor: r.has_more ? r.next_cursor : null, hint: databases.length || input.cursor ? null : `The secret sees no database yet. ${SHARE}` };
   },
 
   async "list_items@1"(input: { database_id: string; cursor?: string; page_size?: number; property?: string; done?: boolean }, ctx: Ctx) {
@@ -272,6 +273,29 @@ export const operations = {
     // Only this one property is sent: Notion leaves every other one as it is.
     await request<Page>(ctx, "PATCH", `/pages/${encodeURIComponent(page.id)}`, what, { properties: { [chosen.id]: chosen.type === "status" ? { status: { name: set } } : { checkbox: true } } });
     return { id: page.id, property: chosen.name, value: set as boolean | string };
+  },
+
+  /** The undo of mark_done (#682): the checkbox cleared, or the status set to the first option of its To-do group. */
+  async "mark_undone@1"(input: { item_id: string; property?: string }, ctx: Ctx) {
+    const what = `The item ${input.item_id}`;
+    const page = await request<Page>(ctx, "GET", `/pages/${encodeURIComponent(input.item_id)}`, what);
+    if (page.parent.type !== "database_id" || !page.parent.database_id) throw new Error(`${what} isn't in a database: there's nothing to mark not done.`);
+    const schema = (await request<Database>(ctx, "GET", `/databases/${encodeURIComponent(page.parent.database_id)}`, "Its database")).properties;
+    const { chosen, doneable } = doneProperty(schema, input.property);
+    if (!chosen) throw new Error(noDoneProperty(doneable));
+    const now = Object.values(page.properties).find((v) => v.id === chosen.id);
+    // Not done (its checkbox clear, or its status outside the Complete group): left as the owner set it.
+    if (!isDone(page, chosen)) return { id: page.id, property: chosen.name, value: chosen.type === "status" ? ((now?.status as Option | null)?.name ?? null) : false };
+    let set: string | false = false;
+    if (chosen.type === "status") {
+      const todo = chosen.status?.groups.find((g) => g.name === "To-do")?.option_ids[0];
+      const option = chosen.status?.options.find((o) => o.id === todo);
+      if (!option) throw new Error(`${chosen.name} has no option in its To-do group.`);
+      set = option.name;
+    }
+    // Only this one property is sent: Notion leaves every other one as it is.
+    await request<Page>(ctx, "PATCH", `/pages/${encodeURIComponent(page.id)}`, what, { properties: { [chosen.id]: chosen.type === "status" ? { status: { name: set } } : { checkbox: false } } });
+    return { id: page.id, property: chosen.name, value: set };
   },
 
   async "add_item@1"(input: { database_id: string; title: string; properties?: Record<string, unknown> }, ctx: Ctx) {

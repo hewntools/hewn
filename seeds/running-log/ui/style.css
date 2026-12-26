@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Running Log: the training trace. Ember for distance, lake for pace, gold for bests. */
 :root {
-  --ember: light-dark(#c4422b, #ff8f70);
-  --ember-deep: light-dark(#9e3220, #ffb39d);
-  --ember-soft: light-dark(rgb(196 66 43 / 0.10), rgb(255 143 112 / 0.13));
-  --ember-fill: light-dark(rgb(196 66 43 / 0.14), rgb(255 143 112 / 0.16));
-  --ember-band: light-dark(rgb(196 66 43 / 0.06), rgb(255 143 112 / 0.07));
+  --ember: light-dark(#b75300, #f89754);
+  --ember-deep: light-dark(#934102, #f9b88e);
+  --ember-soft: light-dark(rgb(183 83 0 / 0.10), rgb(248 151 84 / 0.13));
+  --ember-fill: light-dark(rgb(183 83 0 / 0.14), rgb(248 151 84 / 0.16));
+  --ember-band: light-dark(rgb(183 83 0 / 0.06), rgb(248 151 84 / 0.07));
   --lake: light-dark(#1d6f8f, #72c7e8);
   --lake-soft: light-dark(rgb(29 111 143 / 0.10), rgb(114 199 232 / 0.12));
   --gold: light-dark(#a86b0c, #f3c25e);
@@ -14,9 +14,9 @@
   --sheet-row: light-dark(rgb(30 35 50 / 0.025), rgb(255 255 255 / 0.03));
 
   --accent: var(--ember);
-  --accent-text: light-dark(#ffffff, #2a0d06);
-  --accent-ink: light-dark(#b13a24, #ff9f84);
-  --accent-soft: light-dark(rgb(196 66 43 / 0.18), rgb(255 143 112 / 0.2));
+  --accent-text: light-dark(#ffffff, #280f01);
+  --accent-ink: light-dark(#a54a00, #f9a56f);
+  --accent-soft: light-dark(rgb(183 83 0 / 0.18), rgb(248 151 84 / 0.2));
 
   --num: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
   --display: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -52,7 +52,7 @@ h2 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
 .top-text { min-width: 0; flex: 1 1 260px; }
 .top h1 { margin: 0; font-size: 28px; font-weight: 760; letter-spacing: -0.025em; }
 .mark { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 13px; background: var(--ember-soft); color: var(--ember); }
-.mark svg { width: 22px; height: 22px; fill: currentColor; }
+.mark svg { width: 24px; height: 24px; fill: currentColor; }
 .tagline { margin: 2px 0 0; color: var(--text-2); font-size: 14px; overflow-wrap: anywhere; }
 .tagline b { color: var(--text); font-weight: 600; }
 
@@ -151,8 +151,6 @@ h2 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
 }
 .dial-input input, .dial-input input:hover, .dial-input input:focus { background: transparent; border: 0; box-shadow: none; }
 .dial-input .unit { flex: none; color: var(--text-3); font: 600 14px var(--num); }
-.time-hint { grid-column: 1 / -1; margin: -4px 0 0; font-size: 12px; color: var(--text-3); text-align: right; }
-.opt { font-weight: 400; color: var(--text-3); }
 .note-field { margin: 12px 0 0; }
 #form-error { margin-top: 12px; font-size: 14px; }
 
@@ -217,9 +215,8 @@ h2 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
 .tip .t-note { margin-top: 6px; color: var(--text-2); overflow-wrap: anywhere; }
 
 .trace-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; min-height: 230px; padding: 24px; border: 1px dashed var(--border-strong); border-radius: var(--radius); color: var(--text-2); }
-.trace-empty svg { width: 160px; max-width: 100%; height: auto; }
+.trace-empty svg { width: 44px; height: 44px; color: var(--ember); }
 .trace-empty strong { color: var(--text); font-size: 16px; }
-.trace-empty p { margin: 0; max-width: 34ch; }
 
 /* Ledger: a split sheet grouped by week */
 .runs-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
@@ -227,8 +224,9 @@ h2 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
 .sheet { border-radius: var(--radius-lg); background: var(--surface-solid); border: 1px solid var(--border); box-shadow: var(--shadow); overflow: hidden; }
 .ledger-head, .run {
   display: grid; align-items: center; gap: 4px 20px;
-  grid-template-columns: 3.4rem minmax(10rem, 1.3fr) 5.5rem 6rem minmax(0, 2fr);
+  grid-template-columns: 3.4rem minmax(10rem, 1.3fr) 5.5rem 6rem minmax(0, 2fr) 28px;
 }
+.run .del-x { justify-self: end; }
 .ledger-head { padding: 10px 18px; font-size: 12.5px; color: var(--text-3); border-bottom: 1px solid var(--border); }
 .ledger-head .r, .run .r { text-align: right; }
 .ledger { list-style: none; margin: 0; padding: 0; }
@@ -264,7 +262,6 @@ h2 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
 .r-note { min-width: 0; color: var(--text-2); font-size: 14px; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
 .tag { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 650; color: var(--gold); white-space: nowrap; }
 .tag svg { width: 11px; height: 11px; fill: currentColor; align-self: center; }
-.ledger-empty { padding: 28px 16px; text-align: center; color: var(--text-2); }
 .ledger-more { display: flex; justify-content: center; margin-top: 8px; }
 .ledger-more button { color: var(--accent-ink); }
 
@@ -284,8 +281,8 @@ h2 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
 @media (max-width: 720px) {
   .ledger-head { display: none; }
   .run {
-    grid-template-columns: 46px minmax(0, 1fr) 3.7rem 4.2rem;
-    grid-template-areas: "date dist time pace" "date note note note";
+    grid-template-columns: 46px minmax(0, 1fr) 3.7rem 4.2rem 28px;
+    grid-template-areas: "date dist time pace del" "date note note note note";
     gap: 4px 12px; align-items: center; padding: 10px 14px;
   }
   .wk-sep { padding: 9px 14px 7px; }
@@ -295,6 +292,7 @@ h2 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
   .r-pace { grid-area: pace; font-size: 14px; }
   .r-note { grid-area: note; font-size: 13.5px; }
   .r-note.no-note { display: none; }
+  .run .del-x { grid-area: del; }
   .r-dist .n { width: 3.9rem; }
 }
 @media (max-width: 480px) {

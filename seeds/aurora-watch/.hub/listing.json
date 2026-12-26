@@ -4,33 +4,41 @@
     "Outdoors",
     "Sky"
   ],
-  "version": 1,
+  "version": 2,
   "versions": [
     {
       "version": 1,
       "line": "For any place",
       "date": "2026-11-06"
+    },
+    {
+      "version": 2,
+      "line": "Find your place by its name",
+      "date": "2026-12-26"
     }
   ],
   "summary": {
-    "message": "See each evening whether it's worth looking for the aurora where you are, from the Kp forecast and the cloud cover.",
-    "keeps": "Your place (a name, coordinates and its time zone), one rated forecast per night and the last answers from NOAA and MET Norway are kept in the tool.",
-    "reaches": "Requests go to NOAA for the Kp forecast, with nothing about you in them, and to MET Norway with your place's coordinates rounded to two decimals (about a kilometre).",
+    "message": "See each evening whether it's worth looking for the aurora where you are.",
+    "keeps": "Your place (a name, coordinates and its time zone), one rated forecast per night and the last answers from NOAA and MET Norway are kept in the app.",
+    "reaches": "Requests go to NOAA for the Kp forecast, with nothing about you in them, and to MET Norway with your place's coordinates rounded to two decimals (about a kilometre). A place you search for goes to Open-Meteo by its name, and typed coordinates go there, rounded the same way, for their time zone.",
     "findings": [
       {
         "kind": "warn",
         "title": "Choosing another place deletes the stored nights",
-        "detail": "A night is rated for one place and time zone, so moving starts afresh, and an agent asks you first; renaming the place keeps them.",
+        "detail": "A night is rated for one place and time zone, so moving starts afresh. An agent asks you first. Renaming the place keeps them.",
         "file": "src/index.ts",
-        "line": 241
+        "line": 216
       },
       {
         "kind": "ok",
-        "title": "Requests go only to NOAA and MET Norway, the two hosts allowed"
+        "title": "Requests go only to NOAA, MET Norway and Open-Meteo, the hosts allowed",
+        "detail": "Open-Meteo gets only the name you search for, or the coordinates you type, rounded.",
+        "file": "src/index.ts",
+        "line": 173
       },
       {
         "kind": "ok",
-        "title": "The darkness, the moon and the ratings are worked out inside the tool"
+        "title": "The darkness, the moon and the ratings are worked out inside the app"
       }
     ]
   },

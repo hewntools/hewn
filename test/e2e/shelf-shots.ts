@@ -20,14 +20,40 @@ const server = await serve(t.platform, t.home);
 // GitHub, read without anyone's token: Issue Tracker's pictures follow three real public repositories, and its picture
 // shows their real open issues. The connection's placeholder token never leaves this process (the request goes without
 // it, as an anonymous one: public repositories only, 60 an hour); only "who is this token" is answered here.
+// After Issue Tracker's first look, TALK is on: two of hewntools/hewn's open issues get a made-up conversation here, as a
+// few days of use would bring, so something needs "you": one mentions you, one answers your comment. Nothing is sent.
 const realFetch = globalThis.fetch;
+const TALK = { on: false, at: "", picked: [] as number[] };
+const talkOf = (n: number) =>
+  n === TALK.picked[0]
+    ? [
+        { user: { login: "you" }, body: "I can take this one.", created_at: new Date(Date.now() - 2 * 86_400_000).toISOString(), html_url: "https://github.com/hewntools/hewn" },
+        { user: { login: "maintainer" }, body: "Thanks. A first take is up for a look.", created_at: TALK.at, html_url: "https://github.com/hewntools/hewn" },
+      ]
+    : [{ user: { login: "maintainer" }, body: "@you could you check this on your Mac?", created_at: TALK.at, html_url: "https://github.com/hewntools/hewn" }];
+async function talk(url: URL, headers: Record<string, string>): Promise<Response | null> {
+  const bump = (i: any) => (TALK.picked.includes(i.number) ? { ...i, comments: talkOf(i.number).length, updated_at: TALK.at } : i);
+  if (url.pathname === "/repos/hewntools/hewn/issues") {
+    const list = (await (await realFetch(url, { headers })).json()) as any[];
+    if (!TALK.picked.length) TALK.picked = list.filter((i) => !i.pull_request && i.state === "open").slice(0, 2).map((i) => i.number);
+    return Response.json(list.map(bump));
+  }
+  const one = /^\/repos\/hewntools\/hewn\/issues\/(\d+)(\/comments)?$/.exec(url.pathname);
+  if (!one || !TALK.picked.includes(Number(one[1]))) return null;
+  if (one[2]) return Response.json(url.searchParams.get("page") === "1" || !url.searchParams.get("page") ? talkOf(Number(one[1])) : []);
+  return Response.json(bump(await (await realFetch(url, { headers })).json()));
+}
 globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
   const req = new Request(input, init);
   const url = new URL(req.url);
   if (url.host !== "api.github.com") return realFetch(input, init);
-  if (url.pathname === "/user") return Response.json({ login: "you" });
+  if (url.pathname === "/user") return Response.json({ login: "you", html_url: "https://github.com/you" });
   if (req.method !== "GET") return new Response("[]", { status: 405 });
   const headers = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "hewn-shelf-shots" };
+  if (TALK.on) {
+    const made = await talk(url, headers);
+    if (made) return made;
+  }
   return realFetch(url, { headers });
 }) as typeof fetch;
 const web = `http://hewn.localhost:${(server.address() as AddressInfo).port}`;
@@ -76,41 +102,47 @@ const day = (n: number) => {
  * the id it gets when it's added, and Plant Log's waterings are days before today, whichever day the shots are taken.
  */
 /** The tab its screen is shown on, when not the first. */
-const TAB: Record<string, RegExp> = { "issue-tracker": /^Open/ };
+const TAB: Record<string, RegExp> = {};
+/** A draft opened into the editor before its page is shot, so the editor shows something written (Hewn Feedback). */
+const OPEN_DRAFT: Record<string, string> = { "hewn-feedback": "Let me pin an app to the top of Search" };
 const LIVED: Record<string, () => Promise<void>> = {
   habits: async () => {
     const { habits } = await call("habits", "get_day", {});
     const done = [[-9, -8, -7, -6, -5, -4, -3, -2, -1, 0], [-6, -5, -3, -2, -1], [-4, -3, -2, -1, 0], [-8, -2]];
     for (const [i, days] of done.entries()) for (const n of days) if (habits[i]) await call("habits", "check_in", { habitId: habits[i].habitId, date: day(n) });
   },
-  // Its follows (.hub/shots.json) are fetched on its first Refresh, once it may call the GitHub connection; then one issue gets a
-  // priority, as an owner would, so its pill shows. (A priority alone doesn't make an issue need you: #670.)
+  // Its follows (.hub/shots.json) are fetched on its first Refresh, once it may call the GitHub connection. Then GitHub
+  // has news (TALK, above), read on a second Refresh, and one issue gets a priority, as an owner would, so its bars show.
+  // (A priority alone doesn't make an issue need you: #670.)
   "issue-tracker": async () => {
+    await call("issue-tracker", "refresh", {});
+    TALK.on = true;
+    TALK.at = new Date(Date.now() + 1000).toISOString();
     await call("issue-tracker", "refresh", {});
     const [first] = (await call("issue-tracker", "list_issues", { repo: "hewntools/hewn" })).issues;
     if (first) await call("issue-tracker", "set_note", { repo: "hewntools/hewn", number: first.number, priority: "high" });
   },
   // Read from the stand-in Todoist (BEFORE), as a first look at Todoist would, then one task ticked off today, so the
-  // day ring has some green. The close goes to the stand-in too.
+  // day ring has some green and the first task in Today shows done in its place. The close goes to the stand-in too.
   "todoist-today": async () => {
     await call("todoist-today", "refresh", {});
-    await call("todoist-today", "complete", { id: "s5" });
+    await call("todoist-today", "complete", { id: "s3" });
   },
   // Read from the stand-in Garmin (BEFORE), as a first look at Garmin would.
   "garmin-trend": async () => {
     await call("garmin-trend", "refresh", {});
   },
   // Hewn Feedback has no sample data (its issues are the owner's own on GitHub): the picture is a few weeks of use,
-  // read from the stand-in GitHub (BEFORE). Two drafts; a first look, then a second after GitHub changed (comments, a
-  // label and a milestone, one closed), so What changed has something in it.
+  // read from the stand-in GitHub (BEFORE). Two drafts; a first look, then a second after GitHub changed (a new comment
+  // on #712, #655 closed), so Changes has something in it. Its page is shot with a draft open in the editor.
   "hewn-feedback": async () => {
-    await call("hewn-feedback", "add_draft", { title: "Let a widget show two tools side by side", body: "On the phone, two small widgets would fit where one medium does." });
-    await call("hewn-feedback", "add_draft", { title: "Search could find a tool by what it keeps", body: "" });
+    await call("hewn-feedback", "add_draft", { title: "Show when a schedule last ran", body: "Info › Schedules says when it runs next, not when it last ran or how that went." });
+    await call("hewn-feedback", "add_draft", { title: "Let me pin an app to the top of Search", body: "I open Habits ten times a day, and Search lists it under apps I rarely use.\n\nA pinned app could sit first in Search, before what I type matches anything." });
     await call("hewn-feedback", "refresh", {});
     FEEDBACK.change();
     await call("hewn-feedback", "refresh", {});
   },
-  // One item ticked off today, so Done today has one. The tick goes to the fake api.notion.com (BEFORE).
+  // One item ticked off today, so a done card shows in its place. The tick goes to the fake api.notion.com (BEFORE).
   "notion-backlog": async () => {
     const { items } = await call("notion-backlog", "backlog");
     await call("notion-backlog", "tick", { id: items[2].id });
@@ -141,20 +173,20 @@ const FEEDBACK = (() => {
     created_at: at(days), updated_at: at(days), closed_at: null, html_url: `https://github.com/hewntools/hewn/issues/${number}`, ...extra,
   });
   const issues: Record<string, any>[] = [
-    issue(9060, "Schedules could skip a run on holidays", 2),
-    issue(9041, "A widget's Refresh could say when it last fetched", 9, { labels: [{ name: "idea" }], comments: 1 }),
-    issue(9017, "The install sheet scrolls under the keyboard on a phone", 16, { labels: [{ name: "bug" }] }),
-    issue(8990, "Export a tool's data as CSV from its Info page", 25, { comments: 2 }),
-    issue(8950, "Dark mode: the code browser's line numbers are hard to read", 37, { labels: [{ name: "bug" }], comments: 3 }),
+    issue(733, "A schedule that runs on the last day of the month", 2),
+    issue(712, "Widgets jump when Home loads on a phone", 6, { labels: [{ name: "bug" }], comments: 1 }),
+    issue(698, "Dark mode: the Install button is hard to read", 11, { labels: [{ name: "bug" }] }),
+    issue(655, "Agents page shows a raw error after a restart", 19, { labels: [{ name: "bug" }], comments: 2 }),
+    issue(641, "Sort Official Apps by name", 27, { state: "closed", state_reason: "completed", closed_at: at(20), comments: 1 }),
   ];
   const comments = (n: number) => Array.from({ length: n }, (_, i) => ({ user: { login: i === n - 1 ? "maintainer" : "you" }, body: "", created_at: at(1), html_url: "https://github.com/hewntools/hewn" }));
   const find = (n: number) => issues.find((i) => i.number === n)!;
   return {
     issues,
     change() {
-      Object.assign(find(8990), { comments: 4, updated_at: at(0.2) });
-      Object.assign(find(9017), { labels: [{ name: "bug" }, { name: "confirmed" }], milestone: { number: 5, title: "0.5.0", state: "open", due_on: null }, updated_at: at(0.3) });
-      Object.assign(find(8950), { state: "closed", state_reason: "completed", closed_at: at(0.5), comments: 4, updated_at: at(0.5) });
+      // A new comment on #712, from the maintainer; #655 closed as done.
+      Object.assign(find(712), { comments: 2, updated_at: at(0.2) });
+      Object.assign(find(655), { state: "closed", state_reason: "completed", closed_at: at(0.5), comments: 3, updated_at: at(0.5) });
     },
     answer(url: URL): Response | null {
       const path = url.pathname;
@@ -185,6 +217,10 @@ async function installShelf(id: string) {
  * has one to show.
  */
 const BEFORE: Record<string, () => Promise<void>> = {
+  // Issue Tracker reads through the GitHub connection: installed first, as an owner would.
+  "issue-tracker": async () => {
+    await installShelf("github");
+  },
   "daily-brief": async () => {
     const real = globalThis.fetch;
     let code = "";
@@ -344,6 +380,10 @@ try {
         // A tab that shows more than the first one does, after a first fetch (Issue Tracker: its open issues).
         if (TAB[id]) {
           await page.frameLocator(".app-frame").getByRole("tab", { name: TAB[id] }).click();
+          await page.waitForTimeout(800);
+        }
+        if (OPEN_DRAFT[id]) {
+          await page.frameLocator(".app-frame").locator("#drafts").getByRole("button", { name: OPEN_DRAFT[id], exact: true }).click();
           await page.waitForTimeout(800);
         }
         const top = (await frame.boundingBox())!.y + 1;

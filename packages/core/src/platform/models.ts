@@ -95,7 +95,7 @@ export class Models extends Domain {
     const provider = providerOf(resolved.model);
     if (!provider) return `${resolved.model} names no known provider (anthropic, openai, openrouter)`;
     if (!this.platform.modelFetch) return "this Hewn host can't reach model providers";
-    if (this.secrets.get(MODEL_KEYS, provider) === undefined) return `no ${PROVIDER_LABEL[provider]} API key is set (Settings › AI › Models)`;
+    if (this.secrets.get(MODEL_KEYS, provider) === undefined) return `no ${PROVIDER_LABEL[provider]} secret is set (Settings › AI › Models)`;
     const retired = r.model ? this.retiredModel(r.model) : undefined;
     if (retired) return `${r.model} is no longer available${retired.successor ? `; replace it with ${retired.successor}` : "; choose a replacement"} (Settings › AI › Models)`;
     const info = this.modelInfo(resolved.model);
@@ -165,7 +165,7 @@ export class Models extends Domain {
     }
     if (change.provider !== undefined) {
       const pr = provider(change.provider);
-      if (this.secrets.get(MODEL_KEYS, pr) === undefined) throw new PlatformError("invalid_request", `set the ${PROVIDER_LABEL[pr]} API key first`);
+      if (this.secrets.get(MODEL_KEYS, pr) === undefined) throw new PlatformError("invalid_request", `set the ${PROVIDER_LABEL[pr]} secret first`);
       next.provider = pr;
       if (!Object.keys(next.tiers[pr] ?? {}).length) next.tiers[pr] = this.suggestedTiers(pr);
     }
@@ -228,7 +228,7 @@ export class Models extends Domain {
       return this.models(owner);
     }
     const clean = key.trim();
-    if (clean.length < 8 || clean.length > 500 || /\s/.test(clean)) throw new PlatformError("invalid_request", "that doesn't look like an API key");
+    if (clean.length < 8 || clean.length > 500 || /\s/.test(clean)) throw new PlatformError("invalid_request", "that doesn't look like a secret from a model provider");
     const expiry = expiryDate(expiresOn);
     const replacing = this.secrets.get(MODEL_KEYS, p) !== undefined;
     const checked = await this.listProviderModels(p, clean);
@@ -471,7 +471,7 @@ export class Models extends Domain {
       if (!held.ok) {
         throw new PlatformError(
           "operation_failed",
-          `model budget: this call could cost up to $${reserve.toFixed(4)}, and ${held.scope === "all" ? `all tools together have spent $${held.spent.toFixed(2)} of the $${held.cap.toFixed(2)} monthly budget` : `${capabilityId} has spent $${held.spent.toFixed(2)} of its $${held.cap.toFixed(2)} this month`} (raise it under Settings › AI › Models)`,
+          `model budget: this call could cost up to $${reserve.toFixed(4)}, and ${held.scope === "all" ? `all apps together have spent $${held.spent.toFixed(2)} of the $${held.cap.toFixed(2)} monthly budget` : `${capabilityId} has spent $${held.spent.toFixed(2)} of its $${held.cap.toFixed(2)} this month`} (raise it under Settings › AI › Models)`,
           { model: { budget: true } },
         );
       }
@@ -526,7 +526,7 @@ export class Models extends Domain {
       const cap = this.modelSettings_().capabilityCapsHost[capabilityId];
       if (cap !== undefined) {
         const { spent, unit } = this.hostCapUse(capabilityId);
-        if (spent >= cap) throw new PlatformError("operation_failed", `model budget: ${capabilityId} has used ${spent} of its ${cap} ${unit} this month (raise it in the tool's model settings)`, { model: { budget: true } });
+        if (spent >= cap) throw new PlatformError("operation_failed", `model budget: ${capabilityId} has used ${spent} of its ${cap} ${unit} this month (raise it in the app's model settings)`, { model: { budget: true } });
       }
       const id = `m-${randomToken().slice(0, 16)}`;
       const asked = requirement.model ?? `tier:${requirement.tier ?? "standard"}`;

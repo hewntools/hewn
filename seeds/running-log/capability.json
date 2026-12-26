@@ -1,17 +1,17 @@
 {
   "id": "running-log",
   "name": "Running Log",
-  "purpose": "Maintain a durable personal running history that any authorized agent can record into and summarize.",
+  "purpose": "Record your runs and see distance, time and pace for any week or month.",
   "description": "Records runs (date, distance, duration, optional notes) and summarizes training over a date range. Dates are local calendar dates, YYYY-MM-DD.",
   "abi": "2.7",
   "license": "Apache-2.0",
-  "hue": 25,
+  "hue": 42,
   "tags": ["running", "exercise", "training", "fitness"],
   "ui": { "available": true },
   "operations": [
     {
       "name": "record_run",
-      "description": "Record one run. date defaults to today.",
+      "description": "Record a run. date is a local calendar date (YYYY-MM-DD) and defaults to today.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -33,7 +33,7 @@
     },
     {
       "name": "list_runs",
-      "description": "List runs, oldest first, optionally within an inclusive date range.",
+      "description": "See your runs, oldest first. An inclusive date range (from, to) is optional.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -67,7 +67,7 @@
     },
     {
       "name": "get_summary",
-      "description": "Summary statistics over an optional inclusive date range. Pace is seconds per km.",
+      "description": "See your total distance, time and average pace. An inclusive date range (from, to) is optional, and pace is seconds per km.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -88,6 +88,23 @@
           "averageDistanceKm": { "type": ["number", "null"] },
           "averagePaceSecondsPerKm": { "type": ["number", "null"] }
         }
+      }
+    },
+    {
+      "name": "delete_run",
+      "description": "Delete a run.",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["runId"],
+        "properties": { "runId": { "type": "string", "minLength": 1 } }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["deleted", "runId"],
+        "properties": { "deleted": { "type": "boolean" }, "runId": { "type": "string" } }
       }
     }
   ]

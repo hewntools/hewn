@@ -16,13 +16,18 @@ type GitHubIssue = {
   author?: string | null;
   labels?: string[];
   milestone?: string | { title: string } | null;
-  comments?: number;
+  /** list_issues: how many comments. get_issue: the comments themselves (and comment_count, how many). */
+  comments?: number | Comment[];
   comment_count?: number;
+  body?: string | null;
+  pull_request?: boolean;
   created_at?: string | null;
   updated_at?: string | null;
   closed_at?: string | null;
   url?: string | null;
 };
+/** A comment as the GitHub connection's get_issue gives it. */
+type Comment = { author?: string | null; body?: string | null; created_at?: string | null };
 type Row = {
   key: number;
   repo: string;
@@ -43,6 +48,9 @@ type Row = {
   seen_at: string | null;
   priority: Priority | null;
   note: string | null;
+  pull_request: number;
+  needs_why: string | null;
+  needs_at: string | null;
 };
 type Change = { kind: "new" | "closed" | "reopened" | "comments" | "labels" | "title"; text: string };
 
@@ -52,6 +60,8 @@ const PAGES = 3;
 const RECHECK = 20;
 /** A refresh starts no more follows after this long: a call has 30 s in all. */
 const BUDGET_MS = 20_000;
+/** A repository's fetch reads the comments of at most this many issues whose count changed; the rest wait for the next. */
+const TALK = 10;
 const RANK: Record<string, number> = { urgent: 0, high: 1 };
 
 const now = () => new Date().toISOString();
@@ -71,14 +81,14 @@ function changes(r: Row): Change[] {
   const is: string[] = JSON.parse(r.labels);
   const added = is.filter((l) => !was.includes(l));
   const removed = was.filter((l) => !is.includes(l));
-  const said = [added.length ? `labelled ${added.join(", ")}` : "", removed.length ? `unlabelled ${removed.join(", ")}` : ""].filter(Boolean).join("; ");
+  const said = [added.length ? `labelled ${added.join(", ")}` : "", removed.length ? `unlabelled ${removed.join(", ")}` : ""].filter(Boolean).join(" and ");
   if (said) out.push({ kind: "labels", text: said[0].toUpperCase() + said.slice(1) });
   if (r.seen_title !== null && r.seen_title !== r.title) out.push({ kind: "title", text: "Retitled" });
   return out;
 }
 
 const SELECT = `SELECT i.key, i.repo, i.number, i.title, i.state, i.state_reason, i.author, i.labels, i.milestone, i.comments, i.updated_at, i.url,
-  i.seen_state, i.seen_title, i.seen_labels, i.seen_comments, i.seen_at, n.priority, n.note
+  i.seen_state, i.seen_title, i.seen_labels, i.seen_comments, i.seen_at, n.priority, n.note, i.pull_request, i.needs_why, i.needs_at
   FROM issues i LEFT JOIN notes n ON n.repo = i.repo AND n.number = i.number`;
 
 function shape(r: Row) {
@@ -99,6 +109,9 @@ function shape(r: Row) {
     priority: r.priority ?? null,
     note: r.note ?? "",
     changes: changes(r),
+    pull_request: !!r.pull_request,
+    // Needs you (#681): open, and someone mentioned the owner or replied after the owner's last comment.
+    needs: r.state === "open" && r.needs_why ? { why: r.needs_why, at: r.needs_at } : null,
   };
 }
 type Issue = ReturnType<typeof shape>;
@@ -109,14 +122,62 @@ function issueRow(db: DatabaseSync, repo: string, number: number): Row {
   return r;
 }
 
+/** The owner's GitHub login, in lower case: kept, or asked of the connection once (null when it can't say). */
+async function login(ctx: Ctx): Promise<string | null> {
+  const kept = (ctx.db.prepare("SELECT value FROM settings WHERE key = 'me'").get() as { value: string } | undefined)?.value;
+  if (kept) return kept;
+  try {
+    const me = String(((await ctx.call(GITHUB, "get_account@1", {})) as { login?: string }).login ?? "").toLowerCase();
+    if (!me) return null;
+    setLogin(ctx.db, me);
+    return me;
+  } catch {
+    return null;
+  }
+}
+const LOGIN_UNKNOWN = "Which GitHub account is yours isn't known, so mentions and replies weren't read. The GitHub connection's account couldn't be read: check its token under Connections.";
+const setLogin = (db: DatabaseSync, me: string) =>
+  db.prepare("INSERT INTO settings (key, value) VALUES ('me', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(me.toLowerCase());
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Whether an issue needs the owner, from its text and comments: someone (not a bot) mentioned them, or replied after
+ * the owner's last comment (opening the issue counts as one). Only what came after the owner's last comment, and
+ * after they last took it off by hand, counts. Kept with the comment count it was read at.
+ */
+function readTalk(db: DatabaseSync, repo: string, i: GitHubIssue, talk: Comment[], me: string) {
+  const row = db.prepare("SELECT cleared_at FROM issues WHERE repo = ? AND number = ?").get(repo, i.number) as { cleared_at: string | null } | undefined;
+  const mine = (a?: string | null) => !!a && a.toLowerCase() === me;
+  const bot = (a?: string | null) => !a || /\[bot\]$/i.test(a);
+  // Times as GitHub and now() write them differ in their milliseconds: compared as times, not as text.
+  const ms = (t?: string | null) => (t ? Date.parse(t) || 0 : 0);
+  const said = [{ author: i.author ?? null, body: i.body ?? "", created_at: i.created_at ?? "" }, ...talk].map((c) => ({ author: c.author ?? null, body: c.body ?? "", at: c.created_at ?? "", t: ms(c.created_at) }));
+  let last = 0;
+  for (const c of said) if (mine(c.author) && c.t > last) last = c.t;
+  const after = Math.max(last, ms(row?.cleared_at));
+  const others = said.filter((c) => !mine(c.author) && !bot(c.author) && c.t > after).sort((a, b) => a.t - b.t);
+  const at = new RegExp(`(^|[^\\w.-])@${escapeRe(me)}(?![\\w-])`, "i");
+  const mention = others.filter((c) => at.test(c.body)).at(-1);
+  const why = mention ? `${mention.author} mentioned you` : last && others.length ? "Replied after you" : null;
+  const when = mention ? mention.at : why ? others.at(-1)!.at : null;
+  db.prepare("UPDATE issues SET talk_read = ?, needs_why = ?, needs_at = ? WHERE repo = ? AND number = ?").run(i.comment_count ?? talk.length, why, when, repo, i.number);
+}
+
 /**
  * Keep an issue as GitHub gave it. `baseline`: the first fetch of what was just followed, so it
  * counts as seen (following a repository doesn't make every issue in it new).
  */
-function upsert(db: DatabaseSync, repo: string, i: GitHubIssue, baseline: boolean) {
+function upsert(db: DatabaseSync, repo: string, i: GitHubIssue, baseline: boolean, me: string | null = null) {
+  keep(db, repo, i, baseline);
+  // get_issue (or save_issues) gave the comments themselves: what they say decides whether it needs the owner.
+  if (Array.isArray(i.comments) && me) readTalk(db, repo, i, i.comments, me);
+}
+
+function keep(db: DatabaseSync, repo: string, i: GitHubIssue, baseline: boolean) {
   const milestone = typeof i.milestone === "string" ? i.milestone : (i.milestone?.title ?? null);
   const labels = JSON.stringify(i.labels ?? []);
-  const comments = i.comment_count ?? i.comments ?? 0;
+  const comments = i.comment_count ?? (Array.isArray(i.comments) ? i.comments.length : i.comments) ?? 0;
   const state = i.state === "closed" ? "closed" : "open";
   const at = now();
   const known = db.prepare("SELECT state, state_reason FROM issues WHERE repo = ? AND number = ?").get(repo, i.number) as { state: string; state_reason: string | null } | undefined;
@@ -126,6 +187,7 @@ function upsert(db: DatabaseSync, repo: string, i: GitHubIssue, baseline: boolea
     db.prepare(
       "UPDATE issues SET title = ?, state = ?, state_reason = ?, author = ?, labels = ?, milestone = ?, comments = ?, created_at = COALESCE(?, created_at), updated_at = ?, closed_at = ?, url = COALESCE(?, url), fetched_at = ? WHERE repo = ? AND number = ?",
     ).run(i.title, state, reason, i.author ?? null, labels, milestone, comments, i.created_at ?? null, i.updated_at ?? null, i.closed_at ?? null, i.url ?? null, at, repo, i.number);
+    if (i.pull_request !== undefined) db.prepare("UPDATE issues SET pull_request = ? WHERE repo = ? AND number = ?").run(i.pull_request ? 1 : 0, repo, i.number);
     return;
   }
   db.prepare(
@@ -136,6 +198,7 @@ function upsert(db: DatabaseSync, repo: string, i: GitHubIssue, baseline: boolea
     repo, i.number, i.title, state, i.state_reason ?? null, i.author ?? null, labels, milestone, comments, i.created_at ?? null, i.updated_at ?? null, i.closed_at ?? null, i.url ?? null, at,
     ...(baseline ? [state, i.title, labels, comments, at] : [null, null, null, null, null]),
   );
+  if (i.pull_request) db.prepare("UPDATE issues SET pull_request = 1 WHERE repo = ? AND number = ?").run(repo, i.number);
 }
 
 /** Whether a follow has never been fetched (its first fetch is the baseline). */
@@ -145,20 +208,45 @@ const firstFetch = (db: DatabaseSync, repo: string, number: number) =>
 const follow = (db: DatabaseSync, repo: string, number: number) =>
   db.prepare("INSERT INTO follows (repo, number, added_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").run(repo, number, now());
 
-/** Why a call to the GitHub connection failed: as it said, but for the connection not being set up yet. */
+/** What the GitHub connection said when a call failed, its own words. */
+const said = (e: unknown) => ((e as Error)?.message ?? String(e)).slice(0, 300);
+
+/**
+ * Why a call to the GitHub connection failed, as the one plain line kept on the follow and shown with it, maybe hours
+ * later (so no "try again in N minutes"). The connection's own words go to the log.
+ */
 const why = (e: unknown) => {
-  const m = ((e as Error)?.message ?? String(e)).slice(0, 300);
-  return /^github is not ready/.test(m) ? "The GitHub connection isn't set up yet: give it a token under Connections." : m;
+  const m = said(e);
+  if (/^github is not ready/.test(m)) return "The GitHub connection isn't set up yet: give it a secret under Connections.";
+  console.log(`GitHub couldn't be read: ${m}`);
+  // The GitHub connection's words: "GitHub refused the secret…" (401), "…rate limit for this secret is used up…",
+  // "… isn't there, or this secret can't read it." (404), "GitHub answered 403 for …", "The request wasn't sent: …".
+  // A status is matched only in those words: an issue's own number (#401 in o/r) is in the message too.
+  if (/refused the secret|bad credentials/i.test(m)) return "GitHub refused the secret. Replace it in Connections.";
+  if (/rate limit/i.test(m)) return "GitHub is asking to wait a while before it's read again.";
+  if (/isn't there/i.test(m)) return "It isn't on GitHub, or the secret can't read it.";
+  if (/GitHub answered 403\b|can't read it/i.test(m)) return "GitHub didn't let the secret read it. Check it in Connections.";
+  if (/timed? ?out|fetch failed|network|ENOTFOUND|ECONNRE|request wasn't sent/i.test(m)) return "GitHub couldn't be reached.";
+  return "GitHub couldn't be read.";
 };
 
 /** Fetch one follow through the GitHub connection. Its issues stay as they were when it fails; the error is kept with it. */
-async function fetchFollow(ctx: Ctx, repo: string, number: number): Promise<{ repo: string; number: number | null; issues: number; error: string | null }> {
+async function fetchFollow(ctx: Ctx, repo: string, number: number, deadline = Date.now() + BUDGET_MS): Promise<{ repo: string; number: number | null; issues: number; error: string | null }> {
   const { db } = ctx;
   const baseline = firstFetch(db, repo, number);
   try {
     let count = 0;
+    let me: string | null = null;
     if (number) {
-      upsert(db, repo, (await ctx.call(GITHUB, "get_issue@1", { repo, number })) as GitHubIssue, baseline);
+      const i = (await ctx.call(GITHUB, "get_issue@1", { repo, number })) as GitHubIssue;
+      if (baseline) {
+        // What was said before it was followed doesn't count, as for a repository.
+        keep(db, repo, i, true);
+        db.prepare("UPDATE issues SET talk_read = comments, cleared_at = ? WHERE repo = ? AND number = ?").run(now(), repo, number);
+      } else {
+        me = await login(ctx);
+        upsert(db, repo, i, false, me);
+      }
       count = 1;
     } else {
       const seen = new Set<number>();
@@ -174,18 +262,36 @@ async function fetchFollow(ctx: Ctx, repo: string, number: number): Promise<{ re
       // Kept as open but no longer among the open ones: closed, moved or deleted. Read again, a few at a time; only
       // when the list was whole, or every refresh would read the same old ones past its end.
       const gone = cut ? [] : (db.prepare("SELECT number FROM issues WHERE repo = ? AND state = 'open' ORDER BY updated_at DESC").all(repo) as { number: number }[]).filter((x) => !seen.has(x.number)).slice(0, RECHECK);
+      me = baseline ? null : await login(ctx);
       for (const { number: n } of gone) {
         try {
-          upsert(db, repo, (await ctx.call(GITHUB, "get_issue@1", { repo, number: n })) as GitHubIssue, false);
+          upsert(db, repo, (await ctx.call(GITHUB, "get_issue@1", { repo, number: n })) as GitHubIssue, false, me);
         } catch (e) {
           // Deleted (404) or gone (410): it goes, unless it's followed on its own. Anything else: the next refresh reads it again.
-          if (!/isn't there|answered 410/.test(why(e))) break;
+          if (!/isn't there|answered 410/.test(said(e))) break;
           if (!db.prepare("SELECT 1 FROM follows WHERE repo = ? AND number = ?").get(repo, n)) db.prepare("DELETE FROM issues WHERE repo = ? AND number = ?").run(repo, n);
         }
       }
+      if (baseline) {
+        // What was said before the repository was followed doesn't count: like its issues, it isn't new.
+        db.prepare("UPDATE issues SET talk_read = comments, cleared_at = ? WHERE repo = ? AND talk_read IS NULL").run(now(), repo);
+      } else if (me) {
+        // The comments of issues whose count changed (or that are new), newest change first, a few per fetch.
+        const talk = db.prepare("SELECT number FROM issues WHERE repo = ? AND state = 'open' AND (talk_read IS NULL OR talk_read != comments) ORDER BY updated_at DESC LIMIT ?").all(repo, TALK) as { number: number }[];
+        for (const { number: n } of talk) {
+          if (Date.now() > deadline) break;
+          try {
+            upsert(db, repo, (await ctx.call(GITHUB, "get_issue@1", { repo, number: n })) as GitHubIssue, false, me);
+          } catch {
+            break; // the next refresh reads it again
+          }
+        }
+      }
     }
-    db.prepare("UPDATE follows SET refreshed_at = ?, error = NULL WHERE repo = ? AND number = ?").run(now(), repo, number);
-    return { repo, number: number || null, issues: count, error: null };
+    // Without the account's login, mentions and replies can't be told: the issues are kept, and the follow says why.
+    const unknown = !baseline && !me ? LOGIN_UNKNOWN : null;
+    db.prepare("UPDATE follows SET refreshed_at = ?, error = ? WHERE repo = ? AND number = ?").run(now(), unknown, repo, number);
+    return { repo, number: number || null, issues: count, error: unknown };
   } catch (e) {
     // Not allowed: GitHub is a dependency, so only its sample data (replayed before anything is allowed) gets this.
     // The follow stays as not fetched yet, with no error to show; the first refresh fetches it.
@@ -210,6 +316,14 @@ function attention(db: DatabaseSync) {
     .filter((i) => i.reasons.length > 0)
     .sort((a, b) => (RANK[a.state === "open" ? (a.priority ?? "") : ""] ?? 9) - (RANK[b.state === "open" ? (b.priority ?? "") : ""] ?? 9) || String(b.updated_at ?? "").localeCompare(String(a.updated_at ?? "")) || a.key - b.key);
   return out;
+}
+
+/** What needs the owner (#681): open, and someone mentioned them or replied after them. Urgent, then high, then newest. */
+function needsYou(db: DatabaseSync) {
+  return (db.prepare(`${SELECT} WHERE i.state = 'open' AND i.needs_why IS NOT NULL`).all() as Row[])
+    .map(shape)
+    .map((i) => ({ ...i, why: i.needs!.why }))
+    .sort((a, b) => (RANK[a.priority ?? ""] ?? 9) - (RANK[b.priority ?? ""] ?? 9) || String(b.needs?.at ?? "").localeCompare(String(a.needs?.at ?? "")) || a.key - b.key);
 }
 
 const TONE: Record<Change["kind"], string> = { new: "new", closed: "closed", reopened: "new", comments: "talk", labels: "label", title: "label" };
@@ -256,16 +370,18 @@ export const operations = {
       }
       // An issue in a followed repository comes with it, unless it's closed and so not among the open ones.
       if (f.number && wholes.has(f.repo) && (ctx.db.prepare("SELECT state FROM issues WHERE repo = ? AND number = ?").get(f.repo, f.number) as { state: string } | undefined)?.state === "open") continue;
-      out.push(await fetchFollow(ctx, f.repo, f.number));
+      out.push(await fetchFollow(ctx, f.repo, f.number, started + BUDGET_MS));
     }
     return { follows: out, left, changed: changedCount(ctx.db) };
   },
 
-  "save_issues@1"(input: { repo: string; issues: GitHubIssue[] }, { db }: Ctx) {
+  "save_issues@1"(input: { repo: string; issues: GitHubIssue[]; me?: string }, { db }: Ctx) {
     const repo = repoKey(input.repo);
     follow(db, repo, 0);
     const baseline = firstFetch(db, repo, 0);
-    for (const i of input.issues) upsert(db, repo, i, baseline);
+    if (input.me) setLogin(db, input.me);
+    const me = (db.prepare("SELECT value FROM settings WHERE key = 'me'").get() as { value: string } | undefined)?.value ?? null;
+    for (const i of input.issues) upsert(db, repo, i, baseline, me);
     db.prepare("UPDATE follows SET refreshed_at = ?, error = NULL WHERE repo = ? AND number = 0").run(now(), repo);
     return { saved: input.issues.length, changed: changedCount(db) };
   },
@@ -286,7 +402,9 @@ export const operations = {
     if (input.number !== undefined && !input.repo) throw new Error("an issue's number needs its repo");
     const where = input.repo ? (input.number !== undefined ? "WHERE repo = ? AND number = ?" : "WHERE repo = ?") : "";
     const args = input.repo ? (input.number !== undefined ? [repoKey(input.repo), input.number] : [repoKey(input.repo)]) : [];
-    const marked = db.prepare(`UPDATE issues SET seen_state = state, seen_title = title, seen_labels = labels, seen_comments = comments, seen_at = ? ${where}`).run(now(), ...args).changes;
+    // Looked at, and off Needs you: only a mention or a reply after now brings it back.
+    const at = now();
+    const marked = db.prepare(`UPDATE issues SET seen_state = state, seen_title = title, seen_labels = labels, seen_comments = comments, seen_at = ?, cleared_at = ?, needs_why = NULL, needs_at = NULL ${where}`).run(at, at, ...args).changes;
     return { marked: Number(marked) };
   },
 
@@ -322,10 +440,10 @@ export const operations = {
   "brief_lines@1"(_input: unknown, { db }: Ctx) {
     const following = Number((db.prepare("SELECT COUNT(*) AS n FROM follows").get() as { n: number }).n);
     if (following === 0) return { lines: [] };
-    const all = attention(db);
+    const all = needsYou(db);
     const top = all[0];
     const text = top
-      ? `Issues: ${plural(all.length, "needs you", "need you")}. First: ${top.repo.split("/")[1]}#${top.number} ${top.title} (${top.reasons[0].toLowerCase()}).`
+      ? `Issues: ${plural(all.length, "needs you", "need you")}. First: ${top.repo.split("/")[1]}#${top.number} ${top.title} (${top.why}).`
       : unfetched(db)
         ? "Issues: not fetched from GitHub yet."
         : "Issues: nothing needs you.";
@@ -350,18 +468,65 @@ export const operations = {
     const waiting = count === 0 && unfetched(db);
     const text =
       following === 0
-        ? "Issue Tracker follows nothing yet."
+        ? "Issue Tracker: nothing followed yet."
         : waiting
-          ? "Issue Tracker: nothing is fetched from GitHub yet. Press Refresh on its screen to fetch what it follows."
+          ? "Issue Tracker: nothing fetched from GitHub yet. Open the app to fetch it."
           : count === 0
-          ? `Issue Tracker: nothing needs your attention${failed ? `; ${plural(failed, "follow")} couldn't be fetched` : ""}${pending ? `; ${plural(pending, "follow")} not fetched yet` : ""}.`
+          ? `Issue Tracker: nothing needs your attention.${failed ? ` ${plural(failed, "follow")} couldn't be fetched.` : ""}${pending ? ` ${plural(pending, "follow")} not fetched yet.` : ""}`
           : `Issue Tracker: ${plural(count, "issue needs", "issues need")} your attention. ${all
               .slice(0, 8)
-              .map((i) => `${i.repo}#${i.number} ${i.title} (${i.reasons.join(", ")})`)
-              .join("; ")}${count > 8 ? `; and ${count - 8} more` : ""}.`;
+              .map((i) => `${i.repo}#${i.number} ${i.title} (${i.reasons.join(", ")}).`)
+              .join(" ")}${count > 8 ? ` And ${count - 8} more.` : ""}`;
     return {
       count,
       // The number shown: none while nothing is fetched yet.
+      shown: waiting ? "–" : String(count),
+      word: count === 1 ? "needs you" : "need you",
+      none: following > 0 && count === 0 && !waiting,
+      nothing: following === 0,
+      unfetched: following > 0 && waiting,
+      failed: failed > 0,
+      top: rows[0] ?? null,
+      m: rows.slice(0, 2),
+      mMore: count > 2 ? `+${count - 2} more` : "",
+      l: rows.slice(0, 6),
+      lMore: count > 6 ? `+${count - 6} more` : "",
+      text: text.slice(0, 2000),
+    };
+  },
+
+  "needs_attention@2"(_input: unknown, { db }: Ctx) {
+    const issues = needsYou(db);
+    return { count: issues.length, issues };
+  },
+
+  "widget_attention@2"(_input: unknown, { db }: Ctx) {
+    const all = needsYou(db);
+    const following = Number((db.prepare("SELECT COUNT(*) AS n FROM follows").get() as { n: number }).n);
+    const failed = Number((db.prepare("SELECT COUNT(*) AS n FROM follows WHERE error IS NOT NULL").get() as { n: number }).n);
+    const row = (i: Issue & { why: string }) => ({
+      key: i.key,
+      title: i.title,
+      at: `${i.repo.split("/")[1]}#${i.number}`,
+      why: i.why,
+      tone: i.priority === "urgent" ? "urgent" : "needs",
+    });
+    const rows = all.map(row);
+    const count = all.length;
+    const waiting = count === 0 && unfetched(db);
+    const text =
+      following === 0
+        ? "Issue Tracker: nothing followed yet."
+        : waiting
+          ? "Issue Tracker: nothing fetched from GitHub yet. Open the app to fetch it."
+          : count === 0
+            ? `Issue Tracker: nothing needs you.${failed ? ` ${plural(failed, "follow")} couldn't be fetched.` : ""}`
+            : `Issue Tracker: ${plural(count, "needs you", "need you")}. ${all
+                .slice(0, 8)
+                .map((i) => `${i.repo}#${i.number} ${i.title} (${i.why}).`)
+                .join(" ")}${count > 8 ? ` And ${count - 8} more.` : ""}`;
+    return {
+      count,
       shown: waiting ? "–" : String(count),
       word: count === 1 ? "needs you" : "need you",
       none: following > 0 && count === 0 && !waiting,

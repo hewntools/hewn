@@ -414,7 +414,7 @@ export interface ProviderReply {
 }
 
 /** A reply cut off at the tool's own limit: the tool needs a fix (worded as the host's builder words it). */
-export const cutOffMessage = (maxTokens: number) => `The model's reply was cut off at this tool's limit of ${maxTokens} tokens (maxTokens). The tool needs a fix: ask the builder to raise its limit.`;
+export const cutOffMessage = (maxTokens: number) => `The model's reply was cut off at this app's limit of ${maxTokens} tokens (maxTokens). The app needs a fix: ask the builder to raise its limit.`;
 
 /** Strip JSON Schema keywords providers' structured output rejects; the platform checks them on the reply. */
 export function providerSchema(schema: unknown): unknown {
@@ -472,7 +472,7 @@ export function providerError(provider: ModelProvider, status: number, body: str
     message = body.slice(0, 200);
   }
   const retryable = status === 429 || status === 529 || status >= 500;
-  const what = status === 401 || status === 403 ? "the API key was refused (Settings › AI › Models)" : status === 429 ? "rate limited" : status === 529 ? "overloaded" : `HTTP ${status}`;
+  const what = status === 401 || status === 403 ? "the secret was refused (Settings › AI › Models)" : status === 429 ? "rate limited" : status === 529 ? "overloaded" : `HTTP ${status}`;
   return new PlatformError("operation_failed", `model provider ${provider}: ${what}${message ? `: ${message.slice(0, 300)}` : ""}`, { model: { provider, status, retryable } });
 }
 

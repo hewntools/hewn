@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Hewn Feedback</title>
   <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="/_platform/parts.css">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -26,39 +27,47 @@
     </div>
 
     <form class="box" id="box" autocomplete="off">
-      <label class="visually-hidden" for="text">Your feedback</label>
-      <textarea id="text" rows="6" maxlength="60000" placeholder="What happened, or what you wish for. The first line becomes the title."></textarea>
-      <p class="box-note" id="too-long" hidden>The text is too long to fill in on GitHub's page. Pressing Post puts it on your clipboard, to paste there.</p>
+      <div class="form-grid">
+        <div class="field full" id="subject-field">
+          <label class="field-label" for="subject">Subject</label>
+          <input type="text" id="subject" maxlength="256" enterkeyhint="next" aria-describedby="subject-error">
+          <p class="field-error" id="subject-error" hidden>Write a subject to post.</p>
+        </div>
+        <label class="field full"><span class="label">Body</span><textarea id="body" rows="6" maxlength="60000"></textarea></label>
+      </div>
+      <p class="box-note" id="too-long" hidden>Too long for GitHub's page. Press Post on GitHub to copy the text, then paste it there.</p>
       <div class="match" id="match" hidden></div>
-      <p class="box-note">Issues on GitHub are public: anyone can read what you post.</p>
       <div class="box-foot">
-        <p class="kept"><span id="kept">Kept as a draft as you type</span><span id="drafts-link"></span></p>
+        <p class="kept" id="public">Public on GitHub</p>
         <button type="button" class="quiet" id="new" hidden>New</button>
-        <a class="btn post" id="post" href="https://github.com/hewntools/hewn/issues/new" target="_blank" rel="noopener noreferrer">Post on GitHub ↗</a>
+        <a class="btn post" id="post" aria-describedby="public" href="https://github.com/hewntools/hewn/issues/new" target="_blank" rel="noopener noreferrer">Post on GitHub ↗</a>
       </div>
       <p class="after" id="after" role="status" hidden></p>
     </form>
 
     <section id="drafts-sec" hidden aria-labelledby="drafts-h">
-      <h2 class="small-h" id="drafts-h">Drafts</h2>
+      <h2 class="small-h" id="drafts-h">Drafts <span class="n" id="drafts-n"></span></h2>
       <ol class="rows" id="drafts"></ol>
     </section>
 
     <section id="changed-sec" hidden aria-labelledby="changed-h">
       <div class="sec-head">
-        <h2 id="changed-h">What changed</h2>
-        <button type="button" class="quiet" id="all-seen">All looked at</button>
+        <h2 id="changed-h">Changes</h2>
+        <button type="button" class="quiet" id="all-seen">Mark all as seen</button>
       </div>
       <ol class="rows" id="changed"></ol>
     </section>
 
     <section id="issues-sec" aria-labelledby="issues-h">
-      <h2 id="issues-h">All your issues</h2>
+      <h2 id="issues-h">Issues</h2>
       <ol class="rows" id="issues"></ol>
+      <details class="closed-fold" id="closed-fold" hidden>
+        <summary><span id="closed-n">0 closed</span></summary>
+        <ol class="rows" id="closed"></ol>
+      </details>
       <p class="empty" id="issues-empty" hidden></p>
     </section>
 
-    <p class="about">Nothing is posted from here: you press Submit on GitHub's page.<span id="looked"></span></p>
   </main>
   <div class="toast-region" id="toasts" aria-live="polite"></div>
   <script src="/_platform/cap-ref.js"></script>

@@ -12,6 +12,7 @@ import { listingSecretProblems, packBundle, readSample, scanFiles, suggestedSche
 import { text } from "@hewntools/core/files.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
 import { BLUR_PAD, widgetData as auroraWidget } from "../seeds/aurora-watch/src/widget.ts";
+import { modelTrouble } from "../seeds/gift-ideas/src/index.ts";
 import { installFrom, setup } from "./helpers.ts";
 
 const SEEDS = resolve(import.meta.dirname, "../seeds");
@@ -45,7 +46,7 @@ describe("seeds", () => {
       const connection = JSON.parse(text(t.files["capability.json"])).kind === "connection";
       // Get started has none either: its data is where the owner is in it, and a sample would open it halfway through.
       // Nor a tool whose data is the owner's own, from an account or their place (Hewn Feedback: the owner's own issues
-      // on GitHub): with Start with sample data ticked by default, made-up rows would mix with real ones. Its pictures
+      // on GitHub): with Start with sample data ticked, made-up rows would mix with real ones. Its pictures
       // and tests replay .hub/shots.json instead, or a stand-in on the test host.
       const unsampled = ["get-started", "hewn-feedback", "issue-tracker", "todoist-today", "garmin-trend", "notion-backlog", "aurora-watch"];
       assert.equal(!!readSample(t.files)?.length, !connection && !unsampled.includes(t.id), `${t.id}: sample data`);
@@ -65,11 +66,11 @@ describe("seeds", () => {
     const card = (id: string) => t.platform.hubCards(USER, shelf).find((c) => c.id === id)!;
     assert.deepEqual([card("issue-tracker").kind, card("issue-tracker").missing, card("github").kind, card("habits").missing], ["capability", ["github"], "connection", []]);
     assert.deepEqual(t.platform.hubDetail(USER, shelf, "issue-tracker").missing, ["github"]);
-    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools, [{ id: "github", operations: ["list_issues@1", "get_issue@1"], installed: false, effect: null }]);
+    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools, [{ id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@1"], installed: false, effect: null }]);
     await installFrom(t.platform, join(SEEDS, "github"));
     assert.deepEqual(card("issue-tracker").missing, []);
     // Once you have GitHub, its pill says what the calls do: both only read.
-    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools[0], { id: "github", operations: ["list_issues@1", "get_issue@1"], installed: true, effect: "read" });
+    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools[0], { id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@1"], installed: true, effect: "read" });
   });
 
   test("the Official shelf: a listing's suggested schedules pass the shelf's own check", () => {
@@ -127,16 +128,15 @@ describe("seeds", () => {
     await assert.rejects(t.platform.installBundle(USER, sheet.token, { name: "Aurora Watch", schedules: ["fetch_tonight"] }), /suggests no schedules/);
   });
 
-  test("Official Tools: every connection that asks for a secret shows it, in its listing's words, on its card and its page; nothing else has one", () => {
+  test("Official Tools: every connection that asks for a secret shows it, in its listing's words, on its page and not its card; nothing else has one", () => {
     const shelf = readShelf(SEEDS).tools;
     for (const x of shelf) assert.deepEqual(listingSecretProblems(x.listing.secret, JSON.parse(text(x.files["capability.json"]))), [], x.id);
     const keyed = shelf.filter((x) => x.listing.secret).map((x) => x.id).sort();
     assert.ok(["garmin", "github", "notion", "telegram", "todoist"].every((id) => keyed.includes(id)), keyed.join());
-    const card = t.platform.hubCards(USER, shelf).find((c) => c.id === "github")!;
-    assert.deepEqual(card.secret, { chip: "Your GitHub token · read-only" });
-    assert.equal(t.platform.hubCards(USER, shelf).find((c) => c.id === "habits")!.secret, null);
+    // Its card no longer shows it (#675): the page and the install sheet do.
+    assert.ok(!("secret" in t.platform.hubCards(USER, shelf).find((c) => c.id === "github")!));
     const page = t.platform.hubDetail(USER, shelf, "github");
-    assert.equal(page.secretCard?.title, "A GitHub token");
+    assert.equal(page.secretCard?.title, "GitHub secret");
     assert.ok(page.secretCard?.can.some((r) => r.what === "Write anything" && r.word === "none" && r.tone === "no"));
     assert.equal(t.platform.hubDetail(USER, shelf, "habits").secretCard, null);
   });
@@ -144,11 +144,11 @@ describe("seeds", () => {
   test("Official Tools' own check refuses a secret on a tool that asks for none, a connection that asks for a secret with none, and a secret with a field missing or a link that isn't https", () => {
     const github = JSON.parse(readFileSync(join(SEEDS, "github", "capability.json"), "utf8"));
     const habits = JSON.parse(readFileSync(join(SEEDS, "habits", "capability.json"), "utf8"));
-    const key = { chip: "Your token", title: "A token", kind: "Yours", can: [{ what: "Read", word: "read", tone: "yes" }], where: "https://example.com/new" };
+    const key = { title: "A token", kind: "Yours", can: [{ what: "Read", word: "read", tone: "yes" }], where: "https://example.com/new" };
     assert.deepEqual(listingSecretProblems(key, github), []);
     assert.match(listingSecretProblems(undefined, github).join(), /has no secret in its listing/);
     assert.match(listingSecretProblems(key, habits).join(), /only a connection that asks for a secret/);
-    assert.match(listingSecretProblems({ ...key, chip: " " }, github).join(), /secret\.chip/);
+    assert.match(listingSecretProblems({ ...key, title: " " }, github).join(), /secret\.title/);
     assert.match(listingSecretProblems({ ...key, where: "http://example.com" }, github).join(), /an https link/);
     assert.match(listingSecretProblems({ ...key, can: [] }, github).join(), /a row each/);
     assert.match(listingSecretProblems({ ...key, can: [{ what: "Read", word: "read", tone: "maybe" }] }, github).join(), /a tone/);
@@ -169,6 +169,7 @@ describe("seeds", () => {
 
   test("reading list: progress, finishing, the nightstand", async () => {
     await installFrom(t.platform, join(SEEDS, "reading-list"));
+    t.platform.approveGrants(USER, "reading-list"); // its hosts, for covers (#689)
     const { bookId } = await call("reading-list", "add_book", { title: "Middlemarch", author: "George Eliot", pages: 880 });
     assert.deepEqual(await call("reading-list", "set_progress", { bookId, page: 440 }), { bookId, page: 440, percent: 50 });
     assert.equal((await call("reading-list", "list_books", { status: "reading" })).books.length, 1, "progress moves it to reading");
@@ -181,6 +182,33 @@ describe("seeds", () => {
       bookId, title: "Middlemarch", author: "George Eliot", status: "finished", pages: 880, page: 880, rating: 5, finishedOn: "2026-10-19",
     });
     await assert.rejects(call("reading-list", "set_progress", { bookId, page: 1 }), /already finished/);
+  });
+
+  test("gift ideas: a suggestion that fails says what to do about a missing key or a spent budget, and one plain line otherwise", () => {
+    const log = mock.method(console, "log", () => {});
+    try {
+      assert.equal(modelTrouble(new Error("gift-ideas can't use a model: no Anthropic API key is set (Settings › AI › Models)")), "Suggestions need a model. Add its secret in Settings › AI › Models.");
+      assert.equal(modelTrouble(new Error("gift-ideas can't use a model: x/y is no longer available; choose a replacement (Settings › AI › Models)")), "Suggestions need a model that's set up. Check it in Settings › AI › Models.");
+      assert.equal(modelTrouble(new Error("model budget: this call could cost up to $0.0100, and gift-ideas has spent $1.00 of its $1.00 this month (raise it under Settings › AI › Models)")), "This month's model budget is spent. Raise it in Settings › AI › Models.");
+      assert.equal(modelTrouble(new Error("model budget: gift-ideas has used 5 of its 5 Credits this month (raise it in the app's model settings)")), "This month's model budget is spent. Raise it in the app's model settings.");
+      assert.equal(modelTrouble(new Error("the model isn't available in a preview")), "Suggestions aren't available in a preview.");
+      assert.equal(modelTrouble(new Error("model provider anthropic: 529 overloaded")), "Couldn't get suggestions right now. Try again in a moment.");
+    } finally {
+      log.mock.restore();
+    }
+  });
+
+  test("running log: deleting a run takes it out of the list and the summary; the other run stays", async () => {
+    await installFrom(t.platform, join(SEEDS, "running-log"));
+    const { runId } = await call("running-log", "record_run", { distanceKm: 5, durationSeconds: 1680, date: "2026-10-01" });
+    await call("running-log", "record_run", { distanceKm: 10, durationSeconds: 3300, date: "2026-10-03" });
+    assert.equal((await call("running-log", "get_summary")).runCount, 2);
+    assert.deepEqual(await call("running-log", "delete_run", { runId }), { deleted: true, runId });
+    const summary = await call("running-log", "get_summary");
+    assert.equal(summary.runCount, 1);
+    assert.equal(summary.totalDistanceKm, 10);
+    assert.deepEqual((await call("running-log", "list_runs")).runs.map((r: { runId: string; distanceKm: number }) => r.distanceKm), [10]);
+    await assert.rejects(call("running-log", "delete_run", { runId }), "a run deleted once can't be deleted again");
   });
 
   test("aurora watch: no place of its own; the owner's place sets the nights, their time zone and the Kp it takes", async () => {
@@ -349,7 +377,7 @@ describe("seeds", () => {
         // A pull request reads like an issue; merged is why it was closed.
         const pr = await call("github", "get_issue", { repo: "o/r", number: 6 });
         assert.deepEqual([pr.number, pr.pull_request, pr.state, pr.state_reason], [6, true, "closed", "merged"]);
-        await assert.rejects(call("github", "list_issues", { repo: "o/private" }), /isn't there, or this token can't read it/);
+        await assert.rejects(call("github", "list_issues", { repo: "o/private" }), /isn't there, or this secret can't read it/);
         // Reading only: every request a GET to api.github.com, with the token.
         assert.ok(fake.seen.length >= 6);
         for (const s of fake.seen) assert.deepEqual([s.method, s.url.host, s.auth], ["GET", "api.github.com", `Bearer ${TOKEN}`]);
@@ -389,9 +417,9 @@ describe("seeds", () => {
       let answer = () => new Response("egress denied: api.github.com is not in this capability's approved hosts", { status: 403 });
       const fake = fakeGitHub(() => answer());
       try {
-        await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /failed: Hewn didn't send the request: api\.github\.com is not in this capability's approved hosts\.$/);
+        await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /failed: The request wasn't sent: api\.github\.com is not in this capability's approved hosts\.$/);
         answer = () => Response.json({ message: "API rate limit exceeded" }, { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Date.parse("2026-12-22T15:30:00Z") / 1000) } });
-        await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub's rate limit for this token is used up until 2026-12-22 15:30 UTC\./);
+        await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub's rate limit for this secret is used up(\. Try again in \d+ minutes?)?\./);
         answer = () => Response.json({ message: "Resource not accessible by personal access token" }, { status: 403 });
         await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub answered 403 for The repository o\/r: Resource not accessible by personal access token\./);
       } finally {
@@ -411,16 +439,42 @@ describe("seeds", () => {
       try {
         assert.deepEqual(await health(), { status: "needs_setup", detail: "needs GITHUB_TOKEN" });
         const asked = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["capability.json"])).requires.secrets[0].description;
-        assert.match(asked, /github\.com\/settings\/personal-access-tokens\/new/);
-        assert.match(asked, /Public repositories, and leave every permission off/);
+        assert.equal(asked, "A fine-grained token with Public repositories and no permissions. Make one at github.com/settings/personal-access-tokens/new.");
         assert.equal(fake.seen.length, 0, "no token: nothing is sent");
         t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
-        assert.deepEqual(await health(), { status: "connected", detail: "Reads as octo." });
+        assert.deepEqual(await health(), { status: "connected", detail: undefined });
         status = 401;
         const refused = await health();
         assert.equal(refused.status, "expired");
         assert.match(refused.detail!, /wrong, expired or revoked\. Make a fine-grained token at github\.com\/settings\/personal-access-tokens\/new/);
-        await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub refused the token/);
+        await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub refused the secret/);
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("health on Connections: a token two weeks or less from expiring says how many days it has left; one further off says nothing", async () => {
+      await installFrom(t.platform, join(SEEDS, "github"));
+      t.platform.approveGrants(USER, "github");
+      t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
+      // GitHub's header: "2026-12-30 10:00:00 UTC".
+      let expires = "";
+      const fake = fakeGitHub(() => Response.json({ login: "octo" }, { headers: expires ? { "github-authentication-token-expiration": expires } : {} }));
+      const inDays = (d: number) => new Date(Date.now() + d * 86_400_000 - 60_000).toISOString().replace("T", " ").slice(0, 19) + " UTC";
+      const health = async () => {
+        const { status, detail } = await t.platform.connectionHealth(USER, "github");
+        return { status, detail };
+      };
+      try {
+        assert.deepEqual(await health(), { status: "connected", detail: undefined }, "a token that never expires");
+        expires = inDays(30);
+        assert.deepEqual(await health(), { status: "connected", detail: undefined });
+        expires = inDays(14);
+        assert.deepEqual(await health(), { status: "connected", detail: "The secret expires in 14 days." });
+        expires = inDays(3);
+        assert.deepEqual(await health(), { status: "connected", detail: "The secret expires in 3 days." });
+        expires = inDays(1);
+        assert.deepEqual(await health(), { status: "connected", detail: "The secret expires within a day." });
       } finally {
         fake.restore();
       }
@@ -451,18 +505,28 @@ describe("seeds", () => {
         const w = await call("issue-tracker", "widget_attention");
         assert.deepEqual([w.unfetched, w.none, w.failed], [true, false, false], "the widget says nothing is fetched yet, not all caught up, and nothing failed");
         assert.equal(w.shown, "–", "no number before anything is fetched");
-        assert.equal(w.text, "Issue Tracker: nothing is fetched from GitHub yet. Press Refresh on its screen to fetch what it follows.");
+        assert.equal(w.text, "Issue Tracker: nothing fetched from GitHub yet. Open the app to fetch it.");
         assert.equal((await call("issue-tracker", "brief_lines")).lines[0].text, "Issues: not fetched from GitHub yet.", "Daily Brief's line too");
       });
 
-      test("follows a repository: its issues aren't new at first; a refresh tells new, closed, comments and labels apart, keeps your note, and only reads", async () => {
+      test("follows a repository: its issues aren't new at first; a refresh tells new, closed, comments and labels apart, finds a mention and a reply after you, keeps your note, and only reads", async () => {
         await connect();
         await tracker();
         let round = 1;
+        const later = new Date(Date.now() + 60_000).toISOString();
         const fake = fakeGitHub((url) => {
           if (url.pathname === "/repos/o/r/issues") return Response.json(round === 1 ? [issue(3, { comments: 1 }), issue(2), issue(1)] : [issue(4, { updated_at: "2026-12-06T10:00:00Z" }), issue(3, { comments: 4, labels: [{ name: "bug" }, { name: "confirmed" }], updated_at: "2026-12-05T10:00:00Z" }), issue(2, { pull_request: {} })]);
           if (url.pathname === "/repos/o/r/issues/1") return Response.json(issue(1, { state: "closed", state_reason: "not_planned", closed_at: "2026-12-04T10:00:00Z", updated_at: "2026-12-04T10:00:00Z" }));
           if (url.pathname === "/repos/o/r/issues/2") return Response.json(issue(2));
+          // Needs you (#681): whose comments count, and the comments of the ones that changed.
+          if (url.pathname === "/user") return Response.json({ login: "me-dev", html_url: "https://github.com/me-dev" });
+          if (url.pathname === "/repos/o/r/issues/3") return Response.json(issue(3, { comments: 4, labels: [{ name: "bug" }, { name: "confirmed" }], updated_at: "2026-12-05T10:00:00Z" }));
+          if (url.pathname === "/repos/o/r/issues/3/comments") {
+            const c = (login: string, body: string, at: string) => ({ user: { login }, body, created_at: at, html_url: "https://github.com/o/r/issues/3#c" });
+            // What came before the repository was followed doesn't count: Mira's reply comes after it.
+            return Response.json([c("octo", "Seen it too.", "2026-12-02T10:00:00Z"), c("me-dev", "On it.", "2026-12-03T10:00:00Z"), c("github-actions[bot]", "Labelled.", later), c("mira", "Thanks!", later)]);
+          }
+          if (url.pathname === "/repos/o/r/issues/4") return Response.json(issue(4, { body: "@me-dev can you look?", created_at: later, updated_at: "2026-12-06T10:00:00Z" }));
           return new Response("[]", { status: 404 });
         });
         try {
@@ -482,9 +546,10 @@ describe("seeds", () => {
           assert.deepEqual([by(2).changes, by(2).priority, by(2).note], [[], "high", "Mine."]);
 
           const attention = await call("issue-tracker", "needs_attention");
-          // #2 is marked high but nothing changed on it: a priority alone doesn't make it need you.
-          assert.deepEqual(attention.issues.map((i: { number: number; reasons: string[] }) => [i.number, i.reasons]), [[4, ["New"]], [3, ["3 new comments", "Labelled confirmed"]], [1, ["Closed as not planned"]]]);
-          assert.equal((await call("issue-tracker", "widget_attention")).count, 3);
+          // #3: Mira replied after your comment (the bot doesn't count). #4: Octo mentioned you. #2 is marked high, and #1
+          // closed: neither needs you.
+          assert.deepEqual(attention.issues.map((i: { number: number; why: string }) => [i.number, i.why]), [[3, "Replied after you"], [4, "octo mentioned you"]]);
+          assert.equal((await call("issue-tracker", "widget_attention")).count, 2);
           await call("issue-tracker", "mark_seen", { repo: "o/r" });
           assert.deepEqual((await call("issue-tracker", "needs_attention")).issues, []);
 
@@ -511,7 +576,29 @@ describe("seeds", () => {
           await call("issue-tracker", "refresh");
           const one = await call("issue-tracker", "get_issue", { repo: "o/r", number: 9 });
           assert.deepEqual([one.state, one.state_reason, one.changes], ["closed", "merged", [{ kind: "closed", text: "Merged" }]]);
-          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues.map((i: { number: number; reasons: string[] }) => [i.number, i.reasons]), [[9, ["Merged"]]]);
+          assert.equal(one.pull_request, true);
+          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues, [], "merged, and nobody mentioned you: it doesn't need you");
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("one issue followed: what was said before doesn't need you; a mention after it does", async () => {
+        await connect();
+        await tracker();
+        let talk: unknown[] = [];
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/user") return Response.json({ login: "me-dev", html_url: "https://github.com/me-dev" });
+          if (url.pathname === "/repos/o/r/issues/5") return Response.json(issue(5, { user: { login: "octo" }, body: "@me-dev an old question", comments: talk.length }));
+          if (url.pathname === "/repos/o/r/issues/5/comments") return Response.json(talk);
+          return new Response("[]", { status: 404 });
+        });
+        try {
+          await call("issue-tracker", "follow_issue", { repo: "o/r", number: 5 });
+          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues, [], "the mention in its body came before it was followed");
+          talk = [{ user: { login: "octo" }, body: "@me-dev still there?", created_at: new Date(Date.now() + 60_000).toISOString(), html_url: "https://github.com/o/r/issues/5#c" }];
+          await call("issue-tracker", "refresh");
+          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues.map((i: { number: number; why: string }) => [i.number, i.why]), [[5, "octo mentioned you"]]);
         } finally {
           fake.restore();
         }
@@ -526,6 +613,7 @@ describe("seeds", () => {
         const full = (url: URL, from: number) =>
           Response.json(Array.from({ length: 100 }, (_, k) => issue(from + (page(url) - 1) * 100 + k)), { headers: { link: `<https://api.github.com${url.pathname}?page=${page(url) + 1}>; rel="next"` } });
         const fake = fakeGitHub((url) => {
+          if (url.pathname === "/user") return Response.json({ login: "me-dev", html_url: "https://github.com/me-dev" });
           if (url.pathname === "/repos/p/q/issues") return Response.json(round === 1 ? [issue(7), issue(8)] : [issue(7)]);
           if (url.pathname === "/repos/p/q/issues/8") return Response.json({ message: "This issue was deleted" }, { status: 410 });
           if (url.pathname === "/repos/c/d/issues") return full(url, round === 1 ? 1 : 101);
@@ -540,7 +628,8 @@ describe("seeds", () => {
           assert.equal(fake.seen[0].url.pathname, "/repos/p/q/issues", "p/q was fetched longest ago, so first (not c/d, first by name)");
           assert.deepEqual([r.follows, r.left], [[{ repo: "p/q", number: null, issues: 1, error: null }, { repo: "c/d", number: null, issues: 300, error: null }], 0]);
           assert.deepEqual((await call("issue-tracker", "list_issues", { repo: "p/q", state: "all" })).issues.map((i: { number: number }) => i.number), [7], "#8, deleted on GitHub, is gone");
-          assert.deepEqual(fake.seen.filter((x) => /^\/repos\/c\/d\/issues\/\d+$/.test(x.url.pathname)), [], "c/d's list was cut: none of the ones past it are read again");
+          // (#101 on are in the list: their comments may be read. #1–#100 dropped out of it.)
+          assert.deepEqual(fake.seen.filter((x) => Number(/^\/repos\/c\/d\/issues\/(\d+)$/.exec(x.url.pathname)?.[1] ?? 999) <= 100), [], "c/d's list was cut: none of the ones past it are read again");
 
           await call("issue-tracker", "save_issues", { repo: "o/r", issues: [{ number: 9, title: "Saved by an agent", state: "open", url: "javascript:alert(1)" }] });
           assert.equal((await call("issue-tracker", "get_issue", { repo: "o/r", number: 9 })).url, "https://github.com/o/r/issues/9");
@@ -549,7 +638,7 @@ describe("seeds", () => {
         }
       });
 
-      test("its pictures follow three real public repositories; Refresh fetches them like any follow, and what is there at first isn't new", async () => {
+      test("its pictures follow three real public repositories; Refresh fetches them like any follow, and what is there at first doesn't need you", async () => {
         await connect();
         await tracker();
         const open = new Map<string, unknown[]>([
@@ -557,13 +646,17 @@ describe("seeds", () => {
           ["/repos/cloudflare/workerd/issues", [issue(2, { title: "Second" })]],
           ["/repos/modelcontextprotocol/modelcontextprotocol/issues", []],
         ]);
-        const fake = fakeGitHub((url) => (open.has(url.pathname) ? Response.json(open.get(url.pathname)) : new Response("[]", { status: 404 })));
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/user") return Response.json({ login: "me-dev", html_url: "https://github.com/me-dev" });
+          if (url.pathname === "/repos/hewntools/hewn/issues/3") return Response.json(issue(3, { title: "Since", body: "@me-dev a question" }));
+          return open.has(url.pathname) ? Response.json(open.get(url.pathname)) : new Response("[]", { status: 404 });
+        });
         try {
           await shots("issue-tracker");
           const follows = (await call("issue-tracker", "list_follows")).follows;
           assert.deepEqual(follows.map((f: { repo: string; error: string | null }) => [f.repo, f.error]), [["cloudflare/workerd", null], ["hewntools/hewn", null], ["modelcontextprotocol/modelcontextprotocol", null]]);
-          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues, [], "what is there when they're followed isn't new");
-          // Refresh fetches them like any follow: what came since is new.
+          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues, [], "what is there when they're followed doesn't need you");
+          // Refresh fetches them like any follow: a new issue that mentions you needs you.
           open.set("/repos/hewntools/hewn/issues", [issue(1, { title: "First" }), issue(3, { title: "Since" })]);
           const r = await call("issue-tracker", "refresh");
           assert.deepEqual([r.follows.length, r.changed], [3, 1]);
@@ -583,7 +676,7 @@ describe("seeds", () => {
         try {
           const first = await call("issue-tracker", "follow_issue", { repo: "o/r", number: 5 });
           assert.equal(first.follows[0].issues, 0);
-          assert.equal(first.follows[0].error, "The GitHub connection isn't set up yet: give it a token under Connections.");
+          assert.equal(first.follows[0].error, "The GitHub connection isn't set up yet: give it a secret under Connections.");
           assert.equal(fake.seen.length, 0, "no token: nothing is sent");
           assert.match((await call("issue-tracker", "list_follows")).follows[0].error, /isn't set up yet/);
           assert.equal((await call("issue-tracker", "widget_attention")).failed, true);
@@ -593,6 +686,45 @@ describe("seeds", () => {
           assert.deepEqual(again.follows, [{ repo: "o/r", number: 5, issues: 1, error: null }]);
           // Its first fetch is where you start from: nothing in it is new.
           assert.deepEqual((await call("issue-tracker", "get_issue", { repo: "o/r", number: 5 })).changes, []);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a follow that fails keeps one plain line for why, never GitHub's minutes or the call's name", async () => {
+        await connect();
+        await tracker();
+        let answer = () => Response.json({ message: "API rate limit exceeded" }, { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Math.floor(Date.now() / 1000) + 1800) } });
+        const fake = fakeGitHub(() => answer());
+        try {
+          const error = async () => (await call("issue-tracker", "refresh")).follows[0].error;
+          assert.equal((await call("issue-tracker", "follow_repo", { repo: "o/r" })).follows[0].error, "GitHub is asking to wait a while before it's read again.");
+          answer = () => Response.json({ message: "Bad credentials" }, { status: 401 });
+          assert.equal(await error(), "GitHub refused the secret. Replace it in Connections.");
+          answer = () => Response.json({ message: "Not Found" }, { status: 404 });
+          assert.equal(await error(), "It isn't on GitHub, or the secret can't read it.");
+          answer = () => Response.json({ message: "Resource not accessible by personal access token" }, { status: 403 });
+          assert.equal(await error(), "GitHub didn't let the secret read it. Check it in Connections.");
+          answer = () => Response.json({ message: "Server Error" }, { status: 500 });
+          assert.equal(await error(), "GitHub couldn't be read.");
+          assert.equal((await call("issue-tracker", "list_follows")).follows[0].error, "GitHub couldn't be read.");
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("an issue numbered 401 or 403 is read by GitHub's answer, not by its number", async () => {
+        await connect();
+        await tracker();
+        let answer = () => Response.json({ message: "Not Found" }, { status: 404 });
+        const fake = fakeGitHub(() => answer());
+        try {
+          const follow = async (number: number) => (await call("issue-tracker", "follow_issue", { repo: "o/r", number })).follows[0].error;
+          assert.equal(await follow(401), "It isn't on GitHub, or the secret can't read it.");
+          answer = () => Response.json({ message: "Server Error" }, { status: 500 });
+          assert.equal(await follow(403), "GitHub couldn't be read.");
+          answer = () => Response.json({ message: "Resource not accessible by personal access token" }, { status: 403 });
+          assert.equal(await follow(401), "GitHub didn't let the secret read it. Check it in Connections.");
         } finally {
           fake.restore();
         }
@@ -624,7 +756,7 @@ describe("seeds", () => {
         assert.deepEqual([r.github.status, r.github.error, r.issues], ["missing", null, 0]);
         const w = await call("hewn-feedback", "widget_feedback");
         assert.deepEqual([w.shown, w.missing, w.none, w.drafts], ["–", true, true, 1]);
-        assert.equal(w.text, "Hewn Feedback: no issues on hewntools/hewn yet; 1 draft to post. Following issues needs the GitHub connection.");
+        assert.equal(w.text, "Hewn Feedback: no issues on hewntools/hewn yet. 1 draft to post. Following issues needs the GitHub connection.");
       });
 
       test("with the connection before its token: not ready, and nothing is sent; with it, the account's issues on hewntools/hewn come, read only, and a posted draft is matched", async () => {
@@ -654,6 +786,118 @@ describe("seeds", () => {
             [41, d.id, "https://github.com/hewntools/hewn/issues/41"],
             [40, null, "https://github.com/hewntools/hewn/issues/40"],
           ], "links are built from the number, never GitHub's");
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a draft never opened from here says nothing of GitHub, yet once posted it's picked up as its issue; an issue older than the draft isn't it (#669)", async () => {
+        await installFrom(t.platform, join(SEEDS, "github"));
+        t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
+        t.platform.approveGrants(USER, "github");
+        await feedback();
+        let issues: unknown[] = [];
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/user") return Response.json({ login: "octo", name: "Octo Cat", html_url: "https://github.com/octo" });
+          if (url.pathname === "/repos/hewntools/hewn/issues") return Response.json(issues);
+          return new Response("[]", { status: 404 });
+        });
+        try {
+          // An issue with the same title, opened long before the draft: not the one it was posted as.
+          issues = [issue(30, { title: "Pin a tool", created_at: "2026-01-01T10:00:00Z" })];
+          const d = await call("hewn-feedback", "add_draft", { title: "Pin a tool", body: "First on Home." });
+          assert.equal(d.opened_at, null, "written, not opened");
+          assert.equal((await call("hewn-feedback", "refresh")).matched, 0);
+          assert.deepEqual((await call("hewn-feedback", "list_feedback")).drafts.map((x: { id: number; opened_at: string | null }) => [x.id, x.opened_at]), [[d.id, null]]);
+          // Posted from somewhere else (its GitHub page never opened from here): picked up on the next read.
+          issues = [issue(42, { title: "Pin a tool", created_at: new Date(Date.now() + 1000).toISOString() }), ...issues];
+          assert.equal((await call("hewn-feedback", "refresh")).matched, 1);
+          const all = await call("hewn-feedback", "list_feedback");
+          assert.deepEqual(all.drafts, [], "the posted draft is its issue now");
+          assert.deepEqual(all.issues.map((i: { number: number; draft: number | null }) => [i.number, i.draft]), [[42, d.id], [30, null]]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("the widget's marks tell a closed issue from one closed as not planned, as the page does (#683)", async () => {
+        await installFrom(t.platform, join(SEEDS, "github"));
+        t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
+        t.platform.approveGrants(USER, "github");
+        await feedback();
+        let issues = [issue(3), issue(2), issue(1)];
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/user") return Response.json({ login: "octo", name: "Octo Cat", html_url: "https://github.com/octo" });
+          if (url.pathname === "/repos/hewntools/hewn/issues") return Response.json(issues);
+          // One just closed is read by itself: that's where why it closed comes from.
+          const one = url.pathname.match(/^\/repos\/hewntools\/hewn\/issues\/(\d+)$/);
+          const found = one && issues.find((i) => i.number === Number(one[1]));
+          return found ? Response.json(found) : new Response("[]", { status: 404 });
+        });
+        try {
+          await call("hewn-feedback", "refresh");
+          issues = [
+            issue(3),
+            issue(2, { state: "closed", state_reason: "completed", closed_at: "2026-12-04T10:00:00Z", updated_at: "2026-12-04T10:00:00Z" }),
+            issue(1, { state: "closed", state_reason: "not_planned", closed_at: "2026-12-03T10:00:00Z", updated_at: "2026-12-03T10:00:00Z" }),
+          ];
+          await call("hewn-feedback", "refresh");
+          const w = await call("hewn-feedback", "widget_feedback");
+          assert.deepEqual(w.dots.map((d: { k: string }) => d.k), ["open", "closed", "closed np"]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a draft written again (Undo) keeps when it was first written, never a time to come", async () => {
+        await feedback();
+        const back = await call("hewn-feedback", "add_draft", { title: "Pin an app", body: "", created_at: "2026-12-20T09:00:00.000Z" });
+        assert.equal(back.created_at, "2026-12-20T09:00:00.000Z");
+        const ahead = await call("hewn-feedback", "add_draft", { title: "Later", body: "", created_at: "2099-01-01T00:00:00.000Z" });
+        assert.ok(Date.parse(ahead.created_at) <= Date.now(), "a time to come is now");
+      });
+
+      test("GitHub saying no is one plain line: a token refused (401) asks to check the secret, a 403 isn't a wait, a used-up rate limit is", async () => {
+        await installFrom(t.platform, join(SEEDS, "github"));
+        t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
+        t.platform.approveGrants(USER, "github");
+        await feedback();
+        let answer = (): Response => new Response("{}");
+        const fake = fakeGitHub((url) => (url.pathname === "/user" ? Response.json({ login: "octo", name: "Octo Cat", html_url: "https://github.com/octo" }) : answer()));
+        const said = async () => {
+          const r = await call("hewn-feedback", "refresh");
+          return [r.github.status, r.github.error];
+        };
+        try {
+          answer = () => Response.json({ message: "Bad credentials" }, { status: 401 });
+          assert.deepEqual(await said(), ["failed", "GitHub refused the secret. Replace it in Connections."]);
+          answer = () => Response.json({ message: "Resource not accessible by personal access token" }, { status: 403 });
+          assert.deepEqual(await said(), ["failed", "GitHub didn't let the secret read your issues. Check it in Connections."]);
+          answer = () => Response.json({ message: "API rate limit exceeded" }, { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "2000000000" } });
+          assert.deepEqual(await said(), ["failed", "GitHub is asking to wait a while before it's read again."]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a label added and one taken off are two changes, each its own", async () => {
+        await installFrom(t.platform, join(SEEDS, "github"));
+        t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
+        t.platform.approveGrants(USER, "github");
+        await feedback();
+        let labels = [{ name: "idea" }];
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/user") return Response.json({ login: "octo", name: "Octo Cat", html_url: "https://github.com/octo" });
+          if (url.pathname === "/repos/hewntools/hewn/issues") return Response.json([issue(7, { labels })]);
+          return new Response("[]", { status: 404 });
+        });
+        try {
+          await call("hewn-feedback", "refresh");
+          await call("hewn-feedback", "mark_seen", {});
+          labels = [{ name: "bug" }];
+          await call("hewn-feedback", "refresh");
+          const [i] = (await call("hewn-feedback", "list_feedback")).issues;
+          assert.deepEqual(i.changes.filter((c: { kind: string }) => c.kind === "labels"), [{ kind: "labels", text: "Labelled bug" }, { kind: "labels", text: "Unlabelled idea" }]);
         } finally {
           fake.restore();
         }
@@ -884,10 +1128,10 @@ describe("seeds", () => {
           ]);
           const sent = await call("daily-brief", "send_brief");
           assert.deepEqual([sent.sent, sent.lines, sent.to], [true, 0, "Ada Lovelace (@ada)"]);
-          assert.deepEqual(briefs(), [{ chat_id: 4242, text: `${heading()}\n\nNothing from your tools today.`, link_preview_options: { is_disabled: true } }]);
+          assert.deepEqual(briefs(), [{ chat_id: 4242, text: `${heading()}\n\nNothing from your apps today.`, link_preview_options: { is_disabled: true } }]);
           const kept = (await call("daily-brief", "list_sent")).sent;
           assert.deepEqual(kept.map((s: { by: string; to: string; error: null; lines: number }) => [s.by, s.to, s.error, s.lines]), [["you", "Ada Lovelace (@ada)", null, 0]]);
-          assert.match((await call("daily-brief", "widget_brief")).text, /^Brief sent Today \d\d:\d\d to Ada Lovelace \(@ada\): nothing from your tools\.$/);
+          assert.match((await call("daily-brief", "widget_brief")).text, /^Brief sent Today \d\d:\d\d to Ada Lovelace \(@ada\): nothing from your apps\.$/);
         } finally {
           fake.restore();
         }
@@ -909,9 +1153,9 @@ describe("seeds", () => {
           await installFrom(t.platform, join(SEEDS, "github"));
           await installFrom(t.platform, join(SEEDS, "issue-tracker"));
           t.platform.approveGrants(USER, "issue-tracker");
-          // The first save is what was there when following started; #7 comes after it, so it's new.
+          // #7 mentions you, so it needs you.
           await call("issue-tracker", "save_issues", { repo: "o/r", issues: [{ number: 6, title: "Old", state: "closed", labels: [] }] });
-          await call("issue-tracker", "save_issues", { repo: "o/r", issues: [{ number: 7, title: "Crash on start", state: "open", labels: [] }] });
+          await call("issue-tracker", "save_issues", { repo: "o/r", me: "me-dev", issues: [{ number: 7, title: "Crash on start", state: "open", labels: [], author: "ada", body: "@me-dev it crashes", created_at: "2026-12-20T10:00:00Z", comments: [] }] });
           await call("issue-tracker", "set_note", { repo: "o/r", number: 7, priority: "urgent" });
           t.platform.approveGrants(USER, "daily-brief");
 
@@ -921,13 +1165,13 @@ describe("seeds", () => {
             [
               ["habits", "yesterday", "Habits yesterday: 1 of 2 done. Missed: Walk.", true],
               ["habits", "streaks", "Streaks: Read, 3 days.", true],
-              ["issue-tracker", "attention", "Issues: 1 needs you. First: r#7 Crash on start (new).", true],
+              ["issue-tracker", "attention", "Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).", true],
             ],
           );
           await call("daily-brief", "set_line", { tool: "habits", line: "streaks", on: false });
           const sent = await call("daily-brief", "send_brief");
           assert.equal(sent.lines, 2);
-          assert.equal(briefs()[0].text, `${heading()}\n\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n• Issues: 1 needs you. First: r#7 Crash on start (new).`);
+          assert.equal(briefs()[0].text, `${heading()}\n\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n• Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).`);
           assert.equal((await call("daily-brief", "preview")).lines[1].on, false, "still listed, marked off");
         } finally {
           fake.restore();
@@ -991,7 +1235,7 @@ describe("seeds", () => {
       assert.equal(m.kind, "connection");
       assert.deepEqual(m.requires.hosts, ["api.todoist.com"]);
       const ops = m.operations.map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`).sort();
-      assert.deepEqual(ops, ["add_task:write", "complete_task:write", "get_task:read", "health:read", "list_projects:read", "list_tasks:read"]);
+      assert.deepEqual(ops, ["add_task:write", "complete_task:write", "get_task:read", "health:read", "list_projects:read", "list_tasks:read", "reopen_task:write"]);
     });
 
     test("lists today's and overdue tasks by a filter, a page at a time; reads one task and the projects; completes one and adds one", async () => {
@@ -1001,6 +1245,7 @@ describe("seeds", () => {
         if (method === "GET" && url.pathname === "/api/v1/tasks/a1") return Response.json(task("a1", { checked: true, description: "Two litres" }));
         if (method === "GET" && url.pathname === "/api/v1/projects") return Response.json({ results: [{ id: "p1", name: "Inbox", parent_id: null, inbox_project: true, is_favorite: false }, { id: "p2", name: "Home", parent_id: "p1", is_favorite: true }], next_cursor: null });
         if (method === "POST" && url.pathname === "/api/v1/tasks/a1/close") return new Response(null, { status: 204 });
+        if (method === "POST" && url.pathname === "/api/v1/tasks/a1/reopen") return new Response(null, { status: 204 });
         if (method === "POST" && url.pathname === "/api/v1/tasks") return Response.json(task("n3", { content: "Buy milk", priority: 4, labels: [] }));
         return Response.json({ error: "Not found" }, { status: 404 });
       });
@@ -1030,14 +1275,15 @@ describe("seeds", () => {
         });
 
         assert.deepEqual(await call("todoist", "complete_task", { id: "a1" }), { id: "a1", completed: true });
+        assert.deepEqual(await call("todoist", "reopen_task", { id: "a1" }), { id: "a1", completed: false });
         const added = await call("todoist", "add_task", { content: "Buy milk", due_string: "tomorrow", priority: 4 });
         assert.deepEqual([added.id, added.content, added.priority], ["n3", "Buy milk", 4]);
         assert.deepEqual(fake.seen.find((s) => s.method === "POST" && s.url.pathname === "/api/v1/tasks")!.body, { content: "Buy milk", due_string: "tomorrow", priority: 4 }, "only what was given is sent");
-        await assert.rejects(call("todoist", "get_task", { id: "gone" }), /The task gone isn't there, or this token can't reach it\./);
+        await assert.rejects(call("todoist", "get_task", { id: "gone" }), /The task gone isn't there, or this secret can't reach it\./);
 
         // Every request to api.todoist.com with the token; the only POSTs close a task or add one.
         for (const s of fake.seen) assert.deepEqual([s.url.host, s.auth], ["api.todoist.com", `Bearer ${TOKEN}`]);
-        assert.deepEqual(fake.seen.filter((s) => s.method !== "GET").map((s) => `${s.method} ${s.url.pathname}`), ["POST /api/v1/tasks/a1/close", "POST /api/v1/tasks"]);
+        assert.deepEqual(fake.seen.filter((s) => s.method !== "GET").map((s) => `${s.method} ${s.url.pathname}`), ["POST /api/v1/tasks/a1/close", "POST /api/v1/tasks/a1/reopen", "POST /api/v1/tasks"]);
       } finally {
         fake.restore();
       }
@@ -1048,9 +1294,9 @@ describe("seeds", () => {
       let answer = () => new Response("egress denied: api.todoist.com is not in this capability's approved hosts", { status: 403 });
       const fake = fakeTodoist(() => answer());
       try {
-        await assert.rejects(call("todoist", "list_tasks"), /failed: Hewn didn't send the request: api\.todoist\.com is not in this capability's approved hosts\.$/);
+        await assert.rejects(call("todoist", "list_tasks"), /failed: The request wasn't sent: api\.todoist\.com is not in this capability's approved hosts\.$/);
         answer = () => Response.json({ error: "Too many requests", error_extra: { retry_after: 12 } }, { status: 429 });
-        await assert.rejects(call("todoist", "add_task", { content: "x" }), /Todoist's rate limit for this token is used up; try again in 12 seconds\./);
+        await assert.rejects(call("todoist", "add_task", { content: "x" }), /Todoist's rate limit for this secret is used up\. Try again in 12 seconds\./);
         answer = () => Response.json({ error: "Invalid argument value", error_code: 20 }, { status: 400 });
         await assert.rejects(call("todoist", "list_tasks", { filter: "((" }), /Todoist answered 400 for the filter "\(\(": Invalid argument value\./);
       } finally {
@@ -1072,13 +1318,13 @@ describe("seeds", () => {
         assert.match(manifest().requires.secrets[0].description, /Settings › Integrations › Developer.*app\.todoist\.com\/app\/settings\/integrations\/developer/);
         assert.equal(fake.seen.length, 0, "no token: nothing is sent");
         t.platform.setSecret(USER, "todoist", "TODOIST_TOKEN", TOKEN);
-        assert.deepEqual(await health(), { status: "connected", detail: "Connected as Ada Lovelace." });
+        assert.deepEqual(await health(), { status: "connected", detail: undefined });
         assert.deepEqual(fake.seen.map((s) => `${s.method} ${s.url.pathname}`), ["GET /api/v1/user"]);
         status = 401;
         const refused = await health();
         assert.equal(refused.status, "expired");
         assert.match(refused.detail!, /wrong, or it was reset\. Copy your API token from Todoist \(Settings › Integrations › Developer/);
-        await assert.rejects(call("todoist", "list_tasks"), /Todoist refused the token/);
+        await assert.rejects(call("todoist", "list_tasks"), /Todoist refused the secret/);
       } finally {
         fake.restore();
       }
@@ -1160,19 +1406,19 @@ describe("seeds", () => {
           await call("todoist-today", "refresh");
           fail = true;
           const r = await call("todoist-today", "refresh");
-          assert.match(r.error, /Todoist refused the token/);
+          assert.match(r.error, /Todoist refused the secret/);
           assert.deepEqual(r.due_today.map((x: { id: string }) => x.id), ["a1"], "the last list stays");
           assert.equal((await call("todoist-today", "widget_today")).failed, true);
           assert.deepEqual((await call("todoist-today", "brief_lines")).lines.map((l: { id: string }) => l.id), ["today"], "the brief uses the last list");
           const widget = await call("todoist-today", "widget_today");
           assert.deepEqual([widget.failed, widget.count, widget.shown], [true, 1, "1"], "the widget draws the kept list, and says it couldn't be read");
-          assert.match(widget.text, / Todoist couldn't be read the last time: Todoist refused the token.* This is the list read \d{4}-\d{2}-\d{2} \d{2}:\d{2}\.$/);
+          assert.match(widget.text, / Todoist couldn't be read the last time: Todoist refused the secret.* This is the list read on (\d{1,2} \w+|\w+ \d{1,2})(,| at) \d{2}:\d{2}(\s[AP]M)?\.$/);
           // Three days on, the kept list isn't today's: the brief says Todoist couldn't be read, and when the last list is from.
           mock.timers.enable({ apis: ["Date"], now: Date.now() + 3 * 86_400_000 });
           try {
             const { lines } = await call("todoist-today", "brief_lines");
             assert.equal(lines.length, 1);
-            assert.match(lines[0].text, /^Todoist couldn't be read for this brief, so today's tasks aren't here\. The last list was read on \d{1,2} [A-Z][a-z]+\.$/);
+            assert.match(lines[0].text, /^Todoist couldn't be read for this brief, so today's tasks aren't here\. The last list was read on (\d{1,2} [A-Z][a-z]+|[A-Z][a-z]+ \d{1,2})\.$/);
           } finally {
             mock.timers.reset();
           }
@@ -1189,7 +1435,7 @@ describe("seeds", () => {
         try {
           const r = await call("todoist-today", "refresh");
           assert.equal(r.refreshed_at, null);
-          assert.equal(r.error, "The Todoist connection isn't set up yet: add your Todoist token under Connections.");
+          assert.equal(r.error, "Set up Todoist in Connections.");
           assert.deepEqual(await call("todoist-today", "brief_lines"), { lines: [] });
           assert.equal(fake.seen.length, 0);
         } finally {
@@ -1423,7 +1669,7 @@ describe("seeds", () => {
           const url = new URL(new Request(input, init).url);
           return url.pathname === TOKEN_PATH ? new Response(token) : Response.json({ dailySleepDTOs: [], user: 1 });
         }) as typeof fetch;
-        await assert.rejects(call("garmin", "get_sleep"), /Garmin's answer for sleep from .* wasn't the list this connection reads: it sent an object with dailySleepDTOs, user\./);
+        await assert.rejects(call("garmin", "get_sleep"), /Garmin's answer for sleep from .* wasn't a list: it sent an object with dailySleepDTOs, user\./);
         await assert.rejects(call("garmin", "get_recovery"), /\(under hrvSummaries\): it sent an object with dailySleepDTOs, user\./);
         assert.equal(fake.seen.length, before);
       } finally {
@@ -1536,7 +1782,7 @@ describe("seeds", () => {
         const expired = await health();
         assert.equal(expired.status, "expired");
         assert.match(expired.detail!, /wrong, expired or revoked .*Make a new key in Garmin Connect on the web \(connect\.garmin\.com\/app\/settings\/personalApiToken\)/);
-        await assert.rejects(call("garmin", "get_sleep"), /Garmin refused the Personal API key/);
+        await assert.rejects(call("garmin", "get_sleep"), /Garmin refused the secret/);
         // A new key, pasted on the same connection: back without installing it again.
         t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-new-key-test-only");
         assert.equal((await health()).status, "connected");
@@ -1552,7 +1798,7 @@ describe("seeds", () => {
       t.platform.approveGrants(USER, "garmin");
       const fake = fakeGarmin(() => new Response("egress denied: personal.connectapi.garmin.com is not in this capability's approved hosts", { status: 403 }));
       try {
-        await assert.rejects(call("garmin", "get_steps"), /Hewn didn't send the request: personal\.connectapi\.garmin\.com is not in this capability's approved hosts\.$/);
+        await assert.rejects(call("garmin", "get_steps"), /The request wasn't sent: personal\.connectapi\.garmin\.com is not in this capability's approved hosts\.$/);
         assert.equal((await t.platform.connectionHealth(USER, "garmin")).status, "broken");
       } finally {
         fake.restore();
@@ -1615,7 +1861,7 @@ describe("seeds", () => {
         try {
           const r = await call("garmin-trend", "refresh");
           assert.equal(r.error, null);
-          assert.equal(r.headline, "More training than the 3 weeks before; recovery is down.");
+          assert.equal(r.headline, "More training than the 3 weeks before. Recovery is down.");
           const m = (id: string) => r.measures.find((x: { id: string }) => x.id === id);
           assert.deepEqual([m("training").now, m("training").before, m("training").direction], [120, 60, "up"]);
           assert.deepEqual([m("hrv").now, m("hrv").before, m("hrv").direction, m("hrv").better], [50, 60, "down", false]);
@@ -1690,7 +1936,7 @@ describe("seeds", () => {
           assert.equal(r.last_night.date, day(-1));
           const night = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${day(-1)}T12:00:00Z`));
           const line = (await call("garmin-trend", "brief_lines")).lines.find((l: { id: string }) => l.id === "last_night");
-          assert.equal(line.text, `The night to ${night}: slept 7 h 00 min (score 80); HRV 50 ms, balanced; Body Battery +60.`);
+          assert.equal(line.text, `The night to ${night}: slept 7 h 00 min (score 80), HRV 50 ms (balanced), Body Battery +60.`);
         } finally {
           fake.restore();
         }
@@ -1710,7 +1956,7 @@ describe("seeds", () => {
         await trendTool();
         const r = await call("garmin-trend", "refresh");
         assert.equal(r.refreshed_at, null);
-        assert.equal(r.error, "The Garmin connection isn't set up yet: add your Personal API key under Connections.");
+        assert.equal(r.error, "The Garmin connection has no secret yet. Add it in Connections.");
         assert.deepEqual(await call("garmin-trend", "brief_lines"), { lines: [] });
       });
 
@@ -1780,7 +2026,7 @@ describe("seeds", () => {
       const m = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["capability.json"]));
       assert.equal(m.kind, "connection");
       assert.deepEqual(m.requires.hosts, ["api.notion.com"]);
-      assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect !== "read").map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`), ["mark_done:write", "add_item:write"]);
+      assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect !== "read").map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`), ["mark_done:write", "mark_undone:write", "add_item:write"]);
       const src = text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["src/index.ts"]);
       assert.doesNotMatch(src, /"DELETE"|archived:|in_trash:/);
     });
@@ -1817,7 +2063,7 @@ describe("seeds", () => {
         assert.equal(items.done_property, "Status");
         assert.equal(items.next_cursor, null);
         assert.deepEqual(fake.seen.at(-1)!.body, { page_size: 30, start_cursor: "abc" });
-        await assert.rejects(call("notion", "list_items", { database_id: "33333333333333333333333333333333" }), /isn't there, or isn't shared with this connection\. With an internal connection token .*••• › Connections/);
+        await assert.rejects(call("notion", "list_items", { database_id: "33333333333333333333333333333333" }), /isn't there, or isn't shared with the secret\. .*••• › Connections/);
         for (const s of fake.seen) assert.deepEqual([s.url.host, s.auth, s.version], ["api.notion.com", `Bearer ${TOKEN}`, "2022-06-28"]);
       } finally {
         fake.restore();
@@ -1907,6 +2153,14 @@ describe("seeds", () => {
         assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM }), { id: ITEM, property: "Status", value: "Skipped" });
         assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM, property: "Done" }), { id: ITEM, property: "Done", value: true });
         assert.equal(patches().length, 3);
+        // Not done again (#682): the status to the first To-do option, or the checkbox cleared; one not done is left.
+        current = { ...page, properties: { ...page.properties, Status: { id: "st", type: "status", status: { id: "o3", name: "Bought" } }, Done: { id: "dn", type: "checkbox", checkbox: true } } };
+        assert.deepEqual(await call("notion", "mark_undone", { item_id: ITEM, property: "Status" }), { id: ITEM, property: "Status", value: "Not started" });
+        assert.deepEqual(await call("notion", "mark_undone", { item_id: ITEM, property: "Done" }), { id: ITEM, property: "Done", value: false });
+        assert.deepEqual(patches().slice(3), [{ properties: { st: { status: { name: "Not started" } } } }, { properties: { dn: { checkbox: false } } }]);
+        current = page;
+        assert.deepEqual(await call("notion", "mark_undone", { item_id: ITEM, property: "Status" }), { id: ITEM, property: "Status", value: "Not started" });
+        assert.equal(patches().length, 5);
         for (const s of fake.seen) assert.ok(!JSON.stringify(s.body ?? {}).match(/archived|in_trash/), "nothing archives");
       } finally {
         fake.restore();
@@ -1947,22 +2201,22 @@ describe("seeds", () => {
       try {
         assert.deepEqual(await health(), { status: "needs_setup", detail: "needs NOTION_TOKEN" });
         const asked = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["capability.json"])).requires.secrets[0].description;
-        assert.match(asked, /^An internal connection token \(recommended\).*••• › Connections.*Or, the quick way, a personal access token/);
+        assert.match(asked, /^An internal connection token, .*••• › Connections, or a personal access token\. Make one at notion\.so\/profile\/integrations\.$/);
         assert.equal(fake.seen.length, 0, "no key: nothing is sent");
         t.platform.setSecret(USER, "notion", "NOTION_TOKEN", TOKEN);
         const empty = await health();
         assert.equal(empty.status, "connected", "an empty answer isn't a broken connection");
-        assert.match(empty.detail!, /no database is shared with it yet\. .*open the database, then ••• › Connections, and add this connection/);
-        assert.match((await call("notion", "list_databases")).hint, /It sees no database yet\. .*••• › Connections/);
+        assert.match(empty.detail!, /^No database is shared with the secret yet\. .*open the database in Notion, then ••• › Connections, and add the connection\./);
+        assert.match((await call("notion", "list_databases")).hint, /The secret sees no database yet\. .*••• › Connections/);
         answer = () => Response.json({ object: "list", results: [database({ Name: NAME })], has_more: false, next_cursor: null });
-        assert.deepEqual(await health(), { status: "connected", detail: "Sees one database, such as Groceries." });
+        assert.deepEqual(await health(), { status: "connected", detail: undefined });
         answer = () => Response.json({ object: "error", status: 401, code: "unauthorized", message: "API token is invalid." }, { status: 401 });
         const refused = await health();
         assert.equal(refused.status, "expired");
         assert.match(refused.detail!, /has run out \(a personal access token lasts at most a year\)/);
-        await assert.rejects(call("notion", "list_databases"), /Notion refused the key/);
+        await assert.rejects(call("notion", "list_databases"), /Notion refused the secret/);
         answer = () => new Response("egress denied: api.notion.com is not in this capability's approved hosts", { status: 403 });
-        await assert.rejects(call("notion", "list_databases"), /Hewn didn't send the request: api\.notion\.com is not in this capability's approved hosts\.$/);
+        await assert.rejects(call("notion", "list_databases"), /The request wasn't sent: api\.notion\.com is not in this capability's approved hosts\.$/);
       } finally {
         fake.restore();
       }
@@ -2001,7 +2255,7 @@ describe("seeds", () => {
         await connect();
         assert.deepEqual(card().missing, []);
         const m = JSON.parse(text(shelf.find((x) => x.id === "notion-backlog")!.files["capability.json"]));
-        assert.deepEqual(m.requires.capabilities, [{ id: "notion", operations: ["list_databases@1", "list_items@1", "mark_done@1", "add_item@1"] }]);
+        assert.deepEqual(m.requires.capabilities, [{ id: "notion", operations: ["list_databases@1", "list_items@1", "mark_done@1", "mark_undone@1", "add_item@1"] }]);
         const brief = JSON.parse(text(shelf.find((x) => x.id === "daily-brief")!.files["capability.json"]));
         assert.deepEqual(brief.requires.capabilities.find((c: { id: string }) => c.id === "notion-backlog"), { id: "notion-backlog", operations: ["brief_lines@1"], optional: true });
       });
@@ -2163,7 +2417,7 @@ describe("seeds", () => {
           await call("notion-backlog", "choose", { database_id: DB, done_property: "Status" });
           // A page in another database (or none): not in the backlog, even after the backlog is read again.
           const OTHER = "99999999-9999-4999-8999-999999999999";
-          await assert.rejects(call("notion-backlog", "tick", { id: OTHER }), /That isn't an open item of “Groceries”: only its open items can be ticked off here\./);
+          await assert.rejects(call("notion-backlog", "tick", { id: OTHER }), /That item is no longer open in “Groceries”\./);
           assert.deepEqual(patched(), [], "nothing was marked done in Notion");
           // An item added in Notion since the last read is one: the backlog is read again, and it's ticked off.
           open.list.push(item(ITEM3, "Butter"));
@@ -2269,7 +2523,7 @@ describe("seeds", () => {
         await backlogTool();
         const fake = notion(() => []);
         try {
-          await assert.rejects(call("notion-backlog", "choose", { database_id: ITEM2, done_property: "Status" }), /share it with the connection/);
+          await assert.rejects(call("notion-backlog", "choose", { database_id: ITEM2, done_property: "Status" }), /add the connection/);
           await assert.rejects(call("notion-backlog", "choose", { database_id: DB, done_property: "Shelf" }), /isn't a checkbox or a status/);
           assert.equal((await call("notion-backlog", "backlog")).database, null);
         } finally {

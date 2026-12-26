@@ -46,6 +46,10 @@
 .gi .occ span { font-size: 11.5px; color: var(--text-2); }
 .gi .occ .d { flex: none; font: 700 12px/1 var(--display); font-variant-numeric: tabular-nums; color: var(--text-2); }
 .gi .occ .d.soon { color: var(--amber); }
+/* Two facts on one line, apart by a gap: the first keeps its width, the second gives way. */
+.gi span.pair { display: flex; gap: 6px; }
+.gi span.pair > * { flex: none; }
+.gi span.pair > :last-child { flex: 0 1 auto; min-width: 0; }
 .gi .none { margin: auto; color: var(--text-2); text-align: center; padding: 0 8px; }
 /* The next 90 days as a ribbon: today at the left, each occasion a box on its day. */
 .gi .ribbon { position: relative; height: 26px; }
@@ -87,7 +91,7 @@
 <template data-size="strip">
 <div class="gi x">
   {{#next}}<svg class="box {{cls}}" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="5" width="13" height="9.5" rx="2"/><path class="rib" d="M8 5v9.5M1.5 9h13"/><path d="M8 5C6.2 1.6 3 2.4 4.6 5M8 5c1.8-3.4 5-2.6 3.4 0"/></svg>
-  <div class="t"><b>{{who}}</b><span><em class="{{#soon}}soon{{/soon}}">{{when}}</em> · {{what}}</span></div>{{/next}}
+  <div class="t"><b>{{who}}</b><span class="pair"><em class="{{#soon}}soon{{/soon}}">{{when}}</em><span>{{what}}</span></span></div>{{/next}}
   {{^next}}<div class="none">{{empty}}</div>{{/next}}
 </div>
 </template>
@@ -96,7 +100,7 @@
 <div class="gi s">
   {{#next}}<div class="top">{{#days}}<div class="n">{{days}}</div><div class="unit">{{unit}}</div>{{/days}}{{^days}}<div class="n">Today</div>{{/days}}</div>
   <div class="t"><svg class="box {{cls}}" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="5" width="13" height="9.5" rx="2"/><path class="rib" d="M8 5v9.5M1.5 9h13"/><path d="M8 5C6.2 1.6 3 2.4 4.6 5M8 5c1.8-3.4 5-2.6 3.4 0"/></svg>
-    <div><b>{{who}}</b><span>{{what}} · {{status}}</span></div></div>{{/next}}
+    <div><b>{{who}}</b><span class="pair"><span>{{what}}</span><span>{{status}}</span></span></div></div>{{/next}}
   {{#next}}<div class="foot"><div class="ribbon"><i class="now"></i>{{#ribbon}}<svg class="box {{cls}}" style="left:{{at}}%" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="5" width="13" height="9.5" rx="2"/><path class="rib" d="M8 5v9.5M1.5 9h13"/><path d="M8 5C6.2 1.6 3 2.4 4.6 5M8 5c1.8-3.4 5-2.6 3.4 0"/></svg>{{/ribbon}}</div>
     <div class="scale"><span>Today</span><span>90 days</span></div></div>{{/next}}
   {{^next}}<div class="none">{{empty}}</div>{{/next}}
@@ -142,7 +146,7 @@
       {{^next}}<div class="unit">A quiet year</div>{{/next}}</div>
   </div></div>
   {{#any}}<ul class="rows">{{#four}}<li class="occ" {{#pid}}data-open="ui#person-{{pid}}"{{/pid}} aria-label="{{who}}, {{what}}, {{when}}"><svg class="box {{cls}}" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="5" width="13" height="9.5" rx="2"/><path class="rib" d="M8 5v9.5M1.5 9h13"/><path d="M8 5C6.2 1.6 3 2.4 4.6 5M8 5c1.8-3.4 5-2.6 3.4 0"/></svg>
-    <div class="t"><b>{{who}}</b><span>{{what}} · {{status}}</span></div><div class="d {{#soon}}soon{{/soon}}">{{when}}</div></li>{{/four}}</ul>{{/any}}
+    <div class="t"><b>{{who}}</b><span class="pair"><span>{{what}}</span><span>{{status}}</span></span></div><div class="d {{#soon}}soon{{/soon}}">{{when}}</div></li>{{/four}}</ul>{{/any}}
   {{^any}}<div class="none">{{empty}}</div>{{/any}}
 </div>
 </template>

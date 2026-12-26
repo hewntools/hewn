@@ -11,8 +11,12 @@ type Database = { id: string; title: string; url: string; properties: Property[]
 type NotionItem = { id: string; title: string; url: string; properties: Record<string, unknown>; created_time: string; last_edited_time: string; done: boolean | null };
 /** An open item as this tool keeps it: `tag` is the value of the property shown beside it, in words. */
 type Item = { id: string; title: string; url: string | null; tag: string | null; created_time: string | null; last_edited_time: string | null };
-/** An item ticked off here: done_at is when. (A done_on kept by an earlier version is no longer read.) */
-type Done = { id: string; title: string; done_at: string };
+/**
+ * An item ticked off here: done_at is when. `item` is the item as it was, and `place` where it was in the list (#682): today,
+ * it keeps its card and place there, marked done. (A done_on kept by an earlier version is no longer read; a tick kept
+ * before 0.5.0 has no item or place, and goes to the end.)
+ */
+type Done = { id: string; title: string; done_at: string; item?: Item; place?: number };
 type Row = {
   database_id: string | null;
   database_title: string | null;
@@ -79,7 +83,7 @@ const notionUrl = (id: string) => `https://www.notion.so/${encodeURIComponent(id
 const now = () => new Date().toISOString();
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const message = (e: unknown) => {
-  if ((e as { code?: unknown })?.code === "not_ready") return "The Notion connection isn't set up yet: add your Notion token under Connections.";
+  if ((e as { code?: unknown })?.code === "not_ready") return "Set up Notion in Connections.";
   return String((e as { message?: unknown })?.message ?? e).slice(0, 500);
 };
 const sameId = (a: string, b: string) => a.replace(/-/g, "").toLowerCase() === b.replace(/-/g, "").toLowerCase();
@@ -93,6 +97,19 @@ function tagText(v: unknown): string | null {
   if (v === null || v === undefined || v === "") return null;
   if (Array.isArray(v)) return v.length ? v.map(String).join(", ") : null;
   return String(v).slice(0, 120);
+}
+
+/**
+ * The list as the screen shows it (#682): the open items in Notion's order, with each item ticked off today back in its
+ * place, marked done. Put back in the order they had (by place), so each lands where it was.
+ */
+function inPlace(items: Item[], done: Done[]) {
+  const list: (Item & { done: boolean })[] = items.map((i) => ({ ...i, done: false }));
+  for (const d of [...done].sort((a, b) => (a.place ?? Infinity) - (b.place ?? Infinity))) {
+    const item = d.item ?? { id: d.id, title: d.title, url: null, tag: null, created_time: null, last_edited_time: null };
+    list.splice(Math.min(d.place ?? list.length, list.length), 0, { ...item, done: true });
+  }
+  return list;
 }
 
 /**
@@ -115,6 +132,7 @@ function view(db: DatabaseSync) {
     count: items.length,
     items,
     done_today: done.map(({ id, title, done_at }) => ({ id, title, done_at })),
+    list: inPlace(items, done).map((i) => ({ ...i, url: saved ? null : notionUrl(i.id) })),
   };
 }
 
@@ -187,7 +205,7 @@ export const operations = {
   "choose@1": async (input: { database_id: string; done_property: string; tag_property?: string | null }, ctx: Ctx) => {
     const { databases } = await listDatabases(ctx);
     const d = databases.find((x) => sameId(x.id, input.database_id));
-    if (!d) throw new Error("That database isn't one the Notion connection can see. In Notion, share it with the connection (••• › Connections), then pick it again.");
+    if (!d) throw new Error("That database can't be read. In Notion, open it, then ••• › Connections, and add the connection. Then pick it again.");
     const done = d.properties.find((p) => p.name === input.done_property);
     if (!done || !DONE_TYPES.includes(done.type)) throw new Error(`"${input.done_property}" isn't a checkbox or a status in ${d.title || "that database"}: an item is marked done by one of those.`);
     const tag = input.tag_property ? d.properties.find((p) => p.name === input.tag_property) : undefined;
@@ -223,7 +241,7 @@ export const operations = {
       r = needsDatabase(ctx.db);
       if (!kept(r)) {
         if (tickedToday(r)) return view(ctx.db);
-        throw new Error(`That isn't an open item of ${r.database_title ? `“${r.database_title}”` : "the backlog"}: only its open items can be ticked off here.`);
+        throw new Error(`That item is no longer open in ${r.database_title ? `“${r.database_title}”` : "the backlog"}.`);
       }
     }
     // An item of the sample's backlog isn't Notion's: ticked off here only.
@@ -233,8 +251,30 @@ export const operations = {
     if (k.database_id !== r.database_id) return view(ctx.db);
     const items = JSON.parse(k.items) as Item[];
     const it = items.find((i) => sameId(i.id, input.id)) ?? (JSON.parse(r.items) as Item[]).find((i) => sameId(i.id, input.id));
-    const done = [...doneToday(ctx.db, JSON.parse(k.done) as Done[]).filter((d) => !sameId(d.id, input.id)), { id: input.id, title: it?.title ?? "An item", done_at: now() }];
+    const before = doneToday(ctx.db, JSON.parse(k.done) as Done[]).filter((d) => !sameId(d.id, input.id));
+    // Its place: where it is in the list as shown now, today's done ones in theirs.
+    const place = inPlace(items, before).findIndex((i) => sameId(i.id, input.id));
+    const done = [...before, { id: input.id, title: it?.title ?? "An item", done_at: now(), ...(it ? { item: { ...it, url: null } } : {}), ...(place >= 0 ? { place } : {}) }];
     ctx.db.prepare("UPDATE backlog SET items = ?, done = ? WHERE one = 1").run(JSON.stringify(items.filter((i) => !sameId(i.id, input.id))), JSON.stringify(done));
+    return view(ctx.db);
+  },
+
+  /** Put an item ticked off today back (#682): not done in Notion, and back among the open items in its place. */
+  "untick@1": async (input: { id: string }, ctx: Ctx) => {
+    const r = needsDatabase(ctx.db);
+    const was = doneToday(ctx.db, JSON.parse(r.done) as Done[]).find((d) => sameId(d.id, input.id));
+    if (!was) throw new Error("That item wasn't ticked off today.");
+    // An item of the sample's backlog isn't Notion's: put back here only.
+    if (r.database_id !== SAMPLE) await ctx.call(NOTION, "mark_undone@1", { item_id: input.id, property: r.done_property });
+    // Read again: another tick or a refresh may have kept a list while Notion answered.
+    const k = row(ctx.db);
+    if (k.database_id !== r.database_id) return view(ctx.db);
+    const items = (JSON.parse(k.items) as Item[]).filter((i) => !sameId(i.id, input.id));
+    const back = was.item ? { ...was.item, url: k.database_id === SAMPLE ? null : notionUrl(was.item.id) } : null;
+    // Its place among the open ones: as many open items before it as there were when it was ticked off.
+    if (back) items.splice(Math.min(was.place ?? items.length, items.length), 0, back);
+    const done = (JSON.parse(k.done) as Done[]).filter((d) => !sameId(d.id, input.id));
+    ctx.db.prepare("UPDATE backlog SET items = ?, done = ? WHERE one = 1").run(JSON.stringify(items), JSON.stringify(done));
     return view(ctx.db);
   },
 
@@ -242,7 +282,7 @@ export const operations = {
     const r = needsDatabase(ctx.db);
     const title = input.title.trim();
     if (!title) throw new Error("An item needs a title.");
-    if (r.database_id === SAMPLE) throw new Error("These items were saved here, not read from Notion: pick a database to add to it.");
+    if (r.database_id === SAMPLE) throw new Error("These are sample items. Pick a Notion database to add items.");
     const added = (await ctx.call(NOTION, "add_item@1", { database_id: r.database_id, title })) as { id: string };
     await refresh(ctx);
     // Notion may take a moment to list a new item: it's kept at the end until it does.
@@ -301,7 +341,7 @@ export const operations = {
       l: rows.slice(0, 7),
       lMore: v.count > 7 ? `+${v.count - 7} more` : "",
       text: unpicked
-        ? "Notion Backlog has no database picked yet."
+        ? "No Notion database is picked yet."
         : `${v.database!.title}${v.saved ? ", saved here, not read from Notion" : ""}: ${v.count ? `${plural(v.count, "item")} open` : "nothing open"}.`,
     };
   },

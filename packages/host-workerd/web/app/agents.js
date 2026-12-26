@@ -4,6 +4,7 @@
 import {
   actorLabel,
   ago,
+  andList,
   api,
   appIcon,
   capRef,
@@ -60,10 +61,10 @@ export {
 // ---------- L: Agents (agents that use your tools), O: who works for Hewn ----------
 
 const SCOPES = [
-  ["discover", "See your tools", "see your tools"],
-  ["invoke", "Use them", "use tools"],
-  ["create", "Make new ones", "make tools"],
-  ["modify", "Change existing ones", "change tools"],
+  ["discover", "See your apps", "see your apps"],
+  ["invoke", "Use them", "use apps"],
+  ["create", "Make new ones", "make apps"],
+  ["modify", "Change existing ones", "change apps"],
   // Apart from the rest: the Inbox names other agents and what they asked for.
   ["inbox", "Read your inbox", "read your inbox"],
 ];
@@ -72,17 +73,24 @@ const APPROVAL = [
   ["wait", "Checking required", ["Everything waits for your approval."]],
   ["live", "Full auto", ["Goes live once the automated checks pass.", "New access and new settings still wait for you."]],
 ];
-/** Scopes in words: "see, use, make". */
-const scopeWords = (scopes) => {
-  const s = new Set(scopes);
-  const parts = [s.has("discover") && "see", s.has("invoke") && "use", s.has("create") && "make", s.has("modify") && "change", s.has("inbox") && "read your inbox"].filter(Boolean);
-  return parts.length ? parts.join(", ") : "no access";
+/**
+ * What an agent may do, as a sentence: "Sees, uses and changes apps, and makes new ones.", "Sees and uses only Running
+ * Log." Making new apps isn't held to the apps it sees, so it's said apart.
+ */
+const scopeWords = (a, all) => {
+  const s = new Set(a.scopes);
+  const verbs = [s.has("discover") && "sees", s.has("invoke") && "uses", s.has("modify") && "changes"].filter(Boolean);
+  const onApps = verbs.length ? `${andList(verbs)} ${toolWords(a, all) || "apps"}` : "";
+  const parts = [onApps, s.has("create") && (onApps ? "makes new ones" : "makes new apps"), s.has("inbox") && "reads your inbox"].filter(Boolean);
+  if (!parts.length) return "No access.";
+  const said = parts.length > 2 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts.join(", and ");
+  return `${said.charAt(0).toUpperCase()}${said.slice(1)}.`;
 };
-/** Its tools in words: "every tool except Aurora Watch, Gift Ideas", "only Running Log", or "" for every tool. Deleted tools aren't named. */
+/** Its apps in words: "every app except Aurora Watch and Gift Ideas", "only Running Log", or "" for every tool. Deleted tools aren't named. */
 const toolWords = (a, all) => {
-  const names = (a.capabilities === "*" ? a.except ?? [] : a.capabilities).map((id) => all.get(id)).filter((c) => c?.version).map((c) => c.name).join(", ");
-  if (a.capabilities === "*") return names && `every tool except ${names}`;
-  return names ? `only ${names}` : "no tools";
+  const names = andList((a.capabilities === "*" ? a.except ?? [] : a.capabilities).map((id) => all.get(id)).filter((c) => c?.version).map((c) => c.name));
+  if (a.capabilities === "*") return names && `every app except ${names}`;
+  return names ? `only ${names}` : "no apps";
 };
 
 /**
@@ -209,17 +217,17 @@ async function jobPicker({ thenModel = false } = {}) {
       tile: agentTileOf(t, 28),
       // Hewn's Docker image downloads one that isn't there when it's picked: its words say so.
       disabled: !ready(t) && !t.fetchable,
-      sub: !ready(t) ? (fixCommand(t) ? [`${t.fix}: `, h("code", {}, fixCommand(t))] : t.fix ?? "Not installed") : t.remote ? "" : `On ${machine.word} · signed in`,
+      sub: !ready(t) ? (fixCommand(t) ? [`${t.fix}: `, h("code", {}, fixCommand(t))] : t.fix ?? "Not installed") : t.remote ? "" : `On ${machine.word}, signed in`,
     })),
     ...AGENT_CATALOG.filter((c) => c.buildSoon).map((c) => ({ value: c.id, label: c.label, tile: agentTile(c.id, c.label, 28), disabled: true, sub: "Coming soon" })),
   ];
   const chosen = buildsChosen(s) ? s.builder : null;
-  const pick = await pickerSheet({ title: "Who builds tools?", options, value: chosen, note: "It talks each request through with you, then builds it.", confirm: (v) => `Use ${tools.find((t) => t.name === v)?.label ?? "it"}`, unchanged: false });
+  const pick = await pickerSheet({ title: "Who builds apps?", options, value: chosen, note: "It talks each request through with you, then builds it.", confirm: (v) => `Use ${tools.find((t) => t.name === v)?.label ?? "it"}`, unchanged: false });
   if (!pick) return null;
   await setJobs(ALL_JOBS, pick);
   const t = tools.find((x) => x.name === pick);
   if (t?.fetchable) return (await fetchBuilder(t), pick);
-  toast(`${t?.label ?? pick} builds tools`);
+  toast(`${t?.label ?? pick} builds apps`);
   if (thenModel && pick !== chosen) await modelSheet(t ?? { name: pick, label: pick });
   return pick;
 }
@@ -236,7 +244,7 @@ async function modelSheet(t) {
   const kindWords = { default: "lets it decide", family: "follows the newest", pinned: "stays on this one" };
   return formSheet({
     icon: agentTileOf(t, 44),
-    title: "Model for building tools",
+    title: "Model for building apps",
     sub: t.label,
     width: 520,
     build: (close) => {
@@ -258,7 +266,7 @@ async function modelSheet(t) {
         const radio = h("input", { type: "radio", name, checked: m.id === chosen });
         radio.addEventListener("change", () => ((chosen = m.id), fillEffort(effort.value)));
         // The model's own description (a family's or the default's says what it does), its successor, and whether it failed lately.
-        const sub = [m.description ?? kindWords[m.kind], m.upgrade && `${m.upgrade} replaces it`, m.failed && `didn't run ${ago(m.failed.at)}: ${m.failed.reason}`].filter(Boolean).join(" · ");
+        const sub = [m.description ?? kindWords[m.kind], m.upgrade && `${m.upgrade} replaces it`, m.failed && `didn't run ${ago(m.failed.at)}: ${m.failed.reason}`].filter(Boolean).map((x) => { const t = x.charAt(0).toUpperCase() + x.slice(1); return /[.!?]$/.test(t) ? t : `${t}.`; }).join(" ");
         return h("label", { class: "job-option" }, radio, h("span", { class: "grow col" }, h("span", {}, m.label), sub && h("span", { class: "sub" }, sub)));
       });
       if (catalog.other) {
@@ -274,7 +282,7 @@ async function modelSheet(t) {
         const model = chosen && chosen !== "default" ? chosen : undefined;
         try {
           await saveBuildModel(s, t.name, { model, effort: effort.value || undefined });
-          toast(`Builds tools: ${modelWords({ model, effort: effort.value || undefined }, catalog)}`);
+          toast(`Builds apps: ${modelWords({ model, effort: effort.value || undefined }, catalog)}`);
           close(true);
         } catch (e) {
           fail(e);
@@ -314,19 +322,23 @@ async function agentModelsSheet(t) {
         }
       });
       return [
-        h("div", { class: "stack-xs" }, boxes.map(({ m, box }) => h("label", { class: "check" }, box, h("span", {}, m.label, m.description && h("span", { class: "faint" }, ` · ${m.description}`))))),
-        h("div", { class: "small faint" }, "An agent asking for one you haven't ticked gets told which it may use; nothing is built. Your own choices aren't limited."),
+        h("div", { class: "stack-xs" }, boxes.map(({ m, box }) => h("label", { class: "check" }, box, h("span", { class: "col" }, h("span", {}, m.label), m.description && h("span", { class: "sub" }, m.description))))),
+        h("div", { class: "small faint" }, "An agent that asks for another model is told which it may use."),
         sheetActions(h("button", { onclick: () => close() }, "Cancel"), save),
       ];
     },
   });
 }
 
+/** Where Hewn runs, in words ("this Mac"), once the Agents page has asked: an agent's sheet says where a local one is. */
+let machineWord = "this machine";
+
 /** L1 Agents: one row per agent identity, with the parts it plays (role chips). */
 async function agentsPage() {
   const here = stillHere();
   page("agents", 720, skeleton());
   const [agents, all, jobs, machine] = await Promise.all([api("/agents"), caps().catch(() => new Map()), buildJobs(), hewnMachine()]);
+  machineWord = machine.word;
   if (!here()) return;
   rememberAgents(agents);
   setWallpaper(await hues([300, 125]));
@@ -337,8 +349,8 @@ async function agentsPage() {
   const from = (a) => (a.via === "local" ? `On ${machine.word}` : a.via === "tunnel" ? `Through ${a.address ?? "the public address"}` : "Connected");
   const roleChips = (a) => {
     const tool = toolOf(a);
-    const jobChip = a.via === "local" && tool && s.builder === tool && buildsChosen(s) && h("a", { class: "pill", href: "#/settings/ai", onclick: (e) => e.stopPropagation() }, "builds tools");
-    return h("div", { class: "role-chips" }, h("span", { class: "pill accent" }, "uses your tools"), jobChip);
+    const jobChip = a.via === "local" && tool && s.builder === tool && buildsChosen(s) && h("a", { class: "pill", href: "#/settings/ai", onclick: (e) => e.stopPropagation() }, "builds apps");
+    return h("div", { class: "role-chips" }, h("span", { class: "pill accent" }, "uses your apps"), jobChip);
   };
   const recent = (a) => a.lastUsedAt && Date.now() - Date.parse(a.lastUsedAt) < 5 * 60000;
   const row = (a) =>
@@ -350,7 +362,7 @@ async function agentsPage() {
         "div",
         { class: "grow stack-xs" },
         h("span", { class: "row tight strong" }, h("span", { class: `dot ${recent(a) ? "ok" : ""}` }), a.name),
-        h("span", { class: "sub" }, [from(a), scopeWords(a.scopes), toolWords(a, all), a.lastUsedAt ? ago(a.lastUsedAt) : "not used yet"].filter(Boolean).join(" · ")),
+        h("span", { class: "sub" }, [a.via === "local" || a.via === "tunnel" ? `${from(a)}.` : "", scopeWords(a, all), a.lastUsedAt ? `Used ${ago(a.lastUsedAt)}.` : "Not used yet."].filter(Boolean).join(" ")),
         roleChips(a),
       ),
     );
@@ -359,7 +371,6 @@ async function agentsPage() {
     720,
     h("div", { class: "row between" }, h("h1", { class: "flush" }, "Agents"), h("button", { class: "primary", onclick: () => addSheet().then(again) }, "Add…")),
     h("div", { class: "card list-card" }, h("ul", { class: "list" }, agents.length ? agents.map(row) : h("li", {}, h("span", { class: "grow muted" }, "No agents connected yet."), h("button", { class: "sm", onclick: () => connectDialog().then(again) }, "Connect an agent")))),
-    h("div", { class: "small faint" }, "What Hewn itself runs AI for is under ", h("a", { href: "#/settings/ai" }, "Settings › AI"), "."),
   );
 }
 
@@ -392,15 +403,15 @@ function agentSheet(a, all) {
           }),
           (() => {
             const some = a.capabilities !== "*";
-            const sw = h("input", { type: "checkbox", class: "switch", checked: some, "aria-label": "Only some tools" });
+            const sw = h("input", { type: "checkbox", class: "switch", checked: some, "aria-label": "Only some apps" });
             sw.addEventListener("change", () => {
               // Either way it starts afresh: no tool stays switched off (the server forgets them too).
               const except = a.except;
               a.except = [];
-              save({ capabilities: sw.checked ? [] : "*" }, sw.checked ? `${a.name} sees no tools until you pick some` : `${a.name} sees all your tools`).catch((e) => ((a.except = except), fail(e)));
+              save({ capabilities: sw.checked ? [] : "*" }, sw.checked ? `${a.name} sees no apps until you pick some` : `${a.name} sees all your apps`).catch((e) => ((a.except = except), fail(e)));
             });
             return [
-              h("label", { class: "setting compact" }, h("div", { class: "grow" }, h("span", {}, "Only some tools")), sw),
+              h("label", { class: "setting compact" }, h("div", { class: "grow" }, h("span", {}, "Only some apps")), sw),
               some &&
                 h(
                   "div",
@@ -419,16 +430,16 @@ function agentSheet(a, all) {
                       });
                     }),
                 ),
-              !some && toolWords(a, all) && h("div", { class: "small faint" }, `Sees ${toolWords(a, all)}. Change that on each tool's page.`),
+              !some && toolWords(a, all) && h("div", { class: "small faint" }, `Sees ${toolWords(a, all)}. Change that in Info, on each app.`),
             ];
           })(),
           // Its approval mode: what happens to its new tools and its changes to yours once they pass the checks.
           (max.has("create") || max.has("modify")) && [
-            h("div", { class: "eyebrow", style: { "margin-top": "var(--s4)" } }, "New tools and changes"),
+            h("div", { class: "eyebrow", style: { "margin-top": "var(--s4)" } }, "New apps and changes"),
             // Two modes, so a switch, as on the sheet where the agent was approved: the line under it says what the chosen one does.
             (() => {
               let mode = a.approvalMode ?? "wait";
-              const toggle = h("div", { class: "segmented self-start", role: "group", "aria-label": "New tools and changes" });
+              const toggle = h("div", { class: "segmented self-start", role: "group", "aria-label": "New apps and changes" });
               const line = h("div", { class: "small muted" });
               const draw = () => {
                 put(toggle, APPROVAL.map(([m, text]) => h("button", { type: "button", "aria-pressed": String(mode === m), onclick: () => m !== mode && ((mode = m), draw(), save({ approvalMode: m }, `${a.name}: ${text}`).catch(fail)) }, text)));
@@ -453,7 +464,7 @@ function agentSheet(a, all) {
         }
       });
       return [
-        sheetHead(agentTile(catalogOf(a)?.id ?? a.id, a.name, 44), a.name, `${a.via === "local" ? "On Hewn's machine" : a.via === "tunnel" ? `Through ${a.address ?? "the public address"}` : "Connected"}${a.createdAt ? ` · connected ${ago(a.createdAt)}` : ""}`),
+        sheetHead(agentTile(catalogOf(a)?.id ?? a.id, a.name, 44), a.name, a.via === "local" || a.via === "tunnel" ? `${a.via === "local" ? `On ${machineWord}` : `Through ${a.address ?? "the public address"}`}${a.createdAt ? `, connected ${ago(a.createdAt)}` : ""}` : a.createdAt ? `Connected ${ago(a.createdAt)}` : "Connected"),
         switches,
         h("div", { class: "actions flush between" }, disconnect, h("button", { class: "primary", onclick: () => close() }, "Done")),
       ];
@@ -476,7 +487,7 @@ async function agentRequestSheet(p, { inline } = {}) {
   const picked = new Set(p.suggested);
   const name = h("input", { type: "text", value: p.suggestedName, "aria-label": "Agent name", maxlength: 40 });
   const currentCaps = Array.isArray(p.current?.capabilities) ? p.current.capabilities : null;
-  const onlySome = h("input", { type: "checkbox", class: "switch", checked: !!currentCaps, "aria-label": "Only some tools" });
+  const onlySome = h("input", { type: "checkbox", class: "switch", checked: !!currentCaps, "aria-label": "Only some apps" });
   const capList = h("div", { class: "cap-pick row tight wrap", hidden: !currentCaps }, [...all.values()].filter((c) => c.version).map((c) => h("label", { class: "chip plain" }, h("input", { type: "checkbox", value: c.id, checked: !!currentCaps?.includes(c.id) }), appIcon(c, { size: 20 }), c.name)));
   onlySome.addEventListener("change", () => (capList.hidden = !onlySome.checked));
   // On a reconnect: the tools it was switched off for stay off, unless you pick some.
@@ -501,17 +512,17 @@ async function agentRequestSheet(p, { inline } = {}) {
   const extra = h(
     "div",
     { class: "stack-sm" },
-    h("label", { class: "setting compact" }, h("div", { class: "grow" }, h("span", {}, "Only some tools")), onlySome),
+    h("label", { class: "setting compact" }, h("div", { class: "grow" }, h("span", {}, "Only some apps")), onlySome),
     keeps,
     capList,
     asksMode &&
       h(
         "div",
         { class: "stack-xs" },
-        h("div", { class: "eyebrow" }, "New tools and changes"),
+        h("div", { class: "eyebrow" }, "New apps and changes"),
         (() => {
           // Two modes, so a switch: the line under it says what the chosen one does.
-          const toggle = h("div", { class: "segmented self-start", role: "group", "aria-label": "New tools and changes" });
+          const toggle = h("div", { class: "segmented self-start", role: "group", "aria-label": "New apps and changes" });
           const line = h("div", { class: "small muted" });
           const draw = () => {
             put(toggle, APPROVAL.map(([m, text]) => h("button", { type: "button", "aria-pressed": String(mode === m), onclick: () => ((mode = m), draw()) }, text)));
@@ -521,13 +532,13 @@ async function agentRequestSheet(p, { inline } = {}) {
           return [toggle, line];
         })(),
       ),
-    h("label", { class: "field" }, h("span", { class: "label" }, p.reconnects ? `Name · replaces “${p.reconnects}” if kept` : "Name"), name),
+    h("label", { class: "field" }, h("span", { class: "label" }, p.reconnects ? `Name (replaces “${p.reconnects}”)` : "Name"), name),
     h("div", { class: "small faint row tight" }, "Check the code matches the one in its browser window:", h("code", { class: "user-code" }, p.userCode)),
   );
   const opts = {
     icon: agentTile(p.clientName, p.clientName, 48),
     title: `${p.clientName} wants to connect`,
-    sub: `${p.via === "local" ? "On Hewn's machine" : `Through ${p.address ?? "the public address"}`} · returns to ${p.redirectHost} · ${ago(p.createdAt)}`,
+    sub: `${p.via === "local" ? `On ${(await hewnMachine()).word}` : `Through ${p.address ?? "the public address"}`}, returns to ${p.redirectHost}, ${ago(p.createdAt)}`,
     rows,
     extra,
     decline: "Decline",
@@ -553,11 +564,11 @@ async function confirmationSheet(c) {
   const cap = all.get(c.capabilityId) ?? { id: c.capabilityId, name: c.capabilityId };
   const who = actorLabel(c.agentId, all);
   const [op] = c.operation.split("@");
-  const inputText = (x) => (x.input && typeof x.input === "object" ? Object.entries(x.input).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : typeof v === "object" ? JSON.stringify(v) : v}`).join(" · ") : "");
+  const inputText = (x) => (x.input && typeof x.input === "object" ? Object.entries(x.input).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : typeof v === "object" ? JSON.stringify(v) : v}`).join(", ") : "");
   const ids = inputText(c);
   const words = op.replace(/_/g, " ");
   const timer = h("span", {});
-  const tick = () => (timer.textContent = `It's waiting · ${mmss(Date.now() - Date.parse(c.createdAt))}`);
+  const tick = () => (timer.textContent = `Waiting ${mmss(Date.now() - Date.parse(c.createdAt))}`);
   tick();
   const t = setInterval(tick, 1000);
   const decide = (approve) => async (close) => {
@@ -577,7 +588,7 @@ async function confirmationSheet(c) {
     title: `${who} wants to ${words}`,
     sub: timer,
     rows: [{ pill: kindTag("destructive", "danger"), main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
-    extra: alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting: ${alike.map((x) => inputText(x) || "no input").join("; ")}`),
+    extra: alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting:`, alike.map((x) => h("div", { class: "mono" }, inputText(x) || "no input"))),
     quote: c.note,
     decline: "Stop",
     accept: "Allow once",
@@ -605,11 +616,11 @@ async function addSheet() {
         h(
           "ul",
           { class: "list" },
-          choice("agent", "An agent that uses your tools", "Claude Code, Codex, OpenCode, claude.ai, ChatGPT, any MCP client", () => connectDialog()),
+          choice("agent", "An agent that uses your apps", "Claude Code, Codex, OpenCode, claude.ai, ChatGPT, any MCP client", () => connectDialog()),
           // Hosted: the host builds; there are no agents on the machine to work for Hewn.
-          !settings?.hosted && choice("hammer", "An agent that works for Hewn", "Builds tools · runs on this machine", () => hewnAgentsSheet()),
+          !settings?.hosted && choice("hammer", "An agent that works for Hewn", "Builds apps on this machine", () => hewnAgentsSheet()),
           // Hosted: tools that think run on the host's models.
-          !settings?.hosted && choice("chip", "A model provider", "Anthropic, OpenAI, OpenRouter · for tools that think", () => go("#/settings/ai/models")),
+          !settings?.hosted && choice("chip", "A model provider", "Anthropic, OpenAI or OpenRouter, for apps that think", () => go("#/settings/ai/models")),
         ),
         sheetActions(h("button", { onclick: () => close() }, "Close")),
       ];
@@ -631,7 +642,7 @@ function hewnAgentsSheet() {
       const detail = h("div", {});
       const render = async () => {
         const [{ tools, ready, settings: s }, machine] = await Promise.all([buildJobs(), hewnMachine()]);
-        const does = (t) => (s.builder === t.name && buildsChosen(s) ? ["builds tools"] : []);
+        const does = (t) => (s.builder === t.name && buildsChosen(s) ? ["builds apps"] : []);
         put(
           list,
           tools.map((t) =>
@@ -639,7 +650,7 @@ function hewnAgentsSheet() {
               "li",
               {},
               agentTile(t.harnessId ?? t.name, t.label),
-              h("div", { class: "grow" }, h("span", {}, t.label), h("span", { class: "sub" }, t.fetchable ? t.fix : !t.found ? "Not installed" : ready(t) ? ["Installed · signed in", ...does(t)].join(" · ") : "Installed · not signed in")),
+              h("div", { class: "grow" }, h("span", {}, t.label), h("span", { class: "sub" }, t.fetchable ? t.fix : !t.found ? "Not installed" : ready(t) ? ["Installed, signed in", ...does(t)].join(", ") : "Installed, not signed in")),
               // Hewn's Docker image: Download (or Try again) only downloads it, and doesn't change who does which job;
               // nothing to do while it downloads.
               ready(t)
@@ -658,7 +669,7 @@ function hewnAgentsSheet() {
       };
       const pickJob = async (t) => {
         await setJobs(ALL_JOBS, t.name);
-        toast(`${t.label} builds tools`);
+        toast(`${t.label} builds apps`);
         render();
       };
       render();

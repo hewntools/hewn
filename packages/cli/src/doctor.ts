@@ -165,7 +165,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
           { name: "Hewn", state: "warn", detail: `something answers on port ${d.port}, but not as this home's Hewn: ${d.home.root}'s supervisor.json is left from a Hewn that stopped (pid ${dead})`, fix: "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)" }
         : { name: "Hewn", state: "warn", detail: `something answers on port ${d.port}, but not as this home's Hewn (${d.home.root} has no running supervisor): another Hewn or program holds the port, or this one is starting or stopping`, fix: "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)" }
       : up
-      ? { name: "Hewn", state: "ok", detail: `running on port ${d.port}${status?.restarts ? ` · workerd restarted ${status.restarts}× (watchdog/crash)` : ""}${status?.toolsRestarts ? ` · the tools restarted ${status.toolsRestarts}× (a tool stuck in a loop, or a crash)` : ""}` }
+      ? { name: "Hewn", state: "ok", detail: `running on port ${d.port}${status?.restarts ? ` · workerd restarted ${status.restarts}× (watchdog/crash)` : ""}${status?.toolsRestarts ? ` · the apps restarted ${status.toolsRestarts}× (an app stuck in a loop, or a crash)` : ""}` }
       : status?.portTaken
       ? // The supervisor runs, but its workerd can't listen: another program holds one of its ports.
         { name: "Hewn", state: "fail", detail: `not running: ${status.portTaken}`, fix: "stop what holds the port, or start Hewn on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)" }
@@ -228,7 +228,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
   add(secretFiles(d.home.root, supervisor?.secrets));
   const lost = up ? await d.unreadableSecrets?.().catch(() => []) : [];
   if (lost?.length) {
-    add({ name: "Secrets", state: "warn", detail: `${lost.length} can't be read with this home's key (restored from another machine or home?): ${lost.map((s) => `${s.capabilityId} ${s.name}`).join(", ")}`, fix: "set them again (open each tool), or start Hewn with the old key: see docs/data.md" });
+    add({ name: "Secrets", state: "warn", detail: `${lost.length} can't be read with this home's key (restored from another machine or home?): ${lost.map((s) => `${s.capabilityId} ${s.name}`).join(", ")}`, fix: "set them again (open each app), or start Hewn with the old key: see docs/data.md" });
   }
 
   // Who builds tools: the builder's agent talks each request through and builds it.
@@ -240,8 +240,8 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
   // Only names Hewn knows (a CLI agent's, or "remote") are read: any other answer can't be, and nothing in it is run.
   const known = (a: unknown) => a === "remote" || (typeof a === "string" && isCliAgent(a));
   const cfg = d.settings ? await d.settings().then((s) => (known(s?.builder) && (s.intake === undefined || known(s.intake)) ? s : undefined), () => undefined) : undefined;
-  if (!cfg && up && !elsewhere) add({ name: "Builds tools", state: "warn", detail: "Hewn is running but didn't answer with its settings, so who builds tools and talks requests through can't be read", fix: "run hewn doctor again in a moment" });
-  else if (!cfg) add({ name: "Builds tools", state: "warn", detail: "who builds tools and talks requests through can't be read until Hewn is running: it keeps them in its own settings (Settings › AI)", fix: "start Hewn (hewn serve), then run hewn doctor again" });
+  if (!cfg && up && !elsewhere) add({ name: "Builds apps", state: "warn", detail: "Hewn is running but didn't answer with its settings, so who builds apps and talks requests through can't be read", fix: "run hewn doctor again in a moment" });
+  else if (!cfg) add({ name: "Builds apps", state: "warn", detail: "who builds apps and talks requests through can't be read until Hewn is running: it keeps them in its own settings (Settings › AI)", fix: "start Hewn (hewn serve), then run hewn doctor again" });
   else {
     const unclearWhy = () => {
       const why = claudeSignInUnclear(d.home.root);
@@ -251,7 +251,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
     const agent = cfg.builder;
     const m = cfg.jobModels?.builder?.[agent];
     const model = m?.model || m?.effort ? ` · ${[m.model, m.effort && `${m.effort} effort`].filter(Boolean).join(", ")}` : "";
-    const name = "Builds tools";
+    const name = "Builds apps";
     // Runs on the owner's key: Claude Code's runs don't use its sign-in, so nothing about the sign-in counts.
     const onKey = (await d.claudeOnKey?.().catch(() => false)) ?? false;
     const builds = async (): Promise<Check> => {
@@ -261,7 +261,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
       const label = cli?.label ?? agent;
       // Hewn's Docker image: Hewn downloads it, and it's signed in with the `docker compose exec` line.
       if (!which(cli?.bin ?? agent)) return { name, state: "fail", detail: `${label} isn't on PATH`, fix: cli && inImage((d.env ?? process.env)) ? `download it: docker compose exec hewn hewn builder fetch ${agent} (or pick it again in Settings › AI)` : `${cli ? cli.install : `install ${agent}`}, or pick another in Settings › AI` };
-      if (agent === "claude" && onKey) return { name, state: "ok", detail: `${label} found, runs on your Anthropic API key (Settings › AI › Runs on)${model}` };
+      if (agent === "claude" && onKey) return { name, state: "ok", detail: `${label} found, runs on your Anthropic secret (Settings › AI › Runs on)${model}` };
       const li = await loggedIn(agent);
       // Claude Code: its own sign-in on this Hewn, made once in the terminal.
       if (agent === "claude" && li === false) return { name, state: "fail", detail: `${label} isn't signed in on this Hewn: its builds stop until it is`, fix: claudeSignInCommand(d.home.root) };
@@ -278,7 +278,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
       // didn't make, stops every run on the sign-in; the Keychain not answering, maybe this once.
       const keychain = await (d.claudeKeychain ?? (() => claudeKeychain(d.home.root)))();
       if (keychain === "broken") add({ name: "Claude Code keychain", state: "fail", detail: "Claude Code's keychain on this Hewn isn't intact (its link or its password): its builds and talks stop until it's signed in again", fix: claudeSignInCommand(d.home.root) });
-      if (keychain === "foreign") add({ name: "Claude Code keychain", state: "fail", detail: keychainForeignHelp(d.home.root), fix: `move away what Hewn didn't make, then ${claudeSignInCommand(d.home.root)}` });
+      if (keychain === "foreign") add({ name: "Claude Code keychain", state: "fail", detail: keychainForeignHelp(d.home.root), fix: `move away the files from elsewhere, then ${claudeSignInCommand(d.home.root)}` });
       if (keychain === "unclear") add({ name: "Claude Code keychain", state: "warn", detail: "the Keychain didn't answer when Hewn opened Claude Code's keychain on this Hewn", fix: "run hewn doctor again in a moment" });
       // Talks it through on Claude Code, building on another: its sign-in has a line of its own.
       const talks = agent !== "claude" ? await loggedIn("claude") : true;
@@ -287,13 +287,13 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
       // The tripwire: Claude Code's announced change that would stop `claude -p` using the sign-in.
       const help = await (d.claudeHelp ?? claudeHelp)();
       const why = help && claudeBareDefault(help);
-      if (help) add(why ? { name: "Claude -p", state: "fail", detail: `${why}: builds and talks on the sign-in would fail`, fix: "keep the Claude Code version before this one until Hewn handles it, or set Runs on to Your API key in Settings › AI (docs/troubleshooting.md)" } : { name: "Claude -p", state: "ok", detail: "uses Claude Code's sign-in" });
+      if (help) add(why ? { name: "Claude -p", state: "fail", detail: `${why}: builds and talks on the sign-in would fail`, fix: "keep the Claude Code version before this one until a Hewn update handles it, or set Runs on to Your Anthropic secret in Settings › AI (docs/troubleshooting.md)" } : { name: "Claude -p", state: "ok", detail: "uses Claude Code's sign-in" });
     }
     // Its sandbox, and the intake's: each CLI still runs in it (a CLI update may need something it doesn't allow).
     const sandboxed = [...new Set([agent, cfg.intake])].filter((a): a is CliAgentName => !!a && isCliAgent(a) && which(CLI_AGENTS[a].bin));
     // On Linux a run reaches the internet through a socket in its folder: a Hewn folder too deep for one leaves it none.
     const tooLong = sandboxed.length && sb.ok ? egressPathTooLong(d.home.root, d.platform) : undefined;
-    if (tooLong) add({ name: "Builder sandbox", state: "fail", detail: tooLong, fix: "move Hewn's folder to a shorter path (HEWN_HOME)" });
+    if (tooLong) add({ name: "Builder sandbox", state: "fail", detail: tooLong, fix: "move the Hewn folder to a shorter path (HEWN_HOME)" });
     else if (sandboxed.length && sb.ok) {
       const probe = d.builderSandbox ?? ((cli: CliAgentName) => probeBuilderSandbox(cli, d.home.root, cli === "claude" ? { shared: claudeCaches(d.home.root) } : {}));
       let failed: Check | undefined;

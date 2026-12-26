@@ -20,7 +20,7 @@ export const BUNDLED = typeof __HEWN_BUNDLED__ !== "undefined" && __HEWN_BUNDLED
  */
 export const APP_DIR = fileURLToPath(new URL(BUNDLED ? "../" : "../../../", import.meta.url));
 
-/** The Agent Skill "build a Hewn tool" (SKILL.md) as this Hewn ships it: skills/ in a checkout, dist/skills/ in the npm package. */
+/** The Agent Skill "build a Hewn app" (SKILL.md) as this Hewn ships it: skills/ in a checkout, dist/skills/ in the npm package. */
 export function readSkill(): string | undefined {
   try {
     return readFileSync(join(APP_DIR, BUNDLED ? "dist" : "", SKILL_PATH), "utf8");

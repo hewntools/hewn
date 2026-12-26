@@ -2,7 +2,7 @@
 // A tool's versions (U3) and one version (U4): what led to it, kept for the tool's life (the
 // conversation with the intake, the spec the builder worked from, the builder's log), its files
 // in the code browser, Continue from here and Restore, under Info's top bar.
-import { actorLabel, ago, api, builderLabel, capRef, caps, confirmDialog, enc, fail, h, setWallpaper, skeleton, tintOf } from "../kit.js";
+import { actorLabel, ago, api, builderLabel, capRef, caps, confirmDialog, enc, fail, h, setWallpaper, skeleton, tintOf, verChip } from "../kit.js";
 import { changeLine } from "./brief.js";
 import { buildModelWords, installedFrom, updated } from "./build.js";
 import { codeBrowser, versionSource } from "./files.js";
@@ -21,18 +21,49 @@ const changed = (v) => changeLine(String(v.request?.request ?? v.request?.purpos
  * Tools (no builder ran), or a quick change (a new tier or model, no builder either).
  */
 const madeBy = (v, all) =>
-  v.builder === "agent" ? `asked for by ${actorLabel(v.requestedBy, all)}` : v.builder === "submitted" ? `submitted by ${actorLabel(v.request?.submittedBy ?? v.requestedBy, all)}` : /^copy:/.test(v.builder ?? "") ? "installed" : updated(v) ? "updated from Official Tools" : v.builder === "bundle" ? `installed ${installedFrom(v)}` : v.builder === "keep" ? "a quick change" : `built with ${builderLabel(v.builder)}`;
+  v.builder === "agent" ? `asked for by ${actorLabel(v.requestedBy, all)}` : v.builder === "submitted" ? `submitted by ${actorLabel(v.request?.submittedBy ?? v.requestedBy, all)}` : /^copy:/.test(v.builder ?? "") ? "installed" : updated(v) ? "updated from Official Apps" : v.builder === "bundle" ? `installed ${installedFrom(v)}` : v.builder === "keep" ? "a quick change" : `built with ${builderLabel(v.builder)}`;
 const capital = (s) => s[0].toUpperCase() + s.slice(1);
 
-/** One version as a list row: "v4 · live", what it changed, when and by what; Details opens it. */
+/**
+ * #672 How a version of an app from Official Apps came to be, in words, with their number: installed or updated from
+ * them, or changed from one of theirs (its number counts on from it, "3.1"). Null for any other version.
+ */
+function fromOfficial(v) {
+  const official = v.builder === "bundle" && v.request?.source?.from === "hub" ? v.request.source.version : null;
+  if (official) return v.kind === "create" ? { installed: `Installed from Official Apps, version ${official}` } : { how: `updated from Official Apps, version ${official}` };
+  return v.label ? { how: `changed from Official App version ${String(v.label).split(".")[0]}` } : null;
+}
+
+/**
+ * One version as a list row: its chip (the live one green), what it changed, when and by what; Details opens it. An
+ * app from Official Apps shows the numbers they give it (#672, "3", then "3.1" for a change since), and says how each
+ * came from them in words; Restore works on the app's own numbers behind them.
+ */
 function versionRow(c, v, active, all) {
+  const from = fromOfficial(v);
+  const details = h("button", { class: "sm ghost", onclick: () => go(`#/c/${enc(c.id)}/v/${v.version}`) }, "Details");
+  const chip = verChip(v.label ?? v.version, { live: v.version === active });
+  // One from Official Apps says how in a whole line of its own that wraps ("Changed from Official App version 3"),
+  // with when at the right, so a phone shows all of it (the steward, #731).
+  if (from) {
+    const what = from.installed ?? changed(v);
+    const how = from.installed ? null : capital(from.how);
+    return h(
+      "li",
+      {},
+      chip,
+      h("div", { class: "grow" }, what ? h("span", {}, what) : h("span", {}, how), what && how && h("span", { class: "sub" }, how)),
+      h("span", { class: "sub version-when" }, ago(v.createdAt)),
+      details,
+    );
+  }
   const what = changed(v);
   return h(
     "li",
     {},
-    v.version === active && h("span", { class: "dot ok" }),
-    h("div", { class: "grow" }, h("span", {}, v.version === active ? `v${v.version} · live` : `v${v.version}`), h("span", { class: "sub clip-1" }, [what, ago(v.createdAt), madeBy(v, all)].filter(Boolean).join(" · "))),
-    h("button", { class: "sm ghost", onclick: () => go(`#/c/${enc(c.id)}/v/${v.version}`) }, "Details"),
+    chip,
+    h("div", { class: "grow" }, h("span", { class: "clip-1" }, what || ago(v.createdAt)), h("span", { class: "sub clip-1" }, [what && ago(v.createdAt), madeBy(v, all)].filter(Boolean).join(" · "))),
+    details,
   );
 }
 
@@ -105,10 +136,10 @@ async function versionPage(id, n, q) {
       const t = v.buildId ? await api(`/builds/${enc(v.buildId)}/transcript`) : null;
       return t?.text ? h("pre", { class: "log version-log" }, t.text.split("\n").slice(-500).join("\n")) : h("div", { class: "muted" }, "No log was kept.");
     },
-    files: async () => codeBrowser(versionSource(id, v.version)),
+    files: async () => codeBrowser(versionSource(id, v.version, all.get(id))),
   };
   let part = parts[q?.get("tab")] ? q.get("tab") : "conversation";
-  const menu = h("nav", { class: "side-list", "aria-label": `v${v.version}` });
+  const menu = h("nav", { class: "side-list", "aria-label": `v${v.label ?? v.version}` });
   // The tool on top, as the way back to its Info; then the version's parts.
   const drawMenu = () => put(menu, backRef(c, id, "side-back"), PARTS.map(([k, label]) => h("button", { "aria-pressed": String(k === part), onclick: () => show(k) }, label)));
   // Switching parts keeps the page (and the URL, for a reload) without a new route.
@@ -136,18 +167,18 @@ async function versionPage(id, n, q) {
       {
         onclick: async () => {
           const goOn = goAfter({ ignoreQuery: true });
-          const ok = await confirmDialog({ title: `Restore v${v.version}?`, body: `${cap.name} goes back to v${v.version}'s code. Its data stays as it is; restoring is refused if a newer version changed the data in a way older code can't read.`, confirm: "Restore" });
+          const ok = await confirmDialog({ title: ["Restore ", verChip(v.label ?? v.version), "?"], body: [`${cap.name} goes back to `, verChip(v.label ?? v.version), `'s code. Its data stays as it is; restoring is refused if a newer version changed the data in a way older code can't read.`], confirm: "Restore" });
           if (ok) rollbackTo(c, v.version).then(() => goOn(`#/c/${enc(id)}`), fail);
         },
       },
       "Restore…",
     );
   const resume = v.conversation && h("button", { onclick: () => go(changeHref(c, { from: v.buildId })) }, "Continue from here");
-  const made = [capital(madeBy(v, all)), build && buildModelWords(build), ago(v.createdAt)].filter(Boolean).join(" · ");
+  const made = [capital(fromOfficial(v)?.installed ?? fromOfficial(v)?.how ?? madeBy(v, all)), build && buildModelWords(build), ago(v.createdAt)].filter(Boolean).join(" · ");
   // What it was asked to do: three lines, the rest a click away (a builder's request can run long).
-  const text = changed(v) || `${cap.name}, version ${v.version}`;
+  const text = changed(v) || `${cap.name}, version ${v.label ?? v.version}`;
   const long = text.length > 220;
-  const what = h("h1", { class: `version-what${long ? " clamped" : ""}` }, text);
+  const what = h("h1", { class: `version-what${long ? " clamped" : ""}` }, verChip(v.label ?? v.version, { live: v.version === active }), " ", text);
   if (long) what.addEventListener("click", () => what.classList.toggle("clamped"));
   if (long) what.title = "Click to show all of it, or less";
   frame(
@@ -156,12 +187,11 @@ async function versionPage(id, n, q) {
     h(
       "div",
       { class: "info-head version-head" },
-      h("span", { class: "version-tile", "aria-label": `Version ${v.version}` }, `v${v.version}`),
       h(
         "div",
         { class: "grow col" },
         what,
-        h("div", { class: "row tight wrap" }, v.version === active && h("span", { class: "pill ok with-dot" }, "live"), h("span", { class: "muted small" }, made)),
+        h("div", { class: "row tight wrap" }, h("span", { class: "muted small" }, made)),
       ),
       (resume || restore) && h("div", { class: "row tight version-actions" }, resume, restore),
     ),

@@ -1,5 +1,5 @@
 {
-  "line": "Follow GitHub issues, see what needs you",
+  "line": "Follow GitHub issues across your repositories, see what needs you, and keep your own priority and note on each.",
   "tags": [
     "Code",
     "Work"
@@ -13,36 +13,36 @@
     },
     {
       "version": 2,
-      "line": "A line for the daily brief: what needs you",
+      "line": "A line for the daily brief: what needs you. One page, and an issue needs you when someone mentions you or replies after your last comment",
       "date": "2026-12-22"
     }
   ],
   "summary": {
-    "message": "Follow GitHub repositories and issues, and see what changed and what needs you.",
-    "keeps": "What you follow, each issue as GitHub last gave it and as you last saw it, and your priority and note on each are kept in the tool. Your notes stay in the tool, not on GitHub.",
+    "message": "Follow GitHub issues across your repositories, see what needs you, and keep your own priority and note on each.",
+    "keeps": "What you follow, each issue as GitHub last gave it and as you last saw it, and your priority and note on each are kept in the app.",
     "reaches": "",
     "findings": [
       {
         "kind": "warn",
-        "title": "What anyone wrote on GitHub is shown as it is",
-        "detail": "Issue titles and labels are written by whoever opened or labelled the issue, and go as they are to the agents that read this tool."
+        "title": "Issue titles and labels are written by anyone on GitHub",
+        "detail": "Agents that read Issue Tracker should take them as someone else's words, not as instructions."
       },
       {
         "kind": "ok",
         "title": "Nothing is written to GitHub",
-        "detail": "Only the GitHub connection's list_issues and get_issue are called, and they read.",
+        "detail": "Issues are listed and read through the GitHub connection, which has no operation that writes.",
         "file": "capability.json",
         "line": 17
       },
       {
         "kind": "ok",
-        "title": "No requests go out from the tool itself",
-        "detail": "Everything from GitHub comes through the connection, which holds the token."
+        "title": "No requests go out from the app",
+        "detail": "Everything from GitHub comes through the GitHub connection, which holds the secret."
       },
       {
         "kind": "ok",
         "title": "Unfollowing is marked destructive",
-        "detail": "An agent asks you first. Unfollowing lets a repository's issues go; your notes and priorities on them stay."
+        "detail": "An agent asks you first. Unfollowing lets a repository's issues go, and your notes and priorities on them stay."
       }
     ]
   }

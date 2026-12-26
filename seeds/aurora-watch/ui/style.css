@@ -2,11 +2,11 @@
 /* Aurora Watch: a calm night-watch instrument. The page stays neutral; colour lives in the sky. */
 
 :root {
-  --aurora: light-dark(#13804f, #5fe0a0);
-  --aurora-ink: light-dark(#0f6e44, #5fe0a0);
+  --aurora: light-dark(#047d70, #1ee1ca);
+  --aurora-ink: light-dark(#066c60, #1ee1ca);
   --violet: light-dark(#6d4bc2, #b9a1ff);
   --night: light-dark(#2d3a80, #6f7cff);
-  --teal: light-dark(#0f7a86, #63d3dc);
+  --teal: light-dark(#207791, #69d0eb);
   --moon: light-dark(#a87a12, #f0cf6e);
   --cloud: light-dark(#6b7486, #a3abbb);
   --veil: light-dark(#8a92a4, #3a4152);
@@ -29,9 +29,9 @@
   --sky-window: light-dark(#ffd27a, #f5c562);
   --sky-text: light-dark(#ffffff, #f2f4ff);
 
-  --accent: light-dark(#13804f, #5fe0a0);
-  --accent-text: light-dark(#ffffff, #052a19);
-  --accent-ink: light-dark(#0f6e44, #5fe0a0);
+  --accent: light-dark(#047d70, #1ee1ca);
+  --accent-text: light-dark(#ffffff, #002924);
+  --accent-ink: light-dark(#066c60, #1ee1ca);
   --accent-soft: color-mix(in oklch, var(--aurora) 18%, transparent);
 
   --display: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
@@ -81,11 +81,7 @@ button.quiet:hover { color: var(--text); }
 .verdict .actions-row { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; margin-top: var(--s5); }
 .fetched { font-size: var(--fs-sm); color: var(--text-2); }
 .verdict .notice { margin-top: var(--s3); font-size: var(--fs-sm); }
-.checking { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); color: var(--text-2); }
-.checking .dot { background: var(--aurora); animation: ws-pulse 1.2s var(--ease) infinite; }
 
-.schedule-hint { margin: var(--s3) 0 0; font-size: var(--fs-sm); color: var(--text-2); max-width: 46ch; }
-.schedule-hint b { font-family: var(--num); font-weight: 600; color: var(--text); }
 
 /* the low / possible / good scale */
 .scale { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; max-width: 320px; margin-top: var(--s3); }
@@ -205,6 +201,26 @@ button.quiet:hover { color: var(--text); }
 .place-form label.field { margin: var(--s3) 0 0; }
 .place-form .form-actions { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; margin-top: var(--s4); }
 .place-form .notice { margin-top: var(--s3); font-size: var(--fs-sm); }
+.place-search { margin-top: var(--s3); }
+.search-row { display: flex; gap: var(--s2); }
+.search-row input { flex: 1; min-width: 0; }
+.search-row button { flex: none; }
+.search-status { margin: 6px 0 0; font-size: var(--fs-sm); color: var(--text-2); }
+.search-status:empty { display: none; }
+.found { display: flex; flex-direction: column; margin-top: var(--s2); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.found-place { display: flex; justify-content: flex-start; align-items: baseline; flex-wrap: wrap; gap: 0 var(--s2); width: 100%; min-height: 44px; padding: 8px var(--s3); border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; color: var(--text); text-align: left; font: inherit; cursor: pointer; box-shadow: none; }
+.found-place:first-child { border-top: 0; }
+.found-place:hover, .found-place:focus-visible { background: var(--accent-soft); }
+.found-place span { font-size: var(--fs-sm); color: var(--text-2); }
+.place-form details.coords { margin-top: var(--s4); }
+.place-form details.coords > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; cursor: pointer; font-size: var(--fs-sm); font-weight: 600; color: var(--accent-ink); list-style: none; }
+.place-form details.coords > summary::-webkit-details-marker { display: none; }
+.place-form details.coords > summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s; }
+.place-form details.coords[open] > summary::before { transform: rotate(45deg); }
+.place-form .field-error { display: block; margin-top: 6px; font-size: var(--fs-xs); color: var(--danger); }
+.place-form .field-error[hidden] { display: none; }
+.move-confirm { margin-top: var(--s3); }
+.move-confirm .form-actions { margin-top: var(--s2); }
 .picks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--s2); }
 .picks .chip { min-height: 36px; }
 .picks-label { font-size: var(--fs-sm); color: var(--text-2); margin-top: var(--s3); }
@@ -213,7 +229,6 @@ button.quiet:hover { color: var(--text); }
 .setup-hero { display: flex; align-items: center; gap: var(--s4); }
 .setup-hero svg { flex: none; }
 .setup h1 { margin: 0; font-size: 32px; font-weight: 750; letter-spacing: -0.02em; }
-.setup .lede { margin: var(--s2) 0 0; color: var(--text-2); font-size: var(--fs); }
 .setup .place-panel { margin-top: var(--s5); }
 
 .load-error { margin-top: var(--s5); }
@@ -232,5 +247,5 @@ button.quiet:hover { color: var(--text); }
   .nc-box { height: 96px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .checking .dot, .curtains, .twinkle { animation: none; }
+  .curtains, .twinkle { animation: none; }
 }

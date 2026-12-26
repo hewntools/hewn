@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, loaderAfter, offerReload, requiredGrants, setWallpaper, skeleton, tintOf, toast } from "../kit.js";
+import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, loaderAfter, offerReload, requiredGrants, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
 import { buildPanel } from "./build.js";
-import { connectService } from "./connect-service.js";
+import { connectService, installReady, openReady } from "./connect-service.js";
 import { bar, glassBack, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, setSettings, stillHere, view } from "./frame.js";
 import { connectDialog } from "./connect.js";
 import { addressSheet, backupFolderSheet, modelKeySheet, passkeySheet } from "./setup-sheets.js";
@@ -27,18 +27,27 @@ export { appBar, appPage, field, runnableOps, runPage, sidePill };
  * `preview`: a held build's preview (its version to be, if known): the same header, marked "v<N> PREVIEW", with
  * nothing that acts on the live tool; `back`: its review.
  */
-function appBar(c, { onChange, preview, back } = {}) {
+function appBar(c, { onChange, preview, back, guide } = {}) {
   if (preview !== undefined) {
-    const mark = h("span", { class: "pill info" }, preview ? `v${preview} PREVIEW` : "PREVIEW");
+    const mark = h("span", { class: "row tight" }, preview && verChip(preview, { of: c }), h("span", { class: "pill info" }, "PREVIEW"));
     return { el: bar({ left: back && glassBack("Review", back), center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), h("span", {}, c.name), mark) }) };
   }
   const name = h("span", {}, c.name);
   // Its Change… (the bar's, or •••'s on a phone) opens the drawer: the tool stays as it is.
   const more = h("button", { "aria-label": "More", onclick: () => moreMenu(more, c, { rename: () => inlineRename(c, name), change: () => onChange?.() }) }, "•••");
   const change = h("button", { class: "wide-only", "aria-pressed": "false", onclick: () => onChange?.() }, "Change…");
-  const version = h("span", { class: "pill", hidden: !c.version }, c.version ? `v${c.version}` : "");
+  // The version in use (#672's chip), set again when a new one goes live on screen.
+  // An app from Official Apps shows the number Info and Versions show: theirs, or a change since counted on from it.
+  const version = h("span", { class: "pill ver", hidden: !c.version }, c.version ? `v${c.official ?? c.version}` : "");
   const el = bar({
-    left: c.kind === "connection" ? glassBack(capRef(c, c.id), `#/c/${enc(c.id)}`) : glassBack("Home", "#/"),
+    // Opened from Get started (#679): back goes to it, where it left off, whatever page came before (Official Apps,
+    // a tool's page there), so an install from the guide returns to it.
+    left:
+      c.kind === "connection"
+        ? glassBack(capRef(c, c.id), `#/c/${enc(c.id)}`)
+        : guide
+          ? h("div", { class: "glass-bar" }, h("a", { href: `#/app/${GET_STARTED}` }, "‹ ", capRef(guide, GET_STARTED)))
+          : glassBack("Home", "#/"),
     center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), name, version),
     right: h("div", { class: "glass-bar tool-actions" }, change, wideOnly(shareButton(c)), more),
   });
@@ -83,7 +92,7 @@ function resizable(el, grip) {
 /**
  * The change drawer beside an opened tool (P1). Opened on the tool, it is the tool's thread (#482): every turn, each
  * build in it as it runs (P3), "vN is ready" with Reload and Undo (P4) in its place, the box at its foot. Opened on a
- * Polish, new widgets, held work or a failed build: the intake as a component, then the build. The tool stays live on
+ * new widgets, held work or a failed build: the intake as a component, then the build. The tool stays live on
  * the left. Closing it while a build runs is fine: the tile and the Inbox take over.
  */
 function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false, create = false, onSent }) {
@@ -93,8 +102,8 @@ function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false, creat
   const grip = h("div", { class: "drawer-grip", role: "separator", "aria-orientation": "vertical", "aria-label": "Drawer width", tabindex: 0 });
   const headTools = h("span", { class: "row tight" });
   // `create`: a new tool (Get started's Build path asks for it): the box where the owner describes one and sends it.
-  const label = create ? h("span", { class: "eyebrow" }, "New tool") : [h("span", { class: "eyebrow" }, "Change"), capRef(c)];
-  const el = h("aside", { class: "drawer", "aria-label": create ? "New tool" : `Change ${c.name}` }, grip, h("div", { class: "drawer-head" }, h("span", { class: "row tight" }, label), h("span", { class: "row tight" }, headTools, close)), body);
+  const label = create ? h("span", { class: "eyebrow" }, "New app") : [h("span", { class: "eyebrow" }, "Change"), capRef(c)];
+  const el = h("aside", { class: "drawer", "aria-label": create ? "New app" : `Change ${c.name}` }, grip, h("div", { class: "drawer-head" }, h("span", { class: "row tight" }, label), h("span", { class: "row tight" }, headTools, close)), body);
   resizable(el, grip);
   let intake = null;
   /** The versions a build's panel here said were ready ("vN is ready", with Reload): the page's note leaves them to it. */
@@ -108,15 +117,15 @@ function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false, creat
         if (create) return h("div", { class: "notice ok drawer-ready" }, h("span", { class: "grow" }, h("b", {}, "It's ready."), " It's on Home too."), h("a", { class: "btn sm primary", href: `#/app/${enc(b.capabilityId)}` }, "Open it"));
         if (b.resultVersion) said.add(b.resultVersion);
         onPromoted?.(b.resultVersion);
-        const v = `v${b.resultVersion ?? ""}`;
+        const v = () => verChip(b.resultVersion ?? "?", { of: c });
         // In the thread, a line of the build's card (a row under its head); elsewhere, a notice of its own.
         const notice = h("div", { class: inThread ? "row drawer-ready" : "notice ok drawer-ready" });
         const more = () => !inThread && h("button", { class: "sm", onclick: showIntake }, "Change more");
         // Undone: say so (the notice no longer names the version that's gone).
-        const undo = h("button", { class: "sm ghost", onclick: () => undoChange(c, b).then(() => (onReload(), put(notice, h("span", { class: "grow" }, h("b", {}, `Back to v${(b.resultVersion ?? 2) - 1}.`)), more())), fail) }, "Undo");
+        const undo = h("button", { class: "sm ghost", onclick: () => undoChange(c, b).then(() => (onReload(), put(notice, h("span", { class: "grow" }, h("b", {}, "Back to ", verChip((b.resultVersion ?? 2) - 1, { of: c }), ".")), more())), fail) }, "Undo");
         // Once reloaded, it says so (no Reload to press again), and offers the next change.
-        const shown = () => put(notice, h("span", { class: "grow" }, h("b", {}, `${v} is on screen.`)), more(), undo);
-        put(notice, h("span", { class: "grow" }, h("b", {}, `${v} is ready.`), " Reload to see it."), h("button", { class: "sm primary", onclick: () => (onReload(), shown()) }, "Reload"), undo);
+        const shown = () => put(notice, h("span", { class: "grow" }, h("b", {}, v(), " is open.")), more(), undo);
+        put(notice, h("span", { class: "grow" }, h("b", {}, v(), " is ready."), " Reload to see it."), h("button", { class: "sm primary", onclick: () => (onReload(), shown()) }, "Reload"), undo);
         return notice;
       },
       inThread,
@@ -175,13 +184,15 @@ function readyNote(c, { setVersion, reload, drawerSays }) {
   let onScreen = c.version ?? 0;
   let live = onScreen;
   let noted = onScreen;
+  // The number the owner sees for it: Official Apps' for an Official App unchanged since (#672), else its own.
+  let shownAs = c.official ?? live;
   let el = null;
   const drop = () => (el?.remove(), (el = null));
   const show = () => {
     if (live <= onScreen || live <= noted || drawerSays(live)) return;
     noted = live;
     drop();
-    el = toast(`v${live} is ready`, { action: ["Reload", () => ((el = null), reload())], ms: Infinity, dismiss: true });
+    el = toast([verChip(shownAs), " is ready"], { action: ["Reload", () => ((el = null), reload())], ms: Infinity, dismiss: true });
   };
   /** Read the tool's live version; `reloaded`: the screen shows it now. */
   // `auto`: the Inbox's poll saw a build end (the page's own look, not the owner's).
@@ -190,7 +201,8 @@ function readyNote(c, { setVersion, reload, drawerSays }) {
     const now = (await caps(true, { poll: auto }).catch(() => new Map())).get(c.id);
     if (!now?.version) return;
     live = now.version;
-    setVersion(live);
+    shownAs = now.official ?? live;
+    setVersion(shownAs);
     if (reloaded) (onScreen = noted = live), drop();
     else show();
   };
@@ -216,16 +228,20 @@ function readyNote(c, { setVersion, reload, drawerSays }) {
   return { refresh, show, quiet };
 }
 
+const GET_STARTED = "get-started";
+/** Get started, when the tool was opened from it (`?guide=get-started`, #679) and it's installed: its back button goes there. */
+const fromGuide = (q, all, id) => (q?.get("guide") === GET_STARTED && id !== GET_STARTED && all.get(GET_STARTED)?.version ? all.get(GET_STARTED) : null);
+
 /** Opened tool or Run view with the drawer when ?change=1. Toggling it keeps the tool where it is. */
-function withDrawer(c, q, main, { reload, rewrite, noUi = false, api: drawerApi = {} }) {
-  const { el: barEl, change, setVersion } = appBar(c, { onChange: () => toggle() });
+function withDrawer(c, q, main, { reload, rewrite, noUi = false, api: drawerApi = {}, guide = null }) {
+  const { el: barEl, change, setVersion } = appBar(c, { onChange: () => toggle(), guide });
   const note = readyNote(c, { setVersion, reload, drawerSays: (v) => shown() && !!drawer?.says(v) });
   const layout = h("div", { class: "with-drawer" }, h("div", { class: "drawer-main" }, main));
   let drawer = null;
   const setUrl = (open) => {
     const p = new URLSearchParams(q);
     if (open) (p.set("change", "1"), ["m", "send", "fix"].forEach((k) => p.delete(k)));
-    else for (const k of ["change", "m", "send", "widget", "from", "fix", "polish", "held", "failed"]) p.delete(k);
+    else for (const k of ["change", "m", "send", "widget", "from", "fix", "held", "failed"]) p.delete(k);
     rewrite(`#/${noUi ? "run" : "app"}/${enc(c.id)}${[...p].length ? `?${p}` : ""}`);
   };
   // Closing the drawer hides it: the conversation (and a build in progress) is there again on Change.
@@ -247,7 +263,7 @@ function withDrawer(c, q, main, { reload, rewrite, noUi = false, api: drawerApi 
       change.setAttribute("aria-pressed", "false");
       // Opened on held work, or a failed build, and closed unsent: the next Change is an ordinary one, not built on it.
       const onHeld = q.has("held") || q.has("failed");
-      for (const k of ["m", "send", "widget", "from", "fix", "polish", "held", "failed"]) q.delete(k);
+      for (const k of ["m", "send", "widget", "from", "fix", "held", "failed"]) q.delete(k);
       if (onHeld) (drawer.el.remove(), (drawer = null));
       setUrl(false);
       // Closed without Reload on a version it said was ready: the page says it now.
@@ -360,7 +376,8 @@ let sheetOpen = false;
 
 /**
  * One of Hewn's own sheets over a tool's screen, at its ask (session.js `hewn.ask`, since Hewn 0.5.0): "builder" (who builds
- * tools), "new" (the box for a new tool, in a drawer) or "usage-counts" (the usage counts' question). Only Get started as shipped with Hewn may ask, only from the
+ * tools), "new" (the box for a new tool, in a drawer), "usage-counts" (the usage counts' question), "connect", or "install" and
+ * "open" (one of the Official Apps, installed in place or opened). Only Get started as shipped with Hewn may ask, only from the
  * owner's click in its frame; anything else is refused. The tool hears "done" or "not-now", never a value: what's set
  * is set in Hewn's sheet, by the owner.
  */
@@ -380,6 +397,16 @@ async function answerAsk(m, frame, shipped, drawerApi) {
     sheetOpen = true;
     try {
       return answer(await connectService(m.service).catch((e) => (fail(e), "not-now")));
+    } finally {
+      sheetOpen = false;
+    }
+  }
+  // One of the Official Apps, installed in place, or opened (#679): `app` names it on the shelf.
+  if ((m.sheet === "install" || m.sheet === "open") && typeof m.app === "string") {
+    if (sheetOpen) return answer("refused");
+    sheetOpen = true;
+    try {
+      return answer(await (m.sheet === "install" ? installReady : openReady)(m.app).catch((e) => (fail(e), "not-now")));
     } finally {
       sheetOpen = false;
     }
@@ -508,7 +535,7 @@ async function appPage(id, q) {
     await refreshVersion({ reloaded: true });
   };
   const drawerApi = {};
-  const [barEl, layout, refreshVersion] = withDrawer(c, q, frame, { reload, rewrite, api: drawerApi });
+  const [barEl, layout, refreshVersion] = withDrawer(c, q, frame, { reload, rewrite, api: drawerApi, guide: fromGuide(q, all, id) });
   barEl.querySelector(".app-title")?.append(subtitle);
   const feedbackSlot = h("div", { class: "feedback-slot" });
   askFeedbackOnOpen(c, drawerApi, feedbackSlot);
@@ -751,14 +778,14 @@ async function runPage(id, q) {
     }),
     h("span", { class: "spacer" }),
     // No screen yet: a quiet way to ask for one, in the change drawer.
-    !cap.ui?.available && cap.kind !== "connection" && h("div", { class: "small faint side-foot" }, h("span", {}, "Want a UI?"), h("button", { class: "link", onclick: () => drawerApi.open("Give it a proper screen") }, "Give it a proper screen ›")),
+    !cap.ui?.available && cap.kind !== "connection" && h("div", { class: "small faint side-foot" }, h("span", {}, "Want a page?"), h("button", { class: "link", onclick: () => drawerApi.open("Give it a proper page") }, "Give it a proper page ›")),
   );
   const main = h("main", { class: "run" }, list, right);
   const drawerApi = {};
   // Reload (and the drawer's Undo, after its call) draws this page again only while it's shown: its path, as picking an
   // operation rewrites the query (replaceState).
   const reload = routeAgain({ ignoreQuery: true });
-  const [barEl, layout] = withDrawer(c, q, main, { reload, rewrite, noUi: true, api: drawerApi });
+  const [barEl, layout] = withDrawer(c, q, main, { reload, rewrite, noUi: true, api: drawerApi, guide: fromGuide(q, all, id) });
   const feedbackSlot = h("div", { class: "feedback-slot" });
   view(barEl, sandboxNotice(), layout, feedbackSlot);
   if (selected) select(selected);

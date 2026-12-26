@@ -2,15 +2,17 @@
 
 Hewn as a container, on a machine that stays on ([which box](which-box.md)): a Linux server, a NAS, a VM. The image, `ghcr.io/hewntools/hewn`, is built for amd64 and arm64 with each release. It carries Hewn, its sandbox and the browser for the [visual check](building-tools.md). Hewn runs as a normal user in the container (uid 10001), with no capabilities, and with its sandbox on. `hewn doctor` says so. Once it has started, nothing in the container runs as root.
 
-**Its builder comes when you pick it.** The image carries none. When you pick one in the web client (Settings › AI › Builds tools), it's downloaded from its publisher (Claude Code, Codex or OpenCode, from npm) into the `builders` volume, and kept current. Then you sign it in once, from the terminal (below). Until then:
-- **What works:** an agent you run elsewhere ([Claude Code, Codex, claude.ai and others](agents.md)) connects through your public URL's `/mcp`, [writes tools itself](building-tools.md#tools-an-agent-writes-itself), and uses them; you approve them in the web client.
-- **What doesn't:** asking Hewn's own builder for a tool or a change in the web client. A tool an agent writes still goes live, and its card says its code wasn't read, as [when the reading fails](building-tools.md#what-the-code-does).
+**Its builder comes when you pick it.** The image carries none. When you pick one in the web client (Settings › AI › Builds apps), it's downloaded from its publisher (Claude Code, Codex or OpenCode, from npm) into the `builders` volume, and kept current. Then you sign it in once, from the terminal (below). Until then:
+- **What works:** an agent you run elsewhere ([Claude Code, Codex, claude.ai and others](agents.md)) connects through your public URL's `/mcp`, [writes apps itself](building-tools.md#tools-an-agent-writes-itself), and uses them, once you approve them in the web client.
+- **What doesn't:** asking Hewn's builder for an app or a change in the web client. An app an agent writes still goes live, and its card says its code wasn't read, as [when the reading fails](building-tools.md#what-the-code-does).
 
-## Start it
+<a id="start-it"></a>
+
+## Setup
 
 It needs Docker with Compose v2 (`docker compose`). Debian 12's own `docker.io` package comes with Compose v1 only: install [Docker's packages](https://docs.docker.com/engine/install/debian/) there.
 
-**On Ubuntu or Debian,** load Hewn's AppArmor profile on the machine first, once. Docker's own profile there stops Hewn's sandbox; Hewn's lets it run in this container only, and changes nothing else on the machine. It loads again at each boot:
+**On Ubuntu or Debian,** load Hewn's AppArmor profile on the machine first, once. Docker's own profile there stops Hewn's sandbox. Hewn's lets it run in this container only, and changes nothing else on the machine. It loads again at each boot:
 
 ```sh
 docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/apparmor | sudo tee /etc/apparmor.d/hewn >/dev/null
@@ -28,7 +30,7 @@ docker compose up -d
 docker compose logs -f --no-log-prefix hewn
 ```
 
-`hewn.key` is the [secrets key](data.md#the-secrets-key) for your stored secrets (a connection's keys and sign-ins). Hewn reads it at each start and keeps no copy, and no volume holds it. Keep it safe, with a copy somewhere else (a password manager): without it, the secrets in your backups can't be read.
+`hewn.key` is the [secrets key](data.md#the-secrets-key) for your stored secrets (a connection's secrets and sign-ins). Hewn reads it at each start and keeps no copy, and no volume holds it. Keep it safe, with a copy somewhere else (a password manager): without it, the secrets in your backups can't be read.
 
 Then give Hewn its public URL and sign in, as in [Using Hewn from anywhere](remote-access.md). Your reverse proxy or tunnel on this machine forwards to `127.0.0.1:7718`, or the compose file's own [Cloudflare tunnel](#a-cloudflare-tunnel) carries it:
 
@@ -113,19 +115,21 @@ docker compose up -d
 
 To stay on one version, name it in place of `latest` in the compose file, as in `ghcr.io/hewntools/hewn:0.5.0`, and in these commands too. An auto-updater (Watchtower) or a NAS's "pull and recreate" fetches the image, not `seccomp.json` or Hewn's AppArmor profile: after one, fetch `seccomp.json` and, on Ubuntu or Debian, load the profile again, as above. A `seccomp.json` older than the image can lack a call it makes. When that call is the sandbox's, Hewn's refusal at start names this command. Another "Operation not permitted" after an upgrade can mean the same: fetch `seccomp.json` again. Hewn's AppArmor profile, a file's permissions and the sandbox can also refuse with it: `docker compose logs --no-log-prefix hewn` shows which call was refused, and on Ubuntu or Debian, `sudo journalctl -k | grep DENIED` on the host shows whether AppArmor refused it (or `/var/log/audit/audit.log`, where auditd runs).
 
-## What the compose file sets
+<a id="what-the-compose-file-sets"></a>
 
-- **The three security options.** Hewn runs your tools and its builders in a sandbox (bubblewrap), which makes namespaces and mounts `/proc` inside the container. Docker's defaults stop both, so the compose file changes them for this one container:
-  - `seccomp=./seccomp.json`, Hewn's filter of system calls: Docker's own default, with the calls the sandbox makes its namespaces and mounts with allowed (Docker allows them only with a capability Hewn doesn't have). Nothing else differs, and the file's `comment` says so; Hewn refreshes it from Docker's newest default at each release.
+## Compose file
+
+- **The three security options.** Hewn runs your apps and its builders in a sandbox (bubblewrap), which makes namespaces and mounts `/proc` inside the container. Docker's defaults stop both, so the compose file changes them for this one container:
+  - `seccomp=./seccomp.json`, Hewn's filter of system calls: Docker's own default, with the calls the sandbox makes its namespaces and mounts with allowed (Docker allows them only with a capability Hewn doesn't have). Nothing else differs, and the file's `comment` says so. It's refreshed from Docker's newest default at each release.
   - `systempaths=unconfined` stops Docker hiding parts of `/proc` and `/sys`, and making `/proc/sys` read-only. Their own permissions still apply: a normal user can't change them, but root in the container could change some of the kernel's settings (`/proc/sys`). So nothing in the container runs as root once Hewn has started, its health check included.
   - `apparmor=hewn`, on a machine with AppArmor: Docker's own profile, with what the sandbox needs, and with all of `/proc/sys` out of reach, for root in the container too. Where AppArmor is off, Docker leaves it aside.
 
   Hewn's sandbox then puts its own, narrower limits on what runs in it. On Docker Desktop and OrbStack, the kernel's settings are those of the Linux VM they run, not the Mac's or Windows's.
 - **The key,** as a Docker secret: the file is never copied into a volume. At start the image hands it to Hewn in `/run/hewn`, which is in memory.
 - **Three volumes:**
-  - `home`: Hewn's data;
-  - `backups`: its backups, [made each day](data.md);
-  - `builders`: the builder Hewn downloaded, and its sign-ins ([Its builder](#its-builder)).
+  - `home`: Hewn's data
+  - `backups`: its backups, [made each day](data.md)
+  - `builders`: the downloaded builder, and its sign-ins ([Builder](#builder))
 - **The port:** the public listener, on this machine only. Hewn's local port and admin stay inside the container.
 - **A tunnel, off until you turn it on** with `COMPOSE_PROFILES=tunnel` in `.env`, its token in `tunnel.token` ([A Cloudflare tunnel](#a-cloudflare-tunnel)). Turned on without the token, `docker compose up` reports the missing `tunnel.token`, and Hewn runs on.
 
@@ -163,16 +167,18 @@ While it's stopped, run one in a container of its own: `docker compose run --rm 
 
 A command run this way starts as root and runs as the hewn user. `docker compose exec hewn sh` gives a root shell in the container, as with any image: whoever can run Docker commands on this machine has its root anyway.
 
-## Its builder
+<a id="its-builder"></a>
 
-Pick the one that builds your tools in Settings › AI › Builds tools. It's downloaded into the `builders` volume: the row says "Downloading…", then how to sign it in. When a download fails, the row says why (most often, the container can't reach the npm registry), with **Try again**. From the terminal, `docker compose exec hewn hewn builder fetch codex` (or `claude`, `opencode`) does the same.
+## Builder
 
-Sign it in once, on the machine that runs Docker. Settings shows the command for the one you picked, and the row says "signed in" once it is:
+Pick the one that builds your apps in Settings › AI › Builds apps. It's downloaded into the `builders` volume: the row says "Downloading…", then how to sign it in. When a download fails, the row says why (most often, the container can't reach the npm registry), with **Try again**. From the terminal, `docker compose exec hewn hewn builder fetch codex` (or `claude`, `opencode`) does the same.
+
+Sign it in once, on the machine that runs Docker. The command for the one you picked is in Settings, and the row says "signed in" once it is:
 - **Claude Code:** `docker compose exec hewn hewn builder sign-in claude`
 - **Codex:** `docker compose exec -u hewn hewn /hewn/builders/cli/bin/codex login --device-auth` (it shows a code to enter in any browser)
-- **OpenCode:** `docker compose exec -u hewn hewn /hewn/builders/cli/bin/opencode auth login`. Without a sign-in, OpenCode runs on its free models, or with a provider's key set in the container's environment.
+- **OpenCode:** `docker compose exec -u hewn hewn /hewn/builders/cli/bin/opencode auth login`. Without a sign-in, OpenCode runs on its free models, or with a provider's API key set in the container's environment.
 
-The builder and its sign-in are in the `builders` volume, so a new image or a container made again keeps both. The builder is updated 2 minutes after Hewn starts, then once a day. An update never runs while a build, or a request for a tool, is running: it's tried again 10 minutes later. `docker compose logs hewn` says which version each download or update installed. A download or an update is made beside the builder first, and takes its place only once it worked: one that fails leaves the builder as it was. A build or a request for a tool waits only for its own builder's download or update, and says which builder it waits for; another builder's download or update doesn't hold it up. Downloads use the npm registry and proxy set for the container (`npm_config_registry`, `HTTPS_PROXY`), if any.
+The builder and its sign-in are in the `builders` volume, so a new image or a container made again keeps both. The builder is updated 2 minutes after Hewn starts, then once a day. An update never runs while a build, or a request for an app, is running: it's tried again 10 minutes later. `docker compose logs hewn` says which version each download or update installed. A download or an update is made beside the builder first, and takes its place only once it worked: one that fails leaves the builder as it was. A build or a request for an app waits only for its own builder's download or update, and says which builder it waits for. Another builder's download or update doesn't hold it up. Downloads use the npm registry and proxy set for the container (`npm_config_registry`, `HTTPS_PROXY`), if any.
 
 Claude Code and OpenCode run an install script of their publisher's, which fetches the program for this machine. It runs in a sandbox of its own, with the network: it can write only its own package's folder, and can't see the secrets key, your Hewn's data or the builders' sign-ins. Builds run the builder in Hewn's sandbox. To ask whether it's signed in and which models it has, it runs as Hewn's user, outside a sandbox: picking a builder trusts its publisher, as installing it on your own machine does. Codex has no install script. The builders' folder is on PATH for Hewn's user only, never for root, which is why the sign-in commands above name it in full. It holds the three builders' commands and nothing else.
 
@@ -181,13 +187,15 @@ Claude Code and OpenCode run an install script of their publisher's, which fetch
 Hewn checks the key it's handed: one that isn't the home's (it opens none of the home's stored secrets, or the home started with another) doesn't start.
 
 - **You changed `hewn.key`:** Compose doesn't notice by itself. Start again with `docker compose up -d --force-recreate`.
-- **The key is lost, or a new one is to be the home's:** stop Hewn (`docker compose stop`: a refused start keeps trying again), put the new key in `hewn.key`, then `docker compose run --rm hewn secrets-key new --yes` and `docker compose up -d --force-recreate`. The secrets the new key can't open count as not set, and their tools ask for their keys again.
+- **The key is lost, or a new one is to be the home's:** stop Hewn (`docker compose stop`: a refused start keeps trying again), put the new key in `hewn.key`, then `docker compose run --rm hewn secrets-key new --yes` and `docker compose up -d --force-recreate`. The secrets the new key can't open count as not set, and their apps ask for them again.
 
-## Moving your Hewn here
+<a id="moving-your-hewn-here"></a>
+
+## Moving here
 
 To bring a Hewn you already run (on a Mac, or a server without Docker), with its stored secrets:
 
-1. **Before the first start,** put that Hewn's secrets key in `hewn.key` (mode 600). [Moving to a new machine](data.md#moving-to-a-new-machine) says how to get it out of the Keychain, a keyring or `master.key`.
+1. **Before the first start,** put that Hewn's secrets key in `hewn.key` (mode 600). How to get it out of the Keychain, a keyring or `master.key` is in [Moving to a new machine](data.md#moving-to-a-new-machine).
 2. Make a backup there (`hewn backup now`), and copy it beside the compose file.
 3. Restore it, then start:
 
@@ -221,13 +229,15 @@ The backup file may stay yours alone (mode 600): a file handed in like this, on 
 
 With the key of the Hewn that made the backup, its secrets work. With a new key, Hewn doesn't start until you say the new key is this home's, with `docker compose run --rm hewn secrets-key new --yes`. The backup's secrets then count as not set.
 
-## When it doesn't start
+<a id="when-it-doesnt-start"></a>
+
+## Startup errors
 
 `docker compose logs --no-log-prefix hewn` says why, each command it gives on a line of its own, to copy:
 
-- **Docker says "opening seccomp profile (./seccomp.json) failed"** before Hewn starts: `seccomp.json` isn't beside the compose file. Fetch it as in [Start it](#start-it). A stack manager (Portainer, a NAS's container app) keeps its own copy of the compose file elsewhere: there, name the file by its full path, as in `seccomp=/volume1/docker/hewn/seccomp.json`.
-- **Docker says "unable to apply apparmor profile"** before Hewn starts: Hewn's AppArmor profile isn't loaded on this machine. Load it as in [Start it](#start-it).
-- **"Hewn's sandbox can't run in this container":** the security options are missing; it names which. Without Hewn's seccomp profile, it names the command that fetches it; on Ubuntu or Debian, the step that loads Hewn's AppArmor profile, too (above). The message also says when this machine's kernel allows no user namespaces, or keeps them to root, and gives the commands that allow them, now and after each restart. The sandbox needs them, and only the host can change the setting.
+- **Docker says "opening seccomp profile (./seccomp.json) failed"** before Hewn starts: `seccomp.json` isn't beside the compose file. Fetch it as in [Setup](#setup). A stack manager (Portainer, a NAS's container app) keeps its own copy of the compose file elsewhere: there, name the file by its full path, as in `seccomp=/volume1/docker/hewn/seccomp.json`.
+- **Docker says "unable to apply apparmor profile"** before Hewn starts: Hewn's AppArmor profile isn't loaded on this machine. Load it as in [Setup](#setup).
+- **"Hewn's sandbox can't run in this container":** the security options are missing, and it names which. Without Hewn's seccomp profile, it names the command that fetches it, and on Ubuntu or Debian, the step that loads Hewn's AppArmor profile, too (above). The message also says when this machine's kernel allows no user namespaces, or keeps them to root, and gives the commands that allow them, now and after each restart. The sandbox needs them, and only the host can change the setting.
   - The setting is the whole machine's: every program on it can then make user namespaces, not just Hewn's container. Where they were turned off on purpose (a hardening guide, a security policy), the choice is between that and Hewn's sandbox.
   - If the message comes back after the machine restarts, a file read later sets 0 again: `grep -rsE 'user_namespaces|userns_clone' /etc/sysctl.conf /etc/sysctl.d /run/sysctl.d /usr/local/lib/sysctl.d /usr/lib/sysctl.d /lib/sysctl.d` shows which. Remove that line, or set it to the value the message gives, then run `sudo sysctl --system`.
 - **"no secrets key is handed in":** make `hewn.key` beside the compose file (above).

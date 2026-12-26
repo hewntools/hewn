@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings › AI › Models: providers and keys, tiers, prices, this month's spend and its cap.
-import { ago, api, appIcon, capRef, caps, fail, formSheet, h, kindTag, modal, sheetActions, sheetHead, toast } from "../kit.js";
+import { api, appIcon, capRef, caps, fail, formSheet, h, kindTag, modal, sheetActions, sheetHead, toast } from "../kit.js";
 import { providerTile } from "./agents.js";
 import { backLink, browserZone, put, routeAgain, settings, stillHere } from "./frame.js";
 import { pollInbox } from "./inbox.js";
@@ -14,7 +14,7 @@ export { allowanceWords, creditWords, keySheet, modelPicker, modelsPage, PROVIDE
 const PROVIDERS = {
   anthropic: { label: "Anthropic", sub: "Claude models", keys: "https://console.anthropic.com/settings/keys" },
   openai: { label: "OpenAI", sub: "GPT models", keys: "https://platform.openai.com/api-keys" },
-  openrouter: { label: "OpenRouter", sub: "Many vendors with one key", keys: "https://openrouter.ai/keys" },
+  openrouter: { label: "OpenRouter", sub: "Many vendors with one secret", keys: "https://openrouter.ai/keys" },
 };
 const TIER_TEXT = { light: "Quick, cheap work: tags, short explanations", standard: "Most work", strong: "Harder reasoning", max: "The most capable" };
 const usd = (n) => (n >= 0.01 ? `$${n.toFixed(2)}` : n > 0 ? `$${n.toFixed(4)}` : "$0");
@@ -33,10 +33,10 @@ function keySheet(m, providerId, { use = false } = {}) {
   const prov = m.providers.find((p) => p.id === providerId);
   const replace = !!prov?.keySet;
   return formSheet({
-    title: `${replace ? "Replace the " : ""}${PROVIDERS[providerId].label} API key`,
-    sub: replace ? "The new key is checked first: if it doesn't work, the one you have stays." : "Tools call models with it, metered; they never see it.",
+    title: `${replace ? "Replace the " : ""}${PROVIDERS[providerId].label} secret`,
+    sub: replace ? null : "Apps call models with it, metered.",
     build: (close) => {
-      const key = h("input", { type: "password", autocomplete: "off", placeholder: replace ? "Paste the new key" : "Paste API key", "aria-label": "API key" });
+      const key = h("input", { type: "password", autocomplete: "off", placeholder: replace ? "Paste the new secret" : "Paste the secret", "aria-label": "Secret" });
       const expires = h("input", { type: "date", value: prov?.expiresOn ?? "", "aria-label": "Expires on" });
       const save = h("button", { class: "primary" }, replace ? "Check and replace" : "Check and save");
       const submit = async () => {
@@ -47,7 +47,7 @@ function keySheet(m, providerId, { use = false } = {}) {
         try {
           let next = await api(`/models/keys/${providerId}`, { method: "PUT", body: dateOnly ? { expiresOn: expires.value || null } : { key: key.value.trim(), expiresOn: expires.value || null } });
           if (use && next.provider !== providerId) next = await api("/models", { method: "PUT", body: { provider: providerId } });
-          toast(dateOnly ? (expires.value ? `${PROVIDERS[providerId].label} key: expires on ${dayText(expires.value)}` : `${PROVIDERS[providerId].label} key: no expiry date`) : `${PROVIDERS[providerId].label} key works`);
+          toast(dateOnly ? (expires.value ? `${PROVIDERS[providerId].label} secret: expires on ${dayText(expires.value)}` : `${PROVIDERS[providerId].label} secret: no expiry date`) : `${PROVIDERS[providerId].label} secret works`);
           close(next);
         } catch (e) {
           save.disabled = false;
@@ -59,8 +59,8 @@ function keySheet(m, providerId, { use = false } = {}) {
       expires.addEventListener("keydown", (e) => e.key === "Enter" && submit());
       setTimeout(() => key.focus());
       return [
-        h("label", { class: "field" }, h("span", { class: "label" }, replace ? "New key" : "Key"), key, h("span", { class: "hint" }, "Get one at ", h("a", { href: PROVIDERS[providerId].keys, target: "_blank", rel: "noopener noreferrer" }, PROVIDERS[providerId].keys.replace(/^https:\/\//, "")))),
-        h("label", { class: "field" }, h("span", { class: "label" }, "Expires on (optional)"), expires, h("span", { class: "hint" }, replace ? "If the new key has an expiry date, or to change the date of the one you have. A reminder shows in the Inbox a week before." : "If the key has an expiry date. A reminder shows in the Inbox a week before.")),
+        h("label", { class: "field" }, h("span", { class: "label" }, replace ? "New secret" : "Secret"), key, h("span", { class: "hint" }, "Create an API key at ", h("a", { href: PROVIDERS[providerId].keys, target: "_blank", rel: "noopener noreferrer" }, PROVIDERS[providerId].keys.replace(/^https:\/\//, "")))),
+        h("label", { class: "field" }, h("span", { class: "label" }, "Expires on"), expires),
         sheetActions(h("button", { onclick: () => close(null) }, "Cancel"), save),
       ];
     },
@@ -83,7 +83,7 @@ function modelPicker({ title, sub, prov, current, suggested }) {
               "button",
               { class: `model-row ${x.id === current ? "current" : ""}`, onclick: () => close(x.id) },
               h("span", { class: "grow col" }, h("span", {}, x.name ?? x.id, x.id === suggested && h("span", { class: "pill accent model-badge" }, "suggested")), h("span", { class: "sub mono" }, x.id)),
-              h("span", { class: "col model-meta" }, h("span", { class: "small" }, x.price ? perM(x.price) : "no price"), h("span", { class: "sub" }, x.images ? "text · images" : x.images === false ? "text only" : "")),
+              h("span", { class: "col model-meta" }, h("span", { class: "small" }, x.price ? perM(x.price) : "no price"), h("span", { class: "sub" }, x.images ? "text and images" : x.images === false ? "text only" : "")),
             ),
           ),
           !rows.length && h("div", { class: "muted small" }, "No models match."),
@@ -179,12 +179,12 @@ const meter = (n, on, warn) => h("div", { class: `blocks ${warn ? "warn" : ""}`,
 const creditWords = (t) => `${Math.round(t.amount * 100) / 100} ${t.unit}`;
 /** When the allowance renews, in the owner's time zone (Settings › Time zone, as the Inbox says it): "1 Dec". */
 const renewsOn = (a) => a.resetsAt && new Date(a.resetsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: settings?.timeZone ?? browserZone() });
-/** Hosted: the allowance as stated, for Settings › AI's row: "2014 of 2500 Credits used · they renew on 1 Dec". */
+/** Hosted: the allowance as stated, for Settings › AI's row: "2014 of 2500 Credits used. They renew on 1 Dec." */
 const allowanceWords = (a) => {
   const on = renewsOn(a);
-  return a.of === null ? `${a.used} ${a.unit} used · included` : `${a.used} of ${a.of} ${a.unit} used${on ? ` · they renew on ${on}` : ""}`;
+  return a.of === null ? `${a.used} ${a.unit} used, included.` : `${a.used} of ${a.of} ${a.unit} used.${on ? ` They renew on ${on}.` : ""}`;
 };
-const CHARGE_KINDS = { build: "builds", intake: "talking requests through", model: "tools that think" };
+const CHARGE_KINDS = { build: "builds", intake: "talking requests through", model: "apps that think" };
 
 /**
  * Hosted: tools' model calls run on the host's models and count in its unit (Credits). No
@@ -198,14 +198,14 @@ async function hostedModelsPage(m, all) {
   const a = m.host.allowance;
   const on = a && renewsOn(a);
   // What each kind took this month, in Hewn's own records (not reconciled with the allowance's count).
-  const byKind = rows.length > 0 && h("div", { class: "small muted" }, `This month: ${rows.map((r) => `${creditWords(r)} on ${CHARGE_KINDS[r.kind] ?? r.kind}`).join(" · ")}`);
+  const byKind = rows.length > 0 && h("div", { class: "small muted" }, `This month: ${rows.map((r) => `${creditWords(r)} on ${CHARGE_KINDS[r.kind] ?? r.kind}`).join(", ")}`);
   const tierRow = (tier) => {
     const users = m.usage[tier] ?? [];
     return h(
       "div",
       { class: "setting tier-row" },
       h("div", { class: "tier-name strong" }, titleCase(tier)),
-      h("div", { class: "grow" }, h("span", {}, catalog?.tiers?.[tier] ?? "Picked for you"), h("span", { class: "sub" }, [TIER_TEXT[tier], users.length ? `used by ${users.map((u) => u.name).join(", ")}` : null].filter(Boolean).join(" · "))),
+      h("div", { class: "grow" }, h("span", {}, catalog?.tiers?.[tier] ?? "Picked for you"), h("span", { class: "sub" }, [TIER_TEXT[tier], users.length ? `used by ${users.map((u) => u.name).join(", ")}` : null].filter(Boolean).join(", "))),
     );
   };
   if (!here()) return;
@@ -218,7 +218,7 @@ async function hostedModelsPage(m, all) {
           { class: "card stack-sm month-card" },
           // As stated: the count may differ by a few from what each build and call shows (it's rounded up there).
           h("span", { class: "eyebrow" }, a.unit),
-          h("div", { class: "row tight baseline" }, h("span", { class: "big-figure" }, String(a.used)), h("span", { class: "muted" }, a.of === null ? "used · included" : `of ${a.of} used`)),
+          h("div", { class: "row tight baseline" }, h("span", { class: "big-figure" }, String(a.used)), h("span", { class: "muted" }, a.of === null ? "used, included" : `of ${a.of} used`)),
           a.of !== null && meter(40, Math.round(Math.min(1, a.used / a.of) * 40), a.used >= 0.8 * a.of),
           h("div", { class: "small muted" }, [on ? `They renew on ${on}.` : a.of !== null && "They don't renew.", a.perBuild !== null && `A build pauses at ${a.perBuild} ${a.unit} and asks before going on.`].filter(Boolean).join(" ")),
           byKind,
@@ -230,7 +230,7 @@ async function hostedModelsPage(m, all) {
           { class: "card stack-sm month-card" },
           h("span", { class: "eyebrow" }, "This month"),
           totals.length ? totals.map((t) => h("div", { class: "row tight baseline" }, h("span", { class: "big-figure" }, creditWords(t)), h("span", { class: "muted" }, "used"))) : h("div", { class: "muted" }, "Nothing used yet"),
-          rows.length > 0 && h("div", { class: "small muted" }, rows.map((r) => `${creditWords(r)} on ${CHARGE_KINDS[r.kind] ?? r.kind}`).join(" · ")),
+          rows.length > 0 && h("div", { class: "small muted" }, rows.map((r) => `${creditWords(r)} on ${CHARGE_KINDS[r.kind] ?? r.kind}`).join(", ")),
         ),
     h("div", { class: "card settings-card" }, h("div", { class: "eyebrow card-eyebrow" }, "Tiers"), m.tierNames.map(tierRow)),
     m.pinned.length > 0 &&
@@ -257,20 +257,25 @@ async function modelsPage() {
   const prov = m.providers.find((p) => p.id === m.provider);
   const providerRow = (p) => {
     const inUse = p.id === m.provider;
-    const status = (!p.keySet ? "No key" : p.check?.ok ? `${inUse ? "In use · " : ""}key works` : (p.check?.error ?? "Key saved")) + (p.keySet && p.expiresOn ? ` · expires ${dayText(p.expiresOn)}` : "");
+    // A status shows only when it needs you: no key, a key that fails, or one that expired or expires within the
+    // reminder's week (the pill says which is in use).
+    const left = p.keySet && p.expiresOn ? Date.parse(`${p.expiresOn}T00:00:00Z`) - Date.now() : Infinity;
+    const expiry = left < 0 ? `Expired on ${dayText(p.expiresOn)}` : left < 7 * 86_400_000 ? `Expires ${dayText(p.expiresOn)}` : "";
+    const state = !p.keySet ? "No secret" : p.check?.ok ? "" : (p.check?.error ?? "Secret saved");
+    const status = [state, expiry && (state ? expiry.toLowerCase() : expiry)].filter(Boolean).join(", ");
     const checkBtn = p.keySet && p.check && !p.check.ok && h("button", { class: "sm ghost", onclick: () => api(`/models/check/${p.id}`, { method: "POST" }).then(again, fail) }, "Check again");
     return h(
       "div",
       { class: "setting" },
       providerTile(p.id, 32),
-      h("div", { class: "grow" }, h("span", { class: inUse ? "strong" : "" }, PROVIDERS[p.id].label), h("span", { class: `sub ${p.keySet && p.check && !p.check.ok ? "danger-text" : ""}` }, inUse && p.check?.ok && h("span", { class: "dot ok" }), ` ${status}`)),
+      h("div", { class: "grow" }, h("span", { class: inUse ? "strong" : "" }, PROVIDERS[p.id].label), status && h("span", { class: `sub ${(p.keySet && p.check && !p.check.ok) || left < 0 ? "danger-text" : ""}` }, status)),
       checkBtn,
       p.keySet && h("button", { class: "sm ghost", onclick: () => keySheet(m, p.id).then(reload) }, "Replace…"),
       inUse
         ? kindTag("in use", "ok")
         : p.keySet
           ? h("button", { class: "sm", onclick: () => api("/models", { method: "PUT", body: { provider: p.id } }).then(() => (toast(`Now using ${PROVIDERS[p.id].label}`), again()), fail) }, "Use")
-          : h("button", { class: "sm", onclick: () => keySheet(m, p.id, { use: !m.provider }).then(reload) }, "Add key"),
+          : h("button", { class: "sm", onclick: () => keySheet(m, p.id, { use: !m.provider }).then(reload) }, "Add secret"),
     );
   };
   const tierRow = (tier) => {
@@ -286,16 +291,16 @@ async function modelsPage() {
         "div",
         { class: "grow" },
         h("span", {}, id ? modelLabel(prov, id) : "Not set"),
-        h("span", { class: "sub row tight wrap" }, [price ? `${perM(price)} per M` : id ? "no price known" : TIER_TEXT[tier], users.length ? `used by ${users.length}` : null].filter(Boolean).join(" · "), users.length > 0 && users.slice(0, 3).map((u) => capRef(all.get(u.id), u.id, { size: 16 }))),
+        h("span", { class: "sub row tight wrap" }, [price ? `${perM(price)} per M` : id ? "no price known" : TIER_TEXT[tier], users.length ? `used by ${users.length}` : null].filter(Boolean).join(", "), users.length > 0 && users.slice(0, 3).map((u) => capRef(all.get(u.id), u.id, { size: 16 }))),
         id && !price && h("button", { class: "link sm self-start", onclick: () => priceDialog(m, `${prov.id}/${id}`).then(reload) }, "Set price…"),
       ),
-      prov && h("button", { class: "ghost sm", onclick: () => tierPicker(m, tier).then(reload) }, "Change"),
+      prov && h("button", { class: "ghost sm", onclick: () => tierPicker(m, tier).then(reload) }, "Change…"),
     );
   };
   const differs = prov && Object.keys(prov.suggested.tiers).length && m.tierNames.some((t) => (prov.tiers[t] ?? null) !== (prov.suggested.tiers[t] ?? null));
   const reset = () =>
     api("/models", { method: "PUT", body: { tiers: { [prov.id]: Object.fromEntries(m.tierNames.map((t) => [t, prov.suggested.tiers[t] ?? null])) } } }).then(() => (toast("Tiers reset to the suggestion"), again()), fail);
-  const refreshBtn = h("button", { class: "link sm" }, "Refresh");
+  const refreshBtn = h("button", { class: "link sm" }, "Refresh prices");
   refreshBtn.addEventListener("click", async () => {
     refreshBtn.disabled = true;
     const r = await api("/models/catalog", { method: "POST" }).catch((e) => ({ error: e.message }));
@@ -325,8 +330,8 @@ async function modelsPage() {
         "div",
         { class: "card settings-card" },
         h("div", { class: "eyebrow card-eyebrow" }, "Pinned models"),
-        m.pinned.map((c) => h("div", { class: "setting" }, appIcon(all.get(c.id) ?? c, { size: 28 }), h("div", { class: "grow" }, h("span", {}, c.name), h("span", { class: `sub ${c.retired ? "danger-text" : ""}` }, c.retired ? `${c.model} is no longer available` : `${c.model}${c.problem ? ` · ${c.problem}` : ""}`)), h("button", { class: c.retired ? "sm primary" : "sm", onclick: () => toolModelSheet(all.get(c.id) ?? c, { replace: !!c.retired }) }, c.retired ? "Replace…" : "Change"))),
+        m.pinned.map((c) => h("div", { class: "setting" }, appIcon(all.get(c.id) ?? c, { size: 28 }), h("div", { class: "grow" }, h("span", {}, c.name), h("span", { class: `sub ${c.retired ? "danger-text" : ""}` }, c.retired ? `${c.model} is no longer available` : `${c.model}${c.problem ? `, ${c.problem}` : ""}`)), h("button", { class: c.retired ? "sm primary" : "sm", onclick: () => toolModelSheet(all.get(c.id) ?? c, { replace: !!c.retired }) }, c.retired ? "Replace…" : "Change…"))),
       ),
-    h("div", { class: "small faint row tight" }, h("span", {}, m.catalog.error ?? (m.catalog.fetchedAt ? `Prices from OpenRouter's model list · updated ${ago(m.catalog.fetchedAt)}` : "Prices not loaded yet")), refreshBtn),
+    h("div", { class: "small faint row tight" }, h("span", {}, m.catalog.error ?? (m.catalog.fetchedAt ? "" : "Prices not loaded yet")), refreshBtn),
   );
 }

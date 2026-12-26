@@ -22,6 +22,7 @@ import {
   sheetHead,
   switchLine,
   toast,
+  verChip,
 } from "../kit.js";
 import { go, goAfter, goWith, put, routeAgain } from "./frame.js";
 import { grantsSheet } from "./grants.js";
@@ -32,7 +33,7 @@ export { askFix, askFixLatest, capabilityMenu, changeHref, download, fixButton, 
 
 // ---------- tool actions (menu, change, rename, delete, icon, versions) ----------
 
-async function openCapability(c) {
+async function openCapability(c, { guide } = {}) {
   // The tool opens once its sheets are answered, only while the owner is still where they asked for it (hewn #346).
   const goOn = goAfter();
   if (c.building && !c.version) return go(`#/b/${c.building.buildId}`);
@@ -44,7 +45,10 @@ async function openCapability(c) {
     c = (await caps(true)).get(c.id) ?? c;
   }
   if (!c.ready && !(await grantsSheet(c.id))) return;
-  goOn(c.ui ? `#/app/${enc(c.id)}` : `#/run/${enc(c.id)}`);
+  // `guide`: the guide it was opened from (Get started's ways in, #679), so its back button goes there. Not `from`,
+  // which the Change drawer reads as the build to continue from.
+  const q = guide ? `?guide=${enc(guide)}` : "";
+  goOn(c.ui ? `#/app/${enc(c.id)}${q}` : `#/run/${enc(c.id)}${q}`);
 }
 
 // ---------- a tool Hewn suspended (it kept Hewn's tools from responding) ----------
@@ -79,8 +83,8 @@ const suspendedSheet = (c) =>
  * for a tool without one (P5). `from`: the build whose conversation the intake continues from; `held`:
  * a held change the change is made to; `failed`: a failed build it carries on from.
  */
-function changeHref(c, { widget, from, polish, held, failed } = {}) {
-  const q = new URLSearchParams({ change: "1", ...(widget ? { widget } : {}), ...(from ? { from } : {}), ...(polish ? { polish: "1" } : {}), ...(held ? { held } : {}), ...(failed ? { failed } : {}) });
+function changeHref(c, { widget, from, held, failed } = {}) {
+  const q = new URLSearchParams({ change: "1", ...(widget ? { widget } : {}), ...(from ? { from } : {}), ...(held ? { held } : {}), ...(failed ? { failed } : {}) });
   return `#/${c.ui ? "app" : "run"}/${enc(c.id)}?${q}`;
 }
 /** Change… from the page itself: `m`, text for the box, and `send`, the owner's own Send, go to the drawer it opens (never in the address). */
@@ -134,6 +138,8 @@ function moreMenu(btn, c, opts) {
   delete state.checked;
   state.disabled = true;
   const menu = menuFrom(btn, items, { title });
+  // Pressed again while open: menuFrom closed it.
+  if (!menu) return;
   void homeSwitch(c).then((onHome) => {
     const drawn = [...menu.querySelectorAll(".menu-item")].find((b) => b.querySelector("span")?.textContent === "Show on Home");
     // No switch for it (a tool in a folder, or Home not read): the line says why, and goes on doing nothing.
@@ -194,13 +200,11 @@ function capabilityMenu(c, { rename, editHome, onHome, setOnHome, change, moves,
     moves,
     intoFolder && { sub: "Move to folder", icon: "folder", items: intoFolder() },
     outOfFolder && ["Move out of folder", outOfFolder, { icon: "folder" }],
-    editHome && ["Edit Home", editHome, { icon: "home" }],
+    editHome && ["Edit Home", editHome, { icon: "change" }],
     onHome !== undefined && setOnHome && ["Show on Home", () => setOnHome(!onHome), { icon: "home", checked: onHome }],
   ].filter(Boolean);
   const build = [
     !connection && ["Widgets…", () => toolWidgetsSheet(c).catch(fail), { icon: "widgets" }],
-    // A tool with a screen: a second look at its design, in the Change drawer (the owner's, 2026-11-02).
-    c.ui && !connection && ["Polish…", () => openChange(c, { polish: true }), { icon: "polish" }],
     ["Versions", () => go(`#/c/${id}/versions`), { icon: "versions" }],
   ];
   const nameAndShare = [
@@ -243,7 +247,7 @@ async function rollbackTo(c, version) {
   const id = enc(c.id);
   const r = await api(`/capabilities/${id}/rollback`, { method: "POST", body: { version } });
   invalidateCaps();
-  toast([capRef(c, c.id), ` is back on v${r.to}`], {
+  toast([capRef(c, c.id), " is back on ", verChip(r.to, { of: c })], {
     // The page shown when Undo is pressed, drawn again once it's done, if the owner is still there: its path, as a tool's
     // page rewrites its query when the drawer opens or closes (replaceState).
     undo: () => {
@@ -264,7 +268,7 @@ async function instructionsSheet(c) {
   const { lines } = await api(path);
   return modal(
     (close) => {
-      const text = h("textarea", { rows: 8, class: "instructions", "aria-label": "Instructions", placeholder: c ? "e.g. Keep it to one screen" : "e.g. Swedish copy in every screen" }, lines.join("\n"));
+      const text = h("textarea", { rows: 8, class: "instructions", "aria-label": "Instructions", placeholder: c ? "e.g. Keep it to one page" : "e.g. Swedish copy on every page" }, lines.join("\n"));
       const save = h("button", { type: "button", class: "primary" }, "Save");
       save.addEventListener("click", async () => {
         save.disabled = true;
@@ -278,8 +282,8 @@ async function instructionsSheet(c) {
         }
       });
       const hint = c
-        ? h("div", { class: "small faint" }, "One rule per line, for this tool only. Rules for every tool are under ", h("a", { href: "#/settings/ai", onclick: () => close(false) }, "Settings › AI"), ".")
-        : h("div", { class: "small faint" }, "One rule per line, for every tool you build. The intake adds to these when you tell it a rule; the builder reads them on every build.");
+        ? h("div", { class: "small faint" }, "One rule per line, for this app only. Rules for every app are under ", h("a", { href: "#/settings/ai", onclick: () => close(false) }, "Settings › AI"), ".")
+        : h("div", { class: "small faint" }, "One rule per line, for every app you build. The intake adds to these when you tell it a rule; the builder reads them on every build.");
       setTimeout(() => text.focus());
       return [sheetHead(c ? appIcon(c, { size: 44 }) : null, c ? `Instructions · ${c.name}` : "Instructions for building"), h("div", { class: "stack-md" }, text, hint), sheetActions(h("button", { type: "button", onclick: () => close(false) }, "Cancel"), save)];
     },
@@ -297,7 +301,7 @@ function memoryNotice(what, { scope, text, id }, cap, session) {
   const path = tool ? `/capabilities/${enc(tool.id)}/instructions` : "/instructions";
   // A tool is named with its glyph (capRef).
   const ref = tool ? capRef(tool, tool.id, { size: 18 }) : null;
-  const where = tool ? [" for ", ref] : [" for every tool"];
+  const where = tool ? [" for ", ref] : [" for every app"];
   const keep = h("button", { type: "button", class: "sm" }, what === "remember" ? "Keep" : "Remove");
   const notNow = h("button", { type: "button", class: "sm ghost" }, "Not now");
   const el = h(

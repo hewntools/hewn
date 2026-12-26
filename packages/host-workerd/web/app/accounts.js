@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Accounts: the connections, and adding one.
-import { api, appIcon, capRef, caps, enc, formSheet, h, requiredGrants, setWallpaper, sheetActions, skeleton } from "../kit.js";
+import { api, appIcon, caps, enc, formSheet, h, setWallpaper, sheetActions, skeleton } from "../kit.js";
 import { go, goWith, hues, onLeave, page, routeAgain, stillHere } from "./frame.js";
-import { grantsSheet, signInDialog } from "./grants.js";
 import { buildingLabel } from "./home.js";
 
 export { accountsPage, addConnectionSheet, HEALTH };
@@ -16,7 +15,7 @@ const HEALTH = {
   needs_setup: ["warn", "Needs setup"],
 };
 
-/** I1 Connections (Accounts until 0.5.0): one row per connection; a button only when it needs you. */
+/** I1 Connections (Accounts until 0.5.0): one line per connection, its state only when it needs you, the apps that use it as glyphs (#673); the rest is on its page. */
 /** `auto`: redrawn by the page's own poll (a connection's build moved on), not by the owner: its requests are the page's own. */
 async function accountsPage({ auto = false, focus = "" } = {}) {
   const here = stillHere();
@@ -33,40 +32,24 @@ async function accountsPage({ auto = false, focus = "" } = {}) {
     const b = c.building;
     // An agent's new connection, built and held: its build page is where it's allowed or denied.
     const held = !b && !c.version && c.held;
-    const [dot, word] = b ? ["live", `building · ${buildingLabel(b).toLowerCase()}`] : held ? ["warn", "waits for your approval"] : (HEALTH[x.health?.status] ?? ["warn", x.health?.status ?? "needs setup"]);
-    const needsGrants = !b && !held && (requiredGrants(x.status).length > 0 || x.status?.missingConfig.length > 0);
-    const action = b || held
-      ? null
-      : needsGrants
-        ? h("button", { class: "primary sm", onclick: (e) => (e.stopPropagation(), grantsSheet(x.id).then(again)) }, "Set up")
-        : x.signIn && x.health?.status !== "connected"
-          ? h("button", { class: "primary sm", onclick: (e) => (e.stopPropagation(), signInDialog(x.id).then((ok) => ok && again())) }, "Sign in")
-          : x.health?.status === "needs_setup"
-            ? h("button", { class: "primary sm", onclick: (e) => (e.stopPropagation(), grantsSheet(x.id).then(again)) }, "Set up")
-            : null;
+    // A state only when it needs you (#673, the maintainer's pick A): building, waiting for approval, or not connected
+    // (one that isn't ready, grants or settings missing, isn't "connected": its health says needs_setup).
+    const [tone, word] = b ? ["accent", buildingLabel(b)] : held ? ["warn", "Waits for your approval"] : x.health?.status === "connected" ? [null, null] : (HEALTH[x.health?.status] ?? ["warn", "Needs setup"]);
     const lit = b?.step === "tests" && b.tests?.total ? b.tests.passed / b.tests.total : b ? 0 : undefined;
     const href = b && !c.version ? `#/b/${enc(b.buildId)}` : held ? `#/b/${enc(held)}` : `#/c/${enc(x.id)}`;
+    // The apps that use it, as their glyphs at the right, each named on hover and to a screen reader; nothing when none does.
+    const users = (x.usedBy ?? []).map((u) => {
+      const app = all.get(u.id) ?? { id: u.id, name: u.name ?? u.id };
+      return h("span", { class: "account-user", role: "img", "aria-label": app.name, title: app.name }, appIcon(app, { size: 22 }));
+    });
     return h(
       "li",
       { class: "link account-row", tabindex: 0, "data-id": x.id, ...(x.id === focus ? { "aria-current": "true" } : {}), onclick: () => go(href), onkeydown: (e) => e.key === "Enter" && go(href) },
-      appIcon(c, { size: 40, progress: lit, waiting: b && !lit }),
-      h(
-        "div",
-        { class: "grow" },
-        h("span", { class: "strong" }, x.name),
-        h(
-          "span",
-          { class: "sub row tight wrap" },
-          h("span", { class: `dot ${dot}` }),
-          word.toLowerCase(),
-          // What health@1 says about it ("The session ended on 12 October"), when it says more than the word. Each "·"
-          // stays with the part after it: a line that wraps never ends in one.
-          !b && !held && x.health?.detail && h("span", { class: "row tight sep-part" }, h("span", { class: "faint" }, "·"), h("span", { class: "clip-1 health-detail" }, x.health.detail)),
-          // The tools that use it may wrap among themselves; "· used by" stays together.
-          !b && !held && h("span", { class: "row tight" }, h("span", { class: "row tight sep-part" }, h("span", { class: "faint" }, "·"), "used by"), x.usedBy?.length ? x.usedBy.map((u) => capRef(all.get(u.id), u.id, { size: 18 })) : h("span", {}, "nothing yet")),
-        ),
-      ),
-      action,
+      appIcon(c, { size: 32, progress: lit, waiting: b && !lit }),
+      // Its name, at the start of the row.
+      h("span", { class: "grow strong" }, x.name),
+      // At the right, before the row's arrow: its state when it needs you, else the apps that use it.
+      word ? h("span", { class: `pill ${tone} with-dot account-state` }, word) : users.length > 0 && h("span", { class: "row tight account-users", role: "group", "aria-label": "Used by" }, users),
     );
   };
   const newOnes = unbuilt.map((c) => ({ id: c.id, name: c.name, usedBy: [] }));
@@ -126,7 +109,7 @@ function addConnectionSheet() {
         { class: "stack-md", onsubmit: submit },
         h("label", { class: "field" }, h("span", { class: "label" }, "Service"), input),
         h("div", { class: "row tight wrap" }, SERVICES.map((s) => h("button", { type: "button", class: "chip plain", onclick: () => ((input.value = s), (next.disabled = false), input.focus()) }, s))),
-        h("div", { class: "small faint" }, "It's built like a tool. You approve what it needs."),
+        h("div", { class: "small faint" }, "It's built like an app. You approve what it needs."),
         sheetActions(h("button", { type: "button", onclick: () => close() }, "Cancel"), next),
       );
     },

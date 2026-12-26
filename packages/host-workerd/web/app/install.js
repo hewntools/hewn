@@ -5,7 +5,7 @@
 // ask for (a preview: grants still happen after install), the schedules one of the Official Tools suggests (a switch
 // each), Name, Start with sample data; R4 the
 // build page; R7 one reason and one way forward when it can't be installed.
-import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, pixelGlyph, postStream, satOf, sheetActions, sheetHead } from "../kit.js";
+import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, pixelGlyph, postStream, satOf, sheetActions, sheetHead, verChip } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
 import { browserZone, go, goAfter, put, routeAgain, settings } from "./frame.js";
 import { codeBrowser } from "./files.js";
@@ -16,7 +16,7 @@ import { cadenceText } from "./schedules.js";
 import { licenseWords } from "./share.js";
 import { openCapability } from "./tool-actions.js";
 
-export { bundleTile, firstNotice, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolNames, toolRef };
+export { bundleTile, firstNotice, guideStrip, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolNames, toolRef };
 
 /** A file may be at most this big (Hewn says so too). */
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -50,10 +50,10 @@ function toolRef(id, { all, shelf } = {}, { size = 20 } = {}) {
 async function installFromFileOrLink() {
   const picked = await modal(
     (close) => {
-      const input = h("input", { type: "file", accept: ".zip,application/zip", hidden: true, "aria-label": "A tool's file" });
+      const input = h("input", { type: "file", accept: ".zip,application/zip", hidden: true, "aria-label": "An app's file" });
       input.addEventListener("change", () => input.files[0] && close(input.files[0]));
-      const zone = h("button", { type: "button", class: "drop-zone", onclick: () => input.click() }, h("span", { class: "strong" }, "Drop a tool's file here"), h("span", { class: "small muted" }, "or choose one · a .hewn.zip someone shared, up to 5 MB"));
-      const link = h("input", { type: "url", class: "mono grow", placeholder: "https://…/share/…", "aria-label": "A link to a tool's file", spellcheck: false, autocomplete: "off" });
+      const zone = h("button", { type: "button", class: "drop-zone", onclick: () => input.click() }, h("span", { class: "strong" }, "Drop an app's file here"), h("span", { class: "small muted" }, "or choose one · a .hewn.zip someone shared, up to 5 MB"));
+      const link = h("input", { type: "url", class: "mono grow", placeholder: "https://…/share/…", "aria-label": "A link to an app's file", spellcheck: false, autocomplete: "off" });
       const fetchIt = h("button", { type: "submit" }, "Fetch");
       const status = h("div", { class: "small error" });
       const tryLink = async (url) => {
@@ -93,7 +93,7 @@ async function installFromFileOrLink() {
   const p = picked.preview;
   if (p) return readThenInstall(p, { from: `From ${p.host ?? "a link"}${p.linkHost ? `, linked from ${p.linkHost}` : ""}` });
   const file = picked;
-  if (file.size > MAX_BYTES) return refusal({ message: `${file.name} is ${Math.round(file.size / 104857.6) / 10} MB; a tool's file may be at most 5 MB.` });
+  if (file.size > MAX_BYTES) return refusal({ message: `${file.name} is ${Math.round(file.size / 104857.6) / 10} MB; an app's file may be at most 5 MB.` });
   const data = await new Promise((ok, no) => {
     const r = new FileReader();
     r.onload = () => ok(String(r.result).split(",")[1] ?? "");
@@ -127,10 +127,10 @@ const reader = () => (settings?.builder && settings.builder !== "remote" ? build
 const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 /** The head every install sheet shares: the tile, "Install X", and where it's from. */
-const installHead = (p, from) => h("div", { class: "row sheet-head" }, bundleTile(p), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, `Install ${p.name}`), h("div", { class: "small faint" }, `${from} · v${p.version}`)));
+const installHead = (p, from) => h("div", { class: "row sheet-head" }, bundleTile(p), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, `Install ${p.name}`), h("div", { class: "small faint" }, `${from} `, verChip(p.version))));
 
 /** Source code ›: every file, before it's installed. */
-const sourceLink = (p) => h("button", { class: "link self-start install-source", onclick: () => sourceSheet(p).catch(fail) }, "Source code ›");
+const sourceLink = (p) => h("button", { class: "link self-start install-source", onclick: () => sourceSheet(p).catch(fail) }, btnGlyph("code"), h("span", {}, "Source code ›"));
 
 /** Where a finding is in the code ("src/index.ts:14"). */
 const findingAt = (f) => `${f.file}${f.line ? `:${f.line}` : ""}`;
@@ -215,7 +215,7 @@ function refusal(e) {
   const newer = e.data?.details?.refusal === "newer";
   return modal(
     (close) => [
-      sheetHead(null, newer ? "This tool needs a newer Hewn" : "This file can't be installed"),
+      sheetHead(null, newer ? "This app needs a newer Hewn" : "This file can't be installed"),
       h("p", { class: "muted" }, e.message),
       newer && (settings?.hosted ? h("p", { class: "small muted" }, "Hewn upgrades for you; try again after the next upgrade.") : [h("div", { class: "small muted" }, "Upgrade, then install it again:"), commandBlock("hewn upgrade")]),
       sheetActions(h("button", { class: "primary", onclick: () => close() }, "OK")),
@@ -235,22 +235,23 @@ function asksRows(a, names) {
     ...a.secrets.map((x) => row("key", x)),
     ...a.config.map((x) => row("setting", x)),
   ].filter(Boolean);
-  return rows.length ? rows : [h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Nothing outside the tool is needed."))];
+  return rows.length ? rows : [h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Nothing outside the app is needed."))];
 }
 
 /**
  * Its code, before it's installed: the code browser, read-only. `code`: where its files are (the
- * staged file's, or one of the Official Tools'); `at`: a file and line to show; `origin`: "Official" for Hewn's own.
+ * staged file's, or one of the Official Tools'); `at`: a file and line to show. Its head is
+ * "Source code", its version's chip and the tool's name: no "read-only" (#672), as the sheet has no way to edit.
  * A held change's files open in it too: then `p` is null, and `src` (the code browser's source), `tile`,
  * `title` and `sub` say what it shows.
  */
-async function sourceSheet(p, { code = p && `/bundles/${enc(p.token)}/code`, at, origin, src, tile, title, sub } = {}) {
+async function sourceSheet(p, { code = p && `/bundles/${enc(p.token)}/code`, at, src, tile, title, sub } = {}) {
   // The sheet opens with its first file in (a moment at most), not a skeleton that then grows.
-  const browser = codeBrowser(src ?? { label: `v${p.version}`, list: () => api(code), file: (path) => api(`${code}?path=${enc(path)}`) }, { at });
+  const browser = codeBrowser(src ?? { list: () => api(code), file: (path) => api(`${code}?path=${enc(path)}`) }, { at });
   await Promise.race([browser.ready, new Promise((r) => setTimeout(r, 800))]);
   const shown = modal(
     (close) => [
-      h("div", { class: "row sheet-head" }, tile ?? bundleTile(p, 44), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, title ?? `Source code · v${p.version}`), h("div", { class: "small faint" }, sub ?? [p.name, origin, "read-only"].filter(Boolean).join(" · ")))),
+      h("div", { class: "row sheet-head" }, tile ?? bundleTile(p, 44), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, title ?? ["Source code ", verChip(p.version)]), h("div", { class: "small faint" }, sub ?? p.name))),
       browser,
       sheetActions(h("button", { onclick: () => close() }, "Done")),
     ],
@@ -294,7 +295,7 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
       const words = linked.flatMap((w, i) => (i === 0 ? [w] : [i === ids.length - 1 ? " and " : ", ", w]));
       return put(box, h("span", { class: "grow" }, "Depends on ", words, `, install ${one ? "it" : "them"} first.`));
     }
-    put(box, h("span", { class: "grow" }, `${subject} depends on `, list, ". ", one ? link(ids[0], "Install it first") : "Install them first", "."));
+    put(box, h("span", { class: "grow" }, subject, " depends on ", list, ". ", one ? link(ids[0], "Install it first") : "Install them first", "."));
   };
   said([]);
   api("/hub").then((r) => said(r.tools ?? []), () => {});
@@ -305,10 +306,24 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
 const GET_STARTED = "get-started";
 
 /**
- * R3 the install sheet. `from`: the line under the title ("From a file · plant-log.hewn.zip"). `open`: the tool opens
- * once it's installed (Get started's way in), with Install waiting meanwhile, as opening it from Home does (its sheets
- * first: what it asks for, a connection's sign-in; a tool without a screen opens its forms); else, and if it doesn't
- * install, its build's page. `stay`: Install waits the same, and the sheet resolves with the live build in place of
+ * The way back to Get started (#679, 679-return): its icon and name, and Back to Get started. Over Official Apps when
+ * Get started led there, and over an install's ready page that came from it.
+ */
+const guideStrip = (gs) =>
+  h(
+    "div",
+    { class: "guide-strip", role: "region", "aria-label": "Get started" },
+    appIcon(gs, { size: 28 }),
+    // bare-name: the strip's label beside Get started's own icon.
+    h("b", {}, "Get started"),
+    h("span", { class: "grow" }),
+    h("a", { class: "btn primary sm", href: `#/app/${GET_STARTED}` }, "Back to ", capRef(gs, GET_STARTED, { size: 16 }), " ›"),
+  );
+
+/**
+ * R3 the install sheet. `from`: the line under the title ("From a file · plant-log.hewn.zip"). `open`: Get started's
+ * way in, with Install waiting meanwhile: its build's page then shows it ready (or still going) under a strip back to
+ * Get started (#679, 679-return), and Open there opens it as from Home; else its build's page. `stay`: Install waits the same, and the sheet resolves with the live build in place of
  * going anywhere (Get started's Connect path goes on to the next sheet); one that doesn't go live goes to its build's
  * page, and resolves null. `steps`: the path's steps over the sheet, this one marked (Get started's Connect path).
  */
@@ -319,13 +334,14 @@ async function installSheet(p, { from, open = false, stay = false, steps = null 
   return modal(
     (close, dlg) => {
       const name = h("input", { type: "text", value: p.suggestedName, "aria-label": "Name", maxLength: 60 });
-      const sample = h("input", { type: "checkbox", checked: !!p.sample });
+      // Unticked until the owner ticks it: a tool starts with their own data (hewn #664).
+      const sample = h("input", { type: "checkbox", checked: false });
       // The schedules one of the Official Tools suggests: a switch each, on until the owner turns it off.
       // Each runs in Hewn's time zone, named on its row as the Add schedule form names it.
       const zone = settings?.timeZone ?? browserZone();
       const suggested = (p.schedules ?? []).map((x) => ({ ...x, on: h("input", { type: "checkbox", class: "switch", checked: true, "aria-label": `${x.operation}, ${cadenceText(x.cadence)}` }) }));
       // What happens to them follows the switches: said while one is on, gone once all are off (then nothing runs).
-      const willRun = h("div", { class: "small faint" }, "Schedules that are on run at their time once the tool is installed. Change them later in Info › Schedules.");
+      const willRun = h("div", { class: "small faint" }, "Schedules that are on run at their time once the app is installed. Change them later in Info › Schedules.");
       for (const x of suggested) x.on.addEventListener("change", () => (willRun.hidden = !suggested.some((y) => y.on.checked)));
       const status = h("div", { class: "small error" });
       // A tool it calls that you don't have: installed first, so Install waits.
@@ -359,9 +375,7 @@ async function installSheet(p, { from, open = false, stay = false, steps = null 
           // Connect's path: the live build, for its next sheet.
           if (stay && next === "tool") return close(done);
           if (sheetOpen) close(null);
-          const live = open && next === "tool" ? (await caps(true)).get(done.capabilityId) : null;
-          if (live) openCapability(live).catch(fail);
-          else if (next) go(`#/b/${enc(b.buildId)}`);
+          if (next) go(`#/b/${enc(b.buildId)}${open ? `?guide=${GET_STARTED}` : ""}`);
         } catch (e) {
           put(status, e.message);
           waited();
@@ -376,7 +390,7 @@ async function installSheet(p, { from, open = false, stay = false, steps = null 
       return [
         steps,
         installHead(p, from),
-        h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, "What it does"), check), whatItDoes(p, p.summary), !p.summary && p.summaryBy !== "hewn" && settings?.codeReading === "asked" && h("div", { class: "small muted" }, "The code wasn't read: Hewn reads code only when you ask (Settings › AI). This is what the tool says of itself.")),
+        h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, "What it does"), check), whatItDoes(p, p.summary), !p.summary && p.summaryBy !== "hewn" && settings?.codeReading === "asked" && h("div", { class: "small muted" }, "The code wasn't read: Hewn reads code only when you ask (Settings › AI). This is what the app says of itself.")),
         flags.map((f) => h("div", { class: "notice warn" }, h("span", { class: "grow" }, f.title, f.file && h("span", { class: "mono faint" }, ` · ${findingAt(f)}`)))),
         p.summaryBy === "yours" && unreadNote(p.unread),
         sourceLink(p),

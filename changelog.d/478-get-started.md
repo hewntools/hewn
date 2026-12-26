@@ -1,7 +1,7 @@
 ### New
 
-- **Get started.** A new Hewn opens Get started, a tool from Official Tools that shows what Hewn is and asks what you want first: start with something ready, build something, or connect something you already use. Starting with something ready, the tool you install from Official Tools opens right after, and Get started goes on with the steps after it. Connecting something you already use, GitHub's connection, its token and its Issue Tracker come one sheet at a time, and a token GitHub refuses says why. Building one, you choose who builds and describe your first tool in Hewn's own box beside it. Agents don't see it as it comes from Official Tools (changed, it's a tool of yours like any other); delete it when you're done, and Official Tools have it again. See the [Quickstart](docs/quickstart.md).
+- **Get started.** On a new Hewn, Get started opens first. It's an app from Official Apps where you pick how to begin: start with something ready, build an app, or connect something you already use. Connecting GitHub, the GitHub connection, its secret and Issue Tracker come one sheet at a time. Agents don't see Get started unless you change it, and once you delete it, Official Apps have it again. See the [Quickstart](docs/quickstart.md).
 
 ### Changes
 
-- **The first run's screen is gone.** Get started takes its place. A Hewn updated from an earlier version doesn't get Get started by itself: Official Tools have it.
+- **The first run's page is gone.** Get started takes its place. On a Hewn updated from an earlier version, Get started isn't installed by itself: it's in Official Apps.

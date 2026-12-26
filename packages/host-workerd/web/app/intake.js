@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The intake (a page, or in the change drawer), its proposal card, and kept conversations.
-import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, confirmDialog, dayLabel, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, menuGlyph, postStream, setWallpaper, toast } from "../kit.js";
+import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, confirmDialog, dayLabel, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, menuGlyph, postStream, setWallpaper, toast, verChip } from "../kit.js";
 import { agentTile } from "./agents.js";
 import { briefParts, changeLine } from "./brief.js";
 import { brandTile, goAfter, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, rewriter, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
@@ -88,8 +88,6 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   caps().then((m) => (all = m)).catch(() => {});
   const widgetParam = q?.get("widget");
   const widgetsMode = widgetParam === "new";
-  // Polish… (the tool's menu): "Polish it." in the box; once sent, the intake proposes a Polish, its note in the owner's terms.
-  const polishMode = mode === "modify" && q?.get("polish") === "1";
   let focus = null;
   const messages = [];
   const thread = h("div", { class: "thread", "aria-live": "polite" });
@@ -105,7 +103,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     // The cards name the tools a draft uses, so the map comes first.
     const [b, ctx, m] = await Promise.all([api(`/builds/${enc(buildId)}`), api(`/builds/${enc(buildId)}/context`), caps().catch(() => all)]);
     all = m;
-    put(earlierEl, h("div", { class: "small faint earlier-label" }, `Earlier · the conversation that made v${b.resultVersion ?? "?"}`), conversationNodes(ctx.conversation ?? [], { mode: b.kind === "create" ? "create" : "modify", cap, all, version: b.resultVersion }));
+    put(earlierEl, h("div", { class: "small faint earlier-label" }, "The conversation that made ", verChip(b.resultVersion ?? "?", { of: cap })), conversationNodes(ctx.conversation ?? [], { mode: b.kind === "create" ? "create" : "modify", cap, all, version: b.resultVersion }));
     earlierEl.hidden = false;
     // A long conversation comes back above: the box is where you go on, so that's where it lands.
     requestAnimationFrame(() => (composer.scrollIntoView({ block: "end" }), input.focus()));
@@ -115,8 +113,8 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   // Not for a picked-up one (from=, or Continue), widgets or a connection. Opened with text put in (Home's box, or
   // "Ask builder to fix this"), it's a new conversation: the one kept stays until this one is sent, then it's replaced.
   const keepKey = `hewn.intake.${mode === "create" ? "new" : `change.${capId}`}`;
-  const keepable = !widgetsMode && !polishMode && !connection;
-  // What the page that opened this handed it (Home's box, "Change it", "Ask builder to fix this", a Polish…): the
+  const keepable = !widgetsMode && !connection;
+  // What the page that opened this handed it (Home's box, "Change it", "Ask builder to fix this"): the
   // text for the box, and whether it goes. Never from the address: one alone opens an empty box.
   const handed = takeHanded(mode === "create" ? (connection ? `connection:${connection}` : "new") : `change:${capId}`);
   // A build on held work (its card's "Ask builder to fix"): the intake sees what it is, the build carries on from it.
@@ -125,7 +123,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   let fixing = q?.get("failed") || null;
   const prefilled = !!handed?.text;
   // The Change drawer on a tool is its thread (#482): one per tool, kept in Hewn, the same in any tab and on any day.
-  // `threadParts.build(buildId)` draws a build in it (the drawer's). Not for a Polish, widgets, held work or a failed
+  // `threadParts.build(buildId)` draws a build in it (the drawer's). Not for widgets, held work or a failed
   // build, nor a conversation picked up from a version: those are their own, as before.
   const threadMode = !!threadParts && embedded && mode === "modify" && !!capId && inThread(q);
   // What's typed in the thread's box and not sent: this tab's, as the conversation was before.
@@ -156,7 +154,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   // A change to a tool with a conversation behind it: a card in the chat offers to pick it up.
   const offer = h("div", { class: "card continue-card", hidden: true });
   thread.append(offer);
-  if (mode === "modify" && capId && !from && !widgetsMode && !polishMode && !threadMode) {
+  if (mode === "modify" && capId && !from && !widgetsMode && !threadMode) {
     api(`/capabilities/${enc(capId)}`)
       .then(async (d) => {
         const last = d.versions?.find((v) => v.buildId);
@@ -165,7 +163,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
         put(
           offer,
           h("div", { class: "continue-title" }, "Continue the last conversation?"),
-          h("div", { class: "small muted" }, `The chat that made v${last.version} comes along, so you don't explain the tool again.`),
+          h("div", { class: "small muted" }, "The chat that made ", verChip(last.version, { of: cap }), " comes along, so you don't explain the app again."),
           h("div", { class: "row tight continue-actions" }, h("button", { type: "button", class: "sm primary", onclick: () => (offer.remove(), continueFrom(last.buildId).catch(fail)) }, "Continue"), h("button", { type: "button", class: "sm ghost", onclick: () => offer.remove() }, "Start fresh")),
         );
         offer.hidden = false;
@@ -176,12 +174,12 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   const input = h("textarea", {
     class: "composer-input",
     rows: embedded ? 3 : 1,
-    placeholder: connection ? `What should your tools do with ${connection}?` : mode === "create" ? "Track my coffee beans and how I rated each brew" : widgetsMode ? "The next word to practise, with buttons to grade it" : polishMode ? "Anything in particular? e.g. Make the chart the main thing" : "e.g. show pace per km in the table",
+    placeholder: connection ? `What should your apps do with ${connection}?` : mode === "create" ? "Track my coffee beans and how I rated each brew" : widgetsMode ? "The next word to practise, with buttons to grade it" : "e.g. show pace per km in the table",
     "aria-label": "Message",
   });
-  // What Send on an empty box asks in widgets or Polish mode (opened from the address alone, its box is empty).
-  const modeText = widgetsMode ? "Suggest some widgets." : polishMode ? "Polish it." : "";
-  input.value = handed ? handed.text || modeText || (connection ? `A connection to ${connection}, so my tools can use it.` : "") : "";
+  // What Send on an empty box asks in widgets mode (opened from the address alone, its box is empty).
+  const modeText = widgetsMode ? "Suggest some widgets." : "";
+  input.value = handed ? handed.text || modeText || (connection ? `A connection to ${connection}, so my apps can use it.` : "") : "";
   const placeholder = input.placeholder;
   const grow = () => ((input.style.height = "auto"), (input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`));
   input.addEventListener("input", grow);
@@ -256,8 +254,8 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
         } }, "Start over")
     : h("button", { type: "button", class: "ghost sm", hidden: true, "aria-label": "New conversation", onclick: () => askNew().catch(fail) }, "+ New");
   const heading = embedded
-    ? h("div", { class: "drawer-title" }, widgetsMode ? "What should its widgets show?" : polishMode ? ["Polish ", cap ? capRef(cap, cap.id) : "it"] : mode === "create" ? "What should it do?" : "What should change?")
-    : h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, connection ? "New connection" : held || fixing ? "New tool · fix" : "New tool"), startOver), h("div", { class: "display" }, connection ? `Connect ${connection}` : held || fixing ? "What should change?" : "What should it do?"));
+    ? h("div", { class: "drawer-title" }, widgetsMode ? "What should its widgets show?" : mode === "create" ? "What should it do?" : "What should change?")
+    : h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, connection ? "New connection" : held || fixing ? "New app · fix" : "New app"), startOver), h("div", { class: "display" }, connection ? `Connect ${connection}` : held || fixing ? "What should change?" : "What should it do?"));
   // Built on held work ("Ask builder to fix" on its card): what it continues, above the box, with the way back to its card.
   // Or on a failed build: the same row, saying so.
   const heldRow = (held || fixing) && h("div", { class: "notice info held-context", hidden: true });
@@ -267,7 +265,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
         const c = m.get(b.capabilityId);
         const who = actorLabel(b.requestedBy, m);
         const whose = who === "You" ? "your" : `${who}'s`;
-        const what = b.kind === "create" ? `${whose} new tool, ` : `${whose} change to `;
+        const what = b.kind === "create" ? `${whose} new app, ` : `${whose} change to `;
         const still = held ? b.status === "review" : b.status === "failed" && !b.retriedAs;
         heldRow.classList.toggle("warn", !still);
         heldRow.classList.toggle("info", still);
@@ -301,7 +299,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
       h(
         "div",
         { class: "start-options" },
-        option(brandTile(32), "Official Tools", "Ready to install", { href: HEWNS_TOOLS }),
+        option(brandTile(32), "Official Apps", "Ready to install", { href: HEWNS_TOOLS }),
         option(h("span", { class: "start-file", "aria-hidden": "true" }, ".zip"), "A file or a link someone shared", "A .hewn.zip or its https link, up to 5 MB", { type: "button", onclick: () => installFromFileOrLink().catch(fail) }),
       ),
     );
@@ -363,16 +361,12 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     } else if (reply.kind === "schedules") {
       messages.push(turnOf(reply));
       showProposal(...proposalCard("schedules", reply.schedules, ctx));
-    } else if (reply.kind === "polish") {
-      // The note as text too, so "and darker" revises it.
-      messages.push(turnOf(reply));
-      showProposal(...proposalCard("polish", [reply.polish], ctx));
     } else if (reply.kind === "new_tool") {
       // Only a connection is built first from a change: a new tool starts from New tool, its draft in the box (not sent).
       // It takes a proposal's place: an earlier card (a change that needs this tool) can't be built from here any more,
       // and a later one replaces it.
       messages.push(turnOf(reply));
-      showProposal(newToolNote(reply.draft, false, keeps || threadMode), `new tool ${reply.draft.name}`);
+      showProposal(newToolNote(reply.draft, false, keeps || threadMode), `new app ${reply.draft.name}`);
     } else {
       // The whole draft, so "Keep talking" changes it instead of starting over.
       messages.push(turnOf(reply));
@@ -425,7 +419,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
       // In the thread only the new turn goes: the conversation is the thread's, in Hewn.
       const body = threadMode
         ? { mode, capabilityId: capId, thread: true, turn: { content: text, ...(attachments.length ? { attachments } : {}) }, messages: [], session, ...(focus ? { widget: focus.name } : {}) }
-        : { mode, capabilityId: capId, ...(focus ? { widget: focus.name } : {}), ...(polishMode ? { polish: true } : {}), messages, session, ...(from || held || fixing ? { earlier: { buildId: from ?? held ?? fixing } } : {}) };
+        : { mode, capabilityId: capId, ...(focus ? { widget: focus.name } : {}), messages, session, ...(from || held || fixing ? { earlier: { buildId: from ?? held ?? fixing } } : {}) };
       await postStream("/intake", (name, data) => (name === "progress" ? progress(data) : name === "reply" ? (reply = data) : name === "error" && (failure = data.message)), body, stop.signal);
       if (failure || !reply) throw new Error(failure ?? "The intake didn't answer");
       result = { reply };
@@ -581,7 +575,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     const time = h("span", { class: "thr-time" }, at ? clock(at) : "");
     if (status === "promoted" && version) {
       const live = version === liveVersion;
-      return h("div", { class: "thr-ver" }, h("span", { class: live ? "dot ok" : "dot" }), h("span", { class: "grow clip-1" }, h("b", {}, `v${version}`), live ? " · live" : "", what ? ` · ${what}` : ""), h("a", { class: "btn link sm", href: `#/c/${enc(capId)}/v/${version}` }, "Details"), time);
+      return h("div", { class: "thr-ver" }, verChip(version, { live, of: cap }), h("span", { class: "grow clip-1" }, what), h("a", { class: "btn link sm", href: `#/c/${enc(capId)}/v/${version}` }, "Details"), time);
     }
     const [dot, words] = status === "review" ? ["dot warn", "Waits for your approval"] : status === "failed" ? ["dot danger", "The build failed"] : ["dot", "The build was stopped"];
     return h("div", { class: "thr-ver" }, h("span", { class: dot }), h("span", { class: "grow clip-1" }, words, what ? ` · ${what}` : ""), h("a", { class: "btn link sm", href: `#/b/${enc(id)}` }, "View"), time);
@@ -590,7 +584,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   const FIX_MARK = "--- Fix request ---";
   /**
    * Who asked for a build that came in by another way than this box (hewn #494), as a turn above it: an agent's
-   * request, which names the agent; a Polish; an Ask builder to fix. `said`: the owner's last words for it in its panel,
+   * request, which names the agent; a Polish (one from before Polish was removed, #692); an Ask builder to fix. `said`: the owner's last words for it in its panel,
    * drawn under the head instead of as a bubble above it.
    */
   const askedTurn = (b, at, said) => {
@@ -808,7 +802,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     me.arrive = (result, text) => ready.then(() => (settle?.(), land(result, text)));
   }
   // Opened with what the owner typed and sent elsewhere (Home's box, Info's "Change it"): sent. Text Hewn
-  // puts in the box (a new widget, a Polish, a connection, "Ask builder to fix this") waits for the owner's
+  // puts in the box (a new widget, a connection, "Ask builder to fix this") waits for the owner's
   // Send, so they can add to it first (the owner, 2026-11-02). Only ever a send the page handed over.
   if (handed?.send && input.value.trim()) threadMode ? threadReady.then(() => ask()) : setTimeout(ask);
   return {
@@ -835,7 +829,7 @@ function officialNote(ids) {
       if (!cards.length) return;
       const named = (c) => h("a", { href: `#/new/tools/${enc(c.id)}` }, toolRef(c.id, { shelf: r.tools }), c.kind === "connection" ? " connection" : "");
       const list = cards.map(named).flatMap((w, i) => (i === 0 ? [w] : [i === cards.length - 1 ? " and " : ", ", w]));
-      put(box, h("span", { class: "grow" }, "In Official Tools: ", list, "."));
+      put(box, h("span", { class: "grow" }, "In Official Apps: ", list, "."));
       box.hidden = false;
     },
     () => {},
@@ -844,10 +838,10 @@ function officialNote(ids) {
 }
 
 /**
- * Whether a Change drawer opened with this address is the tool's thread (#482): not when it opens a Polish, new
- * widgets, held work or a failed build ("Ask builder to fix"), nor a version's conversation ("Continue from here").
+ * Whether a Change drawer opened with this address is the tool's thread (#482): not when it opens new widgets, held
+ * work or a failed build ("Ask builder to fix"), nor a version's conversation ("Continue from here").
  */
-const inThread = (q) => !(q?.get("polish") === "1" || q?.get("widget") === "new" || q?.has("held") || q?.has("failed") || q?.has("from"));
+const inThread = (q) => !(q?.get("widget") === "new" || q?.has("held") || q?.has("failed") || q?.has("from"));
 
 /** The intake's message and its questions as one chat message: paragraphs, the questions numbered. */
 const chatText = (message, questions) => [message, ...(questions ?? []).filter(Boolean).map((q, i) => `${i + 1}. ${q}`)].filter(Boolean).join("\n\n");
@@ -1079,8 +1073,10 @@ async function askFeedbackOnOpen(c, drawerApi, slot) {
   const d = await api(`/capabilities/${enc(c.id)}`).catch(() => null);
   const last = d?.versions?.find((v) => v.buildId);
   if (!last || Date.now() - Date.parse(last.createdAt) > 7 * 86400_000) return;
-  const ctx = await api(`/builds/${enc(last.buildId)}/context`).catch(() => null);
+  const [ctx, built] = await Promise.all([api(`/builds/${enc(last.buildId)}/context`).catch(() => null), api(`/builds/${enc(last.buildId)}`).catch(() => null)]);
   if (!ctx || ctx.feedback) return;
+  // An install, or an update from Official Tools: no one asked a builder for it, so there's nothing to ask (#676).
+  if (built?.builder === "bundle") return;
   // Once per version in this browser: ignoring it is an answer too.
   const askedKey = `hewn.asked.${c.id}`;
   if (localStorage.getItem(askedKey) === String(last.version)) return;
@@ -1095,7 +1091,7 @@ async function askFeedbackOnOpen(c, drawerApi, slot) {
   const gone = () => el.remove();
   put(
     el,
-    h("span", { class: "grow" }, `v${last.version} · got what you asked for?`),
+    h("span", { class: "grow" }, "Got what you asked for in ", verChip(last.label ?? last.version), "?"),
     h("button", { class: "link sm", onclick: () => send("yes").then(() => (gone(), toast("Noted.")), fail) }, "Yes"),
     h("button", { class: "link sm", onclick: () => send("no").then(() => (gone(), drawerApi.open?.()), fail) }, "Not quite"),
     h("button", { class: "ghost sm icon-only", "aria-label": "Skip", title: "Skip", onclick: () => send("skip").then(gone, fail) }, "×"),
@@ -1173,7 +1169,9 @@ const conversationNodes = (turns, ctx = {}) =>
     if (r?.kind === "questions") return [themBubble(chatText(r.message, r.questions)), r.official?.length && officialNote(r.official)];
     if (r?.kind === "answer" && r.official?.length) return [themBubble(r.message), officialNote(r.official)];
     if (r?.kind === "new_tool") return [r.message && themBubble(r.message), newToolNote(r.draft, true)];
-    const list = r?.kind === "draft" ? [r.draft] : r?.kind === "ideas" ? r.ideas : r?.kind === "widgets" ? r.proposals : r?.kind === "schedules" ? r.schedules : r?.kind === "polish" ? [r.polish] : null;
+    // A Polish proposed before Polish was removed (#692): its message, with no card to build from.
+    if (r?.kind === "polish") return r.message ? themBubble(r.message) : null;
+    const list = r?.kind === "draft" ? [r.draft] : r?.kind === "ideas" ? r.ideas : r?.kind === "widgets" ? r.proposals : r?.kind === "schedules" ? r.schedules : null;
     if (list?.length && "cap" in ctx) {
       const mode = ctx.mode ?? (r.kind === "draft" && r.draft?.name ? "create" : "modify");
       const card = proposalCard(r.kind, list, { mode, cap: ctx.cap ?? null, all: ctx.all ?? new Map(), connection: null, keepTalking: () => {}, onBuilt: () => {}, embedded: true, messages: [], done: () => {}, nextVersion: ctx.version, readOnly: true })[0];
@@ -1190,13 +1188,13 @@ const conversationNodes = (turns, ctx = {}) =>
  * kept, on held work, a failed build or picked up from an earlier one, says to ask for the change again).
  */
 function newToolNote(d, readOnly = false, kept = true) {
-  if (readOnly) return h("div", { class: "notice info new-tool-note" }, h("span", { class: "grow" }, "It needed ", capRef({ id: slug(d.name), name: d.name }), " built from New tool first."));
+  if (readOnly) return h("div", { class: "notice info new-tool-note" }, h("span", { class: "grow" }, "It needed ", capRef({ id: slug(d.name), name: d.name }), " built from New app first."));
   const open = () => goWith("#/new", { target: "new", text: [`${d.name}: ${d.purpose}`, d.requirements].filter(Boolean).join("\n\n") });
   const el = h(
     "div",
     { class: "notice info new-tool-note" },
-    h("span", { class: "grow" }, "Build ", capRef({ id: slug(d.name), name: d.name }), kept ? " from New tool first, then come back for this change." : " from New tool first, then ask for this change again."),
-    h("button", { type: "button", class: "sm", onclick: open }, "Start it in New tool"),
+    h("span", { class: "grow" }, "Build ", capRef({ id: slug(d.name), name: d.name }), kept ? " from New app first, then come back for this change." : " from New app first, then ask for this change again."),
+    h("button", { type: "button", class: "sm", onclick: open }, "Start it in New app"),
   );
   const look = () =>
     caps(true)
@@ -1293,9 +1291,7 @@ function proposalCard(kind, list, ctx) {
   const byId = new Map();
   const rows = list.map((d, i) => {
     const box = h("input", { type: "checkbox", checked: kind === "widgets" ? i < 2 : kind === "ideas" ? list.length === 1 || d.connection?.mode !== "create" : true, "aria-label": "Build this" });
-    const r = { d, box, ticks: scheduleTicks(kind === "schedules" || kind === "polish" ? [] : d.schedules) };
-    // A Polish: the owner's own data, off unless ticked (and only once Hewn knows the tool has some).
-    if (kind === "polish") r.real = h("input", { type: "checkbox", disabled: true, "aria-label": "Show the builder my own data" });
+    const r = { d, box, ticks: scheduleTicks(kind === "schedules" ? [] : d.schedules) };
     if (ideas) byId.set(capabilityId(d.name), r);
     return r;
   });
@@ -1313,15 +1309,13 @@ function proposalCard(kind, list, ctx) {
         ? single
           ? list[0].replaces ? "Change widget" : "Build widget"
           : `Build ${plural(n, "widget")}`
-        : kind === "polish"
-          ? "Build polish"
         : kind === "schedules"
           ? n <= 1 ? "Set schedule" : `Set ${n} schedules`
           : connection
             ? "Build connection"
             : mode === "modify"
               ? "Build change"
-              : `Build ${plural(n, "tool")}`;
+              : `Build ${plural(n, "app")}`;
   };
   // An idea comes with the ideas it builds on; leaving one out leaves out what builds on it.
   const tick = (r, on) => {
@@ -1353,37 +1347,10 @@ function proposalCard(kind, list, ctx) {
       d.connection && kindTag(d.connection.mode === "create" ? "needs a new connection" : "changes a connection", "warn"),
     ];
   };
-  // A Polish: what it keeps, its note, the owner's own data (off unless ticked, saying what the model would
-  // see), and how long it takes; whether the tool has data or sample data is asked once.
-  const polishDetails = (r) => {
-    const note = r.d.note && h("div", { class: "small brief-part" }, h("span", { class: "faint" }, "Note "), r.d.note);
-    // The choice only once Hewn knows the tool has data of its own; with none, a line saying what it sees instead.
-    const own = h("label", { class: "check small", hidden: true }, r.real, h("span", {}, " Show the builder my own data", h("span", { class: "faint" }, ` · its screenshots then show ${cap.name} with your own entries instead of made-up sample data, and the builder's AI model sees them`)));
-    const none = h("div", { class: "small faint", hidden: true }, `${cap.name} has no data of its own yet, so the builder sees made-up sample data.`);
-    const longer = h("div", { class: "small faint" }, "A longer build than a change: two design passes. If one fails, nothing changes.");
-    if (!readOnly)
-      api(`/capabilities/${enc(cap.id)}/data`)
-        .then((data) => {
-          r.real.dataset.none = data?.rows ? "" : "1";
-          r.real.disabled = !data?.rows || build.disabled;
-          own.hidden = !data?.rows;
-          none.hidden = !!data?.rows;
-          if (!data?.sample) longer.textContent = "A longer build than a change: sample data first (it has none), then two design passes. If one fails, nothing changes.";
-        })
-        .catch(() => {});
-    return [
-      h("div", { class: "small muted" }, "The builder reviews screenshots of it and fixes the biggest problems, then the details. It keeps what the tool does and its character."),
-      note,
-      !readOnly && own,
-      !readOnly && none,
-      !readOnly && longer,
-    ];
-  };
   const details = (r) => {
     const d = r.d;
-    if (kind === "widgets") return [h("div", { class: "small muted row tight" }, d.template && (TEMPLATE_LABEL[d.template] ?? d.template), sizeList(d.sizes)), d.replaces && h("div", { class: "small muted" }, `Replaces the current “${d.replaces}” widget`), h("div", { class: "small faint" }, "The tool itself stays as it is.")];
+    if (kind === "widgets") return [h("div", { class: "small muted row tight" }, d.template && (TEMPLATE_LABEL[d.template] ?? d.template), sizeList(d.sizes)), d.replaces && h("div", { class: "small muted" }, `Replaces the current “${d.replaces}” widget`), h("div", { class: "small faint" }, "The app itself stays as it is.")];
     if (kind === "schedules") return [h("div", { class: "small muted" }, d.why), h("div", { class: "small faint" }, "Nothing gets built. Pause or change it under Info › Schedules.")];
-    if (kind === "polish") return polishDetails(r);
     const spec = d.spec ?? { operations: [], uses: [], hosts: [], secrets: [] };
     const on = plan ? plan.needs(d) : [];
     const existing = spec.uses.filter((u) => !on.includes(u));
@@ -1410,11 +1377,11 @@ function proposalCard(kind, list, ctx) {
     const p = preview(d);
     // What it builds on, needs and runs: always in view (the raw spec or brief stays behind "Show spec" or "Show brief").
     const block = h("div", { class: "inset-block stack-sm" }, details(r));
-    const name = kind === "widgets" ? d.title : kind === "schedules" ? d.operation : mode === "modify" ? `${cap.name} · v${ctx.nextVersion ?? (cap.version ?? 0) + 1}` : d.name;
+    const name = kind === "widgets" ? d.title : kind === "schedules" ? d.operation : mode === "modify" ? [`${cap.name} `, verChip(ctx.nextVersion ?? (cap.version ?? 0) + 1, { of: cap })] : d.name;
     // A change's brief says what it changes in the block below, not raw here.
-    const purpose = kind === "widgets" ? d.shows : kind === "schedules" ? cadenceText(d.cadence) : kind === "polish" ? "A second look at its design" : mode === "modify" ? !briefOf(d).CHANGES && d.request : d.purpose;
+    const purpose = kind === "widgets" ? d.shows : kind === "schedules" ? cadenceText(d.cadence) : mode === "modify" ? !briefOf(d).CHANGES && d.request : d.purpose;
     // A plain card names its template; a widget the tool draws has its sizes only.
-    const pills = kind === "widgets" ? [...(d.template ? [kindTag(TEMPLATE_LABEL[d.template] ?? d.template)] : []), sizeList(d.sizes, "pill")] : kind === "schedules" ? [kindTag("schedule", "accent")] : kind === "polish" ? [kindTag("polish", "accent")] : toolPills(d);
+    const pills = kind === "widgets" ? [...(d.template ? [kindTag(TEMPLATE_LABEL[d.template] ?? d.template)] : []), sizeList(d.sizes, "pill")] : kind === "schedules" ? [kindTag("schedule", "accent")] : toolPills(d);
     return h(
       "li",
       { class: "proposal-row" },
@@ -1428,20 +1395,15 @@ function proposalCard(kind, list, ctx) {
     build.disabled = true;
     // Where it ends, when that's another page: only while the owner is still here (hewn #346).
     const goOn = goAfter({ ignoreQuery: true });
-    rows.forEach((r) => ((r.box.disabled = true), r.real && (r.real.disabled = true)));
-    const reenable = () => (rows.forEach((r) => ((r.box.disabled = false), r.real && (r.real.disabled = r.real.dataset.none === "1"))), count());
+    rows.forEach((r) => (r.box.disabled = true));
+    const reenable = () => (rows.forEach((r) => (r.box.disabled = false)), count());
     try {
       // The model on the box's chip, for every build this starts.
       const ask = (await ctx.modelAsk?.()) ?? {};
       if (kind === "widgets") {
         const picked = chosen().map((r) => r.d);
         // A replacement keeps its widget's name, so it stays where it is on Home.
-        const b = await buildWidgets(cap, `Build exactly ${picked.length === 1 ? "this widget" : "these widgets"}:\n${picked.map((p, i) => `${i + 1}. ${p.replaces ? `Change the existing widget "${p.replaces}" (keep its name, give it a new operation version) into ` : ""}"${p.title}" (${p.template ? `a plain ${p.template} card` : "drawn in the tool's own look"}; ${p.sizes.join(", ")}): ${p.shows}`).join("\n")}`, messages, ask, fromThread);
-        return onBuilt(b);
-      }
-      if (kind === "polish") {
-        const b = await api(`/capabilities/${enc(cap.id)}/polish`, { method: "POST", body: { note: list[0].note ?? "", realData: !!rows[0].real?.checked, ...(messages?.length ? { conversation: messages } : {}), ...ask, ...(fromThread ? { thread: true } : {}) } });
-        invalidateCaps();
+        const b = await buildWidgets(cap, `Build exactly ${picked.length === 1 ? "this widget" : "these widgets"}:\n${picked.map((p, i) => `${i + 1}. ${p.replaces ? `Change the existing widget "${p.replaces}" (keep its name, give it a new operation version) into ` : ""}"${p.title}" (${p.template ? `a plain ${p.template} card` : "drawn in the app's own look"}; ${p.sizes.join(", ")}): ${p.shows}`).join("\n")}`, messages, ask, fromThread);
         return onBuilt(b);
       }
       if (kind === "schedules") {
@@ -1474,7 +1436,7 @@ function proposalCard(kind, list, ctx) {
       // New tools: side by side, or after the ones they build on.
       const p = buildPlan(chosen().map((r) => r.d));
       // Made on a held new tool: one tool takes its place, never several.
-      if ((held || failedBuild) && p.order.length > 1) throw new Error(`This ${held ? "continues one held tool" : "fixes one tool that failed"}: tick just that one here, and ask for the others from New.`);
+      if ((held || failedBuild) && p.order.length > 1) throw new Error(`This ${held ? "continues one held app" : "fixes one app that failed"}: tick just that one here, and ask for the others from New.`);
       const connections = new Map();
       const builds = new Map();
       const started = [];
@@ -1501,7 +1463,7 @@ function proposalCard(kind, list, ctx) {
       if (started.length === 1 && !failed.length) return onBuilt(started[0]);
       // Several at once: Home, where each new tool is a tile that fills in as it builds (or, asked for, where they went).
       finished?.();
-      toast(`Building ${started.length} tools`);
+      toast(`Building ${started.length} apps`);
       if (onSeveral) return onSeveral(started);
       goOn("#/");
     } catch (e) {
@@ -1513,11 +1475,11 @@ function proposalCard(kind, list, ctx) {
   build.dataset.build = "";
   build.recount = count;
   const n = rows.length;
-  const summary = kind === "widgets" ? plural(n, "widget") : kind === "schedules" ? plural(n, "schedule") : kind === "polish" ? "polish" : connection ? "connection" : mode === "modify" ? "change" : plural(n, "tool");
+  const summary = kind === "widgets" ? plural(n, "widget") : kind === "schedules" ? plural(n, "schedule") : connection ? "connection" : mode === "modify" ? "change" : plural(n, "app");
   const card = h(
     "div",
     { class: "card spec-card proposal" },
-    h("div", { class: "eyebrow" }, `Proposal · ${summary}`),
+    h("div", { class: "eyebrow" }, `Proposal: ${summary}`),
     h("ul", { class: "list" }, rows.map(row)),
     // Say what spends the owner's account before it happens (a schedule-only proposal builds nothing).
     kind !== "schedules" && !readOnly && h("div", { class: "small faint", "data-until-built": "" }, settings?.builder === "remote" ? `${builderLabel("remote")} builds it.` : `${settings?.builder ? builderLabel(settings.builder) : "Your builder"} builds it, on its own account: your subscription, API key or cloud provider.`),

@@ -16,7 +16,7 @@ import { intakeTurnText } from "@hewntools/host-workerd/surface/web.ts";
 import { intakePrompt } from "@hewntools/cli/intake.ts";
 import { MemorySecretStore } from "@hewntools/test-host/secrets.ts";
 import { nodePlatform } from "@hewntools/test-host/index.ts";
-import { FIXTURES, installFrom, installSeed, serve, setup } from "./helpers.ts";
+import { installSeed, serve, setup } from "./helpers.ts";
 
 const { turnOf } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/turns.js"))) as { turnOf: (reply: unknown) => { content: string } };
 
@@ -152,7 +152,7 @@ describe("a tool's thread", () => {
     await t.platform.settle(retry.buildId);
   });
 
-  test("a build from the thread is refused while a reply in it is on its way: a change, a Polish, widgets", async () => {
+  test("a build from the thread is refused while a reply in it is on its way: a change, widgets", async () => {
     await say("Add a notes field");
     let release: (r: IntakeReply) => void = () => {};
     answer = () => new Promise((res) => (release = res));
@@ -161,7 +161,6 @@ describe("a tool's thread", () => {
     try {
       for (const [path, body] of [
         ["modify", { request: "add notes", thread: true }],
-        ["polish", { thread: true }],
         ["widgets", { thread: true }],
       ] as const) {
         const r = await api(`/capabilities/running-log/${path}`, { method: "POST", body });
@@ -352,7 +351,6 @@ describe("a tool's thread", () => {
       { kind: "widgets", message: "Two widgets.", proposals: [{ title: "Today", template: "stat", sizes: ["s", "m"], shows: "the count", replaces: "old" }, { title: "Week", sizes: ["l"], shows: "a chart" }] },
       { kind: "ideas", message: "Some ideas.", ideas: [d, { request: "add a chart" }] },
       { kind: "schedules", message: "A schedule.", schedules: [{ operation: "sync", cadence: "hourly" }] },
-      { kind: "polish", message: "Polish it.", polish: { note: "the empty state" } },
       { kind: "new_tool", message: "That's a tool of its own.", draft: d },
       { kind: "draft", message: "Here's the change.", draft: { request: "add notes", connection: { mode: "modify", capabilityId: "garden", request: "add a field" } } },
     ];
@@ -417,7 +415,7 @@ describe("a tool's thread", () => {
     assert.deepEqual(shape(tool.capabilityId), ["user", "intake", tool.buildId], "the tool made after another keeps the conversation that made it");
   });
 
-  // #494: the four doors (the drawer, an agent over MCP, a Polish, Ask builder to fix) land in the one thread.
+  // #494: the doors (the drawer, an agent over MCP, Ask builder to fix) land in the one thread.
   test("an agent's change joins the thread as a build that names it, where it happened among the owner's turns (#494)", async () => {
     await say("Add a notes field");
     t.queue(() => {});
@@ -480,7 +478,7 @@ describe("a tool's thread", () => {
     assert.equal(th.builds[sent.buildId].request.request, "reword the purpose");
   });
 
-  test("a Polish and a fix from a build's page join the thread with the conversation in their panel; a retry adds nothing; each build once (#494)", async () => {
+  test("a fix from a build's page joins the thread with the conversation in its panel; a retry adds nothing; each build once (#494)", async () => {
     // A change that fails: its card is in the thread.
     t.queue(() => {
       throw new Error("the builder gave up");
@@ -495,14 +493,33 @@ describe("a tool's thread", () => {
     assert.equal(th.entries[0].buildId, failed.buildId);
     assert.equal(th.entries[2].buildId, fix.buildId);
     assert.ok(th.builds[fix.buildId].request.retryOf, "the fix's card says what it fixes");
-    // A Polish from the drawer's Polish (a tool with a screen): its conversation, then its card, once.
-    await installFrom(t.platform, join(FIXTURES, "ui-counter"), "UI Counter");
-    const polish = await t.platform.polish(USER, { capabilityId: "ui-counter", note: "a bolder look", conversation: [{ role: "user", content: "Polish it." }, { role: "intake", content: "A bolder look, same layout." }] });
-    const after = (await api("/capabilities/ui-counter/thread")).body;
-    assert.deepEqual(kinds(after), ["user:Polish it.", "intake:A bolder look, same layout.", "build"]);
-    assert.equal(after.builds[polish.buildId].request.polish, true);
-    await t.platform.settle(polish.buildId).catch(() => {});
-    assert.equal((await api("/capabilities/ui-counter/thread")).body.entries.filter((e: any) => e.kind === "build").length, 1);
+  });
+
+  test("a Polish from before Polish was removed (#692) still reads: its card in the thread, a later change's THREAD.md names it; its retry is refused, and nothing starts a new one", async () => {
+    // A failed Polish as an older Hewn recorded it, joined to the thread with the owner's conversation.
+    const id = "b-old-polish";
+    t.platform.registry.insertBuild({ id, capabilityId: "running-log", kind: "modify", request: { capabilityId: "running-log", request: "Polish: a bolder look", note: "a bolder look", polish: true }, requestedBy: USER.id, baseVersion: 1, builder: "script" });
+    t.platform.registry.updateBuild(id, { status: "failed" });
+    t.platform.registry.appendThread("running-log", { kind: "user", turn: { role: "user", content: "Polish it." } });
+    t.platform.registry.appendThread("running-log", { kind: "intake", turn: { role: "intake", content: "A bolder look, same layout." }, apart: true });
+    t.platform.registry.appendThread("running-log", { kind: "build", buildId: id });
+    const th = await thread();
+    assert.deepEqual(kinds(th), ["user:Polish it.", "intake:A bolder look, same layout.", "build"]);
+    assert.equal(th.builds[id].request.polish, true);
+    assert.equal(th.builds[id].status, "failed");
+    // Its retry (Retry, Ask builder to fix) is refused, saying what to do instead; no build opens.
+    const builds = t.platform.registry.recentBuilds(500).length;
+    await assert.rejects(t.platform.retryBuild(USER, id), /this was a Polish, which Hewn no longer has; ask for the change in the app's Change panel/);
+    await assert.rejects(t.platform.retryBuild(USER, id, { fix: true }), /this was a Polish/);
+    assert.equal(t.platform.registry.recentBuilds(500).length, builds);
+    // Hewn has no way to start one.
+    assert.equal((await api("/capabilities/running-log/polish", { method: "POST", body: { note: "bolder" } })).status, 404);
+    assert.equal((t.platform as unknown as Record<string, unknown>).polish, undefined);
+    // A later change of the owner's: THREAD.md names it as a Polish, with its note.
+    let seen = "";
+    t.queue((ws) => void (seen = existsSync(join(ws, "THREAD.md")) ? readFileSync(join(ws, "THREAD.md"), "utf8") : ""));
+    await t.build(() => t.platform.modify(USER, { capabilityId: "running-log", request: "Add a mood" }));
+    assert.match(seen, /Polish: a bolder look/, seen);
   });
 
   test("a retry of a change adds nothing to the thread: its card says how it went (#494)", async () => {

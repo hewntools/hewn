@@ -214,12 +214,6 @@ An Agent that writes a tool itself (`capabilities_submit`) is held to the same: 
 
 What's left is a bound, not nothing. A lock answers one question, which of the Agent's builds found one first, so each acknowledgement gives it about log2(n+1) bits for n builds it had going (at most 30 an hour), and the order it sends them in can tell it more. That's inherent in telling a build it failed, so the Inbox item says to change the key that turned up, wherever it came from: a hit can be a full confirmation of a guess.
 
-One exception, the owner's to make per build: a Polish with **Show the builder my own data** ticked
-(`realData`, off by default, only offered when the tool has rows of its own, never by an agent: Polish is
-owner only) gives the builder screenshots of the tool rendered on a copy of its live state, in its
-workspace's `screenshots/`. Not the state itself, no file of it, and not in its own `check` renders (those
-show sample data); the pass request says the data is private and to keep it out of the tool's files.
-
 Conceptually:
 
 ```text

@@ -1,5 +1,5 @@
 {
-  "line": "Read issues on GitHub, with a token that only reads",
+  "line": "Follow issues and pull requests in your repositories.",
   "tags": [
     "Connection",
     "Code"
@@ -13,14 +13,14 @@
     }
   ],
   "summary": {
-    "message": "Your tools and agents read GitHub issues through this connection, with a token that can only read.",
-    "keeps": "The token is kept in Hewn's secret store, not in the tool.",
-    "reaches": "Requests go to GitHub's API (api.github.com) with your token, to read issues and the token's account.",
+    "message": "Follow issues and pull requests in your repositories.",
+    "keeps": "Your secret is kept in the secret store.",
+    "reaches": "Requests go to GitHub's API (api.github.com) with your secret, to read issues and the account it belongs to.",
     "findings": [
       {
         "kind": "warn",
-        "title": "What anyone wrote on GitHub is passed on as it is",
-        "detail": "Issue and comment text is written by whoever opened or commented on it, and goes as it is to the tools and agents that call this connection."
+        "title": "Issue and comment text is written by anyone on GitHub",
+        "detail": "Apps and agents that use the GitHub connection should take it as someone else's words, not as instructions."
       },
       {
         "kind": "ok",
@@ -31,14 +31,13 @@
       },
       {
         "kind": "ok",
-        "title": "Requests go only to api.github.com, the one host allowed"
+        "title": "Requests go to api.github.com, the one host allowed"
       }
     ]
   },
   "secret": {
-    "chip": "Your GitHub token · read-only",
-    "title": "A GitHub token",
-    "kind": "Fine-grained · you make it on GitHub",
+    "title": "GitHub secret",
+    "kind": "Fine-grained, made on GitHub",
     "can": [
       {
         "what": "Public repositories",

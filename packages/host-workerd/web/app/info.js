@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, buttonWaits, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast } from "../kit.js";
+import { ago, api, appIcon, buttonWaits, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast, verChip } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
@@ -58,13 +58,16 @@ function statusPills(c, cap, all) {
           : c.saidNo
             ? h("span", { class: "pill with-dot" }, "you said no")
             : h("span", { class: "pill warn with-dot" }, "needs you"),
-    latest && h("span", { class: "pill" }, `v${c.version ?? latest.version}`),
+    // An Official App unchanged since: Official and its Official number, the one Official Apps give it (#672).
+    // A change since shows the number counted on from theirs ("3.1"), without Official: the owner changed it. Where it
+    // came from is in Versions, so no origin pill either.
+    cap.official ? [!String(cap.official).includes(".") && h("span", { class: "pill accent" }, "Official"), verChip(cap.official)] : latest && verChip(c.version ?? latest.version),
     // An install from a file says so once, in the origin pill.
     latest && !(latest.builder === "bundle" && cap.source) && h("span", { class: "pill" }, madeBy(latest, all).replace(/ You$/, " you")),
     latest && h("span", { class: "pill" }, ago(latest.createdAt)),
     // T4 Where it came from, when it was installed from outside (Hewn's words): Info only, Home stays clean.
     // The name the file gave, as a record: no glyph (data-bare-name).
-    cap.origin && h("span", { class: "pill accent", "data-bare-name": "" }, cap.origin),
+    !cap.official && cap.origin && h("span", { class: "pill accent", "data-bare-name": "" }, cap.origin),
   );
 }
 
@@ -89,7 +92,7 @@ function startOverDialog(c, hasSample) {
       });
       return [
         sheetHead(appIcon(c, { size: 44 }), `Start ${c.name} over?`),
-        h("p", { class: "muted" }, "Its data is emptied and the tool stays. A copy of its data is kept aside first."),
+        h("p", { class: "muted" }, "Its data is emptied and the app stays. A copy of its data is kept aside first."),
         h("label", { class: "field flush" }, h("span", { class: "label" }, `Type ${c.id} to confirm`), typed),
         hasSample && h("label", { class: "check" }, replay, " And replay the sample data"),
         sheetActions(h("button", { onclick: () => close(false) }, "Cancel"), go),
@@ -117,7 +120,7 @@ function agentsSection(c, agents, order) {
   const row = (a) => {
     const sw = h("input", { type: "checkbox", class: "switch", checked: a.canUse, "aria-label": `${a.name} can use ${c.name}` });
     const sub = h("span", { class: "sub" });
-    const words = () => (sub.textContent = a.default === "some" ? "Only some tools" : a.canUse ? "Every tool" : "Every tool but this one");
+    const words = () => (sub.textContent = a.default === "some" ? "Only some apps" : a.canUse ? "Every app" : "Every app but this one");
     const set = async (canUse, undo) => {
       await api(`/capabilities/${enc(c.id)}/agents/${enc(a.id)}`, { method: "PUT", body: { canUse } });
       a.canUse = sw.checked = canUse;
@@ -376,7 +379,7 @@ async function infoPage(id) {
     return h(
       "li",
       { class: "model-cap-row" },
-      h("div", { class: "grow" }, h("span", {}, "Monthly cap"), h("span", { class: "sub" }, "Its own, besides the cap for all tools")),
+      h("div", { class: "grow" }, h("span", {}, "Monthly cap"), h("span", { class: "sub" }, "Its own, besides the cap for all apps")),
       h("span", { class: "row tight nowrap" }, !m.host && h("span", { class: "small faint" }, "$"), input, m.host && h("span", { class: "small faint" }, unit), save),
     );
   };
@@ -391,7 +394,7 @@ async function infoPage(id) {
         { class: "site-ask" },
         h("li", {}, `${cap.name} wasn't built to reach this site, so Hewn blocked it.`),
         h("li", {}, `Allow saves a new version of ${cap.name} that can reach it. It's in its versions, and going back to the one before undoes it.`),
-        h("li", {}, "Allow it only if you know why the tool needs it."),
+        h("li", {}, "Allow it only if you know why the app needs it."),
       ),
       confirm: "Allow",
     });
@@ -399,7 +402,7 @@ async function infoPage(id) {
     const waited = buttonWaits(btn, "Saving…");
     // The new version is waited for as a model change's is: a dropped connection doesn't lose it.
     await quickBuild(() => api(`/capabilities/${enc(id)}/sites/allow`, { method: "POST", body: { host: b.host } }))
-      .then((v) => (waited(false), v && (toast(`v${v.resultVersion} can reach ${b.host}`), refresh())))
+      .then((v) => (waited(false), v && (toast([verChip(v.resultVersion, { of: c }), ` can reach ${b.host}`]), refresh())))
       .catch((e) => (waited(), fail(e)));
   };
   const ignoreSite = (b) => api(`/capabilities/${enc(id)}/sites/ignore`, { method: "POST", body: { host: b.host } }).then(() => (toast("Put away"), refresh()), fail);
@@ -445,7 +448,7 @@ async function infoPage(id) {
       h(
         "li",
         {},
-        h("div", { class: "grow" }, h("span", {}, "Start over"), h("span", { class: "sub" }, "Empty it, keep the tool · a backup is kept")),
+        h("div", { class: "grow" }, h("span", {}, "Start over"), h("span", { class: "sub" }, "Empty it, keep the app · a backup is kept")),
         h("button", { class: "sm danger", onclick: () => startOverDialog(c, hasSample).then((ok) => ok && again()) }, "Start over…"),
       ),
     ),
@@ -488,7 +491,7 @@ async function infoPage(id) {
     drawRules();
     toast(message, undo ? { undo: () => saveRules(before, "Restored").catch(fail) } : {});
   };
-  const ruleInput = h("input", { type: "text", placeholder: "Add a rule for this tool…", "aria-label": "New rule" });
+  const ruleInput = h("input", { type: "text", placeholder: "Add a rule for this app…", "aria-label": "New rule" });
   const ruleForm = h(
     "form",
     { class: "row tight info-rule", onsubmit: (e) => (e.preventDefault(), ruleInput.value.trim() && saveRules([...rules, ruleInput.value.trim()], "Rule added").then(() => (ruleInput.value = ""), fail)) },
@@ -498,7 +501,7 @@ async function infoPage(id) {
   const ruleList = h("ul", { class: "list" });
   const drawRules = () => put(ruleList, rules.map((line, n) => h("li", {}, h("span", { class: "grow" }, line), h("button", { class: "sm ghost", onclick: () => saveRules(rules.filter((_, k) => k !== n), "Rule removed", true).catch(fail) }, "Remove"))));
   drawRules();
-  const instructions = section("Instructions", [ruleList, ruleForm, h("div", { class: "small faint info-rule-hint" }, "The builder reads these on every change. Rules for every tool are under ", h("a", { href: "#/settings/ai" }, "Settings › AI"), ".")], { order: 5 });
+  const instructions = section("Instructions", [ruleList, ruleForm, h("div", { class: "small faint info-rule-hint" }, "The builder reads these on every change. Rules for every app are under ", h("a", { href: "#/settings/ai" }, "Settings › AI"), ".")], { order: 5 });
 
   const versions = section("Versions", h("ul", { class: "list" }, cap.versions.slice(0, 2).map((v) => versionRow(c, v, version, all))), {
     order: 6,
@@ -548,7 +551,7 @@ function updateBand(u) {
   // Updates for this tool were turned off (the Updates sheet): the way back, after which the band shows.
   if (!u.offered) {
     const again = h("button", { class: "sm" }, "Turn updates on again");
-    const line = h("div", { class: "notice info info-notice upd-band upd-off-band" }, h("span", { class: "grow" }, "Updates from Official Tools are off for this tool."), again);
+    const line = h("div", { class: "notice info info-notice upd-band upd-off-band" }, h("span", { class: "grow" }, "Updates from Official Apps are off for this app."), again);
     again.addEventListener("click", async () => {
       const waited = buttonWaits(again);
       try {
@@ -570,10 +573,10 @@ function updateBand(u) {
     h(
       "span",
       { class: "grow" },
-      h("span", { class: "upd-line" }, h("b", {}, `v${u.to} is available`), u.line && ` · ${u.line}`),
-      needs ? firstNotice(u.missing, undefined, { subject: `v${u.to}`, cls: "upd-sub upd-needs" }) : h("span", { class: "upd-sub" }, "Data, secrets, settings and schedules stay as they are."),
+      h("span", { class: "upd-line" }, h("b", {}, verChip(u.official.to), " is available"), u.line && ` · ${u.line}`),
+      needs ? firstNotice(u.missing, undefined, { subject: verChip(u.official.to), cls: "upd-sub upd-needs" }) : h("span", { class: "upd-sub" }, "Data, secrets, settings and schedules stay as they are."),
     ),
-    // What changed: this update in the Updates sheet, in this tool's numbers, with what each Official version since brings.
+    // What changed: this update in the Updates sheet, in Official Apps' numbers, with what each Official version since brings.
     h("span", { class: "row tight" }, h("button", { class: "link sm", onclick: () => updatesSheet(u.capabilityId) }, "What changed ›"), update),
   );
 }
@@ -586,7 +589,8 @@ async function connectionPage(c, cap, all, agents, calls) {
   const ops = runnableOps(cap);
   const signIn = cap.operations.some((o) => o.name === "connect");
   const healthLine = h("div", { class: "muted row tight" }, skeleton("40%"));
-  const healthRow = h("li", {}, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, "Checking…")));
+  // Its health check among the operations only when it fails: connected, the line under its name says it all (#673).
+  const healthRow = h("li", { hidden: true });
   const config = cap.authorization?.config ?? [];
   const inputs = config.map((x) => ({ x, input: h("input", { type: "text", value: x.value ?? "", placeholder: x.description, autocomplete: "off" }) }));
   const save = h("button", { class: "primary sm" }, "Save");
@@ -602,7 +606,8 @@ async function connectionPage(c, cap, all, agents, calls) {
     }
   });
   // A boolean: a count of 0 would be drawn as the text "0" (h() skips only false, null, undefined and "").
-  const needsSetup = !cap.status.ready && (requiredGrants(cap.status).length > 0 || cap.status.missingConfig.length > 0);
+  // A key it needs and hasn't got (removed, or a version rolled back to) is set up here too, unless a sign-in brings it.
+  const needsSetup = !cap.status.ready && (requiredGrants(cap.status).length > 0 || cap.status.missingConfig.length > 0 || (!signIn && cap.status.missingSecrets.length > 0));
   view(
     backBar("Connections", "#/connections", toolActions(c, { rename: () => inlineRename(c, name), extra: shareButton(c) })),
     sandboxNotice(),
@@ -657,8 +662,14 @@ async function connectionPage(c, cap, all, agents, calls) {
   api(`/capabilities/${enc(id)}/health`)
     .then((hl) => {
       const [dot, word] = HEALTH[hl.status] ?? ["warn", hl.status];
-      put(healthLine, h("span", { class: `dot ${dot}` }), `${word} · checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, ` · ${hl.detail}`));
-      put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, `Checked ${ago(hl.checkedAt)}${hl.detail ? ` · ${hl.detail}` : ""}`)), h("span", { class: `pill ${dot}` }, hl.status === "connected" ? "ok" : word.toLowerCase()));
+      // Connected: the word and what it reaches (its detail), nothing more (#673). One that fails says when it was
+      // checked too, for the owner to tell an old failure from a new one.
+      const ok = hl.status === "connected";
+      put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
+      if (!ok) {
+        put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, `Checked ${ago(hl.checkedAt)}${hl.detail ? `, ${hl.detail}` : ""}`)), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
+        healthRow.hidden = false;
+      }
     })
     .catch((e) => put(healthLine, h("span", { class: "dot danger" }), e.message));
 }

@@ -164,7 +164,7 @@ export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "ba
   if (backupDir !== undefined) {
     if (!backupDir) delete next.backupDir;
     else if (typeof backupDir !== "string" || !isAbsolute(backupDir)) bad.push("The backup folder must be an absolute path, such as /Volumes/Backup/hewn or ~/Dropbox/hewn-backups.");
-    else if (holdsHome(backupDir, home.root)) bad.push("The backup folder can't be / or a folder Hewn's home is in.");
+    else if (holdsHome(backupDir, home.root)) bad.push("The backup folder can't be / or a folder that holds the Hewn home.");
     else if (SYSTEM_FOLDERS.some((f) => holdsHome(backupDir, f))) bad.push("The backup folder can't be a system or tool folder (such as /usr/local or /opt/homebrew), or one that holds one.");
     else {
       try {
@@ -229,7 +229,7 @@ export function unreadJobsLine(home: Home, opts: { hosted?: boolean } = {}): str
   const raw: Record<string, unknown> = existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : {};
   const keys = (["builder", "intake"] as const).filter((k) => raw[k] !== undefined);
   if (!keys.length) return undefined;
-  return `platform.json has ${keys.map((k) => `"${k}"`).join(" and ")}, which hewn serve doesn't read: who builds tools is chosen in Settings › AI (hewn open). Remove ${keys.length > 1 ? "them" : "it"} from ${p} to stop this line.`;
+  return `platform.json has ${keys.map((k) => `"${k}"`).join(" and ")}, which hewn serve doesn't read: who builds apps is chosen in Settings › AI (hewn open). Remove ${keys.length > 1 ? "them" : "it"} from ${p} to stop this line.`;
 }
 
 /** An empty platform.json: every setting starts at its default. */

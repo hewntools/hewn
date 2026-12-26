@@ -1,11 +1,11 @@
 {
   "id": "garmin-trend",
   "name": "Garmin Trend",
-  "purpose": "See how your training and recovery are trending over the last four weeks, from Garmin: training time, sleep, overnight HRV, Body Battery and steps, the last 7 days against the 3 weeks before. On its screen, on Home and for your agents. Garmin keeps your data; nothing is written there.",
-  "description": "The last 28 days come through the Garmin connection's get_sleep, get_steps, get_recovery and list_activities, and are kept a row a day, which the screen, the widget and the trend are drawn from. Each measure compares the last 7 days with the 21 days before: within 5% it is steady. Activities are added up per day and per kind; Garmin's identifiers are not kept. Nothing is written to Garmin. brief_lines gives Daily Brief a line for last night and one for the trend.",
+  "purpose": "See how your training and recovery are trending over four weeks, from Garmin.",
+  "description": "The last 28 days come through the Garmin connection's get_sleep, get_steps, get_recovery and list_activities, and are kept a row a day, which the page, the widget and the trend are drawn from. Each measure compares the last 7 days with the 21 days before: within 5% it is steady. Activities are added up per day and per kind; Garmin's identifiers are not kept. Nothing is written to Garmin. brief_lines gives Daily Brief a line for last night and one for the trend.",
   "abi": "2.9",
   "license": "Apache-2.0",
-  "hue": 205,
+  "hue": 274,
   "tags": [
     "garmin",
     "training",
@@ -33,7 +33,7 @@
       "name": "refresh",
       "version": 1,
       "sideEffect": "write",
-      "description": "Read the last 28 days from Garmin again (sleep, steps, HRV and Body Battery, activities) and keep them, then give the trend as trend does. A source that can't be read leaves its days as they were, and error says why.",
+      "description": "Read the last 28 days from Garmin again and keep them. Reads sleep, steps, HRV and Body Battery, and activities, then gives the trend as trend does. A source that can't be read leaves its days as they were, and error says why.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -385,7 +385,7 @@
       "name": "trend",
       "version": 1,
       "sideEffect": "read",
-      "description": "The training and recovery trend from the days kept (refresh reads Garmin again): for each measure the last 7 days against the 21 days before, with its direction; four weeks of totals; last night; and each of the 28 days.",
+      "description": "The training and recovery trend from the days kept. For each measure it gives the last 7 days against the 21 days before, with its direction, then four weeks of totals, last night and each of the 28 days. refresh reads Garmin again.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -737,7 +737,7 @@
       "name": "save_days",
       "version": 1,
       "sideEffect": "write",
-      "description": "Save days in place of what's kept for those days. They are kept apart from Garmin's: the next read from Garmin replaces all of them. Nothing goes to Garmin.",
+      "description": "Save days in place of what's kept for those days. They are kept apart from Garmin's: the next read from Garmin replaces all of them.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

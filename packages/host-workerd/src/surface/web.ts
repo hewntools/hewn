@@ -15,7 +15,7 @@ import type { HubCard } from "@hewntools/core/platform/sharing.ts";
 import type { Schedule } from "@hewntools/core/schedules.ts";
 import { failureOf, MAX_TURN_CHARS } from "@hewntools/core/platform/builds.ts";
 import { type BuildTurn, type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
-import { SKILL_URL } from "@hewntools/core/skill.ts";
+import { isSkillUrl } from "@hewntools/core/skill.ts";
 import type { IntakeProgress, IntakeReply, IntakeRequest } from "./intake-types.ts";
 import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type Hosted, type SurfaceHost, type TunnelStatus } from "./host.ts";
 import { loadOfTicket, passesOf, readAsk, rememberRenewal } from "./allow-asks.ts";
@@ -173,7 +173,7 @@ async function recentCalls(platform: Platform, owner: Agent, limit: number, perC
   return calls.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
 }
 
-/** The Agent Skill "build a Hewn tool" (SKILL_URL), public like the design system: any agent may load it, here or where it reaches MCP. */
+/** The Agent Skill "build a Hewn app" (SKILL_URL), public like the design system: any agent may load it, here or where it reaches MCP. */
 export const skillResponse = (platform: Platform) =>
   new Response(platform.skill(), { status: 200, headers: { "content-type": "text/markdown; charset=utf-8", "x-content-type-options": "nosniff", "cache-control": "no-cache", "access-control-allow-origin": "*" } });
 
@@ -184,7 +184,7 @@ export async function handleWeb(platform: Platform, host: SurfaceHost, site: Sit
   if (asset) return asset;
   // The frame a tool's own widget is drawn in: no data in it, so no session is asked for.
   if (path === "/widget-frame" && req.method === "GET") return widgetFrame(site.web, req);
-  if (path === SKILL_URL && req.method === "GET") return skillResponse(platform);
+  if (isSkillUrl(path) && req.method === "GET") return skillResponse(platform);
   const command = site.kind === "public" ? "hewn open --print" : "hewn open";
   /** Signed out: the command to run, or (hosted) the host's sign-in, after `hostedLead`. */
   const signIn = (status: number, title: string, line: string, cmd: string, hostedLead = "") =>
@@ -300,11 +300,17 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     switch (`${method} ${sub ?? ""}`) {
       case "GET ": {
         const m = platform.get(owner, id);
+        // #672 The numbers the owner sees, for an app from Official Apps: theirs, and changes since counted on from it.
+        const labels = platform.versionLabels(id);
+        const active = platform.registry.getCapability(id)?.activeVersion;
         return {
           ...m,
           // Where it came from, when it was installed from outside, in Hewn's words (Info's pill).
           origin: m.source ? sourceWords(m.source, true) : null,
-          versions: platform.registry.versions(id),
+          // An app from Official Apps: the number Info shows for its live version, Official Apps' ("3"), or a change since
+          // counted on from it ("3.1"), #672. Null for any other.
+          official: (active && labels?.get(active)) ?? null,
+          versions: platform.registry.versions(id).map((v) => ({ ...v, label: labels?.get(v.version) ?? null })),
           grants: [...platform.granted(id)],
           authorization: platform.authorization(id),
           // Sites it tried and Hewn blocked (Info, under Allowed to, with Allow and Ignore).
@@ -336,13 +342,6 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
           platform.modify(owner, { capabilityId: id, request: body.request, ...(body.after ? { after: String(body.after) } : {}), ...(body.schedules !== undefined ? { schedules: body.schedules } : {}), ...(body.held !== undefined ? { held: body.held } : {}), ...(body.failed !== undefined ? { failed: body.failed } : {}), ...pick(body, ["model", "effort"]), ...(conversation !== undefined ? { conversation } : {}) });
         // `thread`: built from the tool's thread, with the conversation going on there (not the client's copy of it).
         return body.thread === true && body.held === undefined && body.failed === undefined ? buildFromThread(platform, owner, id, start) : start(body.conversation);
-      }
-      // Polish: the passes on a tool already live (owner only). `realData`: the builder sees a copy of the tool's own data.
-      case "POST polish": {
-        const body = await readJson(req);
-        const start = (conversation: BuildTurn[] | undefined) =>
-          platform.polish(owner, { capabilityId: id, ...(body.note !== undefined ? { note: body.note } : {}), ...(body.realData !== undefined ? { realData: body.realData } : {}), ...pick(body, ["model", "effort"]), ...(conversation !== undefined ? { conversation } : {}) });
-        return body.thread === true ? buildFromThread(platform, owner, id, start) : start(body.conversation);
       }
       // The tool's thread (#482): its turns, its builds and the versions they made, and a reply on its way.
       case "GET thread":
@@ -941,7 +940,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     // Hewn's to fill in, never the client's.
     delete body.threadBefore;
     if (body.thread === true) {
-      if (body.mode !== "modify" || !body.capabilityId || body.polish) throw new PlatformError("invalid_request", "a thread is a tool's: mode modify, with its capabilityId");
+      if (body.mode !== "modify" || !body.capabilityId) throw new PlatformError("invalid_request", "a thread is a tool's: mode modify, with its capabilityId");
       if (typeof body.turn?.content !== "string" || !body.turn.content.trim()) throw new PlatformError("invalid_request", "turn: the owner's message, as text");
       const capabilityId = body.capabilityId;
       if (threadReplies.has(capabilityId)) throw new PlatformError("conflict", "A reply in this thread is on its way. Wait for it, or stop it where it was sent.");
@@ -979,7 +978,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       const finish = (reply?: IntakeReply, error?: string) => {
         thread?.end(platform, owner, reply);
         const turn = body.messages.filter((m) => m.role === "user").length;
-        const outcome = !reply ? `ERROR ${error}` : reply.kind === "questions" ? `${reply.questions.length} question(s)` : reply.kind === "widgets" ? `${reply.proposals.length} widget proposal(s)` : reply.kind === "polish" ? "polish" : reply.kind === "ideas" ? `${reply.ideas.length} idea(s)` : reply.kind === "schedules" ? `${reply.schedules.length} schedule(s)` : reply.kind === "answer" ? "answer" : reply.kind === "new_tool" ? "new tool (for New tool)" : "draft";
+        const outcome = !reply ? `ERROR ${error}` : reply.kind === "questions" ? `${reply.questions.length} question(s)` : reply.kind === "widgets" ? `${reply.proposals.length} widget proposal(s)` : reply.kind === "ideas" ? `${reply.ideas.length} idea(s)` : reply.kind === "schedules" ? `${reply.schedules.length} schedule(s)` : reply.kind === "answer" ? "answer" : reply.kind === "new_tool" ? "new tool (for New tool)" : "draft";
         host.log(
           `web intake ${body.mode}${body.capabilityId ? ` ${body.capabilityId}` : ""} turn ${turn} → ${outcome} (${Math.round((Date.now() - started) / 1000)}s)`,
         );
@@ -1128,10 +1127,11 @@ export function intakeTurnText(reply: IntakeReply): string {
       return join([r.message, `IDEAS\n${(r.ideas ?? []).map((d: any, i: number) => `${i + 1}. ${draft(d)}`).join("\n\n")}`]);
     case "schedules":
       return join([r.message, `SCHEDULES\n${schedules(r.schedules)}`]);
+    // A thread's Polish from before Polish was removed (#692).
     case "polish":
       return join([r.message, `POLISH${r.polish?.note ? `\nNote: ${r.polish.note}` : ""}`]);
     case "new_tool":
-      return join([r.message, `NEW TOOL (not built from here: the owner starts it from New tool)\n${draft(r.draft ?? {})}`]);
+      return join([r.message, `NEW TOOL (not built from here: the owner starts it from New app)\n${draft(r.draft ?? {})}`]);
     default:
       return join([r.message, `DRAFT\n${draft(r.draft ?? {})}`]);
   }
@@ -1306,6 +1306,7 @@ async function capabilityList(platform: Platform, owner: Agent) {
     // Its kind only: the icon itself is fetched by the page, and Home asks for this list again and again.
     const iconKind = await platform.iconKind(c.id).catch(() => null);
     const last = latest.get(c.id);
+    const labels = platform.versionLabels(c.id);
     caps.push({
       ...c,
       hasIcon: !!iconKind,
@@ -1317,6 +1318,10 @@ async function capabilityList(platform: Platform, owner: Agent) {
       // Get started as shipped with Hewn (unchanged since Official Tools made it): its screen may ask Hewn to open a sheet.
       getStarted: shippedGetStarted(platform, c.id),
       version: row?.activeVersion ?? null,
+      // An app from Official Apps: the number its top bar shows ("3", or "3.1" for a change since), and its versions'
+      // (verOf counts on from them for one still to come), #672. Null for any other.
+      official: (row?.activeVersion && labels?.get(row.activeVersion)) ?? null,
+      labels: labels ? Object.fromEntries(labels) : null,
       requests: platform.registry.accessRequests(c.id).length,
       // Not ready only because the owner said no (Deny) to what it asks: nothing to nag about.
       saidNo: !c.ready && !!platform.readiness(c.id).onlySaidNo,
@@ -1547,7 +1552,7 @@ async function getStartedRow(platform: Platform, host: Partial<Pick<SurfaceHost,
   const card = shelf.some((x) => x.id === GET_STARTED) ? platform.hubCards(WEB_USER, shelf).find((c) => c.id === GET_STARTED) : undefined;
   if (!card) return [];
   // Its tile, as Official Tools show it: the row is drawn before it's installed.
-  return [{ kind: "get-started", id: GET_STARTED, title: `${card.name} is in Official Tools`, detail: "Set up Hewn step by step.", severity: "info", action: `Add ${card.name} ›`, getStarted: { id: card.id, name: card.name, icon: card.icon } }];
+  return [{ kind: "get-started", id: GET_STARTED, title: `${card.name} is in Official Apps`, detail: "Set up Hewn step by step.", severity: "info", action: `Add ${card.name} ›`, getStarted: { id: card.id, name: card.name, icon: card.icon } }];
 }
 export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, "version"> & Partial<Pick<SurfaceHost, "settings" | "hosted" | "shelf">>): Promise<InboxItem[]> {
   const version = host.version ? await host.version().catch(() => undefined) : undefined;
@@ -1759,7 +1764,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     const unasked = (grants: string[]) => platform.authorization(c.id).items.filter((i) => !i.approved && grants.includes(i.grant));
     const askWords = (first: ReturnType<typeof unasked>[number]) =>
       first.kind === "capability"
-        ? `wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another tool"}${first.optional ? " · optional" : ""}`
+        ? `wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another app"}${first.optional ? " · optional" : ""}`
         : first.kind === "host"
           ? `wants to reach ${first.grant.slice(5).replace(/^config:/, "")}`
           : first.kind === "secret"
@@ -1800,7 +1805,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   for (const k of platform.keyExpiries(owner).filter((x) => x.daysLeft <= 7)) {
     const when = new Date(`${k.expiresOn}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
     const days = k.daysLeft;
-    needs.push({ kind: "model-key", id: k.provider, title: `${k.label} API key`, detail: days < 0 ? `expired on ${when}: tools that use it can't think` : days === 0 ? "expires today" : `expires on ${when}, in ${days} day${days === 1 ? "" : "s"}`, severity: days <= 0 ? "danger" : "warn", action: "Replace…" });
+    needs.push({ kind: "model-key", id: k.provider, title: `${k.label} secret`, detail: days < 0 ? `expired on ${when}: apps that use it can't think` : days === 0 ? "expires today" : `expires on ${when}, in ${days} day${days === 1 ? "" : "s"}`, severity: days <= 0 ? "danger" : "warn", action: "Replace…" });
   }
 
   // Model spend: 80% of the month's cap, and caps that refuse calls now.
@@ -1862,7 +1867,7 @@ async function modelNotices(host: SurfaceHost): Promise<InboxItem[]> {
   const pinned = jobModel(s, "builder", s.builder).model;
   if (!pinned || !host.modelCatalog) return [];
   const upgrade = (await host.modelCatalog(s.builder).catch(() => undefined))?.models.find((m) => m.id === pinned)?.upgrade;
-  return upgrade ? [{ kind: "builder-model", id: "builder", title: "Builds tools", detail: `${upgrade} replaces ${pinned}`, severity: "warn", action: "Change…" }] : [];
+  return upgrade ? [{ kind: "builder-model", id: "builder", title: "Builds apps", detail: `${upgrade} replaces ${pinned}`, severity: "warn", action: "Change…" }] : [];
 }
 
 /**

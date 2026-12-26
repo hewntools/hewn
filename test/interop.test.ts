@@ -343,6 +343,7 @@ describe("capability ↔ capability interop", () => {
 
     // Installed: asked for, but it doesn't hold the tool back; the call fails until it's allowed.
     await installFrom(t.platform, join(import.meta.dirname, "..", "seeds", "reading-list"));
+    t.platform.approveGrants(USER, "reading-list"); // its own hosts, for covers (#689)
     st = t.platform.readiness("run-reader");
     assert.equal(st.ready, true);
     assert.deepEqual(st.pendingGrants, ["capability:reading-list/list_books@1"]);

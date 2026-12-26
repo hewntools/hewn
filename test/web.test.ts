@@ -1114,7 +1114,8 @@ describe("web client (owner surface)", () => {
     test("Home widgets: gallery, layout, refresh; the renderer is a platform asset", async () => {
       await installFrom(platform, resolve(FIX, "widget-counter"));
       const home = (await api("/home")).json;
-      assert.deepEqual(home.gallery.map((g: any) => [g.capabilityId, g.widgets.map((w: any) => w.name)]), [["widget-counter", ["count"]]]);
+      // The gallery holds every installed tool's widgets: an earlier step installed Idea Tracker as my-ideas, with its own.
+      assert.deepEqual(home.gallery.find((g: any) => g.capabilityId === "widget-counter")?.widgets.map((w: any) => w.name), ["count"]);
       const entries = [{ type: "widget", key: "w1", id: "widget-counter", widget: "count", size: "medium" }, { type: "icon", id: "ui-counter" }];
       const put = await api("/home/layout", { method: "PUT", body: { entries } });
       assert.equal(put.status, 200);

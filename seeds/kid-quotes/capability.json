@@ -1,17 +1,17 @@
 {
   "id": "kid-quotes",
   "name": "Kid Quotes",
-  "purpose": "Catch the funny and wise things the kids say before they're forgotten, each dated with the child's age at the time, and bring one back on Home, preferring 'on this day' in earlier years.",
+  "purpose": "Write down the funny and wise things your kids say, and see one again on Home.",
   "abi": "2.8",
   "license": "Apache-2.0",
-  "hue": 45,
+  "hue": 318,
   "tags": ["family", "kids", "memories"],
   "ui": { "available": true },
   "operations": [
     {
       "name": "add_kid",
       "version": 1,
-      "description": "Add a kid (name unique, case-insensitive) with an optional birthdate, used to give each quote the kid's age at the time.",
+      "description": "Add a kid, with a birthdate if you like, so each quote shows their age at the time. The name is unique, case-insensitive.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -35,7 +35,7 @@
     {
       "name": "list_kids",
       "version": 1,
-      "description": "All kids by name, with birthdate, current age, how many quotes each has and when their newest quote was added.",
+      "description": "See your kids, with their age and how many quotes each has. By name, with birthdate and when their newest quote was added.",
       "sideEffect": "read",
       "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
       "outputSchema": {
@@ -57,7 +57,7 @@
     {
       "name": "add_quote",
       "version": 1,
-      "description": "Save something a kid said. kid is a name (case-insensitive) or id; an unknown kid is an error. said_on defaults to today  and can't be before the kid's birthdate. Returns the quote with age_at_time ('4 y 7 m') when the birthdate is known, else null.",
+      "description": "Write down something a kid said. kid is a name (case-insensitive) or id, and an unknown kid is an error. said_on defaults to today and can't be before the kid's birthdate. Returns the quote with age_at_time ('4 y 7 m') when the birthdate is known, else null.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -80,7 +80,7 @@
           "context": { "type": ["string", "null"] },
           "said_on": { "type": "string" },
           "created_at": { "type": "string" },
-          "age_at_time": { "type": ["string", "null"], "description": "e.g. '4 y 7 m', '4 y', '7 m'; null without a birthdate" }
+          "age_at_time": { "type": ["string", "null"], "description": "e.g. '4 y 7 m', '4 y', '7 m', or null without a birthdate" }
         },
         "required": ["id", "kid_id", "kid", "text", "context", "said_on", "created_at", "age_at_time"]
       }
@@ -88,7 +88,7 @@
     {
       "name": "update_quote",
       "version": 1,
-      "description": "Change a quote by id. Only the given fields change; context null or '' clears it.",
+      "description": "Change a quote. Only the given fields change, and context null or '' clears it.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -120,7 +120,7 @@
     {
       "name": "delete_quote",
       "version": 1,
-      "description": "Permanently delete a quote by id.",
+      "description": "Delete a quote.",
       "sideEffect": "destructive",
       "inputSchema": {
         "type": "object",
@@ -137,7 +137,7 @@
     {
       "name": "list_quotes",
       "version": 1,
-      "description": "Quotes, newest said_on first. Filter by kid (name or id), q (substring of the text or context, case-insensitive) and year. total is the count before paging.",
+      "description": "See your quotes, newest first, by kid, by year or by words in them. Filter by kid (name or id), q (substring of the text or context, case-insensitive) and year. total is the count before paging.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
@@ -178,7 +178,7 @@
     {
       "name": "on_this_day",
       "version": 1,
-      "description": "Quotes said on the same month-day (±3 days, across year boundaries) in earlier years than date (default today), newest first, each with years_ago.",
+      "description": "See quotes said around this day in earlier years. The same month-day ±3 days (across year boundaries), in years before date (default today), newest first, each with years_ago.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
@@ -217,7 +217,7 @@
     {
       "name": "next_widget_quote",
       "version": 1,
-      "description": "Pick the quote the Home widget shows next and store it: an on-this-day quote not yet shown today, otherwise a random quote other than the current one. Only quotes whose widget line (text plus attribution) fits in 280 characters count. quote is null when there are none; pool is how many it chose from. date (default today) is for replays and tests.",
+      "description": "Show another quote on Home. An on-this-day quote not yet shown today comes first, otherwise a random quote other than the current one, and it is stored as the widget's quote. Only quotes whose widget line (text plus attribution) fits in 280 characters count. quote is null when there are none, and pool is how many it chose from. date (default today) is for replays and tests.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -253,12 +253,12 @@
     {
       "name": "widget_kid_quote",
       "version": 1,
-      "description": "Widget: the quote next_widget_quote picked, or the newest quote that fits if none was picked, in Kid Quotes' own look: a speech bubble in the kid's colour, who said it, how old they were and when, a tap for another one, and on the large size a life line per kid with a dot for each quote. Returns what its layout (ui/widgets/kid_quote.html) is filled with, and its plain words as text ('\"…\" — Name, 4 y 7 m, March 2025'; 'Add the first quote' before there is one).",
+      "description": "A quote on Home, with who said it, how old they were and when, and a tap for another one. It shows the quote next_widget_quote picked, or the newest quote that fits if none was picked, in a speech bubble in the kid's colour, and on the large size a life line per kid with a dot for each quote. Returns what its layout (ui/widgets/kid_quote.html) is filled with, and its plain words as text ('\"…\" — Name, 4 y 7 m, March 2025', or 'Add the first quote' before there is one).",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Date for the on-this-day caption; default today" }
+          "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Date for the on-this-day caption, default today" }
         },
         "additionalProperties": false
       },
@@ -269,7 +269,7 @@
     {
       "name": "kid_quote",
       "version": 1,
-      "title": "Kid quote",
+      "title": "Quote",
       "operation": "widget_kid_quote@1",
       "layout": "ui/widgets/kid_quote.html",
       "sizes": ["strip", "small", "medium", "large"],
