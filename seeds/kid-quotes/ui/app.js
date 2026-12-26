@@ -579,11 +579,14 @@ function renderSpot(animate = false) {
   card.setAttribute("style", kidVars(s.q.kid_id));
   $("spot-label").textContent = spotLabel(s);
   $("spot-text").textContent = s.q.text;
+  // replaceChildren writes a null as the text "null": a quote with no context leaves it out.
   $("spot-by").replaceChildren(
-    avatar(s.q.kid_id, s.q.kid, true),
-    el("span", { class: "name" }, s.q.kid, s.q.age_at_time ? el("span", { class: "when", text: ` at ${s.q.age_at_time}` }) : null),
-    el("span", { class: "when", text: formatDate(s.q.said_on) }),
-    s.q.context ? el("span", { class: "when", text: s.q.context }) : null,
+    ...[
+      avatar(s.q.kid_id, s.q.kid, true),
+      el("span", { class: "name" }, s.q.kid, s.q.age_at_time ? el("span", { class: "when", text: ` at ${s.q.age_at_time}` }) : null),
+      el("span", { class: "when", text: formatDate(s.q.said_on) }),
+      s.q.context ? el("span", { class: "when", text: s.q.context }) : null,
+    ].filter(Boolean),
   );
   $("spot-next").hidden = state.all.length < 2 && state.otd.length < 2;
   if (animate && !reducedMotion) {

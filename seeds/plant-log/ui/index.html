@@ -244,7 +244,7 @@
     .log-card h2 { margin: 0 0 var(--s3); font-size: var(--fs-lg); }
     .date-field { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s3); }
     .date-field .label { font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); }
-    .date-field .date-box { flex: 1; max-width: 200px; }
+    .date-field .date-box { flex: 1; min-width: 0; max-width: 200px; }
     /* A date box: the native picker stays (its box, icon and focus ring), its ISO-ordered text hidden under the date in the owner's locale. */
     .date-box { position: relative; display: block; }
     .date-box input { color: transparent; }
@@ -322,6 +322,11 @@
       .hero-text { padding-right: 36px; }
       .hero-status { font-size: 18px; }
       .two { grid-template-columns: 1fr; }
+    }
+    /* iOS Safari draws a date box at its own width, past width: 100% and off a phone's edge (#663), unless its native look is reset. */
+    @supports (-webkit-touch-callout: none) {
+      input[type=date] { -webkit-appearance: none; appearance: none; min-width: 0; }
+      input[type=date]::-webkit-date-and-time-value { text-align: left; }
     }
   </style>
 </head>
