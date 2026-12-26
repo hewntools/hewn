@@ -226,6 +226,23 @@ export const dayLabel = (iso) => {
 };
 export const enc = encodeURIComponent;
 /** ["A", "B", "C"] → "A, B and C". */
+/** A description's first sentence (cut at 200 characters), and the rest. */
+export const summaryOf = (d = "") => {
+  const first = /^[\s\S]+?[.!?](?=\s|$)/.exec(d.trim())?.[0] ?? d.trim();
+  return first.length > 200 ? `${first.slice(0, 199).replace(/\s+\S*$/, "")}…` : first;
+};
+export const restOf = (d = "") => {
+  const t = d.trim();
+  const first = /^[\s\S]+?[.!?](?=\s|$)/.exec(t)?.[0] ?? t;
+  return first.length > 200 ? t : t.slice(first.length).trim();
+};
+/**
+ * An operation's description where the owner reads it (Info, a connection's page, Official Apps): written for
+ * agents too, so it can run long (defaults, units, paging). Its first sentence, and the rest behind a fold. `attrs`
+ * go on both texts (Official Apps marks them data-bare-name: a maker's words may name an app).
+ */
+export const opDescription = (d = "", attrs = {}) =>
+  d.trim() && [h("span", { class: "sub op-first", ...attrs }, summaryOf(d)), restOf(d) && h("details", { class: "small op-more" }, h("summary", {}, "Full description"), h("p", { class: "muted pre-line", ...attrs }, restOf(d)))];
 export const andList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
 export const skeleton = (...widths) =>

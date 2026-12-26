@@ -809,6 +809,11 @@ a.inbox-row, .inbox-row.link { color: inherit; text-decoration: none; cursor: po
 /* The row naming Get started after an update: what it does, in words, where the others have a chevron. */
 .get-started-row .get-started-add { flex: none; color: var(--accent-ink); font-weight: 600; white-space: nowrap; }
 .review-more > summary { cursor: pointer; color: var(--text-2); }
+/* An operation's description past its first sentence (#652): a quiet fold under it, its text as written. */
+.op-more { margin-top: 2px; }
+.op-more > summary { cursor: pointer; color: var(--text-2); width: fit-content; }
+.op-more > p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.op-first { overflow-wrap: anywhere; }
 
 /* "Spec agreed" opens to the spec; "Conversation" to the chat that led to the build (kept with it). */
 .spec-step > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; }
