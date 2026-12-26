@@ -135,12 +135,12 @@ It writes nothing to Garmin.
 ### Running Log
 
 Running Log, in Official Apps, keeps your runs, and works without Garmin. With the Garmin connection installed and allowed, your runs come in from Garmin:
-- **Get runs from Garmin:** the button under your runs on Running Log's page brings them in. Without the connection, the page has a **Connect Garmin** link to Connections there instead.
-- **What comes in:** your runs, trail runs, treadmill runs and track runs, each with its date, distance, time, and Garmin's name for it as its note. Rides, walks and other activities stay out. A run from Garmin shows a small Garmin mark on its row.
+- **Get runs from Garmin:** the button under your runs on Running Log's page brings them in. Until you have the connection, a **Connect Garmin** link to Connections takes its place.
+- **What comes in:** your runs, trail runs, treadmill runs and track runs, each with its date, distance, time, and Garmin's name for it as its note. Rides, walks and other activities stay out. A run from Garmin has a "Garmin" chip on its row.
 - **Which days:** the first time, the last 30 days. After that, from 2 days before the last time up to today, so a run you upload late still comes in.
 - **No doubles:** a run that's already in comes in once. A run you typed in yourself on the same day, within 10% of Garmin's distance, counts as Garmin's and keeps your numbers.
 - **Deleted stays deleted:** a run from Garmin you delete doesn't come back at the next import. **Undo** puts it back.
-- **Each morning:** its install sheet suggests a schedule for `import_runs` each day at 06:00, so last night's and yesterday's runs are in by morning. It starts off.
+- **On a schedule:** to bring them in each morning, add a schedule for `import_runs` in Running Log's **Info › Schedules** with **+ Add schedule**.
 - **On Home:** its widget shows this week's km and how many runs. The medium size adds a bar for each day, Monday to Sunday, and your last run's distance and pace.
 
 It writes nothing to Garmin.

@@ -30,7 +30,7 @@
       {
         "kind": "ok",
         "title": "Nothing is written to Garmin",
-        "detail": "Runs come in through the Garmin connection's list_activities, which reads.",
+        "detail": "Runs come in through the Garmin connection, which only reads.",
         "file": "capability.json",
         "line": 12
       },
@@ -40,12 +40,5 @@
         "detail": "Everything from Garmin comes through the Garmin connection, which holds the secret. Your agents can read your runs."
       }
     ]
-  },
-  "schedules": [
-    {
-      "operation": "import_runs",
-      "cadence": "daily 06:00",
-      "why": "so last night's and yesterday's runs are in by morning"
-    }
-  ]
+  }
 }

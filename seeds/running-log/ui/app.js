@@ -811,7 +811,13 @@
     } catch (err) {
       toast(err.message, null, "warn");
     }
-    await load();
+    await Promise.all([load(), garminStatus()]);
+  }
+
+  /** Whether runs can come in from Garmin: asked when the page opens and after each import, not on every load. */
+  async function garminStatus() {
+    state.garmin = await call("garmin_status", {}).catch(() => null);
+    renderGarmin();
   }
 
   /* ---------- range, list toggles ---------- */
@@ -843,14 +849,12 @@
     const lms = new Date(t.getFullYear(), t.getMonth() - 1, 1);
     const lme = addDays(ms, -1);
     try {
-      const [list, week, month, lastMonth, garmin] = await Promise.all([
+      const [list, week, month, lastMonth] = await Promise.all([
         call("list_runs", {}),
         call("get_summary", { from: iso(ws), to: iso(addDays(ws, 6)) }),
         call("get_summary", { from: iso(ms), to: iso(me) }),
         call("get_summary", { from: iso(lms), to: iso(lme) }),
-        call("garmin_status", {}).catch(() => null),
       ]);
-      state.garmin = garmin;
       state.runs = (list && Array.isArray(list.runs)) ? list.runs : [];
       state.week = week; state.month = month; state.lastMonth = lastMonth;
       state.loaded = true;
@@ -877,4 +881,5 @@
   resetDate();
   updatePreview();
   load();
+  garminStatus();
 })();

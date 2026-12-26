@@ -2026,7 +2026,7 @@ describe("seeds", () => {
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       };
       const ACTIVITIES = "/activitylist-service/activities/search/activities";
-      const act = (id: number, type: string, date: string, distance: number | null, duration: number | null, name = "Run") => ({ activityId: id, activityName: name, activityType: { typeKey: type }, startTimeLocal: `${date} 07:00:00`, duration, distance });
+      const act = (id: number, type: string, date: string, distance: number | null, duration: number | null, name = "Running") => ({ activityId: id, activityName: name, activityType: { typeKey: type }, startTimeLocal: `${date} 07:00:00`, duration, distance });
       /** Garmin with these activities, `limit` at a time from `start` (the offset), as the Personal API pages them; or a status for every request. */
       const garmin = (acts: () => object[], status = 200) =>
         fakeGarmin((url) => {
@@ -2072,9 +2072,9 @@ describe("seeds", () => {
           const listed = await runs();
           assert.deepEqual(listed.map((x) => [x.date, x.distanceKm, x.durationSeconds, x.notes ?? null, x.fromGarmin]), [
             [day(-6), 10, 3300, "Long one", true],
-            [day(-4), 4, 1000, "Run", true],
-            [day(-3), 6, 1800, "Run", true],
-            [day(-2), 8, 2900, "Run", true],
+            [day(-4), 4, 1000, null, true],
+            [day(-3), 6, 1800, null, true],
+            [day(-2), 8, 2900, null, true],
             [day(-1), 5.01, 1501, "Easy run", true],
           ]);
           const before = fake.seen.length;
@@ -2098,6 +2098,33 @@ describe("seeds", () => {
           assert.deepEqual((await runs()).map((x) => [x.date, x.distanceKm, !!x.fromGarmin]), [[day(-3), 10, false], [day(-3), 14, true], [day(-1), 10, true]], "the hand-typed run keeps its numbers");
           assert.equal((await call("running-log", "get_summary", { from: day(-1), to: day(-1) })).totalDistanceKm, 10);
           assert.deepEqual(await call("running-log", "import_runs").then((x) => [x.added, x.matched]), [0, 0]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("Garmin's name is a run's note only when someone wrote it: its default names (place and kind) are left out", async () => {
+        await log();
+        const names = ["Stockholm Running", "running", "Treadmill Running", "Trail Running", "TRACK RUNNING", "Long run with Maja", "Easy run", "Intervals at the track"];
+        const fake = garmin(() => names.map((name, i) => act(i + 1, "running", day(-1 - i), 5000 + i * 1000, 1500, name)));
+        try {
+          await call("running-log", "import_runs");
+          assert.deepEqual((await runs()).map((x) => x.notes ?? null).filter(Boolean).sort(), ["Easy run", "Intervals at the track", "Long run with Maja"]);
+          assert.equal((await runs()).length, names.length);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a hand-typed run goes to the closest Garmin run of its day, not the first Garmin lists", async () => {
+        await log();
+        await call("running-log", "record_run", { distanceKm: 10, durationSeconds: 3000, date: day(-1), notes: "By hand" });
+        // Newest first, as Garmin lists them: the 9.5 km comes before the 10.0 km, and both are within 10%.
+        const fake = garmin(() => [act(2, "running", day(-1), 9500, 2900, "Later"), act(1, "running", day(-1), 10000, 3050, "Morning")]);
+        try {
+          assert.deepEqual(await call("running-log", "import_runs").then((x) => [x.added, x.matched]), [1, 1]);
+          assert.deepEqual((await runs()).map((x) => [x.distanceKm, x.notes, !!x.fromGarmin]).sort(), [[10, "By hand", true], [9.5, "Later", true]].sort());
+          assert.equal((await call("running-log", "delete_run", { runId: (await runs()).find((x) => x.notes === "By hand")!.runId })).run.garminId, 1, "the 10.0 km is the one matched");
         } finally {
           fake.restore();
         }

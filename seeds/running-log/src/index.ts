@@ -74,18 +74,36 @@ const notConnected = (e: unknown) => {
 
 /**
  * Why a call to the Garmin connection failed, as one plain line for the owner, who is the one to fix it: Garmin not
- * connected, its secret refused, or Garmin out of reach. The connection's own words go to the log. They are "Garmin
- * refused the secret…" and "Garmin refused the token it gave for the secret…" (400, 401 or 403 on the trade, 401 on a
- * read), "Garmin answered 403 for …", "Garmin answered 503 for …", "Garmin's limit on requests is used up…", "Garmin
- * gave no token…", "Garmin's answer for … wasn't a list…" and "The request wasn't sent: …". Anything else (a bad
- * range, which would be this app's mistake) is null: a failure to fix in the app.
+ * connected, its secret refused, or Garmin out of reach. The connection's own words go to the log. Only these are
+ * the owner's: "Garmin refused the secret…" and "Garmin refused the token it gave for the secret…" (400, 401 or 403
+ * on the trade, 401 on a read), "Garmin answered 401 for …" or 403, "Garmin answered 429 for …" or a 5xx, "Garmin's
+ * limit on requests is used up…", "Garmin gave no token for the secret.", "Garmin's answer for … wasn't a list…",
+ * "The request wasn't sent: …", and the network or the call's deadline failing it ("fetch failed", "timed out",
+ * "deadline exceeded"). Anything else ("Garmin gives at most 366 days…", "Garmin answered 400…") is this app's own
+ * mistake: null, and the call fails, to be fixed in the app.
  */
 function garminTrouble(e: unknown): string | null {
   if (notConnected(e)) return CONNECT;
   const m = said(e);
-  if (/^Garmin refused the (secret|token)|^Garmin answered 40[13]\b/.test(m)) return (console.log(`Garmin couldn't be read: ${m}`), REFUSED);
-  if (/^Garmin|^The request wasn't sent|deadline|timed? ?out|fetch failed|network/i.test(m)) return (console.log(`Garmin couldn't be read: ${m}`), UNREAD);
-  return null;
+  const problem = /^Garmin refused the (secret|token)\b|^Garmin answered 40[13]\b/.test(m)
+    ? REFUSED
+    : /^Garmin answered (429|5\d\d)\b|^Garmin's limit on requests is used up|^Garmin gave no token|^Garmin's answer for .* wasn't a list|^The request wasn't sent|fetch failed|timed? ?out|deadline exceeded/i.test(m)
+      ? UNREAD
+      : null;
+  if (problem) console.log(`Garmin couldn't be read: ${m}`);
+  return problem;
+}
+
+/**
+ * Garmin's name for a run, kept as its note only when someone wrote it: Garmin's default names are the place and the
+ * kind ("Stockholm Running", "Treadmill Running", "Trail Running", "Running"), so a name that ends in "Running", or is
+ * the activity's type in words, is left out. "Easy run" or "Long run" is someone's own. Compared without case.
+ */
+function ownName(name: string | null, type: string): string | null {
+  const n = name?.trim().replace(/\s+/g, " ") ?? "";
+  const lower = n.toLowerCase();
+  if (!n || lower === type.replace(/_/g, " ").toLowerCase() || /(^|\s)running$/.test(lower)) return null;
+  return n;
 }
 
 function runOf(r: RunRow): Run {
@@ -215,24 +233,39 @@ export const operations = {
     let matched = 0;
     db.transaction(() => {
       const seen = db.prepare("SELECT 1 FROM runs WHERE garmin_id = ? UNION ALL SELECT 1 FROM garmin_skipped WHERE garmin_id = ?");
-      const twin = db.prepare("SELECT id FROM runs WHERE garmin_id IS NULL AND date = ? AND ABS(distance_km - ?) <= ? ORDER BY ABS(distance_km - ?), recorded_at LIMIT 1");
+      const hands = db.prepare("SELECT id, distance_km, recorded_at FROM runs WHERE garmin_id IS NULL AND date = ?");
       const now = new Date().toISOString();
+      // The Garmin runs not in the log yet, once each.
+      const fresh = new Map<number, { id: number; date: string; km: number; seconds: number; name: string | null }>();
       for (const a of activities) {
-        if (typeof a?.id !== "number" || !RUN_TYPES.has(a.type ?? "")) continue;
+        if (typeof a?.id !== "number" || !RUN_TYPES.has(a.type ?? "") || fresh.has(a.id)) continue;
         const date = /^\d{4}-\d{2}-\d{2}/.exec(a.start_local ?? "")?.[0];
         if (!date || typeof a.distance_m !== "number" || typeof a.duration_s !== "number") continue;
         const km = round(a.distance_m / 1000, 2);
         const seconds = Math.round(a.duration_s);
         if (!(km > 0) || !(seconds > 0) || seen.get(a.id, a.id)) continue;
-        const hand = twin.get(date, km, km * MATCH, km) as { id: string } | undefined;
+        fresh.set(a.id, { id: a.id, date, km, seconds, name: ownName(a.name, a.type ?? "") });
+      }
+      // A run typed by hand is the same run as Garmin's on its day within 10% of Garmin's distance. Per day, the
+      // closest pairs are matched first, so each hand-typed run goes to the Garmin run nearest to it.
+      const twinOf = new Map<number, string>();
+      for (const date of new Set([...fresh.values()].map((g) => g.date))) {
+        const own = (hands.all(date) as { id: string; distance_km: number; recorded_at: string }[]);
+        const pairs = [...fresh.values()].filter((g) => g.date === date).flatMap((g) =>
+          own.filter((h) => Math.abs(h.distance_km - g.km) <= g.km * MATCH).map((h) => ({ g: g.id, h: h.id, off: Math.abs(h.distance_km - g.km), at: h.recorded_at })),
+        );
+        pairs.sort((x, y) => x.off - y.off || x.at.localeCompare(y.at) || x.g - y.g);
+        const taken = new Set<string>();
+        for (const p of pairs) if (!twinOf.has(p.g) && !taken.has(p.h)) (twinOf.set(p.g, p.h), taken.add(p.h));
+      }
+      for (const g of fresh.values()) {
+        const hand = twinOf.get(g.id);
         if (hand) {
           // The same run, typed by hand: it becomes Garmin's, and the week's km doesn't count it twice.
-          db.prepare("UPDATE runs SET garmin_id = ? WHERE id = ?").run(a.id, hand.id);
+          db.prepare("UPDATE runs SET garmin_id = ? WHERE id = ?").run(g.id, hand);
           matched++;
         } else {
-          db.prepare("INSERT INTO runs (id, date, distance_km, duration_seconds, notes, recorded_at, garmin_id) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
-            randomUUID(), date, km, seconds, a.name?.trim() || null, now, a.id,
-          );
+          db.prepare("INSERT INTO runs (id, date, distance_km, duration_seconds, notes, recorded_at, garmin_id) VALUES (?, ?, ?, ?, ?, ?, ?)").run(randomUUID(), g.date, g.km, g.seconds, g.name, now, g.id);
           added++;
         }
       }
