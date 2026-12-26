@@ -44,7 +44,7 @@ What a change to anything built on `ui.css` is judged by. The design system stew
 - **Say less.** One line beats a paragraph. No onboarding prose, no "Welcome to…". The owner hates bloated AI interfaces.
   - A description is one sentence; details go behind a fold or a tooltip, on every screen ("fold them", 2026-12-23).
   - No line says what the title, the line above or a link already says ("Just say Read your inbox with no subtitle", 2026-12-22; "remove 'open its page to install it', its a […] link, and the line right above says to install it").
-- **The fact first, then what to do:** "This tool depends on the GitHub connection. Install it first." (2026-12-22: "this reads backwards").
+- **The fact first, then what to do:** "Depends on ◎ GitHub connection, install it first." (2026-12-22: "this reads backwards").
 - Sentence case everywhere. Buttons are plain verbs: *Allow*, *Build it*, *Try again*, *Not now*, *View* (not "Give it what it needs", 2026-12-23). The word is Allow, never Authorize (2026-12-10).
 - Address the owner as "you". The platform doesn't speak as "I" or "we". Intake is the only conversational surface.
 - **The owner acts; things happen.** Say what happens to the owner's things and what the owner can do; Hewn, a page or a setting is never the actor. The thing that runs is the subject ("Schedules that are on run at their time once the tool is installed"), a control is an instruction ("Change them later in Info › Schedules"). Write a whole sentence when a fragment would hide what happens, when, or how to undo it.
@@ -58,6 +58,30 @@ What a change to anything built on `ui.css` is judged by. The design system stew
 - Status is a word, not a sentence: *needs you*, *failed*, *live*, *v3*.
 - No emoji. No exclamation marks.
 
+### The 0.5.0 smoke test's rules (2026-12-26)
+Ruled after the owner's 0.5.0 smoke test ("Copy Rules OK, go."). Where one of these and an older line disagree, this one wins, approved lines included.
+- **Say what the person can do.**
+  - An Official Tool's description says what you can do with it, not what it does ("describe what a person can do with them, not what they do"): not "Read issues on GitHub, with a token that only reads", but "Follow issues and pull requests in your repositories". It is one description, the same on the shelf card, the install sheet and Info ("the description should be the same on the shelf card and install card").
+  - A button names the action you want: not "Check it yourself", but "Run a scan" ("'Check it yourself' seems to trigger a read? How about 'Run a scan'").
+- **Cut.**
+  - Plain fields and buttons get no helper text ("People understand what a Notes [field] and Delete button do without having to read explanations for them"). Not "Up to 500 characters", "Optional, http or https", "Ctrl+Enter adds it". A limit shows when it is hit. A hint stays only where people would get it wrong without it. What a delete removes goes in its confirm, not beside the button.
+  - No reassurance ("Check other places for similar 'oh we're so safe look at us' copy"). Not "only", "nothing else", "nothing is changed", "stays here", "nothing is posted from here", "shown as it is": "Secrets go to your Keychain only." becomes "Secrets go to your Keychain." A safety fact is said once, where you decide: the install sheet and the Allow sheet.
+  - No narrating the flow: not "It opens right after, so you can record one real thing." An empty state is one short line, or nothing.
+  - A status line shows only when it needs you: not "Notion read just now. Marks done: check." or "checked just now". An expiry shows when it is close, or has failed.
+- **Sentence shapes.**
+  - No definition followed by an elaboration, in two sentences or behind a comma ("This is very off-putting"): not "Small apps whose data stays in your Hewn. You use them, and so do your AI agents.", not "A map of 16.7 million measured stars, each placed by its own parallax." One plain sentence, or none.
+  - No semicolons ("don't use semi colons in copy").
+  - No dot separators (·), anywhere ("remove dot separators everywhere"). Layout separates instead: a line break, a gap, a column or a chip. Not "Added to Home · 21 of 21 tests passed", "Done today · 2", "Your GitHub token · read-only".
+- **Names people read.**
+  - People see words, never ids, nulls or raw errors ("These IDs are unreadable for a user, say what it is instead"): "schedule:sch-ac8d6aa2" becomes "Schedule, daily at 09:30". A field that is null is left out ("I don't know which field this is that's says null"). A raw error becomes one plain line. Operation names stay in mono, in the operations list and in logs only.
+  - In Info, an operation shows the first sentence of its description. The rest (defaults, units, paging) is for agents, behind a fold ("The operations text is super long, please clean it up"). Builders write that first sentence for people.
+  - A tool or connection named anywhere shows its glyph and its capitalized name, notices included ("The dependant tool name should also be capitalized, and in the yellow notice it should use the glyph+tool component"): not "This tool depends on `ghost`.", but "Depends on ◎ Ghost connection, install it first." A line doesn't repeat the tool's own name when the card or page already shows it ("drop the tool name, it's already there two rows up", #642).
+  - A section's title is one plain noun ("'what's kept and sent' […] why not say 'Data'?").
+  - Dates and times follow your locale and your time zone ("Birthday format should be based on users location"). No UTC and no ISO dates. A birthday is MM/DD in the US and DD/MM in Europe.
+- **Words.**
+  - Tools are **apps** in every word the owner reads ("It's what people naturally will call them"): "Official Apps", "New app", "This app depends on …". Code identifiers, the ABI, MCP operation names and URL paths keep "tool" and "capability".
+  - "Screen" is gone ("i don't like the word 'screen' as used today"). A tool's own UI is **the app**: "Open the app", not "its screen". Where it is one of the app's parts, it is its **page**: "an app with its own page", "No page", "A page" ("app: OK page").
+
 ## Tool screens (Official Tools and Hewn's own)
 Check a screen against this list before its pictures go to the design steward. The copy rules are in [Content fundamentals](#content-fundamentals).
 - **A sketch is the look to port**, with its CSS, not only a layout.
@@ -68,14 +92,21 @@ Check a screen against this list before its pictures go to the design steward. T
 - **One flow where two steps could be one.** For example, one box that keeps a draft by itself and one Post button, not Save draft and then a separate Post card.
 - **No Hewn, tool or page as actor or owner**, possessive included: not "Hewn's GitHub".
 - **Tool names with their glyph** and name, never a bare name.
-  - Hewn's screens use `capRef` or `toolRef`; a tool's screen uses `.cap-ref` from `ui.css`.
+  - The web client uses `capRef` or `toolRef`. A tool's own page uses `.cap-ref` from `ui.css`.
   - A connection is named after its service, so only "the GitHub connection" names the connection. "On GitHub" names the service.
   - Two checks fail a bare name:
-    - The E2E reads every screen it reaches, Official Tools' screens included.
+    - The E2E reads every page it reaches, the Official Tools' own pages included.
     - `test/bare-tool-names.test.ts` reads the web client's strings.
   - Text that must stay bare (a quoted terminal line) carries `data-bare-name`. In the web client's code, a `// bare-name: <why>` comment marks it.
-- **No sample data for a tool whose data is the owner's own.** The install sheet ticks "Start with sample data" by default.
+- **No sample data for a tool whose data is the owner's own.** "Start with sample data" on the install sheet is unchecked by default ("Start with sample data should be unchecked by default", 2026-12-26).
 - **Hosted never shows "this Mac" or the Keychain.**
+- **The 0.5.0 smoke test's rules** (2026-12-26, [above](#the-050-smoke-tests-rules-2026-12-26)), on every screen:
+  - The description says what you can do, the same on the card, the install sheet and Info.
+  - No helper text under plain fields, no reassurance, no narrating, and a status line only when it needs you.
+  - No semicolons and no dot separators: layout separates.
+  - Words, never ids, nulls or raw errors, and an operation's first sentence in Info.
+  - One plain noun per section title, and dates in the owner's locale and time zone.
+  - The app, or its page where it is one of the app's parts, never "screen", and apps, never "tools", in what the owner reads.
 
 ## Visual foundations
 - **Colour.** Ink background (`--bg` oklch 0.17, cool). Surfaces are translucent white over it (glass), with three text levels. A single accent, leaf green `--accent`, used as a **fill** (primary button, live dot, progress). Accent-coloured text uses `--accent-ink`, which darkens in light mode. Status: ok/warn/danger/info, each with a `-soft` fill. Charts: `--c1…--c8`, ordered for stacking, with leaf green first.
@@ -294,6 +325,86 @@ Way D of the steward's second board, the maintainer's pick (2026-12-19: "D", the
 **The two tooltips** are one part, `.tip` ([Tooltip](cards/components/tooltip/tooltip.card.html), under [Parts from the web client](#parts-from-the-web-client)): glass, the look the maintainer picked on 2026-12-18 from two drawn light and dark (the pick is recorded with #380). The mark's (#264) sits under the mark and says why the redraw failed; the way in's (#269) sits over the button and names it. Each shows under the pointer and on keyboard focus, and is its control's description for a screen reader, so the control has no `title`. Both are in the web client: the way in's since #269, the mark's since #376.
 
 **Proposed with the rulings and not yet confirmed by the maintainer:** the corner a tool keeps free is 36 × 36 px; Home behind an open folder is dimmed a little and not blurred (the folder's own glass does the blurring), which is what `dialog.folder`'s backdrop draws; in a chat a widget is 4 × 2 unless the agent names a size; the ring on the tile a dragged tool would join is 2 px of `--accent-ink`, 3 px off the icon; a tooltip's details past its glass (12 px text, the small radius, no arrow, 6 px from its control, 280 px wide at most, a 400 ms wait under the pointer, Escape puts it away); on keyboard focus the page scrolls a mark's tooltip into view.
+
+## Pass 4: the 0.5.0 smoke test (#665)
+The maintainer picked these from sketches drawn on the real CSS, light and dark, desktop and phone (2026-12-26). The picks are recorded on each issue. Each pick applies once its build lands.
+
+### Forms that save as you edit (#666)
+For an Official App's forms, and the pattern for any app's page.
+- Labelled boxes (`label.field`), in two columns on desktop and one on a phone. The record's name is the sheet's heading.
+- No helper text under a box and no Save button. Each change saves when you leave the field (on `change`, or `blur` for text).
+- Nothing shows while it saves, and there is no "Saved" line. A field that couldn't save gets a red border and a line under it: "Couldn't save" and a Try again link.
+- A list you add to (notes, ideas) ends in one box, "Add a note". Enter adds it, with no button and no hint.
+- A limit shows when it is hit, never beforehand.
+
+### Delete (#666)
+One look across the Official Apps.
+- **A row** (a note, a gift, a run) has a pixel ✕ at its end: a 28 px button with a 10 px 5×5 glyph (`#...#/.#.#./..#../.#.#./#...#`), in `--text-3`. Under the pointer it turns `--danger` on `--danger-soft`, and on a touch screen it always shows.
+  - A row is deleted at once, with Undo in a toast ("Note deleted"). It never asks first.
+- **A record** (an idea, a person, a plant) is deleted from the ⋯ menu in its heading. The item is red and ends in "…" ("Delete Anna…").
+  - It always asks first (`confirmDialog`). The confirm names what goes with it ("Anna's 4 gift ideas and 2 notes are deleted too"), with Cancel and a `danger solid` Delete.
+- A tag's small ✕ only takes the tag off the record. It is not a delete.
+- No word buttons ("Delete") on rows, no stroke ✕ icons, and no browser `confirm()`.
+
+### A version (#672)
+One component, the same everywhere: the top bar, Info, Versions, one version's page, the Source code and Install sheets, toasts and sentences.
+- Mono at 12 px, 550 weight. A 1 px `--border-strong` outline, 6 px corners and no fill, in `--text-2`.
+- The live version is `--ok`: its outline is `--ok` at 60 % and it has a 6 px square dot before the number. No "· live".
+- It sits inline after a word, with no dot separator: "Source code" plus the chip, "Official App" plus the chip, "back on" plus the chip.
+- Versions lists the newest version first.
+- An app from Official Apps shows one number, the Official one: on Info after the Official pill, on the Official Apps page, and in "v4 is available".
+  - Versions keeps the app's own numbers, because Restore works on them. The row that came from Official Apps says it in words: "Installed from Official Apps, version 3".
+
+### Colours and glyphs of the Official Apps (#678)
+- **Spread over the wheel, by subject.** No two apps sit in one colour family when another hue fits their subject. The hues, as picked:
+  - Todoist Today 0, Reading List 20, Running Log 42, Notion Backlog 64, Idea Tracker 90, Plant Log 160, Aurora Watch 182, Issue Tracker 205, Daily Brief 252, Garmin Trend 274, Habits 296, Kid Quotes 318, Gift Ideas 340.
+- **Leaf (130) is for Hewn's own apps:** Get started and Hewn Feedback. Plum (320), leaf's complement, is their second colour inside their pages.
+- **A connection takes its service's colour.** A black-and-white brand is saturation 0: GitHub and Notion. The others: Garmin 245, Telegram 237, Todoist 30.
+- **No two apps share a glyph.** Get started is a sprout (`##.../.#.##/..##./..#../#####`).
+- **"You" is a face** (`.###./#.#.#/#####/#...#/.###.`) on a grey tile. An agent is head and shoulders (`.###./.###./...../#####/#####`).
+- A new hue means a new palette inside the app's page too (its `look.json` and its CSS), not only the tile.
+
+### Connections (#673)
+One line per connection: its glyph and name, then the apps that use it as their glyphs on the right.
+- A state shows only when the connection needs you (a token close to expiring, or refused). Nothing shows for a healthy connection, or for one no app uses.
+
+### A connection's page (#674)
+Its sections come in the same order as an app's Info page.
+- Left: Operations, Allowed to, Agents, then Settings in Data's place. Right: Used by, then Recent calls.
+- Under the name, a link to the service (an optional manifest field, `link`).
+- Allowed to lists the key with when it was set and Replace…, which opens the key sheet, and each site it reaches.
+- Settings are #666's boxes.
+- Refused: a red Failed pill, the reason in words ("Refused by Telegram"), and Replace… as the primary button.
+
+### The shelf card, the code glyph and folders (#675)
+- A card on the Official Apps shelf shows the description and Install. What it reaches and the key it takes stay on the install sheet.
+- Source code's glyph is two short carets: `...../.#.#./#...#/.#.#./.....`.
+- A folder spaces its apps with Home's spacing class.
+
+### After an install (#676)
+The page shown when an install is ready ends with a Widgets section: each widget with its sizes live and its own Add to Home.
+- Tap a size, then Add to Home. The button turns into an "On Home" pill, and that size keeps its ring.
+- Open stays at the top. No "Got what you wanted?" after an install. An app with no widgets has no Widgets section.
+
+### Home's menu (#677)
+Right-click on Home gives three lines, each with its glyph beside its word: Add widget, New…, Edit Home.
+
+### Patterns for an app's page (#680–#683)
+- **A board.** An app whose items move through stages draws one column per stage, and a card is dragged to another column to move it. While dragging, the card fades in its old place and a dashed slot shows where it lands. Stages outside the flow (Parked, Killed) are chips below that take a dropped card and open their list. On a phone the columns scroll sideways, one at a time, with the small bar under them. (Idea Tracker, #680)
+- **One page, not tabs.** What needs you comes first, then the rest, and the less used lists are chips below that open them. A row that needs you says why in words ("Mira mentioned you"). (Issue Tracker, #681)
+- **Open on a service.** A row's link out is the service's own mark with the open-in-new icon, labelled "Open on GitHub" for screen readers. (#681)
+- **Done stays in place.** A ticked item keeps its card and its place in the list: the card is tinted leaf, its words stay readable in leaf with no strike, and its box fills leaf. Unticking puts it back. No "Done today" section. (Notion Backlog and Todoist Today, #682)
+- **Subject and body.** An editor for something posted elsewhere has a Subject box and a Body box, as GitHub has. What you type is kept as a draft. (Hewn Feedback, #683)
+- **Sample data.** An app that reads a service ships sample data, and its pictures show it, never an error.
+
+### Get started (#679)
+- The first view shows who uses the apps: you (the face glyph) and your agents on either side of a box for Hewn, both wired to the same apps inside it.
+- The steps are one progress bar in segments, each with its name under it. Done segments are leaf, and the current one is half filled with its name in bold. Each segment opens its step at any time. Back, Later and Next sit at the foot of every step.
+- An install from the guide waits on the app's own row, and its Allow sheet opens over the guide. After an install from Official Apps, the ready page has a Get started strip with Back to Get started.
+- "or try" is an app with its glyph, linking to its Info page.
+
+### Widget pictures (#684)
+On the page shown when a build is ready and on the shelf, the widget picture's frame fits the tallest widget with a little room. On the shelf it sits in the middle of the card's picture area.
 
 ## More classes in `ui.css`
 The classes not named above, by part. With the rest of this doc, every class selector in `ui.css` is named here.

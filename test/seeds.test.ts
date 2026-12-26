@@ -45,7 +45,7 @@ describe("seeds", () => {
       const connection = JSON.parse(text(t.files["capability.json"])).kind === "connection";
       // Get started has none either: its data is where the owner is in it, and a sample would open it halfway through.
       // Nor a tool whose data is the owner's own, from an account or their place (Hewn Feedback: the owner's own issues
-      // on GitHub): with Start with sample data ticked by default, made-up rows would mix with real ones. Its pictures
+      // on GitHub): with Start with sample data ticked, made-up rows would mix with real ones. Its pictures
       // and tests replay .hub/shots.json instead, or a stand-in on the test host.
       const unsampled = ["get-started", "hewn-feedback", "issue-tracker", "todoist-today", "garmin-trend", "notion-backlog", "aurora-watch"];
       assert.equal(!!readSample(t.files)?.length, !connection && !unsampled.includes(t.id), `${t.id}: sample data`);
@@ -127,14 +127,13 @@ describe("seeds", () => {
     await assert.rejects(t.platform.installBundle(USER, sheet.token, { name: "Aurora Watch", schedules: ["fetch_tonight"] }), /suggests no schedules/);
   });
 
-  test("Official Tools: every connection that asks for a secret shows it, in its listing's words, on its card and its page; nothing else has one", () => {
+  test("Official Tools: every connection that asks for a secret shows it, in its listing's words, on its page and not its card; nothing else has one", () => {
     const shelf = readShelf(SEEDS).tools;
     for (const x of shelf) assert.deepEqual(listingSecretProblems(x.listing.secret, JSON.parse(text(x.files["capability.json"]))), [], x.id);
     const keyed = shelf.filter((x) => x.listing.secret).map((x) => x.id).sort();
     assert.ok(["garmin", "github", "notion", "telegram", "todoist"].every((id) => keyed.includes(id)), keyed.join());
-    const card = t.platform.hubCards(USER, shelf).find((c) => c.id === "github")!;
-    assert.deepEqual(card.secret, { chip: "Your GitHub token · read-only" });
-    assert.equal(t.platform.hubCards(USER, shelf).find((c) => c.id === "habits")!.secret, null);
+    // Its card no longer shows it (#675): the page and the install sheet do.
+    assert.ok(!("secret" in t.platform.hubCards(USER, shelf).find((c) => c.id === "github")!));
     const page = t.platform.hubDetail(USER, shelf, "github");
     assert.equal(page.secretCard?.title, "A GitHub token");
     assert.ok(page.secretCard?.can.some((r) => r.what === "Write anything" && r.word === "none" && r.tone === "no"));
@@ -144,11 +143,11 @@ describe("seeds", () => {
   test("Official Tools' own check refuses a secret on a tool that asks for none, a connection that asks for a secret with none, and a secret with a field missing or a link that isn't https", () => {
     const github = JSON.parse(readFileSync(join(SEEDS, "github", "capability.json"), "utf8"));
     const habits = JSON.parse(readFileSync(join(SEEDS, "habits", "capability.json"), "utf8"));
-    const key = { chip: "Your token", title: "A token", kind: "Yours", can: [{ what: "Read", word: "read", tone: "yes" }], where: "https://example.com/new" };
+    const key = { title: "A token", kind: "Yours", can: [{ what: "Read", word: "read", tone: "yes" }], where: "https://example.com/new" };
     assert.deepEqual(listingSecretProblems(key, github), []);
     assert.match(listingSecretProblems(undefined, github).join(), /has no secret in its listing/);
     assert.match(listingSecretProblems(key, habits).join(), /only a connection that asks for a secret/);
-    assert.match(listingSecretProblems({ ...key, chip: " " }, github).join(), /secret\.chip/);
+    assert.match(listingSecretProblems({ ...key, title: " " }, github).join(), /secret\.title/);
     assert.match(listingSecretProblems({ ...key, where: "http://example.com" }, github).join(), /an https link/);
     assert.match(listingSecretProblems({ ...key, can: [] }, github).join(), /a row each/);
     assert.match(listingSecretProblems({ ...key, can: [{ what: "Read", word: "read", tone: "maybe" }] }, github).join(), /a tone/);
@@ -324,14 +323,14 @@ describe("seeds", () => {
       assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect !== "read").map((o: { name: string }) => o.name), []);
     });
 
-    test("lists issues (pull requests left out), only one person's, a page at a time; reads one with labels, milestone and comments; names the token's account", async () => {
+    test("lists issues (pull requests left out), only one person's, a page at a time; reads one with labels, milestone and comments, a pull request too; names the token's account", async () => {
       await connect();
       const fake = fakeGitHub((url) => {
         if (url.pathname === "/user") return Response.json({ login: "octo", name: "Octo Cat", html_url: "https://github.com/octo" }, { headers: { "github-authentication-token-expiration": "2027-03-01 00:00:00 UTC" } });
         if (url.pathname === "/repos/o/r/issues") return Response.json([issue(7), issue(6, { pull_request: {} }), issue(5)], { headers: { link: '<https://api.github.com/repositories/1/issues?state=all&page=3>; rel="next", <https://api.github.com/repositories/1/issues?page=9>; rel="last"' } });
         if (url.pathname === "/repos/o/r/issues/7") return Response.json(issue(7, { comments: 2, state: "closed", state_reason: "completed", closed_at: "2026-12-03T10:00:00Z" }));
         if (url.pathname === "/repos/o/r/issues/7/comments") return Response.json([1, 2].map((n) => ({ user: { login: `c${n}` }, body: `Comment ${n}`, created_at: "2026-12-02T10:00:00Z", html_url: `https://github.com/o/r/issues/7#c${n}` })));
-        if (url.pathname === "/repos/o/r/issues/6") return Response.json(issue(6, { pull_request: {} }));
+        if (url.pathname === "/repos/o/r/issues/6") return Response.json(issue(6, { pull_request: { merged_at: "2026-12-03T10:00:00Z" }, state: "closed", closed_at: "2026-12-03T10:00:00Z" }));
         return Response.json({ message: "Not Found" }, { status: 404 });
       });
       try {
@@ -345,7 +344,10 @@ describe("seeds", () => {
         const one = await call("github", "get_issue", { repo: "o/r", number: 7 });
         assert.deepEqual([one.state, one.state_reason, one.labels, one.milestone, one.comment_count], ["closed", "completed", ["bug"], { number: 3, title: "0.5.0", state: "open", due_on: null }, 2]);
         assert.deepEqual(one.comments.map((c: { author: string; body: string }) => `${c.author}: ${c.body}`), ["c1: Comment 1", "c2: Comment 2"]);
-        await assert.rejects(call("github", "get_issue", { repo: "o/r", number: 6 }), /is a pull request, not an issue/);
+        assert.equal(one.pull_request, false);
+        // A pull request reads like an issue; merged is why it was closed.
+        const pr = await call("github", "get_issue", { repo: "o/r", number: 6 });
+        assert.deepEqual([pr.number, pr.pull_request, pr.state, pr.state_reason], [6, true, "closed", "merged"]);
         await assert.rejects(call("github", "list_issues", { repo: "o/private" }), /isn't there, or this token can't read it/);
         // Reading only: every request a GET to api.github.com, with the token.
         assert.ok(fake.seen.length >= 6);
@@ -479,14 +481,36 @@ describe("seeds", () => {
           assert.deepEqual([by(2).changes, by(2).priority, by(2).note], [[], "high", "Mine."]);
 
           const attention = await call("issue-tracker", "needs_attention");
-          assert.deepEqual(attention.issues.map((i: { number: number; reasons: string[] }) => [i.number, i.reasons]), [[2, ["High priority"]], [4, ["New"]], [3, ["3 new comments", "Labelled confirmed"]], [1, ["Closed as not planned"]]]);
-          assert.equal((await call("issue-tracker", "widget_attention")).count, 4);
+          // #2 is marked high but nothing changed on it: a priority alone doesn't make it need you.
+          assert.deepEqual(attention.issues.map((i: { number: number; reasons: string[] }) => [i.number, i.reasons]), [[4, ["New"]], [3, ["3 new comments", "Labelled confirmed"]], [1, ["Closed as not planned"]]]);
+          assert.equal((await call("issue-tracker", "widget_attention")).count, 3);
           await call("issue-tracker", "mark_seen", { repo: "o/r" });
-          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues.map((i: { number: number }) => i.number), [2]);
+          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues, []);
 
           assert.ok(fake.seen.length > 0);
           assert.deepEqual([...new Set(fake.seen.map((s) => `${s.method} ${s.url.host}`))], ["GET api.github.com"], "it only reads, and only GitHub's API");
           assert.ok(fake.seen.every((s) => s.auth === `Bearer ${TOKEN}`), "the token goes with the connection's requests");
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("follows a pull request like an issue: its link is read, and merging it is news", async () => {
+        await connect();
+        await tracker();
+        let merged = false;
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/repos/o/r/issues/9") return Response.json(issue(9, merged ? { pull_request: { merged_at: "2026-12-05T10:00:00Z" }, state: "closed", closed_at: "2026-12-05T10:00:00Z" } : { pull_request: { merged_at: null } }));
+          return new Response("[]", { status: 404 });
+        });
+        try {
+          assert.deepEqual(await call("issue-tracker", "follow_issue", { repo: "o/r", number: 9 }), { follows: [{ repo: "o/r", number: 9, issues: 1, error: null }], changed: 0 });
+          assert.deepEqual([(await call("issue-tracker", "get_issue", { repo: "o/r", number: 9 })).state], ["open"]);
+          merged = true;
+          await call("issue-tracker", "refresh");
+          const one = await call("issue-tracker", "get_issue", { repo: "o/r", number: 9 });
+          assert.deepEqual([one.state, one.state_reason, one.changes], ["closed", "merged", [{ kind: "closed", text: "Merged" }]]);
+          assert.deepEqual((await call("issue-tracker", "needs_attention")).issues.map((i: { number: number; reasons: string[] }) => [i.number, i.reasons]), [[9, ["Merged"]]]);
         } finally {
           fake.restore();
         }
@@ -884,6 +908,8 @@ describe("seeds", () => {
           await installFrom(t.platform, join(SEEDS, "github"));
           await installFrom(t.platform, join(SEEDS, "issue-tracker"));
           t.platform.approveGrants(USER, "issue-tracker");
+          // The first save is what was there when following started; #7 comes after it, so it's new.
+          await call("issue-tracker", "save_issues", { repo: "o/r", issues: [{ number: 6, title: "Old", state: "closed", labels: [] }] });
           await call("issue-tracker", "save_issues", { repo: "o/r", issues: [{ number: 7, title: "Crash on start", state: "open", labels: [] }] });
           await call("issue-tracker", "set_note", { repo: "o/r", number: 7, priority: "urgent" });
           t.platform.approveGrants(USER, "daily-brief");
@@ -894,13 +920,13 @@ describe("seeds", () => {
             [
               ["habits", "yesterday", "Habits yesterday: 1 of 2 done. Missed: Walk.", true],
               ["habits", "streaks", "Streaks: Read, 3 days.", true],
-              ["issue-tracker", "attention", "Issues: 1 needs you. First: r#7 Crash on start (urgent).", true],
+              ["issue-tracker", "attention", "Issues: 1 needs you. First: r#7 Crash on start (new).", true],
             ],
           );
           await call("daily-brief", "set_line", { tool: "habits", line: "streaks", on: false });
           const sent = await call("daily-brief", "send_brief");
           assert.equal(sent.lines, 2);
-          assert.equal(briefs()[0].text, `${heading()}\n\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n• Issues: 1 needs you. First: r#7 Crash on start (urgent).`);
+          assert.equal(briefs()[0].text, `${heading()}\n\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n• Issues: 1 needs you. First: r#7 Crash on start (new).`);
           assert.equal((await call("daily-brief", "preview")).lines[1].on, false, "still listed, marked off");
         } finally {
           fake.restore();
@@ -1977,6 +2003,88 @@ describe("seeds", () => {
         assert.deepEqual(m.requires.capabilities, [{ id: "notion", operations: ["list_databases@1", "list_items@1", "mark_done@1", "add_item@1"] }]);
         const brief = JSON.parse(text(shelf.find((x) => x.id === "daily-brief")!.files["capability.json"]));
         assert.deepEqual(brief.requires.capabilities.find((c: { id: string }) => c.id === "notion-backlog"), { id: "notion-backlog", operations: ["brief_lines@1"], optional: true });
+      });
+
+      test("Notion installed again after the owner deleted it: it takes its name, and Notion Backlog finds it and reaches it", async () => {
+        const shelf = readShelf(SEEDS).tools;
+        const card = () => t.platform.hubCards(USER, shelf).find((c) => c.id === "notion-backlog")!;
+        await connect();
+        const { bundle } = await t.platform.shareBundle(USER, "notion");
+        t.platform.archive(USER, "notion");
+        assert.deepEqual(card().missing, ["notion"]);
+        // A file that says it's Notion doesn't answer for it: only one installed from Official Tools does.
+        const file = await t.platform.stageBundle(USER, bundle);
+        assert.equal(file.suggestedName, "Notion", "a deleted tool's name is free");
+        const fromFile = await t.platform.settle((await t.platform.installBundle(USER, file.token, { name: "Notion From A File" })).buildId);
+        assert.equal(fromFile.status, "promoted", fromFile.log.join("\n"));
+        assert.deepEqual(card().missing, ["notion"]);
+        // From Official Tools: its own name, on the next free id (the deleted one keeps its id, to bring back).
+        const sheet = await t.platform.hubStage(USER, shelf, "notion");
+        assert.equal(sheet.suggestedName, "Notion");
+        const again = await t.platform.settle((await t.platform.installBundle(USER, sheet.token, { name: sheet.suggestedName })).buildId);
+        assert.equal(again.status, "promoted", again.log.join("\n"));
+        assert.deepEqual([again.capabilityId, t.platform.activeManifest(again.capabilityId).name], ["notion-2", "Notion"]);
+        t.platform.setSecret(USER, "notion-2", "NOTION_TOKEN", TOKEN);
+        t.platform.approveGrants(USER, "notion-2");
+        // Notion Backlog needs "notion": the one from Official Tools answers for it, on its card, its sheet, its checks and its calls.
+        assert.deepEqual(card().missing, []);
+        assert.deepEqual((await t.platform.hubStage(USER, shelf, "notion-backlog")).asks.tools.map((x) => [x.id, x.installed]), [["notion", true]]);
+        await backlogTool();
+        const fake = notion(() => [item(ITEM, "Milk")]);
+        try {
+          const picked = await call("notion-backlog", "choose", { database_id: DB, done_property: "Status" });
+          assert.deepEqual(picked.items.map((i: { title: string }) => i.title), ["Milk"]);
+        } finally {
+          fake.restore();
+        }
+        assert.deepEqual(t.platform.usedBy("notion-2").map((u) => u.id), ["notion-backlog"]);
+        assert.deepEqual(t.platform.usedBy("notion-from-a-file"), []);
+      });
+
+      test("Notion Backlog's allow is tied to the Notion it was given for: not carried over to one installed since, kept when the old one is brought back or deleted for good, revoked when this one is disconnected", async () => {
+        const shelf = readShelf(SEEDS).tools;
+        await connect();
+        await backlogTool();
+        t.platform.archive(USER, "notion");
+        const sheet = await t.platform.hubStage(USER, shelf, "notion");
+        const again = await t.platform.settle((await t.platform.installBundle(USER, sheet.token, { name: "Notion" })).buildId);
+        assert.equal(again.capabilityId, "notion-2");
+        // Maybe another account.
+        const OTHER = "ntn_0987654321another0account0abcdef";
+        t.platform.setSecret(USER, "notion-2", "NOTION_TOKEN", OTHER);
+        t.platform.approveGrants(USER, "notion-2");
+        const fake = notion(() => [item(ITEM, "Milk")]);
+        const rows = () => t.platform.authorization("notion-backlog").items.filter((i) => i.kind === "capability");
+        const allowed = () => rows().every((i) => i.approved);
+        const choose = () => call("notion-backlog", "choose", { database_id: DB, done_property: "Status" });
+        try {
+          // Allowed for the deleted Notion: not for this one. The owner is asked again, on rows that name this one.
+          assert.equal(allowed(), false);
+          assert.deepEqual([...new Set(rows().map((i) => i.target))], ["notion-2"]);
+          assert.ok(t.platform.readiness("notion-backlog").pendingGrants.includes("capability:notion/list_databases@1"));
+          await assert.rejects(choose());
+          t.platform.approveGrants(USER, "notion-backlog");
+          await choose();
+          assert.equal(fake.seen.at(-1)!.auth, `Bearer ${OTHER}`);
+          // The old one brought back: Notion Backlog stays with the one it was allowed for, and asks nothing.
+          t.platform.restore(USER, "notion");
+          assert.equal(allowed(), true);
+          await choose();
+          assert.equal(fake.seen.at(-1)!.auth, `Bearer ${OTHER}`);
+          assert.deepEqual([t.platform.usedBy("notion").map((u) => u.id), t.platform.usedBy("notion-2").map((u) => u.id)], [[], ["notion-backlog"]]);
+          // Deleted for good: what it held goes; Notion Backlog's allow for this one stays.
+          t.platform.archive(USER, "notion");
+          t.platform.purge(USER, "notion", "notion");
+          assert.equal(allowed(), true);
+          await choose();
+          // This one disconnected: its allow goes, and signing in again doesn't bring it back.
+          t.platform.deleteSecret(USER, "notion-2", "NOTION_TOKEN");
+          t.platform.setSecret(USER, "notion-2", "NOTION_TOKEN", TOKEN);
+          assert.equal(allowed(), false);
+          await assert.rejects(choose());
+        } finally {
+          fake.restore();
+        }
       });
 
       test("the owner picks a database and its properties; its open items show; a tick marks it done in Notion; an add adds it there; nothing else is sent", async () => {

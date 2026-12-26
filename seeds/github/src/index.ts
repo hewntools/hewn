@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// A connection to GitHub that only reads: issues, one issue with its comments, and whose token it
-// holds. Every request is a GET to api.github.com; nothing here creates, changes or deletes.
+// A connection to GitHub that only reads: issues, one issue or pull request with its comments, and whose
+// token it holds. Every request is a GET to api.github.com; nothing here creates, changes or deletes.
 
 type Ctx = { secrets: Record<string, string | undefined> };
 
@@ -67,7 +67,7 @@ type Issue = {
   updated_at: string;
   closed_at: string | null;
   html_url: string;
-  pull_request?: unknown;
+  pull_request?: { merged_at?: string | null };
 };
 type Comment = { user: User; body?: string | null; created_at: string; html_url: string };
 
@@ -105,9 +105,9 @@ export const operations = {
   },
 
   async "get_issue@1"(input: { repo: string; number: number }, ctx: Ctx) {
-    const what = `Issue #${input.number} in ${input.repo}`;
+    const what = `#${input.number} in ${input.repo}`;
+    // GitHub's issues API reads a pull request as an issue too, with `pull_request` set: it is read the same way.
     const i = (await (await get(ctx, `/repos/${repoPath(input.repo)}/issues/${input.number}`, what)).json()) as Issue;
-    if (i.pull_request) throw new Error(`#${input.number} in ${input.repo} is a pull request, not an issue.`);
     const comments: Comment[] = [];
     // At most three pages of 100: a call has 30 seconds.
     for (let page = 1; page <= 3 && i.comments > comments.length; page++) {
@@ -120,7 +120,9 @@ export const operations = {
       number: i.number,
       title: i.title,
       state: i.state,
-      state_reason: i.state_reason ?? null,
+      // A merged pull request is closed as merged; GitHub gives a pull request no reason of its own.
+      state_reason: i.pull_request?.merged_at ? "merged" : (i.state_reason ?? null),
+      pull_request: !!i.pull_request,
       author: i.user?.login ?? null,
       body: i.body ?? "",
       labels: labelNames(i.labels),

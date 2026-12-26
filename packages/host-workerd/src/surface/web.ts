@@ -128,7 +128,7 @@ const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your ac
  */
 export const WEB_CODE = [
   ...["index.html", "boot.js", "app.js", "kit.js", "passkey.js", "app.css"],
-  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "screen-gate", "settings", "setup-sheets", "share", "tool", "tool-actions", "tool-model", "turns", "versions", "widgets"].map((m) => `app/${m}.js`),
+  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "screen-gate", "settings", "setup-sheets", "share", "tool", "tool-actions", "tool-model", "trail", "turns", "versions", "widgets"].map((m) => `app/${m}.js`),
 ];
 let webBuild: Promise<string> | undefined;
 
@@ -305,7 +305,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
           // Where it came from, when it was installed from outside, in Hewn's words (Info's pill).
           origin: m.source ? sourceWords(m.source, true) : null,
           versions: platform.registry.versions(id),
-          grants: [...platform.registry.grants(id)],
+          grants: [...platform.granted(id)],
           authorization: platform.authorization(id),
           // Sites it tried and Hewn blocked (Info, under Allowed to, with Allow and Ignore).
           blockedSites: platform.blockedSites(owner, id),

@@ -5,7 +5,7 @@ import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
 import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
 import { goAfter, goWith, hues, moment, onLeave, put, rewriter, sandboxNotice, settings, stillHere, topBar, view } from "./frame.js";
-import { grantsSheet, signInDialog, wontRun } from "./grants.js";
+import { grantsSheet, setUpText } from "./grants.js";
 import { sourceSheet } from "./install.js";
 import { modelWords } from "./home.js";
 import { pollInbox } from "./inbox.js";
@@ -286,6 +286,8 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
     stops.push(() => (fn(), off()));
   };
   const retire = () => ((gone = true), stops.splice(0).forEach((fn) => fn()));
+  // Left, the card is gone too: what it was waiting for, once it comes, draws nothing and opens nothing (hewn #657).
+  leave(() => (gone = true));
   /** A new card in this one's place, with what this one had open. */
   const redraw = (nextId = id, keep = false) => {
     const next = keep ? { specOpen: !!card.querySelector(".spec-step.spec-agreed[open]"), convoOpen: !!card.querySelector(".spec-step.conversation[open]"), follow, logScroll } : undefined;
@@ -397,33 +399,51 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
 
     // Allowed on its card in this page (one Allow did it all): the Authorize sheet doesn't open after.
     let allowedHere = false;
+    // Each step goes on only while the card is still there: an owner who has gone on gets no sheet over the next page.
     const ready = async () => {
       const detail = await api(`/capabilities/${enc(b.capabilityId)}`).catch(() => null);
+      if (gone) return;
       invalidateCaps();
       const fresh = await caps(true).catch(() => all);
+      if (gone) return;
       for (const [k, v] of fresh) all.set(k, v);
       const c = all.get(b.capabilityId) ?? cap();
       const tests = b.tests ? `${b.tests.passed} of ${b.tests.total} tests passed` : "";
       const connection = detail?.kind === "connection";
-      const signIn = connection && detail.operations.some((o) => o.name === "connect");
-      if (detail && !detail.status.ready && !connection) {
+      // A tool or a connection that doesn't run yet: its sheet, the same for both (a connection's key or sign-in is in it).
+      if (detail && !detail.status.ready) {
         // Its steps as Hewn last sent them (the passes it ran, each one's time), now at yours.
         step = { ...step, step: "auth" };
         live();
         // Allowed on its card: that was the one step, and nothing else opens (the card below says what's left, if anything).
-        if (allowedHere || !(await grantsSheet(b.capabilityId))) {
-          // Live but not ready: what won't work, said plainly in the warning style, and Authorize… to fix it.
+        const stillWaits = allowedHere || !(await grantsSheet(b.capabilityId, { here: () => !gone }));
+        if (gone) return;
+        if (stillWaits) {
+          // Live but not ready: what it still needs, as one instruction in the warning style, and Allow… (a connection's
+          // Set up…) to give it.
           const st = detail.status;
           const items = detail.authorization?.items ?? [];
           const wants = requiredGrants(st).map((g) => items.find((i) => i.grant === g) ?? { grant: g, kind: g.split(":")[0] });
-          const lines = wontRun(c.name, { wants, unset: [...(st.missingConfig ?? []), ...(st.missingSecrets ?? [])], model: !!st.missingModel }, all);
+          const needs = setUpText(c.name, { wants, secrets: st.missingSecrets ?? [], settings: st.missingConfig ?? [], model: !!st.missingModel }, all);
           return put(
             card,
-            head(appIcon(c, { size: compact ? 36 : 64, badge: "warn" }), `${c.name} needs you`, "Live, but it won't run yet.", h("button", { class: "primary", onclick: () => grantsSheet(b.capabilityId).then((ok) => ok && ready()) }, "Authorize…")),
-            lines.length > 0 && h("div", { class: "notice warn review-warning" }, h("span", { class: "stack-sm" }, lines.map((l) => h("span", {}, l)))),
+            head(appIcon(c, { size: compact ? 36 : 64, badge: "warn" }), `${c.name} needs you`, connection ? null : "Live, but it won't run yet.", h("button", { class: "primary", onclick: () => grantsSheet(b.capabilityId).then((ok) => ok && ready()) }, connection ? "Set up…" : "Allow…")),
+            needs && h("div", { class: "notice warn review-warning" }, h("span", {}, needs)),
             logBlock(false),
           );
         }
+      }
+      // A new tool that runs, with asks it can do without (optional: a tool it works with) not answered yet: the sheet
+      // opens for them too, once, as the install ends. Not now opens the tool, and they wait in the Inbox.
+      const declined = detail?.status.declinedGrants ?? [];
+      const optional = (detail?.authorization?.items ?? []).filter((i) => i.optional && !i.approved && !declined.includes(i.grant));
+      const asked = `hewn:optional-asked:${id}`;
+      const justEnded = Date.now() - Date.parse(b.updatedAt) < 10 * 60_000;
+      if (detail?.status.ready && !connection && b.kind === "create" && !compact && !allowedHere && optional.length && justEnded && !localStorage.getItem(asked)) {
+        localStorage.setItem(asked, "1");
+        step = { ...step, step: "auth" };
+        live();
+        if (!(await grantsSheet(b.capabilityId))) return void openCapability({ ...c, ready: true }).catch(fail);
       }
       if (compact && onPromoted) {
         const built = head(appIcon(c, { size: 36 }), `${c.name} · v${b.resultVersion ?? ""}`, [kindWord(b), tests].filter(Boolean).join(" · "));
@@ -455,15 +475,6 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
           logBlock(false),
         );
       }
-      // H5: a new connection ends with its sign-in, not Open.
-      if (connection && (signIn || !detail.status.ready))
-        return put(
-          card,
-          head(appIcon(c, { size: 56 }), `${c.name} is ready`, tests),
-          h("div", { class: "notice warn-soft" }, h("span", { class: "grow" }, signIn ? "Sign in to finish setting it up." : "Set it up to finish.")),
-          h("div", { class: "row tight" }, h("a", { class: "btn", href: "#/connections" }, "Later"), h("button", { class: "primary", onclick: () => { const goOn = goAfter(); (signIn && requiredGrants(detail.status).length === 0 ? signInDialog(c.id) : grantsSheet(c.id)).then(() => goOn(`#/c/${enc(c.id)}`)); } }, signIn ? "Sign in" : "Set up")),
-          logBlock(false),
-        );
       // An agent's own tool that went live: what your builder read in it, or why it wasn't read and Check it yourself.
       const reading = b.builder === "submitted" && readingBlock(id);
       put(

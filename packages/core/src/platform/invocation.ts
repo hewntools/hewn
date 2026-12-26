@@ -107,17 +107,19 @@ export class Invocation extends Domain {
       // catch that and go on without it. The grant comes first: without it, a missing tool and an installed one fail
       // alike, so a tool can't learn which tools the owner keeps; only once allowed can it see one go missing.
       const optional = deps.every((d) => d.optional);
-      if (!this.registry.grants(cap.id).has(`capability:${c.capabilityId}/${c.operation}`)) {
+      if (!this.d.grants.granted(cap.id).has(`capability:${c.capabilityId}/${c.operation}`)) {
         if (optional) throw new PlatformError("not_allowed", `${c.capabilityId}/${c.operation} isn't installed, or ${cap.id} isn't allowed to call it yet`);
         throw new PlatformError("forbidden", `${cap.id} is not granted ${c.capabilityId}/${c.operation}`);
       }
-      if (optional && !this.d.grants.offers(c.capabilityId, c.operation)) {
+      if (optional && !this.d.grants.offersTo(cap.id, c.capabilityId, c.operation)) {
         throw new PlatformError("not_installed", `${c.capabilityId} isn't installed any more, or doesn't offer ${c.operation}: ${cap.id} works with it but doesn't need it`);
       }
       const [name, v] = c.operation.split("@");
-      const principal: Agent = { id: `capability:${cap.id}`, kind: "capability", scopes: new Set(["invoke"]), capabilities: new Set([c.capabilityId]) };
+      // The tool that answers for the one it names: an Official tool installed under another id answers as it.
+      const callee = this.d.grants.answerFor(cap.id, c.capabilityId);
+      const principal: Agent = { id: `capability:${cap.id}`, kind: "capability", scopes: new Set(["invoke"]), capabilities: new Set([callee]) };
       try {
-        const r = await this.invoke(principal, { capabilityId: c.capabilityId, operation: name, operationVersion: Number(v), input: c.input }, [...trace, cap.id], deadline, { readChain, origin, reaching });
+        const r = await this.invoke(principal, { capabilityId: callee, operation: name, operationVersion: Number(v), input: c.input }, [...trace, cap.id], deadline, { readChain, origin, reaching });
         return r.result;
       } catch (e) {
         if (e instanceof PlatformError && e.code === "awaiting_confirmation") held = e;
@@ -432,7 +434,7 @@ export class Invocation extends Domain {
   private reachedFrom(capabilityId: string): Set<string> {
     const reached = new Set([capabilityId]);
     for (let level = [capabilityId], depth = 0; level.length && depth < MAX_CALL_DEPTH; depth++) {
-      level = level.flatMap((id) => (this.registry.getCapability(id)?.activeVersion ? (this.activeManifest(id).requires?.capabilities ?? []).map((d) => d.id) : [])).filter((id) => !reached.has(id) && !!reached.add(id));
+      level = level.flatMap((id) => (this.registry.getCapability(id)?.activeVersion ? (this.activeManifest(id).requires?.capabilities ?? []).map((d) => this.d.grants.answerFor(id, d.id)) : [])).filter((id) => !reached.has(id) && !!reached.add(id));
     }
     return reached;
   }
