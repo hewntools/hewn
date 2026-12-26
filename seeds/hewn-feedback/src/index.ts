@@ -362,7 +362,7 @@ export const operations = {
       missing,
       calm: !none && changed.length === 0,
       // The marks, as on the screen: one per issue (open first) and draft, at most 14.
-      dots: [...all.filter((i) => i.state === "open").map(() => ({ k: "open" })), ...all.filter((i) => i.state === "closed").map((i) => ({ k: i.state_reason === "not_planned" ? "closed np" : "closed" })), ...Array.from({ length: c.drafts }, () => ({ k: "draft" }))].slice(0, 14),
+      dots: [...all.filter((i) => i.state === "open").map(() => ({ k: "open" })), ...all.filter((i) => i.state === "closed").map(() => ({ k: "closed" })), ...Array.from({ length: c.drafts }, () => ({ k: "draft" }))].slice(0, 14),
       last: last ? row(last) : null,
       m: changed.slice(0, 2).map(row),
       l: (changed.length ? changed : all).slice(0, 5).map(row),

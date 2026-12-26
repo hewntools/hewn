@@ -1,12 +1,11 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Neutral page and surfaces; the tool's own colours only in the big number, the Post button and the marks. */
 :root {
-  /* Leaf, as Hewn's own apps are (#678): leaf for the count and the Post button. Open is green, as GitHub marks it; closed is plum, leaf's complement (a not-planned one grey, as on GitHub); marigold is a draft or a change. */
+  /* Leaf, as Hewn's own apps are (#678): leaf for the count and the Post button. Open is green and closed grey, as GitHub marks them; marigold is a draft or a change. */
   --ink: light-dark(#3f7a2c, #a3d98a);
   --on-ink: light-dark(#ffffff, #142210);
   --open: light-dark(#1a7f37, #3fb950);
-  --closed: light-dark(#8e3a80, #dca0d0);
-  --not-planned: light-dark(#6b7280, #9ca3af);
+  --closed: light-dark(#6b7280, #9ca3af);
   --draft: light-dark(#a86400, #ffbf5c);
 
   --accent: var(--ink);
@@ -26,7 +25,6 @@ button.quiet:hover { background: var(--surface-2); color: var(--text); }
 /* ---------- The marks: an open ring, a closed disc, a dashed draft; a dot on one that changed ---------- */
 .mk { flex: none; position: relative; display: inline-block; width: 12px; height: 12px; border-radius: 50%; box-sizing: border-box; border: 2px solid var(--open); }
 .mk.closed { background: var(--closed); border-color: var(--closed); }
-.mk.closed.np { background: var(--not-planned); border-color: var(--not-planned); }
 .mk.draft { border: 2px dashed var(--draft); }
 
 /* ---------- Top: the number, and a mark per issue ---------- */
