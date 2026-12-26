@@ -82,6 +82,7 @@ Ruled after the owner's 0.5.0 smoke test ("Copy Rules OK, go."). Where one of th
 - **Words.**
   - Tools are **apps** in every word the owner reads ("It's what people naturally will call them"): "Official Apps", "New app", "This app depends on …". Code identifiers, the ABI, MCP operation names and URL paths keep "tool" and "capability".
   - "Screen" is gone ("i don't like the word 'screen' as used today"). A tool's own UI is **the app**: "Open the app", not "its screen". Where it is one of the app's parts, it is its **page**: "an app with its own page", "No page", "A page" ("app: OK page").
+  - Secrets, not keys: a pill, tag or label says **Secret**, and a service's own name for it stays ("Ghost Admin API key", "Telegram bot token", a model provider's API key).
 
 ## Tool screens (Official Tools and Hewn's own)
 Check a screen against this list before its pictures go to the design steward. The copy rules are in [Content fundamentals](#content-fundamentals).
