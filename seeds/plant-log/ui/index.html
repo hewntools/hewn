@@ -240,7 +240,12 @@
     .log-card h2 { margin: 0 0 var(--s3); font-size: var(--fs-lg); }
     .date-field { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s3); }
     .date-field .label { font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); }
-    .date-field input { width: auto; flex: 1; max-width: 200px; }
+    .date-field .date-box { flex: 1; max-width: 200px; }
+    /* A date box: the native picker stays (its box, icon and focus ring), its ISO-ordered text hidden under the date in the owner's locale. */
+    .date-box { position: relative; display: block; }
+    .date-box input { color: transparent; }
+    .date-box input::-webkit-datetime-edit { opacity: 0; }
+    .date-box .date-text { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--text); font-size: max(var(--fs-field-min), var(--fs)); white-space: nowrap; }
     .log-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); }
     .log-actions > button { min-height: 48px; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
     .log-actions > button svg { width: 16px; height: 16px; }

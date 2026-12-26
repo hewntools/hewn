@@ -89,6 +89,30 @@ function dateLabel(iso, today) {
   }).format(isoDate(iso));
 }
 
+// A date as a box shows it, in the owner's locale: "Today", else "Sat, Dec 20".
+const dateText = (iso, today) => (!iso ? "Not set" : iso === today ? "Today" : dateLabel(iso, today));
+
+// A date box: the browser's own picker, with its date written out over it in the owner's locale.
+function dateBoxHtml(attrs, value, today) {
+  return `<span class="date-box"><input type="date" ${attrs} value="${esc(value)}" max="${esc(today)}" data-today="${esc(today)}"><span class="date-text" aria-hidden="true">${esc(dateText(value, today))}</span></span>`;
+}
+
+function wireDateBoxes(root) {
+  root.querySelectorAll(".date-box input").forEach((input) => {
+    const text = input.parentElement.querySelector(".date-text");
+    const show = () => (text.textContent = dateText(input.value, input.dataset.today));
+    input.addEventListener("input", show);
+    input.addEventListener("change", show);
+    input.addEventListener("click", () => {
+      try {
+        input.showPicker();
+      } catch {
+        // No showPicker here: the browser opens its picker its own way.
+      }
+    });
+  });
+}
+
 const longDay = (iso) =>
   new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(isoDate(iso));
 const narrowDay = (iso) => new Intl.DateTimeFormat(undefined, { weekday: "narrow", timeZone: "UTC" }).format(isoDate(iso));
@@ -489,7 +513,7 @@ function addFormHtml(today, firstPlant) {
         <input type="number" name="feed_every_days" min="1" max="3650" step="1" placeholder="Not tracked"></label>
     </div>
     <label class="field"><span class="label">Last watered</span>
-      <input type="date" name="last_watered" value="${esc(today)}" max="${esc(today)}"></label>
+      ${dateBoxHtml('name="last_watered"', today, today)}</label>
     <label class="field"><span class="label">Notes</span>
       <textarea name="notes" maxlength="500" rows="2" placeholder="Light, watering, anything to remember"></textarea></label>
     <div class="notice danger" id="add-error" hidden></div>
@@ -702,6 +726,7 @@ function renderHome() {
 }
 
 function wireAddForm() {
+  wireDateBoxes(document.getElementById("add-form"));
   state.addPhoto = null; // a photo picked in a form that has since been drawn again isn't this form's
   const form = document.getElementById("add-form");
   const photoInput = form.querySelector('[data-photo="add"]');
@@ -724,7 +749,7 @@ function wireAddForm() {
         set("feed_every_days", c.feed_every_days ?? "");
         if (c.care_note) set("notes", c.care_note);
         const results = document.getElementById("identify-results");
-        results.innerHTML = `<div class="photo-kept"><img src="data:${esc(keep.media_type)};base64,${keep.image}" alt=""><div class="notice ok">${esc(`Details filled in for ${c.common_name}.`)}</div></div>`;
+        results.innerHTML = `<div class="photo-kept"><img src="data:${esc(keep.media_type)};base64,${keep.image}" alt="The photo ${esc(c.common_name)} was identified from"></div>`;
         return null;
       },
     );
@@ -831,7 +856,7 @@ function renderPlant() {
             <span class="ev-icon">${ICON[e.type] ?? ICON.note}</span>
             <span class="ev-body">
               <span class="ev-title">${esc(label)}</span>
-              <span class="ev-when">${esc(dateLabel(e.date, today))}<span class="rel">${esc(ago(daysBetween(e.date, today)))}</span></span>
+              <span class="ev-when">${e.date === today ? "Today" : `${esc(dateLabel(e.date, today))}<span class="rel">${esc(ago(daysBetween(e.date, today)))}</span>`}</span>
               ${e.text ? `<span class="history-text">${esc(e.text)}</span>` : ""}
             </span>
             <button type="button" class="ghost del" data-del-event="${e.id}" aria-label="Delete this ${esc(label.toLowerCase())} entry from ${esc(dateLabel(e.date, today))}">Delete</button>
@@ -862,7 +887,7 @@ function renderPlant() {
         <h2 id="log-title">Log care</h2>
         <div class="date-field">
           <label class="label" for="log-date">Date</label>
-          <input type="date" id="log-date" value="${esc(today)}" max="${esc(today)}">
+          ${dateBoxHtml('id="log-date"', today, today)}
         </div>
         <div class="log-actions">
           <button type="button" class="primary" data-log="watered">${ICON.watered}Watered</button>
@@ -927,6 +952,7 @@ function renderPlant() {
     </div>`;
 
   drawRhythm();
+  wireDateBoxes(app);
   if (p.has_photo && !state.photos.has(p.id)) showPhoto(p.id);
 
   const photoInput = app.querySelector('[data-photo="plant"]');

@@ -323,7 +323,7 @@ const IDENTIFY_SCHEMA = {
           confidence: { type: "number", minimum: 0, maximum: 1 },
           water_every_days: { type: "integer", minimum: 1, maximum: 3650 },
           feed_every_days: { type: ["integer", "null"], minimum: 1, maximum: 3650 },
-          care_note: { type: "string", description: "One short line covering light and watering." },
+          care_note: { type: "string", description: "One or two short sentences on light and watering, with no semicolons." },
         },
         additionalProperties: false,
       },
