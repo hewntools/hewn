@@ -5,7 +5,7 @@
   "description": "The last 28 days come through the Garmin connection's get_sleep, get_steps, get_recovery and list_activities, and are kept a row a day, which the screen, the widget and the trend are drawn from. Each measure compares the last 7 days with the 21 days before: within 5% it is steady. Activities are added up per day and per kind; Garmin's identifiers are not kept. Nothing is written to Garmin. brief_lines gives Daily Brief a line for last night and one for the trend.",
   "abi": "2.9",
   "license": "Apache-2.0",
-  "hue": 205,
+  "hue": 274,
   "tags": [
     "garmin",
     "training",

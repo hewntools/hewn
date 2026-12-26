@@ -362,7 +362,7 @@
       },
       {
        "kind": "comments",
-       "text": "2 new comments, the last from maintainer"
+       "text": "2 new comments, the last from @maintainer"
       }
      ]
     },
@@ -416,7 +416,7 @@
     "tone": "closed"
    },
    "more": "",
-   "text": "Hewn Feedback: 1 issue open on hewntools/hewn, 2 closed. What changed: #10 Crash on start (Closed, 2 new comments, the last from maintainer); #12 a widget's refresh could say  when it last fetched (Labelled idea, In milestone 0.5.0)."
+   "text": "Hewn Feedback: 1 issue open on hewntools/hewn, 2 closed. What changed: #10 Crash on start (Closed, 2 new comments, the last from @maintainer); #12 a widget's refresh could say  when it last fetched (Labelled idea, In milestone 0.5.0)."
   }
  },
  {
