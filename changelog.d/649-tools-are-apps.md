@@ -1,0 +1,3 @@
+### Changes
+
+- **Tools are now called apps.** The web client, the terminal and the docs say app where they said tool: **New app**, **Official Apps**, **Builds apps**, Settings › Data › **Deleted apps**. An app's own UI is its page: **No page**, **Give it a proper page**. The commands, their ids and what agents see over MCP are unchanged. See [Concepts](docs/concepts.md#tools).

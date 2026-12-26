@@ -229,7 +229,7 @@ export function unreadJobsLine(home: Home, opts: { hosted?: boolean } = {}): str
   const raw: Record<string, unknown> = existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : {};
   const keys = (["builder", "intake"] as const).filter((k) => raw[k] !== undefined);
   if (!keys.length) return undefined;
-  return `platform.json has ${keys.map((k) => `"${k}"`).join(" and ")}, which hewn serve doesn't read: who builds tools is chosen in Settings › AI (hewn open). Remove ${keys.length > 1 ? "them" : "it"} from ${p} to stop this line.`;
+  return `platform.json has ${keys.map((k) => `"${k}"`).join(" and ")}, which hewn serve doesn't read: who builds apps is chosen in Settings › AI (hewn open). Remove ${keys.length > 1 ? "them" : "it"} from ${p} to stop this line.`;
 }
 
 /** An empty platform.json: every setting starts at its default. */

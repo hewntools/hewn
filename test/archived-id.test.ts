@@ -48,7 +48,7 @@ test("the web client says where to bring it back, and names no command", async (
   try {
     const { api } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/kit.js"))) as { api: (path: string, o?: unknown) => Promise<unknown> };
     await assert.rejects(api("/bundles/x/install", { method: "POST", body: {} }), (e: Error) => {
-      assert.equal(e.message, "Running Log was deleted and is kept with its data. Bring it back or delete it for good in Settings › Data › Deleted tools, or give the new one another name.");
+      assert.equal(e.message, "Running Log was deleted and is kept with its data. Bring it back or delete it for good in Settings › Data › Deleted apps, or give the new one another name.");
       assert.doesNotMatch(e.message, /hewn |ask the owner/);
       return true;
     });

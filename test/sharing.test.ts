@@ -113,7 +113,7 @@ describe("bundles: the zip and the scan", () => {
     const backwards = rawZip([{ path: "a.txt", data: bytes("a") }, { path: "b.txt", data: bytes("b") }], [{ path: "b.txt", entry: 1 }, { path: "a.txt", entry: 0 }]);
     assert.throws(() => readZip(backwards), /overlap or are out of order/);
     const many = rawZip(Array.from({ length: 1001 }, (_, i) => ({ path: `f${i}`, data: bytes("x") })));
-    assert.throws(() => readZip(many), /holds 1001 files; a tool's file may hold at most 1,000/);
+    assert.throws(() => readZip(many), /holds 1001 files; an app's file may hold at most 1,000/);
   });
 
   test("one file under two names (case, Unicode normalisation, or the same name twice) is refused, and so are control characters", () => {
@@ -131,7 +131,7 @@ describe("bundles: the zip and the scan", () => {
     const sidecar: Sidecar = { format: 1, hewn: "test", abi: "2.0", exportedAt: "2026-10-26T00:00:00Z", tool };
     const ok = unpackBundle(packBundle({ "capability.json": bytes("{}") }, sidecar));
     assert.ok(!("hewn-bundle.json" in ok.files), "the sidecar isn't one of the tool's files");
-    assert.throws(() => unpackBundle(writeZip({ "capability.json": bytes("{}") })), /isn't a Hewn tool/);
+    assert.throws(() => unpackBundle(writeZip({ "capability.json": bytes("{}") })), /isn't a Hewn app/);
     assert.throws(() => unpackBundle(packBundle({ "capability.json": bytes("{}") }, { ...sidecar, format: 2 })), /newer Hewn \(bundle format 2/);
     assert.throws(() => unpackBundle(new Uint8Array(MAX_BUNDLE_BYTES + 1)), /at most 5 MB/);
   });
@@ -293,7 +293,7 @@ describe("sharing: a tool as a file", () => {
     assert.deepEqual([kid.builder, t.platform.activeManifest("kid-quotes").source?.from], ["bundle", "hub"]);
     // What submit refuses (a builder's config, Hewn's workspace files, build output) is refused when the file is opened, in the owner's words.
     for (const extra of ["CLAUDE.md", ".DS_Store", "BUILDER.md", "owner-instructions/every-tool.md", "node_modules/x/index.js"]) {
-      await assert.rejects(t.platform.stageBundle(USER, packBundle({ ...files, [extra]: bytes("x") }, sidecar)), (e: any) => e.details?.refusal === "unreadable" && e.message === `Hewn won't install Adder: it carries ${extra}, which a tool never keeps (a builder's settings, files Hewn writes for builders, or build output). Whoever shared it can share it again without it.`, extra);
+      await assert.rejects(t.platform.stageBundle(USER, packBundle({ ...files, [extra]: bytes("x") }, sidecar)), (e: any) => e.details?.refusal === "unreadable" && e.message === `Hewn won't install Adder: it carries ${extra}, which an app never keeps (a builder's settings, files Hewn writes for builders, or build output). Whoever shared it can share it again without it.`, extra);
     }
   });
 
@@ -408,7 +408,7 @@ describe("sharing: a tool as a file", () => {
     const { bundle } = await t.platform.shareBundle(USER, "running-log");
     const preview = await t.platform.stageBundle(USER, bundle);
     assert.equal(preview.suggestedName, "Running Log 2");
-    await assert.rejects(t.platform.installBundle(USER, preview.token, { name: "Running Log" }), /already have a tool called Running Log/);
+    await assert.rejects(t.platform.installBundle(USER, preview.token, { name: "Running Log" }), /already have an app called Running Log/);
     const done = await t.platform.settle((await t.platform.installBundle(USER, preview.token, { name: "Running Log 2" })).buildId);
     assert.equal(done.status, "promoted", done.log.join("\n"));
     assert.equal(t.platform.activeManifest("running-log-2").name, "Running Log 2");
@@ -465,7 +465,7 @@ describe("sharing: a tool as a file", () => {
     const noOps = packBundle({ "capability.json": bytes(JSON.stringify({ ...manifest, operations: undefined })) }, sidecar);
     await assert.rejects(t.platform.stageBundle(USER, noOps), (e: any) => /capability\.json isn't one Hewn can install: manifest .*operations/.test(e.message) && e.details?.refusal === "unreadable");
     for (const tool of [{ id: 7, version: 1, hash: "c".repeat(64) }, { id: "Not An Id", version: 1, hash: "c".repeat(64) }, { id: "odd", version: 0, hash: "c".repeat(64) }]) {
-      await assert.rejects(t.platform.stageBundle(USER, packBundle({ "capability.json": bytes(JSON.stringify(manifest)) }, { ...sidecar, tool } as any)), /doesn't say which tool and version it is/);
+      await assert.rejects(t.platform.stageBundle(USER, packBundle({ "capability.json": bytes(JSON.stringify(manifest)) }, { ...sidecar, tool } as any)), /doesn't say which app and version it is/);
     }
     assert.ok(!existsSync(join(t.home.root, "blobs", "bundles")), "no file kept of what was refused");
   });
@@ -577,7 +577,7 @@ describe("sharing: a tool as a file", () => {
     const shelf = readShelf(resolve(import.meta.dirname, "../seeds")).tools;
     for (const call of [() => t.platform.hubCards(t.claude, shelf), () => t.platform.hubDetail(t.claude, shelf, "plant-log"), () => t.platform.hubCode(t.claude, shelf, "plant-log"), () => t.platform.hubFile(t.claude, shelf, "plant-log", "capability.json"), () => t.platform.hubImage(t.claude, shelf, "plant-log", "screen")]) assert.throws(call, /cannot perform owner actions/);
     await assert.rejects(t.platform.hubStage(t.claude, shelf, "plant-log"), /cannot perform owner actions/);
-    for (const call of [() => t.platform.hubDetail(USER, shelf, "nope"), () => t.platform.hubCode(USER, shelf, "nope"), () => t.platform.hubFile(USER, shelf, "nope", "capability.json"), () => t.platform.hubImage(USER, shelf, "nope", "screen")]) assert.throws(call, /isn't one of the Official Tools/);
+    for (const call of [() => t.platform.hubDetail(USER, shelf, "nope"), () => t.platform.hubCode(USER, shelf, "nope"), () => t.platform.hubFile(USER, shelf, "nope", "capability.json"), () => t.platform.hubImage(USER, shelf, "nope", "screen")]) assert.throws(call, /isn't one of the Official Apps/);
     assert.deepEqual(t.platform.hubImage(USER, shelf, "plant-log", "screen"), { id: "plant-log", name: "screen" });
     assert.deepEqual(t.platform.hubImage(USER, shelf, "plant-log", "screen-dark"), { id: "plant-log", name: "screen-dark" });
     for (const name of ["listing", "../capability", "../../shelf"]) assert.throws(() => t.platform.hubImage(USER, shelf, "plant-log", name), (e: any) => e.code === "not_found", name);
@@ -699,12 +699,12 @@ describe("code from outside stays outside", () => {
     const withDep = { ...files, "package.json": bytes(JSON.stringify({ dependencies: { secrets: "file:/etc" } })) };
     await assert.rejects(t.platform.stageBundle(USER, packBundle(withDep, sidecar)), (e: any) => /secrets is "file:\/etc"; only versions from the npm registry are allowed/.test(e.message) && e.details?.refusal === "dependencies");
     // npm settings in the file are refused too, though they'd never reach a version.
-    await assert.rejects(t.platform.stageBundle(USER, packBundle({ ...files, ".npmrc": bytes("git=/tmp/run-me\n") }, sidecar)), /\.npmrc: tools can't carry npm settings \(\.npmrc\); remove it/);
+    await assert.rejects(t.platform.stageBundle(USER, packBundle({ ...files, ".npmrc": bytes("git=/tmp/run-me\n") }, sidecar)), /\.npmrc: apps can't carry npm settings \(\.npmrc\); remove it/);
     // Installed with no builder from given files, the same rule holds in validation.
     const manifest = { ...JSON.parse(text(files["capability.json"])), id: "dep-tool", name: "Dep Tool" };
     const b = await t.platform.settle((await t.platform.submit(USER, { files: { ...withDep, "capability.json": bytes(JSON.stringify(manifest)) }, id: "dep-tool", name: "Dep Tool", builder: "bundle", request: "Installed from a file" })).buildId);
     assert.equal(b.status, "failed");
-    assert.ok(b.log.some((l) => /npm won't install this tool's dependencies/.test(l) && /secrets is "file:\/etc"/.test(l)), b.log.join("\n"));
+    assert.ok(b.log.some((l) => /npm won't install this app's dependencies/.test(l) && /secrets is "file:\/etc"/.test(l)), b.log.join("\n"));
   });
 });
 
@@ -730,7 +730,7 @@ describe("npm, which runs outside the builder's sandbox, gets registry versions 
       usesTiny(ws, "^1.0.0");
     });
     assert.equal(b.status, "failed");
-    assert.ok(b.log.some((l) => /npm won't install this tool's dependencies/.test(l) && /\.npmrc: tools can't carry npm settings \(\.npmrc\); remove it/.test(l)), b.log.join("\n"));
+    assert.ok(b.log.some((l) => /npm won't install this app's dependencies/.test(l) && /\.npmrc: apps can't carry npm settings \(\.npmrc\); remove it/.test(l)), b.log.join("\n"));
     assert.ok(!existsSync(marker));
   });
 
@@ -747,10 +747,10 @@ describe("npm, which runs outside the builder's sandbox, gets registry versions 
       writeFileSync(join(ws, "src/index.ts"), "export const operations = {};\n");
       writeFileSync(join(ws, "package.json"), JSON.stringify({ dependencies: { "tiny-dep": "^1.0.0" } }));
       writeFileSync(join(ws, ".npmrc"), "git=/tmp/run-me\n");
-      await assert.rejects(bundleWorkspace(ws), /npm won't run for this tool: \.npmrc: tools can't carry npm settings/);
+      await assert.rejects(bundleWorkspace(ws), /npm won't run for this app: \.npmrc: apps can't carry npm settings/);
       rmSync(join(ws, ".npmrc"));
       writeFileSync(join(ws, "package.json"), JSON.stringify({ dependencies: { "tiny-dep": "github:someone/tiny-dep" } }));
-      await assert.rejects(bundleWorkspace(ws), /npm won't run for this tool: package\.json dependencies: tiny-dep is "github:someone\/tiny-dep"/);
+      await assert.rejects(bundleWorkspace(ws), /npm won't run for this app: package\.json dependencies: tiny-dep is "github:someone\/tiny-dep"/);
     } finally {
       rmSync(ws, { recursive: true, force: true });
     }

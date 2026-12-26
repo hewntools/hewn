@@ -42,11 +42,11 @@ const PASS_STEPS = { critique: ["Reviewing the design", "reviewing design"], cra
 const updated = (b) => b.builder === "bundle" && b.kind === "modify";
 const installedFrom = (b) => {
   const s = b.request?.source;
-  return s?.from === "hub" ? "from Official Tools" : s?.from === "link" ? `from ${s.host ?? "a link"}` : "from a file";
+  return s?.from === "hub" ? "from Official Apps" : s?.from === "link" ? `from ${s.host ?? "a link"}` : "from a file";
 };
 /** A tool installed from a file, a link or Official Tools has no builder: its milestones are the file's (R4). */
 const installSteps = (b) => [
-  ["spec", b.request?.source?.from === "hub" ? "From Official Tools" : b.request?.source?.from === "link" ? "From the link" : "From the file"],
+  ["spec", b.request?.source?.from === "hub" ? "From Official Apps" : b.request?.source?.from === "link" ? "From the link" : "From the file"],
   ["code", "Unpacked"],
   ["tests", "Running tests"],
   ["auth", "Your authorization"],
@@ -374,7 +374,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
           waitingAgent ? `Waiting for ${actorLabel(b.requestedBy, all)} to build it · you can leave` : null,
           clockEl,
         ),
-        !waitingAgent && (noBuilder(b) ? h("div", { class: "small faint" }, b.builder === "bundle" ? `${updated(b) ? "Updated from Official Tools" : `Installed ${installedFrom(b)}`}: no builder runs. Its own tests run as for any build.` : b.builder === "submitted" ? `Submitted by ${actorLabel(b.submittedBy ?? b.requestedBy, all)}: no builder runs. Hewn checks it as any build.` : "No builder runs.") : buildMeta(b)),
+        !waitingAgent && (noBuilder(b) ? h("div", { class: "small faint" }, b.builder === "bundle" ? `${updated(b) ? "Updated from Official Apps" : `Installed ${installedFrom(b)}`}: no builder runs. Its own tests run as for any build.` : b.builder === "submitted" ? `Submitted by ${actorLabel(b.submittedBy ?? b.requestedBy, all)}: no builder runs. Hewn checks it as any build.` : "No builder runs.") : buildMeta(b)),
         convoView,
         h("ol", { class: "steps" }, steps.map(([k, label], i) => {
           const row = stepRow(k === "spec" && specView ? specView : label, i < at ? "done" : i === at ? "live" : "todo", meta(k, i));
@@ -439,7 +439,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
         const w = (detail?.widgets ?? []).filter((x) => !b.request?.request || String(b.request.request).includes(x.title));
         return put(
           card,
-          head(appIcon(c, { size: 56 }), `New widgets · ${c.name}`, "Only adds widgets. The tool itself is unchanged.", kindTag("done", "ok")),
+          head(appIcon(c, { size: 56 }), `New widgets · ${c.name}`, "Only adds widgets. The app itself is unchanged.", kindTag("done", "ok")),
           h(
             "div",
             { class: "stack-md" },
@@ -570,7 +570,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
       const controls = () => {
         if (b.retriedAs) return takenOverLine("Retried as", b.retriedAs.id, ` · ${retryState(b.retriedAs)}`);
         if (retry) return h("div", { class: "row tight" }, fix, retry, discard);
-        const how = updated(b) ? "No builder ran: press Update on the tool's page to try once more." : b.builder === "bundle" ? "No builder ran: install the file again to try once more." : b.builder === "submitted" ? `No builder ran: ${actorLabel(b.submittedBy ?? b.requestedBy, all)} submits it again to try once more.` : "No builder ran: make the change again to try once more.";
+        const how = updated(b) ? "No builder ran: press Update on the app's page to try once more." : b.builder === "bundle" ? "No builder ran: install the file again to try once more." : b.builder === "submitted" ? `No builder ran: ${actorLabel(b.submittedBy ?? b.requestedBy, all)} submits it again to try once more.` : "No builder ran: make the change again to try once more.";
         return [h("div", { class: "small muted" }, how), discard && h("div", { class: "row tight" }, discard)];
       };
       if (!compact) setWallpaper([25, 250]);
@@ -579,7 +579,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
         head(appIcon(cap(), { size: compact ? 36 : 56, badge: "danger" }), f.title, [toolLink(), ` · ${kindWord(b)}${attempt}`]),
         f.detail && h("div", { class: "notice danger" }, f.notSignedIn ? withCommand(f.detail) : h("span", {}, f.detail)),
         builtWith(b),
-        b.screenshot && h("img", { class: "build-shot", src: shotUrl(id), alt: "The screen as rendered during validation" }),
+        b.screenshot && h("img", { class: "build-shot", src: shotUrl(id), alt: "The page as rendered during validation" }),
         b.widgetSheet && h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "Its widgets in every size, as drawn during validation" }),
         convoView,
         specView,
@@ -665,13 +665,13 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
           h(
             "div",
             { class: "col" },
-            h("span", { class: "strong" }, hasScreen ? "See it run" : "No screen"),
-            h("span", { class: "small muted" }, !hasScreen ? "This tool doesn't have a screen, you or an agent can only reach it through its operations." : b.review.sample === false ? `${previewOf}. It has no sample data, so it starts empty.` : `${previewOf} on sample data`),
+            h("span", { class: "strong" }, hasScreen ? "See it run" : "No page"),
+            h("span", { class: "small muted" }, !hasScreen ? "This app doesn't have a page, you or an agent can only reach it through its operations." : b.review.sample === false ? `${previewOf}. It has no sample data, so it starts empty.` : `${previewOf} on sample data`),
           ),
           tryIt,
         ),
-        drawn.length > 0 && h("div", { class: "look-shots" }, drawn.map((n) => shotLink(`/api/builds/${enc(id)}/shots/${enc(n)}`, `Its screen, ${n.startsWith("desktop") ? "desktop" : "phone"}`))),
-        !drawn.length && (shots.length > 0 || shot) && h("div", { class: "review-shots" }, (shots.length ? shots.map((n) => `/api/builds/${enc(id)}/shots/${enc(n)}`) : [shotUrl(id)]).map((src) => shotLink(src, "Its screen", "build-shot"))),
+        drawn.length > 0 && h("div", { class: "look-shots" }, drawn.map((n) => shotLink(`/api/builds/${enc(id)}/shots/${enc(n)}`, `Its page, ${n.startsWith("desktop") ? "desktop" : "phone"}`))),
+        !drawn.length && (shots.length > 0 || shot) && h("div", { class: "review-shots" }, (shots.length ? shots.map((n) => `/api/builds/${enc(id)}/shots/${enc(n)}`) : [shotUrl(id)]).map((src) => shotLink(src, "Its page", "build-shot"))),
         hasScreen && h("div", { class: "small muted" }, "Opens in a new tab. Nothing you do there is kept."),
       );
       // The files against the version it's built on, in the install sheet's Source code (the code browser, wide).

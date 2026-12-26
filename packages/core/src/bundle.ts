@@ -63,7 +63,7 @@ export function suggestionProblem(s: unknown, m: Pick<CapabilityManifest, "kind"
   const x = s && typeof s === "object" ? (s as Record<string, unknown>) : {};
   if (typeof x.operation !== "string" || !x.operation) return "a suggested schedule needs an operation";
   const ops = (m.operations ?? []).filter((o) => o.name === x.operation);
-  if (!ops.length) return `${x.operation}: the tool has no such operation`;
+  if (!ops.length) return `${x.operation}: the app has no such operation`;
   if (ops.some((o) => o.sideEffect === "destructive")) return `${x.operation} is destructive: only read and write operations can be scheduled`;
   if (x.operation === "connect" && m.kind === "connection") return "connect is the owner's sign-in step: it can't be scheduled";
   // It runs with no input, as its newest version (what a schedule set by name runs): one that needs some would be skipped once installed.
@@ -248,10 +248,10 @@ export function dependencyProblems(files: Files): string[] {
       return null;
     }
   };
-  for (const path of Object.keys(files)) if (path === ".npmrc" || path.endsWith("/.npmrc")) out.push(`${path}: tools can't carry npm settings (.npmrc); remove it`);
+  for (const path of Object.keys(files)) if (path === ".npmrc" || path.endsWith("/.npmrc")) out.push(`${path}: apps can't carry npm settings (.npmrc); remove it`);
   const pkg = files["package.json"] ? json("package.json") : null;
   if (pkg) {
-    if (pkg.workspaces !== undefined) out.push('package.json: tools can\'t use npm workspaces; remove "workspaces"');
+    if (pkg.workspaces !== undefined) out.push('package.json: apps can\'t use npm workspaces; remove "workspaces"');
     for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
       for (const [name, spec] of Object.entries(pkg[field] ?? {})) if (!registrySpec(spec)) out.push(`package.json ${field}: ${name} is ${JSON.stringify(spec)}; ${ONLY_REGISTRY}`);
     }
@@ -395,7 +395,7 @@ export function readZip(zip: Uint8Array): Files {
   }
   if (end < 0) throw new BundleError("This isn't a zip file.");
   const count = view.getUint16(end + 10, true);
-  if (count > MAX_BUNDLE_FILES) throw new BundleError(`The zip holds ${count} files; a tool's file may hold at most ${MAX_BUNDLE_FILES.toLocaleString("en")}.`);
+  if (count > MAX_BUNDLE_FILES) throw new BundleError(`The zip holds ${count} files; an app's file may hold at most ${MAX_BUNDLE_FILES.toLocaleString("en")}.`);
   let p = view.getUint32(end + 16, true);
   const out: Files = {};
   const seen = new Map<string, string>();
@@ -418,7 +418,7 @@ export function readZip(zip: Uint8Array): Files {
     const start = at + 30 + view.getUint16(at + 26, true) + view.getUint16(at + 28, true);
     next = start + size;
     if (path.endsWith("/")) continue;
-    if (method !== 0) throw new BundleError(`${path} is compressed. Hewn reads bundles that Hewn made: share the tool again from Hewn and use that file.`);
+    if (method !== 0) throw new BundleError(`${path} is compressed. Hewn reads bundles that Hewn made: share the app again from Hewn and use that file.`);
     if (path.startsWith("/") || path.split("/").some((s) => s === ".." || s === "." || s === "") || path.includes("\\") || /[\u0000-\u001f\u007f-\u009f]/.test(path)) throw new BundleError(`${JSON.stringify(path)} isn't a path Hewn accepts.`);
     // On a disk that ignores case (or Unicode normalisation), SRC/index.ts would overwrite src/index.ts.
     const key = path.normalize("NFC").toLowerCase();
@@ -426,7 +426,7 @@ export function readZip(zip: Uint8Array): Files {
     if (twin !== undefined) throw new BundleError(twin === path ? `${path} is in the zip twice.` : `${twin} and ${path} are in the zip: on many disks they're the same file.`);
     seen.set(key, path);
     total += unpacked;
-    if (total > MAX_BUNDLE_BYTES) throw new BundleError("Its files come to more than 5 MB; a tool's file may be at most 5 MB.");
+    if (total > MAX_BUNDLE_BYTES) throw new BundleError("Its files come to more than 5 MB; an app's file may be at most 5 MB.");
     if (unpacked !== size || next > zip.length) throw new BundleError(`${path} is damaged (its size doesn't match).`);
     const data = zip.subarray(start, next);
     if (crc32(data) !== crc) throw new BundleError(`${path} is damaged (its checksum doesn't match).`);
@@ -440,10 +440,10 @@ export const packBundle = (files: Files, sidecar: Sidecar): Uint8Array => writeZ
 
 /** A bundle's files and sidecar. Refuses what isn't one, a newer format, or one over the size limit. */
 export function unpackBundle(zip: Uint8Array): { files: Files; sidecar: Sidecar } {
-  if (zip.length > MAX_BUNDLE_BYTES) throw new BundleError(`The file is ${Math.round(zip.length / 104857.6) / 10} MB; a tool's file may be at most 5 MB.`);
+  if (zip.length > MAX_BUNDLE_BYTES) throw new BundleError(`The file is ${Math.round(zip.length / 104857.6) / 10} MB; an app's file may be at most 5 MB.`);
   const files = readZip(zip);
   const raw = files[SIDECAR];
-  if (!raw) throw new BundleError(`This zip isn't a Hewn tool (it has no ${SIDECAR}).`);
+  if (!raw) throw new BundleError(`This zip isn't a Hewn app (it has no ${SIDECAR}).`);
   let sidecar: Sidecar;
   try {
     sidecar = JSON.parse(dec.decode(raw));
@@ -451,7 +451,7 @@ export function unpackBundle(zip: Uint8Array): { files: Files; sidecar: Sidecar 
     throw new BundleError(`${SIDECAR} isn't valid JSON.`);
   }
   if (typeof sidecar?.format !== "number") throw new BundleError(`${SIDECAR} has no format.`);
-  if (sidecar.format > BUNDLE_FORMAT) throw new BundleError(`This tool was shared from a newer Hewn (bundle format ${sidecar.format}; this Hewn reads ${BUNDLE_FORMAT}).`, true);
+  if (sidecar.format > BUNDLE_FORMAT) throw new BundleError(`This app was shared from a newer Hewn (bundle format ${sidecar.format}; this Hewn reads ${BUNDLE_FORMAT}).`, true);
   if (!files["capability.json"]) throw new BundleError("This zip has no capability.json.");
   delete files[SIDECAR];
   return { files, sidecar };

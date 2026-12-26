@@ -223,7 +223,7 @@ describe("a deleted tool's schedules", () => {
     t.platform.archive(USER, "running-log");
     const b = t.platform.registry.getBuild("b-inflight")!;
     assert.equal(b.status, "cancelled");
-    assert.equal(b.log.at(-1), "CANCELLED: the tool was deleted");
+    assert.equal(b.log.at(-1), "CANCELLED: the app was deleted");
   });
 
   test("the scheduler never runs a deleted tool's schedule (it pauses it) and deletes one whose tool is gone", async () => {

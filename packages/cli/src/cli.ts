@@ -45,7 +45,7 @@ const url = `http://127.0.0.1:${port}/mcp`;
 const USAGE = `usage: hewn <command>
 
 Run Hewn
-  serve [--no-sandbox] run Hewn (workerd host, isolated tools) in this terminal
+  serve [--no-sandbox] run Hewn (workerd host, isolated apps) in this terminal
   service install [--force]|uninstall|start|stop|restart|status
                       run Hewn in the background (launchd on macOS, systemd user unit on Linux)
   doctor              check Hewn, the sandboxes, builders, agents, the secrets key and backups
@@ -53,7 +53,7 @@ Run Hewn
                       make a secrets key in a new file, yours alone, to hand Hewn at start (HEWN_SECRETS_KEY_FILE)
   secrets-key new --yes
                       make the key handed in this home's own: when its old key is lost, or for a backup tried
-                      somewhere new. Secrets this key can't open count as not set; their tools ask for them again
+                      somewhere new. Secrets this key can't open count as not set; their apps ask for them again
   builder fetch claude|codex|opencode
                       in Hewn's Docker image: download that builder into the builders' volume (picking it in
                       the web client does it too); it's kept current
@@ -68,47 +68,47 @@ Run Hewn
                       (data is migrated at start); --restart-only skips the move
 
 Use it (as the owner; talks to the running Hewn)
-  open [id]           open Hewn in the browser (at a tool's page, with its id)
+  open [id]           open Hewn in the browser (at an app's page, with its id)
                       --print: print a sign-in link instead (on the public URL, with a QR code; --local for this machine's)
   url [<https://…> | --clear] [--listen <address> | --listen off]
                       the public URL: use Hewn from your phone or anywhere (prints the DNS records and proxy setup)
-  status [--json]     tools, the supervisor, and whether Hewn is idle (and its next alarm)
+  status [--json]     apps, the supervisor, and whether Hewn is idle (and its next alarm)
   feedback [--days N] [--json]
                       how recent builds worked out: your answers to "Got what you asked for?", attempts,
                       what they ran on, and the signs in the record (a fix, a change soon after, a restore, a delete)
   install <dir | file.hewn.zip | https://…> [--name <name>] [--no-sample]
-                      install a tool from a source dir, or from a file or link someone shared (with its sample data)
+                      install an app from a source dir, or from a file or link someone shared (with its sample data)
   share <id> [--version N] [--out file.hewn.zip]
-                      a tool as a file to give someone: what's in it (personal data, keys, your settings) first;
+                      an app as a file to give someone: what's in it (personal data, keys, your settings) first;
                       refused if it holds one of your own keys or has no sample data
-  connect <id>        give a tool what it needs: config, secrets (hidden prompt or --from <path>) + approval;
+  connect <id>        give an app what it needs: config, secrets (hidden prompt or --from <path>) + approval;
                       a connection with a sign-in step asks you to sign in (--again to sign in anew)
   connections         connections to external services: health and what uses them
   models              the model provider, tiers, budget and this month's spend
                       models key <provider> [--from <path>|--remove] [--expires <date>] | use <provider> | list
-                      | tier <tier> <model-id>|--suggested | cap [<tool>] <usd>|none
+                      | tier <tier> <model-id>|--suggested | cap [<app>] <usd>|none
                       | price <provider/model> <in> <out> (USD per M tokens) | check
-                      | set <tool> <tier>|<provider/model> (what it uses; no builder)
+                      | set <app> <tier>|<provider/model> (what it uses; no builder)
   config <id> [NAME value]
-                      show a tool's config (non-secret settings like a site URL), or set one
+                      show an app's config (non-secret settings like a site URL), or set one
   secrets list|set|import|rm <id> [NAME] [--from <path>]
   grants [id]         show requested / approved authority; grants approve <id> [grant]; grants deny <id> <grant>
   schedules [id]      list schedules; schedules add <id> <op> "<cadence>" [json input] | pause|resume|rm <schedule>
   logs <id> [-f] [-n N]
-                      a tool's call log
+                      an app's call log
   watch [buildId]     follow a build live (default: the current one, or wait for the next)
   review [approve|reject <buildId>]
                       agents' changes waiting for you (to a connection, or adding operations)
-  restore <id>        bring back a deleted tool, with its data
-  resume <id>         let a tool Hewn suspended run again (it worked over 10 s without a pause, 3 times in an hour)
+  restore <id>        bring back a deleted app, with its data
+  resume <id>         let an app Hewn suspended run again (it worked over 10 s without a pause, 3 times in an hour)
   rollback <id> [version]
   export <id> [--out file.json]
   data reset <id> [--sample]
-                      Start over: empty a tool's data and keep the tool (a backup is kept; asks you to
+                      Start over: empty an app's data and keep the app (a backup is kept; asks you to
                       type the id); --sample replays its sample data after
   data limit [<MB>] | data limit <id> <MB>|default
-                      how big each tool's data may grow (100 MB unless you change it), or one tool's own
-  purge <id>          permanently delete a deleted tool (asks you to type the id)
+                      how big each app's data may grow (100 MB unless you change it), or one app's own
+  purge <id>          permanently delete a deleted app (asks you to type the id)
   backup now|list|restore <date|file>|dir <path>
                       zipped snapshots (never secrets in plain text, never agent tokens)
 
@@ -117,7 +117,7 @@ Agents (MCP clients sign in with OAuth; you approve them)
   setup --agents claude-code,codex,opencode [--yes] [--dry-run]
                       connect local agents: registers Hewn with them, then they sign in
   agents              connected agents; agents pending | approve <code> [--scopes a,b] [--name n] [--only id,id]
-                      | deny <code> | scopes <agent> a,b | tool <agent> <tool> on|off | revoke <agent>
+                      | deny <code> | scopes <agent> a,b | tool <agent> <app> on|off | revoke <agent>
   tunnel [status]     reach Hewn from cloud agents (claude.ai, ChatGPT): only MCP and sign-in are exposed
   tunnel start [--quick | --cloudflared <tunnel> --hostname <host> | --tailscale] | stop
   mcp --inspect       list Hewn's agent tools over stdio, for directories that read an MCP server's tools; it
@@ -721,7 +721,7 @@ async function main() {
         const verb: Record<string, string> = { read: "READ", write: "CHANGE", destructive: "DELETE" };
         for (const b of list) {
           const r = b.review;
-          const what = b.kind === "create" ? (b.submittedBy ? `${b.submittedBy} wrote and submitted a new tool,` : `${b.requestedBy} asked for a new tool,`) : b.submittedBy ? `${b.submittedBy} wrote and submitted a change to` : `${b.requestedBy} wants to ${r.newOperations.length ? "add to" : "change"}`;
+          const what = b.kind === "create" ? (b.submittedBy ? `${b.submittedBy} wrote and submitted a new app,` : `${b.requestedBy} asked for a new app,`) : b.submittedBy ? `${b.submittedBy} wrote and submitted a change to` : `${b.requestedBy} wants to ${r.newOperations.length ? "add to" : "change"}`;
           console.log(`${b.buildId}  ${what} ${b.capabilityId}`);
           // What your builder read in an agent's own code, or why it wasn't read.
           const read = b.reading;
@@ -820,7 +820,7 @@ async function main() {
       }
       if (sub !== "reset" || !id) throw new Error("usage: hewn data reset <id> [--sample] | hewn data limit [<MB>] | hewn data limit <id> <MB>|default");
       const rl = createInterface({ input: process.stdin, output: process.stdout });
-      const typed = (await rl.question(`Start ${id} over: its data is emptied (a backup is kept), the tool stays.\nType ${id} to confirm: `)).trim();
+      const typed = (await rl.question(`Start ${id} over: its data is emptied (a backup is kept), the app stays.\nType ${id} to confirm: `)).trim();
       rl.close();
       await owner(async (c) => {
         const r = await c.call("startOver", id, { confirm: typed, sample: args.includes("--sample") });
@@ -1044,7 +1044,7 @@ async function askHidden(rl: ReturnType<typeof createInterface>, prompt: string)
   }
 }
 
-const SCOPE_WORDS: Record<string, string> = { discover: "see your tools", invoke: "use them", create: "make new ones", modify: "change existing ones", inbox: "read your inbox", manage: "manage", delete: "delete" };
+const SCOPE_WORDS: Record<string, string> = { discover: "see your apps", invoke: "use them", create: "make new ones", modify: "change existing ones", inbox: "read your inbox", manage: "manage", delete: "delete" };
 
 async function agentsCommand(c: PlatformClient) {
   const [sub, target, extra] = positional();
@@ -1058,7 +1058,7 @@ async function agentsCommand(c: PlatformClient) {
     case "list": {
       const agents = (await c.call("agents")) as { id: string; name: string; scopes: string[]; capabilities: "*" | string[]; except: string[]; via: string; lastUsedAt: string | null }[];
       if (!agents.length) console.log("No agents yet. Connect one: hewn setup (local), or add Hewn's address in the agent (hewn tunnel for cloud agents).");
-      for (const a of agents) console.log(`${a.id.padEnd(16)} ${a.scopes.join(",") || "(no access)"}${a.capabilities === "*" ? (a.except.length ? ` · every tool except ${a.except.join(", ")}` : "") : ` · only ${a.capabilities.join(", ")}`} · ${a.via} · ${a.lastUsedAt ? `last used ${a.lastUsedAt.slice(0, 16).replace("T", " ")}` : "not used yet"}`);
+      for (const a of agents) console.log(`${a.id.padEnd(16)} ${a.scopes.join(",") || "(no access)"}${a.capabilities === "*" ? (a.except.length ? ` · every app except ${a.except.join(", ")}` : "") : ` · only ${a.capabilities.join(", ")}`} · ${a.via} · ${a.lastUsedAt ? `last used ${a.lastUsedAt.slice(0, 16).replace("T", " ")}` : "not used yet"}`);
       const pending = (await c.call("pendingAgents")) as unknown[];
       if (pending.length) console.log(`\n${pending.length} waiting for approval: hewn agents pending`);
       return;
@@ -1095,7 +1095,7 @@ async function agentsCommand(c: PlatformClient) {
     case "tool": {
       // Over its default: an agent that sees every tool switched off for this one, or one limited to some given it.
       const onOff = positional()[3];
-      if (!target || !extra || (onOff !== "on" && onOff !== "off")) throw new Error("usage: hewn agents tool <agent> <tool> on|off");
+      if (!target || !extra || (onOff !== "on" && onOff !== "off")) throw new Error("usage: hewn agents tool <agent> <app> on|off");
       await c.call("setCapabilityAgent", extra, target, onOff === "on");
       return console.log(onOff === "on" ? `✔ ${target} can use ${extra}` : `✔ ${target} can no longer use ${extra}: it doesn't see it`);
     }
@@ -1105,7 +1105,7 @@ async function agentsCommand(c: PlatformClient) {
       return console.log(`✔ ${target} revoked: its next call fails. Connect it again to restore access.`);
     }
     default:
-      throw new Error("usage: hewn agents [list | pending | approve <code> | deny <code> | scopes <agent> <scopes> | tool <agent> <tool> on|off | revoke <agent>]");
+      throw new Error("usage: hewn agents [list | pending | approve <code> | deny <code> | scopes <agent> <scopes> | tool <agent> <app> on|off | revoke <agent>]");
   }
 }
 
@@ -1119,7 +1119,7 @@ async function dataLimit(c: PlatformClient, first?: string, second?: string) {
     else own[first] = Number(second);
     s = await c.settings({ toolDataLimitsMB: own });
   }
-  console.log(`Each tool's data: up to ${s.toolDataLimitMB} MB`);
+  console.log(`Each app's data: up to ${s.toolDataLimitMB} MB`);
   for (const [id, n] of Object.entries((s.toolDataLimitsMB ?? {}) as Record<string, number>)) console.log(`  ${id}: up to ${n} MB`);
 }
 
@@ -1223,7 +1223,7 @@ async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>)
       await c.call("setModelSettings", { capabilityCapsUsd: caps });
       return void console.log(b === "none" ? `✔ ${a}: no cap of its own` : `✔ ${a}: at most $${Number(b)} a month`);
     }
-    if (!a) throw new Error("usage: hewn models cap <usd> | cap <tool> <usd>|none");
+    if (!a) throw new Error("usage: hewn models cap <usd> | cap <app> <usd>|none");
     await c.call("setModelSettings", { monthlyCapUsd: Number(a) });
     return void console.log(`✔ monthly cap: $${Number(a)}`);
   }
@@ -1250,7 +1250,7 @@ async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>)
     return;
   }
   if (sub === "set" || sub === "replace") {
-    if (!a || !b) throw new Error("usage: hewn models set <tool> light|standard|strong|max|<provider/model>");
+    if (!a || !b) throw new Error("usage: hewn models set <app> light|standard|strong|max|<provider/model>");
     const build = await c.call("setCapabilityModel", a, b.includes("/") ? { model: b } : { tier: b });
     return void console.log(`✔ ${a}: a new version using ${b} is being validated (hewn watch ${build.buildId})`);
   }
@@ -1280,7 +1280,7 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
   const from = option("from");
   const caps: { id: string }[] = await c.call("list");
   const show = async (id: string) => {
-    if (!caps.some((x) => x.id === id)) throw new Error(`no active tool '${id}'`);
+    if (!caps.some((x) => x.id === id)) throw new Error(`no active app '${id}'`);
     const m = await c.call("get", id);
     const st = m.status;
     console.log(`${m.name} (${id}): ${st.ready ? "ready" : "NOT READY"}`);
@@ -1338,7 +1338,7 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
   };
   if (command === "config") {
     const [id, name, ...value] = pos;
-    if (!id) throw new Error("usage: hewn config <tool> [NAME value]");
+    if (!id) throw new Error("usage: hewn config <app> [NAME value]");
     if (!name) return show(id);
     return setConfig(id, name, value.join(" ") || undefined);
   }
@@ -1348,14 +1348,14 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
       for (const x of id ? [{ id }] : caps) await show(x.id);
       return;
     }
-    if (!id || !name) throw new Error("usage: hewn secrets set|import|rm <tool> <NAME> [--from <path>]");
+    if (!id || !name) throw new Error("usage: hewn secrets set|import|rm <app> <NAME> [--from <path>]");
     if (sub === "set" || sub === "import") return setOne(id, name);
     if (sub === "rm") return void (await c.call("deleteSecret", id, name), console.log(`✔ ${name} removed`));
     throw new Error(`unknown: secrets ${sub}`);
   }
   // connect: everything the capability needs, in one go
   const id = pos[0];
-  if (!id) throw new Error("usage: hewn connect <tool> [--from <path>]");
+  if (!id) throw new Error("usage: hewn connect <app> [--from <path>]");
   await show(id);
   const m = await c.call("get", id);
   // A connection with a sign-in step gets its secrets by signing in, not by pasting them.
@@ -1409,7 +1409,7 @@ async function schedules(c: PlatformClient) {
   if (!sub || !["add", "pause", "resume", "rm"].includes(sub)) return print(await c.call("listSchedules", sub));
   if (sub === "add") {
     const [capabilityId, operation, cadence, input] = rest;
-    if (!capabilityId || !operation || !cadence) throw new Error('usage: hewn schedules add <tool> <operation> "<cadence>" [json input]');
+    if (!capabilityId || !operation || !cadence) throw new Error('usage: hewn schedules add <app> <operation> "<cadence>" [json input]');
     const s = await c.call("createSchedule", { capabilityId, operation, cadence, input: input ? JSON.parse(input) : {} });
     return console.log(`✔ ${s.id}: next ${new Date(s.nextRunAt).toLocaleString()}`);
   }

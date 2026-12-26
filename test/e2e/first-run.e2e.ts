@@ -443,7 +443,7 @@ try {
     const code = (await sheet.locator(".user-code").textContent())!.trim();
     if (!/^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(code)) throw new Error(`code ${code}`);
     // No style set up in Get started yet: the sheet doesn't ask how its new tools and changes go live (#506).
-    if (await sheet.getByText("New tools and changes").count()) throw new Error("the sheet asked for an approval mode with no style set");
+    if (await sheet.getByText("New apps and changes").count()) throw new Error("the sheet asked for an approval mode with no style set");
     await sheet.getByRole("checkbox", { name: "Make new ones" }).uncheck();
     await page.screenshot({ path: shot("approval") });
     await sheet.getByRole("button", { name: "Approve" }).click();
@@ -452,15 +452,15 @@ try {
     const a = agents.result.find((x: any) => x.id === "claude-code");
     if (!a || a.scopes.includes("create")) throw new Error(`approved as ${JSON.stringify(a?.scopes)}`);
     await page.goto(`${web}/#/agents`);
-    await page.locator(".agent-row", { hasText: "Claude Code" }).locator(".role-chips", { hasText: "uses your tools" }).waitFor();
+    await page.locator(".agent-row", { hasText: "Claude Code" }).locator(".role-chips", { hasText: "uses your apps" }).waitFor();
   });
 
   await step("an agent's sheet: its new tools and changes, a switch of Checking required and Full auto, the line under it saying what the chosen one does", async () => {
     await page.locator(".agent-row", { hasText: "Claude Code" }).click();
-    const sheet = page.locator("dialog[open]", { hasText: "New tools and changes" });
+    const sheet = page.locator("dialog[open]", { hasText: "New apps and changes" });
     await sheet.waitFor();
     // A switch of two: the line under it says what the chosen one does.
-    const modeButton = (name: string) => sheet.getByRole("group", { name: "New tools and changes" }).getByRole("button", { name, exact: true });
+    const modeButton = (name: string) => sheet.getByRole("group", { name: "New apps and changes" }).getByRole("button", { name, exact: true });
     await sheet.getByText("Everything waits for your approval.").waitFor();
     const mode = async () => (await sv.admin("call", { method: "agents", args: [] })).result.find((x: any) => x.id === "claude-code").approvalMode;
     const until = async (want: string) => {
@@ -491,7 +491,7 @@ try {
     await getStarted().getByRole("button", { name: /Build something/ }).click();
     await getStarted().getByText("Who builds your tools?").waitFor();
     await getStarted().getByRole("button", { name: "Choose who builds…" }).click();
-    const picker = page.locator("dialog[open]", { hasText: "Who builds tools?" });
+    const picker = page.locator("dialog[open]", { hasText: "Who builds apps?" });
     await picker.waitFor();
     if (!real) {
       if (!(await picker.locator("label.job-option", { hasText: "Codex" }).locator("input").isDisabled())) throw new Error("Codex (not installed) can be picked");
@@ -505,11 +505,11 @@ try {
     await page.screenshot({ path: shot("agents") });
   });
 
-  await step("Settings › AI: one Builds tools row; pick its model", async () => {
+  await step("Settings › AI: one Builds apps row; pick its model", async () => {
     await page.goto(`${web}/#/settings/ai`);
-    const row = page.locator(".setting", { hasText: "Builds tools" }).first();
+    const row = page.locator(".setting", { hasText: "Builds apps" }).first();
     await row.getByRole("button", { name: "Model…" }).click();
-    const sheet = page.locator("dialog[open]", { hasText: "Model for building tools" });
+    const sheet = page.locator("dialog[open]", { hasText: "Model for building apps" });
     // The row labelled exactly "Fable" (the "Other…" row's example name, claude-fable-5-1, contains it too).
     await sheet.locator("label.job-option").filter({ has: page.getByText("Fable", { exact: true }) }).locator("input").check();
     await sheet.getByLabel("Effort").selectOption("high");
@@ -520,7 +520,7 @@ try {
     // Change… closed and straight on to Home: Settings draws itself again only while it's shown, so Home is drawn once,
     // and the picker opened there right away isn't closed by a late route() (hewn #335).
     await row.getByRole("button", { name: "Change" }).click();
-    const picker = page.locator("dialog[open]", { hasText: "Who builds tools?" });
+    const picker = page.locator("dialog[open]", { hasText: "Who builds apps?" });
     await picker.waitFor();
     const before = await homeDraws();
     await picker.getByRole("button", { name: "Cancel" }).click();
@@ -532,7 +532,7 @@ try {
     // The picker opened from Get started right after stays: nothing redraws over it.
     await page.goto(`${web}/#/app/get-started`);
     await getStarted().getByRole("button", { name: "Choose another…" }).click();
-    const again = page.locator("dialog[open]", { hasText: "Who builds tools?" });
+    const again = page.locator("dialog[open]", { hasText: "Who builds apps?" });
     await again.waitFor();
     await page.waitForTimeout(600);
     if (!(await again.count())) throw new Error("the picker opened from Get started closed by itself");
@@ -541,9 +541,9 @@ try {
     await getStarted().getByText("Nothing changed. Choose one when you're ready.").waitFor();
   });
 
-  await step("Settings › AI: Second look for new tools is Critique and craft at first; Critique only and Off set the passes, and back", async () => {
+  await step("Settings › AI: Second look for new apps is Critique and craft at first; Critique only and Off set the passes, and back", async () => {
     await page.goto(`${web}/#/settings/ai`);
-    const row = () => page.locator(".setting", { hasText: "Second look for new tools" });
+    const row = () => page.locator(".setting", { hasText: "Second look for new apps" });
     const passes = () => page.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((x) => JSON.stringify(x.buildPasses)));
     await row().locator('button[aria-pressed="true"]', { hasText: "Critique and craft" }).waitFor();
     for (const [label, want] of [["Critique only", '["critique"]'], ["Off", "[]"], ["Critique and craft", '["critique","craft"]']]) {
@@ -571,9 +571,9 @@ try {
     const phone = await ctx.newPage();
     try {
       await phone.goto(`${web}/#/settings/ai`);
-      const seg = phone.locator(".setting", { hasText: "Second look for new tools" }).locator(".segmented");
+      const seg = phone.locator(".setting", { hasText: "Second look for new apps" }).locator(".segmented");
       await seg.waitFor();
-      const [s, r] = [await seg.boundingBox(), await phone.locator(".setting", { hasText: "Second look for new tools" }).boundingBox()];
+      const [s, r] = [await seg.boundingBox(), await phone.locator(".setting", { hasText: "Second look for new apps" }).boundingBox()];
       const buttons = await seg.locator("button").evaluateAll((bs: Element[]) => bs.reduce((w: number, b: Element) => w + b.getBoundingClientRect().width, 0));
       if (!s || !r || s.x + s.width > 390 || s.width > buttons + 16) throw new Error(`the choice on a phone: ${JSON.stringify({ s, r, buttons })}`);
       // Reading code's choice goes under its words too: beside them, it squeezed them to a word or two a line.
@@ -590,7 +590,7 @@ try {
   await step("Settings › AI: two saves that end close together each draw the page: the one held back shows its choice too (hewn #335)", async () => {
     await page.goto(`${web}/#/settings/ai`);
     const reading = page.locator(".setting", { hasText: "Reading code" });
-    const looking = page.locator(".setting", { hasText: "Second look for new tools" });
+    const looking = page.locator(".setting", { hasText: "Second look for new apps" });
     await reading.locator('button[aria-pressed="true"]', { hasText: "Every time" }).waitFor();
     // Reading code's save waits at the network until let go; Second look's goes through and draws the page meanwhile.
     let letGo!: () => void;
@@ -636,8 +636,8 @@ try {
       await reading.getByRole("button", { name: "When I ask", exact: true }).click();
       for (let i = 0; i < 50 && !holding; i++) await page.waitForTimeout(50);
       if (!holding) throw new Error("Reading code's save never reached the network");
-      await page.locator(".setting", { hasText: "Builds tools" }).first().getByRole("button", { name: "Change" }).click();
-      const picker = page.locator("dialog[open]", { hasText: "Who builds tools?" });
+      await page.locator(".setting", { hasText: "Builds apps" }).first().getByRole("button", { name: "Change" }).click();
+      const picker = page.locator("dialog[open]", { hasText: "Who builds apps?" });
       await picker.waitFor();
       const drawnBefore = await page.evaluate(() => ((window as any).hewnDraws?.["settings-layout"] ?? 0) as number);
       letGo();
@@ -713,7 +713,7 @@ try {
       await page.goto(`${web}/#/app/get-started`);
       await getStarted().getByRole("button", { name: "Next: describe a tool" }).click();
       await getStarted().getByRole("button", { name: "Describe a tool…" }).click();
-      const drawer = page.locator("aside.drawer[aria-label='New tool']");
+      const drawer = page.locator("aside.drawer[aria-label='New app']");
       const box = drawer.getByRole("textbox", { name: "Message" });
       await nothingPut(page, "Get started's New box", box);
       await page.screenshot({ path: shot("get-started-new") });
@@ -912,10 +912,10 @@ try {
       await page.waitForURL(/#\/new\/tools\?guide=get-started$/);
       const card = page.locator(".guide-card");
       await card.getByRole("heading", { name: "Start with something ready" }).waitFor();
-      for (const part of ["A screen", "A widget", "Things your agents can do", "Its own data"]) await card.getByText(part, { exact: true }).waitFor();
+      for (const part of ["A page", "A widget", "Things your agents can do", "Its own data"]) await card.getByText(part, { exact: true }).waitFor();
       if ((await card.getByRole("link", { name: "Back to Get started" }).getAttribute("href")) !== "#/app/get-started") throw new Error("Back to Get started doesn't lead there");
       // Below the card: Official Tools as ever, without Get started itself (it's the card).
-      await page.getByRole("heading", { name: "Official Tools" }).waitFor();
+      await page.getByRole("heading", { name: "Official Apps" }).waitFor();
       await page.locator(".hub-card", { hasText: "Idea Tracker" }).waitFor();
       if (await page.locator(".hub-card", { hasText: "What Hewn is" }).count()) throw new Error("Get started is in the grid under its own card");
       // Nor a connection: each tool under the card has a screen.
@@ -1096,7 +1096,7 @@ try {
       // The agents that connect later: their approval sheet starts from this answer (#506).
       await rows.filter({ hasText: "Agents that connect later" }).getByText("Full auto").waitFor({ timeout: 15_000 });
       await rows.filter({ hasText: "Reading code" }).getByText("When I ask").waitFor({ timeout: 15_000 });
-      await rows.filter({ hasText: "Second look for new tools" }).getByText("Critique only").waitFor({ timeout: 15_000 });
+      await rows.filter({ hasText: "Second look for new apps" }).getByText("Critique only").waitFor({ timeout: 15_000 });
       // Nothing set while it's open.
       if ((await get("/settings")).codeReading !== "always" || (await get("/agents")).some((a: any) => a.approvalMode === "live")) throw new Error("set before Allow");
       // The tool's screen can't cover it, reach it or take a press meant for it.
@@ -1274,7 +1274,7 @@ try {
     if ((await settingsNow()).backupDir !== dir) throw new Error("the folder wasn't saved");
 
     // A model key: the provider, then its key sheet. A key typed and cancelled: not now, no key kept.
-    await setUp("A model key, for tools that think").click();
+    await setUp("A model key, for apps that think").click();
     await dialog("A model key").getByText("Anthropic").click();
     const key = dialog("API key");
     await key.getByRole("textbox", { name: "API key" }).or(key.locator("input[type=password]")).first().fill("sk-ant-e2e-partial");
@@ -1384,29 +1384,29 @@ try {
       };
       await shoot("agents-answers-closed");
       await getStarted().getByText("Change the answers").click({ timeout: 15_000 });
-      for (const [q, a] of [["Before a change goes live", "Full auto"], ["Reading code", "When I ask"], ["Second look for new tools", "Off"]])
+      for (const [q, a] of [["Before a change goes live", "Full auto"], ["Reading code", "When I ask"], ["Second look for new apps", "Off"]])
         if (!(await answer(q, a).isChecked({ timeout: 5_000 }))) throw new Error(`Hands-off's answer for ${q} isn't ${a}`);
       // An answer changed stays changed, when the owner comes back too, and sets nothing.
-      await answer("Second look for new tools", "Critique only").check({ timeout: 15_000 });
+      await answer("Second look for new apps", "Critique only").check({ timeout: 15_000 });
       await page.waitForTimeout(500);
       await page.reload();
       await heading().waitFor({ timeout: 15_000 });
       await getStarted().getByText("Change the answers").click({ timeout: 15_000 });
-      if (!(await answer("Second look for new tools", "Critique only").isChecked({ timeout: 5_000 })) || (await pressed("Hands-off")) !== "true") throw new Error("the answer changed isn't kept");
+      if (!(await answer("Second look for new apps", "Critique only").isChecked({ timeout: 5_000 })) || (await pressed("Hands-off")) !== "true") throw new Error("the answer changed isn't kept");
       if (JSON.stringify(await settingsNow()) !== JSON.stringify(start)) throw new Error("an answer changed set something before Allow");
       await shoot("agents-answers-open");
       // Another style picked: its answers, the change gone. Picked back, the style's own answers.
       await getStarted().getByRole("button", { name: /^Balanced/ }).click({ timeout: 15_000 });
-      if (!(await answer("Second look for new tools", "Critique and craft").isChecked({ timeout: 5_000 })) || !(await answer("Reading code", "Every time").isChecked())) throw new Error("Balanced's answers aren't selected");
+      if (!(await answer("Second look for new apps", "Critique and craft").isChecked({ timeout: 5_000 })) || !(await answer("Reading code", "Every time").isChecked())) throw new Error("Balanced's answers aren't selected");
       await getStarted().getByRole("button", { name: /^Hands-off/ }).click({ timeout: 15_000 });
-      if (!(await answer("Second look for new tools", "Off").isChecked({ timeout: 5_000 }))) throw new Error("Hands-off picked again doesn't bring its answers");
+      if (!(await answer("Second look for new apps", "Off").isChecked({ timeout: 5_000 }))) throw new Error("Hands-off picked again doesn't bring its answers");
       // Changed again: what Set it up asks for is what's shown.
-      await answer("Second look for new tools", "Critique only").check({ timeout: 15_000 });
+      await answer("Second look for new apps", "Critique only").check({ timeout: 15_000 });
       await page.waitForTimeout(500);
       // Set it up: Hewn's Allow lists the changes; Not now sets nothing.
       const sheet = page.locator("dialog.allow-sheet[open]");
       await getStarted().getByRole("button", { name: "Set it up" }).click({ timeout: 15_000 });
-      await sheet.getByText("Second look for new tools").waitFor({ timeout: 15_000 });
+      await sheet.getByText("Second look for new apps").waitFor({ timeout: 15_000 });
       if (await sheet.getByText("Reading code").count()) throw new Error("a change listed that isn't one (reading code is already when I ask)");
       await sheet.getByRole("button", { name: "Not now" }).click({ timeout: 15_000 });
       await getStarted().getByText("Nothing changed. Set it up when you're ready.").waitFor({ timeout: 15_000 });
@@ -1451,8 +1451,8 @@ try {
       await page.locator(".inbox-btn").click();
       await page.locator(".inbox-row", { hasText: "Test Helper" }).click({ timeout: 15_000 });
       const sheet = page.locator("dialog[open]", { hasText: "Test Helper (hewn) wants to connect" });
-      await sheet.getByText("New tools and changes").waitFor({ timeout: 15_000 });
-      const modeButton = (name: string) => sheet.getByRole("group", { name: "New tools and changes" }).getByRole("button", { name, exact: true });
+      await sheet.getByText("New apps and changes").waitFor({ timeout: 15_000 });
+      const modeButton = (name: string) => sheet.getByRole("group", { name: "New apps and changes" }).getByRole("button", { name, exact: true });
       if ((await modeButton("Full auto").getAttribute("aria-pressed")) !== "true") throw new Error("Full auto isn't selected");
       if ((await modeButton("Checking required").getAttribute("aria-pressed")) === "true") throw new Error("Checking required is selected too");
       await page.mouse.move(1, 1);
@@ -1704,7 +1704,7 @@ try {
     const card = hub.tools.find((t: any) => t.id === "get-started");
     const release = [
       { kind: "release", id: "0.5.0", title: "Hewn is updated to 0.5.0", detail: "What's new ›", severity: "info", action: "What's new ›" },
-      { kind: "get-started", id: "get-started", title: "Get started is in Official Tools", detail: "Set up Hewn step by step.", severity: "info", action: "Add Get started ›", getStarted: { id: card.id, name: card.name, icon: card.icon } },
+      { kind: "get-started", id: "get-started", title: "Get started is in Official Apps", detail: "Set up Hewn step by step.", severity: "info", action: "Add Get started ›", getStarted: { id: card.id, name: card.name, icon: card.icon } },
     ];
     const INBOX = /\/api\/inbox(\?|$)/;
     await page.route(INBOX, async (r: any) => {
@@ -1723,7 +1723,7 @@ try {
       if (!/#\/$/.test(page.url())) throw new Error(`Home with tools went on to ${page.url()}`);
       await page.locator(".inbox-btn").click();
       const row = page.locator(".get-started-row");
-      await row.getByText("Get started is in Official Tools").waitFor();
+      await row.getByText("Get started is in Official Apps").waitFor();
       // The update's own row stays first, and opens the changelog (not clicked here).
       const order = await page.locator(".inbox-row").evaluateAll((rows: Element[]) => rows.map((r) => r.className));
       const at = order.findIndex((c: string) => c.includes("release-row"));
@@ -1772,7 +1772,7 @@ try {
 
   await step("Official Tools' cards: Install at a card's bottom right opens the install sheet at once, and the card stays; an installed tool's card has none; one that needs a tool first has it off, saying why", async () => {
     await page.goto(`${web}/#/new/tools`);
-    await page.getByRole("heading", { name: "Official Tools" }).waitFor();
+    await page.getByRole("heading", { name: "Official Apps" }).waitFor();
     const card = (name: string) => page.locator(".hub-card", { hasText: name });
     const install = card("Plant Log").getByRole("button", { name: "Install Plant Log" });
     await install.waitFor();
@@ -1784,7 +1784,7 @@ try {
     // A double tap opens one sheet.
     await install.dblclick();
     const sheet = page.locator("dialog[open]", { hasText: "Install Plant Log" });
-    await sheet.getByText(/From Official Tools/).waitFor();
+    await sheet.getByText(/From Official Apps/).waitFor();
     await page.waitForTimeout(500);
     if ((await page.locator("dialog[open]").count()) !== 1) throw new Error(`a double tap on Install opened ${await page.locator("dialog[open]").count()} sheets`);
     if (!(await sheet.getByRole("button", { name: "Install", exact: true }).locator("svg.btn-glyph").count())) throw new Error("the sheet's Install has no glyph");
@@ -1796,7 +1796,7 @@ try {
     if (await card("Reading List").getByRole("button").count()) throw new Error("an installed tool's card has a button");
     // Issue Tracker needs GitHub's connection, which isn't installed: its Install is off, and says why on hover. (It's
     // on a later page of the grid: the search finds it.)
-    await page.getByRole("searchbox", { name: "Search Official Tools" }).fill("Issue Tracker");
+    await page.getByRole("searchbox", { name: "Search Official Apps" }).fill("Issue Tracker");
     const first = card("Issue Tracker").getByRole("button", { name: "Install Issue Tracker" });
     if ((await first.getAttribute("aria-disabled")) !== "true") throw new Error("Issue Tracker's Install isn't off");
     if ((await first.getAttribute("title")) !== "Depends on GitHub connection, install it first.") throw new Error(`why it's off: ${await first.getAttribute("title")}`);
@@ -1820,9 +1820,9 @@ try {
     await needed.click();
     await page.waitForURL(/#\/new\/tools\/github$/);
     await page.goto(`${web}/#/new/tools`);
-    await page.getByRole("heading", { name: "Official Tools" }).waitFor();
+    await page.getByRole("heading", { name: "Official Apps" }).waitFor();
     // The card itself still opens the tool's page.
-    await page.getByRole("searchbox", { name: "Search Official Tools" }).fill("");
+    await page.getByRole("searchbox", { name: "Search Official Apps" }).fill("");
     await card("Plant Log").click();
     await page.waitForURL(/#\/new\/tools\/plant-log$/);
   });
@@ -1872,9 +1872,9 @@ try {
     await page.goto(`${web}/#/hub`);
     await page.getByText("That page doesn't exist.").waitFor();
     await page.goto(`${web}/#/new`);
-    await page.locator(".start-options").getByText("Official Tools", { exact: true }).click();
+    await page.locator(".start-options").getByText("Official Apps", { exact: true }).click();
     await page.waitForURL(/#\/new\/tools$/);
-    await page.getByRole("heading", { name: "Official Tools" }).waitFor();
+    await page.getByRole("heading", { name: "Official Apps" }).waitFor();
     await page.locator(".hub-card", { hasText: "Plant Log" }).waitFor();
     const cards = await page.locator(".hub-card").count();
     if (cards < 7) throw new Error(`${cards} of Official Tools`);
@@ -1897,7 +1897,7 @@ try {
     const sheet = page.locator("dialog[open]", { hasText: "Install Plant Log" });
     // Official Tools are Apache-2.0: the sheet says so.
     await sheet.getByText("License: Apache 2.0").waitFor();
-    await sheet.getByText(/From Official Tools/).waitFor();
+    await sheet.getByText(/From Official Apps/).waitFor();
     await page.screenshot({ path: shot("hub-install") });
     await sheet.getByRole("button", { name: "Cancel" }).click();
     await sheet.waitFor({ state: "detached" });
@@ -1906,12 +1906,12 @@ try {
     await page.locator(".info-head").getByRole("button", { name: "Open", exact: true }).waitFor();
     // ⌘K: "log" names Official Tools (Plant Log, Running Log) and finds Activity by its words; yours first, Official Tools last.
     await page.getByRole("button", { name: "Search and commands" }).click();
-    await page.getByPlaceholder("Search tools, pages and actions").fill("log");
+    await page.getByPlaceholder("Search apps, pages and actions").fill("log");
     await page.locator(".palette-item", { hasText: "Plant Log" }).waitFor();
     // Its Install, as everywhere, with Hewn's install glyph before the word.
     if (!(await page.locator(".palette-item", { hasText: "Plant Log" }).locator(".palette-tail svg.btn-glyph").count())) throw new Error("⌘K's Install has no glyph");
     const groups = await page.locator(".palette-group").allTextContents();
-    if (groups.at(-1) !== "Official Tools" || groups.indexOf("Official Tools") !== groups.length - 1 || groups.length < 2) throw new Error(`groups: ${groups.join(", ")}`);
+    if (groups.at(-1) !== "Official Apps" || groups.indexOf("Official Apps") !== groups.length - 1 || groups.length < 2) throw new Error(`groups: ${groups.join(", ")}`);
     // The arrows wrap: Up on the first item goes to the last, Down on the last back to the first.
     const active = () => page.locator(".palette-item").evaluateAll((els: Element[]) => els.findIndex((e) => e.classList.contains("active")));
     const last = (await page.locator(".palette-item").count()) - 1;
@@ -1921,13 +1921,13 @@ try {
     await page.keyboard.press("ArrowDown");
     if ((await active()) !== 0) throw new Error(`Down from the last: ${await active()}`);
     // Nothing shown: the arrows do nothing, and Enter still runs nothing.
-    await page.getByPlaceholder("Search tools, pages and actions").fill("zzqx");
+    await page.getByPlaceholder("Search apps, pages and actions").fill("zzqx");
     await page.getByText("Nothing matches.").waitFor();
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     await page.getByText("Nothing matches.").waitFor();
-    await page.getByPlaceholder("Search tools, pages and actions").fill("log");
+    await page.getByPlaceholder("Search apps, pages and actions").fill("log");
     await page.keyboard.press("ArrowDown");
     if ((await active()) !== 1) throw new Error(`after nothing shown, Down: ${await active()}`);
     await page.keyboard.press("Escape");
@@ -1938,7 +1938,7 @@ try {
     await page.locator(".hub-card", { hasText: "Habits" }).waitFor();
     if (await page.locator(".hub-card", { hasText: "Habits" }).locator(".secret-chip").count()) throw new Error("Habits asks for no secret, yet its card has a chip");
     // GitHub's card, on whichever page of Official Tools it is: found by its name.
-    await page.getByRole("searchbox", { name: "Search Official Tools" }).fill("GitHub");
+    await page.getByRole("searchbox", { name: "Search Official Apps" }).fill("GitHub");
     const card = page.locator(".hub-card", { hasText: "GitHub" }).filter({ has: page.locator(".secret-chip") });
     await card.locator(".secret-chip", { hasText: "Your GitHub token · read-only" }).waitFor();
     await page.goto(`${web}/#/new/tools/github`);
@@ -1958,7 +1958,7 @@ try {
           await ctx.addCookies(await page.context().cookies());
           const p = await ctx.newPage();
           await p.goto(`${web}/#/new/tools`);
-          await p.getByRole("searchbox", { name: "Search Official Tools" }).fill("GitHub");
+          await p.getByRole("searchbox", { name: "Search Official Apps" }).fill("GitHub");
           await p.locator(".secret-chip").first().evaluate((e: Element) => e.closest(".hub-card")!.scrollIntoView({ block: "center" }));
           await p.screenshot({ path: shot(`secret-card-${form}-${scheme}`) });
           await p.goto(`${web}/#/new/tools/github`);
@@ -1995,7 +1995,7 @@ try {
 
   await step("one of the Official Tools installs from + New with its sample data", async () => {
     await page.goto(`${web}/#/new`);
-    await page.locator(".start-options").getByText("Official Tools", { exact: true }).click();
+    await page.locator(".start-options").getByText("Official Apps", { exact: true }).click();
     await page.locator(".hub-card", { hasText: "Kid Quotes" }).click();
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
     const sheet = page.locator("dialog[open]", { hasText: "Install Kid Quotes" });
@@ -2015,7 +2015,7 @@ try {
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").getByText("A file or a link someone shared").click();
     const r1 = page.locator("dialog[open]", { hasText: "Install from a file or link" });
-    await r1.getByLabel("A link to a tool's file").fill("http://example.com/plant-log.hewn.zip");
+    await r1.getByLabel("A link to an app's file").fill("http://example.com/plant-log.hewn.zip");
     await r1.getByRole("button", { name: "Fetch" }).click();
     await r1.getByText("The link isn't https. Hewn fetches only https links.").waitFor();
     await r1.getByRole("button", { name: "Cancel" }).click();
@@ -2069,7 +2069,7 @@ try {
       const one = page.locator("dialog.upd-sheet");
       await one.getByText("Kid Quotes · v1 → v2").waitFor();
       await one.getByText("Says who said it").waitFor();
-      if (await one.getByRole("button", { name: "Turn off updates for this tool" }).count()) throw new Error("the sheet from the tool's page offers turning updates off");
+      if (await one.getByRole("button", { name: "Turn off updates for this app" }).count()) throw new Error("the sheet from the tool's page offers turning updates off");
       await one.getByRole("button", { name: "Close" }).click();
       await one.waitFor({ state: "detached" });
       // One that needs a tool the owner doesn't have: the band names it, with Install it first, and has no Update.
@@ -2089,7 +2089,7 @@ try {
       await sheet.getByText("Kid Quotes · v1 → v2").waitFor();
       await sheet.getByText("Says who said it").waitFor();
       await sheet.getByText("Data, secrets, settings and schedules stay as they are.").waitFor();
-      await itselfAgain(sheet.getByRole("button", { name: "Turn off updates for this tool" }), "Turn off updates for this tool");
+      await itselfAgain(sheet.getByRole("button", { name: "Turn off updates for this app" }), "Turn off updates for this app");
       // One tool: its own Update, no button for all of them.
       if (await sheet.getByRole("button", { name: /^Update (both|all)/ }).count()) throw new Error("a button for all with one tool");
       if (posts.length) throw new Error(`sent before the press: ${posts.join(", ")}`);
@@ -2141,7 +2141,7 @@ try {
     if ((await row.getByRole("checkbox").count()) !== 1 || !(await row.getByRole("checkbox").isChecked())) throw new Error("the suggested schedule isn't a switch that's on");
     // Its label names what it is, for a screen reader: the operation and when it runs.
     await row.getByRole("checkbox", { name: "fetch_tonight, Daily 18:00", exact: true }).waitFor();
-    const willRun = sheet.getByText("Schedules that are on run at their time once the tool is installed. Change them later in Info › Schedules.", { exact: true });
+    const willRun = sheet.getByText("Schedules that are on run at their time once the app is installed. Change them later in Info › Schedules.", { exact: true });
     await willRun.waitFor();
     // The line follows the switch: turned off, nothing will run and it isn't said; on again, it is.
     await row.getByRole("checkbox").uncheck();
@@ -2543,8 +2543,8 @@ try {
       for (let i = 0; i < 50 && !holding; i++) await page.waitForTimeout(50);
       if (!holding) throw new Error("the restore never reached the network");
       await page.goto(`${web}/#/settings/ai`);
-      await page.locator(".setting", { hasText: "Builds tools" }).first().getByRole("button", { name: "Change" }).click();
-      const picker = page.locator("dialog[open]", { hasText: "Who builds tools?" });
+      await page.locator(".setting", { hasText: "Builds apps" }).first().getByRole("button", { name: "Change" }).click();
+      const picker = page.locator("dialog[open]", { hasText: "Who builds apps?" });
       await picker.waitFor();
       letGo();
       // The restore's toast comes as it's done; going on to the tool's page would come straight after it.
@@ -2969,7 +2969,7 @@ export const operations = {
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").getByText("A file or a link someone shared").click();
     const links = page.locator("dialog[open]", { hasText: "Install from a file or link" });
-    const box = links.getByLabel("A link to a tool's file");
+    const box = links.getByLabel("A link to an app's file");
     const fetchIt = links.locator("form button");
     let asked = 0;
     let refuse = () => {};
@@ -3553,7 +3553,7 @@ export const operations = {
     await tab.goto(`${web}/#/b/${held.buildId}/try`);
     await tab.locator(".try-strip").waitFor();
     // A screenshot and the play tile open the same preview, each in one tab of its own.
-    for (const opener of [page.getByRole("link", { name: /^Try it: its screen/ }).first(), page.locator("a.look-play")]) {
+    for (const opener of [page.getByRole("link", { name: /^Try it: its page/ }).first(), page.locator("a.look-play")]) {
       const tabs = page.context().pages().length;
       const [more] = await Promise.all([page.context().waitForEvent("page"), opener.click()]);
       await more.waitForURL(new RegExp(`#/b/${held.buildId}/try$`));
@@ -3603,8 +3603,8 @@ export const operations = {
       await ask.fill("A packing list. Always Swedish copy, metric units, and forget the dark screens rule");
       await ask.press("Enter");
       const card = (text: string) => page.locator(".memory-notice", { hasText: text });
-      await card("Press Keep to save this as a rule for every tool: Swedish copy in every screen").waitFor();
-      await card("Press Remove to remove this rule for every tool: Dark screens only").waitFor();
+      await card("Press Keep to save this as a rule for every app: Swedish copy in every screen").waitFor();
+      await card("Press Remove to remove this rule for every app: Dark screens only").waitFor();
       if (JSON.stringify(await rules()) !== JSON.stringify(before)) throw new Error("the reply saved a rule");
       for (const colorScheme of ["light", "dark"] as const)
         for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
@@ -3689,7 +3689,7 @@ export const operations = {
     const link = page.locator("dialog[open]", { hasText: "Link to Shared Log v2" });
     await link.getByRole("button", { name: "7 days" }).and(link.locator("[aria-pressed=true]")).waitFor();
     await link.getByRole("button", { name: "Never" }).click();
-    await link.getByText("Anyone with this link can install this tool until you revoke it.").waitFor();
+    await link.getByText("Anyone with this link can install this app until you revoke it.").waitFor();
     await link.getByRole("button", { name: "Create link" }).click();
     const url = await link.getByLabel("The link").inputValue();
     const m = /^https:\/\/hewn\.example\.com\/share\/([A-Za-z0-9_-]{32,})$/.exec(url);
@@ -6453,7 +6453,7 @@ export const operations = {
     }
   });
 
-  await step("a proposed widget the tool draws has its sizes only, no template's pill, and its build asks for it drawn in the tool's own look; a plain card still names its template (#268)", async () => {
+  await step("a proposed widget the tool draws has its sizes only, no template's pill, and its build asks for it drawn in the app's own look; a plain card still names its template (#268)", async () => {
     const before = await okJson("Home", ownerApi("/home"));
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-own-widget-"));
@@ -6499,7 +6499,7 @@ export const operations = {
       await page.locator(".proposal").getByRole("button", { name: "Build 2 widgets" }).click();
       for (let i = 0; i < 50 && !asked.length; i++) await page.waitForTimeout(100);
       const [{ request, conversation } = { request: "", conversation: [] }] = asked;
-      if (!request.includes(`"Glass" (drawn in the tool's own look; small, medium)`) || !request.includes(`"Big number" (a plain stat card; small)`) || /undefined|null/.test(request)) throw new Error(`the widgets build's request: ${JSON.stringify(asked)}`);
+      if (!request.includes(`"Glass" (drawn in the app's own look; small, medium)`) || !request.includes(`"Big number" (a plain stat card; small)`) || /undefined|null/.test(request)) throw new Error(`the widgets build's request: ${JSON.stringify(asked)}`);
       // The proposal as the intake reads it back on a next turn: the drawn one as "own".
       const readBack = conversation.filter((m) => m.role === "intake").map((m) => m.content).join("\n");
       if (!readBack.includes("1. Glass (own; small, medium)") || !readBack.includes("2. Big number (stat; small)") || /undefined|null/.test(readBack)) throw new Error(`the proposal read back to the intake: ${JSON.stringify(conversation)}`);
@@ -6646,7 +6646,7 @@ export const operations = {
       const ask = (r: any) => new URL(r.url()).pathname.startsWith("/api/home") && asked.push(new URL(r.url()).pathname);
       page.on("request", ask);
       await page.getByRole("button", { name: "Search and commands" }).click();
-      await page.getByPlaceholder("Search tools, pages and actions").fill("pair");
+      await page.getByPlaceholder("Search apps, pages and actions").fill("pair");
       const row = page.locator(".palette-item").filter({ has: page.getByText("Fold Alpha", { exact: true }) });
       await row.waitFor();
       page.off("request", ask);
@@ -6763,7 +6763,7 @@ export const operations = {
       await page.locator(".home-grid.editing").waitFor();
       const btn = page.locator(".hidden-btn");
       const count = Number(await btn.locator(".count").textContent());
-      if ((await btn.getAttribute("aria-label")) !== `Hidden tools, ${count}` || count < 1) throw new Error(`the drawer's button says ${await btn.getAttribute("aria-label")}`);
+      if ((await btn.getAttribute("aria-label")) !== `Hidden apps, ${count}` || count < 1) throw new Error(`the drawer's button says ${await btn.getAttribute("aria-label")}`);
       await btn.click();
       const drawer = page.locator(".hidden-drawer:not([hidden])");
       await drawer.waitFor();
@@ -7263,7 +7263,7 @@ export const operations = {
       // Its tile carries one badge, the most urgent of its tools': Drag Gamma needs the owner. Allowed, the badge goes.
       const badge = page.locator(`${F} .folder-tile > .badge`);
       await badge.waitFor();
-      if ((await page.locator(F).getAttribute("aria-label")) !== "Pair, folder, 2 tools, a tool needs you") throw new Error(`the folder says: ${await page.locator(F).getAttribute("aria-label")}`);
+      if ((await page.locator(F).getAttribute("aria-label")) !== "Pair, folder, 2 tools, an app needs you") throw new Error(`the folder says: ${await page.locator(F).getAttribute("aria-label")}`);
       await page.screenshot({ path: shot("folder-badge") });
       // Allowed while the folder is open: Home isn't drawn again under the panel (its tiles are that drawing's), and
       // is once the panel closes, without the badge.
@@ -8260,7 +8260,7 @@ export const operations = {
       // Search finds it, marked.
       asked.length = 0;
       await page.getByRole("button", { name: "Search and commands" }).click();
-      await page.getByPlaceholder("Search tools, pages and actions").fill("Back Counter");
+      await page.getByPlaceholder("Search apps, pages and actions").fill("Back Counter");
       const found = page.locator(".palette-item").filter({ has: page.locator(".grow", { hasText: /^Back Counter$/ }) });
       await found.waitFor();
       if ((await found.locator(".pill").textContent()) !== "Hidden") throw new Error(`search's line for a tool off Home: ${await found.textContent()}`);
@@ -8460,7 +8460,7 @@ export const operations = {
             await p.goto(`${web}/#/`);
             const where = `at ${width} px, ${scheme}`;
             const tiles = p.locator('.tile-widget[aria-label="Notes, Own Widget widget"]');
-            // Drawn: Hewn's tile no longer shows the tool's icon alone, and its frame is on screen.
+            // Drawn: Hewn's tile no longer shows the tool's icon alone, and its frame is open.
             await p.locator('.tile-widget[aria-label$="Own Widget widget"] .jw-own:not(.loading) > iframe:not([hidden])').nth(3).waitFor({ timeout: 15_000 });
             const boxes = await tiles.evaluateAll((all: Element[]) => all.map((w) => [w.className.match(/w-(\w+)/)![1], Math.round(w.getBoundingClientRect().width), Math.round(w.getBoundingClientRect().height), !!w.querySelector(".jw-own > .app-icon.jw-mark")]));
             if (boxes.map((b: unknown[]) => b[0]).join() !== "strip,small,medium,large") throw new Error(`${where}: the sizes on Home are ${boxes.map((b: unknown[]) => b[0])}`);
@@ -8632,7 +8632,7 @@ export const operations = {
             }, [wide, own]);
             own ||= said.width;
             const { width, ...shows } = said;
-            if (JSON.stringify(shows) !== JSON.stringify({ text: "Gone from the tool.", lines: 1, cut: false, whole })) throw new Error(`in ${scheme}, a strip whose widget is gone shows ${JSON.stringify(said)}${wide ? ` with its line ${wide} px wide` : ""}`);
+            if (JSON.stringify(shows) !== JSON.stringify({ text: "Gone from the app.", lines: 1, cut: false, whole })) throw new Error(`in ${scheme}, a strip whose widget is gone shows ${JSON.stringify(said)}${wide ? ` with its line ${wide} px wide` : ""}`);
             if (wide && Math.abs(width - wide) > 1) throw new Error(`in ${scheme}, the gone strip's line was to be ${wide} px wide for this check and is ${width}`);
             if (whole) await p.screenshot({ path: shot(wide ? `gone-strip-${scheme}-wider` : `gone-strip-${scheme}`) });
           }
@@ -8842,7 +8842,7 @@ export const operations = {
     const OFFER = "Redraw in Offer Widget's own look…";
     // A menu's lines as read: the tool's glyph is a picture (aria-hidden), its monogram letters aren't words.
     const menuTexts = (sub: any): Promise<string[]> => sub.locator('[role="menuitem"]').evaluateAll((els: Element[]) => els.map((e) => { const c = e.cloneNode(true) as Element; c.querySelectorAll('[aria-hidden="true"]').forEach((x) => x.remove()); return (c.textContent ?? "").replace(/\s+/g, " ").trim(); }));
-    const ASKED = `Redraw the "Count" widget in Offer Widget's own look: the tool draws it itself, in place of Hewn's card. Keep what it shows, what its buttons do and the sizes it comes in.`;
+    const ASKED = `Redraw the "Count" widget in Offer Widget's own look: the app draws it itself, in place of Hewn's card. Keep what it shows, what its buttons do and the sizes it comes in.`;
     // The card widget (count) beside a widget the tool draws (notes).
     for (const widget of ["notes", "count"]) {
       const status = await api("/api/home/widgets", "POST", { id: "offer-widget", widget, size: "small" });
@@ -10011,12 +10011,12 @@ export const operations = {
       await ctx.close();
     }
   });
-  await step("Agents: the builder's \"builds tools\" pill is a link, not underlined", async () => {
+  await step("Agents: the builder's \"builds apps\" pill is a link, not underlined", async () => {
     await page.goto(`${web}/#/agents`);
-    const pill = page.locator(".agent-row", { hasText: "Claude Code" }).locator(".role-chips a.pill", { hasText: "builds tools" });
+    const pill = page.locator(".agent-row", { hasText: "Claude Code" }).locator(".role-chips a.pill", { hasText: "builds apps" });
     await pill.waitFor();
     const line = await pill.evaluate((e: Element) => getComputedStyle(e).textDecorationLine);
-    if (line !== "none") throw new Error(`"builds tools" is drawn with ${line}`);
+    if (line !== "none") throw new Error(`"builds apps" is drawn with ${line}`);
   });
   await step("a change goes live while the tool is open and its Change drawer closed: a toast says v… is ready, with Reload; the page waits for it (#110)", async () => {
     let release!: () => void;
@@ -10743,7 +10743,7 @@ export const operations = {
       await page.goto(`${web}/#/`);
     }
   });
-  await step("a change chat that drafts a separate new tool stops on a note, not a parse error: Start it in New tool fills New's box and sends nothing; the note follows the tool (building, not live yet, built); the build's conversation keeps it as a record; a chat that isn't kept says to ask again (#310)", async () => {
+  await step("a change chat that drafts a separate new tool stops on a note, not a parse error: Start it in New app fills New's box and sends nothing; the note follows the tool (building, not live yet, built); the build's conversation keeps it as a record; a chat that isn't kept says to ask again (#310)", async () => {
     // First a change that reads the weather, then (asked where from) the new tool it needs, then (once it's built) the
     // change again.
     const weather = { kind: "new_tool", message: "That needs a Weather tool first.", draft: { name: "Weather", purpose: "Today's forecast for my town.", requirements: "Shows today's high, low and rain." } };
@@ -10767,14 +10767,14 @@ export const operations = {
       await box.fill("Where does the weather come from?");
       await box.press("Enter");
       const note = drawer.locator(".new-tool-note");
-      await note.filter({ hasText: /from New tool first, then come back for this change/ }).locator(".cap-ref", { hasText: "Weather" }).waitFor();
+      await note.filter({ hasText: /from New app first, then come back for this change/ }).locator(".cap-ref", { hasText: "Weather" }).waitFor();
       if (await drawer.getByText(/missing 'request'/).count()) throw new Error("the chat showed the parse error");
       // The change card before it is replaced: its Build can't build the change before the tool it needs.
       await drawer.locator(".earlier-proposal").waitFor();
       if (await drawer.getByRole("button", { name: /^Build/ }).count()) throw new Error("the change before the note can still be built");
       await page.screenshot({ path: shot("new-tool-note") });
       page.on("request", count);
-      await note.getByRole("button", { name: "Start it in New tool" }).click();
+      await note.getByRole("button", { name: "Start it in New app" }).click();
       await page.waitForURL(/#\/new$/);
       // New's own page, not the change panel it replaces.
       await page.locator(".display", { hasText: "What should it do?" }).waitFor();
@@ -10795,12 +10795,12 @@ export const operations = {
       try {
         await page.goto(`${web}/#/run/reading-list?change=1`);
         await drawer.locator(".new-tool-note", { hasText: /is being built\. Come back once it's ready\./ }).locator(".cap-ref", { hasText: "Weather" }).waitFor();
-        if (await drawer.getByRole("button", { name: "Start it in New tool" }).count()) throw new Error("a note on a Weather being built offered to start another");
+        if (await drawer.getByRole("button", { name: "Start it in New app" }).count()) throw new Error("a note on a Weather being built offered to start another");
         await page.unroute("**/api/capabilities");
         await page.route("**/api/capabilities", withWeather({}));
         await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
         await drawer.locator(".new-tool-note", { hasText: /isn't live yet\. Come back once it is\./ }).waitFor();
-        if (await drawer.getByRole("button", { name: "Start it in New tool" }).count()) throw new Error("a note on a Weather not live yet offered to start another");
+        if (await drawer.getByRole("button", { name: "Start it in New app" }).count()) throw new Error("a note on a Weather not live yet offered to start another");
       } finally {
         await page.unroute("**/api/capabilities");
       }
@@ -10813,7 +10813,7 @@ export const operations = {
       if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
       await page.goto(`${web}/#/run/reading-list?change=1`);
       await drawer.locator(".new-tool-note.ok", { hasText: /is built\. Send a message to go on with this change\./ }).locator(".cap-ref", { hasText: "Weather" }).waitFor();
-      if (await drawer.getByRole("button", { name: "Start it in New tool" }).count()) throw new Error("the note still offered to start Weather");
+      if (await drawer.getByRole("button", { name: "Start it in New app" }).count()) throw new Error("the note still offered to start Weather");
       // The change, built: its conversation on the build's page keeps the note as a record, with no lookup or button.
       await box.fill("Weather is built, go on");
       await box.press("Enter");
@@ -10828,7 +10828,7 @@ export const operations = {
       await waitBuildDone(built.buildId);
       await page.goto(`${web}/#/b/${built.buildId}`);
       await page.locator("details.conversation > summary").click();
-      const record = page.locator("details.conversation .new-tool-note", { hasText: /It needed[\s\S]*built from New tool first\./ });
+      const record = page.locator("details.conversation .new-tool-note", { hasText: /It needed[\s\S]*built from New app first\./ });
       await record.locator(".cap-ref", { hasText: "Weather" }).waitFor();
       if (await record.getByRole("button").count()) throw new Error("the record has a button");
       if (await page.locator("details.conversation .new-tool-note", { hasText: /is built|being built|isn't live/ }).count()) throw new Error("the record looked Weather up");
@@ -10838,7 +10838,7 @@ export const operations = {
       await page.goto(`${web}/#/run/reading-list?change=1&from=${encodeURIComponent(built.buildId)}`);
       await box.fill("And a rain radar");
       await box.press("Enter");
-      await drawer.locator(".new-tool-note", { hasText: /from New tool first, then ask for this change again\./ }).locator(".cap-ref", { hasText: "Rain Radar" }).waitFor();
+      await drawer.locator(".new-tool-note", { hasText: /from New app first, then ask for this change again\./ }).locator(".cap-ref", { hasText: "Rain Radar" }).waitFor();
     } finally {
       page.off("request", count);
       intakeReply = null;

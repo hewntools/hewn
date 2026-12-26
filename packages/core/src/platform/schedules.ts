@@ -37,7 +37,7 @@ export class Schedules extends Domain {
   pauseFor(capabilityId: string) {
     const paused = this.schedules.list(capabilityId).filter((s) => s.status === "active");
     for (const s of paused) this.schedules.update(s.id, { status: "paused", nextRunAt: null, pausedReason: TOOL_DELETED });
-    if (paused.length) (this.logger(`${capabilityId}: ${paused.length} schedule${paused.length > 1 ? "s" : ""} paused with the tool`), this.onSchedulesChanged());
+    if (paused.length) (this.logger(`${capabilityId}: ${paused.length} schedule${paused.length > 1 ? "s" : ""} paused with the app`), this.onSchedulesChanged());
   }
 
   /** A tool restored: the schedules its deletion paused run again (one paused otherwise stays as it was). */
@@ -46,7 +46,7 @@ export class Schedules extends Domain {
     if (this.off) return;
     const resumed = this.schedules.list(capabilityId).filter((s) => s.status === "paused" && s.pausedReason === TOOL_DELETED);
     for (const s of resumed) this.schedules.update(s.id, { status: "active", nextRunAt: nextRun(parseCron(toCron(s.cadence)), s.timezone, Date.now()), failures: 0, pausedReason: null });
-    if (resumed.length) (this.logger(`${capabilityId}: ${resumed.length} schedule${resumed.length > 1 ? "s" : ""} resumed with the tool`), this.onSchedulesChanged());
+    if (resumed.length) (this.logger(`${capabilityId}: ${resumed.length} schedule${resumed.length > 1 ? "s" : ""} resumed with the app`), this.onSchedulesChanged());
   }
 
   /**

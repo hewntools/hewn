@@ -1,20 +1,22 @@
 # Concepts
 
-**Hewn holds your own small tools, with their own data, for every agent you use.** Instead of each chat or coding agent keeping its own notes, the things you track live in Hewn, and any agent you connect can use them.
+**Hewn holds your own small apps, with their own data, for every agent you use.** Instead of each chat or coding agent keeping its own notes, the things you track live in Hewn, and any agent you connect can use them.
 
-![How Hewn fits together: Claude Code in a terminal and ChatGPT in a chat call the same tools in Hewn over MCP. Each tool has its own operations and its own database. Reading List keeps your books; Weekly Review reads Reading List through a grant (list_books@1) and uses a model; the Todoist connection uses a secret, its API token. You approve each grant in the Inbox. Outside Hewn, a tool's code reaches only what you granted: model providers (Anthropic, OpenAI, OpenRouter), with your key, and api.todoist.com.](images/diagrams/map.png)
+![How Hewn fits together: Claude Code in a terminal and ChatGPT in a chat call the same apps in Hewn over MCP. Each app has its own operations and its own database. Reading List keeps your books; Weekly Review reads Reading List through a grant (list_books@1) and uses a model; the Todoist connection uses a secret, its API token. You approve each grant in the Inbox. Outside Hewn, an app's code reaches only what you granted: model providers (Anthropic, OpenAI, OpenRouter), with your key, and api.todoist.com.](images/diagrams/map.png)
 
-## Tools
+<a id="tools"></a>
 
-![Home with seven tools as icons (Running Log, Reading List, Habits, Plant Log, Kid Quotes, Aurora Watch, Gift Ideas), Aurora Watch marked as waiting for you, and four widgets below them: today's habits, the book on the nightstand at 79%, a kid quote, and the plants that need water](images/home.png)
+## Apps
 
-A **tool** is one small piece of software of your own: a Running Log, a Reading List, a weather app. Hewn's contracts and agents call it a *capability*.
+![Home with seven apps as icons (Running Log, Reading List, Habits, Plant Log, Kid Quotes, Aurora Watch, Gift Ideas), Aurora Watch marked as waiting for you, and four widgets below them: today's habits, the book on the nightstand at 79%, a kid quote, and the plants that need water](images/home.png)
+
+A **app** is one small piece of software of your own: a Running Log, a Reading List, a weather app. Hewn's contracts and agents call it a *capability*.
 
 - It has **operations** with typed inputs and outputs (`add_book`, `list_books`), each marked `read`, `write` or `destructive`.
 
   ![Reading List's operations on its Info page: add_book, set_progress, finish_book, list_books and remove_book, each with what it does and Run, and Show all 6](images/tool-operations.png)
 
-- It has its own **private database**. Nothing else can read it: other tools, agents and Hewn itself have to go through the tool's operations. Reading List keeps its books in a table like this:
+- It has its own **private database**. Nothing else can read it: other apps, agents and Hewn itself have to go through the app's operations. Reading List keeps its books in a table like this:
 
   ```
   books
@@ -29,18 +31,18 @@ A **tool** is one small piece of software of your own: a Running Log, a Reading 
   +---------------------------+-------------------+----------+------+-------+
   ```
 
-- It can have its own **screen** (UI), which the web client opens, and **[widgets](using-hewn.md#home)** for Home and for agents' chats. A widget is a card Hewn draws from the tool's data, or the tool's own drawing in its own look, which Hewn fills with the tool's data. No script a tool wrote runs in a widget.
+- It can have its own **page** (UI), which the web client opens, and **[widgets](using-hewn.md#home)** for Home and for agents' chats. A widget is a card Hewn draws from the app's data, or the app's own drawing in its own look, which Hewn fills with the app's data. No script an app wrote runs in a widget.
 
-  ![Reading List's screen: two books being read, with how far along each is and the page to update, and 2026 on the shelf, the six books finished this year as spines by month](images/tool-screen.png)
+  ![Reading List's page: two books being read, with how far along each is and the page to update, and 2026 on the shelf, the six books finished this year as spines by month](images/tool-screen.png)
 
 
-Tools are **versioned**. Each change is a new version, tested before it becomes active. Your data stays and is migrated forward, and you can go back to an earlier version. Operation contracts are versioned too (`list_runs@1`): a breaking change adds `list_runs@2` next to it, so whatever relied on `@1` keeps working. See [Versions](building-tools.md#versions), and [Writing tools](capabilities.md) for a tool's code.
+Apps are **versioned**. Each change is a new version, tested before it becomes active. Your data stays and is migrated forward, and you can go back to an earlier version. Operation contracts are versioned too (`list_runs@1`): a breaking change adds `list_runs@2` next to it, so whatever relied on `@1` keeps working. See [Versions](building-tools.md#versions), and [Writing apps](capabilities.md) for an app's code.
 
 ## Agents
 
 **Agents** are the AI assistants you use: Claude Code, Codex, OpenCode, claude.ai and Claude Desktop, ChatGPT, or any MCP client. They connect to Hewn over MCP.
 - **Approval:** they sign in with OAuth, and you approve each one in Hewn.
-- **Scopes:** they get only what you approve: *see* your tools, *use* them, *make* new ones, *change* existing ones. Optionally, only some tools ([What agents can do](agents.md#what-agents-can-do)).
+- **Scopes:** they get only what you approve: *see* your apps, *use* them, *make* new ones, *change* existing ones. Optionally, only some apps ([What agents can do](agents.md#what-agents-can-do)).
 - **Owner-only actions:** agents can't approve anything for themselves: grants, secrets, schedules, other agents.
 - **Destructive operations** wait for your confirmation in Hewn.
 
@@ -52,50 +54,52 @@ See [Connecting agents](agents.md).
 
 Hewn uses AI itself, for two jobs (Settings › AI):
 
-- **Builds tools:** an agent talks your request through with you, proposes a **[spec](building-tools.md#asking-hewns-builder)** of what to build, and once you say Build, writes the tool in a sandbox.
+- **Builds apps:** an agent talks your request through with you, proposes a **[spec](building-tools.md#asking-hewns-builder)** of what to build, and once you say Build, writes the app in a sandbox.
 
   It runs Claude Code, Codex or OpenCode on your machine, on however it's signed in: a subscription, an API key, a cloud provider such as Amazon Bedrock or Google Vertex AI, or (OpenCode) a local model server. Hewn adds no fees of its own. You choose its model and effort; [Choosing the model](models.md#building-tools) says how.
-- **Thinks inside tools:** tools that need a model call one through Hewn, with your API key and a monthly budget. See [Models](models.md).
+- **Thinks inside apps:** apps that need a model call one through Hewn, with your API key and a monthly budget. See [Models](models.md).
 
-Underneath, the **intake** talks a request through (quick, writes nothing) and the **builder** builds it (in a sandbox, takes minutes). One agent does both, and can use your tools over MCP as well.
+Underneath, the **intake** talks a request through (quick, writes nothing) and the **builder** builds it (in a sandbox, takes minutes). One agent does both, and can use your apps over MCP as well.
 
 ## Builds
 
-A tool is written by an agent: the one you work in, [writing it itself](building-tools.md#tools-an-agent-writes-itself), or Hewn's builder, from a request in the web client. Either way, before anything goes live, Hewn [checks it](building-tools.md#the-build): the manifest and contracts, a scan for keys, its npm packages' advisories, the tests, the migrations on a copy of your data (no row may go missing), unusual inputs to every operation, and its screen on a desktop and a phone. A new tool with a screen from Hewn's builder also gets a [second look](building-tools.md#the-build) at its design.
+An app is written by an agent: the one you work in, [writing it itself](building-tools.md#tools-an-agent-writes-itself), or Hewn's builder, from a request in the web client. Either way, before anything goes live, Hewn [checks it](building-tools.md#the-build): the manifest and contracts, a scan for keys, its npm packages' advisories, the tests, the migrations on a copy of your data (no row may go missing), unusual inputs to every operation, and its page on a desktop and a phone. A new app with a page from Hewn's builder also gets a [second look](building-tools.md#the-build) at its design.
 
-What you ask for goes live after the checks. A new tool or a change from an **agent** waits for [your approval](building-tools.md#your-approval) (the Inbox, or `hewn review`). On its card, **Try it** opens its screen on sample data, and a tool the agent wrote itself comes with your builder's reading of its code. [The build](building-tools.md#the-build) has a table of who gets what.
+What you ask for goes live after the checks. A new app or a change from an **agent** waits for [your approval](building-tools.md#your-approval) (the Inbox, or `hewn review`). On its card, **Try it** opens its page on sample data, and an app the agent wrote itself comes with your builder's reading of its code. [The build](building-tools.md#the-build) has a table of who gets what.
 
-Either way, a tool reaches nothing new until you approve its [grants](#grants). If a build fails, you see why, and the builder can fix it. See [Building tools](building-tools.md).
+Either way, an app reaches nothing new until you approve its [grants](#grants). If a build fails, you see why, and the builder can fix it. See [Building apps](building-tools.md).
 
 ## Grants
 
-Tools are isolated by default: no network, no keys, no model. A tool reaches outside only through what it declares and you **grant**:
+Apps are isolated by default: no network, no keys, no model. An app reaches outside only through what it declares and you **grant**:
 - **hosts:** e.g. `api.met.no`, for the weather
 - **keys:** an API token, held only by a connection (below)
-- **other tools' operations:** e.g. a Weekly Review reading `running-log/list_runs@1`
+- **other apps' operations:** e.g. a Weekly Review reading `running-log/list_runs@1`
 - **a model:** at a [tier](models.md#tiers) you choose
 
 ![Aurora Watch wants to reach services.swpc.noaa.gov and api.met.no: a switch for each host, with Not now and Authorize](images/grant.png)
 
-A site a tool tried but didn't declare is blocked, and shows on its Info. **Allow…** there saves a new version of the tool that declares the site, and going back to the version before undoes it.
+A site an app tried but didn't declare is blocked, and shows on its Info. **Allow…** there saves a new version of the app that declares the site, and going back to the version before undoes it.
 
-A tool is **not ready** until you've granted what it needs and filled in its settings; the Inbox says what's left. You can revoke any grant at any time, under **Allowed to** on the tool's [Info](using-hewn.md#a-tools-page). **Deny** says no: the tool stays not ready and nothing asks again until its next version, unless you authorize it after all or **Ask builder to work without it** (`hewn grants deny <id> <grant>` in the terminal).
+An app is **not ready** until you've granted what it needs and filled in its settings; the Inbox says what's left. You can revoke any grant at any time, under **Allowed to** on the app's [Info](using-hewn.md#a-tools-page). **Deny** says no: the app stays not ready and nothing asks again until its next version, unless you authorize it after all or **Ask builder to work without it** (`hewn grants deny <id> <grant>` in the terminal).
 
 ## Connections
 
-A **connection** is a tool that wraps one service you have an account with (Todoist, GitHub, YNAB). It's the only kind of tool that holds credentials. Other tools use the service through its operations. See [Connections](connections.md).
+A **connection** is an app that wraps one service you have an account with (Todoist, GitHub, YNAB). It's the only kind of app that holds credentials. Other apps use the service through its operations. See [Connections](connections.md).
 
 ## Schedules
 
-You can run an operation on a timetable, e.g. "daily 07:00", in your time zone. Agents can only **propose** a schedule; nothing runs until you enable it. Read and write operations only. A schedule pauses itself after three failures in a row; a run skipped while its tool waits for you to authorize it isn't one. See [Schedules](using-hewn.md#schedules).
+You can run an operation on a timetable, e.g. "daily 07:00", in your time zone. Agents can only **propose** a schedule; nothing runs until you enable it. Read and write operations only. A schedule pauses itself after three failures in a row; a run skipped while its app waits for you to authorize it isn't one. See [Schedules](using-hewn.md#schedules).
 
 ![Running Log's schedules: get_summary weekly on Sunday at 18:00, switched on, and list_runs daily at 07:00, proposed by Claude Code, with Enable](images/schedules.png)
 
-## Sharing and Official Tools
+<a id="sharing-and-official-tools"></a>
 
-A tool can travel as a file (`<tool>.hewn.zip`) or a link: its code, tests, migrations, screens and **[sample data](sharing.md#sample-data)** (made-up entries), with the [license](sharing.md#license) you pick, never your data, keys or settings. **Share…** checks the code for those first: one of your keys, or anything shaped like a key, stops the share. **Install from a file or link** makes someone else's a tool of yours, after your builder reads its code and says what it does with your data. **[Official Tools](sharing.md#official-tools)** (under **+ New**) ship with Hewn, already read.
+## Sharing and Official Apps
 
-However it arrives, a tool goes through the same checks as a build, runs in the same sandbox, asks for its [grants](#grants), and is yours from then on: nothing updates it from where it came. See [Sharing tools](sharing.md).
+An app can travel as a file (`<tool>.hewn.zip`) or a link: its code, tests, migrations, pages and **[sample data](sharing.md#sample-data)** (made-up entries), with the [license](sharing.md#license) you pick, never your data, keys or settings. **Share…** checks the code for those first: one of your keys, or anything shaped like a key, stops the share. **Install from a file or link** makes someone else's an app of yours, after your builder reads its code and says what it does with your data. **[Official Apps](sharing.md#official-tools)** (under **+ New**) ship with Hewn, already read.
+
+However it arrives, an app goes through the same checks as a build, runs in the same sandbox, asks for its [grants](#grants), and is yours from then on: nothing updates it from where it came. See [Sharing apps](sharing.md).
 
 ## The Inbox and Activity
 
@@ -105,6 +109,6 @@ The **[Inbox](using-hewn.md#the-inbox)** holds what needs you: grants, agents wa
 
 On a machine of yours that stays on. Agents in the cloud call Hewn when you're not there, and schedules run on its clock, so a laptop that sleeps is the place to try it ([which box](which-box.md)). [Hewn in Docker](docker.md) runs it on a server or a NAS, and [Using Hewn from anywhere](remote-access.md) gives it a public address.
 
-The tools run in **workerd**, Cloudflare's open-source Workers runtime: each one in its own isolate, behind an egress filter. Hewn's supervisor runs workerd inside the OS sandbox (Seatbelt on macOS, bubblewrap on Linux), and runs the builder, the intake and [backups](data.md#backups). See the [threat model](threat-model.md) for what that protects.
+The apps run in **workerd**, Cloudflare's open-source Workers runtime: each one in its own isolate, behind an egress filter. Hewn's supervisor runs workerd inside the OS sandbox (Seatbelt on macOS, bubblewrap on Linux), and runs the builder, the intake and [backups](data.md#backups). See the [threat model](threat-model.md) for what that protects.
 
-![How Hewn runs: agents (MCP over Streamable HTTP, OAuth 2.1) and the browser reach Hewn on port 7717, or 7718 behind a proxy or tunnel. On your machine, three processes each run in an OS sandbox of their own (Seatbelt on macOS, Bubblewrap on Linux), writing only their own folder. The platform's workerd holds HewnDO, one Durable Object with the platform database, and makes model calls to Anthropic, OpenAI or OpenRouter. The tools' workerd runs each tool in its own V8 isolate with its own database, and lets them reach the internet only through Egress: granted hosts, and a 403 for everything else. The builders (Claude Code, Codex, OpenCode) run headless. The platform and the tools talk over Unix sockets, with a token each way. The supervisor (hewn serve, Node) isn't sandboxed: it starts and watches both workerds, bundles tool code with esbuild, checks screens in headless Chromium, runs the intake and builders, backups and tunnels, connects your local agents, and gives the root secret from the Keychain to the platform. Data lives in ~/.hewn; nightly backups in ~/.hewn-backups, 7 daily and 4 weekly.](images/diagrams/architecture.png)
+![How Hewn runs: agents (MCP over Streamable HTTP, OAuth 2.1) and the browser reach Hewn on port 7717, or 7718 behind a proxy or tunnel. On your machine, three processes each run in an OS sandbox of their own (Seatbelt on macOS, Bubblewrap on Linux), writing only their own folder. The platform's workerd holds HewnDO, one Durable Object with the platform database, and makes model calls to Anthropic, OpenAI or OpenRouter. The apps' workerd runs each app in its own V8 isolate with its own database, and lets them reach the internet only through Egress: granted hosts, and a 403 for everything else. The builders (Claude Code, Codex, OpenCode) run headless. The platform and the apps talk over Unix sockets, with a token each way. The supervisor (hewn serve, Node) isn't sandboxed: it starts and watches both workerds, bundles app code with esbuild, checks pages in headless Chromium, runs the intake and builders, backups and tunnels, connects your local agents, and gives the root secret from the Keychain to the platform. Data lives in ~/.hewn; nightly backups in ~/.hewn-backups, 7 daily and 4 weekly.](images/diagrams/architecture.png)

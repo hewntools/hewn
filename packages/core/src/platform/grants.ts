@@ -111,7 +111,7 @@ export class Grants extends Domain {
               : connectOperation(manifest) && !required.length && !missingConfig.length
                 ? `Needs the owner to sign in to the service (never in an agent): Connections in the Hewn web client.`
                 : onlySaidNo
-                ? `The owner said no to ${[...shownSaidNo, ...(shownSaidNo.length < requiredDeclined.length ? ["what it asks of tools you can't see"] : [])].join(", ")} for this version. It won't run until they allow it in the Hewn web client, or a change makes it work without it. Don't request access again.`
+                ? `The owner said no to ${[...shownSaidNo, ...(shownSaidNo.length < requiredDeclined.length ? ["what it asks of apps you can't see"] : [])].join(", ")} for this version. It won't run until they allow it in the Hewn web client, or a change makes it work without it. Don't request access again.`
                 : `Needs authorization by the owner (never paste secrets into an agent): open it in the Hewn web client. You can file a request with capabilities_request_access.`,
           }),
     };

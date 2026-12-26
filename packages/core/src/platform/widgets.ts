@@ -303,7 +303,7 @@ export class Widgets extends Domain {
     if (!icons.some((i) => i.id === id)) throw new PlatformError("not_found", `no tool ${id} on Home`);
     const stored = this.storedToSave(owner) ?? [];
     const named = new Set(stored.flatMap((e) => (e.type === "icon" ? [e.id] : e.type === "folder" ? e.ids : [])));
-    if (stored.some((e) => e.type === "folder" && e.ids.includes(id))) throw new PlatformError("invalid_request", "a tool in a folder stays on Home");
+    if (stored.some((e) => e.type === "folder" && e.ids.includes(id))) throw new PlatformError("invalid_request", "an app in a folder stays on Home");
     const entries = [...stored, ...icons.filter((i) => !named.has(i.id))].map((e) => {
       if (e.type !== "icon" || e.id !== id) return e;
       const { hidden: _, ...icon } = e as HomeEntry & { type: "icon"; hidden?: boolean };

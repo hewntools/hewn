@@ -165,7 +165,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
           { name: "Hewn", state: "warn", detail: `something answers on port ${d.port}, but not as this home's Hewn: ${d.home.root}'s supervisor.json is left from a Hewn that stopped (pid ${dead})`, fix: "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)" }
         : { name: "Hewn", state: "warn", detail: `something answers on port ${d.port}, but not as this home's Hewn (${d.home.root} has no running supervisor): another Hewn or program holds the port, or this one is starting or stopping`, fix: "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)" }
       : up
-      ? { name: "Hewn", state: "ok", detail: `running on port ${d.port}${status?.restarts ? ` · workerd restarted ${status.restarts}× (watchdog/crash)` : ""}${status?.toolsRestarts ? ` · the tools restarted ${status.toolsRestarts}× (a tool stuck in a loop, or a crash)` : ""}` }
+      ? { name: "Hewn", state: "ok", detail: `running on port ${d.port}${status?.restarts ? ` · workerd restarted ${status.restarts}× (watchdog/crash)` : ""}${status?.toolsRestarts ? ` · the apps restarted ${status.toolsRestarts}× (a tool stuck in a loop, or a crash)` : ""}` }
       : status?.portTaken
       ? // The supervisor runs, but its workerd can't listen: another program holds one of its ports.
         { name: "Hewn", state: "fail", detail: `not running: ${status.portTaken}`, fix: "stop what holds the port, or start Hewn on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)" }
@@ -228,7 +228,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
   add(secretFiles(d.home.root, supervisor?.secrets));
   const lost = up ? await d.unreadableSecrets?.().catch(() => []) : [];
   if (lost?.length) {
-    add({ name: "Secrets", state: "warn", detail: `${lost.length} can't be read with this home's key (restored from another machine or home?): ${lost.map((s) => `${s.capabilityId} ${s.name}`).join(", ")}`, fix: "set them again (open each tool), or start Hewn with the old key: see docs/data.md" });
+    add({ name: "Secrets", state: "warn", detail: `${lost.length} can't be read with this home's key (restored from another machine or home?): ${lost.map((s) => `${s.capabilityId} ${s.name}`).join(", ")}`, fix: "set them again (open each app), or start Hewn with the old key: see docs/data.md" });
   }
 
   // Who builds tools: the builder's agent talks each request through and builds it.
@@ -240,8 +240,8 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
   // Only names Hewn knows (a CLI agent's, or "remote") are read: any other answer can't be, and nothing in it is run.
   const known = (a: unknown) => a === "remote" || (typeof a === "string" && isCliAgent(a));
   const cfg = d.settings ? await d.settings().then((s) => (known(s?.builder) && (s.intake === undefined || known(s.intake)) ? s : undefined), () => undefined) : undefined;
-  if (!cfg && up && !elsewhere) add({ name: "Builds tools", state: "warn", detail: "Hewn is running but didn't answer with its settings, so who builds tools and talks requests through can't be read", fix: "run hewn doctor again in a moment" });
-  else if (!cfg) add({ name: "Builds tools", state: "warn", detail: "who builds tools and talks requests through can't be read until Hewn is running: it keeps them in its own settings (Settings › AI)", fix: "start Hewn (hewn serve), then run hewn doctor again" });
+  if (!cfg && up && !elsewhere) add({ name: "Builds apps", state: "warn", detail: "Hewn is running but didn't answer with its settings, so who builds apps and talks requests through can't be read", fix: "run hewn doctor again in a moment" });
+  else if (!cfg) add({ name: "Builds apps", state: "warn", detail: "who builds apps and talks requests through can't be read until Hewn is running: it keeps them in its own settings (Settings › AI)", fix: "start Hewn (hewn serve), then run hewn doctor again" });
   else {
     const unclearWhy = () => {
       const why = claudeSignInUnclear(d.home.root);
@@ -251,7 +251,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
     const agent = cfg.builder;
     const m = cfg.jobModels?.builder?.[agent];
     const model = m?.model || m?.effort ? ` · ${[m.model, m.effort && `${m.effort} effort`].filter(Boolean).join(", ")}` : "";
-    const name = "Builds tools";
+    const name = "Builds apps";
     // Runs on the owner's key: Claude Code's runs don't use its sign-in, so nothing about the sign-in counts.
     const onKey = (await d.claudeOnKey?.().catch(() => false)) ?? false;
     const builds = async (): Promise<Check> => {

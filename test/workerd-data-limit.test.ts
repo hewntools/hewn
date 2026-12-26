@@ -161,7 +161,7 @@ describe("each tool's data has a size limit (workerd)", () => {
   });
 
   test("the setting changes the limit, and a tool can have its own", async () => {
-    assert.match(await hewn("data", "limit", "4"), /^Each tool's data: up to 4 MB\n$/);
+    assert.match(await hewn("data", "limit", "4"), /^Each app's data: up to 4 MB\n$/);
     assert.ok((await add(64, 16)).bytes > 2.7 * MB, "1 MB more fits under 4 MB");
     // Its own limit, below what it holds: it keeps its data and can't grow, but can reuse what it frees.
     assert.match(await hewn("data", "limit", "filler", "1"), /up to 4 MB\n  filler: up to 1 MB\n$/);
@@ -169,7 +169,7 @@ describe("each tool's data has a size limit (workerd)", () => {
     assert.ok((await count()).bytes > 2.7 * MB, "its data is kept");
     await h.invoke("filler", "clear");
     assert.equal((await add(64, 4)).bytes, 256 * 1024);
-    assert.match(await hewn("data", "limit", "filler", "default"), /^Each tool's data: up to 4 MB\n$/);
+    assert.match(await hewn("data", "limit", "filler", "default"), /^Each app's data: up to 4 MB\n$/);
     await h.sv.admin("settings", { toolDataLimitMB: 2 });
     await h.invoke("filler", "clear");
     for (const bad of [{ toolDataLimitMB: 0 }, { toolDataLimitMB: 1.5 }, { toolDataLimitsMB: { "Not an id": 5 } }, { toolDataLimitsMB: { filler: 0 } }]) await assert.rejects(h.sv.admin("settings", bad), /toolDataLimit/);

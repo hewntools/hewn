@@ -108,7 +108,7 @@ describe("code that doesn't stop on its own (workerd host)", () => {
       assert.equal(h.sv.restarts(), before.platform, "the platform kept running");
       await until(() => fetch(`${h.sv.url}/health`).then((r) => r.ok, () => false));
       const log: string[] = (await h.sv.admin("logs", { capabilityId: "runaway", n: 50 })).lines;
-      assert.equal(log.filter((l) => /^\S+ user spin@1 ERROR stalled: Hewn's tools stopped responding while this ran and were restarted \d+ms$/.test(l)).length, i, log.join("\n"));
+      assert.equal(log.filter((l) => /^\S+ user spin@1 ERROR stalled: Hewn's apps stopped responding while this ran and were restarted \d+ms$/.test(l)).length, i, log.join("\n"));
       const st = await h.sv.admin("readiness", { capabilityId: "runaway" });
       assert.equal(!!st.suspended, i === 3, `suspended only the third time (${i})`);
     }
@@ -252,7 +252,7 @@ describe("one SQL statement that never ends (workerd host)", () => {
     assert.equal(h.sv.restarts(), before.platform, "the platform kept running");
     await until(() => fetch(`${h.sv.url}/health`).then((r) => r.ok, () => false));
     const log: string[] = (await h.sv.admin("logs", { capabilityId: "runaway", n: 20 })).lines;
-    assert.ok(log.some((l) => /^\S+ user grind@1 ERROR stalled: Hewn's tools stopped responding while this ran and were restarted \d+ms$/.test(l)), log.join("\n"));
+    assert.ok(log.some((l) => /^\S+ user grind@1 ERROR stalled: Hewn's apps stopped responding while this ran and were restarted \d+ms$/.test(l)), log.join("\n"));
     await h.invoke("runaway", "tick", { tag: "after-grind" });
     assert.equal((await h.invoke("runaway", "count")).result.rows["after-grind"], 1, "the next call goes through");
   });

@@ -469,7 +469,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   const drawerTools = h("div", { class: "hidden-tools" });
   const drawer = h(
     "div",
-    { class: "hidden-drawer", id: "hidden-drawer", role: "dialog", "aria-label": "Hidden tools" },
+    { class: "hidden-drawer", id: "hidden-drawer", role: "dialog", "aria-label": "Hidden apps" },
     h("div", { class: "hidden-head" }, h("b", {}, "Hidden from Home"), drawerCount, h("span", { class: "grow" }), h("button", { type: "button", onclick: () => closeDrawer(true) }, "Close")),
     drawerTools,
   );
@@ -498,7 +498,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
     hiddenCount.textContent = shown.length ? String(shown.length) : "";
     hiddenCount.hidden = !shown.length;
     drawerCount.textContent = hiddenCount.textContent;
-    hiddenBtn.setAttribute("aria-label", shown.length ? `Hidden tools, ${shown.length}` : "Hidden tools, none");
+    hiddenBtn.setAttribute("aria-label", shown.length ? `Hidden apps, ${shown.length}` : "Hidden apps, none");
     if (drawer.hidden) return;
     drawerTools.replaceChildren(
       ...(shown.length
@@ -1363,7 +1363,7 @@ function folderTile(f, members, { tools = [], open, items, renamed }) {
   let minis = minisOf(members);
   // One badge, the most urgent of its tools' (a failed build before something that needs you): the badge a tool has, no count.
   const urgent = () => (tools.some((t) => t.homeBadge === "danger") ? "danger" : tools.some((t) => t.homeBadge) ? "warn" : null);
-  const said = () => `${f.name}, folder, ${members.length === 1 ? "1 tool" : `${members.length} tools`}${urgent() === "danger" ? ", a tool's last build failed" : urgent() ? ", a tool needs you" : ""}`;
+  const said = () => `${f.name}, folder, ${members.length === 1 ? "1 app" : `${members.length} apps`}${urgent() === "danger" ? ", an app's last build failed" : urgent() ? ", an app needs you" : ""}`;
   const icon = h("span", { class: "app-icon folder-tile", style: { "--size": "60px" }, "aria-hidden": "true" }, minis);
   const el = h("div", { class: "tile", role: "button", tabindex: 0, "data-folder": f.key, "aria-haspopup": "dialog" }, h("span", { class: "tile-icon" }, icon), label);
   el.homeFolder = f;
@@ -1874,7 +1874,7 @@ function tile(c, { editHome, hide, renamed, moves, intoFolder, outOfFolder, badg
 
 /** "New": straight to the intake (it handles widget and schedule requests too). */
 function newTile() {
-  return h("a", { class: "tile", href: "#/new", "aria-label": "New tool" }, h("span", { class: "tile-icon" }, h("span", { class: "app-icon add", style: { "--size": "60px" } }, "+")), h("span", { class: "tile-label muted" }, "New"));
+  return h("a", { class: "tile", href: "#/new", "aria-label": "New app" }, h("span", { class: "tile-icon" }, h("span", { class: "app-icon add", style: { "--size": "60px" } }, "+")), h("span", { class: "tile-label muted" }, "New"));
 }
 
 /**

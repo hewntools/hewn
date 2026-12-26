@@ -1,14 +1,14 @@
 # Your data
 
-Everything lives in Hewn's home folder, `~/.hewn` (or wherever `HEWN_HOME` pointed when you ran `hewn service install`). Each [tool](concepts.md#tools) has its own SQLite database there. Hewn's log is `~/.hewn/logs/hewn.log`. The short-lived files the secrets key reaches workerd through are kept elsewhere where they can be: on Linux in your runtime folder (in memory), or wherever `HEWN_SECRETS_DIR` says ([details](remote-access.md#0-hewn-and-a-builder-on-the-server)).
+Everything lives in Hewn's home folder, `~/.hewn` (or wherever `HEWN_HOME` pointed when you ran `hewn service install`). Each [app](concepts.md#tools) has its own SQLite database there. Hewn's log is `~/.hewn/logs/hewn.log`. The short-lived files the secrets key reaches workerd through are kept elsewhere where they can be: on Linux in your runtime folder (in memory), or wherever `HEWN_SECRETS_DIR` says ([details](remote-access.md#0-hewn-and-a-builder-on-the-server)).
 
 Settings › Data has most of this page in one place:
 
-![Settings › Data: a warning that backups are on the same disk as your data; Backups, last made just now, nightly, 7 daily and 4 weekly kept, with Back up now; the backup folder, ~/.hewn-backups, with Change; Keep call logs, 2 weeks; Each tool's data, up to 100 MB; Install from a file or link; and Deleted tools, Gift Ideas, with Delete forever and Restore](images/settings-data.png)
+![Settings › Data: a warning that backups are on the same disk as your data; Backups, last made just now, nightly, 7 daily and 4 weekly kept, with Back up now; the backup folder, ~/.hewn-backups, with Change; Keep call logs, 2 weeks; Each app's data, up to 100 MB; Install from a file or link; and Deleted apps, Gift Ideas, with Delete forever and Restore](images/settings-data.png)
 
 ## Backups
 
-Hewn backs up every night: one zipped snapshot of all tools' data and Hewn's own state. It keeps the last 7 days, and one a week for 4 weeks before that. A backup never contains secrets in plain text or usable agent tokens.
+Hewn backs up every night: one zipped snapshot of all apps' data and Hewn's own state. It keeps the last 7 days, and one a week for 4 weeks before that. A backup never contains secrets in plain text or usable agent tokens.
 
 Backups go to `~/.hewn-backups` (next to the home, named after it). Put them somewhere safer, such as a synced folder or another disk:
 
@@ -30,7 +30,7 @@ hewn backup list
 hewn backup restore <date|file>
 ```
 
-Restoring replaces the data and keeps Hewn running: it stops and starts its runtime itself. What was replaced is kept next to the data. Hewn also takes a backup itself before every upgrade, and before migrating a tool's data to a new version.
+Restoring replaces the data and keeps Hewn running: it stops and starts its runtime itself. What was replaced is kept next to the data. Hewn also takes a backup itself before every upgrade, and before migrating an app's data to a new version.
 
 ### Trying a backup without it acting for you
 
@@ -41,7 +41,7 @@ HEWN_HOME=~/hewn-try HEWN_PORT=7727 hewn backup restore ~/hewn-backups/hewn-back
 HEWN_HOME=~/hewn-try HEWN_PORT=7727 HEWN_SCHEDULES=off HEWN_NETWORK=off hewn serve
 ```
 
-`HEWN_NETWORK=get` lets your tools read from the sites they're allowed (GET and HEAD only).
+`HEWN_NETWORK=get` lets your apps read from the sites they're allowed (GET and HEAD only).
 
 The restore gives the new home a secrets key of its own first, so it starts. The backup's secrets were stored with your Hewn's key, so there they count as not set, and [connections](connections.md) need signing in again: skip that to keep it from touching your accounts.
 
@@ -51,24 +51,26 @@ With `HEWN_SCHEDULES=off`, a build that was running when the backup was made sta
 
 ## Export
 
-**Export data** in a tool's menu, or **Export** in Info › Data, downloads all its data as JSON. Or `hewn export <id> --out file.json`. Info › Data also shows how many rows the tool keeps and when it last wrote.
+**Export data** in an app's menu, or **Export** in Info › Data, downloads all its data as JSON. Or `hewn export <id> --out file.json`. Info › Data also shows how many rows the app keeps and when it last wrote.
 
-Export is your data, for you. A backup is all of Hewn, and **Share…** is the tool, for someone else ([Sharing tools](sharing.md)):
+Export is your data, for you. A backup is all of Hewn, and **Share…** is the app, for someone else ([Sharing apps](sharing.md)):
 
 | | [Backup](#backups) | Export | [Share…](sharing.md) |
 | --- | --- | --- | --- |
-| **For** | you: restoring, or [a new machine](#moving-to-a-new-machine) | you: one tool's data | someone else: one tool |
-| **Your data** | every tool's | that tool's, as JSON | never |
-| **Code** | every tool, with its versions | no | one version's code, tests, migrations and screens |
+| **For** | you: restoring, or [a new machine](#moving-to-a-new-machine) | you: one app's data | someone else: one app |
+| **Your data** | every app's | that app's, as JSON | never |
+| **Code** | every app, with its versions | no | one version's code, tests, migrations and pages |
 | **[Sample data](sharing.md#sample-data)** | yes | no | yes |
 | **Secrets** | encrypted, with the key kept outside the backup | no | never |
 | **Hewn's own state** (agents, grants, settings, call logs) | yes, with agent tokens only as hashes | no | never |
 
-## How big a tool's data can get
+<a id="how-big-a-tools-data-can-get"></a>
 
-Each tool's data has a size limit: 100 MB unless you change it (Settings › Data › Each tool's data). A write past it fails, with the call that made it ("Plant Log's data is at its 100 MB limit…"); reading and deleting still work.
+## How big an app's data can get
 
-The limit applies to the test copies Hewn makes too, so a tool whose tests or sample data write past it doesn't install. A tool already over a new, lower limit keeps its data but can't add more.
+Each app's data has a size limit: 100 MB unless you change it (Settings › Data › Each app's data). A write past it fails, with the call that made it ("Plant Log's data is at its 100 MB limit…"); reading and deleting still work.
+
+The limit applies to the test copies Hewn makes too, so an app whose tests or sample data write past it doesn't install. An app already over a new, lower limit keeps its data but can't add more.
 
 From the terminal:
 
@@ -78,25 +80,27 @@ hewn data limit 250             every tool's limit, in MB
 hewn data limit <id> 1000       one tool's own (default: back to every tool's)
 ```
 
-When the disk with Hewn's data is nearly full (less than 1 GB free, or a tenth of a small disk), no tool can add data: a call that would fails with "Plant Log can't save more: the disk with Hewn's data has less than 1 GB free." Reading still works, and Hewn keeps running. Free some space and tools can save again within seconds.
+When the disk with Hewn's data is nearly full (less than 1 GB free, or a tenth of a small disk), no app can add data: a call that would fails with "Plant Log can't save more: the disk with Hewn's data has less than 1 GB free." Reading still works, and Hewn keeps running. Free some space and apps can save again within seconds.
 
 ## Start over
 
-Info › Data › **Start over** empties a tool's data and keeps the tool; a copy of its data is kept aside first. `hewn data reset <id>` from the terminal. See [Sharing tools](sharing.md#start-over).
+Info › Data › **Start over** empties an app's data and keeps the app; a copy of its data is kept aside first. `hewn data reset <id>` from the terminal. See [Sharing apps](sharing.md#start-over).
 
 ## Versions and rollback
 
-Every change to a tool is a new version, and your data moves forward with it. Restore an earlier version from **Versions** (Info) or `hewn rollback <id> [version]`. See [Building tools](building-tools.md#versions).
+Every change to an app is a new version, and your data moves forward with it. Restore an earlier version from **Versions** (Info) or `hewn rollback <id> [version]`. See [Building apps](building-tools.md#versions).
 
-## Deleted tools
+<a id="deleted-tools"></a>
 
-Deleting a tool keeps its data. Settings › Data › Deleted tools brings it back (**Restore**), or deletes it forever. See [Building tools](building-tools.md#deleting-a-tool).
+## Deleted apps
+
+Deleting an app keeps its data. Settings › Data › Deleted apps brings it back (**Restore**), or deletes it forever. See [Building apps](building-tools.md#deleting-a-tool).
 
 ## Call logs
 
-Every call to a tool is logged: who called it, when, how it went, up to 200 of its log lines (500 characters each) and a failed call's error. Stored secrets are never in them.
+Every call to an app is logged: who called it, when, how it went, up to 200 of its log lines (500 characters each) and a failed call's error. Stored secrets are never in them.
 
-Settings › Data › Keep call logs sets how long (two weeks by default); builds, [grants](concepts.md#grants) and access changes are always kept. See them with `hewn logs <id>` or in [Activity](using-hewn.md#activity). Agents can read them too ([A tool's log](agents.md#a-tools-log)).
+Settings › Data › Keep call logs sets how long (two weeks by default); builds, [grants](concepts.md#grants) and access changes are always kept. See them with `hewn logs <id>` or in [Activity](using-hewn.md#activity). Agents can read them too ([An app's log](agents.md#a-tools-log)).
 
 ## The secrets key
 
@@ -114,11 +118,11 @@ A home that keeps its key in `master.key` moves to a handed-in key with the same
 
 A home started with a handed-in key notes that it was, in `secrets-key.json` (a check value made with the key, never the key itself), so its commands look for the key handed in, and a later start knows the key again. A key that isn't the home's doesn't start: one that opens none of the secrets the home holds, or another than the home started with. If it's meant to be the home's new key (a backup tried somewhere new, say), hand it in and run `hewn secrets-key new --yes`: the secrets the home holds then count as not set.
 
-Hewn makes a new key only for a home that holds no secrets yet. If a home holds secrets and its key isn't where it's kept (the home folder was moved or copied to another machine, or the key file is gone), Hewn doesn't start, and says why. Bring the key back (below). If the key is lost for good, `hewn secrets-key new --yes` makes a new one: the secrets the home holds stay unreadable, and each tool asks for its keys again.
+Hewn makes a new key only for a home that holds no secrets yet. If a home holds secrets and its key isn't where it's kept (the home folder was moved or copied to another machine, or the key file is gone), Hewn doesn't start, and says why. Bring the key back (below). If the key is lost for good, `hewn secrets-key new --yes` makes a new one: the secrets the home holds stay unreadable, and each app asks for its keys again.
 
 ## Moving to a new machine
 
-Backups never contain the secrets key, so secrets restored on another machine (or in another home folder) can't be read. Hewn starts anyway: `hewn doctor` and the restore list them, and each tool asks for its keys again. A Hewn that's handed its key at start (in [Docker](docker.md#the-key), say) doesn't start on a key that opens none of them, until `hewn secrets-key new --yes` makes that key the home's. A restore into a home that has no key yet gives it one first, before the backup's secrets come in.
+Backups never contain the secrets key, so secrets restored on another machine (or in another home folder) can't be read. Hewn starts anyway: `hewn doctor` and the restore list them, and each app asks for its keys again. A Hewn that's handed its key at start (in [Docker](docker.md#the-key), say) doesn't start on a key that opens none of them, until `hewn secrets-key new --yes` makes that key the home's. A restore into a home that has no key yet gives it one first, before the backup's secrets come in.
 
 To keep them, bring the old key across before you restore:
 - **macOS:** on the old Mac, `security find-generic-password -s hewn-master -a <old home path> -w`. On the new one, `security add-generic-password -U -s hewn-master -a <new home path> -w <key>`. 

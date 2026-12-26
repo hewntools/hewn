@@ -197,7 +197,7 @@ describe("the copy's ports", () => {
 describe("hewn doctor on a copy", () => {
   const head = ["✔ Hewn          running on port 7801", "! Secrets key   kept in a file (master.key) in the Hewn home: anyone who can read the home as you can decrypt secrets"];
   test("a builder that isn't signed in is what every copy gets: listed, not a failure; any other failure still fails", () => {
-    const unsigned = "✖ Builds tools  Claude Code isn't signed in on this Hewn: its builds stop until it is";
+    const unsigned = "✖ Builds apps  Claude Code isn't signed in on this Hewn: its builds stop until it is";
     const fix = "                → hewn builder sign-in claude";
     const copy = doctorOutcome(1, [...head, unsigned, fix, "1 problem, 1 warning."]);
     assert.equal(copy.status, "pass");

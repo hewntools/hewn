@@ -109,10 +109,10 @@ function providerKeyBlock(m, onReady) {
   const el = h(
     "div",
     { class: "inset-block stack-sm" },
-    h("div", { class: "small" }, "Tools call a model directly with an API key, not through an agent, so your Claude Code or Codex login doesn't cover it."),
+    h("div", { class: "small" }, "Apps call a model directly with an API key, not through an agent, so your Claude Code or Codex login doesn't cover it."),
     h("div", { class: "row tight nowrap" }, select, key),
     status,
-    !m.provider && h("div", { class: "row tight nowrap budget-row" }, h("div", { class: "grow col" }, h("span", { class: "small" }, "Monthly budget"), h("span", { class: "small faint" }, "For all tools; calls stop once it's spent")), h("span", { class: "small faint" }, "$"), budget),
+    !m.provider && h("div", { class: "row tight nowrap budget-row" }, h("div", { class: "grow col" }, h("span", { class: "small" }, "Monthly budget"), h("span", { class: "small faint" }, "For all apps; calls stop once it's spent")), h("span", { class: "small faint" }, "$"), budget),
   );
   el.saveBudget = async () => {
     if (m.provider || Number(budget.value) === m.monthlyCapUsd || budget.value === "") return;

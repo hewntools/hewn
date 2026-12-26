@@ -175,7 +175,7 @@ async function modelIsReady() {
 /** Stage an Official tool and open the install sheet (Hewn's reading ships with it; a name you have already is offered as "<name> 2"). `open`: the tool opens once it's installed (Get started's way in). */
 async function installFromHub(id, { open = false } = {}) {
   const preview = await api(`/hub/${enc(id)}/stage`, { method: "POST" });
-  return installSheet(preview, { from: "From Official Tools", open });
+  return installSheet(preview, { from: "From Official Apps", open });
 }
 
 /** Get started's way into Official Tools (#488): its address asks for it, and Get started is there to go back to. */
@@ -204,8 +204,8 @@ function guideCard(gs) {
       h("a", { class: "btn link sm", href: `#/app/${GET_STARTED}` }, "Back to ", capRef(gs, GET_STARTED, { size: 16 })),
     ),
     h("h2", { class: "flush" }, "Start with something ready"),
-    h("p", { class: "muted flush" }, "A tool can have four parts, and so can any tool you build later. Pick one below and install it. It opens right after, so you can record one real thing."),
-    h("div", { class: "guide-parts" }, part("A screen", "Opens from Home"), part("A widget", "On Home, at a glance"), part("Things your agents can do", "Ask it, record in it"), part("Its own data", "Kept in your Hewn")),
+    h("p", { class: "muted flush" }, "An app can have four parts, and so can any app you build later. Pick one below and install it. It opens right after, so you can record one real thing."),
+    h("div", { class: "guide-parts" }, part("A page", "Opens from Home"), part("A widget", "On Home, at a glance"), part("Things your agents can do", "Ask it, record in it"), part("Its own data", "Kept in your Hewn")),
   );
 }
 
@@ -234,13 +234,13 @@ async function hubPage(q) {
   const counts = new Map();
   for (const t of listed) for (const tag of t.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
   const popular = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 6).map(([t]) => t);
-  const search = h("input", { type: "search", class: "grow", placeholder: `Search ${listed.length} tools`, "aria-label": "Search Official Tools" });
+  const search = h("input", { type: "search", class: "grow", placeholder: `Search ${listed.length} apps`, "aria-label": "Search Official Apps" });
   search.addEventListener("input", () => ((text = search.value.trim().toLowerCase()), (at = 0), draw()));
   const chip = (key, label) => h("button", { class: `chip plain ${filter === key ? "selected" : ""}`, onclick: () => ((filter = key), (at = 0), draw()) }, label);
   const draw = () => {
     put(chips, chip("all", "All"), h("button", { class: `chip plain ${filter === "official" ? "selected" : ""}`, onclick: () => ((filter = "official"), (at = 0), draw()) }, brandTile(16), "Official"), popular.length > 0 && h("span", { class: "chip-divider" }), popular.map((t) => chip(t, t)));
     const shown = listed.filter((t) => (filter === "all" || filter === "official" ? true : t.tags.includes(filter)) && (!text || `${t.name} ${t.line} ${t.tags.join(" ")}`.toLowerCase().includes(text)));
-    put(grid, shown.length ? shown.slice(at, at + PER_PAGE).map((c) => hubCard(c, { modelReady, names, guide: !!guide })) : h("div", { class: "muted hub-none" }, "None of the Official Tools matches that."));
+    put(grid, shown.length ? shown.slice(at, at + PER_PAGE).map((c) => hubCard(c, { modelReady, names, guide: !!guide })) : h("div", { class: "muted hub-none" }, "None of the Official Apps matches that."));
     const pages = shown.length > PER_PAGE;
     put(
       paging,
@@ -253,7 +253,7 @@ async function hubPage(q) {
     TO_NEW,
     960,
     guide && guideCard(guide),
-    h("div", { class: "row hub-head" }, h("h1", { class: "flush" }, "Official Tools"), search, installButton({ onclick: () => installFromFileOrLink().catch(fail) }, "Install from a file or link…")),
+    h("div", { class: "row hub-head" }, h("h1", { class: "flush" }, "Official Apps"), search, installButton({ onclick: () => installFromFileOrLink().catch(fail) }, "Install from a file or link…")),
     h("div", { class: "row" }, chips),
     grid,
     paging,
@@ -273,7 +273,7 @@ async function hubToolPage(id, q) {
   const here = stillHere();
   const rewrite = rewriter();
   let guide = q?.get("guide") === GET_STARTED;
-  const back = () => ["Official Tools", guide ? `${HEWNS_TOOLS}?${GUIDE}` : HEWNS_TOOLS];
+  const back = () => ["Official Apps", guide ? `${HEWNS_TOOLS}?${GUIDE}` : HEWNS_TOOLS];
   view(topBar("", { back: back() }), h("main", { class: "column", style: { "--w": "880px" } }, skeleton("40%", "90%", "70%")));
   const [t, all, { tools: shelf }] = await Promise.all([api(`/hub/${enc(id)}`), api("/capabilities").catch(() => []), api("/hub").catch(() => ({ tools: [] }))]);
   if (!here()) return;
@@ -296,7 +296,7 @@ async function hubToolPage(id, q) {
     ...(t.worksWith ?? []).map((x) => h("li", {}, h("span", { class: "pill" }, "tool"), h("div", { class: "grow" }, h("span", {}, "Works with ", toolRef(x, names)), h("span", { class: "sub" }, "Optional")))),
   ].filter(Boolean);
   const shot = (n) => {
-    const alt = `${t.name}: ${n === "screen" ? "its screen" : "its widget"}`;
+    const alt = `${t.name}: ${n === "screen" ? "its page" : "its widget"}`;
     return h("button", { class: `hub-shot-btn ${n}`, "aria-label": `${alt}, larger`, onclick: () => enlarge(t, n, alt) }, shotImg(t, n, { alt }));
   };
   view(
@@ -327,7 +327,7 @@ async function hubToolPage(id, q) {
           "div",
           { class: "stack-md" },
           t.secretCard && secretCard(t.secretCard, t.name),
-          h("div", { class: "card info-section" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "What it needs")), h("ul", { class: "list" }, needs.length ? needs : h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Nothing outside the tool is needed.")))),
+          h("div", { class: "card info-section" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "What it needs")), h("ul", { class: "list" }, needs.length ? needs : h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Nothing outside the app is needed.")))),
           // A version opens its code, as a version does in Info.
           h(
             "div",
@@ -382,7 +382,7 @@ async function updatesSheet(only) {
   // The Inbox row's: those not set aside (Not now) and still offered. From a tool's page (What changed): that one.
   let updates = (await api("/hub-updates")).filter((u) => (only ? u.capabilityId === only : u.offered && !u.notNow));
   const all = await caps().catch(() => new Map());
-  if (!updates.length) return toast("Your Official Tools are up to date", { dot: "" });
+  if (!updates.length) return toast("Your Official Apps are up to date", { dot: "" });
   return modal(
     (close) => {
       const list = h("ul", { class: "list upd-list" });
@@ -412,7 +412,7 @@ async function updatesSheet(only) {
         const needs = u.missing?.length > 0;
         const update = !needs && h("button", { class: "sm" }, "Update");
         if (update) update.addEventListener("click", async () => (await updateTool(u, update)) && close(true));
-        const off = h("button", { class: "link sm upd-off" }, "Turn off updates for this tool");
+        const off = h("button", { class: "link sm upd-off" }, "Turn off updates for this app");
         off.addEventListener("click", () => stopOffering(u, off));
         return h(
           "li",
@@ -447,7 +447,7 @@ async function updatesSheet(only) {
       });
       draw();
       return [
-        h("div", { class: "row sheet-head" }, brandTile(48), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, "Updates"), h("div", { class: "small faint" }, "Official Tools you haven't changed"))),
+        h("div", { class: "row sheet-head" }, brandTile(48), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, "Updates"), h("div", { class: "small faint" }, "Official Apps you haven't changed"))),
         list,
         h("div", { class: "small muted" }, "Data, secrets, settings and schedules stay as they are."),
         sheetActions(h("button", { onclick: () => close() }, "Close"), every),

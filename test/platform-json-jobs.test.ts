@@ -20,7 +20,7 @@ test("platform.json's builder and intake: named at start, alone or together; not
     assert.equal(line({ backupDir: join(root, "b"), publicListen: "0.0.0.0" }), undefined, "other settings only");
     assert.equal(
       line({ builder: "claude" }),
-      `platform.json has "builder", which hewn serve doesn't read: who builds tools is chosen in Settings › AI (hewn open). Remove it from ${file} to stop this line.`,
+      `platform.json has "builder", which hewn serve doesn't read: who builds apps is chosen in Settings › AI (hewn open). Remove it from ${file} to stop this line.`,
     );
     assert.match(line({ intake: "codex" })!, /^platform\.json has "intake", which hewn serve doesn't read: .* Remove it from /);
     assert.match(line({ builder: "codex", intake: "codex" })!, /^platform\.json has "builder" and "intake", which hewn serve doesn't read: .* Remove them from /);

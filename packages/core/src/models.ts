@@ -414,7 +414,7 @@ export interface ProviderReply {
 }
 
 /** A reply cut off at the tool's own limit: the tool needs a fix (worded as the host's builder words it). */
-export const cutOffMessage = (maxTokens: number) => `The model's reply was cut off at this tool's limit of ${maxTokens} tokens (maxTokens). The tool needs a fix: ask the builder to raise its limit.`;
+export const cutOffMessage = (maxTokens: number) => `The model's reply was cut off at this app's limit of ${maxTokens} tokens (maxTokens). The app needs a fix: ask the builder to raise its limit.`;
 
 /** Strip JSON Schema keywords providers' structured output rejects; the platform checks them on the reply. */
 export function providerSchema(schema: unknown): unknown {

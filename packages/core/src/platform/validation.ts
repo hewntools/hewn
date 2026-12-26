@@ -184,7 +184,7 @@ export class Validation extends Domain {
     // npm runs on the machine, outside the builder's sandbox: registry versions only, and no npm settings
     // (read from the whole workspace: an .npmrc never becomes part of a version, but npm would read it).
     const npmProblems = dependencyProblems(workspace);
-    if (npmProblems.length) fail("npm won't install this tool's dependencies", npmProblems);
+    if (npmProblems.length) fail("npm won't install this app's dependencies", npmProblems);
     const files = versionFiles(workspace);
     let bundled: { js: string; log: string[]; audit?: Audit };
     try {
