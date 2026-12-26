@@ -4,13 +4,14 @@
 
   const $ = (id) => document.getElementById(id);
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-  const fmtWhen = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const fmtDay = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
   /** The screen looks at GitHub when it opens, at most this often. */
   const LOOK_EVERY_MS = 15 * 60_000;
+  /** How long after a draft's GitHub page was opened from here the page looks for its issue each time it's looked at again. */
+  const POSTED_MS = 30 * 60_000;
   /** What's typed is kept as a draft this long after the last key. */
   const KEEP_MS = 700;
-  /** Where posting goes, and the same address rule as the tool's post_link: never a link from anywhere else. */
+  /** Where posting goes, and the same address rule as the app's post_link: never a link from anywhere else. */
   const NEW_ISSUE = "https://github.com/hewntools/hewn/issues/new";
   const MAX_URL = 7000;
   const PASTE = "(The text is on your clipboard, from Hewn Feedback: paste it here, in place of this line.)";
@@ -40,24 +41,41 @@
     keeping: Promise.resolve(), // the saves of what's typed, one after the other
     timer: 0,
     dirty: false, // typed since the last keep
-    deleting: null, // the draft asked about before it's deleted
     busy: false,
+  };
+
+  /** One plain line for each action that failed. */
+  const SAID = {
+    add_draft: "The draft couldn't be kept. Try again.",
+    update_draft: "The draft couldn't be kept. Try again.",
+    delete_draft: "The draft couldn't be deleted. Try again.",
+    mark_opened: "That didn't work. Try again.",
+    link_issue: "The draft couldn't be matched. Check the issue and try again.",
+    refresh: "GitHub couldn't be read. Try again.",
+    mark_seen: "That didn't work. Try again.",
+    list_feedback: "Your feedback couldn't be loaded. Try again.",
   };
 
   async function call(operation, input) {
     try {
       const out = await hewn.call(operation, input);
-      if (!out || out.error) return { error: (out && out.message) || "Something went wrong. Try again." };
+      if (!out || out.error) {
+        // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+        console.warn(operation, out && out.message);
+        return { error: SAID[operation] ?? "That didn't work. Try again." };
+      }
       return { result: out.result };
     } catch {
-      return { error: "Couldn't reach Hewn Feedback just now. Try again in a moment." };
+      return { error: "Couldn't connect. Try again in a moment." };
     }
   }
 
-  function toast(text) {
-    const t = h("div", { class: "toast", role: "status" }, text);
+  /** A short line; with an action (Undo), a button beside it, and longer to reach. */
+  function toast(text, action) {
+    const t = h("div", { class: "toast", role: "status" }, h("span", {}, text));
+    if (action) t.append(h("button", { type: "button", class: "sm", onclick: () => (t.remove(), action.run()) }, action.label));
     $("toasts").append(t);
-    setTimeout(() => t.remove(), 4500);
+    setTimeout(() => t.remove(), action ? 7000 : 4500);
   }
 
   // ---------- The box: the first line is the title, the rest the text ----------
@@ -96,7 +114,6 @@
         if (r.error) return void toast(r.error);
         state.ids[box] = r.result.id;
       }
-      if (box === state.box) $("kept").textContent = title ? "Kept as a draft" : "Kept as a draft as you type";
       await load();
     });
     return state.keeping;
@@ -114,7 +131,6 @@
   function onType() {
     state.dirty = true;
     $("after").hidden = true;
-    $("kept").textContent = "Kept as a draft as you type";
     drawBox();
     clearTimeout(state.timer);
     state.timer = setTimeout(keep, KEEP_MS);
@@ -126,7 +142,6 @@
     state.ids[state.box] = d.id;
     $("text").value = d.body ? `${d.title}\n\n${d.body}` : d.title;
     $("after").hidden = true;
-    $("kept").textContent = "Kept as a draft";
     drawBox();
     render();
     $("text").focus();
@@ -135,7 +150,6 @@
   function newDraft() {
     state.box++;
     $("text").value = "";
-    $("kept").textContent = "Kept as a draft as you type";
     drawBox();
     render();
     $("text").focus();
@@ -153,7 +167,7 @@
     $("post").href = link.url;
     if (!link.fits) navigator.clipboard?.writeText(link.text).catch(() => toast("The text couldn't go on the clipboard: copy it from the box."));
     $("after").textContent = link.fits
-      ? `GitHub's page is open in a new tab, with the title and text filled in. Press Submit there.`
+      ? "Press Submit on GitHub's page to post it."
       : "The text is on your clipboard: paste it into GitHub's box, in place of the line that asks for it. Then press Submit there.";
     $("after").hidden = false;
     const box = state.box;
@@ -174,6 +188,19 @@
     // The draft in the box was posted and matched, or deleted elsewhere: the box starts a new one.
     if (boxDraft() !== null && !r.result.drafts.some((d) => d.id === boxDraft())) state.ids[state.box] = null;
     render();
+  }
+
+  /**
+   * Whether GitHub should be read now: a draft whose GitHub page was opened from here in the last POSTED_MS isn't matched
+   * yet, so its issue may be there to pick up (#669), each time the page is looked at again (at most every few seconds);
+   * or the last read is older than LOOK_EVERY_MS.
+   */
+  function due() {
+    const g = state.data?.github;
+    if (!g || g.status === "missing") return false;
+    const last = g.checked_at ? Date.parse(g.checked_at) : 0;
+    const posted = (state.data.drafts ?? []).some((d) => d.opened_at && Date.now() - Date.parse(d.opened_at) < POSTED_MS);
+    return (posted && Date.now() - last > 5_000) || Date.now() - last > LOOK_EVERY_MS;
   }
 
   async function refresh(quiet) {
@@ -211,9 +238,8 @@
     const unread = !issues.length && github.status !== "ok";
     $("count").textContent = String(counts.open);
     $("hero-top").hidden = unread;
-    $("hero-sub").textContent = unread
-      ? ["Your issues on GitHub show here once they've been read", counts.drafts ? plural(counts.drafts, "draft") : ""].filter(Boolean).join(" · ")
-      : ["Your issues on GitHub", counts.closed ? `${counts.closed} closed` : "", counts.drafts ? plural(counts.drafts, "draft") : ""].filter(Boolean).join(" · ");
+    // What the number counts; the fold and Drafts count what they hold.
+    $("hero-sub").hidden = unread;
     // The picture: a mark per issue, open ones first, then closed, then drafts; a dot on one that changed.
     const shown = [...issues.filter((i) => i.state === "open"), ...issues.filter((i) => i.state === "closed")];
     const room = Math.max(0, 24 - drafts.length);
@@ -225,21 +251,20 @@
       ...drafts.map((d) => h("li", {}, h("button", { type: "button", class: `big${boxDraft() === d.id ? " here" : ""}`, title: d.title, onclick: () => openDraft(d) }, mark("draft", `Draft: ${d.title}`), h("span", { class: "big-num" }, "draft")))),
     );
     $("strip").hidden = shown.length + drafts.length === 0;
-    $("looked").textContent = github.checked_at && github.status === "ok" ? ` Read from GitHub ${fmtWhen.format(new Date(github.checked_at))}.` : "";
     const others = drafts.filter((d) => d.id !== boxDraft()).length;
-    $("drafts-link").replaceChildren(others ? " · " : "", others ? h("a", { href: "#drafts-sec", class: "drafts-n" }, plural(others, boxDraft() === null ? "draft" : "other draft")) : "");
+    $("drafts-link").replaceChildren(others ? h("a", { href: "#drafts-sec", class: "drafts-n" }, plural(others, boxDraft() === null ? "draft" : "other draft")) : "");
   }
 
   function renderGithub(github) {
     const box = $("github");
     box.className = "notice info";
     if (github.status === "missing") {
-      box.replaceChildren(h("p", {}, "Following your issues needs ", githubConnection(), ". Writing and posting work without it."), h("a", { class: "btn sm", href: "/#/new/tools/github" }, h("span", {}, "Add ", githubConnection(16))));
+      box.replaceChildren(h("p", {}, "Following your issues needs ", githubConnection(), "."), h("a", { class: "btn sm", href: "/#/new/tools/github" }, h("span", {}, "Add ", githubConnection(16))));
     } else if (github.status === "not_ready") {
-      box.replaceChildren(h("p", {}, "The ", window.hewnCapRef("GitHub", GITHUB), " connection needs its token before your issues can be followed."), h("a", { class: "btn sm", href: "/#/connections" }, "Open Connections"));
+      box.replaceChildren(h("p", {}, "The ", window.hewnCapRef("GitHub", GITHUB), " connection has no secret yet. Add it in Connections."), h("a", { class: "btn sm", href: "/#/connections" }, "Open Connections"));
     } else if (github.status === "failed") {
       box.className = "notice danger";
-      box.replaceChildren(h("p", {}, `GitHub couldn't be read: ${github.error ?? "no reason given"}`), h("button", { type: "button", class: "sm", onclick: () => refresh(false) }, "Try again"));
+      box.replaceChildren(h("p", {}, github.error ?? "GitHub couldn't be read."), h("button", { type: "button", class: "sm", onclick: () => refresh(false) }, "Try again"));
     } else return void (box.hidden = true);
     box.hidden = false;
   }
@@ -247,9 +272,11 @@
   /** A draft in the box that was opened on GitHub, with a title changed there: matched to its issue by hand. */
   function renderMatch(drafts, issues) {
     const d = drafts.find((x) => x.id === boxDraft());
-    const free = issues.filter((i) => i.draft === null);
+    // Any draft, posted from here or not: the issues opened since it was written (a day's slack) and not matched yet.
+    const since = d ? Date.parse(d.created_at) - 86_400_000 : 0;
+    const free = issues.filter((i) => i.draft === null && (!i.created_at || Date.parse(i.created_at) >= since));
     const box = $("match");
-    box.hidden = !d?.opened_at || free.length === 0;
+    box.hidden = !d || free.length === 0;
     if (box.hidden) return void box.replaceChildren();
     const select = h("select", { "aria-label": "Your issue" }, h("option", { value: "" }, "Choose your issue"), free.map((i) => h("option", { value: String(i.number) }, `#${i.number} ${i.title}`)));
     box.replaceChildren(h("span", {}, "Posted, with another title on GitHub? Match it:"), select, h("button", { type: "button", class: "sm", onclick: () => select.value && linkIssue(d.id, Number(select.value)) }, "Match"));
@@ -265,18 +292,16 @@
           { class: "row" },
           mark("draft"),
           h("button", { type: "button", class: "row-title linkish", onclick: () => openDraft(d) }, d.title),
-          state.deleting === d.id
-            ? h("span", { class: "row-end" }, h("button", { type: "button", class: "sm danger", onclick: () => remove(d.id) }, "Delete"), h("button", { type: "button", class: "sm ghost", onclick: () => ((state.deleting = null), render()) }, "Keep"))
-            : h("span", { class: "row-end" }, h("span", { class: "row-what" }, d.opened_at ? `Opened on GitHub ${fmtDay.format(new Date(d.opened_at))}` : fmtDay.format(new Date(d.updated_at))), h("button", { type: "button", class: "x", "aria-label": `Delete the draft ${d.title}`, onclick: () => ((state.deleting = d.id), render()) }, "×")),
+          h("span", { class: "row-end" }, h("span", { class: "row-what" }, fmtDay.format(new Date(d.updated_at))), h("button", { type: "button", class: "del-x", "aria-label": `Delete the draft ${d.title}`, onclick: () => remove(d) })),
         ),
       ),
     );
   }
 
-  const issueRow = (i, end) =>
+  const issueRow = (i, end, cls = "") =>
     h(
       "li",
-      { class: "row" },
+      { class: `row${cls}` },
       mark(i.state, i.state === "closed" ? "closed" : "open"),
       h("span", { class: "num" }, `#${i.number}`),
       h("a", { class: "row-title", href: i.url, target: "_blank", rel: "noopener noreferrer", onclick: () => i.changes.length && seen(i.number) }, i.title),
@@ -288,23 +313,29 @@
     $("changed").replaceChildren(
       ...changed.map((i) =>
         issueRow(i, [
-          h("span", { class: "row-what" }, i.changes.map((c, n) => h("span", { class: `ch ${TONE[c.kind]}` }, n ? ` · ${c.text}` : c.text))),
+          h("span", { class: "row-what" }, i.changes.map((c) => h("span", { class: `ch ${TONE[c.kind]}` }, c.text))),
           h("button", { type: "button", class: "tick", "aria-label": `Looked at #${i.number}`, title: "Looked at", onclick: () => seen(i.number) }, "✓"),
-        ]),
+        ], " news"),
       ),
     );
   }
 
+  /**
+   * The issues with nothing new: the open ones listed, the closed ones folded under one line (#669), opened by a click
+   * and kept open while the page is.
+   */
   function renderIssues(rest, all, github) {
-    $("issues-sec").hidden = all > 0 && rest.length === 0;
-    $("issues").hidden = rest.length === 0;
-    $("issues").replaceChildren(...rest.map((i) => issueRow(i, h("span", { class: `row-what${i.state === "closed" ? " ch closed" : ""}` }, i.state === "closed" ? "Closed" : i.comments ? plural(i.comments, "comment") : ""))));
+    const open = rest.filter((i) => i.state !== "closed");
+    const closed = rest.filter((i) => i.state === "closed");
+    $("issues-sec").hidden = rest.length === 0 && !(all === 0 && github.status === "ok");
+    $("issues").hidden = open.length === 0;
+    $("issues").replaceChildren(...open.map((i) => issueRow(i, h("span", { class: "row-what" }, i.comments ? plural(i.comments, "comment") : ""))));
+    $("closed-fold").hidden = closed.length === 0;
+    $("closed-n").textContent = `${closed.length} closed`;
+    $("closed").replaceChildren(...closed.map((i) => issueRow(i, h("span", { class: "row-what" }, i.state_reason === "not_planned" ? "Not planned" : i.comments ? plural(i.comments, "comment") : ""))));
     const empty = $("issues-empty");
-    empty.hidden = all > 0;
-    // One span, as the words were one text: the box lays out its children, not a sentence's parts.
-    empty.replaceChildren(
-      h("span", {}, ...(github.status === "ok" ? [`No issues opened by ${github.login ?? "your account"} on hewntools/hewn yet. What you post shows here.`] : github.status === "unknown" ? ["GitHub hasn't been looked at yet."] : ["Your issues show here once ", ...githubConnection(), " can read them."])),
-    );
+    empty.hidden = !(all === 0 && github.status === "ok");
+    empty.textContent = "No issues yet.";
   }
 
   // ---------- Actions ----------
@@ -314,11 +345,19 @@
     await load();
   }
 
-  async function remove(id) {
-    const r = await call("delete_draft", { id });
-    state.deleting = null;
+  /** A draft's ✕: gone at once, with Undo in the toast, which writes it again (#718's delete). */
+  async function remove(d) {
+    const r = await call("delete_draft", { id: d.id });
     if (r.error) return void toast(r.error);
-    toast("Draft deleted.");
+    toast("Draft deleted", {
+      label: "Undo",
+      run: async () => {
+        const back = await call("add_draft", { title: d.title, body: d.body, created_at: d.created_at });
+        if (back.error) return void toast(back.error);
+        for (const [box, id] of Object.entries(state.ids)) if (id === d.id) state.ids[box] = back.result.id;
+        await load();
+      },
+    });
     await load();
   }
 
@@ -344,8 +383,8 @@
 
   (async () => {
     await load();
-    const g = state.data?.github;
-    // Look at GitHub when the screen opens, at most once every 15 minutes.
-    if (g && (!g.checked_at || Date.now() - Date.parse(g.checked_at) > LOOK_EVERY_MS)) await refresh(true);
+    // GitHub is read as the page opens when it's due, and again when the page is looked at after a draft was posted.
+    if (due()) await refresh(true);
   })();
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && due() && refresh(true));
 })();
