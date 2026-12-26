@@ -62,7 +62,7 @@ describe("code that doesn't stop on its own (workerd host)", () => {
     assert.equal(changed.status, "promoted", changed.log.join("\n"));
     // Its no-loss check called the old version's reads, and spin@1 never stops: the tools were restarted once, and
     // the change went on without it (the old version's code, not the change's).
-    assert.ok(changed.log.some((l: string) => /no-loss check: spin@1 left out \(it worked for more than 10 seconds without a pause, so Hewn's tools were restarted\)/.test(l)), changed.log.join("\n"));
+    assert.ok(changed.log.some((l: string) => /no-loss check: spin@1 left out \(it worked for more than 10 seconds without a pause, so Hewn's apps were restarted\)/.test(l)), changed.log.join("\n"));
     assert.ok(changed.log.some((l: string) => /no data lost by the migrations on a copy of the tool's data/.test(l)), changed.log.join("\n"));
     await until(() => h.sv.toolsRestarts() === restarts + 1);
     assert.equal(await rows("schedule"), 1, "the data came through the migration");
@@ -162,7 +162,7 @@ describe("code that doesn't stop on its own (workerd host)", () => {
     const build = (await h.sv.admin("call", { method: "getBuild", args: [started.buildId] })).result;
     assert.equal(build.status, "failed");
     assert.equal(build.failure.title, "It worked too long without a pause");
-    assert.match(build.failure.detail, /^tick@1 worked for more than 10 seconds without a pause, on test 'tick', so Hewn's tools were restarted\..*It wasn't tried again/);
+    assert.match(build.failure.detail, /^tick@1 worked for more than 10 seconds without a pause, on test 'tick', so Hewn's apps were restarted\..*It wasn't tried again/);
     await sleep(1000);
     const builds = (await h.sv.admin("status")).builds;
     assert.ok(!builds.some((b: any) => b.request?.autoRetryOf === started.buildId), "not retried");
@@ -190,7 +190,7 @@ describe("code that doesn't stop on its own (workerd host)", () => {
     h.queue(withOp("chew", { type: "object", properties: { text: { type: "string" } } }, `"chew@1"(input: any) { if ((input.text ?? "").length > 5000) for (;;) {} return {}; },`));
     const stalled = await h.sv.admin("modify", { capabilityId: "runaway", request: "chew text", wait: true });
     assert.equal(stalled.status, "failed", stalled.log.join("\n"));
-    assert.match(stalled.log.join("\n"), /FAILED: chew@1 worked for more than 10 seconds without a pause, on the 10 KB input in `text`, so Hewn's tools were restarted/);
+    assert.match(stalled.log.join("\n"), /FAILED: chew@1 worked for more than 10 seconds without a pause, on the 10 KB input in `text`, so Hewn's apps were restarted/);
     await until(() => h.sv.toolsRestarts() === before.tools + 1);
     assert.equal(h.sv.restarts(), before.platform, "the platform wasn't restarted");
     await h.invoke("runaway", "tick", { tag: "after-fuzz" });

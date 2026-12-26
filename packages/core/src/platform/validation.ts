@@ -218,7 +218,7 @@ export class Validation extends Domain {
     } catch (e) {
       const stalled = this.d.stalls.stalledRun(build.id);
       this.d.stalls.forgetRun(build.id);
-      return fail(stalled ? `${stalled}, so Hewn's tools were restarted` : `implementation failed to load: ${(e as Error).message}`);
+      return fail(stalled ? `${stalled}, so Hewn's apps were restarted` : `implementation failed to load: ${(e as Error).message}`);
     }
     const exported = new Set(exportedKeys);
     const missing = manifest.operations.map((o) => opKey(o.name, o.version)).filter((k) => !exported.has(k));
@@ -343,7 +343,7 @@ export class Validation extends Domain {
       // build or a check restarts Hewn's tools once at most.
       const stopIfStalled = () => {
         const stalled = this.d.stalls.stalledRun(build.id);
-        if (stalled) throw new Error(`${stalled}, so Hewn's tools were restarted; the rest wasn't run`);
+        if (stalled) throw new Error(`${stalled}, so Hewn's apps were restarted; the rest wasn't run`);
         if (this.registry.getBuild(build.id)?.status === "failed") throw new Error("stopped: the build failed");
       };
       await this.runtime.dropState(testState);
@@ -1109,7 +1109,7 @@ export class Validation extends Domain {
         const details = (e instanceof PlatformError ? e.details : undefined) as { stalled?: boolean; heldUp?: boolean } | undefined;
         const message = (e as Error).message;
         if (details?.stalled) return { skip: "stalled", stop: true };
-        if (details?.heldUp) return { skip: "another tool held Hewn's tools up while it ran" };
+        if (details?.heldUp) return { skip: "another app held Hewn's apps up while it ran" };
         if (/timed out \(call chain deadline\)$/.test(message)) return { skip: `the reads' ${NO_LOSS_READS_MS / 1000} s were up` };
         if (opts.twice && /read-only: refused/.test(message)) return { skip: "it writes when it reads" };
         return { error: message };
@@ -1131,7 +1131,7 @@ export class Validation extends Domain {
       }
       if ("stop" in r && r.stop) {
         const rest = reads.slice(i + 1).map((x) => x.key);
-        await opts.onSkip?.(`${key} left out (it worked for more than ${STALL_MS / 1000} seconds without a pause, so Hewn's tools were restarted)${rest.length ? `, and ${rest.join(", ")} not called` : ""}`);
+        await opts.onSkip?.(`${key} left out (it worked for more than ${STALL_MS / 1000} seconds without a pause, so Hewn's apps were restarted)${rest.length ? `, and ${rest.join(", ")} not called` : ""}`);
         break;
       }
       if ("skip" in r) {

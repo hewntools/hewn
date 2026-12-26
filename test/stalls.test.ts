@@ -277,7 +277,7 @@ describe("stalls", () => {
     t.platform.recoverStall(min(5));
     const b = t.platform.getBuild(t.claude, opened.buildId);
     assert.equal(b.failure?.title, "It worked too long without a pause");
-    assert.match(b.failure!.detail, /^Its code worked for more than 10 seconds without a pause while loading, so Hewn's tools were restarted\. Split the work across calls\. It wasn't tried again/);
+    assert.match(b.failure!.detail, /^Its code worked for more than 10 seconds without a pause while loading, so Hewn's apps were restarted\. Split the work across calls\. It wasn't tried again/);
     release();
     await t.platform.settle(opened.buildId);
   });
@@ -292,7 +292,7 @@ describe("stalls", () => {
     t.platform.recoverStall(new Date().toISOString());
     const r = await checking;
     assert.equal(r.passed, false);
-    assert.deepEqual(r.failures, ["slow@1 worked for more than 10 seconds without a pause, on test 'slow', so Hewn's tools were restarted; the rest wasn't run"]);
+    assert.deepEqual(r.failures, ["slow@1 worked for more than 10 seconds without a pause, on test 'slow', so Hewn's apps were restarted; the rest wasn't run"]);
     assert.ok(!running(t.platform).length);
     assert.doesNotMatch(r.text, /sample data|test cases? passed/, "nothing after the stall ran");
   });

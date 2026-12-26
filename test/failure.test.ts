@@ -35,7 +35,7 @@ describe("plain-language build failures", () => {
     const say = (line: string) => explainFailure([line]);
     const t = say("FAILED: import_feed@1 worked for more than 10 seconds without a pause, on sample call 2, so Hewn's apps were restarted; not retried");
     assert.equal(t.title, "It worked too long without a pause");
-    assert.match(t.detail, /^import_feed@1 worked for more than 10 seconds without a pause, on sample call 2, so Hewn's tools were restarted\. Split the work across calls\. It wasn't tried again/);
+    assert.match(t.detail, /^import_feed@1 worked for more than 10 seconds without a pause, on sample call 2, so Hewn's apps were restarted\. Split the work across calls\. It wasn't tried again/);
     assert.match(say("FAILED: Its code worked for more than 10 seconds without a pause while loading, so Hewn's apps were restarted; not retried").detail, /^Its code worked for more than 10 seconds without a pause while loading, so/);
   });
 
