@@ -2068,6 +2068,34 @@ describe("seeds", () => {
         }
       });
 
+      test("a tick just after midnight is today's in the owner's zone, kept before or after it, and only until their midnight", async (c) => {
+        // 23:30 UTC is 00:30 the next day in Stockholm: its own test cases pass at this hour too (they run at install).
+        // The runtime's own zone is UTC, as on a host: a zone the owner's browser hasn't sent yet is counted in it.
+        const tz = process.env.TZ;
+        process.env.TZ = "UTC";
+        c.after(() => (tz === undefined ? delete process.env.TZ : (process.env.TZ = tz)));
+        c.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-23T23:30:00Z") });
+        await connect();
+        await backlogTool();
+        const open = { list: [item(ITEM, "Milk"), item(ITEM2, "Eggs")] };
+        const fake = live(open);
+        try {
+          await call("notion-backlog", "choose", { database_id: DB, done_property: "Status" });
+          // An agent ticks it off before the owner's browser has sent its zone; the screen opens after.
+          await call("notion-backlog", "tick", { id: ITEM });
+          assert.deepEqual(ids(await call("notion-backlog", "backlog", { timezone: "Europe/Stockholm" })), [[ITEM2], [ITEM]]);
+          assert.deepEqual(ids(await call("notion-backlog", "refresh", { timezone: "Europe/Stockholm" })), [[ITEM2], [ITEM]]);
+          // 23:30 in Stockholm, a new day in UTC: still today's.
+          c.mock.timers.setTime(Date.parse("2026-12-24T22:30:00Z"));
+          assert.deepEqual(ids(await call("notion-backlog", "backlog")), [[ITEM2], [ITEM]]);
+          // After midnight in Stockholm: yesterday's.
+          c.mock.timers.setTime(Date.parse("2026-12-24T23:30:00Z"));
+          assert.deepEqual(ids(await call("notion-backlog", "backlog")), [[ITEM2], []]);
+        } finally {
+          fake.restore();
+        }
+      });
+
       test("two ticks at once: neither item comes back, and both are done today", async () => {
         await connect();
         await backlogTool();
