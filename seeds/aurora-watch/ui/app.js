@@ -48,7 +48,7 @@
       if (out && out.error) return { ok: false, message: out.message || String(out.error) };
       return { ok: true, value: out && out.result !== undefined ? out.result : null };
     } catch {
-      return { ok: false, message: "Couldn't reach Aurora Watch. Check your connection and try again." };
+      return { ok: false, message: "Couldn't connect. Check your connection and try again." };
     }
   }
 
@@ -295,7 +295,7 @@
 
     let label;
     if (!s.dark) label = "Too light for aurora: the sky never gets properly dark.";
-    else if (!s.known) label = `A dark sky from ${s.darkStart ? hhmm(Date.parse(s.darkStart)) : "nightfall"}; Kp and cloud come with the forecast.`;
+    else if (!s.known) label = `A dark sky from ${s.darkStart ? hhmm(Date.parse(s.darkStart)) : "nightfall"}.`;
     else label = `The night sky drawn from the forecast: aurora at Kp ${s.kp !== null ? fmtKp(s.kp) : "unknown"} against ${fmtKp(p.kp_good)} needed here, ${Math.round(cloud * 100)}% cloud, moon ${Math.round(moonB * 100)}% lit.`;
     return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(label)}">${o.join("")}</svg>`;
   }
@@ -304,7 +304,7 @@
     const p = S.place;
     if (!s.dark) return `<span class="sc"><b>Too light</b><small>The sun stays above −12°</small></span>`;
     if (!s.known || s.kp === null) {
-      return `<span class="sc"><b>${s.darkStart ? `Dark from ${hhmm(Date.parse(s.darkStart))}` : "Dark tonight"}</b><small>Kp and cloud come with the forecast</small></span>`;
+      return `<span class="sc"><b>${s.darkStart ? `Dark from ${hhmm(Date.parse(s.darkStart))}` : "Dark tonight"}</b></span>`;
     }
     const above = s.kp + 1e-9 >= p.kp_good;
     const left = `<span class="sc"><b>Kp ${fmtKp(s.kp)}</b><small>${above ? `${fmtKp(p.kp_good)} is enough here` : `${fmtKp(p.kp_good)} needed here`}</small></span>`;
@@ -319,8 +319,9 @@
 
   function glyph(size = 56) {
     const cells = [[0, 2], [1, 1], [2, 0], [3, 1], [4, 2], [0, 3], [1, 2], [2, 1], [3, 2], [4, 3], [0, 4], [2, 4], [4, 4]];
-    return `<svg width="${size}" height="${size}" viewBox="-0.5 -0.5 6 6" aria-hidden="true" shape-rendering="crispEdges">${cells
-      .map(([x, y]) => `<rect x="${x}" y="${y}" width="1" height="1" fill="${y >= 3 ? "var(--teal)" : "var(--aurora)"}"/>`)
+    // Separate pixels, as Hewn draws every glyph: 0.8 cells with a 0.2 gap.
+    return `<svg class="glyph" width="${size}" height="${size}" viewBox="-0.5 -0.5 5.8 5.8" aria-hidden="true">${cells
+      .map(([x, y]) => `<rect x="${x}" y="${y}" width="0.8" height="0.8" fill="${y >= 3 ? "var(--teal)" : "var(--aurora)"}"/>`)
       .join("")}</svg>`;
   }
 
@@ -417,10 +418,6 @@
     }
     if (veils.length) o.push(`<g pointer-events="none">${veils.join("")}</g>`);
     o.push(kpLabels.join(""));
-    if (r.empty) {
-      o.push(`<text class="rb-side" x="${padL + iw / 2}" y="${top + kpH / 2}" text-anchor="middle">Kp and cloud come with the forecast</text>`);
-    }
-
     o.push(thresholdLabels);
 
     // best hour
@@ -456,8 +453,8 @@
     }
 
     const summary = r.empty
-      ? `Tonight is dark from ${hhmm(ds)} to ${hhmm(de)}; Kp and cloud come with the forecast.`
-      : `Kp through the night, highest ${kps.length ? fmtKp(Math.max(...kps)) : "unknown"} against ${fmtKp(good)} for a good chance here; cloud ${f.cloud_avg_pct ?? "unknown"}% on average; dark from ${hhmm(ds)} to ${hhmm(de)}.`;
+      ? `Tonight is dark from ${hhmm(ds)} to ${hhmm(de)}.`
+      : `Kp through the night, highest ${kps.length ? fmtKp(Math.max(...kps)) : "unknown"} against ${fmtKp(good)} for a good chance here. Cloud ${f.cloud_avg_pct ?? "unknown"}% on average. Dark from ${hhmm(ds)} to ${hhmm(de)}.`;
     return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(summary)}">${o.join("")}</svg>`;
   }
 
@@ -533,7 +530,7 @@
       if (best.cloud_pct !== null && best.cloud_pct !== undefined) bits.push(`${Math.round(best.cloud_pct)}% cloud`);
       bestH = `<div class="fact-value">${esc(s)}–${esc(e)}</div><div class="fact-sub">${bits.join(", ") || "Highest Kp, clearest sky"}</div>`;
     } else if (!hasForecast) {
-      bestH = `<div class="fact-value soft">–</div><div class="fact-sub">Comes with the forecast</div>`;
+      bestH = `<div class="fact-value soft">–</div>`;
     } else {
       bestH = `<div class="fact-value soft">–</div><div class="fact-sub">${darkStart ? "No hour stands out" : "No dark hours"}</div>`;
     }
@@ -555,8 +552,7 @@
 
   function renderBar() {
     const p = S.place;
-    const zone = p.timezone.replace(/_/g, " ");
-    const there = p.timezone === BROWSER_TZ ? `Times in ${esc(zone)}` : `${esc(zone)} time, ${hhmm(Date.now())} there`;
+    const there = `${hhmm(Date.now())} in ${esc(p.name)}`;
     region("r-bar").innerHTML = `<header class="place-bar">
       <span class="brand-glyph">${glyph(30)}</span>
       <div class="place-id"><h1>${esc(p.name)}</h1>
@@ -574,7 +570,6 @@
     let verdict;
     // Nothing here fetches on a tap: the screen fetches when it opens (again if what's stored is older than the
     // sources' half-hour cache), and a schedule keeps tonight fresh.
-    const scheduleHint = `<p class="schedule-hint">To have tonight ready each evening, add a schedule for <b>fetch_tonight</b> on Aurora Watch's page in Hewn, say daily at 18:00.</p>`;
     if (t) {
       verdict = `<div class="verdict" data-rating="${esc(t.rating)}">
         ${head}
@@ -582,23 +577,19 @@
         ${scaleHTML(t.rating)}
         ${t.verdict ? `<p class="verdict-line">${esc(t.verdict)}</p>` : ""}
         <p class="reason">${esc(t.reason)}</p>
-        <div class="actions-row"><span class="fetched">Fetched ${esc(fetchedText(t.fetched_at))}${S.fetch === "fetching" ? " · updating…" : S.fetch === "failed" ? " · couldn't update just now" : ""}</span></div>
-        ${scheduleHint}
+        <div class="actions-row"><span class="fetched">Fetched ${esc(fetchedText(t.fetched_at))}${S.fetch === "fetching" ? "<br>Updating…" : S.fetch === "failed" ? "<br>Couldn't update" : ""}</span></div>
       </div>`;
     } else if (S.fetch === "fetching") {
       verdict = `<div class="verdict" data-rating="unknown">
         ${head}
         <div class="word muted-word">Checking the forecast…</div>
-        <p class="reason"><span class="checking"><span class="dot"></span>Asking NOAA for Kp and MET Norway for cloud</span></p>
       </div>`;
     } else {
       const failed = S.fetch === "failed";
       verdict = `<div class="verdict" data-rating="unknown">
         ${head}
         <div class="word muted-word">No forecast yet</div>
-        <p class="reason">${failed ? "What's known without the network is shown here." : "Tonight is fetched when this screen opens."}</p>
-        ${failed ? `<div class="notice info">Couldn't get tonight's forecast: you may be offline, or the forecast sources (NOAA and MET Norway) aren't approved yet. It's tried again the next time this screen opens.</div>` : ""}
-        ${scheduleHint}
+        ${failed ? `<div class="notice info">Couldn't get tonight's forecast. You may be offline, or NOAA and MET Norway aren't allowed yet. It's tried again the next time the app opens.</div>` : ""}
       </div>`;
     }
 
@@ -644,8 +635,8 @@
       delete skies.latest;
       return;
     }
-    el.innerHTML = `<section class="latest" aria-label="Latest fetched night">
-      <div class="sec-head"><h2>Latest fetched night</h2><span class="when">${esc(nightName(latest.night_date) === "Last night" ? `Last night, ${dayLong(latest.night_date)}` : dayLong(latest.night_date))}</span></div>
+    el.innerHTML = `<section class="latest" aria-label="Last forecast">
+      <div class="sec-head"><h2>Last forecast</h2><span class="when">${esc(nightName(latest.night_date) === "Last night" ? `Last night, ${dayLong(latest.night_date)}` : dayLong(latest.night_date))}</span></div>
       ${nightBody(latest, "latest")}
     </section>`;
     drawRibbons();
@@ -716,7 +707,7 @@
       delete skies.detail;
       el.innerHTML = `<section class="history" aria-label="Recent nights">
         <div class="sec-head"><h2>Recent nights</h2></div>
-        <div class="empty-nights"><strong>No nights fetched yet</strong>Every night Aurora Watch fetches lands here, so you can see how the season is going.</div>
+        <div class="empty-nights">No nights yet</div>
       </section>`;
       return;
     }
@@ -756,41 +747,43 @@
 
   // ---------- the place form ----------
 
-  let tzOptions = null;
-  function tzDatalist() {
-    if (tzOptions === null) {
-      let zones = [];
-      try { zones = Intl.supportedValuesOf("timeZone"); } catch { zones = []; }
-      tzOptions = zones.map((z) => `<option value="${esc(z)}"></option>`).join("");
-    }
-    return `<datalist id="tz-list">${tzOptions}</datalist>`;
-  }
-
   function formHTML(first) {
     const p = first ? null : S.place;
     const v = (x) => (x === null || x === undefined ? "" : esc(x));
     return `<form class="place-form" novalidate>
       ${first ? "" : `<h2>Change place</h2>`}
-      <div class="picks-label">${first ? "Start from a well-known aurora spot, or enter your own" : "Well-known aurora spots"}</div>
-      <div class="picks">${PICKS.map((k, i) => `<button type="button" class="chip plain" data-act="pick" data-i="${i}">${esc(k.name)}</button>`).join("")}</div>
-      <label class="field"><span class="label">Name</span>
-        <input type="text" name="name" autocomplete="off" placeholder="e.g. Cabin by the lake" value="${v(p?.name)}"></label>
-      <div class="grid2">
-        <label class="field"><span class="label">Latitude</span>
-          <input type="text" name="latitude" autocomplete="off" placeholder="69.65" value="${v(p?.latitude)}">
-          <span class="hint">Decimal degrees, north positive. Paste “lat, lon” to fill both.</span></label>
-        <label class="field"><span class="label">Longitude</span>
-          <input type="text" name="longitude" autocomplete="off" placeholder="18.96" value="${v(p?.longitude)}">
-          <span class="hint">Decimal degrees, east positive</span></label>
+      <div class="place-search">
+        <label class="field-label" for="place-q">Find a place</label>
+        <div class="search-row">
+          <input type="search" id="place-q" name="q" autocomplete="off" enterkeyhint="search">
+          <button type="button" data-act="search">Search</button>
+        </div>
+        <p class="search-status" role="status"></p>
+        <div class="found" hidden></div>
       </div>
-      <label class="field"><span class="label">Time zone</span>
-        <input type="text" name="timezone" list="tz-list" autocomplete="off" spellcheck="false" value="${v(p?.timezone ?? BROWSER_TZ)}">
-        <span class="hint">Nights and times follow it. This device is on ${esc(BROWSER_TZ)}.</span></label>
-      ${tzDatalist()}
-      <div class="notice move-warn" hidden></div>
+      <div class="picks-label">Well-known aurora spots</div>
+      <div class="picks">${PICKS.map((k, i) => `<button type="button" class="chip plain" data-act="pick" data-i="${i}">${esc(k.name)}</button>`).join("")}</div>
+      <div class="move-confirm" hidden>
+        <div class="notice move-warn"></div>
+        <div class="form-actions"><button type="button" class="primary" data-act="move">Move and clear nights</button></div>
+      </div>
+      <details class="coords">
+        <summary>Enter coordinates</summary>
+        <label class="field"><span class="label">Name</span>
+          <input type="text" name="name" autocomplete="off" placeholder="e.g. Cabin by the lake" value="${v(p?.name)}">
+          <span class="field-error" hidden></span></label>
+        <div class="grid2">
+          <label class="field"><span class="label">Latitude</span>
+            <input type="text" name="latitude" autocomplete="off" placeholder="69.65" value="${v(p?.latitude)}">
+            <span class="field-error" hidden></span></label>
+          <label class="field"><span class="label">Longitude</span>
+            <input type="text" name="longitude" autocomplete="off" placeholder="18.96" value="${v(p?.longitude)}">
+            <span class="field-error" hidden></span></label>
+        </div>
+      </details>
       <div class="notice danger form-error" role="alert" hidden></div>
-      <div class="form-actions">
-        <button type="submit" class="primary">Save place</button>
+      <div class="form-actions"${first ? " hidden" : ""}>
+        <button type="submit" class="primary" hidden>Save place</button>
         ${first ? "" : `<button type="button" class="ghost" data-act="cancel-place">Cancel</button>`}
       </div>
     </form>`;
@@ -803,7 +796,7 @@
     if (el.querySelector("form")) return; // keep what's being typed
     el.innerHTML = `<div class="place-panel">${formHTML(false)}</div>`;
     wireForm(el.querySelector("form"), false);
-    el.querySelector("input[name=name]").focus();
+    el.querySelector("input[name=q]").focus();
   }
 
   function renderSetup() {
@@ -812,13 +805,12 @@
     app.innerHTML = `<section class="setup">
       <div class="setup-hero">${glyph(56)}<div>
         <h1>Where do you watch from?</h1>
-        <p class="lede">Aurora Watch rates each night there: NOAA's Kp forecast against what your latitude needs, MET Norway's cloud cover, how dark it gets and the moon.</p>
       </div></div>
       <div class="place-panel">${formHTML(true)}</div>
     </section>`;
     const form = app.querySelector("form");
     wireForm(form, true);
-    form.querySelector("input[name=name]").focus();
+    form.querySelector("input[name=q]").focus();
   }
 
   /** "69.65", "69,65", "69.65 N", "18.96° W" → number; "" → null; nonsense → NaN. */
@@ -835,23 +827,43 @@
   function wireForm(form, first) {
     const f = (n) => form.elements.namedItem(n);
     const errBox = form.querySelector(".form-error");
+    const confirmBox = form.querySelector(".move-confirm");
     const warn = form.querySelector(".move-warn");
     const submit = form.querySelector("button[type=submit]");
+    const coords = form.querySelector("details.coords");
+
+    /** What saving there clears: the nights stored for the place now, when the coordinates or the zone change. */
+    const clears = (lat, lon, timezone) => {
+      if (first || !S.place || !S.nights.length) return null;
+      if (lat === S.place.latitude && lon === S.place.longitude && timezone === S.place.timezone) return null;
+      const n = S.nights.length;
+      return n < S.limit ? `the ${plural(n, "night", "nights")} stored for ${S.place.name}` : `all nights stored for ${S.place.name}`;
+    };
 
     const checkMove = () => {
-      if (first || !S.place) return;
       const lat = parseCoord(f("latitude").value), lon = parseCoord(f("longitude").value);
-      const moved = Number.isFinite(lat) && Number.isFinite(lon) && (lat !== S.place.latitude || lon !== S.place.longitude);
-      const n = S.nights.length;
-      if (moved && n) {
-        const what = n < S.limit ? `the ${plural(n, "night", "nights")} stored for ${S.place.name}` : `all nights stored for ${S.place.name}`;
-        warn.textContent = `New coordinates clear ${what}. Renaming alone keeps them.`;
-        warn.hidden = false;
-        submit.textContent = "Move and clear nights";
-      } else {
-        warn.hidden = true;
-        submit.textContent = "Save place";
-      }
+      const what = Number.isFinite(lat) && Number.isFinite(lon) ? clears(lat, lon, S.place?.timezone) : null;
+      submit.textContent = what ? "Move and clear nights" : "Save place";
+    };
+    // Save place sits beside Cancel, and shows while the coordinates are open.
+    const actions = submit.closest(".form-actions");
+    coords.addEventListener("toggle", () => {
+      submit.hidden = !coords.open;
+      if (first) actions.hidden = !coords.open;
+    });
+
+    /** A field's own line under it, with the red border; empty text clears both. */
+    const fieldSays = (name, text) => {
+      const input = f(name);
+      const line = input.closest("label").querySelector(".field-error");
+      if (text) input.setAttribute("aria-invalid", "true");
+      else input.removeAttribute("aria-invalid");
+      line.textContent = text || "";
+      line.hidden = !text;
+    };
+    const clearSays = () => {
+      for (const n of ["name", "latitude", "longitude"]) fieldSays(n, "");
+      errBox.hidden = true;
     };
 
     f("latitude").addEventListener("input", (e) => {
@@ -860,52 +872,34 @@
       checkMove();
     });
     f("longitude").addEventListener("input", checkMove);
-    for (const el of form.querySelectorAll("input")) el.addEventListener("input", () => el.removeAttribute("aria-invalid"));
+    for (const n of ["name", "latitude", "longitude"]) f(n).addEventListener("input", () => fieldSays(n, ""));
 
-    form.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-act=pick]");
-      if (!b) return;
-      const k = PICKS[Number(b.dataset.i)];
-      f("name").value = k.name;
-      f("latitude").value = k.latitude;
-      f("longitude").value = k.longitude;
-      f("timezone").value = k.timezone;
-      for (const el of form.querySelectorAll("input")) el.removeAttribute("aria-invalid");
-      errBox.hidden = true;
-      checkMove();
-      submit.focus();
-    });
-    form.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !first) { S.formOpen = false; renderForm(); renderBar(); region("r-bar")?.querySelector("[data-act=change-place]")?.focus(); }
-    });
-
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      if (submit.disabled) return;
-      errBox.hidden = true;
-      const lat = parseCoord(f("latitude").value), lon = parseCoord(f("longitude").value);
-      const local = [];
-      if (lat === null || Number.isNaN(lat)) { local.push("Latitude needs a number in decimal degrees, e.g. 69.65"); f("latitude").setAttribute("aria-invalid", "true"); }
-      if (lon === null || Number.isNaN(lon)) { local.push("Longitude needs a number in decimal degrees, e.g. 18.96"); f("longitude").setAttribute("aria-invalid", "true"); }
-      if (local.length) {
-        errBox.textContent = local.join(". ") + ".";
-        errBox.hidden = false;
-        form.querySelector("[aria-invalid=true]")?.focus();
-        return;
-      }
-      const label = submit.textContent;
-      submit.disabled = true;
-      submit.textContent = "Saving…";
-      const r = await call("set_place", { name: f("name").value, latitude: lat, longitude: lon, timezone: f("timezone").value.trim() });
-      submit.disabled = false;
-      submit.textContent = label;
+    /** Save a place: shut the form and load tonight there, or say what's wrong under the field it's about. */
+    let saving = false;
+    const save = async (place, button) => {
+      if (saving) return;
+      saving = true;
+      clearSays();
+      // A found place's button has its name and region in it: put back as it was, not as text.
+      const label = button?.innerHTML;
+      if (button) { button.disabled = true; button.textContent = "Saving…"; }
+      const r = await call("set_place", place);
+      saving = false;
+      if (button) { button.disabled = false; button.innerHTML = label; }
       if (!r.ok) {
-        const msg = r.message || "That place couldn't be saved.";
-        errBox.textContent = /[.!?]$/.test(msg) ? msg : msg + ".";
-        errBox.hidden = false;
-        const marks = [["name", /name/i], ["latitude", /latitude/i], ["longitude", /longitude/i], ["timezone", /time zone/i]];
-        for (const [n, re] of marks) if (re.test(msg)) f(n).setAttribute("aria-invalid", "true");
-        form.querySelector("[aria-invalid=true]")?.focus();
+        // Each problem the server names goes under its field; anything else in the notice below.
+        const marks = [["latitude", /latitude/i], ["longitude", /longitude/i], ["name", /\bname\b/i]];
+        const rest = [];
+        for (const part of String(r.message || "That place couldn't be saved").split(/\.\s+/)) {
+          const hit = marks.find(([, re]) => re.test(part));
+          if (hit) fieldSays(hit[0], /[.!?]$/.test(part) ? part : part + ".");
+          else if (part.trim()) rest.push(/[.!?]$/.test(part) ? part : part + ".");
+        }
+        if (form.querySelector("[aria-invalid=true]")) {
+          coords.open = true;
+          form.querySelector("[aria-invalid=true]").focus();
+        }
+        if (rest.length) { errBox.textContent = rest.join(" "); errBox.hidden = false; }
         return;
       }
       const before = S.place;
@@ -923,6 +917,100 @@
       region("r-tonight").innerHTML = `<div class="loading" aria-hidden="true"><span class="skeleton" style="width:100%;height:180px;margin-top:24px"></span></div>`;
       toast(before ? `Watching from ${S.place.name}` : `Saved ${S.place.name}`);
       await loadTonight();
+    };
+
+    // Find a place: its name goes to the search, and a place picked from what comes back is saved at once.
+    const status = form.querySelector(".search-status");
+    const found = form.querySelector(".found");
+    let hits = [];
+    let asked = 0;
+    const search = async () => {
+      const q = f("q").value.trim();
+      if (q.length < 2) { status.textContent = "Type at least two letters."; found.hidden = true; return; }
+      const n = ++asked;
+      status.textContent = "Searching…";
+      const r = await call("search_places", { query: q, language: (navigator.language || "en").slice(0, 2).toLowerCase() });
+      if (n !== asked) return;
+      if (!r.ok) {
+        console.warn("search_places:", r.message);
+        status.textContent = "Couldn't search. Try again.";
+        found.hidden = true;
+        return;
+      }
+      hits = r.value?.places ?? [];
+      status.textContent = hits.length ? "" : "No place by that name.";
+      found.innerHTML = hits.map((h, i) => `<button type="button" class="found-place" data-act="found" data-i="${i}"><b>${esc(h.name)}</b>${h.region ? `<span>${esc(h.region)}</span>` : ""}</button>`).join("");
+      found.hidden = !hits.length;
+    };
+    f("q").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); search(); }
+    });
+
+    // A place picked (found or a well-known spot) fills the fields and is saved; one that clears nights asks first.
+    let pending = null;
+    const pick = (k, button) => {
+      const place = { name: k.name, latitude: k.latitude, longitude: k.longitude, timezone: k.timezone };
+      f("name").value = place.name;
+      f("latitude").value = place.latitude;
+      f("longitude").value = place.longitude;
+      checkMove();
+      const what = clears(place.latitude, place.longitude, place.timezone);
+      if (!what) { confirmBox.hidden = true; return save(place, button); }
+      pending = place;
+      warn.textContent = `Moving to ${place.name} clears ${what}.`;
+      confirmBox.hidden = false;
+      confirmBox.querySelector("[data-act=move]").focus();
+    };
+    form.addEventListener("click", (e) => {
+      if (e.target.closest("[data-act=search]")) { search(); return; }
+      const move = e.target.closest("[data-act=move]");
+      if (move && pending) { save(pending, move); return; }
+      const hit = e.target.closest("[data-act=found]");
+      if (hit) { pick(hits[Number(hit.dataset.i)], hit); return; }
+      const b = e.target.closest("[data-act=pick]");
+      if (b) pick(PICKS[Number(b.dataset.i)], b);
+    });
+    form.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !first) { S.formOpen = false; renderForm(); renderBar(); region("r-bar")?.querySelector("[data-act=change-place]")?.focus(); }
+    });
+
+    // Entered by hand: each field checked here first, each problem under its field.
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearSays();
+      const lat = parseCoord(f("latitude").value), lon = parseCoord(f("longitude").value);
+      if (lat === null || Number.isNaN(lat)) fieldSays("latitude", "Write a number in decimal degrees, north positive, e.g. 69.65.");
+      else if (lat < -90 || lat > 90) fieldSays("latitude", "Latitude goes from -90 to 90.");
+      if (lon === null || Number.isNaN(lon)) fieldSays("longitude", "Write a number in decimal degrees, east positive, e.g. 18.96.");
+      else if (lon < -180 || lon > 180) fieldSays("longitude", "Longitude goes from -180 to 180.");
+      if (form.querySelector("[aria-invalid=true]")) { form.querySelector("[aria-invalid=true]").focus(); return; }
+      // The zone comes from the coordinates; nights and times follow it.
+      const label = submit.textContent;
+      submit.disabled = true;
+      submit.textContent = "Saving…";
+      const z = await call("find_timezone", { latitude: lat, longitude: lon });
+      submit.disabled = false;
+      submit.textContent = label;
+      if (!z.ok) {
+        console.warn("find_timezone:", z.message);
+        errBox.textContent = "Couldn't find the time zone there. Try again.";
+        errBox.hidden = false;
+        return;
+      }
+      const place = { name: f("name").value, latitude: lat, longitude: lon, timezone: z.value.timezone };
+      // The button said what the move clears when the coordinates changed; a zone that changed alone clears nights too,
+      // so that asks first, as a picked place does.
+      if (clears(lat, lon, place.timezone) && !clears(lat, lon, S.place?.timezone)) {
+        pending = place;
+        const what = clears(lat, lon, place.timezone);
+        warn.textContent = place.name.trim() && place.name.trim() !== S.place?.name
+          ? `Moving to ${place.name.trim()} clears ${what}.`
+          : `These coordinates are in another time zone, so saving them clears ${what}.`;
+        confirmBox.hidden = false;
+        confirmBox.querySelector("[data-act=move]").focus();
+        return;
+      }
+      await save(place, submit);
     });
   }
 
@@ -1009,7 +1097,8 @@
   async function boot() {
     const p = await call("get_place");
     if (!p.ok) {
-      app.innerHTML = `<div class="notice danger load-error" role="alert">Aurora Watch can't open yet: ${esc(p.message)}</div>`;
+      console.warn("get_place:", p.message);
+      app.innerHTML = `<div class="notice danger load-error" role="alert">Couldn't open. Reload to try again.</div>`;
       return;
     }
     S.place = p.value;
@@ -1018,6 +1107,6 @@
   }
 
   boot().catch(() => {
-    app.innerHTML = `<div class="notice danger load-error" role="alert">Something went wrong opening Aurora Watch. Reload to try again.</div>`;
+    app.innerHTML = `<div class="notice danger load-error" role="alert">Something went wrong. Reload to try again.</div>`;
   });
 })();
