@@ -459,7 +459,7 @@ describe("Polish", () => {
       assert.equal(card.title, "Polish UI Counter");
       assert.ok(card.build, card.text);
       assert.deepEqual(card.box, { checked: false, disabled: false });
-      assert.match(card.text, /Proposal · polish/);
+      assert.match(card.text, /Proposal: polish/);
       assert.match(card.text, /Note Bolder, the count first/);
       assert.match(card.text, /Show the builder my own data · its screenshots then show UI Counter with your own entries instead of made-up sample data, and the builder's AI model sees them/);
       assert.match(card.text, /A longer build than a change: two design passes\. If one fails, nothing changes\./);

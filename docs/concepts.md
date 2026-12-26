@@ -10,7 +10,7 @@
 
 ![Home with seven apps as icons (Running Log, Reading List, Habits, Plant Log, Kid Quotes, Aurora Watch, Gift Ideas), Aurora Watch marked as waiting for you, and four widgets below them: today's habits, the book on the nightstand at 79%, a kid quote, and the plants that need water](images/home.png)
 
-A **app** is one small piece of software of your own: a Running Log, a Reading List, a weather app. Hewn's contracts and agents call it a *capability*.
+An **app** is one small piece of software of your own: a Running Log, a Reading List, a weather app. Hewn's contracts and agents call it a *capability*.
 
 - It has **operations** with typed inputs and outputs (`add_book`, `list_books`), each marked `read`, `write` or `destructive`.
 

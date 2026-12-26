@@ -9,7 +9,7 @@ For example, with Claude Code missing from `PATH` (trimmed):
 ✔ Service       starts at login, restarts on crash
 ✔ Install       Hewn 0.4.0
 …
-✖ Builds tools  claude isn't on PATH
+✖ Builds apps   claude isn't on PATH
                 → install claude, or pick another in Settings › AI
 …
 1 problem.
@@ -237,7 +237,7 @@ The app that was running gets `ERROR stalled: …` in its log (`hewn logs <id>`)
 An app named 3 times within an hour is suspended: its calls, [schedules](concepts.md#schedules) and widgets are refused until you **Resume** it (or `hewn resume <id>`), or **Ask builder to fix**. Schedules refused meanwhile don't count as failures.
 
 **`hewn doctor`: "the apps restarted 2× (an app stuck in a loop, or a crash)"**
-The apps' process was restarted that many times since Hewn started: an app held it (Activity names the app, as above) or it exited ("apps: workerd exited" in `hewn.log`). `hewn status` shows `restarts: Hewn 0, tools 2`; Hewn's own restarts restart the apps too. If they keep restarting with no app named, open an issue with those lines from `hewn.log`.
+The apps' process was restarted that many times since Hewn started: an app held it (Activity names the app, as above) or it exited ("tools: workerd exited" in `hewn.log`). `hewn status` shows `restarts: Hewn 0, apps 2`; Hewn's own restarts restart the apps too. If they keep restarting with no app named, open an issue with those lines from `hewn.log`.
 
 On Linux, Hewn before 0.4.13 could leave one sandbox with its `workerd` running for each restart of its apps: in `ps -o pid,ppid,rss,args -C bwrap,workerd`, a `bwrap` whose parent is 1, with a `workerd` under it. Stop that `bwrap`, or reboot. Hewn looks for those itself at each start (from `/proc` on Linux, so a server without `ps` is fine).
 

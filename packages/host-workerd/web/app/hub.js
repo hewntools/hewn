@@ -292,8 +292,8 @@ async function hubToolPage(id, q) {
   const needs = [
     ...t.needs.hosts.map((x) => h("li", {}, h("span", { class: "pill" }, "host"), h("div", { class: "grow" }, h("span", {}, x)))),
     t.needs.model && h("li", {}, h("span", { class: "pill accent" }, "model"), h("div", { class: "grow" }, h("span", {}, "Use a model"), h("span", { class: "sub" }, `${titleCase(t.needs.model)} tier · asked on first use`))),
-    ...t.needs.tools.map((x) => h("li", {}, h("span", { class: "pill accent" }, "tool"), h("div", { class: "grow" }, h("span", {}, "Uses ", toolRef(x, names))))),
-    ...(t.worksWith ?? []).map((x) => h("li", {}, h("span", { class: "pill" }, "tool"), h("div", { class: "grow" }, h("span", {}, "Works with ", toolRef(x, names)), h("span", { class: "sub" }, "Optional")))),
+    ...t.needs.tools.map((x) => h("li", {}, h("span", { class: "pill accent" }, "app"), h("div", { class: "grow" }, h("span", {}, "Uses ", toolRef(x, names))))),
+    ...(t.worksWith ?? []).map((x) => h("li", {}, h("span", { class: "pill" }, "app"), h("div", { class: "grow" }, h("span", {}, "Works with ", toolRef(x, names)), h("span", { class: "sub" }, "Optional")))),
   ].filter(Boolean);
   const shot = (n) => {
     const alt = `${t.name}: ${n === "screen" ? "its page" : "its widget"}`;

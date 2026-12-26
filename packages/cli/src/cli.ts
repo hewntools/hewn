@@ -117,7 +117,8 @@ Agents (MCP clients sign in with OAuth; you approve them)
   setup --agents claude-code,codex,opencode [--yes] [--dry-run]
                       connect local agents: registers Hewn with them, then they sign in
   agents              connected agents; agents pending | approve <code> [--scopes a,b] [--name n] [--only id,id]
-                      | deny <code> | scopes <agent> a,b | tool <agent> <app> on|off | revoke <agent>
+                      | deny <code> | scopes <agent> a,b | app <agent> <app> on|off (or tool, its old name)
+                      | revoke <agent>
   tunnel [status]     reach Hewn from cloud agents (claude.ai, ChatGPT): only MCP and sign-in are exposed
   tunnel start [--quick | --cloudflared <tunnel> --hostname <host> | --tailscale] | stop
   mcp --inspect       list Hewn's agent tools over stdio, for directories that read an MCP server's tools; it
@@ -517,7 +518,7 @@ async function main() {
         return console.log(`✔ a new secrets key in ${resolve(file)} (yours alone). Hand it to Hewn with HEWN_SECRETS_KEY_FILE. It's the only copy: without it your stored secrets can't be read.`);
       }
       const r = replaceLostKey(home.root);
-      return console.log(`✔ a new secrets key for this home (${r.source}).${r.held ? ` ${r.held} of the secrets it holds can't be read with it: their tools ask for their keys again.` : ""} Start Hewn now.`);
+      return console.log(`✔ a new secrets key for this home (${r.source}).${r.held ? ` ${r.held} of the secrets it holds can't be read with it: their apps ask for their keys again.` : ""} Start Hewn now.`);
     }
 
     case "doctor": {
@@ -632,7 +633,7 @@ async function main() {
         console.log(`Hewn at ${c.url}`);
         console.table(caps.map((x: any) => ({ id: x.id, name: x.name, ready: x.ready })));
         if (st) {
-          console.log(`up ${st.upSeconds}s · restarts: Hewn ${st.restarts}, tools ${st.toolsRestarts ?? 0} · secrets key: ${st.keySource} · sandbox ${st.sandbox ? "on" : "OFF"} · last backup ${st.backups.last?.date ?? "none"}${st.schedules === "off" ? " · schedules off" : ""}${st.network && st.network !== "on" ? ` · network ${st.network === "get" ? "GET only" : "off"}` : ""}${st.channel === "ports" ? " · local ports" : ""}`);
+          console.log(`up ${st.upSeconds}s · restarts: Hewn ${st.restarts}, apps ${st.toolsRestarts ?? 0} · secrets key: ${st.keySource} · sandbox ${st.sandbox ? "on" : "OFF"} · last backup ${st.backups.last?.date ?? "none"}${st.schedules === "off" ? " · schedules off" : ""}${st.network && st.network !== "on" ? ` · network ${st.network === "get" ? "GET only" : "off"}` : ""}${st.channel === "ports" ? " · local ports" : ""}`);
           if (st.idle) console.log(idleLine(st.idle));
         }
       });
@@ -643,7 +644,7 @@ async function main() {
     case "accounts":
       await owner(async (c) => {
         const { connections } = await c.call("accounts");
-        if (!connections.length) console.log("No connections yet. They're built when a tool needs an external service.");
+        if (!connections.length) console.log("No connections yet. They're built when an app needs an external service.");
         for (const x of connections) {
           const users = x.usedBy.map((u: any) => u.id).join(", ") || "nothing yet";
           console.log(`${x.health.status === "connected" ? "✔" : "✖"} ${x.name} (${x.id}): ${x.health.status}${x.health.detail ? ` — ${x.health.detail}` : ""}\n    used by ${users}`);
@@ -734,7 +735,7 @@ async function main() {
           const fill = r.allow ? [...r.allow.settings, ...(r.allow.signIn ? [] : r.allow.keys)].map((x: { name: string }) => x.name) : [];
           if (fill.length) console.log(`    ⚠ ${waitsFor(b.kind, b.capabilityId, fill)} Fill ${fill.length === 1 ? "it" : "them"} in on its card in the web client's Inbox.`);
           if (r.asks) console.log(`    it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `new or changed settings (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`);
-          if (r.moved) console.log("    the tool was rolled back, changed or deleted while this was built");
+          if (r.moved) console.log("    the app was rolled back, changed or deleted while this was built");
           if (r.connection) console.log("    it's a connection: this code holds your sign-in for that service");
           for (const o of r.newOperations) {
             console.log(`    + ${o.key}: agents can then ${verb[o.sideEffect] ?? o.sideEffect}: ${o.description}`);
@@ -889,7 +890,7 @@ async function main() {
         if (held) console.log(`! This home got a new secrets key, so the backup's ${held} secret${held === 1 ? "" : "s"} (stored with the key of the Hewn that made it) count as not set. To keep them, bring that key (docs/data.md, "Moving to a new machine").`);
         if (running) {
           const lost = ((await owner((c) => c.call("unreadableSecrets"))) ?? []) as { capabilityId: string; name: string }[];
-          if (lost.length) console.log(`! ${lost.length} secret(s) were stored with another secrets key (another machine or home) and count as not set: ${lost.map((s) => `${s.capabilityId} ${s.name}`).join(", ")}\n  Set them again (open each tool), or see docs/data.md to bring the old key.`);
+          if (lost.length) console.log(`! ${lost.length} secret(s) were stored with another secrets key (another machine or home) and count as not set: ${lost.map((s) => `${s.capabilityId} ${s.name}`).join(", ")}\n  Set them again (open each app), or see docs/data.md to bring the old key.`);
         }
         return;
       }
@@ -1073,7 +1074,7 @@ async function agentsCommand(c: PlatformClient) {
         // Off unless you give it.
         if (p.requested.includes("inbox") && !p.suggested.includes("inbox")) console.log(`           Read your inbox starts off. To give it: --scopes ${[...p.suggested, "inbox"].join(",")}`);
       }
-      console.log(`\nApprove: hewn agents approve <code> [--scopes ${pending[0].suggested.join(",")}] [--only <tool ids>]   Decline: hewn agents deny <code>`);
+      console.log(`\nApprove: hewn agents approve <code> [--scopes ${pending[0].suggested.join(",")}] [--only <app ids>]   Decline: hewn agents deny <code>`);
       return;
     }
     case "approve": {
@@ -1093,10 +1094,12 @@ async function agentsCommand(c: PlatformClient) {
       await c.call("updateAgent", target, { scopes: extra.split(",").filter(Boolean) });
       return console.log(`✔ ${target}: ${extra}`);
     }
+    // `tool` is its name from before tools were called apps (#649): both work.
+    case "app":
     case "tool": {
       // Over its default: an agent that sees every tool switched off for this one, or one limited to some given it.
       const onOff = positional()[3];
-      if (!target || !extra || (onOff !== "on" && onOff !== "off")) throw new Error("usage: hewn agents tool <agent> <app> on|off");
+      if (!target || !extra || (onOff !== "on" && onOff !== "off")) throw new Error("usage: hewn agents app <agent> <app> on|off");
       await c.call("setCapabilityAgent", extra, target, onOff === "on");
       return console.log(onOff === "on" ? `✔ ${target} can use ${extra}` : `✔ ${target} can no longer use ${extra}: it doesn't see it`);
     }
@@ -1146,7 +1149,7 @@ async function urlCommand(c: PlatformClient) {
     return;
   }
   const [record] = dnsRecords(url);
-  console.log(`Public URL: ${url}  (sign another device in to Hewn as you: hewn open --print, or hewn open <id> --print at a tool's page)\n`);
+  console.log(`Public URL: ${url}  (sign another device in to Hewn as you: hewn open --print, or hewn open <id> --print at an app's page)\n`);
   console.log(`1. DNS: ${record.name} → ${record.value} (an A record at your DNS provider).\n`);
   console.log(proxySteps(url, port, { docker: process.env.HEWN_CONTAINER === "docker", network: publicListenFromEnv() ?? readConfig(home).publicListen }));
 }
@@ -1259,7 +1262,7 @@ async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>)
 
   const m = await c.call("models");
   if (!m.provider) {
-    console.log("No model provider yet. Tools that use a model can't run.\n  hewn models key anthropic|openai|openrouter");
+    console.log("No model provider yet. Apps that use a model can't run.\n  hewn models key anthropic|openai|openrouter");
     return;
   }
   const prov = m.providers.find((p: any) => p.id === m.provider);

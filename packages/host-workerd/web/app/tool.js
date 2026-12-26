@@ -751,7 +751,7 @@ async function runPage(id, q) {
     }),
     h("span", { class: "spacer" }),
     // No screen yet: a quiet way to ask for one, in the change drawer.
-    !cap.ui?.available && cap.kind !== "connection" && h("div", { class: "small faint side-foot" }, h("span", {}, "Want a UI?"), h("button", { class: "link", onclick: () => drawerApi.open("Give it a proper page") }, "Give it a proper page ›")),
+    !cap.ui?.available && cap.kind !== "connection" && h("div", { class: "small faint side-foot" }, h("span", {}, "Want a page?"), h("button", { class: "link", onclick: () => drawerApi.open("Give it a proper page") }, "Give it a proper page ›")),
   );
   const main = h("main", { class: "run" }, list, right);
   const drawerApi = {};

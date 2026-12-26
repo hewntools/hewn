@@ -78,6 +78,15 @@ describe("a copy for a smoke run", () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+  test("a schedule paused in the words before tools were called apps (#649) is paused for the copy too: a Restore resumes none", () => {
+    const db = new DatabaseSync(ownerDb(source));
+    insert(db, "schedules", { id: "s7", status: "paused", paused_reason: "its tool was deleted; restoring the tool resumes it", capability_id: "runaway", operation: "tick", input: "{}", cadence: "hourly" });
+    db.close();
+    const facts = makeCopy(backupNow(openHome(source), join(dir, "zips")).file, join(dir, "work"));
+    assert.equal(facts.paused, 5, "3 active, and 2 a Restore would resume, in the new words and the old");
+    assert.equal(count(ownerDb(facts.home), "SELECT COUNT(*) AS n FROM schedules WHERE paused_reason = 'paused in a copy'"), 2);
+  });
+
   test("from a backup: every schedule paused before start, no secret or token left, its own key and backups", () => {
     const zip = backupNow(openHome(source), join(dir, "zips")).file;
     const work = join(dir, "work");
@@ -203,6 +212,9 @@ describe("hewn doctor on a copy", () => {
     assert.equal(copy.status, "pass");
     assert.deepEqual(copy.expected, [unsigned]);
     assert.match(copy.summary, /the builder isn't signed in \(a copy never has its sign-in\)/);
+    // A doctor from before tools were called apps (#649) says "Builds tools": read alike.
+    const before = "✖ Builds tools  Claude Code isn't signed in on this Hewn: its builds stop until it is";
+    assert.deepEqual(doctorOutcome(1, [...head, before, fix, "1 problem, 1 warning."]).expected, [before]);
     const other = doctorOutcome(1, [...head, unsigned, "✖ Sandbox       Seatbelt isn't available", "2 problems, 1 warning."]);
     assert.equal(other.status, "fail");
     assert.equal(other.summary, "exit 1: 1 failure(s)");

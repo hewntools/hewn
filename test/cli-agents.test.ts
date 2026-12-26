@@ -47,7 +47,10 @@ test("hewn agents tool: switches an agent on or off for one tool; hewn agents na
     assert.deepEqual(calls.at(-1), { method: "setCapabilityAgent", args: ["gift-ideas", "codex", false] });
     assert.match(await hewn("agents", "tool", "claude", "gift-ideas", "on"), /claude can use gift-ideas/);
     assert.deepEqual(calls.at(-1), { method: "setCapabilityAgent", args: ["gift-ideas", "claude", true] });
-    await assert.rejects(hewn("agents", "tool", "codex", "gift-ideas"), /usage: hewn agents tool <agent> <app> on\|off/);
+    // `app`, its name since tools were called apps (#649), does the same.
+    assert.match(await hewn("agents", "app", "codex", "gift-ideas", "off"), /codex can no longer use gift-ideas/);
+    assert.deepEqual(calls.at(-1), { method: "setCapabilityAgent", args: ["gift-ideas", "codex", false] });
+    await assert.rejects(hewn("agents", "tool", "codex", "gift-ideas"), /usage: hewn agents app <agent> <app> on\|off/);
 
     const list = await hewn("agents");
     assert.match(list, /codex .* · every app except gift-ideas, running-log ·/);

@@ -1,6 +1,6 @@
 # Connections
 
-A **connection** is a [app](concepts.md#tools) that wraps one service you have an account with: Todoist, GitHub, Notion, YNAB, a server at home. It's the only kind of app that holds credentials. Other apps reach the service through the connection's [operations](concepts.md#tools), so an app can do exactly what those operations allow: a GitHub connection without `delete_repo` can't delete a repository.
+A **connection** is an [app](concepts.md#tools) that wraps one service you have an account with: Todoist, GitHub, Notion, YNAB, a server at home. It's the only kind of app that holds credentials. Other apps reach the service through the connection's [operations](concepts.md#tools), so an app can do exactly what those operations allow: a GitHub connection without `delete_repo` can't delete a repository.
 
 They have a page of their own: **Connections** in the top bar.
 
@@ -8,7 +8,7 @@ They have a page of their own: **Connections** in the top bar.
 
 Five ship with Hewn, under **+ New** › **Or install** › **Official Apps**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection), [Garmin](#hewns-garmin-connection) and [Notion](#hewns-notion-connection).
 
-To let a tool use your account with a service, mention the service when you ask for the app:
+To let an app use your account with a service, mention the service when you ask for the app:
 
 > Put my overdue Todoist tasks on Home.
 
@@ -203,10 +203,10 @@ The page's head shows the connection's health and what it still needs (a key, a 
 
 ```
 hewn connections               connections, their health, and what uses them
-hewn connect <id>              give a tool its settings, keys and approval; sign in if it needs to
+hewn connect <id>              give an app its settings, keys and approval; sign in if it needs to
 hewn connect <id> --again      sign in anew
 hewn secrets list|set|rm <id> [NAME] [--from <path>]
-hewn config <id> [NAME value]  a tool's settings that aren't secret
+hewn config <id> [NAME value]  an app's settings that aren't secret
 ```
 
 `hewn secrets set` asks for the value with a hidden prompt, or reads it from a file with `--from`, so it never lands in your shell history.

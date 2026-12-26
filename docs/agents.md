@@ -180,7 +180,7 @@ hewn agents pending             requests waiting for you, with their codes
 hewn agents approve <code> [--scopes discover,invoke] [--name <name>] [--only <id>,<id>]
 hewn agents deny <code>
 hewn agents scopes <agent> discover,invoke
-hewn agents tool <agent> <tool> on|off
+hewn agents app <agent> <app> on|off    (or agents tool, its old name)
 hewn agents revoke <agent>
 hewn tunnel [status|start …|stop]
 hewn mcp --inspect              Hewn's tool list over stdio, for MCP directories (runs no Hewn)

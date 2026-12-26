@@ -33,6 +33,11 @@ export const MAX_FAILURES = 3;
  * resumes the schedules paused this way, and only those.
  */
 export const TOOL_DELETED = "its app was deleted; restoring the app resumes it";
+/**
+ * Every reason a schedule paused by its tool's deletion is stored with: the words before tools were called apps
+ * (#649) are still in a Hewn's database, and a restore resumes those too. A copy pauses both.
+ */
+export const TOOL_DELETED_REASONS: readonly string[] = [TOOL_DELETED, "its tool was deleted; restoring the tool resumes it"];
 /** Schedules may not run more often than this. */
 export const MIN_INTERVAL_MS = 5 * 60_000;
 

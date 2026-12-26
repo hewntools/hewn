@@ -1321,7 +1321,7 @@ function proposalCard(kind, list, ctx) {
             ? "Build connection"
             : mode === "modify"
               ? "Build change"
-              : `Build ${plural(n, "tool")}`;
+              : `Build ${plural(n, "app")}`;
   };
   // An idea comes with the ideas it builds on; leaving one out leaves out what builds on it.
   const tick = (r, on) => {
@@ -1513,11 +1513,11 @@ function proposalCard(kind, list, ctx) {
   build.dataset.build = "";
   build.recount = count;
   const n = rows.length;
-  const summary = kind === "widgets" ? plural(n, "widget") : kind === "schedules" ? plural(n, "schedule") : kind === "polish" ? "polish" : connection ? "connection" : mode === "modify" ? "change" : plural(n, "tool");
+  const summary = kind === "widgets" ? plural(n, "widget") : kind === "schedules" ? plural(n, "schedule") : kind === "polish" ? "polish" : connection ? "connection" : mode === "modify" ? "change" : plural(n, "app");
   const card = h(
     "div",
     { class: "card spec-card proposal" },
-    h("div", { class: "eyebrow" }, `Proposal · ${summary}`),
+    h("div", { class: "eyebrow" }, `Proposal: ${summary}`),
     h("ul", { class: "list" }, rows.map(row)),
     // Say what spends the owner's account before it happens (a schedule-only proposal builds nothing).
     kind !== "schedules" && !readOnly && h("div", { class: "small faint", "data-until-built": "" }, settings?.builder === "remote" ? `${builderLabel("remote")} builds it.` : `${settings?.builder ? builderLabel(settings.builder) : "Your builder"} builds it, on its own account: your subscription, API key or cloud provider.`),

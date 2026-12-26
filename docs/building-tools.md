@@ -53,7 +53,7 @@ An agent also starts at most 30 builds and hand-overs an hour.
 
 ### What the code does
 
-Once an app an agent wrote itself passes its checks, the agent that builds your apps reads its code, as for a [app from a file](sharing.md#installing-a-tool-someone-shared), and says what it does with your data. Its card has that in a section of its own, **What the code does**, folded to one row: who read it and when, and how many warnings it found, or **All clear** (**Read in part** when it left files out, with how many). **Show** opens it: what the app does, what it keeps and where data goes, and each warning with why. It stays open until you reload the page.
+Once an app an agent wrote itself passes its checks, the agent that builds your apps reads its code, as for an [app from a file](sharing.md#installing-a-tool-someone-shared), and says what it does with your data. Its card has that in a section of its own, **What the code does**, folded to one row: who read it and when, and how many warnings it found, or **All clear** (**Read in part** when it left files out, with how many). **Show** opens it: what the app does, what it keeps and where data goes, and each warning with why. It stays open until you reload the page.
 
 - The reading is yours: the agent that wrote the app never sees it.
 - A read that fails, or **Reading code: When I ask** in Settings › AI ([models](models.md#building-tools)), leaves the card saying the code wasn't read, with **Read the code**. Either way nothing waits on it.
