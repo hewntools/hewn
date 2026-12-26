@@ -158,13 +158,13 @@ const MEMORY = {
   items: { type: "object", additionalProperties: false, required: ["scope", "text"], properties: { scope: { type: "string", enum: ["global", "tool"] }, text: { type: "string" } } },
 };
 
-/** One reply shape for both modes ("widgets", "schedules", "polish" and "new_tool" only when modifying, "ideas" only when creating; "answer" in both). */
+/** One reply shape for both modes ("widgets", "schedules" and "new_tool" only when modifying, "ideas" only when creating; "answer" in both). */
 export const SCHEMA = {
   type: "object",
   additionalProperties: false,
   required: ["kind", "message", "questions", "name", "purpose", "requirements", "request", "operations", "widgets", "model", "uses", "hosts", "secrets", "connection", "proposals", "ideas", "schedules", "official", "remember", "forget"],
   properties: {
-    kind: { type: "string", enum: ["questions", "answer", "draft", "widgets", "ideas", "schedules", "polish", "new_tool"] },
+    kind: { type: "string", enum: ["questions", "answer", "draft", "widgets", "ideas", "schedules", "new_tool"] },
     message: { type: "string" },
     questions: { type: "array", items: { type: "string" } },
     name: { type: "string" },
@@ -412,8 +412,7 @@ ${opts.web ? "- You can look things up (WebFetch/WebSearch) to check services or
 - If the latest message is about neither Hewn nor a tool (general knowledge, trivia, chit-chat, a task to do right now like counting letters or translating a line), don't answer it: reply kind "answer", one line saying you help with Hewn and its tools, and offer a tool if one would fit.
 - If they ask for something Hewn doesn't build (a Claude skill, a browser extension, a phone app, a script to run elsewhere), reply kind "answer": Hewn builds apps that live in Hewn, and every connected agent, Claude included, can call an app's operations. Offer the nearest app; draft it once they say yes.
 - Ask until it's clear; then draft. ${req.mode === "create" ? `Before a draft you must be able to say, from the conversation: the moment (when the owner opens or uses it, and the first thing they want to see or do there), what it keeps (the things and their fields), the main action, and what's out of scope. On the first turn, draft only when the request already says those; a one-line idea usually doesn't.` : `Before a draft you must be able to say what exactly changes and where (which screen, widget or operation) and how it should behave afterwards. A specific ask ("show pace per km in the table", "the bedtime column is always empty") is clear: draft. A vague one ("improve the UX", "make it nicer") isn't: ask what bothers them or what they want to do more easily, with your best guesses as the defaults.`} When it isn't clear, reply kind "questions": at most 3 short, concrete questions, each carrying the default you'd assume ("I'd assume one entry per day; right?"). An "ok" from the owner means every default; don't tell them how to answer. Once the owner has answered, draft, unless the answer raised something that would change what gets built. Never ask what's already answered, what their standing rules say, or what the earlier conversation above settled. When the owner says to draft now (or to just build it), draft at once with sensible assumptions, listed in "message".
-${req.mode === "modify" ? `- ${polishRule(req)}
-- If all the owner needs is to run operations the capability already has on a timetable (nothing to change or add), reply kind "schedules" with just "schedules": nothing gets built.
+${req.mode === "modify" ? `- If all the owner needs is to run operations the capability already has on a timetable (nothing to change or add), reply kind "schedules" with just "schedules": nothing gets built.
 - If the owner wants widgets that the capability can already feed, reply kind "widgets" with "proposals": a quick widgets-only build. That build writes each widget's own read operation (widget_<name>, computing the view from the data already stored), so a missing read operation is not a reason to change the capability; it can't change existing operations, state, hosts or config, or add writes, so its taps only run operations the capability already has. If they said what they want, propose exactly that one widget (or the few they named); offer 2–4 alternatives only when they ask for suggestions or leave it open. Never refuse a widget: if it needs something the capability lacks (data it doesn't store, a fetch, a write operation for a tap), reply kind "draft" instead, a change to the capability that includes the widget, and say in "message" what must change in the capability first and why.
 - Only a connection can be built first from a change ("connection" above): nothing else. A separate new tool this change would need (one that keeps its own data or does its own work, like a Weather tool this one would read) can't be built from here, so never draft the change as if it existed. When the owner wants one, reply kind "new_tool" with its draft in "name", "purpose" and "requirements" (what they want from it, in a few plain sentences in their terms) and "request" empty: Hewn tells them to start it from New app, with that draft in its box, and to come back for this change once it's built. Never say it was saved, listed or kept as an idea: nothing from this conversation is saved anywhere.
 ` : `- If the owner asks for suggestions or ideas, wants several tools at once, or asks to build several of the ones you suggested, reply kind "ideas" with 2–${MAX_IDEAS} "ideas" (exactly the ones they named, if they named them): separate new capabilities the owner ticks to build. Each idea is a complete draft with the same fields and rules as a draft below (name, purpose, requirements, operations, widgets, model, uses, hosts, secrets, connection, schedules). An idea may call the owner's existing capabilities, or build on another idea: then put that idea's id (its name in lowercase, every run of other characters than a-z and 0-9 replaced by "-") in "uses" and say under PLATFORM what it needs from that one, and under that idea's PLATFORM what this one will read or do through it. Hewn builds that one first, so this one's builder takes the real operation names from its contract (in the builder's catalog). Never a cycle. Ideas that don't build on each other are built at the same time. If several ideas need the same new connection, give each the identical connection (same name); it is built once. Suggest what fits the owner and doesn't duplicate what they already have. Leave the top-level draft fields empty.
@@ -442,22 +441,6 @@ ${list}
 - Only when the owner asks to build their own (their own connection to that service, their own version of that tool) do you draft it as usual.
 - When one of the owner's existing capabilities (listed above) already covers that need, under whatever id or name (their own Todoist connection, say), use theirs as usual, and don't name an Official one for it.
 `;
-}
-
-/** What the intake says when asked to polish a tool without a screen (a connection: one that can't have one). */
-export const NO_SCREEN_TO_POLISH = "This tool has no screen of its own (Hewn shows its operations as forms), so there's nothing to polish. Want me to give it a screen of its own?";
-export const CONNECTION_HAS_NO_SCREEN = "A connection has no screen to polish: it only lets your other tools reach a service.";
-
-/**
- * The intake's rule for a Polish, in a change's prompt: what it is and the reply it takes (kind "polish",
- * the note in "request"); a tool without a screen has nothing to polish (offered one, unless it's a
- * connection, which can't have one). Opened as a Polish (`polish`), or asked for one by name.
- */
-function polishRule(req: IntakeRequest): string {
-  const what = `${req.polish ? "The owner opened this as a Polish. " : ""}A Polish (when the owner asks for one${req.polish ? "" : " by name"}): Hewn's builder looks at screenshots of the tool's screen filled with its sample data (or the owner's own data, if they tick that on the card), fixes the biggest design problems, then the details (what's cramped, cut off or drawn over each other), and keeps what the tool does and its character (its concept, colour and palette) unless the owner asks for a new look. What it does and keeps doesn't change.`;
-  if (req.current?.kind === "connection") return `${what} This is a connection: it has no screen and can't have one, so there's nothing to polish: if they ask for one, reply kind "answer" saying so in a line ("${CONNECTION_HAS_NO_SCREEN}").`;
-  if (req.current && !req.current.ui?.available) return `${what} This tool has no screen of its own (Hewn shows its operations as forms), so there's nothing to polish: if they ask for one, reply kind "answer" saying so in a line or two ("${NO_SCREEN_TO_POLISH}"); if they say yes, reply kind "draft": a change that gives it one.`;
-  return `${what} Reply kind "polish": "message" one or two short sentences on what the Polish will look at in this tool, and at most one short question about what they'd like it to lead with or fix, only when that would help; "request": a note for the builder in the owner's own terms, what they want the Polish to focus on or change in the look, or empty when they haven't said; revise it as they add to it. A Polish needs nothing more to be clear: never reply kind "questions" for one. If they ask for something that changes what the tool does (new data, an operation, a feature, a fix to how it works), that's a change, not a Polish: reply kind "draft" as below, and say so in "message".`;
 }
 
 export function parseIntake(raw: string, mode: IntakeRequest["mode"], current?: CapabilityManifest): IntakeReply {
@@ -499,12 +482,6 @@ function replyOf(j: any, mode: IntakeRequest["mode"], current?: CapabilityManife
     if (!(Array.isArray(j.questions) && j.questions.length)) throw new Error("intake answer is empty");
   }
   if (mode === "modify" && j.kind === "widgets") return { kind: "widgets", message, proposals: proposals(j.proposals, current) };
-  // A Polish: its note travels in "request" (empty for none).
-  if (mode === "modify" && j.kind === "polish") {
-    // A tool without a screen has nothing to polish: said so (whatever the reply said), with the offer of one unless it's a connection.
-    if (current && !current.ui?.available) return { kind: "answer", message: current.kind === "connection" ? CONNECTION_HAS_NO_SCREEN : NO_SCREEN_TO_POLISH };
-    return { kind: "polish", message, polish: { note: typeof j.request === "string" ? j.request.trim() : "" } };
-  }
   if (mode === "modify" && j.kind === "schedules") {
     // Only what it already has: anything else needs a build (a draft).
     const has = new Set((current?.operations ?? []).map((o) => o.name));

@@ -24,6 +24,7 @@ export {
   HEWNS_TOOLS,
   hewnMachine,
   holdDraws,
+  opensAt,
   hues,
   keyHandlers,
   leaving,
@@ -212,7 +213,18 @@ const view = (...nodes) => {
   if (holding !== null && nodes.flat(Infinity).some(isBusy)) return void (held = nodes);
   held = null;
   put(app, ...nodes);
+  fromTop();
 };
+/**
+ * A different page opens at its top, or where it was left when going back to it (hewn #662). The window keeps its
+ * scroll across pages, so a page opened from far down a long one (Official Tools on a phone) opened at its bottom. The
+ * router asks for it when the page changes (not for a refresh, nor for this page with a new query), with the trail's
+ * kept scroll for a page gone back to, and the scroll moves as the new page goes on screen, so the page before it
+ * doesn't jump while it stays.
+ */
+let toY = null;
+const opensAt = (y) => (toY = y);
+const fromTop = () => toY !== null && (scrollTo(0, toY), (toY = null));
 /**
  * As view(), for a page drawn again in place: what it draws stands in the page as given, and a box it draws again that
  * is on screen already stays where it is (arrange): a frame in it would load anew if it left the page.
@@ -251,7 +263,7 @@ const holdDraws = (route) => ((holding = route), (held = null));
 const releaseHeld = (route) => {
   if (holding !== route) return;
   holding = null;
-  if (held) put(app, ...held);
+  if (held) (put(app, ...held), fromTop());
   held = null;
 };
 

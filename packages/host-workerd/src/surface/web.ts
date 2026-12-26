@@ -337,13 +337,6 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         // `thread`: built from the tool's thread, with the conversation going on there (not the client's copy of it).
         return body.thread === true && body.held === undefined && body.failed === undefined ? buildFromThread(platform, owner, id, start) : start(body.conversation);
       }
-      // Polish: the passes on a tool already live (owner only). `realData`: the builder sees a copy of the tool's own data.
-      case "POST polish": {
-        const body = await readJson(req);
-        const start = (conversation: BuildTurn[] | undefined) =>
-          platform.polish(owner, { capabilityId: id, ...(body.note !== undefined ? { note: body.note } : {}), ...(body.realData !== undefined ? { realData: body.realData } : {}), ...pick(body, ["model", "effort"]), ...(conversation !== undefined ? { conversation } : {}) });
-        return body.thread === true ? buildFromThread(platform, owner, id, start) : start(body.conversation);
-      }
       // The tool's thread (#482): its turns, its builds and the versions they made, and a reply on its way.
       case "GET thread":
         return { ...platform.thread(owner, id), pending: threadReplies.get(id)?.view() ?? null };
@@ -941,7 +934,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     // Hewn's to fill in, never the client's.
     delete body.threadBefore;
     if (body.thread === true) {
-      if (body.mode !== "modify" || !body.capabilityId || body.polish) throw new PlatformError("invalid_request", "a thread is a tool's: mode modify, with its capabilityId");
+      if (body.mode !== "modify" || !body.capabilityId) throw new PlatformError("invalid_request", "a thread is a tool's: mode modify, with its capabilityId");
       if (typeof body.turn?.content !== "string" || !body.turn.content.trim()) throw new PlatformError("invalid_request", "turn: the owner's message, as text");
       const capabilityId = body.capabilityId;
       if (threadReplies.has(capabilityId)) throw new PlatformError("conflict", "A reply in this thread is on its way. Wait for it, or stop it where it was sent.");
@@ -979,7 +972,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       const finish = (reply?: IntakeReply, error?: string) => {
         thread?.end(platform, owner, reply);
         const turn = body.messages.filter((m) => m.role === "user").length;
-        const outcome = !reply ? `ERROR ${error}` : reply.kind === "questions" ? `${reply.questions.length} question(s)` : reply.kind === "widgets" ? `${reply.proposals.length} widget proposal(s)` : reply.kind === "polish" ? "polish" : reply.kind === "ideas" ? `${reply.ideas.length} idea(s)` : reply.kind === "schedules" ? `${reply.schedules.length} schedule(s)` : reply.kind === "answer" ? "answer" : reply.kind === "new_tool" ? "new tool (for New tool)" : "draft";
+        const outcome = !reply ? `ERROR ${error}` : reply.kind === "questions" ? `${reply.questions.length} question(s)` : reply.kind === "widgets" ? `${reply.proposals.length} widget proposal(s)` : reply.kind === "ideas" ? `${reply.ideas.length} idea(s)` : reply.kind === "schedules" ? `${reply.schedules.length} schedule(s)` : reply.kind === "answer" ? "answer" : reply.kind === "new_tool" ? "new tool (for New tool)" : "draft";
         host.log(
           `web intake ${body.mode}${body.capabilityId ? ` ${body.capabilityId}` : ""} turn ${turn} → ${outcome} (${Math.round((Date.now() - started) / 1000)}s)`,
         );
@@ -1128,6 +1121,7 @@ export function intakeTurnText(reply: IntakeReply): string {
       return join([r.message, `IDEAS\n${(r.ideas ?? []).map((d: any, i: number) => `${i + 1}. ${draft(d)}`).join("\n\n")}`]);
     case "schedules":
       return join([r.message, `SCHEDULES\n${schedules(r.schedules)}`]);
+    // A thread's Polish from before Polish was removed (#692).
     case "polish":
       return join([r.message, `POLISH${r.polish?.note ? `\nNote: ${r.polish.note}` : ""}`]);
     case "new_tool":

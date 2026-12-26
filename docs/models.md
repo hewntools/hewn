@@ -47,7 +47,7 @@ Hewn remembers your choice for each agent. The box where you describe an app sho
 - **Critique and craft** (the default): the critique (the design, against what you asked for and your other apps), then the craft (the details Hewn measured on the page).
 - **Critique only:** the critique, without the craft.
 - **Craft only** shows when the setting holds the craft alone, set through Hewn's settings API (`buildPasses` in `PUT /api/settings`, say by a script, before this row existed); it goes once you choose another.
-- **Off:** no second look; the app is done once it passes its checks. A [Polish](building-tools.md#polishing-a-tool) you ask for still gets both.
+- **Off:** no second look; the app is done once it passes its checks.
 
 Agents that ask Hewn's builder for a build can name a model too, but only one under **Agents may ask for** in Settings › AI (to start with: Default, and Claude Code's families when Claude Code builds). Anything else is refused, naming what's allowed. Each build says what it ran on.
 

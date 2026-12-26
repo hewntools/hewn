@@ -2497,6 +2497,98 @@ try {
     await sv.admin("call", { method: "purge", args: ["long-host-counter", "long-host-counter"] });
   });
 
+  await step("on a phone (390 px): ☰ closes its menu when tapped again; the upload area's line wraps inside it; a page in Official Tools opened from far down the list opens at its top, its head stacked, and Back returns to where the list was; a new query keeps the scroll; Source code scrolls down to the code, never the page behind, and a file picked brings its code up (#662)", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: "reduce" });
+    try {
+      await ctx.addCookies(await page.context().cookies());
+      const p = await ctx.newPage();
+      await p.goto(`${web}/#/activity`);
+      // ☰: its own tap came before the one that closes a menu from outside, so a second tap opened it again.
+      const burger = p.getByRole("button", { name: "Menu" });
+      await burger.tap();
+      await p.locator(".menu.context").waitFor();
+      await burger.tap();
+      await p.locator(".menu.context").waitFor({ state: "detached", timeout: 2000 }).catch(() => {
+        throw new Error("☰ tapped again left its menu open");
+      });
+      // The upload area: its second line ran past both edges of it.
+      await p.goto(`${web}/#/new/tools`);
+      const cards = p.locator("a.hub-card-link");
+      await cards.nth(6).waitFor();
+      await p.locator(".hub-head").getByRole("button").last().tap();
+      const zone = p.locator("dialog[open] .drop-zone");
+      await zone.waitFor();
+      const over = await zone.evaluate((z: Element) => {
+        const box = z.getBoundingClientRect();
+        return [...z.querySelectorAll("span")].filter((s) => s.getBoundingClientRect().left < box.left || s.getBoundingClientRect().right > box.right).map((s) => s.textContent);
+      });
+      if (over.length) throw new Error(`the upload area's words run past its edges: ${over.join(" | ")}`);
+      await p.keyboard.press("Escape");
+      // A tool far down the list: its page opened where the list was scrolled to, at its bottom.
+      const far = cards.nth(6);
+      await far.scrollIntoViewIfNeeded();
+      const listY = await p.evaluate(() => scrollY);
+      if (listY < 400) throw new Error(`the list wasn't scrolled far enough to tell (${listY} px)`);
+      // The same page with a new query is no new page: it stays where it was scrolled.
+      await p.evaluate(() => (location.hash = "#/new/tools?keep=1"));
+      await p.waitForTimeout(600);
+      const keptY = await p.evaluate(() => scrollY);
+      if (Math.abs(keptY - listY) > 2) throw new Error(`a new query on the same page moved it from ${listY} to ${keptY} px`);
+      await far.tap();
+      await p.waitForURL(/#\/new\/tools\/[a-z-]+/);
+      const head = p.locator(".hub-page > .info-head");
+      await head.waitFor();
+      await p.waitForTimeout(300);
+      const y = await p.evaluate(() => scrollY);
+      if (y !== 0) throw new Error(`the tool's page opened ${y} px down (the list was at ${listY}), not at its top`);
+      // Its head on a phone: the pills in one row, under the name, and the button(s) under them, none on top of another.
+      type Part = { t: string; pill: boolean; left: number; right: number; top: number; bottom: number };
+      const parts: Part[] = await head.evaluate((el: Element) =>
+        [...el.querySelectorAll("h1, .pill, button")].map((e) => {
+          const r = e.getBoundingClientRect();
+          return { t: e.textContent?.trim() ?? "", pill: e.matches(".pill"), left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+        }),
+      );
+      for (const a of parts)
+        for (const b of parts)
+          if (a !== b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) throw new Error(`in the tool's head "${a.t}" overlaps "${b.t}"`);
+      const lines = new Set(parts.filter((x) => x.pill).map((x) => Math.round(x.top))).size;
+      if (lines > 1) throw new Error(`the tool's pills stand on ${lines} lines`);
+      // Source code: the files came first and the code was squeezed under them; a drag moved the page behind instead.
+      await p.getByRole("button", { name: /Source code/ }).first().tap();
+      const sheet = p.locator("dialog[open]");
+      await sheet.locator(".code-body .code-line").first().waitFor();
+      const before = await p.evaluate(() => scrollY);
+      const cdp = await ctx.newCDPSession(p);
+      await cdp.send("Input.synthesizeScrollGesture", { x: 195, y: 600, yDistance: -500, speed: 1200, gestureSource: "touch" });
+      await p.waitForTimeout(400);
+      const moved = await sheet.evaluate((d: Element) => ({ page: scrollY, sheet: d.scrollTop, code: d.querySelector(".code-body")!.getBoundingClientRect().height }));
+      if (moved.page !== before) throw new Error(`a drag over Source code scrolled the page behind it (${before} → ${moved.page})`);
+      if (moved.sheet < 100) throw new Error(`a drag over Source code didn't scroll the sheet down to the code (${moved.sheet} px)`);
+      if (moved.code < 300) throw new Error(`the code has ${Math.round(moved.code)} px under the files`);
+      // A file picked from the list, far above the code, brings its code into view.
+      await sheet.evaluate((d: Element) => (d.scrollTop = 0));
+      await sheet.locator(".code-files > button", { hasText: "capability.json" }).tap();
+      await sheet.locator(".code-head", { hasText: "capability.json" }).waitFor();
+      await p.waitForTimeout(700);
+      const inView = await sheet.evaluate((d: Element) => {
+        const [box, pane] = [d.getBoundingClientRect(), d.querySelector(".code-pane")!.getBoundingClientRect()];
+        return pane.top >= box.top - 1 && pane.top < box.bottom - 100;
+      });
+      if (!inView) throw new Error("a file picked in Source code didn't bring its code into view");
+      await p.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached" });
+      // Back to Official Apps: where the list was, not its top.
+      await p.locator(".glass-bar a", { hasText: "Official Apps" }).first().tap();
+      await cards.nth(6).waitFor();
+      await p.waitForTimeout(400);
+      const backY = await p.evaluate(() => scrollY);
+      if (Math.abs(backY - listY) > 2) throw new Error(`Back to Official Apps landed at ${backY} px, not where the list was (${listY})`);
+    } finally {
+      await ctx.close();
+    }
+  });
+
   await step("a setting with a suggested value: the form opens with it in the field, and the tool is ready only after Save", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-suggested-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
@@ -4833,6 +4925,30 @@ export const operations = {
         }
       }
 
+      // Between on a phone (3 columns): a widget there is shorter than the rows it spans, so the rows fit it instead, and
+      // two widgets stacked are one row gap apart, as two rows of apps are (#662).
+      await okJson("Home at Between", compactly("between"));
+      const between = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+      try {
+        await between.addCookies(await page.context().cookies());
+        const p = await between.newPage();
+        await p.goto(`${web}/#/`);
+        await p.locator('.tile-widget.w-large[aria-label="Count, Size Counter widget"]').waitFor();
+        const stacked = await p.evaluate(() => {
+          const grid = document.querySelector(".home-grid")!;
+          const box = (size: string) => document.querySelector(`.tile-widget.w-${size}[aria-label="Count, Size Counter widget"]`)!.getBoundingClientRect();
+          const [medium, large] = [box("medium"), box("large")];
+          const [upper, lower] = medium.top < large.top ? [medium, large] : [large, medium];
+          return { columns: getComputedStyle(grid).gridTemplateColumns.split(" ").length, rowGap: parseFloat(getComputedStyle(grid).rowGap), gap: Math.round(lower.top - upper.bottom) };
+        });
+        if (stacked.columns !== 3) throw new Error(`Between on a 390 px phone has ${stacked.columns} columns, not 3`);
+        if (Math.abs(stacked.gap - stacked.rowGap) > 1) throw new Error(`two stacked widgets at Between on a phone are ${stacked.gap} px apart, not one row gap (${stacked.rowGap} px)`);
+        await p.screenshot({ path: shot("sizes-between-390"), fullPage: true });
+      } finally {
+        await between.close();
+        await okJson("Home at Compact", compactly("compact"));
+      }
+
       // A widgets build's page on two phones: each size's preview keeps its box, a stage narrower than its preview
       // scrolls sideways inside the card, and the page doesn't.
       const started = await okJson("a widgets build", ownerApi("/capabilities/size-counter/widgets", "POST", {}));
@@ -6850,7 +6966,6 @@ export const operations = {
       await menu.getByRole("menuitem", { name: "Manage" }).hover();
       await sub.waitFor();
       const sections = await sub.locator('[role="group"]').evaluateAll((gs: Element[]) => gs.map((g) => `${document.getElementById(g.getAttribute("aria-labelledby")!)?.textContent}: ${[...g.querySelectorAll("button")].map((b) => b.textContent).join(", ")}`));
-      // These tools have no screen, so no Polish… (polish.test.ts finds it under Build for a tool with one).
       same("Manage's two sections, each named", sections, ["Build: Widgets…, Versions", "Name and share: Rename, Set icon…, Share…, Export data"]);
       if ((await sub.getAttribute("aria-label")) !== "Manage") throw new Error("the submenu isn't named by its line");
       await page.keyboard.press("Escape");
@@ -10795,7 +10910,7 @@ export const operations = {
     }
   });
 
-  await step("what the page hands a box goes to the box it opens, once: a failed new tool's Ask builder to fix fills New's box and sends nothing; Polish from its address alone sends Polish it. on Send; Change it while the tool builds sends what was typed once, into the tool's thread under the build, and the box is empty once it lands", async () => {
+  await step("what the page hands a box goes to the box it opens, once: a failed new tool's Ask builder to fix fills New's box and sends nothing; an old Polish address opens the tool's Change panel, empty, with no Polish in it or in the tool's menu (#692); Change it while the tool builds sends what was typed once, into the tool's thread under the build, and the box is empty once it lands", async () => {
     intakeReply = () => ({ kind: "answer", message: "Noted." });
     const paste = async (hash: string) => (await page.goto("about:blank"), await page.goto(`${web}/${hash}`));
     const drawerBox = () => page.locator(".drawer").getByRole("textbox", { name: "Message" });
@@ -10817,14 +10932,23 @@ export const operations = {
       await page.waitForTimeout(600);
       if (toIntake) throw new Error(`a failed new tool's Ask builder to fix sent ${toIntake} times`);
       if (!(await box.inputValue()).includes("Fix what made the last build fail")) throw new Error(`the box: ${await box.inputValue()}`);
-      // Polish opened from its address alone: an empty box, and Send asks for a Polish.
+      // An old Polish address (Polish is gone, #692): the tool's Change panel as any Change opens it, its box empty and
+      // nothing sent (its thread may hold earlier steps' turns). No Polish in it, nor in the tool's menu.
       await page.evaluate(() => sessionStorage.clear());
+      toIntake = 0;
       await paste("#/app/link-counter?change=1&polish=1");
-      await nothingPut(page, "Polish from an address", drawerBox());
-      await page.locator(".drawer").getByRole("button", { name: "Send" }).click();
-      await page.locator(".drawer .bubble.me", { hasText: "Polish it." }).waitFor();
+      const oldPolish = drawerBox();
+      await oldPolish.waitFor();
       await page.waitForTimeout(600);
-      if (toIntake !== 1) throw new Error(`Polish's Send sent ${toIntake} times`);
+      if (await oldPolish.inputValue()) throw new Error(`an old Polish address: the box has ${JSON.stringify(await oldPolish.inputValue())}`);
+      if (toIntake) throw new Error(`an old Polish address sent ${toIntake} times`);
+      if (await page.locator(".drawer", { hasText: /Polish/ }).count()) throw new Error("the Change panel opened from an old Polish address says Polish");
+      await page.locator(".glass-bar").getByRole("button", { name: "More" }).first().click();
+      await page.locator(".menu.context").getByRole("menuitem", { name: "Manage" }).hover();
+      const manage = page.locator(".menu.context.sub");
+      await manage.getByRole("menuitem", { name: "Versions" }).waitFor();
+      if (await manage.getByRole("menuitem", { name: /Polish/ }).count()) throw new Error("a tool with a screen has Polish… in its menu");
+      await page.keyboard.press("Escape");
       await page.evaluate(() => sessionStorage.clear());
       toIntake = 0;
       // Change it while the tool builds: the thread follows the build, and what was typed is sent under it, once (#482).
