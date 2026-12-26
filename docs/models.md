@@ -21,7 +21,7 @@ Settings › AI › **Runs on** picks which login Claude Code starts with, for e
 - **Your sign-in** (the default): Claude Code's sign-in on this Hewn, on your Claude subscription.
 - **Your API key**: your Anthropic key from [Models](#setting-it-up), billed by Anthropic. Greyed out until you add one. Anthropic's usage limits for a subscription assume ordinary, individual use, so builds that agents start while you're away are better on a key. The key reaches Claude Code only as a file its run alone can read, never its environment.
 
-If the key goes later, Claude Code runs on its sign-in, and the build and Activity say "on your sign-in (no API key set)". When Anthropic refuses the key, the build stops and says to replace it under Models or switch to Your sign-in.
+If the secret goes later, Claude Code runs on its sign-in, and the build and Activity say "on your sign-in". When Anthropic refuses the secret, the build stops and says to replace it under Models or switch to Your sign-in.
 
 <a id="building-tools"></a>
 

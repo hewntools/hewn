@@ -197,7 +197,7 @@ export class Models extends Domain {
     const p = next.provider;
     const list = p ? this.providerList(p) : undefined;
     const tiers = p ? Object.entries(next.tiers[p] ?? {}).map(([t, m]) => `${t.charAt(0).toUpperCase()}${t.slice(1)}: ${list?.byId.get(m)?.name ?? m}`) : [];
-    const first = `${p ? PROVIDER_LABEL[p] : "No provider"}, a $${next.monthlyCapUsd} monthly cap`;
+    const first = `${p ? PROVIDER_LABEL[p] : "No provider set"}, a $${next.monthlyCapUsd.toFixed(2)} monthly cap`;
     this.registry.addAuthorityEvent({ actor: owner.id, action: "models_set", subject: "models", detail: [first, ...tiers].join("\n") });
     this.logger(`model settings changed by ${owner.id}`);
   }

@@ -41,6 +41,13 @@ function byDay(items, all, showCap) {
 }
 
 /** What an opened row shows, under it. */
+const TIER_NAMES = ["light", "standard", "strong", "max"];
+/** A pinned model in a grant ("anthropic/claude-sonnet-5-5") by its name: "Claude Sonnet 5.5"; another as its id without the provider. */
+const modelName = (id) => {
+  const m = id.split("/").pop();
+  const c = /^claude-([a-z]+)-(\d+)-(\d+)/.exec(m);
+  return c ? `Claude ${c[1][0].toUpperCase()}${c[1].slice(1)} ${c[2]}.${c[3]}` : m;
+};
 const rowDetail = (items) => h("div", { class: "row-detail", hidden: true }, items);
 
 /** A time inside an opened row, only where it isn't the row's own (another minute or day). */
@@ -135,7 +142,7 @@ function activityRow(g, all, showCap) {
     if (g.outcome === "sample" && sampleWhy.length) expand = rowDetail(sampleWhy.map((t) => h("div", { class: "row-detail-item" }, t)));
     const words = { delete: "Deleted", restore: "Restored", purge: "Permanently deleted", rollback: `Rolled back ${g.detail}`, schedule, "start-over": "Started over: data emptied, a backup kept", sample: sampleWords, share: `Shared ${g.detail}`, suspend: `Suspended: ${g.detail}`, resume: "Resumed", stalled: [op, stallState ? `was ${stallState} when the apps stopped responding, and the app holding them wasn't found. The apps were restarted.` : "worked for more than 10 seconds without a pause, so the apps were restarted"], "held-up": [op, `was ${stallState ?? "waiting"} when another app held up the apps. They were restarted, and this app didn't cause it.`], logs: [`${who} read the call log`, Number(g.detail) > 1 && h("span", { class: "faint" }, `${g.detail} times`)], "key-lock": g.detail, "update-undone": g.detail.replace(/^the update failed/, "An update failed") };
     // An update that went back to its backup may have undone calls' writes: worth a look.
-    dot = g.outcome === "purge" || g.outcome === "delete" || g.outcome === "start-over" || g.outcome === "update-undone" ? "warn" : g.outcome === "stalled" || g.outcome === "suspend" ? "danger" : "";
+    dot = g.outcome === "purge" || g.outcome === "delete" || g.outcome === "start-over" || g.outcome === "update-undone" || (g.outcome === "sample" && sampleWhy.length) ? "warn" : g.outcome === "stalled" || g.outcome === "suspend" ? "danger" : "";
     text = on(words[g.outcome] ?? g.outcome, ref);
   } else if (g.kind === "authority") {
     const subject = actorLabel(g.subject, all);
@@ -178,7 +185,7 @@ function activityRow(g, all, showCap) {
       gKind === "capability"
         ? [capRef(all.get(gWhat.split("/")[0]), gWhat.split("/")[0])]
         : gKind === "model"
-          ? [`the ${gWhat} model`]
+          ? [TIER_NAMES.includes(gWhat) ? `the ${gWhat} model` : modelName(gWhat)]
           : gKind === "secret"
             ? ["the secret", h("span", { class: "mono" }, gWhat)]
             : gKind === "host"
@@ -186,9 +193,10 @@ function activityRow(g, all, showCap) {
               : [g.grant];
     const verb = gKind === "host" ? "reach" : "use";
     if (g.outcome === "approve") (dot = "ok"), (text = ref ? on(`${who} allowed`, ref, `to ${verb}`, ...grant) : on(`${who} allowed`, ...grant));
+    else if (g.outcome === "revoke" && g.actor === "platform") text = ref ? on(ref, `no longer ${verb === "reach" ? "reaches" : "uses"}`, ...grant) : on("No longer used:", ...grant);
     else if (g.outcome === "revoke") text = ref ? on("Took back", ...grant, "from", ref) : on("Took back", ...grant);
     else if (g.outcome === "decline") text = ref ? on(`${who} said no to`, ref, `${verb === "reach" ? "reaching" : "using"}`, ...grant) : on(`${who} said no to`, ...grant);
-    else (dot = "warn"), (text = on(ref ? [ref, "asked for access"] : "Asked for access"));
+    else (dot = "warn"), (text = on(`${who} asked for access`, ref && ["for", ref]));
   }
   const href = g.kind === "build" ? `#/b/${g.buildId}` : null;
   // What it opens to goes under the row, across it from the text's edge: the dot, who and when stay on the row's line.

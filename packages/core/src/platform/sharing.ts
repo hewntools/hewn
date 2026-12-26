@@ -820,7 +820,7 @@ export class Sharing extends Domain {
           await this.d.validation.replayCall(v.row.manifest, target, c);
         } catch (e) {
           const failed = { index: i, operation: c.operation, error: (e as Error).message };
-          this.registry.addLifecycleEvent(capabilityId, "sample", `Sample data stopped after ${i} of ${calls.length} calls\n${opName(c.operation)} didn't run: ${failed.error}`, actor);
+          this.registry.addLifecycleEvent(capabilityId, "sample", `Sample data stopped after ${i} of ${calls.length} ${calls.length === 1 ? "call" : "calls"}\n${opName(c.operation)} didn't run: ${failed.error}`, actor);
           return { calls: i, of: calls.length, failed };
         }
       }
