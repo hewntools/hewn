@@ -429,7 +429,7 @@ Cases run on the real clock: give inputs fixed ISO dates (a month end, a DST cha
 
 ### sample/calls.json (ABI 2.5)
 
-Sample data shows the tool in use: on install, on Start over, when shared and in screenshots. A new tool with a UI and a Polish build require it; keep it valid when operations change.
+Sample data shows the tool in use: on install, on Start over, when shared and in screenshots. A new tool with a UI requires it; keep it valid when operations change.
 
 ```json
 [

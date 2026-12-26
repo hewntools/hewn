@@ -79,8 +79,8 @@ const suspendedSheet = (c) =>
  * for a tool without one (P5). `from`: the build whose conversation the intake continues from; `held`:
  * a held change the change is made to; `failed`: a failed build it carries on from.
  */
-function changeHref(c, { widget, from, polish, held, failed } = {}) {
-  const q = new URLSearchParams({ change: "1", ...(widget ? { widget } : {}), ...(from ? { from } : {}), ...(polish ? { polish: "1" } : {}), ...(held ? { held } : {}), ...(failed ? { failed } : {}) });
+function changeHref(c, { widget, from, held, failed } = {}) {
+  const q = new URLSearchParams({ change: "1", ...(widget ? { widget } : {}), ...(from ? { from } : {}), ...(held ? { held } : {}), ...(failed ? { failed } : {}) });
   return `#/${c.ui ? "app" : "run"}/${enc(c.id)}?${q}`;
 }
 /** Change… from the page itself: `m`, text for the box, and `send`, the owner's own Send, go to the drawer it opens (never in the address). */
@@ -199,8 +199,6 @@ function capabilityMenu(c, { rename, editHome, onHome, setOnHome, change, moves,
   ].filter(Boolean);
   const build = [
     !connection && ["Widgets…", () => toolWidgetsSheet(c).catch(fail), { icon: "widgets" }],
-    // A tool with a screen: a second look at its design, in the Change drawer (the owner's, 2026-11-02).
-    c.ui && !connection && ["Polish…", () => openChange(c, { polish: true }), { icon: "polish" }],
     ["Versions", () => go(`#/c/${id}/versions`), { icon: "versions" }],
   ];
   const nameAndShare = [

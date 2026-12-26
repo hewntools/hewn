@@ -6850,7 +6850,6 @@ export const operations = {
       await menu.getByRole("menuitem", { name: "Manage" }).hover();
       await sub.waitFor();
       const sections = await sub.locator('[role="group"]').evaluateAll((gs: Element[]) => gs.map((g) => `${document.getElementById(g.getAttribute("aria-labelledby")!)?.textContent}: ${[...g.querySelectorAll("button")].map((b) => b.textContent).join(", ")}`));
-      // These tools have no screen, so no Polish… (polish.test.ts finds it under Build for a tool with one).
       same("Manage's two sections, each named", sections, ["Build: Widgets…, Versions", "Name and share: Rename, Set icon…, Share…, Export data"]);
       if ((await sub.getAttribute("aria-label")) !== "Manage") throw new Error("the submenu isn't named by its line");
       await page.keyboard.press("Escape");
@@ -10795,7 +10794,7 @@ export const operations = {
     }
   });
 
-  await step("what the page hands a box goes to the box it opens, once: a failed new tool's Ask builder to fix fills New's box and sends nothing; Polish from its address alone sends Polish it. on Send; Change it while the tool builds sends what was typed once, into the tool's thread under the build, and the box is empty once it lands", async () => {
+  await step("what the page hands a box goes to the box it opens, once: a failed new tool's Ask builder to fix fills New's box and sends nothing; an old Polish address opens the tool's Change panel, empty, with no Polish in it or in the tool's menu (#692); Change it while the tool builds sends what was typed once, into the tool's thread under the build, and the box is empty once it lands", async () => {
     intakeReply = () => ({ kind: "answer", message: "Noted." });
     const paste = async (hash: string) => (await page.goto("about:blank"), await page.goto(`${web}/${hash}`));
     const drawerBox = () => page.locator(".drawer").getByRole("textbox", { name: "Message" });
@@ -10817,14 +10816,23 @@ export const operations = {
       await page.waitForTimeout(600);
       if (toIntake) throw new Error(`a failed new tool's Ask builder to fix sent ${toIntake} times`);
       if (!(await box.inputValue()).includes("Fix what made the last build fail")) throw new Error(`the box: ${await box.inputValue()}`);
-      // Polish opened from its address alone: an empty box, and Send asks for a Polish.
+      // An old Polish address (Polish is gone, #692): the tool's Change panel as any Change opens it, its box empty and
+      // nothing sent (its thread may hold earlier steps' turns). No Polish in it, nor in the tool's menu.
       await page.evaluate(() => sessionStorage.clear());
+      toIntake = 0;
       await paste("#/app/link-counter?change=1&polish=1");
-      await nothingPut(page, "Polish from an address", drawerBox());
-      await page.locator(".drawer").getByRole("button", { name: "Send" }).click();
-      await page.locator(".drawer .bubble.me", { hasText: "Polish it." }).waitFor();
+      const oldPolish = drawerBox();
+      await oldPolish.waitFor();
       await page.waitForTimeout(600);
-      if (toIntake !== 1) throw new Error(`Polish's Send sent ${toIntake} times`);
+      if (await oldPolish.inputValue()) throw new Error(`an old Polish address: the box has ${JSON.stringify(await oldPolish.inputValue())}`);
+      if (toIntake) throw new Error(`an old Polish address sent ${toIntake} times`);
+      if (await page.locator(".drawer", { hasText: /Polish/ }).count()) throw new Error("the Change panel opened from an old Polish address says Polish");
+      await page.locator(".glass-bar").getByRole("button", { name: "More" }).first().click();
+      await page.locator(".menu.context").getByRole("menuitem", { name: "Manage" }).hover();
+      const manage = page.locator(".menu.context.sub");
+      await manage.getByRole("menuitem", { name: "Versions" }).waitFor();
+      if (await manage.getByRole("menuitem", { name: /Polish/ }).count()) throw new Error("a tool with a screen has Polish… in its menu");
+      await page.keyboard.press("Escape");
       await page.evaluate(() => sessionStorage.clear());
       toIntake = 0;
       // Change it while the tool builds: the thread follows the build, and what was typed is sent under it, once (#482).
