@@ -32,8 +32,6 @@
   /** The GitHub connection, named with its glyph (its icon.svg and hue: test/seeds.test.ts holds them to it). */
   const GITHUB = { glyph: "#...#/#####/#####/.###./##.#.", hue: 215, saturation: 0 };
   const githubConnection = (size = 20) => ["the ", window.hewnCapRef("GitHub", { ...GITHUB, size }), " connection"];
-  /** An issue's mark: open, closed (done) or closed as not planned, as GitHub tells them apart. */
-  const issueMark = (i) => (i.state === "closed" && i.state_reason === "not_planned" ? "closed np" : i.state);
   const mark = (kind, label) => h("span", { class: `mk ${kind}`, role: label ? "img" : null, "aria-label": label ?? null, "aria-hidden": label ? null : "true" });
 
   const state = {
@@ -258,7 +256,7 @@
     const room = Math.max(0, 24 - drafts.length);
     $("strip").replaceChildren(
       ...shown.slice(0, room).map((i) =>
-        h("li", {}, h("a", { class: "big", href: i.url, target: "_blank", rel: "noopener noreferrer", title: i.title, onclick: () => i.changes.length && seen(i.number) }, mark(`${issueMark(i)}${i.changes.length ? " news" : ""}`, issueLabel(i)), h("span", { class: "big-num" }, `#${i.number}`))),
+        h("li", {}, h("a", { class: "big", href: i.url, target: "_blank", rel: "noopener noreferrer", title: i.title, onclick: () => i.changes.length && seen(i.number) }, mark(`${i.state}${i.changes.length ? " news" : ""}`, issueLabel(i)), h("span", { class: "big-num" }, `#${i.number}`))),
       ),
       ...(shown.length > room ? [h("li", { class: "more" }, `+${shown.length - room}`)] : []),
       ...drafts.map((d) => h("li", {}, h("button", { type: "button", class: `big${boxDraft() === d.id ? " here" : ""}`, title: d.title, onclick: () => openDraft(d) }, mark("draft", `Draft: ${d.title}`), h("span", { class: "big-num" }, "draft")))),
@@ -315,7 +313,7 @@
     h(
       "li",
       { class: `row${cls}` },
-      mark(issueMark(i), i.state === "closed" ? "closed" : "open"),
+      mark(i.state, i.state === "closed" ? "closed" : "open"),
       h("span", { class: "num" }, `#${i.number}`),
       h("a", { class: "row-title", href: i.url, target: "_blank", rel: "noopener noreferrer", onclick: () => i.changes.length && seen(i.number) }, i.title),
       h("span", { class: "row-end" }, end),
