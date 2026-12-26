@@ -2361,9 +2361,6 @@ try {
       await page.waitForTimeout(2_000);
       if (await page.locator(".feedback-strip").count()) throw new Error("an installed tool asks \"got what you asked for?\"");
     } finally {
-      // Its widget off Home too: a purged tool's Home entry stays, and would be there again for the next install.
-      const home = await (await page.request.get(`${web}/api/home`)).json();
-      await page.request.put(`${web}/api/home/layout`, { headers: { "x-hewn-ui": "1" }, data: { entries: home.layout.filter((e: any) => !(e.type === "widget" && e.id === "habits")), sort: home.sort, density: home.density } }).catch(() => {});
       await sv.admin("call", { method: "archive", args: ["habits"] }).catch(() => {});
       await sv.admin("call", { method: "purge", args: ["habits", "habits"] }).catch(() => {});
     }
