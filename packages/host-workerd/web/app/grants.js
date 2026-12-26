@@ -8,7 +8,7 @@ import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { grantRow, grantsSheet, grantText, hostOf, keyName, kindPill, setUpText, perCall, providerKeyBlock, reachText, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
+export { grantRow, grantsSheet, grantText, hostOf, keyName, kindPill, setUpText, perCall, providerKeyBlock, reachText, settingExample, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
@@ -79,8 +79,13 @@ const hostWords = (host) => (privateHost(host) ? `${host}, an address on your ow
  * A setting by the owner's words: its description without its example ("Your Ghost site's API URL, e.g. https://…" is
  * "Your Ghost site's API URL"), or its name in words when it has none. Never the variable's own name.
  */
-const settingLabel = (description, name = "") =>
-  (description ?? "").split(/[,;(]?\s*(?:e\.g\.|for example\b|such as\b)/i)[0].replace(/[.\s]+$/, "") || keyName(name) || "A setting";
+const EXAMPLE = /[,;(]?\s*(?:e\.g\.|for example\b|such as\b)/i;
+const settingLabel = (description, name = "") => (description ?? "").split(EXAMPLE)[0].replace(/[.\s]+$/, "") || keyName(name) || "A setting";
+/** A setting's example, for its box's placeholder: "Your Ghost site's API URL, e.g. https://example.ghost.io" is "https://example.ghost.io"; none without one. */
+const settingExample = (description) => {
+  const parts = (description ?? "").split(EXAMPLE);
+  return parts.length > 1 ? parts.slice(1).join(" ").replace(/^[\s:,]+|[\s.)]+$/g, "") : "";
+};
 /** The site a host setting points at, in a sentence: "Your Ghost site's API URL" is "your Ghost site". */
 const siteWords = (description, name) => {
   const label = settingLabel(description, name);
@@ -182,9 +187,9 @@ function providerKeyBlock(m, onReady) {
  * not a placeholder: what's there is what's saved). `onInput` on each change. Returns the row and its field.
  */
 function settingRow(x, onInput) {
-  // Named by its description; the field's placeholder keeps the example, so no line under the name repeats it.
+  // Named by its description without its example; the example is the field's placeholder, so nothing is said twice.
   const label = settingLabel(x.description, x.name);
-  const input = h("input", { type: "text", autocomplete: "off", value: x.suggested ?? "", placeholder: x.description, "aria-label": label, oninput: onInput });
+  const input = h("input", { type: "text", autocomplete: "off", value: x.suggested ?? "", placeholder: settingExample(x.description), "aria-label": label, oninput: onInput });
   return { row: { pill: kindTag("Setting"), main: h("span", {}, label), extra: input }, input };
 }
 

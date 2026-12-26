@@ -2656,7 +2656,7 @@ try {
     const save = page.getByRole("button", { name: "Save" });
     await page.locator("dialog").getByText("Who reviews", { exact: true }).waitFor();
     await save.click();
-    await page.getByText("Saved. Set Who reviews before it runs.").waitFor();
+    await page.getByText("Saved. Set who reviews before it runs.").waitFor();
     const half = await sv.admin("readiness", { capabilityId: "repo-counter" });
     if (half.ready || half.missingConfig.join() !== "REVIEWER") throw new Error(`after a Save with REVIEWER empty: ${JSON.stringify(half)}`);
     const need = await inboxNeed("repo-counter");

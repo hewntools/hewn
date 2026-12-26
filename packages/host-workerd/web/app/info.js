@@ -6,7 +6,7 @@ import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
 import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
-import { grantsSheet, grantText, kindPill, signInDialog, TIERS } from "./grants.js";
+import { grantsSheet, grantText, kindPill, settingExample, settingLabel, signInDialog, TIERS } from "./grants.js";
 import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
 import { firstNotice, toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
@@ -588,7 +588,8 @@ async function connectionPage(c, cap, all, agents, calls) {
   const healthLine = h("div", { class: "muted row" }, skeleton("40%"));
   const healthRow = h("li", {}, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, "Checking…")));
   const config = cap.authorization?.config ?? [];
-  const inputs = config.map((x) => ({ x, input: h("input", { type: "text", value: x.value ?? "", placeholder: x.description, autocomplete: "off" }) }));
+  // Named as the Allow sheet names it (its description without its example), never by the variable; the example is the placeholder.
+  const inputs = config.map((x) => ({ x, input: h("input", { type: "text", value: x.value ?? "", placeholder: settingExample(x.description), "aria-label": settingLabel(x.description, x.name), autocomplete: "off" }) }));
   const save = h("button", { class: "primary sm" }, "Save");
   save.addEventListener("click", async () => {
     try {
@@ -644,7 +645,7 @@ async function connectionPage(c, cap, all, agents, calls) {
               "Settings",
               [
                 signIn && h("div", { class: "setting" }, h("div", { class: "grow" }, h("span", {}, "Sign-in"), h("span", { class: "sub" }, cap.status.missingSecrets.length ? "Not signed in" : "Signed in")), h("button", { class: cap.status.missingSecrets.length ? "sm primary" : "sm", onclick: () => signInDialog(id).then((ok) => ok && again()) }, cap.status.missingSecrets.length ? "Sign in" : "Sign in again")),
-                inputs.map(({ x, input }) => h("div", { class: "setting stacked" }, h("div", { class: "grow" }, h("span", { class: "mono" }, x.name), h("span", { class: "sub" }, x.description)), input)),
+                inputs.map(({ x, input }) => h("div", { class: "setting stacked" }, h("div", { class: "grow" }, h("span", {}, settingLabel(x.description, x.name))), input)),
                 inputs.length > 0 && h("div", { class: "row end settings-save" }, save),
               ],
               { order: 3 },
