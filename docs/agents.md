@@ -1,6 +1,6 @@
 # Connecting agents
 
-Agents connect to Hewn over MCP and sign in with OAuth. Each one shows up in Hewn as a request with a short code. You check that the code matches the one in the agent's browser window, choose what it may do, and approve it. Hewn never writes a token into an agent's config, and you can disconnect an agent at any time: it's cut off on its next call.
+Agents connect to Hewn over MCP and sign in with OAuth. Each one shows up in Hewn as a request with a short code. You check that the code matches the one in the agent's browser window, choose what it may do, and approve it. No token is written into an agent's config, and you can disconnect an agent at any time: it's cut off on its next call.
 
 You can approve in three places:
 - the web client: the **[Inbox](using-hewn.md#the-inbox)**, on the right of the top bar
@@ -23,25 +23,25 @@ How each kind of agent connects:
 hewn setup
 ```
 
-On a new install it first offers to run Hewn in the background, and it ends with Claude Code's sign-in for builds and Get started ([Start it](quickstart.md#start-it)). For the agents alone: `hewn setup --agents claude-code,codex,opencode`.
+On a new install it first offers to run Hewn in the background, and it ends with Claude Code's sign-in for builds and Get started ([Setup](quickstart.md#start-it)). For the agents alone: `hewn setup --agents claude-code,codex,opencode`.
 
-Or, in the web client: **Agents → Add… → An agent that uses your apps**. For each one, Hewn:
-- **Claude Code:** registers Hewn (`claude mcp add … hewn http://127.0.0.1:7717/mcp`), then signs it in (`claude mcp login hewn`).
-- **Codex:** adds a pointer to `~/.codex/AGENTS.md` (Codex needs it to think of Hewn), then `codex mcp add hewn --url …`, which signs it in.
-- **OpenCode:** registers Hewn in its global config (`opencode mcp add hewn --url …`, in `~/.config/opencode/opencode.json`), adds a pointer to `~/.config/opencode/AGENTS.md` (OpenCode reads that, not Hewn's own description), then signs it in (`opencode mcp auth hewn`). If you had no `~/.config/opencode/AGENTS.md` before, OpenCode now reads it instead of `~/.claude/CLAUDE.md`: move any rules you kept there.
+Or, in the web client: **Agents › Add… › An agent that uses your apps**. Each one is set up like this:
+- **Claude Code:** Hewn is registered (`claude mcp add … hewn http://127.0.0.1:7717/mcp`), then signed in (`claude mcp login hewn`).
+- **Codex:** a pointer is added to `~/.codex/AGENTS.md` (Codex needs it to think of Hewn), then `codex mcp add hewn --url …` signs it in.
+- **OpenCode:** Hewn is registered in its global config (`opencode mcp add hewn --url …`, in `~/.config/opencode/opencode.json`), a pointer is added to `~/.config/opencode/AGENTS.md` (OpenCode reads that, not the server's own description), then `opencode mcp auth hewn` signs it in. If you had no `~/.config/opencode/AGENTS.md` before, OpenCode now reads it instead of `~/.claude/CLAUDE.md`: move any rules you kept there.
 
-Each one also gets the Skill **build a Hewn app** ([Apps an agent writes itself](building-tools.md#tools-an-agent-writes-itself), [source on GitHub](https://github.com/hewntools/hewn/tree/main/skills/build-a-hewn-app)): Claude Code in `~/.claude/skills/build-a-hewn-app/`, Codex and OpenCode in `~/.agents/skills/build-a-hewn-app/`. Setup and `hewn upgrade` keep it matching your Hewn, and remove its folder under its old name, `build-a-hewn-tool`, where Hewn put it. Hewn never touches your other skills. After an upgrade, Hewn also rewrites the Hewn block in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.config/opencode/AGENTS.md` as it starts, so it names the Skill as it is now.
+Each one also gets the Skill **build a Hewn app** ([Apps an agent writes itself](building-tools.md#tools-an-agent-writes-itself), [source on GitHub](https://github.com/hewntools/hewn/tree/main/skills/build-a-hewn-app)): Claude Code in `~/.claude/skills/build-a-hewn-app/`, Codex and OpenCode in `~/.agents/skills/build-a-hewn-app/`. Setup and `hewn upgrade` keep it matching your Hewn, and remove its folder under its old name, `build-a-hewn-tool`, where an older Hewn put it. Your other skills aren't touched. After an upgrade, the Hewn block in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.config/opencode/AGENTS.md` is rewritten as Hewn starts, so it names the Skill as it is now.
 
 Start a new agent session afterwards, so it sees the apps.
 
-Running Codex with no one there to approve (`codex exec`)? It refuses Hewn's tools that aren't marked read-only: it can check an app it writes, but not get the pack or hand the app over, and it can't record anything in your apps. To let it use them, add this to `~/.codex/config.toml`:
+Running Codex with no one there to approve (`codex exec`)? It refuses the Hewn MCP tools that aren't marked read-only: it can check an app it writes, but not get the pack or hand the app over, and it can't record anything in your apps. To let it use them, add this to `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.hewn]
 default_tools_approval_mode = "approve"
 ```
 
-That approves every Hewn tool for that Codex, not just these: cancelling a build and running your apps' operations too. An operation marked **destructive** still [waits for you](#what-agents-can-do) to allow it in Hewn; cancelling a build doesn't.
+That approves every Hewn tool for that Codex, not just these: cancelling a build and running your apps' operations too. An operation marked **destructive** still [waits for you](#what-agents-can-do) to allow it in Hewn. Cancelling a build doesn't.
 
 The same agent can also [build your apps](concepts.md#hewns-two-jobs). The last step of connecting it offers that, or choose later in Settings › AI.
 
@@ -59,7 +59,7 @@ Then:
 
    Claude Desktop and the Claude mobile apps use the same connectors as claude.ai: add Hewn once, on claude.ai or in Claude Desktop, and it shows up in all of them. The mobile apps can't add one.
 2. Connect. The page asks you to approve it in Hewn: check the code, and approve.
-3. **Tell it to look in Hewn.** Cloud agents don't use the instructions Hewn sends, so add the pointer to claude.ai's Settings → Profile (personal preferences), or ChatGPT's custom instructions. The web client has it ready to copy (Agents → Add… → claude.ai or ChatGPT):
+3. **Tell it to look in Hewn.** Cloud agents don't use the server's own instructions, so add the pointer to claude.ai's Settings → Profile (personal preferences), or ChatGPT's custom instructions. The web client has it ready to copy (Agents › Add… › claude.ai or ChatGPT):
 
    ```
    ## Hewn
@@ -67,11 +67,13 @@ Then:
    When I ask about myself, my activities or my records, look there first: search for and use the hewn tools.
    ```
 
-### Without a public URL: a tunnel
+<a id="without-a-public-url-a-tunnel"></a>
 
-To try a cloud agent without setting up a domain, Hewn can open a tunnel to a separate listener. There, only MCP, the sign-in pages and [share links](sharing.md#links) answer: never the web client, app UIs or admin. Requests there are rate limited and logged.
+### Tunnel
 
-1. Install `cloudflared` (macOS: `brew install cloudflared`; Linux: [Cloudflare's packages](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)).
+To try a cloud agent without setting up a domain, `hewn tunnel start` opens a tunnel to a separate listener. There, only MCP, the sign-in pages and [share links](sharing.md#links) answer: never the web client, app UIs or admin. Requests there are rate limited and logged.
+
+1. Install `cloudflared` (`brew install cloudflared` on macOS, or [Cloudflare's packages](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) on Linux).
 2. `hewn tunnel start --quick`. It prints an `https://….trycloudflare.com` address and the connector address, `…/mcp`.
 3. Add the connector as above.
 
@@ -81,7 +83,7 @@ A **quick tunnel** gets a new address every time it starts, including when Hewn 
   2. `cloudflared tunnel create hewn`
   3. `cloudflared tunnel route dns hewn hewn.example.com`
   4. `hewn tunnel start --cloudflared hewn --hostname hewn.example.com`
-- **Tailscale Funnel:** `hewn tunnel start --tailscale` (Funnel must be enabled for your tailnet; not yet tested).
+- **Tailscale Funnel:** `hewn tunnel start --tailscale` (Funnel must be enabled for your tailnet). This way isn't tested yet.
 
 The tunnel runs with Hewn and comes back when Hewn restarts. `hewn tunnel status` shows it, and `hewn tunnel stop` closes it.
 
@@ -89,7 +91,9 @@ The tunnel runs with Hewn and comes back when Hewn restarts. `hewn tunnel status
 
 Add Hewn as a **streamable HTTP** MCP server at `http://127.0.0.1:7717/mcp`, or through the tunnel. It signs in with OAuth (dynamic client registration and PKCE), and you approve it. Clients that only support static bearer tokens can't connect.
 
-## What agents can do
+<a id="what-agents-can-do"></a>
+
+## Scopes
 
 When you approve an agent, you choose its scopes. You can narrow what it asked for, never widen it:
 
@@ -101,29 +105,31 @@ When you approve an agent, you choose its scopes. You can narrow what it asked f
 | Change | change existing ones, the same two ways |
 | Read your inbox | see what waits for you in your Inbox, with a link to each item in Hewn. It can't approve or change anything there |
 
-**Read your inbox** lets an agent tell you "3 things wait for you" and where; approving stays with you. An agent that may use every app reads your whole Inbox, which names every app and your other agents. Every agent is offered it, switched off: you turn it on when you approve the agent, or later under **Agents**. `hewn agents approve` without `--scopes`, and `hewn setup --yes`, leave it off.
+**Read your inbox** lets an agent tell you "3 things wait for you" and where. Approving stays with you. An agent that may use every app reads your whole Inbox, which names every app and your other agents. Every agent is offered it, switched off: you turn it on when you approve the agent, or later under **Agents**. `hewn agents approve` without `--scopes`, and `hewn setup --yes`, leave it off.
 
-You can also limit it to **some apps**. Later, click the agent on **Agents** to turn scopes off and back on, within what you approved, or to disconnect it. Each switch there takes effect at once; **Done** closes the sheet, and **Agents** shows what you changed. To give it a scope it didn't ask for, disconnect it and let it ask again.
+You can also limit it to **some apps**. Later, click the agent on **Agents** to turn scopes off and back on, within what you approved, or to disconnect it. Each switch there takes effect at once. **Done** closes the sheet, and what you changed is on **Agents**. To give it a scope it didn't ask for, disconnect it and let it ask again.
 
-An agent you limited to **some apps** reads only what waits about those apps in your Inbox. For the rest, it gets only how many of each kind there are, and never another app's name. On its own apps' rows it still sees who asked: another agent that wants to run a schedule there, or whose change waits for you. Where a row about its tool names an app it may not use (one its app wants to read), the row says "another app" instead.
+An agent you limited to **some apps** reads only what waits about those apps in your Inbox. For the rest, it gets only how many of each kind there are, and never another app's name. On its own apps' rows it still sees who asked: another agent that wants to run a schedule there, or whose change waits for you. Where a row about its app names an app it may not use (one its app wants to read), the row says "another app" instead.
 
 With **Read your inbox**, an agent can build a notifier:
 
 - a badge in a browser toolbar or a tray icon that shows how many things wait for you, and opens each in Hewn. An agent limited to some apps opens what's about its apps, and Home for the rest
 - a morning brief that starts with what waits for you
-- a check every minute that costs next to nothing: the agent sends the `etag` of its last answer, and Hewn says only `unchanged` until something changes (see [`inbox_list`](../spec/agents.md#what-waits-for-the-owner))
+- a check every minute that costs next to nothing: the agent sends the `etag` of its last answer, and the answer is only `unchanged` until something changes (see [`inbox_list`](../spec/agents.md#what-waits-for-the-owner))
 
-**Which agents can use an app** is also on the app's page, under **Agents**: a switch for each agent, which takes effect at once. **Agents** sums it up per agent ("every app except Aurora Watch", or "only" its list). Turning **Only some apps** on or off, or disconnecting the agent, resets those switches.
+**Which agents can use an app** is also on the app's page, under **Agents**: a switch for each agent, which takes effect at once. On **Agents**, each agent's line sums it up ("every app except Aurora Watch", or "only" its list). Turning **Only some apps** on or off, or disconnecting the agent, resets those switches.
 
 **New apps and changes** (on the same sheet): **Checking required** (the default), where everything it makes or changes waits for your approval, or **Full auto**, where it goes live once the automated checks pass and only new access and new settings wait for you. Choosing Full auto doesn't let go what already waits for you: it stays in the Inbox until you decide. See [Your approval](building-tools.md#your-approval).
 
-Once a style in Get started has set how agents work, the sheet where you approve a new agent asks this too. It starts from that style's answer, or from its own mode for an agent that connects again. Change it there before **Approve**: nothing is set for the agent until you approve it. **Approve** in a terminal (`hewn agents approve`) doesn't ask, and a new agent starts as Checking required.
+Once a style in Get started has set how agents work, the sheet where you approve a new agent asks this too. It starts from that style's answer, or from its own mode for an agent that connects again. Change it there before **Approve**. **Approve** in a terminal (`hewn agents approve`) doesn't ask, and a new agent starts as Checking required.
 
 Whatever their scopes, agents can't approve [grants](concepts.md#grants) or secrets, enable [schedules](concepts.md#schedules), or manage other agents. Those are yours.
 
-When an agent calls an operation marked **destructive**, it waits until you allow it (once) in Hewn: a banner shows on every page until you answer. The agent waits for you up to about 25 seconds; if you haven't answered by then, it's told to ask you and call again with the same input once you've allowed it.
+When an agent calls an operation marked **destructive**, it waits until you allow it (once) in Hewn: a banner shows on every page until you answer. The agent waits for you up to about 25 seconds. If you haven't answered by then, it's told to ask you and call again with the same input once you've allowed it.
 
-## What agents see
+<a id="what-agents-see"></a>
+
+## MCP tools
 
 Agents get a small set of MCP tools, to:
 
@@ -137,9 +143,9 @@ Agents get a small set of MCP tools, to:
 - tell you what waits for you in your Inbox (with **Read your inbox**)
 - show an app's [widget](using-hewn.md#home) right in the chat ([below](#widgets-in-a-chat))
 
-Every agent can also read Hewn's own docs (`hewn_docs`): ask one how something in Hewn works, and it answers from these pages instead of guessing. The full list is in [the agent spec](../spec/agents.md).
+Every agent can also read these docs (`hewn_docs`): ask one how something in Hewn works, and it answers from these pages instead of guessing. The full list is in [the agent spec](../spec/agents.md).
 
-When your apps change (one is added, switched off for an agent, or ready at last), a connected agent hears of it at once and lists them again. On a Hewn that may be suspended when idle ([run for someone else](remote-access.md#running-hewn-for-someone-else-hewn_hosted)), it hears the next time it lists the apps or connects instead: there, Hewn keeps no connection open to agents.
+When your apps change (one is added, switched off for an agent, or ready at last), a connected agent hears of it at once and lists them again. On a Hewn that may be suspended when idle ([run for someone else](remote-access.md#running-hewn-for-someone-else-hewn_hosted)), it hears the next time it lists the apps or connects instead: there, no connection to agents is kept open.
 
 ### Widgets in a chat
 
@@ -147,8 +153,8 @@ Ask an agent to show a widget ("show my reading list"). In an app that supports 
 
 - **What you see:** the widget as it is on Home. A card is drawn by Hewn. A widget its app draws shows in the app's own look. Either shows at the largest of its sizes unless the agent asks for another of its sizes.
 - **What the model reads:** the widget's plain words. An app's drawing goes to the widget's page in the chat, never to the model.
-- **A button or a tap** runs as that agent, under what you allowed it. One that deletes or can't be undone waits for you in Hewn, as any such call by an agent does. A part that opens the app's page on Home does nothing in a chat. When the chat app refuses a tap's call, or you stop it in Hewn, the widget says so in a line under it and stays as it was; so does one that ran and couldn't be drawn again.
-- **The same rules as on Home:** no script an app wrote runs in the widget, and nothing in it loads from an outside address.
+- **A button or a tap** runs as that agent, under what you allowed it. One that deletes or can't be undone waits for you in Hewn, as any such call by an agent does. A part that opens the app's page on Home does nothing in a chat. When the chat app refuses a tap's call, or you stop it in Hewn, the widget says so in a line under it and stays as it was, and so does one that ran and couldn't be drawn again.
+- **The same rules as on Home:** nothing in it loads from an outside address.
 
 <a id="a-tools-log"></a>
 
@@ -157,7 +163,7 @@ Ask an agent to show a widget ("show my reading list"). In an app that supports 
 An agent with **Use**, **Make** or **Change** can read what an app printed during its last calls (`capabilities_logs`): the log you see in [Activity](using-hewn.md#activity), kept as long as [call logs](data.md#call-logs). So an agent that wrote an app can call it and see what it did. Entries are described in [the agent spec](../spec/agents.md#invoking-operations).
 
 - **The app's stored secrets aren't in it,** nor a stored secret's value the agent sent itself: it reads `[secret]` there too. One you set after a line was kept is hidden as well, if the line kept it whole. Give secrets random values, not words an agent could guess.
-- **Only apps the agent may see.** For any other, Hewn answers that there's no such app.
+- **Only apps the agent may see.** For any other, the answer is that there's no such app.
 - **Each read shows in Activity,** as a read of that app.
 
 <a id="tools-an-agent-writes-itself"></a>
@@ -166,9 +172,11 @@ An agent with **Use**, **Make** or **Change** can read what an app printed durin
 
 An agent with **Make** or **Change** can write an app in its own folder, instead of asking Hewn's builder, and hand it to Hewn to check: see [Building apps](building-tools.md#tools-an-agent-writes-itself). The Skill that shows it how comes with setup (above).
 
-## For MCP directories
+<a id="for-mcp-directories"></a>
 
-A directory that lists MCP servers by starting one and reading its tools can't read Hewn's: it's behind sign-in, on your machine. `hewn mcp --inspect` is for them. It speaks MCP over stdio and answers `initialize` and `tools/list` with Hewn's own tools, the same on every machine: none of your apps in the descriptions, and no list of your models. A tool call gets one sentence back, saying to connect to your own Hewn. It makes no home folder, reads none of your data, opens no port and signs nobody in.
+## MCP directories
+
+A directory that lists MCP servers by starting one and reading its tools can't read Hewn's: it's behind sign-in, on your machine. `hewn mcp --inspect` is for them. It speaks MCP over stdio and answers `initialize` and `tools/list` with the MCP tools every Hewn has, the same on every machine: none of your apps in the descriptions, and no list of your models. A tool call gets one sentence back, saying to connect to your own Hewn. It makes no home folder, reads none of your data, opens no port and signs nobody in.
 
 `mcp-inspect.Dockerfile`, in the repository, runs it in a container for the directories that start servers that way. It isn't an image for running Hewn.
 

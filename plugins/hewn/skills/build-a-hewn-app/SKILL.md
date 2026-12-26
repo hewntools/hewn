@@ -244,14 +244,14 @@ The layout, `ui/widgets/today.html`: `<style>` for every size, then one `<templa
 </template>
 ```
 
-- **Its own look:** the app's palette, type and signature visual (from `ui/look.json`, or the icon's hue for an app without a screen), made small: the glass filling, the shelf, the ring, drawn in SVG or CSS, not a number alone in a box. Give each colour a light and a dark value (`light-dark()`); the host's tokens work (`var(--text)`, `var(--text-2)`, `var(--surface-2)`). The background is yours to paint, or leave it for the host's surface. "Looks to avoid" (under UI) holds here too.
+- **Its own look:** the app's palette, type and signature visual (from `ui/look.json`, or the icon's hue for an app without a page), made small: the glass filling, the shelf, the ring, drawn in SVG or CSS, not a number alone in a box. Give each colour a light and a dark value (`light-dark()`); the host's tokens work (`var(--text)`, `var(--text-2)`, `var(--surface-2)`). The background is yours to paint, or leave it for the host's surface. "Looks to avoid" (under UI) holds here too.
 - **One glance per size,** each the same box on a phone and a desktop: `strip` (158 × 60 px) one line; `small` (158 × 158) one number and its visual; `medium` (338 × 158) the number with context, a few rows or a short chart; `large` (338 × 354) the fuller picture (the week, all of today's rows). Offer only sizes the content fits (one is fine); a bigger size shows more, not the same thing bigger.
 - **The frame:** no script you write runs, and Hewn copies in only plain HTML (`div`, `span`, `p`, `b`, `small`, lists, tables, headings, `time`, `img` with a `data:` src) and SVG (shapes, `text`, gradients, `clipPath`, `mask`), with `class`, `id`, `style`, `title`, `hidden`, `aria-*` and SVG's geometry and paint. Links, forms, fields, inline handlers and any outside address (`url(https://…)`, `@import`, a web font) are left out, and the check fails a layout that has them. System fonts only. Style the layout's own elements, never `html`, `body` or `:root`. Keep the top right 36 × 36 px empty for Hewn's icon: no text, shape, image or tap target there. Nothing may be cut off or scroll.
 - **A date fits at its widest:** a widget that shows a date is checked with each part of each date at the widest of its own form (Wednesday 10 September, 22nd with an ordinal ending, Wed 10 May written short), not only as the day it is built. Give the date room for it, or show a short weekday at a small size. Only dates in English words are checked so, and a day of the month sent on its own under a `day` key.
 - **Filling:** `{{name}}` prints a value as text (`{{book.title}}`, `{{.}}` the current item); `{{#name}}…{{/name}}` repeats for each item of a list, or shows once for a value that's set; `{{^name}}…{{/name}}` shows when it's empty. A value goes only in text or inside a quoted attribute; in `style` only a number (`style="width:{{pct}}%"`). Give every list item every key its row prints. No `<script>` or `<style>` inside a template. The file is ≤ 64 KB; one size's filled markup and the CSS ≤ 24 KB each.
 - **Taps:** mark a part of the layout; a tap anywhere else goes where `open` says (`"ui#section"` sets the UI's `location.hash`; default: the app's page).
   - `data-run="name@1"` with `data-input='{"id": {{id}}}'` (values bare, filled as JSON) runs one of the app's own operations as the owner, writes included, then redraws; a `destructive` one asks first.
-  - `data-open="ui#place-{{id}}"` opens the app's screen there (needs a UI; a place is ≤ 40 letters, digits, `-`, `_`).
+  - `data-open="ui#place-{{id}}"` opens the app's page there (needs a UI; a place is ≤ 40 letters, digits, `-`, `_`).
   - `data-show="answer"` shows the `hidden` element with that `id` (an answer, the details), and hides it on the next tap. Nothing is written.
   - A target shows at least 36 × 36 px and has words (its text or an `aria-label`); at most 24 per size, so show only the rows that fit.
 - **No Refresh button.** Home redraws a widget within seconds of any write to its app, and `refresh.every` (5m–24h, default 30m) covers the clock and other apps' data. Data from outside (a forecast, a feed) is fetched by an operation the app's schedule runs and stored; the widget shows what's stored.
@@ -302,7 +302,7 @@ A connection wraps **one** credentialed service (GitHub, Notion, a self-hosted s
 - **Credentials live only in the secret store:** refreshed tokens go back via `ctx.updateSecret`, never the database.
 - **Config (any app, ABI 2.1):** settings the owner fills in that aren't secret, with unique names matching `^[A-Z][A-Z0-9_]*$`, read as `ctx.config.SERVER_URL`. `"config:SERVER_URL"` in `requires.hosts` means the host in that value. Test cases pass fakes: `"config": { "SERVER_URL": "https://cloud.example.com" }`. A setting with an obvious answer gets `"suggested": "<value>"` (ABI 2.6: set `"abi": "2.6"`): the setup form opens with it and the owner confirms. Never `"default"` (refused), never in the description, and never on a setting `requires.hosts` names as `config:NAME` (the owner types the host).
 - **Sign-in step (optional):** for a login rather than a pasted key, add a `connect` operation (`write`). Only the owner runs it, in Hewn (never agents or schedules). It may run before secrets exist, but other grants, config and dependencies must be ready. Its input is the sign-in form (passwords `"format": "password"`); it signs in, stores tokens with `ctx.updateSecret` and returns `{ "status": "connected" }`. For a second step (a code from email or an app), return
-  `{ "status": "needs_input", "message": "Enter the code we sent you", "inputSchema": { …the next fields… }, "state": "<opaque>" }`;
+  `{ "status": "needs_input", "message": "Enter the code from the email", "inputSchema": { …the next fields… }, "state": "<opaque>" }`;
   the owner's next call carries your `state` plus the new fields. Ask only what's needed up front. Its secrets arrive only through it, so describe them as "stored by signing in".
   No OAuth: Hewn can't open a service's "Allow access" page or take its redirect, so OAuth-only services (Google Calendar, Spotify…) can't connect yet.
 - No UI or widgets; the owner sees it under Connections.
@@ -331,7 +331,7 @@ else render(out.result);
 
 #### The UI is the product
 
-The owner judges the app by this screen: a correct backend behind a bland form is a failed build. The request is the floor, not the ceiling; make a screen the owner is delighted to open. Aim high in design, not scope: no operations, grants or workflows the request didn't ask for.
+The owner judges the app by this page: a correct backend behind a bland form is a failed build. The request is the floor, not the ceiling; make a page the owner is delighted to open. Aim high in design, not scope: no operations, grants or workflows the request didn't ask for.
 
 #### Design it before you write it
 
@@ -378,7 +378,7 @@ Every model reaches for these, so they look generated. Lead with the subject; ju
 - **Formatting and order:** readable local dates (`Intl.DateTimeFormat`, "today", "3 days ago") and numbers with units; the most useful first (newest, most urgent, highest rated). No raw ids, ISO timestamps or JSON on screen.
 - **States and actions:** done, due, late and selected tell apart at a glance. A destructive action asks first and says what will be lost, or offers a working Undo.
 - **Copy and accessibility:** short, specific words from the owner's world ("Add a word", not "Invoke add_word"), sentence case, no API jargon. Real buttons and labels, visible focus, keyboard access, readable contrast. Truncate only where the full text is available elsewhere, and keep action labels meaningful.
-- **Errors:** show an operation's `{ error, message }` in the page and catch rejected requests, keeping the input and the page usable. No uncaught errors or `console.error`.
+- **Errors:** show an operation's `message` in the page as one plain line, and catch rejected requests, keeping the input and the page usable. No uncaught errors or `console.error`.
 
 #### Words (do all of these)
 

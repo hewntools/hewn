@@ -47,11 +47,17 @@ On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), as
 ### Issue Tracker
 
 Issue Tracker, in Official Apps, follows issues on GitHub through this connection. Install the connection first: Issue Tracker's page in Official Apps says so, with a link to it, and its **Install** waits until you have it.
-- **Follow:** a repository (`owner/name`, its open issues) or one issue or pull request (`owner/name#12`), or paste its GitHub link. What is there when you start following doesn't count as new.
+- **Follow:** a repository (`owner/name`, its open issues) or one issue or pull request (`owner/name#12`), or paste its GitHub link. What was said before you start following doesn't need you.
 - **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date. Its sample data follows three public repositories (Hewn, workerd and the Model Context Protocol). They show as not fetched yet until you press Refresh: they are fetched like any you follow.
-- **Since you last looked:** each issue says what changed: new, closed, reopened, new comments, labels, a new title. **Mark as seen** clears it for one issue, and **Mark all as seen** for all.
-- **Yours:** a priority (urgent, high, normal, low) and a note on each issue. They stay in the app: GitHub never sees them.
-- **Needs you:** every issue with something new since you looked, the ones you marked urgent or high first. A priority on its own doesn't put an issue there. The page, the widget and your agents (`needs_attention`) get the same list.
+- **Needs you:** an open issue or pull request needs you when someone mentions you, or replies after your last comment. Bots don't count.
+  - "You" is the GitHub account the connection's secret belongs to.
+  - The conversation's comments count, the first 300 of them. A pull request's reviews and review comments aren't read.
+  - Your own comment on GitHub clears it, and so does its **✓** (**Mark as seen**) in the list. A new mention or reply brings it back.
+  - The ones you marked urgent or high come first. A priority on its own doesn't put an issue there.
+  - Its page, the widget, Daily Brief's line and your agents (`needs_attention`) get the same list.
+- **Open:** the other open issues, under Needs you. Each row's GitHub button opens it on GitHub in a new tab.
+- **Yours:** a priority (urgent, high, normal, low) and a note on each issue. A tap on an issue opens them under it. The note saves when you leave it. They stay in the app: GitHub never sees them.
+- **Closed** and **Following:** below the lists. Closed lists what was closed. Following lists what you follow. **Unfollow…** is in each one's **⋯** menu, and asks first.
 
 It writes nothing to GitHub.
 
