@@ -943,15 +943,11 @@ try {
       if ((await page.locator(".topbar-left a", { hasText: "Get started" }).first().getAttribute("href")) !== "#/app/get-started") throw new Error("closing Change… lost the way back to Get started");
       await page.locator(".topbar-left a", { hasText: "Get started" }).first().click();
       await getStarted().getByRole("heading", { name: "Start with something ready" }).waitFor();
-      // More in Official Apps: the shelf, under Get started's card.
+      // More in Official Apps: the shelf, under Get started's strip (679-return), the same as over a ready page.
       await getStarted().getByRole("link", { name: "More in Official Apps ›" }).click();
       await page.waitForURL(/#\/new\/tools\?guide=get-started$/);
-      const card = page.locator(".guide-card");
-      await card.getByRole("heading", { name: "Start with something ready" }).waitFor();
-      for (const part of ["A page", "A widget", "Things your agents can do", "Its own data"]) await card.getByText(part, { exact: true }).waitFor();
-      if ((await card.getByRole("link", { name: "Back to Get started" }).getAttribute("href")) !== "#/app/get-started") throw new Error("Back to Get started doesn't lead there");
-      // Its steps as Get started's bar has them: six parts, this the second.
-      await card.getByRole("img", { name: "Step 2 of 6" }).waitFor();
+      const card = page.getByRole("region", { name: "Get started" });
+      if ((await card.getByRole("link", { name: /Back to .*Get started ›/ }).getAttribute("href")) !== "#/app/get-started") throw new Error("Back to Get started doesn't lead there");
       // Below the card: Official Tools as ever, without Get started itself (it's the card).
       await page.getByRole("heading", { name: "Official Apps" }).waitFor();
       await page.locator(".hub-card", { hasText: "Idea Tracker" }).waitFor();

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A build: its page, or the panel in the change drawer.
-import { actorLabel, api, appIcon, builderLabel, capRef, buttonWaits, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, requiredGrants, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, withCommand } from "../kit.js";
+import { actorLabel, api, appIcon, builderLabel, buttonWaits, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, requiredGrants, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, withCommand } from "../kit.js";
 import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
 import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
 import { goAfter, goWith, hues, moment, onLeave, put, rewriter, sandboxNotice, settings, stillHere, topBar, view } from "./frame.js";
 import { grantsSheet, setUpText } from "./grants.js";
-import { sourceSheet } from "./install.js";
+import { guideStrip, sourceSheet } from "./install.js";
 import { modelWords } from "./home.js";
 import { pollInbox } from "./inbox.js";
 import { route } from "./router.js";
@@ -125,17 +125,7 @@ async function buildPage(id, q) {
   const gs = q?.get("guide") === GET_STARTED ? await caps().then((all) => all.get(GET_STARTED), () => null) : null;
   const guide = gs?.version ? gs : null;
   const panel = buildPanel(id, guide ? { guide: GET_STARTED } : {});
-  const strip =
-    guide &&
-    h(
-      "div",
-      { class: "guide-strip" },
-      appIcon(guide, { size: 28 }),
-      // bare-name: the strip's label beside Get started's own icon.
-      h("b", {}, "Get started"),
-      h("span", { class: "grow" }),
-      h("a", { class: "btn primary sm", href: `#/app/${GET_STARTED}` }, "Back to ", capRef(guide, GET_STARTED, { size: 16 }), " ›"),
-    );
+  const strip = guide && guideStrip(guide);
   view(...moment({ left: "-60px", bottom: "-20px" }, topBar(""), sandboxNotice(), h("div", { class: "build-center" }, strip ? h("div", { class: "guide-return" }, strip, panel.el) : panel.el)));
 }
 

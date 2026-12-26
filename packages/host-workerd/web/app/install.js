@@ -16,7 +16,7 @@ import { cadenceText } from "./schedules.js";
 import { licenseWords } from "./share.js";
 import { openCapability } from "./tool-actions.js";
 
-export { bundleTile, firstNotice, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolNames, toolRef };
+export { bundleTile, firstNotice, guideStrip, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolNames, toolRef };
 
 /** A file may be at most this big (Hewn says so too). */
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -303,6 +303,21 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
 
 /** Get started, the tool whose way in waits for an install (its progress moves on once the tool is live). */
 const GET_STARTED = "get-started";
+
+/**
+ * The way back to Get started (#679, 679-return): its icon and name, and Back to Get started. Over Official Apps when
+ * Get started led there, and over an install's ready page that came from it.
+ */
+const guideStrip = (gs) =>
+  h(
+    "div",
+    { class: "guide-strip", role: "region", "aria-label": "Get started" },
+    appIcon(gs, { size: 28 }),
+    // bare-name: the strip's label beside Get started's own icon.
+    h("b", {}, "Get started"),
+    h("span", { class: "grow" }),
+    h("a", { class: "btn primary sm", href: `#/app/${GET_STARTED}` }, "Back to ", capRef(gs, GET_STARTED, { size: 16 }), " ›"),
+  );
 
 /**
  * R3 the install sheet. `from`: the line under the title ("From a file · plant-log.hewn.zip"). `open`: Get started's
