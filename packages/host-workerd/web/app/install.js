@@ -16,7 +16,7 @@ import { cadenceText } from "./schedules.js";
 import { licenseWords } from "./share.js";
 import { openCapability } from "./tool-actions.js";
 
-export { bundleTile, firstNotice, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolNames, toolRef };
+export { bundleTile, firstNotice, guideStrip, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolNames, toolRef };
 
 /** A file may be at most this big (Hewn says so too). */
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -306,10 +306,24 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
 const GET_STARTED = "get-started";
 
 /**
- * R3 the install sheet. `from`: the line under the title ("From a file · plant-log.hewn.zip"). `open`: the tool opens
- * once it's installed (Get started's way in), with Install waiting meanwhile, as opening it from Home does (its sheets
- * first: what it asks for, a connection's sign-in; a tool without a screen opens its forms); else, and if it doesn't
- * install, its build's page. `stay`: Install waits the same, and the sheet resolves with the live build in place of
+ * The way back to Get started (#679, 679-return): its icon and name, and Back to Get started. Over Official Apps when
+ * Get started led there, and over an install's ready page that came from it.
+ */
+const guideStrip = (gs) =>
+  h(
+    "div",
+    { class: "guide-strip", role: "region", "aria-label": "Get started" },
+    appIcon(gs, { size: 28 }),
+    // bare-name: the strip's label beside Get started's own icon.
+    h("b", {}, "Get started"),
+    h("span", { class: "grow" }),
+    h("a", { class: "btn primary sm", href: `#/app/${GET_STARTED}` }, "Back to ", capRef(gs, GET_STARTED, { size: 16 }), " ›"),
+  );
+
+/**
+ * R3 the install sheet. `from`: the line under the title ("From a file · plant-log.hewn.zip"). `open`: Get started's
+ * way in, with Install waiting meanwhile: its build's page then shows it ready (or still going) under a strip back to
+ * Get started (#679, 679-return), and Open there opens it as from Home; else its build's page. `stay`: Install waits the same, and the sheet resolves with the live build in place of
  * going anywhere (Get started's Connect path goes on to the next sheet); one that doesn't go live goes to its build's
  * page, and resolves null. `steps`: the path's steps over the sheet, this one marked (Get started's Connect path).
  */
@@ -361,9 +375,7 @@ async function installSheet(p, { from, open = false, stay = false, steps = null 
           // Connect's path: the live build, for its next sheet.
           if (stay && next === "tool") return close(done);
           if (sheetOpen) close(null);
-          const live = open && next === "tool" ? (await caps(true)).get(done.capabilityId) : null;
-          if (live) openCapability(live).catch(fail);
-          else if (next) go(`#/b/${enc(b.buildId)}`);
+          if (next) go(`#/b/${enc(b.buildId)}${open ? `?guide=${GET_STARTED}` : ""}`);
         } catch (e) {
           put(status, e.message);
           waited();

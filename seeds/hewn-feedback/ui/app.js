@@ -327,7 +327,7 @@
       ...changed.map((i) =>
         issueRow(i, [
           h("span", { class: "row-what" }, i.changes.map((c) => h("span", { class: `ch ${TONE[c.kind]}` }, c.text))),
-          h("button", { type: "button", class: "tick", "aria-label": `Looked at #${i.number}`, title: "Looked at", onclick: () => seen(i.number) }, "✓"),
+          h("button", { type: "button", class: "tick", "aria-label": `Mark #${i.number} as seen`, title: "Mark as seen", onclick: () => seen(i.number) }, "✓"),
         ], " news"),
       ),
     );

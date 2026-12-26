@@ -2,7 +2,7 @@
 
 Usually an agent writes your apps ([Building apps](building-tools.md)). This page is what it produces, for when you want to read one, change it, or write one yourself. In the manifest and the ABI, an app is a *capability*.
 
-**The full contract is [`spec/builder-brief.md`](../spec/builder-brief.md).** It's exactly what the builder reads. An agent that writes an app itself works from the Skill [build a Hewn tool](building-tools.md#the-skill) ([on GitHub](https://github.com/hewntools/hewn/tree/main/skills/build-a-hewn-tool)). In short:
+**The full contract is [`spec/builder-brief.md`](../spec/builder-brief.md).** It's exactly what the builder reads. An agent that writes an app itself works from the Skill [build a Hewn app](building-tools.md#the-skill) ([on GitHub](https://github.com/hewntools/hewn/tree/main/skills/build-a-hewn-app)). In short:
 
 ## Layout
 

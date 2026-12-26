@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Agent Skill "build a Hewn tool": the builder brief for a client that writes a tool itself,
+// The Agent Skill "build a Hewn app": the builder brief for a client that writes an app itself,
 // generated, checked in, served by a Hewn and through hewn_docs.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import { after, before, describe, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { ABI } from "@hewntools/core/manifest.ts";
-import { SKILL_PATH, SKILL_URL, skillText } from "@hewntools/core/skill.ts";
+import { OLD_SKILL_PATHS, OLD_SKILL_URLS, SKILL_PATH, SKILL_URL, skillText } from "@hewntools/core/skill.ts";
 import { AGENT_TOOLS, SERVER_INSTRUCTIONS } from "@hewntools/spec/agents.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
 import { serve, setup, TOKENS } from "./helpers.ts";
@@ -17,15 +17,15 @@ import { serve, setup, TOKENS } from "./helpers.ts";
 const ROOT = join(import.meta.dirname, "..");
 const brief = () => readFileSync(join(ROOT, "spec", "builder-brief.md"), "utf8");
 
-describe("the Skill: build a Hewn tool", () => {
+describe("the Skill: build a Hewn app", () => {
   test("the checked-in SKILL.md is the brief's (run npm run skill after changing spec/builder-brief.md)", () => {
-    assert.equal(readFileSync(join(ROOT, SKILL_PATH), "utf8"), skillText(brief()), "skills/build-a-hewn-tool/SKILL.md is stale: npm run skill");
+    assert.equal(readFileSync(join(ROOT, SKILL_PATH), "utf8"), skillText(brief()), "skills/build-a-hewn-app/SKILL.md is stale: npm run skill");
   });
 
   test("it's an Agent Skill that names the three calls, and nothing only Hewn's builder's workspace has", () => {
     const s = skillText(brief());
     // Frontmatter first (an agent reads its name and description from it), with its licence, the spec's.
-    assert.match(s, /^---\nname: build-a-hewn-tool\ndescription: .+\nlicense: Apache-2.0\n---\n/);
+    assert.match(s, /^---\nname: build-a-hewn-app\ndescription: .+\nlicense: Apache-2.0\n---\n/);
     for (const call of ["capabilities_pack", "capabilities_check", "capabilities_submit", "builds_wait", "baseVersion"]) assert.ok(s.includes(call), call);
     // How to read the pack's schedules, and what the check sends back.
     for (const how of ["`schedules`", "`name@version`", "`structuredContent.screenshots`", "`screenshots: false`", "`screenshots: \"all\"`"]) assert.ok(s.includes(how), how);
@@ -74,6 +74,11 @@ describe("a Hewn serves the Skill", () => {
     assert.match(res.headers.get("content-type") ?? "", /^text\/markdown/);
     assert.equal(res.headers.get("access-control-allow-origin"), "*");
     assert.equal(await res.text(), t.platform.skill());
+    // Its old address (build-a-hewn-tool) answers the same through 0.5.x (#739).
+    assert.deepEqual(OLD_SKILL_URLS, ["/_platform/skills/build-a-hewn-tool/SKILL.md"]);
+    const old = await fetch(`${base}${OLD_SKILL_URLS[0]}`);
+    assert.equal(old.status, 200);
+    assert.equal(await old.text(), t.platform.skill());
   });
 
   test("through hewn_docs: listed, read by name, out of the search", async () => {
@@ -82,6 +87,8 @@ describe("a Hewn serves the Skill", () => {
     const text = async (args: Record<string, string>) => ((await client.callTool({ name: "hewn_docs", arguments: args })).content as { text: string }[])[0].text;
     assert.ok((await text({})).includes(SKILL_PATH));
     assert.ok((await text({ page: SKILL_PATH })).includes("capabilities_submit"));
+    // Its old page name reads the same page (#739).
+    assert.ok((await text({ page: OLD_SKILL_PATHS[0] })).includes("capabilities_submit"));
     const found = await text({ query: "write an app yourself and submit it" });
     assert.ok(!found.includes(`--- ${SKILL_PATH}`), "no section of the Skill in a search");
     assert.match(found, /--- docs\/building-tools\.md#apps-an-agent-writes-itself/, "the docs' section on it is");

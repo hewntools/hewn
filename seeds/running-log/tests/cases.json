@@ -14,5 +14,7 @@
   { "name": "summary", "operation": "get_summary", "input": {},
     "expect": { "runCount": 2, "totalDistanceKm": 15, "totalDurationSeconds": 4980, "averageDistanceKm": 7.5, "averagePaceSecondsPerKm": 332 } },
   { "name": "rejects negative distance", "operation": "record_run", "input": { "distanceKm": -1, "durationSeconds": 60 }, "expectError": true },
+  { "name": "deleting an unknown run fails", "operation": "delete_run", "version": 1, "input": { "runId": "no-such-run" }, "expectError": true },
+  { "name": "a failed delete leaves the runs", "operation": "get_summary", "input": {}, "expect": { "runCount": 2 } },
   { "name": "rejects unknown field", "operation": "record_run", "input": { "distanceKm": 1, "durationSeconds": 60, "mood": "great" }, "expectError": true }
 ]

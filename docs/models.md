@@ -19,7 +19,7 @@ Apps call models directly, not through an agent, so your Claude Code, Codex or O
 Settings › AI › **Runs on** picks which login Claude Code starts with, for every build and talk on this machine, whoever asked for it:
 
 - **Your sign-in** (the default): Claude Code's sign-in on this Hewn, on your Claude subscription.
-- **Your API key**: your Anthropic key from [Models](#setting-it-up), billed by Anthropic. Greyed out until you add one. Anthropic's usage limits for a subscription assume ordinary, individual use, so builds that agents start while you're away are better on a key. The key reaches Claude Code only as a file its run alone can read, never its environment.
+- **Your Anthropic secret**: your Anthropic secret from [Models](#setting-it-up), billed by Anthropic. Greyed out until you add one. Anthropic's usage limits for a subscription assume ordinary, individual use, so builds that agents start while you're away are better on a key. The key reaches Claude Code only as a file its run alone can read, never its environment.
 
 If the secret goes later, Claude Code runs on its sign-in, and the build and Activity say "on your sign-in". When Anthropic refuses the secret, the build stops and says to replace it under Models or switch to Your sign-in.
 
@@ -57,7 +57,7 @@ The first time an app asks for a model, its **Allowed to** sheet (on its [Info](
 
 - **Anthropic:** Claude models
 - **OpenAI:** GPT models
-- **OpenRouter:** many vendors with one key
+- **OpenRouter:** many vendors with one secret
 
 Paste the key; Hewn checks it before saving. Apps never see the key. You can also add keys under Settings › AI › Models.
 
@@ -86,7 +86,7 @@ Hewn counts what each call costs from the provider's prices, and stops at your *
 
 A call the provider doesn't answer in time counts at the most it could have cost, since the provider may still bill it. Settings › AI › Models shows this month's spend and lets you change the budget. An app can have its own cap too (Info › Allowed to › **Monthly cap**).
 
-![Settings › AI › Models: $1.21 of the $5.00 monthly budget spent, Anthropic in use with its key working, and the model and price for each tier](images/models.png)
+![Settings › AI › Models: $1.21 of the $5.00 monthly budget spent, Anthropic in use, and the model and price for each tier](images/models.png)
 
 The Inbox tells you at 80% of the budget, and when calls were refused.
 

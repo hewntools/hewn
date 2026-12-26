@@ -9,7 +9,7 @@ import type { JSONSchema } from "@hewntools/core/manifest.ts";
 import type { CapabilitySummary, ClientCheck, Platform } from "@hewntools/core/platform.ts";
 import { toBase64 } from "@hewntools/core/files.ts";
 import { isOwnOutput, type OwnTap, type OwnWidgetView, viewFor, viewText } from "@hewntools/core/widgets.ts";
-import { SKILL_PATH } from "@hewntools/core/skill.ts";
+import { OLD_SKILL_PATHS, SKILL_PATH } from "@hewntools/core/skill.ts";
 import { AGENT_TOOLS, type AgentTool, SERVER_INSTRUCTIONS, WIDGET_META } from "@hewntools/spec/agents.ts";
 import { WIDGET_APP_MIME, WIDGET_APP_URI } from "./surface/widget-app.ts";
 
@@ -61,15 +61,15 @@ const toAgent = <T extends { name: string; purpose: string }>(c: T): T => ({ ...
  * purpose is quoted (as a JSON string, so it stays on its line): the capability's words, not Hewn's.
  */
 function catalog(caps: CapabilitySummary[]): string {
-  if (!caps.length) return "The user has no capabilities yet.";
+  if (!caps.length) return "The user has no apps yet.";
   const line = (summary: CapabilitySummary) => {
     const c = toAgent(summary);
     return `- ${c.name} (${c.id})${c.kind === "connection" ? " [connection]" : ""}: ${JSON.stringify(c.purpose)} Operations: ${c.operations.join(", ")}.${c.widgets ? ` Widgets: ${c.widgets.join(", ")}.` : ""}${c.ready ? "" : " NOT READY: needs user setup (see capabilities_get status)."}`;
   };
   const { capabilities, connections } = grouped(caps);
   return [
-    capabilities.length ? `The user's capabilities right now:\n${capabilities.map(line).join("\n")}` : "The user has no capabilities yet (only connections).",
-    connections.length && `Connections (external services the capabilities use; call their operations for raw data from that service, or build on them):\n${connections.map(line).join("\n")}`,
+    capabilities.length ? `The user's apps right now:\n${capabilities.map(line).join("\n")}` : "The user has no apps yet (only connections).",
+    connections.length && `Connections (external services the apps use; call their operations for raw data from that service, or build on them):\n${connections.map(line).join("\n")}`,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -227,7 +227,9 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
         // Made from the brief only when it's read: a search never needs it.
         let text: string | undefined;
         const skill = { name: SKILL_PATH, get text() { return (text ??= platform.skill()); } };
-        return docsText(a.query && !a.page ? pages : [...pages, ...(pages.length ? [skill] : [])], { query: a.query, page: a.page });
+        // The Skill's old page name (build-a-hewn-tool, until 0.5.x ends) reads the same page.
+        const page = a.page && OLD_SKILL_PATHS.includes(a.page) ? SKILL_PATH : a.page;
+        return docsText(a.query && !page ? pages : [...pages, ...(pages.length ? [skill] : [])], { query: a.query, page });
       },
       format: (text: string) => ({ content: [{ type: "text", text }] }),
     },

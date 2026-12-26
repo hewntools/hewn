@@ -72,8 +72,8 @@ A new Hewn opens **Get started**, an app from [Official Apps](using-hewn.md#offi
 - **Start with something ready**:
   - three apps from [Official Apps](using-hewn.md#official-tools), each installed with one tap, without leaving Get started.
   - An app that asks for something (a model, say) then shows what it asks for, for you to allow.
-  - Once it's installed, **Open** opens it.
-  - **More in Official Apps** opens Official Apps, with Get started's card on top: the four parts an app can have, the ones you build too. The app you install there opens right after.
+  - Once it's installed, **Open** opens it, and the app's back button goes to Get started.
+  - **More in Official Apps** opens Official Apps with **Back to Get started** over it. An app you install there shows as ready with the same way back, which goes on at the steps that come next.
 - **Build an app**:
   - choose who [builds your apps](concepts.md#hewns-two-jobs): the agent on this machine that talks each request through with you and builds it;
   - then describe your first app in Hewn's box beside it.
@@ -96,7 +96,7 @@ A bar on top shows the steps in six parts: Start, First app, Agents, Approvals, 
 - **Send anonymous usage counts?**: the question on usage counts, until it's been asked.
 - **Done for now**: where things are in Hewn, and what's left for later.
 
-**Left for later** lists only the steps still open: Hewn running in the background, who builds your apps, a model key for apps that think, an agent connected, reaching Hewn from anywhere, a passkey, a backup folder and your answer on usage counts. **Set it up** on a step opens the same sheet Settings uses, over Get started; what you enter there stays in Hewn, and Get started learns only that the step is done. Close the sheet, and nothing changes. A step only a terminal does (the background, Claude Code's sign-in) shows its command instead, with **Copy**, and leaves the list once you've run it. Your answer on usage counts links to Settings. A step done elsewhere, in Settings, leaves the list when you come back.
+**Left for later** lists only the steps still open: Hewn running in the background, who builds your apps, a model secret for apps that think, an agent connected, reaching Hewn from anywhere, a passkey, a backup folder and your answer on usage counts. **Set it up** on a step opens the same sheet Settings uses, over Get started; what you enter there stays in Hewn, and Get started learns only that the step is done. Close the sheet, and nothing changes. A step only a terminal does (the background, Claude Code's sign-in) shows its command instead, with **Copy**, and leaves the list once you've run it. Your answer on usage counts links to Settings. A step done elsewhere, in Settings, leaves the list when you come back.
 
 The question on **usage counts** comes once: **Answer…** opens it in Hewn's own dialog, with [What Hewn sends](what-hewn-sends.md). Once it's been asked, here or under the Inbox's notice of an update, it isn't asked again. Not now, or no answer, sends nothing.
 

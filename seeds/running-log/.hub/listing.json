@@ -1,10 +1,10 @@
 {
-  "line": "Runs with distance, time and pace",
+  "line": "Record your runs and see distance, time and pace for any week or month.",
   "tags": [
     "Health",
     "Running"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
@@ -13,19 +13,24 @@
     },
     {
       "version": 2,
-      "line": "A screen: your week, your month, and your runs over time",
+      "line": "A page: your week, your month, and your runs over time",
       "date": "2026-11-06"
+    },
+    {
+      "version": 3,
+      "line": "Delete a run with its ✕ and undo it",
+      "date": "2026-12-26"
     }
   ],
   "summary": {
-    "message": "Record your runs, and see distance, time and pace for any week or month.",
-    "keeps": "Your runs, each with its date, distance, duration and a note, are kept in the tool.",
+    "message": "Record your runs and see distance, time and pace for any week or month.",
+    "keeps": "Your runs, each with its date, distance, duration and a note, are kept in the app.",
     "reaches": "",
     "findings": [
       {
         "kind": "ok",
-        "title": "No requests go out from the tool itself",
-        "detail": "Your agents read your runs through its operations."
+        "title": "No requests go out from the app",
+        "detail": "Your agents can read your runs."
       }
     ]
   }

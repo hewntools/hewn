@@ -834,7 +834,7 @@ describe("widgets builds (kind widgets)", () => {
     assert.match(brief, /Draw each widget yourself, in the tool's own look/);
     assert.match(brief, /`ui\/widgets\/<name>\.html`/);
     assert.match(brief, /No Refresh button/);
-    assert.match(contract, /\*\*Draw the tool's own:\*\*[^]*#### Card widgets \(ABI 2\.3\)/, "BRIEF.md leads with the tool's own widget, cards after");
+    assert.match(contract, /\*\*Draw the app's own:\*\*[^]*#### Card widgets \(ABI 2\.3\)/, "BRIEF.md leads with the app's own widget, cards after");
     assert.match(b.log.join("\n"), /widgets only: count/);
     assert.equal(((await t.platform.widget(USER, "ui-counter", "count")).view as any).template, "stat");
   });
