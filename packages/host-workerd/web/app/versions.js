@@ -38,7 +38,7 @@ function versionRow(c, v, active, all) {
     "li",
     {},
     verChip(v.version, { live: v.version === active }),
-    h("div", { class: "grow" }, h("span", { class: "clip-1" }, what || ago(v.createdAt)), h("span", { class: "sub clip-1" }, [what && ago(v.createdAt), how].filter(Boolean).join(" · "))),
+    h("div", { class: "grow" }, h("span", { class: installed ? "" : "clip-1" }, what || ago(v.createdAt)), h("span", { class: "sub clip-1" }, [what && ago(v.createdAt), how].filter(Boolean).join(" · "))),
     h("button", { class: "sm ghost", onclick: () => go(`#/c/${enc(c.id)}/v/${v.version}`) }, "Details"),
   );
 }

@@ -103,7 +103,7 @@ function codeBrowser(src, { at } = {}) {
   const drawSide = () =>
     put(
       side,
-      h("div", { class: "eyebrow" }, mode === "changes" ? ["Changed since ", verChip(data.base)] : typeof src.label === "string" ? `${shown().length} files in ${src.label}` : [src.label, ` ${shown().length} files`]),
+      h("div", { class: "eyebrow" }, mode === "changes" ? ["Changed since ", verChip(data.base)] : typeof src.label === "string" ? `${shown().length} files in ${src.label}` : `${shown().length} files`),
       shown().map((f) =>
         h(
           "button",

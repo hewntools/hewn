@@ -37,7 +37,8 @@ function appBar(c, { onChange, preview, back } = {}) {
   const more = h("button", { "aria-label": "More", onclick: () => moreMenu(more, c, { rename: () => inlineRename(c, name), change: () => onChange?.() }) }, "•••");
   const change = h("button", { class: "wide-only", "aria-pressed": "false", onclick: () => onChange?.() }, "Change…");
   // The version in use (#672's chip), set again when a new one goes live on screen.
-  const version = h("span", { class: "pill ver", hidden: !c.version }, c.version ? `v${c.version}` : "");
+  // An Official App unchanged since shows Official Apps' number for it, as Info does; only Versions keeps its own.
+  const version = h("span", { class: "pill ver", hidden: !c.version }, c.version ? `v${c.official ?? c.version}` : "");
   const el = bar({
     left: c.kind === "connection" ? glassBack(capRef(c, c.id), `#/c/${enc(c.id)}`) : glassBack("Home", "#/"),
     center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), name, version),
@@ -176,13 +177,15 @@ function readyNote(c, { setVersion, reload, drawerSays }) {
   let onScreen = c.version ?? 0;
   let live = onScreen;
   let noted = onScreen;
+  // The number the owner sees for it: Official Apps' for an Official App unchanged since (#672), else its own.
+  let shownAs = c.official ?? live;
   let el = null;
   const drop = () => (el?.remove(), (el = null));
   const show = () => {
     if (live <= onScreen || live <= noted || drawerSays(live)) return;
     noted = live;
     drop();
-    el = toast([verChip(live), " is ready"], { action: ["Reload", () => ((el = null), reload())], ms: Infinity, dismiss: true });
+    el = toast([verChip(shownAs), " is ready"], { action: ["Reload", () => ((el = null), reload())], ms: Infinity, dismiss: true });
   };
   /** Read the tool's live version; `reloaded`: the screen shows it now. */
   // `auto`: the Inbox's poll saw a build end (the page's own look, not the owner's).
@@ -191,7 +194,8 @@ function readyNote(c, { setVersion, reload, drawerSays }) {
     const now = (await caps(true, { poll: auto }).catch(() => new Map())).get(c.id);
     if (!now?.version) return;
     live = now.version;
-    setVersion(live);
+    shownAs = now.official ?? live;
+    setVersion(shownAs);
     if (reloaded) (onScreen = noted = live), drop();
     else show();
   };

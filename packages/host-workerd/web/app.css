@@ -871,3 +871,8 @@ body.routing::before { content: ""; position: fixed; z-index: 1000; top: 0; left
 .upd-sheet .upd-off { align-self: flex-start; padding: 0; margin-top: 4px; min-height: 0; font-size: var(--fs-sm); }
 .upd-off-band { align-items: center; gap: var(--s3); flex-wrap: wrap; color: var(--text-2); }
 } /* @layer hewn */
+/* A version on an Official App's page (#672): the whole row opens its Source code, whose link is the row's only arrow. */
+.list > li.hub-version { cursor: pointer; align-items: flex-start; }
+.list > li.hub-version > .pill.ver { margin-top: 2px; }
+/* Its date over its Source code ›, at the right, so the line has the row's width. */
+.hub-version-side { flex: none; align-items: flex-end; gap: 2px; }

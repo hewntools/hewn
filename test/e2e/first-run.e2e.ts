@@ -2347,7 +2347,7 @@ try {
     await page.locator(".start-options").waitFor();
   });
 
-  await step("a version has one look everywhere, an outline chip with the live one green; an Official App shows Official Apps' number on its page, its install and Info, and says it in words in Versions, newest first; no dot stands between a word and the chip (#672)", async () => {
+  await step("a version has one look everywhere, an outline chip with the live one green; an Official App shows Official Apps' number on its page, its install, Info and its top bar, and says it in words in Versions, newest first; no dot stands between a word and the chip (#672)", async () => {
     const official = `v${(await (await page.request.get(`${web}/api/hub/habits`)).json()).version}`;
     await page.goto(`${web}/#/new/tools/habits`);
     const head = page.locator(".info-head");
@@ -2364,7 +2364,7 @@ try {
     await code.locator("button.mono").first().waitFor();
     const said = `${await code.locator(".sheet-head").innerText()}\n${await code.locator(".eyebrow").first().innerText()}`;
     if (said.includes("·")) throw new Error(`a dot in the Source code sheet: ${said}`);
-    if (!new RegExp(`^${official} \\d+ files$`, "i").test((await code.locator(".eyebrow").first().innerText()).trim())) throw new Error(`the files line: ${await code.locator(".eyebrow").first().innerText()}`);
+    if (!/^\d+ files$/i.test((await code.locator(".eyebrow").first().innerText()).trim())) throw new Error(`the files line: ${await code.locator(".eyebrow").first().innerText()}`);
     await code.getByRole("button", { name: "Done", exact: true }).click();
     await code.waitFor({ state: "detached" });
     await sheet.getByRole("button", { name: "Install", exact: true }).click();
@@ -2381,9 +2381,9 @@ try {
       const row = page.locator("main li").first();
       await row.locator(".pill.ver.live", { hasText: "v1" }).waitFor();
       await row.getByText(`Installed from Official Apps, version ${official.slice(1)}`).waitFor();
-      // The tool's own top bar: the outline chip.
+      // The app's own top bar: the outline chip, with Official Apps' number as on Info.
       await page.goto(`${web}/#/app/habits`);
-      await page.locator(".topbar .pill.ver", { hasText: /^v1$/ }).waitFor();
+      await page.locator(".topbar .pill.ver", { hasText: new RegExp(`^${official}$`) }).waitFor();
     } finally {
       await sv.admin("call", { method: "archive", args: ["habits"] }).catch(() => {});
       await sv.admin("call", { method: "purge", args: ["habits", "habits"] }).catch(() => {});

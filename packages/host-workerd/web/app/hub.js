@@ -330,7 +330,7 @@ async function hubToolPage(id, q) {
             "div",
             { class: "card info-section" },
             h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "Versions")),
-            h("ul", { class: "list" }, [...t.versions].sort((a, b) => b.version - a.version).map((v) => h("li", { class: "link", tabindex: 0, onclick: source, onkeydown: (e) => e.key === "Enter" && source() }, h("div", { class: "grow col" }, h("span", {}, verChip(v.version)), h("span", { class: "sub" }, `${v.line} · ${new Date(v.date).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" })}`)), h("span", { class: "faint install-source" }, btnGlyph("code"), h("span", {}, "Source code ›"))))),
+            h("ul", { class: "list" }, [...t.versions].sort((a, b) => b.version - a.version).map((v) => h("li", { class: "hub-version", tabindex: 0, onclick: source, onkeydown: (e) => e.key === "Enter" && source() }, verChip(v.version), h("span", { class: "grow" }, v.line), h("span", { class: "col hub-version-side" }, h("span", { class: "small faint" }, new Date(v.date).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" })), h("span", { class: "faint install-source" }, btnGlyph("code"), h("span", {}, "Source code ›")))))),
           ),
         ),
       ),
