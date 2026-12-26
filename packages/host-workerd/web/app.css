@@ -378,6 +378,12 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
    a row opens or not. */
 .list.activity > li::after { content: "›"; flex: none; width: 12px; text-align: center; color: var(--text-3); font-size: 18px; }
 .list.activity > li:not(.link)::after { visibility: hidden; }
+/* A long app name stays inside the row's text column: the column may shrink, the name ends in an ellipsis. */
+.list.activity > li > .grow { min-width: 0; }
+.list.activity .row.tight.wrap { min-width: 0; }
+.list.activity .row.tight.wrap > .cap-ref { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; --cap-lift: 0px; }
+.list.activity .row.tight.wrap > .cap-ref > .app-icon { flex: none; }
+.list.activity .row.tight.wrap > .cap-ref > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .list > li[aria-expanded="true"]::after { transform: rotate(90deg); }
 /* An opened row (also the Inbox's Recent): what it opens to sits under its line, from the text's edge (past the 8px dot
    and the row's gap) to the time's edge (before the chevron's 12px and the gap), so the dot, who, when and chevron

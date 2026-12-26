@@ -200,10 +200,12 @@ function activityRow(g, all, showCap) {
               ? [h("span", { class: "mono" }, gWhat)]
               : [g.grant];
     const verb = gKind === "host" ? "reach" : "use";
-    if (g.outcome === "approve") (dot = "ok"), (text = ref ? on(`${who} allowed`, ref, `to ${verb}`, ...grant) : on(`${who} allowed`, ...grant));
-    else if (g.outcome === "revoke" && g.actor === "platform") text = ref ? on(ref, `no longer ${verb === "reach" ? "reaches" : "uses"}`, ...grant) : on("No longer used:", ...grant);
-    else if (g.outcome === "revoke") text = ref ? on("Took back", ...grant, "from", ref) : on("Took back", ...grant);
-    else if (g.outcome === "decline") text = ref ? on(`${who} said no to`, ref, `${verb === "reach" ? "reaching" : "using"}`, ...grant) : on(`${who} said no to`, ...grant);
+    // Words and the grant's own words in one span, so the row's gap doesn't double a space: "to use the standard model".
+    const lead = (words) => (typeof grant[0] === "string" ? [`${words} ${grant[0]}`, ...grant.slice(1)] : [words, ...grant]);
+    if (g.outcome === "approve") (dot = "ok"), (text = ref ? on(`${who} allowed`, ref, lead(`to ${verb}`)) : on(lead(`${who} allowed`)));
+    else if (g.outcome === "revoke" && g.actor === "platform") text = ref ? on(ref, lead(`no longer ${verb === "reach" ? "reaches" : "uses"}`)) : on(lead("No longer used:"));
+    else if (g.outcome === "revoke") text = ref ? on(lead("Took back"), "from", ref) : on(lead("Took back"));
+    else if (g.outcome === "decline") text = ref ? on(`${who} said no to`, ref, lead(verb === "reach" ? "reaching" : "using")) : on(lead(`${who} said no to`));
     else (dot = "warn"), (text = on(`${who} asked for access`, ref && ["for", ref]));
   }
   const href = g.kind === "build" ? `#/b/${g.buildId}` : null;
