@@ -302,6 +302,8 @@ export interface VisualWidget {
   view: unknown;
   /** A widget the tool draws: its layout file, named in what the check says about it. */
   layout?: string;
+  /** What the check's lines call it with its size ("Notes, small"): its title, with its name only when two widgets share a title. */
+  label?: string;
 }
 
 export interface VisualCheckResult {
