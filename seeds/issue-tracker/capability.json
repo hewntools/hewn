@@ -5,7 +5,7 @@
   "description": "Follows whole repositories (their open issues) or single issues, read through the GitHub connection's list_issues and get_issue. It keeps each issue as GitHub last gave it and as you last saw it, so it can say what changed: new, closed, reopened, new comments, labels, a new title. Your priority and note on an issue stay in the tool. A single pull request can be followed like an issue. What needs attention: anything changed since you looked; your priority orders it.",
   "abi": "2.8",
   "license": "Apache-2.0",
-  "hue": 192,
+  "hue": 205,
   "tags": [
     "github",
     "issues",
