@@ -554,8 +554,7 @@
 
   function renderBar() {
     const p = S.place;
-    const zone = p.timezone.replace(/_/g, " ");
-    const there = p.timezone === BROWSER_TZ ? `Times in ${esc(zone)}` : `${esc(zone)} time, ${hhmm(Date.now())} there`;
+    const there = `${hhmm(Date.now())} in ${esc(p.name)}`;
     region("r-bar").innerHTML = `<header class="place-bar">
       <span class="brand-glyph">${glyph(30)}</span>
       <div class="place-id"><h1>${esc(p.name)}</h1>
@@ -573,7 +572,6 @@
     let verdict;
     // Nothing here fetches on a tap: the screen fetches when it opens (again if what's stored is older than the
     // sources' half-hour cache), and a schedule keeps tonight fresh.
-    const scheduleHint = `<p class="schedule-hint">To have tonight ready each evening, turn on the schedule in Info › Schedules.</p>`;
     if (t) {
       verdict = `<div class="verdict" data-rating="${esc(t.rating)}">
         ${head}
@@ -582,7 +580,6 @@
         ${t.verdict ? `<p class="verdict-line">${esc(t.verdict)}</p>` : ""}
         <p class="reason">${esc(t.reason)}</p>
         <div class="actions-row"><span class="fetched">Fetched ${esc(fetchedText(t.fetched_at))}${S.fetch === "fetching" ? "<br>Updating…" : S.fetch === "failed" ? "<br>Couldn't update" : ""}</span></div>
-        ${scheduleHint}
       </div>`;
     } else if (S.fetch === "fetching") {
       verdict = `<div class="verdict" data-rating="unknown">
@@ -595,7 +592,6 @@
         ${head}
         <div class="word muted-word">No forecast yet</div>
         ${failed ? `<div class="notice info">Couldn't get tonight's forecast. You may be offline, or NOAA and MET Norway aren't allowed yet. It's tried again the next time the app opens.</div>` : ""}
-        ${scheduleHint}
       </div>`;
     }
 
@@ -779,25 +775,31 @@
       </div>
       <div class="picks-label">Well-known aurora spots</div>
       <div class="picks">${PICKS.map((k, i) => `<button type="button" class="chip plain" data-act="pick" data-i="${i}">${esc(k.name)}</button>`).join("")}</div>
-      <label class="field"><span class="label">Name</span>
-        <input type="text" name="name" autocomplete="off" placeholder="e.g. Cabin by the lake" value="${v(p?.name)}"></label>
-      <div class="grid2">
-        <label class="field"><span class="label">Latitude</span>
-          <input type="text" name="latitude" autocomplete="off" placeholder="69.65" value="${v(p?.latitude)}">
-          <span class="hint">Decimal degrees, north positive</span></label>
-        <label class="field"><span class="label">Longitude</span>
-          <input type="text" name="longitude" autocomplete="off" placeholder="18.96" value="${v(p?.longitude)}">
-          <span class="hint">Decimal degrees, east positive</span></label>
+      <div class="move-confirm" hidden>
+        <div class="notice move-warn"></div>
+        <div class="form-actions"><button type="button" class="primary" data-act="move">Move and clear nights</button></div>
       </div>
-      <label class="field"><span class="label">Time zone</span>
-        <input type="text" name="timezone" list="tz-list" autocomplete="off" spellcheck="false" value="${v(p?.timezone ?? BROWSER_TZ)}"></label>
-      ${tzDatalist()}
-      <div class="notice move-warn" hidden></div>
+      <details class="coords">
+        <summary>Enter coordinates</summary>
+        <label class="field"><span class="label">Name</span>
+          <input type="text" name="name" autocomplete="off" placeholder="e.g. Cabin by the lake" value="${v(p?.name)}">
+          <span class="field-error" hidden></span></label>
+        <div class="grid2">
+          <label class="field"><span class="label">Latitude</span>
+            <input type="text" name="latitude" autocomplete="off" placeholder="69.65" value="${v(p?.latitude)}">
+            <span class="field-error" hidden></span></label>
+          <label class="field"><span class="label">Longitude</span>
+            <input type="text" name="longitude" autocomplete="off" placeholder="18.96" value="${v(p?.longitude)}">
+            <span class="field-error" hidden></span></label>
+        </div>
+        <label class="field"><span class="label">Time zone</span>
+          <input type="text" name="timezone" list="tz-list" autocomplete="off" spellcheck="false" value="${v(p?.timezone ?? BROWSER_TZ)}">
+          <span class="field-error" hidden></span></label>
+        ${tzDatalist()}
+        <div class="form-actions"><button type="submit" class="primary">Save place</button></div>
+      </details>
       <div class="notice danger form-error" role="alert" hidden></div>
-      <div class="form-actions">
-        <button type="submit" class="primary">Save place</button>
-        ${first ? "" : `<button type="button" class="ghost" data-act="cancel-place">Cancel</button>`}
-      </div>
+      ${first ? "" : `<div class="form-actions"><button type="button" class="ghost" data-act="cancel-place">Cancel</button></div>`}
     </form>`;
   }
 
@@ -839,23 +841,37 @@
   function wireForm(form, first) {
     const f = (n) => form.elements.namedItem(n);
     const errBox = form.querySelector(".form-error");
+    const confirmBox = form.querySelector(".move-confirm");
     const warn = form.querySelector(".move-warn");
     const submit = form.querySelector("button[type=submit]");
+    const coords = form.querySelector("details.coords");
+
+    /** What saving there clears: the nights stored for the place now, when the coordinates or the zone change. */
+    const clears = (lat, lon, timezone) => {
+      if (first || !S.place || !S.nights.length) return null;
+      if (lat === S.place.latitude && lon === S.place.longitude && timezone === S.place.timezone) return null;
+      const n = S.nights.length;
+      return n < S.limit ? `the ${plural(n, "night", "nights")} stored for ${S.place.name}` : `all nights stored for ${S.place.name}`;
+    };
 
     const checkMove = () => {
-      if (first || !S.place) return;
       const lat = parseCoord(f("latitude").value), lon = parseCoord(f("longitude").value);
-      const moved = Number.isFinite(lat) && Number.isFinite(lon) && (lat !== S.place.latitude || lon !== S.place.longitude);
-      const n = S.nights.length;
-      if (moved && n) {
-        const what = n < S.limit ? `the ${plural(n, "night", "nights")} stored for ${S.place.name}` : `all nights stored for ${S.place.name}`;
-        warn.textContent = `New coordinates clear ${what}. Renaming alone keeps them.`;
-        warn.hidden = false;
-        submit.textContent = "Move and clear nights";
-      } else {
-        warn.hidden = true;
-        submit.textContent = "Save place";
-      }
+      const what = Number.isFinite(lat) && Number.isFinite(lon) ? clears(lat, lon, f("timezone").value.trim()) : null;
+      submit.textContent = what ? "Move and clear nights" : "Save place";
+    };
+
+    /** A field's own line under it, with the red border; empty text clears both. */
+    const fieldSays = (name, text) => {
+      const input = f(name);
+      const line = input.closest("label").querySelector(".field-error");
+      if (text) input.setAttribute("aria-invalid", "true");
+      else input.removeAttribute("aria-invalid");
+      line.textContent = text || "";
+      line.hidden = !text;
+    };
+    const clearSays = () => {
+      for (const n of ["name", "latitude", "longitude", "timezone"]) fieldSays(n, "");
+      errBox.hidden = true;
     };
 
     f("latitude").addEventListener("input", (e) => {
@@ -864,9 +880,54 @@
       checkMove();
     });
     f("longitude").addEventListener("input", checkMove);
-    for (const el of form.querySelectorAll("input")) el.addEventListener("input", () => el.removeAttribute("aria-invalid"));
+    f("timezone").addEventListener("input", checkMove);
+    for (const n of ["name", "latitude", "longitude", "timezone"]) f(n).addEventListener("input", () => fieldSays(n, ""));
 
-    // Find a place: its name goes to the search, and a place picked from what comes back fills the fields.
+    /** Save a place: shut the form and load tonight there, or say what's wrong under the field it's about. */
+    let saving = false;
+    const save = async (place, button) => {
+      if (saving) return;
+      saving = true;
+      clearSays();
+      const label = button?.textContent;
+      if (button) { button.disabled = true; button.textContent = "Saving…"; }
+      const r = await call("set_place", place);
+      saving = false;
+      if (button) { button.disabled = false; button.textContent = label; }
+      if (!r.ok) {
+        // Each problem the server names goes under its field; anything else in the notice below.
+        const marks = [["timezone", /time zone/i], ["latitude", /latitude/i], ["longitude", /longitude/i], ["name", /name/i]];
+        const rest = [];
+        for (const part of String(r.message || "That place couldn't be saved").split(/\.\s+/)) {
+          const hit = marks.find(([, re]) => re.test(part));
+          if (hit) fieldSays(hit[0], /[.!?]$/.test(part) ? part : part + ".");
+          else if (part.trim()) rest.push(/[.!?]$/.test(part) ? part : part + ".");
+        }
+        if (form.querySelector("[aria-invalid=true]")) {
+          coords.open = true;
+          form.querySelector("[aria-invalid=true]").focus();
+        }
+        if (rest.length) { errBox.textContent = rest.join(" "); errBox.hidden = false; }
+        return;
+      }
+      const before = S.place;
+      S.place = r.value;
+      S.formOpen = false;
+      S.tonight = null;
+      S.dark = null;
+      S.fetch = "idle";
+      S.autoTried = false;
+      S.selected = null;
+      Object.keys(ribbons).forEach((k) => delete ribbons[k]);
+      Object.keys(skies).forEach((k) => delete skies[k]);
+      shell();
+      renderBar();
+      region("r-tonight").innerHTML = `<div class="loading" aria-hidden="true"><span class="skeleton" style="width:100%;height:180px;margin-top:24px"></span></div>`;
+      toast(before ? `Watching from ${S.place.name}` : `Saved ${S.place.name}`);
+      await loadTonight();
+    };
+
+    // Find a place: its name goes to the search, and a place picked from what comes back is saved at once.
     const status = form.querySelector(".search-status");
     const found = form.querySelector(".found");
     let hits = [];
@@ -893,76 +954,44 @@
       if (e.key === "Enter") { e.preventDefault(); search(); }
     });
 
-    const fill = (k) => {
-      f("name").value = k.name;
-      f("latitude").value = k.latitude;
-      f("longitude").value = k.longitude;
-      f("timezone").value = k.timezone;
-      for (const el of form.querySelectorAll("input")) el.removeAttribute("aria-invalid");
-      errBox.hidden = true;
+    // A place picked (found or a well-known spot) fills the fields and is saved; one that clears nights asks first.
+    let pending = null;
+    const pick = (k, button) => {
+      const place = { name: k.name, latitude: k.latitude, longitude: k.longitude, timezone: k.timezone };
+      f("name").value = place.name;
+      f("latitude").value = place.latitude;
+      f("longitude").value = place.longitude;
+      f("timezone").value = place.timezone;
       checkMove();
-      submit.focus();
+      const what = clears(place.latitude, place.longitude, place.timezone);
+      if (!what) { confirmBox.hidden = true; return save(place, button); }
+      pending = place;
+      warn.textContent = `Moving to ${place.name} clears ${what}.`;
+      confirmBox.hidden = false;
+      confirmBox.querySelector("[data-act=move]").focus();
     };
     form.addEventListener("click", (e) => {
       if (e.target.closest("[data-act=search]")) { search(); return; }
+      const move = e.target.closest("[data-act=move]");
+      if (move && pending) { save(pending, move); return; }
       const hit = e.target.closest("[data-act=found]");
-      if (hit) {
-        fill(hits[Number(hit.dataset.i)]);
-        found.hidden = true;
-        status.textContent = "";
-        return;
-      }
+      if (hit) { pick(hits[Number(hit.dataset.i)], hit); return; }
       const b = e.target.closest("[data-act=pick]");
-      if (b) fill(PICKS[Number(b.dataset.i)]);
+      if (b) pick(PICKS[Number(b.dataset.i)], b);
     });
     form.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && !first) { S.formOpen = false; renderForm(); renderBar(); region("r-bar")?.querySelector("[data-act=change-place]")?.focus(); }
     });
 
+    // Entered by hand: each field checked here first, each problem under its field.
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (submit.disabled) return;
-      errBox.hidden = true;
+      clearSays();
       const lat = parseCoord(f("latitude").value), lon = parseCoord(f("longitude").value);
-      const local = [];
-      if (lat === null || Number.isNaN(lat)) { local.push("Latitude needs a number in decimal degrees, e.g. 69.65"); f("latitude").setAttribute("aria-invalid", "true"); }
-      if (lon === null || Number.isNaN(lon)) { local.push("Longitude needs a number in decimal degrees, e.g. 18.96"); f("longitude").setAttribute("aria-invalid", "true"); }
-      if (local.length) {
-        errBox.textContent = local.join(". ") + ".";
-        errBox.hidden = false;
-        form.querySelector("[aria-invalid=true]")?.focus();
-        return;
-      }
-      const label = submit.textContent;
-      submit.disabled = true;
-      submit.textContent = "Saving…";
-      const r = await call("set_place", { name: f("name").value, latitude: lat, longitude: lon, timezone: f("timezone").value.trim() });
-      submit.disabled = false;
-      submit.textContent = label;
-      if (!r.ok) {
-        const msg = r.message || "That place couldn't be saved.";
-        errBox.textContent = /[.!?]$/.test(msg) ? msg : msg + ".";
-        errBox.hidden = false;
-        const marks = [["name", /name/i], ["latitude", /latitude/i], ["longitude", /longitude/i], ["timezone", /time zone/i]];
-        for (const [n, re] of marks) if (re.test(msg)) f(n).setAttribute("aria-invalid", "true");
-        form.querySelector("[aria-invalid=true]")?.focus();
-        return;
-      }
-      const before = S.place;
-      S.place = r.value;
-      S.formOpen = false;
-      S.tonight = null;
-      S.dark = null;
-      S.fetch = "idle";
-      S.autoTried = false;
-      S.selected = null;
-      Object.keys(ribbons).forEach((k) => delete ribbons[k]);
-      Object.keys(skies).forEach((k) => delete skies[k]);
-      shell();
-      renderBar();
-      region("r-tonight").innerHTML = `<div class="loading" aria-hidden="true"><span class="skeleton" style="width:100%;height:180px;margin-top:24px"></span></div>`;
-      toast(before ? `Watching from ${S.place.name}` : `Saved ${S.place.name}`);
-      await loadTonight();
+      if (lat === null || Number.isNaN(lat)) fieldSays("latitude", "Write a number in decimal degrees, north positive, e.g. 69.65.");
+      if (lon === null || Number.isNaN(lon)) fieldSays("longitude", "Write a number in decimal degrees, east positive, e.g. 18.96.");
+      if (form.querySelector("[aria-invalid=true]")) { form.querySelector("[aria-invalid=true]").focus(); return; }
+      await save({ name: f("name").value, latitude: lat, longitude: lon, timezone: f("timezone").value.trim() }, submit);
     });
   }
 
