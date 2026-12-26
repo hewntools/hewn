@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Activity: All · Builds · Calls · Access.
-import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip } from "../kit.js";
+import { actorLabel, ago, api, rememberSchedules, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip } from "../kit.js";
 import { changeLine } from "./brief.js";
 import { askedBy, buildModelWords, chargeWords, kindWord, LIVE_BUILD, milestones, mmss, retryable, unresolvedFailures, waitingPill } from "./build.js";
 import { go, goAfter, hues, onLeave, page, put, stillHere } from "./frame.js";
@@ -207,7 +207,8 @@ async function activityPage(q) {
   const capability = q.get("capability") ?? "";
   const agent = q.get("agent") ?? "";
   const viewKey = ACTIVITY_VIEWS.some(([k]) => k === q.get("view")) ? q.get("view") : "all";
-  const [all, agents] = await Promise.all([caps(true), api("/agents").catch(() => [])]);
+  const [all, agents, schedules] = await Promise.all([caps(true), api("/agents").catch(() => []), api("/schedules").catch(() => [])]);
+  rememberSchedules(schedules);
   if (!here()) return;
   setWallpaper(await hues(capability && all.get(capability) ? [tintOf(all.get(capability))] : []));
   if (!here()) return;

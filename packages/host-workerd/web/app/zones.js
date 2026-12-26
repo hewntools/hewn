@@ -1,5 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Time zones in words (no DOM here: the tests read it).
+const DAYS = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
+/** "09:30" as this browser writes a time: "9:30 AM" in the US, "09:30" in Sweden. */
+export const clockWords = (hhmm, locale) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm ?? "");
+  if (!m) return hhmm ?? "";
+  return new Date(2000, 0, 1, Number(m[1]), Number(m[2])).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
+};
+/** A schedule's cadence in words: "daily at 9:30 AM", "weekly on Monday at 07:00", "hourly"; a cron one as written. */
+export const cadenceWords = (cadence, locale) => {
+  const c = String(cadence ?? "").trim();
+  const daily = /^daily (\d{1,2}:\d{2})$/.exec(c);
+  if (daily) return `daily at ${clockWords(daily[1], locale)}`;
+  const weekly = /^weekly (mon|tue|wed|thu|fri|sat|sun) (\d{1,2}:\d{2})$/.exec(c);
+  if (weekly) return `weekly on ${DAYS[weekly[1]]} at ${clockWords(weekly[2], locale)}`;
+  return c;
+};
+
 /**
  * A time zone in words: its city and its name in the browser's language, "Stockholm (Central European Time)",
  * not its id "Europe/Stockholm". One without a city (UTC, Etc/GMT+5) is its name alone.
