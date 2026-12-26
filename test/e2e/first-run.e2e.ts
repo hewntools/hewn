@@ -1945,7 +1945,7 @@ try {
     if (/reaches|Your GitHub token/.test(said)) throw new Error(`GitHub's card in Official Tools: "${said}" (no hosts, no secret)`);
     await page.goto(`${web}/#/new/tools/github`);
     // Source code ›, with the code glyph before its words (#675).
-    await page.locator(".install-source", { hasText: "Source code ›" }).locator(".btn-glyph").waitFor();
+    await page.locator(".hub-what .install-source", { hasText: "Source code ›" }).locator(".btn-glyph").waitFor();
     const key = page.locator(".secret-card");
     await key.getByText("A GitHub token", { exact: true }).waitFor();
     await key.getByText("Paste it under Connections › GitHub › Set up once it's installed. Only this connection can use it.", { exact: true }).waitFor();
@@ -6046,6 +6046,27 @@ export const operations = {
         const phone = await ctx.newPage();
         const onPhone = await roomUnder(phone);
         if (onPhone.lines <= oneLine.lines || Math.abs(onPhone.under - oneLine.under) > 2) throw new Error(`on a phone, the room under a folder's last row: ${onPhone.under} px under two lines, ${oneLine.under} px under one on a desktop`);
+        // Its tools at Home's spacing, at each of the three (#675): the panel is outside Home's container, whose phone
+        // rules it takes from Home as Home has them, inside the panel.
+        for (const density of ["compact", "between", "spacious"]) {
+          await okJson(`Home at ${density}`, ownerApi("/home/layout", "PUT", { entries: (await okJson("Home", ownerApi("/home"))).layout.map(storedEntry), density }));
+          await phone.goto(`${web}/#/`);
+          await phone.reload();
+          await phone.locator(`.home-grid.d-${density} > .tile[data-folder]`).click();
+          await phone.locator("dialog.folder[open]").waitFor();
+          const at = await phone.evaluate(() => {
+            const home = getComputedStyle(document.querySelector(".home-grid:not(.folder-grid)")!);
+            const grid = document.querySelector("dialog.folder .folder-grid")!;
+            const g = getComputedStyle(grid);
+            const d = document.querySelector("dialog.folder")!.getBoundingClientRect();
+            const r = grid.getBoundingClientRect();
+            return { step: [home.getPropertyValue("--step").trim(), g.getPropertyValue("--step").trim()], rows: [home.rowGap, g.rowGap], inside: r.left >= d.left && r.right <= d.right };
+          });
+          await phone.keyboard.press("Escape");
+          await phone.locator("dialog.folder").waitFor({ state: "detached" });
+          if (at.step[0] !== at.step[1] || at.rows[0] !== at.rows[1] || !at.inside) throw new Error(`on a phone at ${density}, an open folder: ${JSON.stringify(at)} (Home's step and row gap, inside the panel)`);
+        }
+        await okJson("Home at Between again", ownerApi("/home/layout", "PUT", { entries: (await okJson("Home", ownerApi("/home"))).layout.map(storedEntry), density: before.density ?? "between" }));
         await phone.locator(".home-edit").tap();
         await phone.locator(".home-grid.editing").waitFor();
         const phoneGaps = await barGaps(phone);
@@ -8220,8 +8241,8 @@ export const operations = {
       if (keyed.open !== 1 || !keyed.focused || !keyed.ring) throw new Error(`${browserName}: Shift+F10 on a tool: ${said(keyed)} (its menu, the first line focused with a ring)`);
       await closeMenu(p);
 
-      // Item 4: a long press on Home's empty space: no selection while the finger rests, then Home's own menu, Edit
-      // Home, as a right-click there gives, its line without a ring.
+      // Item 4: a long press on Home's empty space: no selection while the finger rests, then Home's own menu (Add
+      // widget, New… and Edit Home, #677), as a right-click there gives, its first line focused without a ring.
       await p.evaluate(() => scrollTo(0, 0));
       await ringedTool(p);
       const empty = await emptySpace(p);
@@ -8244,6 +8265,17 @@ export const operations = {
       await closeMenu(p);
       // A selection that starts once the finger has lifted is the page's own again.
       if (await selectRefused(p)) throw new Error(`${browserName}: after a long press on Home's empty space, text is still refused its selection`);
+      // Its Add widget opens the sheet that adds one; its New… goes to New (#677).
+      await p.mouse.click(empty.x, empty.y, { button: "right" });
+      await p.locator(".menu.context [role=menuitem]", { hasText: "Add widget" }).click();
+      await p.locator("dialog[open]", { hasText: "Add a widget" }).waitFor();
+      await p.keyboard.press("Escape");
+      await p.locator("dialog[open]").waitFor({ state: "detached" });
+      await p.mouse.click(empty.x, empty.y, { button: "right" });
+      await p.locator(".menu.context [role=menuitem]", { hasText: "New…" }).click();
+      await p.waitForURL(/#\/new$/);
+      await p.goBack();
+      await p.locator(".home-grid > .tile").first().waitFor();
       // Its Edit Home opens Edit Home; in Edit Home a held finger there opens no menu.
       await hold(empty);
       await p.waitForTimeout(800);

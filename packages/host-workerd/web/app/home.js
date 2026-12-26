@@ -230,7 +230,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
         tools: inside,
         open,
         // Short, so it needs no row of glyphs and no submenu (#389, way D).
-        items: () => [["Open", open, { icon: "open" }], ["Rename", () => f.el.rename(), { icon: "rename" }], "-", movesOf(f.el), !grid.classList.contains("editing") && ["Edit Home", () => enterEdit(), { icon: "home" }], "--", ["Remove folder", () => removeFolder(f), { danger: true, icon: "remove" }]],
+        items: () => [["Open", open, { icon: "open" }], ["Rename", () => f.el.rename(), { icon: "rename" }], "-", movesOf(f.el), !grid.classList.contains("editing") && ["Edit Home", () => enterEdit(), { icon: "change" }], "--", ["Remove folder", () => removeFolder(f), { danger: true, icon: "remove" }]],
         // Renamed: saved at once, and in A–Z order it moves to its new place. In Edit Home, with the order's choice, as
         // a folder's other changes are (saveEntries).
         renamed: (name) => ((f.name = name), names.set(f.el, name), sort && inOrder(), save(grid.classList.contains("editing")).catch(fail)),
@@ -1444,6 +1444,25 @@ function folderTile(f, members, { tools = [], open, items, renamed }) {
 }
 
 /**
+ * An open folder's tools at Home's spacing (#675). The panel is on the page's body, outside Home's `container: home`,
+ * so Home's phone rules never reach its d- class: it takes Home's --step and --gap-y as Home has them now, its
+ * columns narrower only where a row of them wouldn't fit inside the panel (a phone at Spacious).
+ */
+function atHomesSpacing(grid, count) {
+  const home = document.querySelector(".home-grid:not(.folder-grid)");
+  if (!home) return;
+  const hs = getComputedStyle(home);
+  const step = Number(hs.getPropertyValue("--step"));
+  if (!step) return;
+  const panel = getComputedStyle(grid.parentElement);
+  const room = parseFloat(panel.maxWidth === "none" ? panel.width : panel.maxWidth) - parseFloat(panel.paddingLeft) - parseFloat(panel.paddingRight);
+  const cols = Math.min(count, Number(getComputedStyle(grid).getPropertyValue("--cols")) || 4);
+  const gap = parseFloat(hs.columnGap) || 22;
+  grid.style.setProperty("--step", String(Math.min(step, Math.floor((room + gap) / cols))));
+  grid.style.setProperty("--gap-y", hs.rowGap);
+}
+
+/**
  * A folder, open: a glass panel over Home with its name and its tools on Home's own tiles. A tap outside it, or Esc,
  * closes it. `editing()`: Edit Home is open, where a tool in it is dragged and never opened. A tool dragged past the
  * panel's edge is on Home from there on: `out(el)` puts its tile there, and the panel closes. `byTouch`: Home's move
@@ -1516,6 +1535,7 @@ function openFolder(f, tiles, { density = "between", editing = () => false, out,
   }
   document.body.append(dlg);
   dlg.showModal();
+  atHomesSpacing(inner, tiles.length);
   // The focus it moves, onto its first tool as it opens and back to its tile as it closes, has a ring for a keyboard
   // only: after a tap or a click there is none (kit.js, quietFocus).
   quietFocus();
