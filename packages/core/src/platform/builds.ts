@@ -1851,8 +1851,8 @@ export class Builds extends Domain {
     if (builder !== "claude" || this.platform.claudeRunsOn() !== "key") return { line: "" };
     const key = this.platform.runsOnKey(builder);
     return key
-      ? { apiKey: key, ranOn: "key", line: "runs on your Anthropic API key (Settings › AI › Runs on)" }
-      : { ranOn: "sign-in", line: "runs on your sign-in (no API key set)" };
+      ? { apiKey: key, ranOn: "key", line: "runs on your Anthropic secret (Settings › AI › Runs on)" }
+      : { ranOn: "sign-in", line: "runs on your sign-in (no Anthropic secret set)" };
   }
 
   /** A line in a run's history, and on the platform log and the build's transcript. */
@@ -2523,7 +2523,7 @@ export class Builds extends Domain {
 
   // ---------- helpers ----------
 
-  /** The Agent Skill "build a Hewn tool": this Hewn's brief for a client that writes a tool itself (`skillText`). */
+  /** The Agent Skill "build a Hewn app": this Hewn's brief for a client that writes an app itself (`skillText`). */
   skill(): string {
     return skillText(this.brief);
   }

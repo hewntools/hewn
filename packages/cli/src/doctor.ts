@@ -268,7 +268,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
       const label = cli?.label ?? agent;
       // Hewn's Docker image: Hewn downloads it, and it's signed in with the `docker compose exec` line.
       if (!which(cli?.bin ?? agent)) return { name, state: "fail", detail: `${label} isn't on PATH`, fix: cli && inImage((d.env ?? process.env)) ? `download it: docker compose exec hewn hewn builder fetch ${agent} (or pick it again in Settings › AI)` : `${cli ? cli.install : `install ${agent}`}, or pick another in Settings › AI` };
-      if (agent === "claude" && onKey) return { name, state: "ok", detail: `${label} found, runs on your Anthropic API key (Settings › AI › Runs on)${model}` };
+      if (agent === "claude" && onKey) return { name, state: "ok", detail: `${label} found, runs on your Anthropic secret (Settings › AI › Runs on)${model}` };
       const li = await loggedIn(agent);
       // Claude Code: its own sign-in on this Hewn, made once in the terminal.
       if (agent === "claude" && li === false) return { name, state: "fail", detail: `${label} isn't signed in on this Hewn: its builds stop until it is`, fix: claudeSignInCommand(d.home.root) };
@@ -285,7 +285,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
       // didn't make, stops every run on the sign-in; the Keychain not answering, maybe this once.
       const keychain = await (d.claudeKeychain ?? (() => claudeKeychain(d.home.root)))();
       if (keychain === "broken") add({ name: "Claude Code keychain", state: "fail", detail: "Claude Code's keychain on this Hewn isn't intact (its link or its password): its builds and talks stop until it's signed in again", fix: claudeSignInCommand(d.home.root) });
-      if (keychain === "foreign") add({ name: "Claude Code keychain", state: "fail", detail: keychainForeignHelp(d.home.root), fix: `move away what Hewn didn't make, then ${claudeSignInCommand(d.home.root)}` });
+      if (keychain === "foreign") add({ name: "Claude Code keychain", state: "fail", detail: keychainForeignHelp(d.home.root), fix: `move away the files from elsewhere, then ${claudeSignInCommand(d.home.root)}` });
       if (keychain === "unclear") add({ name: "Claude Code keychain", state: "warn", detail: "the Keychain didn't answer when Hewn opened Claude Code's keychain on this Hewn", fix: "run hewn doctor again in a moment" });
       // Talks it through on Claude Code, building on another: its sign-in has a line of its own.
       const talks = agent !== "claude" ? await loggedIn("claude") : true;
@@ -294,13 +294,13 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
       // The tripwire: Claude Code's announced change that would stop `claude -p` using the sign-in.
       const help = await (d.claudeHelp ?? claudeHelp)();
       const why = help && claudeBareDefault(help);
-      if (help) add(why ? { name: "Claude -p", state: "fail", detail: `${why}: builds and talks on the sign-in would fail`, fix: "keep the Claude Code version before this one until Hewn handles it, or set Runs on to Your API key in Settings › AI (docs/troubleshooting.md)" } : { name: "Claude -p", state: "ok", detail: "uses Claude Code's sign-in" });
+      if (help) add(why ? { name: "Claude -p", state: "fail", detail: `${why}: builds and talks on the sign-in would fail`, fix: "keep the Claude Code version before this one until a Hewn update handles it, or set Runs on to Your Anthropic secret in Settings › AI (docs/troubleshooting.md)" } : { name: "Claude -p", state: "ok", detail: "uses Claude Code's sign-in" });
     }
     // Its sandbox, and the intake's: each CLI still runs in it (a CLI update may need something it doesn't allow).
     const sandboxed = [...new Set([agent, cfg.intake])].filter((a): a is CliAgentName => !!a && isCliAgent(a) && which(CLI_AGENTS[a].bin));
     // On Linux a run reaches the internet through a socket in its folder: a Hewn folder too deep for one leaves it none.
     const tooLong = sandboxed.length && sb.ok ? egressPathTooLong(d.home.root, d.platform) : undefined;
-    if (tooLong) add({ name: "Builder sandbox", state: "fail", detail: tooLong, fix: "move Hewn's folder to a shorter path (HEWN_HOME)" });
+    if (tooLong) add({ name: "Builder sandbox", state: "fail", detail: tooLong, fix: "move the Hewn folder to a shorter path (HEWN_HOME)" });
     else if (sandboxed.length && sb.ok) {
       const probe = d.builderSandbox ?? ((cli: CliAgentName) => probeBuilderSandbox(cli, d.home.root, cli === "claude" ? { shared: claudeCaches(d.home.root) } : {}));
       let failed: Check | undefined;

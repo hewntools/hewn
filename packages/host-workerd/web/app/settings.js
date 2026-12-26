@@ -9,7 +9,6 @@ import { addSheet, agentModelsSheet, agentTileOf, buildJobs, builderFetchButton,
 import { applyTheme, THEME_KEY } from "./appearance.js";
 import { brandTile, browserZone, zoneWords, hewnMachine, hues, routeAgain, sandboxNotice, setSettings, settings, shortcutsDialog, stillHere, topBar, view } from "./frame.js";
 import { buildsChosen, jobModelOf, modelWords } from "./home.js";
-import { plural } from "./intake.js";
 import { allowanceWords, creditWords, modelsPage, PROVIDERS, usd } from "./models.js";
 import { instructionsSheet } from "./tool-actions.js";
 import { addressSheet, backupFolderSheet } from "./setup-sheets.js";
@@ -95,7 +94,7 @@ async function generalSection() {
     settingsCard(
       // Under its word on a phone: beside it, the choice cuts "Appearance" off on a narrow one.
       h("div", { class: "setting stack-narrow" }, h("div", { class: "grow" }, h("span", {}, "Appearance")), appearance),
-      setting("Time zone", `${zoneWords(zone)}${zone === browserZone() ? " · from this browser" : ""} · new schedules use it`, h("button", { class: "sm", onclick: () => timeZoneSheet(zone) }, "Change")),
+      setting("Time zone", zoneWords(zone), h("button", { class: "sm", onclick: () => timeZoneSheet(zone) }, "Change…")),
       !s.hosted && setting("Home keeps updating", "How long an open Home nobody touches keeps showing changes", idle),
       // Hosted: the host runs the sandbox.
       !s.hosted && setting("Sandbox", "Confines app code and its network access", sandbox),
@@ -123,11 +122,11 @@ function timeZoneSheet(current) {
 function runsOnSheet(current, keySet) {
   const CHOICES = [
     ["sign-in", "Your sign-in", "The Claude account Claude Code is signed in with on this Hewn."],
-    ["key", "Your API key", keySet ? "Your Anthropic key from Models, billed by Anthropic. Best for builds agents start while you're away." : "Add an Anthropic key under Models first."],
+    ["key", "Your Anthropic secret", keySet ? "The Anthropic secret from Models, billed by Anthropic. Best for builds agents start while you're away." : "Add an Anthropic secret under Models first."],
   ];
   return formSheet({
     title: "Runs on",
-    sub: "Which login Hewn starts Claude Code with, for your builds and agents' alike",
+    sub: "The login Claude Code uses, for your builds and your agents'",
     build: (close) => {
       const radios = CHOICES.map(([value, text, sub]) => {
         const r = h("input", { type: "radio", name: "runs-on", value, checked: value === current, disabled: value === "key" && !keySet && current !== "key", "aria-label": text });
@@ -137,7 +136,7 @@ function runsOnSheet(current, keySet) {
       save.addEventListener("click", () => {
         const chosen = radios.find((x) => x.r.checked);
         close();
-        if (chosen && chosen.value !== current) saveSettings({ claudeRunsOn: chosen.value }, `Claude Code runs on ${chosen.value === "key" ? "your API key" : "your sign-in"}`);
+        if (chosen && chosen.value !== current) saveSettings({ claudeRunsOn: chosen.value }, `Claude Code runs on ${chosen.value === "key" ? "your Anthropic secret" : "your sign-in"}`);
       });
       return [h("div", { class: "stack-xs" }, radios.map((x) => x.row)), sheetActions(h("button", { onclick: () => close() }, "Cancel"), save)];
     },
@@ -158,7 +157,7 @@ async function aiSection() {
   const catalogs = new Map([[s.builder, await api(`/tools/${enc(s.builder)}/models`).catch(() => null)]]);
   // Hewn's Docker image: a builder picked but not there yet (none downloading, none failed) isn't downloaded.
   const notYet = (t) => t.fetchable && !t.fetching && !t.fetchFailed;
-  const agentWords = (t) => (t.remote && ready(t) ? t.label : `${t.label}${t.remote ? "" : ` on ${machine.word}`} · ${ready(t) ? "signed in" : notYet(t) ? "Not downloaded" : t.fix ?? "not ready"}`);
+  const agentWords = (t) => (t.remote && ready(t) ? t.label : `${t.label}${t.remote ? "" : ` on ${machine.word}`}, ${ready(t) ? "signed in" : notYet(t) ? "Not downloaded" : t.fix ?? "not ready"}`);
   /** Who builds tools, on which model; Change picks the agent, Model… the model and effort. */
   const buildsRow = () => {
     const chosen = buildsChosen(s);
@@ -169,13 +168,13 @@ async function aiSection() {
         "div",
         { class: "grow" },
         h("span", { class: "strong" }, "Builds apps"),
-        h("span", { class: "sub row tight" }, chosen && builder ? [tile(builder), `${agentWords(builder)} · ${modelWords(jobModelOf(s, "builder"), catalogs.get(builder.name))}`] : "Not chosen"),
+        h("span", { class: "sub row tight" }, chosen && builder ? [tile(builder), `${agentWords(builder)}, ${modelWords(jobModelOf(s, "builder"), catalogs.get(builder.name))}`] : "Not chosen"),
       ),
       // Hewn's Docker image: download it (again) when it isn't there and isn't downloading.
       chosen && builderFetchButton(builder, again),
       chosen && builder && !builder.fetchable && h("button", { class: "sm", onclick: () => modelSheet(builder).then((saved) => saved && again()) }, "Model…"),
       // Hosted: the host builds; only the model and effort are the owner's.
-      !s.hosted && h("button", { class: "sm", onclick: () => jobPicker({ thenModel: true }).then(again) }, chosen ? "Change" : "Choose…"),
+      !s.hosted && h("button", { class: "sm", onclick: () => jobPicker({ thenModel: true }).then(again) }, chosen ? "Change…" : "Choose…"),
     );
   };
   const n = s.maxBuildAttempts;
@@ -197,7 +196,7 @@ async function aiSection() {
     h(
       "div",
       { class: "setting" },
-      h("div", { class: "grow" }, h("span", { class: "strong" }, "Runs on"), h("span", { class: "sub" }, onKey ? (anthropicKey ? "Your Anthropic API key" : "Your sign-in · no Anthropic key under Models") : "Your sign-in")),
+      h("div", { class: "grow" }, h("span", { class: "strong" }, "Runs on"), h("span", { class: "sub" }, onKey ? (anthropicKey ? "Your Anthropic secret" : "Your sign-in, with no Anthropic secret in Models") : "Your sign-in")),
       h("button", { class: "sm", onclick: () => runsOnSheet(s.claudeRunsOn ?? "sign-in", anthropicKey) }, "Change…"),
     );
   // As the server has it (the owner's ticks, else its default for this agent).
@@ -216,7 +215,7 @@ async function aiSection() {
   const instructions = h(
     "div",
     { class: "setting" },
-    h("div", { class: "grow" }, h("span", { class: "strong" }, "Instructions for building"), h("span", { class: "sub clip-1" }, rules.length ? `${plural(rules.length, "rule")} · ${rules.join(" · ")}` : "None yet · tell the intake a rule, or write one here")),
+    h("div", { class: "grow" }, h("span", { class: "strong" }, "Instructions for building", rules.length > 0 && h("span", { class: "count" }, String(rules.length))), h("span", { class: "sub clip-1" }, rules.length ? rules[0] : "None yet")),
     h("button", { class: "sm", onclick: () => instructionsSheet().then((saved) => saved && again()) }, "Edit…"),
   );
   // When your builder reads code by itself (an agent's tool, a file or a link you install) or only when you ask: each read is a model call.
@@ -233,7 +232,7 @@ async function aiSection() {
   const looking = h(
     "div",
     { class: "setting stack-narrow" },
-    h("div", { class: "grow" }, h("span", { class: "strong" }, "Second look for new apps"), h("span", { class: "sub" }, "Your builder looks at a new app's page once more before it's done: a critique of its design against what you asked for, then the craft, fixing its details. Each is another run")),
+    h("div", { class: "grow" }, h("span", { class: "strong" }, "Second look for new apps"), h("span", { class: "sub" }, "A critique of a new app's design against what you asked for, then a pass on its details. Each is another run.")),
     segmented(
       [["both", "Critique and craft"], ["critique", "Critique only"], ...(secondLook === "craft" ? [["craft", "Craft only"]] : []), ["off", "Off"]],
       secondLook,
@@ -275,18 +274,16 @@ async function aiSection() {
             // Hosted: included; what was used this month (it's implied who runs them).
             m?.host
               ? m.host.allowance
-                ? `${allowanceWords(m.host.allowance)} · builds, talks and apps that think`
+                ? `For builds, talks and apps that think. ${allowanceWords(m.host.allowance)}`
                 : m.host.charges.totals.length ? `${m.host.charges.totals.map(creditWords).join(", ")} used this month` : "Included"
               : prov
-                ? [providerTile(prov.id, 20), `${PROVIDERS[prov.id].label} API · your key · ${usd(m.spend.totalUsd)} of ${usd(m.spend.capUsd)} this month`]
-                : "No provider yet · your key, metered",
+                ? [providerTile(prov.id, 20), `${PROVIDERS[prov.id].label}, on your secret, ${usd(m.spend.totalUsd)} of ${usd(m.spend.capUsd)} this month`]
+                : "No provider yet",
           ),
         ),
         h("a", { class: "btn sm", href: "#/settings/ai/models" }, "Models ›"),
       ),
     ),
-    !builder?.remote && h("div", { class: "small faint" }, "Building runs on the agent's own account (a subscription, an API key or a cloud provider), including builds an agent asks for; Claude Code signs in once for this Hewn, or runs on your Anthropic key (Runs on). Thinking inside apps uses your model key, metered."),
-    h("div", { class: "small faint" }, "Agents that use your apps are on ", h("a", { href: "#/agents" }, "Agents"), "."),
   );
 }
 
@@ -333,13 +330,13 @@ async function remoteSection() {
     "remote",
     h("h1", { class: "flush" }, "Remote access"),
     // Hosted: the address is the host's; nothing to set up.
-    settingsCard(setting("Public address", remote?.url ? remote.url : settings?.hosted ? "Not set up yet" : "Not set: Hewn is only on this machine", !settings?.hosted && h("button", { class: "sm", onclick: setUp }, "Set up…"))),
+    settingsCard(setting("Public address", remote?.url ? remote.url : settings?.hosted ? "Not set up yet" : "Not set", !settings?.hosted && h("button", { class: "sm", onclick: setUp }, "Set up…"))),
     remote &&
       h(
         "div",
         { class: "card settings-card" },
         h("div", { class: "eyebrow card-eyebrow" }, "Passkeys"),
-        remote.passkeys.map((p) => setting(p.name, `${p.works ? "Passkey" : `For ${p.host}, not the current address`} · added ${ago(p.createdAt)} · last used ${p.lastUsedAt ? ago(p.lastUsedAt) : "never"}`, h("button", { class: "sm ghost danger", onclick: removePasskey(p) }, "Remove"))),
+        remote.passkeys.map((p) => setting(p.name, `${p.works ? "Passkey" : `For ${p.host}, not the current address`}, added ${ago(p.createdAt)}, last used ${p.lastUsedAt ? ago(p.lastUsedAt) : "never"}`, h("button", { class: "sm ghost danger", onclick: removePasskey(p) }, "Remove"))),
         !remote.passkeys.length && setting("None yet", settings?.hosted ? "Added on the device that uses them: sign in there from your account, then add one." : remote.url ? `Added on the device that uses them: sign in there with ${CLI} open --print, then add one.` : "Passkeys work on the public address."),
         // Not once this browser has one for this address (made here, or signed in with).
         remote.here === "public" && passkeysSupported() && !remote.passkeys.some((p) => p.works && knownPasskeys().includes(p.id)) && setting("Add a passkey", "On this device: it signs in with Face ID, a fingerprint or the screen lock", h("button", { class: "sm", onclick: addHere }, "Add passkey")),
@@ -348,7 +345,7 @@ async function remoteSection() {
       "div",
       { class: "card settings-card" },
       h("div", { class: "eyebrow card-eyebrow" }, "Signed-in browsers"),
-      sessions.map((x) => setting(deviceName(x.userAgent), `${x.current ? "This browser · " : ""}last used ${x.lastSeenAt ? ago(x.lastSeenAt) : "never"} · signed in ${x.createdAt ? ago(x.createdAt) : "earlier"}`, x.current ? h("button", { class: "sm", onclick: signOut }, "Sign out") : h("button", { class: "sm ghost danger", onclick: revoke(x) }, "Sign out"))),
+      sessions.map((x) => setting(deviceName(x.userAgent), `${x.current ? "This browser, last used" : "Last used"} ${x.lastSeenAt ? ago(x.lastSeenAt) : "never"}, signed in ${x.createdAt ? ago(x.createdAt) : "earlier"}`, h("button", { class: "sm ghost danger", onclick: x.current ? signOut : revoke(x) }, "Sign out"))),
     ),
   );
 }
@@ -378,7 +375,7 @@ async function dataSection() {
         typed.addEventListener("input", () => (yes.disabled = typed.value.trim() !== d.name));
         return [
           h("h2", { class: "title-ref" }, "Delete ", capRef(d, d.id, { size: 24 }), " forever?"),
-          h("div", { class: "muted dialog-body" }, "Its code, versions, data, logs and secrets are removed. This can't be undone; backups are the only way back."),
+          h("div", { class: "muted dialog-body" }, "The code, versions, data, logs and secrets are removed. This can't be undone. Backups are the only way back."),
           h("label", { class: "field" }, h("span", { class: "label" }, "Type ", h("b", {}, d.name), " to confirm"), typed),
           sheetActions(h("button", { onclick: () => close(false) }, "Cancel"), yes),
         ];
@@ -399,7 +396,7 @@ async function dataSection() {
     backupBtn.disabled = true;
     try {
       const b = await api("/backups", { method: "POST" });
-      toast(`Backed up · ${Math.round(b.bytes / 1024)} KB`);
+      toast(`Backed up, ${Math.round(b.bytes / 1024)} KB`);
       again();
     } catch (e) {
       backupBtn.disabled = false;
@@ -413,8 +410,8 @@ async function dataSection() {
   keep.addEventListener("change", () => saveSettings({ logRetentionDays: Number(keep.value) }, `Call logs: ${options.find(([v]) => v === Number(keep.value))[1].toLowerCase()}`));
   const sizes = [[50, "50 MB"], [100, "100 MB"], [250, "250 MB"], [500, "500 MB"], [1024, "1 GB"], [5120, "5 GB"]];
   if (!sizes.some(([v]) => v === s.toolDataLimitMB)) sizes.push([s.toolDataLimitMB, `${s.toolDataLimitMB} MB`]);
-  const limit = h("select", { class: "setting-select", "aria-label": "Each app's data" }, sizes.map(([v, l]) => h("option", { value: v, selected: v === s.toolDataLimitMB }, l)));
-  limit.addEventListener("change", () => saveSettings({ toolDataLimitMB: Number(limit.value) }, `Each app's data: up to ${sizes.find(([v]) => v === Number(limit.value))[1]}`));
+  const limit = h("select", { class: "setting-select", "aria-label": "Data per app" }, sizes.map(([v, l]) => h("option", { value: v, selected: v === s.toolDataLimitMB }, l)));
+  limit.addEventListener("change", () => saveSettings({ toolDataLimitMB: Number(limit.value) }, `Data per app: up to ${sizes.find(([v]) => v === Number(limit.value))[1]}`));
   const last = backups?.backups?.[0];
   if (!here()) return;
   settingsFrame(
@@ -423,18 +420,18 @@ async function dataSection() {
     // Hosted: the host keeps backups off the machine; the folder is its business.
     !s.hosted && backups?.sameDisk && h("div", { class: "notice" }, h("span", {}, "Backups are on the same disk as your data. If the disk fails, both are lost.")),
     settingsCard(
-      backups && setting("Backups", last ? `Last ${ago(last.at)} · ${Math.round(last.bytes / 1024)} KB · nightly, 7 daily and 4 weekly kept` : "Nightly; 7 daily and 4 weekly kept. Never includes secrets.", backupBtn),
-      !s.hosted && backups && h("div", { class: "setting" }, h("div", { class: "grow" }, h("span", {}, "Folder"), h("span", { class: "sub mono" }, backups.dir)), h("button", { class: "sm", onclick: folderSheet }, "Change")),
+      backups && setting("Backups", last ? `Last ${ago(last.at)}, ${Math.round(last.bytes / 1024)} KB. Every night, keeping 7 daily and 4 weekly.` : "Every night, keeping 7 daily and 4 weekly.", backupBtn),
+      !s.hosted && backups && h("div", { class: "setting" }, h("div", { class: "grow" }, h("span", {}, "Folder"), h("span", { class: "sub mono" }, backups.dir)), h("button", { class: "sm", onclick: folderSheet }, "Change…")),
       setting("Keep call logs", "Builds, grants and access changes are always kept", keep),
-      setting("Each app's data", "Up to this much each. An app at its limit can't save more; reading still works", limit),
-      setting("Install from a file or link", "An app someone shared with you (a .hewn.zip, or its link): you read it before it's installed", h("button", { class: "sm", onclick: () => installFromFileOrLink().catch(fail) }, btnGlyph("install"), h("span", {}, "Install…"))),
+      setting("Data per app", null, limit),
+      setting("Install from a file or link", "An app someone shared with you, as a .hewn.zip or its link", h("button", { class: "sm", onclick: () => installFromFileOrLink().catch(fail) }, btnGlyph("install"), h("span", {}, "Install…"))),
     ),
     deleted.length > 0 &&
       h(
         "div",
         { class: "card settings-card" },
         h("div", { class: "eyebrow card-eyebrow" }, "Deleted apps"),
-        deleted.map((d) => h("div", { class: "setting" }, appIcon(d, { size: 32 }), h("div", { class: "grow" }, h("span", {}, d.name), h("span", { class: "sub" }, `Deleted ${ago(d.archivedAt)} · data kept`)), h("button", { class: "ghost sm danger", onclick: purge(d) }, "Delete forever…"), h("button", { class: "sm", onclick: restore(d) }, "Restore"))),
+        deleted.map((d) => h("div", { class: "setting" }, appIcon(d, { size: 32 }), h("div", { class: "grow" }, h("span", {}, d.name), h("span", { class: "sub" }, `Deleted ${ago(d.archivedAt)}, data kept`)), h("button", { class: "ghost sm danger", onclick: purge(d) }, "Delete forever…"), h("button", { class: "sm", onclick: restore(d) }, "Restore"))),
       ),
   );
 }
@@ -459,7 +456,7 @@ async function usageQuestion() {
   const yes = await confirmDialog({ title: "Send anonymous usage counts?", body: usageAsk(), confirm: "Send them", cancel: "Not now" });
   if (yes) {
     setSettings(await api("/settings", { method: "PUT", body: { usageCounts: true } }));
-    toast("Hewn sends anonymous usage counts once a day");
+    toast("Anonymous usage counts are on");
   }
   // Asked, and answered or not (no answer is a no): Hewn keeps it, so an update's notice doesn't ask again. A yes that
   // wasn't saved threw above, and isn't kept as asked.
@@ -476,10 +473,10 @@ async function aboutSection() {
   const minor = (v) => String(v).split(".").slice(0, 2).join(".");
   const checking = s.releaseCheck !== false;
   const releaseCheck = h("input", { type: "checkbox", class: "switch", checked: checking, "aria-label": "Check for new versions" });
-  releaseCheck.addEventListener("change", () => saveSettings({ releaseCheck: releaseCheck.checked }, releaseCheck.checked ? "Hewn checks for new versions" : "Hewn won't check for new versions"));
+  releaseCheck.addEventListener("change", () => saveSettings({ releaseCheck: releaseCheck.checked }, releaseCheck.checked ? "Checking for new versions is on" : "Checking for new versions is off"));
   // Off until the owner says yes: not answered sends nothing either.
   const usageCounts = h("input", { type: "checkbox", class: "switch", checked: s.usageCounts === true, "aria-label": "Send anonymous usage counts" });
-  usageCounts.addEventListener("change", () => saveSettings({ usageCounts: usageCounts.checked }, usageCounts.checked ? "Hewn sends anonymous usage counts once a day" : "Hewn won't send usage counts"));
+  usageCounts.addEventListener("change", () => saveSettings({ usageCounts: usageCounts.checked }, usageCounts.checked ? "Anonymous usage counts are on" : "Anonymous usage counts are off"));
   if (!here()) return;
   settingsFrame(
     "about",
@@ -488,7 +485,7 @@ async function aboutSection() {
       "div",
       { class: "card about-card" },
       brandTile(56),
-      h("div", { class: "grow col" }, h("span", { class: "about-name" }, `${BRAND} ${status.version ?? ""}`), h("span", { class: "small muted" }, [status.dataFormat && `Data format ${status.dataFormat}`, status.abi && `ABI ${status.abi}`, !settings?.hosted && `on ${machine.word}`].filter(Boolean).join(" · "))),
+      h("div", { class: "grow col" }, h("span", { class: "about-name" }, `${BRAND} ${status.version ?? ""}`), h("span", { class: "small muted" }, [status.dataFormat && `Data format ${status.dataFormat}`, status.abi && `ABI ${status.abi}`, !settings?.hosted && `on ${machine.word}`].filter(Boolean).join(", "))),
       newer || bigger ? h("span", { class: "pill warn with-dot" }, "update") : status.latest ? h("span", { class: "pill ok with-dot" }, "up to date") : h("span", { class: "pill" }, checking ? "can't check now" : "not checked"),
     ),
     newer &&
@@ -499,8 +496,8 @@ async function aboutSection() {
         (status.notes ?? []).map((r) => releaseNotes(r, status.notes.length > 1)),
         // Hosted: the host moves this Hewn to new releases.
         settings?.hosted
-          ? h("div", { class: "small muted" }, "Upgrades happen for you. Your apps and data stay.")
-          : [h("div", { class: "small muted" }, "Upgrade from a terminal. A backup runs first, and your apps and data stay."), commandBlock(`${CLI} upgrade`)],
+          ? h("div", { class: "small muted" }, "Upgrades happen for you.")
+          : [h("div", { class: "small muted" }, "Upgrade from a terminal. A backup runs first."), commandBlock(`${CLI} upgrade`)],
         h("a", { class: "small", href: CHANGELOG_URL, target: "_blank", rel: "noopener" }, "What's new ›"),
       ),
     bigger &&
@@ -518,9 +515,9 @@ async function aboutSection() {
           { class: "numbered-steps" },
           h("li", {}, h("div", {}, h("span", { class: "strong" }, "See what changes"), h("a", { class: "small", href: changelogAt(bigger), target: "_blank", rel: "noopener" }, `What's new in ${bigger} ›`))),
           h("li", {}, h("div", {}, h("span", { class: "strong" }, "Run this in a terminal"), commandBlock(`${CLI} upgrade --to ${bigger}`))),
-          h("li", {}, h("div", {}, h("span", { class: "strong" }, "That's it"), h("span", { class: "small muted" }, "Hewn backs up your data, updates and restarts. Your apps and data stay."))),
+          h("li", {}, h("div", {}, h("span", { class: "strong" }, "That's it"), h("span", { class: "small muted" }, "A backup runs first, then the update and a restart."))),
         ),
-        h("div", { class: "small muted upgrade-foot" }, `Not now? Nothing changes, and you keep getting ${minor(status.version)} updates.`),
+        h("div", { class: "small muted upgrade-foot" }, `Not now? You keep getting ${minor(status.version)} updates.`),
       ),
     settingsCard(
       setting("Docs", "Getting started, building apps, agents, your data", h("a", { class: "btn sm", href: DOCS_URL, target: "_blank", rel: "noopener" }, "Open")),
@@ -529,7 +526,7 @@ async function aboutSection() {
       !s.hosted && setting("Check for new versions", "Asks npm and GitHub at most twice a day.", releaseCheck),
       // Hosted: never asked, never sent.
       !s.hosted && setting("Send anonymous usage counts", usageWhy(), usageCounts),
-      setting("Licence", "AGPL-3.0-or-later · spec and UI kit Apache-2.0"),
+      setting("License", "AGPL-3.0-or-later. The spec and UI kit: Apache-2.0."),
     ),
   );
 }

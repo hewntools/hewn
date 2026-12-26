@@ -902,7 +902,7 @@ try {
       }
     });
 
-  await step("Get started: Start with something ready installs an app in place with one tap, then Open opens it (#679); More in Official Apps opens Official Tools under its card, tools with a screen only; the tool installed there opens, Home has it beside Get started, and Get started offers the rest without forcing any; it's left on its last screen (#488)", async () => {
+  await step("Get started: Start with something ready installs an app in place with one tap, then Open opens it with its way back to Get started (#679); More in Official Apps opens Official Apps under its card (step 2 of 6), apps with a page only; the app installed there opens, and its back goes to Get started, at the steps after (#679); Home has it beside Get started, and Get started offers the rest without forcing any; it's left on its last screen (#488)", async () => {
     try {
       // Back to Get started's first screen.
       await page.goto(`${web}/#/app/get-started`);
@@ -930,16 +930,24 @@ try {
       await page.reload();
       await habits.getByText("Installed").waitFor();
       await habits.getByRole("button", { name: "Open" }).click();
-      await page.waitForURL(/#\/app\/habits$/);
-      await page.goBack();
+      await page.waitForURL(/#\/app\/habits\?guide=get-started$/);
+      // Its bar's back goes to Get started, not Home (#679).
+      if ((await page.locator(".topbar-left a", { hasText: "Get started" }).first().getAttribute("href")) !== "#/app/get-started") throw new Error("an app opened from Get started has no way back to it");
+      // Change… on it opens its own drawer: the guide's mark on the address isn't a build to continue from.
+      await page.getByRole("button", { name: "Change…" }).click();
+      await page.locator(".drawer").waitFor();
+      await page.waitForTimeout(500);
+      const said = await page.locator(".toast").allTextContents();
+      if (said.some((t: string) => /not found|couldn't|failed/i.test(t))) throw new Error(`Change… on an app opened from Get started: ${said.join(" | ")}`);
+      await page.locator(".drawer").getByRole("button", { name: "Close" }).click();
+      if ((await page.locator(".topbar-left a", { hasText: "Get started" }).first().getAttribute("href")) !== "#/app/get-started") throw new Error("closing Change… lost the way back to Get started");
+      await page.locator(".topbar-left a", { hasText: "Get started" }).first().click();
       await getStarted().getByRole("heading", { name: "Start with something ready" }).waitFor();
-      // More in Official Apps: the shelf, under Get started's card.
+      // More in Official Apps: the shelf, under Get started's strip (679-return), the same as over a ready page.
       await getStarted().getByRole("link", { name: "More in Official Apps ›" }).click();
       await page.waitForURL(/#\/new\/tools\?guide=get-started$/);
-      const card = page.locator(".guide-card");
-      await card.getByRole("heading", { name: "Start with something ready" }).waitFor();
-      for (const part of ["A page", "A widget", "Things your agents can do", "Its own data"]) await card.getByText(part, { exact: true }).waitFor();
-      if ((await card.getByRole("link", { name: "Back to Get started" }).getAttribute("href")) !== "#/app/get-started") throw new Error("Back to Get started doesn't lead there");
+      const card = page.getByRole("region", { name: "Get started" });
+      if ((await card.getByRole("link", { name: /Back to .*Get started ›/ }).getAttribute("href")) !== "#/app/get-started") throw new Error("Back to Get started doesn't lead there");
       // Below the card: Official Tools as ever, without Get started itself (it's the card).
       await page.getByRole("heading", { name: "Official Apps" }).waitFor();
       await page.locator(".hub-card", { hasText: "Idea Tracker" }).waitFor();
@@ -954,9 +962,19 @@ try {
       await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
       const sheet = page.locator("dialog[open]", { hasText: "Install Idea Tracker" });
       await sheet.getByRole("button", { name: "Install", exact: true }).click();
-      // Installed, it opens: its screen, not its build's page.
-      await page.waitForURL(/#\/app\/idea-tracker$/, { timeout: 60_000 });
+      // Installed, it ends on its ready page under Get started's strip (#679, 679-return): Open opens it with its way
+      // back, and the strip's Back to Get started goes there, past Official Apps, at the steps after a way in.
+      await page.waitForURL(/#\/b\/[^?]+\?guide=get-started$/, { timeout: 60_000 });
+      const strip = page.locator(".guide-strip");
+      await page.getByText("Idea Tracker is ready").waitFor({ timeout: 60_000 });
+      await strip.getByRole("link", { name: /Back to .*Get started ›/ }).waitFor();
+      await page.locator(".build-head").getByRole("button", { name: "Open" }).click();
+      await page.waitForURL(/#\/app\/idea-tracker\?guide=get-started$/);
       await page.frameLocator(".app-frame").locator("body").waitFor();
+      await page.goBack();
+      await strip.getByRole("link", { name: /Back to .*Get started ›/ }).click();
+      await page.waitForURL(/#\/app\/get-started$/);
+      await getStarted().getByRole("heading", { name: "Let an agent use your apps" }).waitFor();
       // Home has it beside Get started, and stays Home: Get started opens by itself only while it's the only tool.
       await page.goto(`${web}/#/`);
       await page.locator(".tile-label", { hasText: "Idea Tracker" }).waitFor();
@@ -1032,7 +1050,7 @@ try {
       const field = key.locator('input[type="password"]');
       const said = key.getByRole("alert");
       for (const [answer, refused] of [
-        [(r: any) => r.fulfill({ json: { status: "expired", detail: "GitHub refused the token." } }), true],
+        [(r: any) => r.fulfill({ json: { status: "expired", detail: "GitHub refused the secret." } }), true],
         [(r: any) => r.fulfill({ json: { status: "broken", detail: "GitHub answered 502." } }), false],
         [(r: any) => r.fulfill({ status: 503, json: { error: "unavailable" } }), false],
         [(r: any) => r.abort("internetdisconnected"), false],
@@ -1041,7 +1059,7 @@ try {
         try {
           await field.fill("github_pat_e2e");
           await key.getByRole("button", { name: "Save" }).click();
-          await said.filter({ hasText: refused ? "GitHub refused the token." : "GitHub couldn't be reached to check the token. It's saved: press Save to check again." }).waitFor();
+          await said.filter({ hasText: refused ? "GitHub refused the secret." : "GitHub couldn't be reached to check the token. It's saved: press Save to check again." }).waitFor();
           if ((await field.inputValue()) !== (refused ? "" : "github_pat_e2e")) throw new Error(`after ${refused ? "a refusal" : "no reach"}, the field holds "${await field.inputValue()}"`);
           if (!(await key.isVisible())) throw new Error("the token sheet closed");
         } finally {
@@ -1302,10 +1320,10 @@ try {
     if ((await settingsNow()).backupDir !== dir) throw new Error("the folder wasn't saved");
 
     // A model key: the provider, then its key sheet. A key typed and cancelled: not now, no key kept.
-    await setUp("A model key, for apps that think").click();
-    await dialog("A model key").getByText("Anthropic").click();
-    const key = dialog("API key");
-    await key.getByRole("textbox", { name: "API key" }).or(key.locator("input[type=password]")).first().fill("sk-ant-e2e-partial");
+    await setUp("A model secret, for apps that think").click();
+    await dialog("A model secret").getByText("Anthropic").click();
+    const key = dialog("Anthropic secret");
+    await key.getByRole("textbox", { name: "Secret" }).or(key.locator("input[type=password]")).first().fill("sk-ant-e2e-partial");
     await page.screenshot({ path: shot("get-started-sheet-key") });
     await key.getByRole("button", { name: "Cancel" }).click();
     await page.waitForFunction(() => !document.querySelector("dialog[open]"));
@@ -1976,7 +1994,7 @@ try {
     // Source code ›, with the code glyph before its words (#675).
     await page.locator(".hub-what .install-source", { hasText: "Source code ›" }).locator(".btn-glyph").waitFor();
     const key = page.locator(".secret-card");
-    await key.getByText("A GitHub token", { exact: true }).waitFor();
+    await key.getByText("GitHub secret", { exact: true }).waitFor();
     await key.getByText("Paste it under Connections › GitHub › Set up once it's installed. Only this connection can use it.", { exact: true }).waitFor();
     const where = await key.getByRole("link", { name: "Where to make one ›" }).getAttribute("href");
     if (where !== "https://github.com/settings/personal-access-tokens/new") throw new Error(`Where to make one: ${where}`);
@@ -2306,7 +2324,7 @@ try {
       const long = `Steps:\n${"A step that happened. ".repeat(400)}`;
       await fb.getByLabel("Subject").fill("A long one");
       await fb.getByLabel("Body").fill(long);
-      await fb.getByText("The text is too long to fill in on GitHub's page. Pressing Post puts it on your clipboard, to paste there.", { exact: true }).waitFor();
+      await fb.getByText("Too long for GitHub's page. Press Post on GitHub to copy the text, then paste it there.", { exact: true }).waitFor();
       const [tab2] = await Promise.all([page.context().waitForEvent("page"), fb.getByRole("link", { name: "Post on GitHub ↗" }).click()]);
       await tab2.waitForLoadState();
       const asked = new URL(tab2.url()).searchParams;
@@ -2343,7 +2361,7 @@ try {
     while (Date.now() < until && !(await sv.admin("status", {})).capabilities.find((c: any) => c.id === "github")?.version) await new Promise((r) => setTimeout(r, 500));
     try {
       const build = await install("hewn-feedback", "Hewn Feedback");
-      const sheet = page.locator("dialog[open]", { hasText: "Allow Hewn Feedback to" });
+      const sheet = page.locator("dialog[open]", { hasText: "Allow Hewn Feedback" });
       await sheet.getByText("Optional.").first().waitFor({ timeout: 120_000 });
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
       await page.waitForURL(/#\/app\/hewn-feedback$/);
@@ -2416,7 +2434,7 @@ try {
     await page.locator("dialog[open]", { hasText: "Install GitHub" }).getByRole("button", { name: "Install", exact: true }).click();
     await page.waitForURL(/#\/b\//);
     try {
-      const sheet = page.locator("dialog[open]", { hasText: "Allow GitHub to" });
+      const sheet = page.locator("dialog[open]", { hasText: "Allow GitHub" });
       await sheet.getByPlaceholder("Paste value").waitFor({ timeout: 120_000 });
       await page.screenshot({ path: shot("connection-done-sheet") });
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
@@ -3395,7 +3413,7 @@ export const operations = {
       await row.getByText("waits for your approval").waitFor();
       if (!(await row.locator(".app-icon").count())) throw new Error("the row has no icon");
       if (await row.getByRole("button").count()) throw new Error("the row has a button");
-      if (await row.getByText("used by").count()) throw new Error("the row says what uses it");
+      if (await row.locator(".account-user").count()) throw new Error("the row shows what uses it");
       await page.screenshot({ path: shot("accounts-held") });
       // Home shows no connection, and the Inbox lists it.
       await page.goto(`${web}/#/`);
@@ -3488,8 +3506,9 @@ export const operations = {
       } finally {
         await tab.close();
       }
-      await row.getByText("used by").waitFor({ timeout: 15_000 });
-      if (await row.getByText("waits for your approval").count()) throw new Error("an allowed connection still waits");
+      // Allowed and connected: its name alone, no state (#673); no app uses it yet, so nothing at the right.
+      await row.getByText("waits for your approval").waitFor({ state: "detached", timeout: 15_000 });
+      if (await row.locator(".pill").count()) throw new Error(`a connected connection shows a state: ${await row.locator(".pill").first().innerText()}`);
       await row.click();
       await page.waitForURL(/#\/c\/secret-echo$/);
     } finally {
@@ -4018,7 +4037,7 @@ export const operations = {
     await page.getByRole("button", { name: "Share…" }).click();
     let sheet = page.locator("dialog[open]", { hasText: "Share Shared Log" });
     // v2 is the scripted builder's copy of the Running Log seed, with the seed's own sample data.
-    await sheet.getByText(/sample\/calls\.json · \d+ calls? · /).waitFor();
+    await sheet.getByText(/^\d+ calls?, always included$/).waitFor();
     if ((await sheet.getByLabel("Version").inputValue()) !== "2") throw new Error("Info's Share… isn't on the live version");
     if (await sheet.getByRole("button", { name: "Download" }).isDisabled()) throw new Error("Download is off");
     // From a file without a license: all rights reserved, and the row says why; picking MIT shows the copyright line, never the owner's name on it.
@@ -4036,7 +4055,7 @@ export const operations = {
     await page.locator("main.version-layout .version-what").waitFor();
     await page.getByRole("button", { name: "Share…" }).click();
     sheet = page.locator("dialog[open]", { hasText: "Share Shared Log" });
-    await sheet.getByText(/sample\/calls\.json/).waitFor();
+    await sheet.getByText(/^\d+ calls?, always included$/).waitFor();
     if ((await sheet.getByLabel("Version").inputValue()) !== "1") throw new Error("a version page's Share… isn't on that version");
     // No public address yet: the Link row says so, and where to set one up.
     await sheet.getByText("Links need a public address").waitFor();
@@ -4052,7 +4071,7 @@ export const operations = {
     await page.locator(".pill", { hasText: "from a file · Running Log v1" }).waitFor();
     await page.getByRole("button", { name: "Share…" }).click();
     const sheet = page.locator("dialog[open]", { hasText: "Share Shared Log" });
-    await sheet.getByText(/sample\/calls\.json · \d+ calls? · /).waitFor();
+    await sheet.getByText(/^\d+ calls?, always included$/).waitFor();
     if ((await sheet.getByLabel("Version").inputValue()) !== "2") throw new Error("Share… isn't on the live version");
     await sheet.locator("li", { hasText: "Anyone with it can install this version" }).getByRole("button", { name: "Create…" }).click();
     const link = page.locator("dialog[open]", { hasText: "Link to Shared Log v2" });
@@ -4076,7 +4095,7 @@ export const operations = {
     await sheet.getByRole("button", { name: "Done" }).click();
     await page.getByRole("button", { name: "Share…" }).click();
     const again = page.locator("dialog[open]", { hasText: "Share Shared Log" });
-    const row = again.locator("li", { hasText: "until you revoke it · 1 download" });
+    const row = again.locator("li", { hasText: "until you revoke it, 1 download" });
     await row.waitFor();
     await page.screenshot({ path: shot("links") });
     await row.getByRole("button", { name: "Revoke" }).click();

@@ -91,8 +91,6 @@ body { font-family: var(--body); }
 .add input { flex: 1; min-width: 0; }
 .add .when { flex: 0 0 8.5em; }
 
-/* Done today, folded. */
-
 .foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: var(--s6); padding-top: var(--s3); border-top: 1px solid var(--border); }
 .fetched { margin: 0; font-size: 12.5px; color: var(--text-3); }
 
@@ -100,12 +98,10 @@ body { font-family: var(--body); }
 .toast { background: var(--text); color: var(--bg); padding: 10px 14px; border-radius: 10px; font-size: 14px; box-shadow: var(--shadow-2, 0 4px 16px rgb(0 0 0 / 0.2)); }
 
 @media (max-width: 480px) {
+  .add .when { flex-basis: 7.5em; }
   .hero h1 { font-size: 34px; }
   .ring { width: 92px; height: 92px; }
   .ring-n { font-size: 28px; }
-  .add { flex-wrap: wrap; }
-  .add input:first-of-type { flex-basis: 100%; }
-  .add .when { flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ring-done, .ring-left { transition: none; }

@@ -251,6 +251,10 @@ a.spec-name:hover { text-decoration: underline; }
 
 /* B3 / B4 build */
 .build-center { flex: 1; display: flex; align-items: center; justify-content: center; padding: 0 var(--s4) 60px; }
+/* The way back to Get started over a build's card (#679, 679-return), in green as Get started's leaf. */
+.guide-return { width: min(580px, 100%); display: flex; flex-direction: column; gap: 14px; }
+.guide-return > .build-card { width: 100%; }
+.guide-strip { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--radius-lg); background: var(--ok-soft); border: 1px solid var(--ok); }
 /* Solid over Home's grid: tiles don't show through its edge (#658). */
 .build-card { width: min(580px, 100%); border-radius: var(--radius-xl); padding: 28px; display: flex; flex-direction: column; gap: 22px; background: var(--sheen), var(--surface-solid); }
 /* A Request row's tag sits at the top of its row, beside its first line, however tall the row grows. */
@@ -354,7 +358,6 @@ body.app-mode #app { height: 100vh; }
 .version-log { max-height: none; }
 /* S1/S2 Share…, R1/R3 install, Write it yourself (design pass 3). */
 .share-eyebrow { padding-bottom: 4px; }
-.share-never { padding-top: 6px; }
 .share-ways.off { opacity: .45; }
 .share-version { width: 90px; }
 .license-select { width: 190px; flex: none; }
@@ -393,6 +396,7 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* Build log: shown by default, five lines tall, newest at the bottom; scroll up for the rest. */
 .log.tail { height: calc(8 * 1.65em + 2 * var(--s3)); max-height: none; }
 .setting.stacked { flex-direction: column; align-items: stretch; gap: var(--s2); }
+.setting .strong > .count, .eyebrow > .count { display: inline-block; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: var(--radius-pill); background: var(--surface-3); color: var(--text); font-size: var(--fs-2xs); font-weight: 650; line-height: 18px; text-align: center; }
 /* A row whose choice is too wide to sit beside its words on a phone (Appearance, Reading code, Second look for new tools): under them there. */
 @media (max-width: 640px) { .setting.stack-narrow { flex-direction: column; align-items: flex-start; gap: var(--s2); } }
 /* Settings and a version's page on a phone (one column): as wide as the screen, not as their widest line; a long path
@@ -499,17 +503,6 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* Get started's card over Official Tools (#488, design pass gs3-install): in Get started's own amber and teal, its four
    parts in a row (two on a phone). */
 /* Get started's amber and teal, from the system's tokens (each follows the theme). */
-.card.guide-card { --gs-a: var(--c5); --gs-a-ink: var(--warn); --gs-a-soft: var(--warn-soft); --gs-b: var(--c6); border-color: var(--gs-a); box-shadow: 0 0 0 3px var(--gs-a-soft); display: flex; flex-direction: column; gap: var(--s2); }
-.guide-head { align-items: center; flex-wrap: wrap; }
-.guide-card .eyebrow { color: var(--gs-a-ink); }
-.guide-steps { display: inline-flex; gap: 3px; flex: 1 0 auto; }
-.guide-steps > i { flex: none; width: 14px; height: 5px; border-radius: var(--radius-xs); background: var(--surface-3); }
-.guide-steps > i.done { background: var(--gs-b); }
-.guide-steps > i.here { background: var(--gs-a); }
-.guide-card h2 { font-size: var(--fs-lg); }
-.guide-parts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); margin-top: var(--s1); }
-.guide-part { display: flex; flex-direction: column; gap: 2px; padding: var(--s2) var(--s3); border-radius: var(--radius); background: var(--surface-2); }
-@media (max-width: 640px) { .guide-parts { grid-template-columns: 1fr 1fr; } }
 /* A connection's key sheet (#489): where to make the key, then the field, as numbered steps. */
 .key-steps { margin: 0; padding-left: var(--s5); display: flex; flex-direction: column; gap: var(--s3); }
 .key-steps > li { display: flex; flex-direction: column; gap: var(--s2); }
@@ -665,13 +658,16 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 .spec-card.superseded { opacity: .7; }
 
 /* I1 Accounts rows, L1 Agents rows, O5 choices */
-.account-row { min-height: 64px; }
+.account-row { min-height: 56px; }
 /* The one the Inbox opened Connections at (?c=): a rounded inset, as a side list's current item, its text where it was.
    No separator lines on its edges, so the ground's corners show. */
 .account-row[aria-current="true"] { background: var(--surface-3); border-radius: var(--radius); margin-inline: -8px; padding-inline: 8px; }
 .account-row[aria-current="true"], .account-row[aria-current="true"] + li { border-top-color: transparent; }
-.account-row .health-detail { min-width: 0; max-width: 100%; }
-.account-row .sep-part { min-width: 0; max-width: 100%; flex-wrap: nowrap; }
+/* The apps that use a connection, as glyphs at the right of its one line (#673). */
+.account-users { flex: none; gap: 6px; }
+/* A state at a row's right, before its arrow, whole: a long name wraps first. */
+.account-row > .account-state { flex: none; }
+.account-user { display: inline-flex; }
 .agent-row { min-height: 72px; }
 .add-choice { min-height: 72px; }
 .settings-save { padding: 10px 0 12px; }

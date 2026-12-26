@@ -220,7 +220,7 @@ describe("Hewn over MCP", () => {
 
     test("the catalog respects visibility", async () => {
       const { tools } = await toolsFor(TOKENS.outsider);
-      assert.match(tools.find((x) => x.name === "capabilities_list")!.description!, /no capabilities yet/);
+      assert.match(tools.find((x) => x.name === "capabilities_list")!.description!, /no apps yet/);
     });
 
     test("connections are listed apart from the user's capabilities", async () => {

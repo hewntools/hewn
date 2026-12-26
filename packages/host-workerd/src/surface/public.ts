@@ -5,7 +5,7 @@
 // client and capability UIs only on the public URL's hosts (the surface decides, see index.ts).
 // Admin never answers here. Requests are rate limited per client address (and in total).
 import { PACK_PATH } from "@hewntools/core/platform/submissions.ts";
-import { SKILL_URL } from "@hewntools/core/skill.ts";
+import { OLD_SKILL_URLS, SKILL_URL } from "@hewntools/core/skill.ts";
 import { OAUTH_PATHS } from "./oauth.ts";
 
 /** Header the public listener sets on everything it forwards (local requests never need it). */
@@ -23,7 +23,7 @@ export const PROXY_SECRET_HEADER = "x-hewn-proxy-secret";
  */
 export const PROXY_CLIENT_IP_HEADER = "x-hewn-proxy-client-ip";
 
-export const PUBLIC_PATHS = new Set(["/mcp", ...OAUTH_PATHS, SKILL_URL]);
+export const PUBLIC_PATHS = new Set(["/mcp", ...OAUTH_PATHS, SKILL_URL, ...OLD_SKILL_URLS]);
 
 /** Share links: `/share/<token>`, the bundle of one version, for anyone with the link. */
 export const SHARE_PREFIX = "/share/";

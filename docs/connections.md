@@ -38,7 +38,7 @@ Hewn's own GitHub connection reads issues and writes nothing to GitHub:
 - `get_issue`: one issue or pull request with its state, labels, milestone and comments
 - `get_account`: whose token it holds
 
-It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in the connection's **Set up** on Connections. A token GitHub refuses (wrong, expired or revoked) shows as **expired** there, with where to make a new one.
+It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in **Set up** on the connection's page in Connections. A token GitHub refuses (wrong, expired or revoked) shows as **expired** on Connections; where to make a new one is on its page.
 
 On a new Hewn, Get started's **Connect something you use** walks through it in Hewn's own sheets: the connection, its token (checked with GitHub before the sheet closes) and Issue Tracker ([Quickstart](quickstart.md)).
 
@@ -47,11 +47,17 @@ On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), as
 ### Issue Tracker
 
 Issue Tracker, in Official Apps, follows issues on GitHub through this connection. Install the connection first: Issue Tracker's page in Official Apps says so, with a link to it, and its **Install** waits until you have it.
-- **Follow:** a repository (`owner/name`, its open issues) or one issue or pull request (`owner/name#12`), or paste its GitHub link. What is there when you start following doesn't count as new.
+- **Follow:** a repository (`owner/name`, its open issues) or one issue or pull request (`owner/name#12`), or paste its GitHub link. What was said before you start following doesn't need you.
 - **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date. Its sample data follows three public repositories (Hewn, workerd and the Model Context Protocol). They show as not fetched yet until you press Refresh: they are fetched like any you follow.
-- **Since you last looked:** each issue says what changed: new, closed, reopened, new comments, labels, a new title. **Looked at** clears it, for one issue or all.
-- **Yours:** a priority (urgent, high, normal, low) and a note on each issue. They stay in the app: GitHub never sees them.
-- **Needs you:** every issue with something new since you looked, the ones you marked urgent or high first. A priority on its own doesn't put an issue there. The page, the widget and your agents (`needs_attention`) get the same list.
+- **Needs you:** an open issue or pull request needs you when someone mentions you, or replies after your last comment. Bots don't count.
+  - "You" is the GitHub account the connection's secret belongs to.
+  - The conversation's comments count, the first 300 of them. A pull request's reviews and review comments aren't read.
+  - Your own comment on GitHub clears it, and so does its **✓** (**Mark as seen**) in the list. A new mention or reply brings it back.
+  - The ones you marked urgent or high come first. A priority on its own doesn't put an issue there.
+  - Its page, the widget, Daily Brief's line and your agents (`needs_attention`) get the same list.
+- **Open:** the other open issues, under Needs you. Each row's GitHub button opens it on GitHub in a new tab.
+- **Yours:** a priority (urgent, high, normal, low) and a note on each issue. A tap on an issue opens them under it. The note saves when you leave it. They stay in the app: GitHub never sees them.
+- **Closed** and **Following:** below the lists. Closed lists what was closed. Following lists what you follow. **Unfollow…** is in each one's **⋯** menu, and asks first.
 
 It writes nothing to GitHub.
 
@@ -74,7 +80,7 @@ Hewn's own Telegram connection sends messages to you, and does nothing else:
 
 It asks to reach `api.telegram.org` and for a bot's token. To set it up:
 1. In Telegram, write `/newbot` to [@BotFather](https://t.me/BotFather), and pick a name and a username for your bot.
-2. Paste the token BotFather gives you in the connection's **Set up** on Connections.
+2. Paste the token BotFather gives you in **Set up** on the connection's page in Connections.
 3. Click the connection on Connections. Its health, under **Operations**, shows a link with a pairing code in full (`t.me/<your bot>?start=<code>`). Open it in Telegram and press **Start**, or write `/start <code>` to your bot.
 4. Open the connection's page again. Your bot tells you in Telegram that it sends there now, and the page says **Sends to** and your name in Telegram ("Sends to Ada Lovelace (@ada), as @your_bot").
 
@@ -91,7 +97,7 @@ Install [Daily Brief](#daily-brief), ask for an app that uses it ("Message me on
 With Daily Brief, in Official Apps, you get one short message a day through this connection, with a line or two from the Official Apps you have. Install the connection first: Daily Brief's **Install** waits until you have it.
 - **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#official-tools), how many issues need you, from [Issue Tracker](#issue-tracker), your overdue tasks and today's, from [Todoist Today](#todoist-today), last night and the training and recovery trend, from [Garmin Trend](#garmin-trend), and what's open in your backlog, from [Notion Backlog](#notion-backlog). Each is optional: an app you don't have, haven't allowed it to read yet, or have from before Hewn 0.5 (which has no lines to give) is left out with no error. Once you install one, allow Daily Brief to read it on Daily Brief's Info page, under **Allowed to**. If your Habits is from before 0.5, update it on Habits' page first, then allow it on Daily Brief's Info page as above.
 - **Its page:** the brief as it would go now, **Send now**, a switch for each line, and every brief it sent, with why when one didn't go.
-- **Each morning:** the brief goes only when you press **Send now** or a schedule runs it. On its page, under **Schedules**, press **+ Add schedule** and pick `send_brief`, daily at the time you want it.
+- **Schedule:** the brief goes when you press **Send now** or a schedule runs it. To get it each morning, add a schedule in **Info › Schedules**.
 
 Apps you build yourself aren't in the brief. To add your own apps to it, open **Change…** on Daily Brief and describe what you'd like. An app gives lines through an operation `brief_lines@1`, which takes no input and returns up to five lines, each `{ "id", "label", "text" }`, and Daily Brief names it in its `requires.capabilities` as optional.
 
@@ -105,9 +111,9 @@ Hewn's own Garmin connection reads your own Garmin Connect data through Garmin's
 
 Every value has its own name and type, and one Garmin didn't record is null (a night with no heart rate variability reading has no status). Garmin's own numbering (its ids for your profile, your device and each summary) stays out.
 
-It asks to reach `personal.connectapi.garmin.com` and for a Personal API key. Make one in Garmin Connect on the web, at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken), and paste it in the connection's **Set up** on Connections: Garmin shows it only once. No password is typed into Hewn. The connection trades the key for a short-lived token by itself and makes a new one when it runs out; that token stays in memory and is never stored.
+It asks to reach `personal.connectapi.garmin.com` and for a Personal API key. Make one in Garmin Connect on the web, at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken), and paste it in **Set up** on the connection's page in Connections: Garmin shows it only once. No password is typed into Hewn. The connection trades the key for a short-lived token by itself and makes a new one when it runs out; that token stays in memory and is never stored.
 
-Garmin lets a key last a year at most. When it has run out (or you revoked it), the connection shows as **expired** on Connections, with where to make a new one. Open the connection from Connections and **Replace** its key with the new one: it works again without installing it again.
+Garmin lets a key last a year at most. When it has run out (or you revoked it), the connection shows as **expired** on Connections; where to make a new one is on its page. Open the connection from Connections and **Replace** its key with the new one: it works again without installing it again.
 
 Trading the key for a token is a POST, so with `HEWN_NETWORK=get` ([trying a backup](data.md#trying-a-backup-without-it-acting-for-you)) the connection can't read.
 
@@ -116,7 +122,7 @@ On its own it shows nothing on Home. Install [Garmin Trend](#garmin-trend), ask 
 ### Garmin Trend
 
 Garmin Trend, in Official Apps, shows how training and recovery are trending, from the last four weeks read through this connection. Install the connection first: Garmin Trend's page in Official Apps says so, with a link to it, and its **Install** waits until you have it.
-- **The trend:** training time, sleep, overnight HRV, Body Battery charged overnight and steps. Each one compares the last 7 days with the 3 weeks before: up, down, or about the same (within 5%). Its 28 days are drawn as a small line beside it. Above them, one sentence sums it up ("More training than the 3 weeks before; recovery is down.").
+- **The trend:** training time, sleep, overnight HRV, Body Battery charged overnight and steps. Each one compares the last 7 days with the 3 weeks before: up, down, or about the same (within 5%). Its 28 days are drawn as a small line beside it. Above them, one sentence sums it up ("More training than the 3 weeks before. Recovery is down.").
 - **Last night:** HRV with Garmin's status, time asleep with the sleep score, and how much the Body Battery charged.
 - **Week by week:** training time stacked by kind of activity, and sleep split into deep, REM and light.
 - **On Home:** its widget's small size shows last night's HRV, with Garmin's status and time asleep. The medium size adds each measure's direction over the last 7 days. The large size shows the sentence that sums it up, each measure's direction and the four weeks' training time.
@@ -136,7 +142,7 @@ Hewn's own Todoist connection reads your tasks, and changes them only by complet
 - `reopen_task`: reopens a task ticked off; a recurring one stays on its next date
 - `add_task`: adds a task, with a due date in words (`tomorrow`, `every friday`), a project, a priority and labels if you like
 
-It has no operation that edits or deletes a task or a project. It asks to reach `api.todoist.com` and for your API token: in Todoist, **Settings › Integrations › Developer**, then **Copy API token**. Todoist's token can do anything in your account, so the connection's operations are what limit it. Paste it in the connection's **Set up** on Connections. A token Todoist refuses later (wrong, or reset) shows as **expired** there, with where to find it: paste the new one with **Replace** on the connection's page.
+It has no operation that edits or deletes a task or a project. It asks to reach `api.todoist.com` and for your API token: in Todoist, **Settings › Integrations › Developer**, then **Copy API token**. Todoist's token can do anything in your account, so the connection's operations are what limit it. Paste it in **Set up** on the connection's page in Connections. A token Todoist refuses later (wrong, or reset) shows as **expired** on Connections; where to find it is on its page. Paste the new one with **Replace** on the connection's page.
 
 On its own it shows nothing on Home. Install [Todoist Today](#todoist-today), ask for an app that uses it ("Put my Todoist tasks tagged @errands on Home"), or let an agent call it.
 
@@ -144,7 +150,7 @@ On its own it shows nothing on Home. Install [Todoist Today](#todoist-today), as
 
 Todoist Today, in Official Apps, shows today's and overdue tasks from Todoist through this connection. Install the connection first: Todoist Today's page in Official Apps says so, with a link to it, and its **Install** waits until you have it.
 - **The list:** overdue tasks first, oldest first, then today's; within a day, p1 first, then by time. Each shows its project, its time or the day it was due, and a link to the task in Todoist.
-- **Tick off and add:** a tick closes the task in Todoist (a recurring one moves on to its next date there). A task ticked off today stays in **Today**, in its place, in green, until the next day. Tap its tick to put it back, unless it repeats (it has moved on to its next date in Todoist). **Add** adds a task in Todoist, due today unless you write another day (`tomorrow`, `every friday`).
+- **Tick off and add:** a tick closes the task in Todoist (a recurring one moves on to its next date there). A task ticked off today stays in **Today**, in its place, in green, until the next day. Tap its tick to put it back, unless it repeats (it has moved on to its next date in Todoist). Type a task in the box under the list and press Enter to add it in Todoist. It's due today unless you write another day in the box beside it, the one that says **When: today** (`tomorrow`, `every friday`).
 - **On Home:** its widget shows how many tasks are left for today, overdue ones counted apart, with a tick on each row.
 - **Refresh:** the page reads Todoist again when you open it. Its install sheet suggests an hourly schedule for `refresh`, so the widget keeps up without the page being opened. The last list read stays in the app, with when it was read; when Todoist can't be read, the page and the widget say so and show that list. Daily Brief uses that list only if it was read the same day; otherwise its line says Todoist couldn't be read, and when the last list is from.
 - **Your agents and Daily Brief:** `list_today`, `complete` and `add` for agents you allow, and two lines for [Daily Brief](#daily-brief): overdue tasks, and what's due today.
@@ -167,7 +173,7 @@ It asks to reach `api.notion.com` and for a key, of either kind:
 - **An internal connection token (recommended).** Make an internal connection for your workspace at [notion.so/profile/integrations](https://www.notion.so/profile/integrations) and copy its token. It sees only what you share with it: in Notion, open a database, then **•••** › **Connections**, and add the connection.
 - **A personal access token, the quick way.** Make one in Notion's settings. It sees what you see, with no sharing step, and runs out within a year.
 
-Paste it in the connection's **Set up** on Connections. While nothing is shared with an internal connection token, the connection shows as **connected** with how to share, and so does its list of databases: an empty answer isn't a broken connection. A key Notion refuses (wrong, revoked or run out) shows as **expired**, with where to make a new one.
+Paste it in **Set up** on the connection's page in Connections. While nothing is shared with an internal connection token, the connection shows as **connected** with how to share, and so does its list of databases: an empty answer isn't a broken connection. A key Notion refuses (wrong, revoked or run out) shows as **expired**; where to make a new one is on its page.
 
 On its own it shows nothing on Home. Install [Notion Backlog](#notion-backlog), ask for an app that uses it ("Show my open Notion tasks on Home"), or let an agent call it.
 
@@ -184,20 +190,20 @@ It deletes and archives nothing in Notion.
 
 ## Health
 
-Each connection reports its health: **connected**, **expired** (sign in again) or **broken**. The **Connections** page shows it for each, with the apps that use the connection. When one needs you, it's in the [Inbox](using-hewn.md#the-inbox) too: its row opens **Connections** with that connection marked, or signs you in again for one that uses a sign-in.
+Each connection reports its health: **connected**, **expired** (sign in again) or **broken**. The **Connections** page lists each connection on one line: its health only when it needs you, and the apps that use it as their glyphs at the right. Everything else is on the connection's page. When one needs you, it's in the [Inbox](using-hewn.md#the-inbox) too: its row opens **Connections** with that connection marked, or signs you in again for one that uses a sign-in.
 
-![The Connections page with two connections: Photo Library, expired and used by nothing yet, and Todo Service, connected and used by Tasks Today](images/connections.png)
+![The Connections page with two connections: Photo Library, expired, and Todo Service, used by Tasks Today](images/connections.png)
 
 ## A connection's page
 
 Click a connection on the **Connections** page:
-- **Operations:** run any of them from a form, including `health`
+- **Operations:** run any of them from a form. `health` is among them only when its check fails, with when it ran and what it found
 - **Used by:** the apps that call it
 - **Settings**, when it has any: sign in again, and its settings, with one Save
 
 The page's head shows the connection's health and what it still needs (a key, a setting), with **Set up** when you have to approve something or fill in a setting.
 
-![Todo Service's page: connected and checked just now, its operations (list_tasks, complete_task, health) and the app that uses it](images/connection-page.png)
+![Todo Service's page: connected, its operations (list_tasks, complete_task) and the app that uses it](images/connection-page.png)
 
 **Change…** works as for any app ([Building apps](building-tools.md#changing-a-tool)). A change that an agent asks for to a connection waits for [your approval](building-tools.md#your-approval) while the agent is on Checking required. On Full auto it goes live once the automated checks pass, unless it reaches a new host or asks for a new key or setting: that waits for you.
 

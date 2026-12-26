@@ -53,7 +53,7 @@
 <template data-size="small">
   <div class="gt s">
     <p class="k head">Overnight HRV</p>
-    {{#unread}}<p class="big">–</p><p class="hint foot">Open the tool once Garmin is set up.</p>{{/unread}}
+    {{#unread}}<p class="big">–</p><p class="hint foot">Open the app once Garmin is set up.</p>{{/unread}}
     {{^unread}}
     <p class="big">{{#hrv}}{{hrv}}{{/hrv}}{{^hrv}}–{{/hrv}}<span class="unit">ms</span></p>
     {{#hrvStatus}}<p class="status {{hrvStatusTone}}">{{hrvStatus}}</p>{{/hrvStatus}}
@@ -67,8 +67,8 @@
   {{#unread}}
   <div class="gt l">
     <div class="head"><p class="k">Last 7 days</p></div>
-    <p class="headline">Not read yet</p><p class="hint">Set up the Garmin connection, then open the tool.</p>
-    {{#failed}}<p class="warn">Garmin couldn't be read: see the tool.</p>{{/failed}}
+    <p class="headline">Not read yet</p><p class="hint">Set up Garmin in Connections, then open the app.</p>
+    {{#failed}}<p class="warn">Garmin couldn't be read. Open the app to see why.</p>{{/failed}}
   </div>
   {{/unread}}
   {{^unread}}
@@ -81,7 +81,7 @@
     </div>
     <div class="right">
       {{#rows}}<div class="row"><span class="name">{{label}}</span><span class="val">{{value}}</span><span class="arr {{tone}}">{{arrow}}</span></div>{{/rows}}
-      {{#failed}}<p class="warn">Garmin couldn't be read: see the tool.</p>{{/failed}}
+      {{#failed}}<p class="warn">Garmin couldn't be read. Open the app to see why.</p>{{/failed}}
     </div>
   </div>
   {{/unread}}
@@ -90,13 +90,13 @@
 <template data-size="large">
   <div class="gt l">
     <div class="head"><p class="k">Last 7 days</p></div>
-    {{#unread}}<p class="headline">Not read yet</p><p class="hint">Set up the Garmin connection under Connections, then open the tool: the last four weeks of training and recovery show here.</p>{{/unread}}
+    {{#unread}}<p class="headline">Not read yet</p><p class="hint">Set up Garmin in Connections, then open the app.</p>{{/unread}}
     {{^unread}}
     <p class="headline">{{headline}}</p>
     <div class="rows">
       {{#rows}}<div class="row"><span class="name">{{label}}</span><span class="val">{{value}}</span><span class="arr {{tone}}">{{arrow}}</span></div>{{/rows}}
     </div>
-    {{#failed}}<p class="warn">Garmin couldn't be read: see the tool.</p>{{/failed}}
+    {{#failed}}<p class="warn">Garmin couldn't be read. Open the app to see why.</p>{{/failed}}
     <div class="bars">
       {{#bars}}<div class="bar{{#now}} now{{/now}}"><i style="height:{{ht}}%"></i><b>{{min}}</b></div>{{/bars}}
     </div>

@@ -176,7 +176,7 @@ export function installed(path = unitPath()): { homeRoot: string; port: number }
 export function replaceConflict(current: { homeRoot: string; port: number } | undefined, spec: ServiceSpec): string | undefined {
   if (!current || (current.homeRoot === spec.homeRoot && current.port === spec.port)) return undefined;
   return (
-    `Hewn's service is installed for ${current.homeRoot} (port ${current.port}); this would move it to ${spec.homeRoot} (port ${spec.port}).\n` +
+    `The Hewn service is installed for ${current.homeRoot} (port ${current.port}); this would move it to ${spec.homeRoot} (port ${spec.port}).\n` +
     `  Check HEWN_HOME / HEWN_PORT in this shell, or re-run with --force to replace it.`
   );
 }

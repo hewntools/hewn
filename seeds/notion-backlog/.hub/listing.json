@@ -1,5 +1,5 @@
 {
-  "line": "One Notion database as a backlog, on Home",
+  "line": "Keep a Notion database as your backlog, tick items off and add new ones.",
   "tags": [
     "Tasks",
     "Notes"
@@ -18,7 +18,7 @@
     }
   ],
   "summary": {
-    "message": "Keep a Notion database as your backlog and tick items off or add new ones from Home.",
+    "message": "Keep a Notion database as your backlog, tick items off and add new ones.",
     "keeps": "Which database you picked and its two properties, the last list of open items read from Notion (their titles, links and the property shown beside each), when it was read, and the items ticked off here today.",
     "reaches": "",
     "findings": [
@@ -31,8 +31,8 @@
       },
       {
         "kind": "ok",
-        "title": "No requests go out from the app itself",
-        "detail": "Everything from Notion comes through the connection, which holds the token."
+        "title": "No requests go out from the app",
+        "detail": "Everything from Notion comes through the connection, which holds the secret."
       },
       {
         "kind": "warn",

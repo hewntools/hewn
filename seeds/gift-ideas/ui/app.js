@@ -18,7 +18,7 @@ async function call(operation, input = {}, operationVersion = 1) {
     });
     res = await r.json();
   } catch {
-    throw new Error("Couldn't reach Gift Ideas. Try again.");
+    throw new Error("Couldn't connect. Try again.");
   }
   if (res && res.error) throw new Error(res.message || res.error);
   return res.result;
@@ -356,7 +356,7 @@ function renderRing(year, groups) {
 function renderCenter(groups) {
   const el = $("#ring-center");
   if (!groups.length) {
-    el.innerHTML = `<div class="rc"><span class="rc-what">A quiet year</span><span class="rc-label">Add a birthday to see it here</span></div>`;
+    el.innerHTML = `<div class="rc"><span class="rc-what">A quiet year</span></div>`;
     return;
   }
   const g = groups[0];
@@ -949,7 +949,7 @@ function bindSuggest(p) {
     try {
       const r = await call("suggest_gifts", { person_id: p.id, today: localToday() });
       if (!r.suggestions.length) {
-        box.innerHTML = `<p class="empty-line">No new ideas this time. Adding more to the notes helps.</p>`;
+        box.innerHTML = `<p class="empty-line">No new ideas this time.</p>`;
         return;
       }
       box.innerHTML = `<div class="year-head">Suggestions</div>

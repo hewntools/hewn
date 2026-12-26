@@ -353,7 +353,7 @@ export const operations = {
         ? `On this day, ${years} ${years === 1 ? "year" : "years"} ago`
         : `${total} ${total === 1 ? "quote" : "quotes"} saved`;
     const [y, m] = parts(row.said_on);
-    // A kid's colour is its slot on the screen: the same five, in the order the kids were added.
+    // A kid's colour is its slot on the page: the same five, in the order the kids were added.
     const slot = (id: number) => (((id - 1) % 5) + 5) % 5;
     // Growing up, in their words: each kid's line runs from their birth (or first quote) to today, a dot per quote.
     const kids = db.prepare("SELECT id, name, birthdate FROM kids ORDER BY id").all() as KidRow[];
