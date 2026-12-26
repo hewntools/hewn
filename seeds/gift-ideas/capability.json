@@ -252,7 +252,19 @@
       "description": "Delete an occasion of your own. Gifts are kept.",
       "sideEffect": "destructive",
       "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "integer" } }, "additionalProperties": false },
-      "outputSchema": { "type": "object", "required": ["deleted", "id"], "properties": { "deleted": { "const": true }, "id": { "type": "integer" } } }
+      "outputSchema": {
+        "type": "object",
+        "required": ["deleted", "id"],
+        "properties": {
+          "deleted": { "const": true },
+          "id": { "type": "integer" },
+          "occasion": {
+            "type": "object",
+            "description": "The occasion as it was, to add it back with add_occasion",
+            "properties": { "id": { "type": "integer" }, "person_id": { "type": ["integer", "null"] }, "name": { "type": "string" }, "date": { "type": "string" } }
+          }
+        }
+      }
     },
     {
       "name": "upcoming",

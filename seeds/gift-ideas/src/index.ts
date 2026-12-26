@@ -579,9 +579,11 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
   },
 
   "delete_occasion@1": (input: { id: number }, ctx: Ctx) => {
-    const r = ctx.db.prepare("DELETE FROM occasions WHERE id = ?").run(input.id);
-    if (r.changes === 0) throw new Error(`No occasion with id ${input.id}`);
-    return { deleted: true, id: input.id };
+    const row = ctx.db.prepare("SELECT * FROM occasions WHERE id = ?").get(input.id);
+    if (!row) throw new Error(`No occasion with id ${input.id}`);
+    ctx.db.prepare("DELETE FROM occasions WHERE id = ?").run(input.id);
+    // The occasion as it was, so it can be added back.
+    return { deleted: true, id: input.id, occasion: toOccasion(row) };
   },
 
   "upcoming@1": (input: { days?: number; today?: string }, ctx: Ctx) => {

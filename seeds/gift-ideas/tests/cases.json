@@ -86,7 +86,8 @@
 
   { "name": "deletes a gift", "operation": "delete_gift", "version": 1, "input": { "id": 1 }, "expect": { "deleted": true, "id": 1 } },
   { "name": "deleting it again fails", "operation": "delete_gift", "version": 1, "input": { "id": 1 }, "expectError": true },
-  { "name": "deletes the custom occasion", "operation": "delete_occasion", "version": 1, "input": { "id": 1 }, "expect": { "deleted": true, "id": 1 } },
+  { "name": "deletes the custom occasion", "operation": "delete_occasion", "version": 1, "input": { "id": 1 },
+    "expect": { "deleted": true, "id": 1, "occasion": { "id": 1, "person_id": null, "name": "Wedding anniversary", "date": "11-10" } } },
   { "name": "delete_person removes their gifts too", "operation": "delete_person", "version": 1, "input": { "id": 1 }, "expect": { "deleted": true, "id": 1, "gifts_deleted": 2 } },
   { "name": "deleted person is gone", "operation": "get_person", "version": 1, "input": { "id": 1 }, "expectError": true },
   { "name": "their gifts are gone", "operation": "update_gift", "version": 1, "input": { "id": 2, "status": "given" }, "expectError": true },

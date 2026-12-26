@@ -318,12 +318,11 @@ async function deleteKid(k, more) {
   if (r.error) return toast(r.message);
   if (state.filterKid === k.id) state.filterKid = null;
   if (state.lastKidId === k.id) state.lastKidId = null;
-  if (state.spot?.q.kid_id === k.id) state.spot = null;
   await loadKids();
   toast(`${k.name} deleted`);
   renderAll(state.kids.length > 0);
   await refreshQuotes();
-  (state.kids.length ? $("kid-name") : $("kid-name")).focus();
+  $("kid-name").focus();
 }
 
 $("kid-form").addEventListener("submit", async (e) => {

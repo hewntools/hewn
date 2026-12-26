@@ -431,6 +431,8 @@ function agendaRow(g) {
   const attrs = solo ? `class="occ link${near ? " near" : ""}" tabindex="0" role="button" data-person="${solo.person_id}"` : `class="occ${near ? " near" : ""}"`;
   const turning = g.turning ? ` <span class="turning">turns ${g.turning}</span>` : "";
   const withPerson = g.items.filter((u) => u.person_id);
+  // An occasion of your own (not a birthday or Christmas Eve) has its ✕.
+  const ownIds = g.items.every((u) => u.occasion_id) ? g.items.map((u) => u.occasion_id) : [];
   let chips;
   if (!withPerson.length) chips = `<span class="shared">Shared occasion</span>`;
   else chips = `<div class="chips">${withPerson.map((u) => {
@@ -448,6 +450,7 @@ function agendaRow(g) {
     <div class="tag" aria-hidden="true"><span class="tag-m">${esc(monthShortFmt.format(d))}</span><span class="tag-d">${d.getUTCDate()}</span></div>
     <div class="occ-main"><span class="occ-title">${esc(groupTitle(g))}${turning}</span>${chips}</div>
     <div class="occ-when"><span class="n">${daysText(g.days_until)}</span><span class="wd">${esc(weekdayFmt.format(d))}</span></div>
+    ${ownIds.length ? `<button type="button" class="del-x" data-delete-occasion="${ownIds.join(",")}" aria-label="Delete ${esc(groupTitle(g))}"></button>` : ""}
   </li>`;
 }
 
@@ -588,6 +591,40 @@ function bindIdeaForm() {
   });
 }
 
+/** An occasion's own date: MM-DD every year ("10 Nov"), YYYY-MM-DD once ("10 November 2027"). */
+function occasionDate(date) {
+  if (/^\d{2}-\d{2}$/.test(date)) return shortMonthDayFmt.format(new Date(utcOf(`2000-${date}`)));
+  return onceFmt.format(new Date(utcOf(date)));
+}
+const onceFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+// An occasion of your own goes at once, with Undo in a toast: Undo adds it back as it was, for the same person.
+async function deleteOccasions(btn, ids) {
+  btn.disabled = true;
+  try {
+    const gone = [];
+    for (const id of ids) gone.push((await call("delete_occasion", { id })).occasion);
+    if (openId !== null) await renderPerson(openId);
+    await refresh();
+    const was = gone.filter(Boolean);
+    toast(was.length === 1 ? `Deleted ${was[0].name}` : "Occasion deleted", was.length ? {
+      label: "Undo",
+      run: async () => {
+        try {
+          for (const o of was) await call("add_occasion", { name: o.name, date: o.date, ...(o.person_id !== null ? { person_id: o.person_id } : {}) });
+          if (openId !== null) await renderPerson(openId);
+          await refresh();
+        } catch (err) {
+          toast(err.message);
+        }
+      },
+    } : undefined);
+  } catch (err) {
+    btn.disabled = false;
+    toast(err.message);
+  }
+}
+
 // ---------------------------------------------------------------- person sheet
 
 const dialog = $("#person-dialog");
@@ -595,6 +632,7 @@ let openId = null;
 
 function bindLists() {
   const openFrom = (e) => {
+    if (e.target.closest("[data-delete-occasion]")) return;
     const el = e.target.closest("[data-person]");
     if (el) openPerson(Number(el.dataset.person));
   };
@@ -605,6 +643,10 @@ function bindLists() {
       if ((e.key === "Enter" || e.key === " ") && e.target.closest("[data-person]")) { e.preventDefault(); openFrom(e); }
     });
   }
+  $("#upcoming").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-delete-occasion]");
+    if (b) deleteOccasions(b, b.dataset.deleteOccasion.split(",").map(Number));
+  });
   dialog.addEventListener("close", () => {
     openId = null;
     currentPerson = null;
@@ -668,6 +710,7 @@ async function renderPerson(id) {
     : "";
   const prepared = data.prepared.flatMap((r) => r.suggestions);
   const notes = data.notes_log;
+  const own = data.occasions ?? [];
 
   $("#pd-body").innerHTML = `
     <div class="dialog-head">
@@ -696,6 +739,11 @@ async function renderPerson(id) {
     </section>
     ${bought}
     ${given}
+
+    ${own.length ? `<section class="ruled">
+      <h3>Occasions ${count(own.length)}</h3>
+      <ul class="gifts">${own.map((o) => `<li><div class="grow"><span>${esc(o.name)}</span><span class="sub">${esc(occasionDate(o.date))}</span></div><button type="button" class="del-x" data-delete-occasion="${o.id}" aria-label="Delete ${esc(o.name)}"></button></li>`).join("")}</ul>
+    </section>` : ""}
 
     <section class="ruled">
       <h3>Notes ${count(notes.length)}</h3>
@@ -729,6 +777,7 @@ async function renderPerson(id) {
       } });
     } catch (err) { b.disabled = false; toast(err.message); }
   }));
+  dialog.querySelectorAll("[data-delete-occasion]").forEach((b) => b.addEventListener("click", () => deleteOccasions(b, [Number(b.dataset.deleteOccasion)])));
   dialog.querySelectorAll("[data-save-prepared]").forEach((b) => b.addEventListener("click", async () => {
     b.disabled = true;
     try {
