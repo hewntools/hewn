@@ -107,12 +107,12 @@ function whyNot(r, e) {
   return e?.message ?? String(e);
 }
 
-/** Where the changes that weren't set can be made: links to Settings › AI and to Agents that close the report and go there. */
-function whereToChange(rows, close) {
+/** Where the changes that weren't set can be made: links to Settings › AI and to Agents that close the report and go there. `c`: the tool that asked. */
+function whereToChange(rows, close, c) {
   const go = (label, href) => h("a", { href, onclick: () => close() }, label);
   // The later agents' choice has no place of its own outside Get started (the only tool Allow answers): only trying again there sets it.
   const places = [rows.some((r) => r.setting && !r.setting.agentApprovalMode) && go("Settings", "#/settings/ai"), rows.some((r) => r.agent) && go("Agents", "#/agents")].filter(Boolean);
-  if (!places.length) return ["Press Set it up in ", go("Get started", "#/app/get-started"), " to try again."];
+  if (!places.length) return ["Press Set it up in ", go(capRef(c, "get-started", { size: 18 }), "#/app/get-started"), " to try again."];
   return [`Change ${rows.length > 1 ? "them" : "it"} in `, ...places.flatMap((p, i) => (i ? [" or ", p] : [p])), "."];
 }
 const changeList = (rows) =>
@@ -162,7 +162,7 @@ async function allowSheet(c, ask, rec) {
         set.length > 0 && h("div", { class: "stack-xs" }, h("span", { class: "eyebrow" }, "Set"), changeList(set)),
         h("div", { class: "stack-xs" }, h("span", { class: "eyebrow" }, "Not set"), h("ul", { class: "allow-list" }, failed.map(([r, e]) => h("li", r.icon ? {} : { class: "no-icon" }, r.icon, h("span", { class: "what" }, rowLine(r)), !whole && h("span", { class: "chg" }, whyNot(r, e)))))),
         whole && h("p", {}, ...[whyNone(whole, c)].flat()),
-        h("p", { class: "small muted" }, ...whereToChange(failed.map(([r]) => r), close)),
+        h("p", { class: "small muted" }, ...whereToChange(failed.map(([r]) => r), close, c)),
         sheetActions(h("button", { class: "primary", onclick: () => close() }, "OK")),
       ],
       { width: 460, cls: "allow-sheet" },

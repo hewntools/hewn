@@ -63,7 +63,8 @@ function statusPills(c, cap, all) {
     latest && !(latest.builder === "bundle" && cap.source) && h("span", { class: "pill" }, madeBy(latest, all).replace(/ You$/, " you")),
     latest && h("span", { class: "pill" }, ago(latest.createdAt)),
     // T4 Where it came from, when it was installed from outside (Hewn's words): Info only, Home stays clean.
-    cap.origin && h("span", { class: "pill accent" }, cap.origin),
+    // The name the file gave, as a record: no glyph (data-bare-name).
+    cap.origin && h("span", { class: "pill accent", "data-bare-name": "" }, cap.origin),
   );
 }
 
@@ -186,7 +187,7 @@ async function infoPage(id) {
       await api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } });
       invalidateCaps();
       const now = await api(`/capabilities/${enc(id)}`);
-      toast(now.status.ready ? `${cap.name} is ready` : "Authorized");
+      toast(now.status.ready ? [capRef(cap, cap.id), " is ready"] : "Authorized");
       again();
     } catch (e) {
       fail(e);
@@ -341,7 +342,7 @@ async function infoPage(id) {
         try {
           // Left for another page meanwhile: that page stays as it is.
           if (!(await quickModelChange(c, body))) return;
-          toast(`${cap.name} uses ${what}`);
+          toast([capRef(cap, cap.id), ` uses ${what}`]);
           refresh();
         } catch (e) {
           select.disabled = false;

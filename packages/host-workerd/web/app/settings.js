@@ -388,7 +388,7 @@ async function dataSection() {
     if (!ok) return;
     try {
       await api(`/capabilities/${enc(d.id)}/purge`, { method: "POST", body: { confirm: d.id } });
-      toast(`${d.name} permanently deleted`, { dot: "" });
+      toast([capRef(d, d.id), " permanently deleted"], { dot: "" });
       again();
     } catch (e) {
       fail(e);

@@ -2,9 +2,9 @@
 // Get started's Connect path (#489): a service's connection from Official Tools, its key, then the Official tool made
 // for it, each in Hewn's own sheet over Get started. The key goes into Hewn's sheet only: Get started hears "done" or
 // "not-now", never a value.
-import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, modal, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
+import { api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
 import { grantsSheet } from "./grants.js";
-import { installSheet } from "./install.js";
+import { installSheet, toolRef } from "./install.js";
 
 export { connectService, readyMadeFor };
 
@@ -60,7 +60,7 @@ function keySheet(cap, { steps, tile } = {}) {
           const health = await api(`/capabilities/${id}/health`).catch(() => ({ status: "unreached" }));
           if (health.status === "connected") {
             waited(false);
-            toast(`${cap.name} is connected`, { dot: "ok" });
+            toast([capRef(tile ?? cap, cap.id), " is connected"], { dot: "ok" });
             return close(true);
           }
           waited();
@@ -79,14 +79,14 @@ function keySheet(cap, { steps, tile } = {}) {
       setTimeout(() => input.focus());
       return [
         steps,
-        sheetHead(appIcon(tile ?? cap, { size: 44 }), `${cap.name}'s ${word}`, `For the ${cap.name} connection`),
+        sheetHead(appIcon(tile ?? cap, { size: 44 }), `${cap.name}'s ${word}`, ["For the ", capRef(tile ?? cap, cap.id, { size: 16 }), " connection"]),
         h(
           "ol",
           { class: "key-steps" },
           h("li", {}, h("span", {}, secret.description || `Make a ${word} on ${cap.name}.`), href && h("a", { class: "btn link sm self-start", href, target: "_blank", rel: "noopener noreferrer" }, `Open ${href.slice("https://".length)} ↗`)),
           h("li", {}, h("span", {}, "Paste it here."), h("label", { class: "field flush" }, h("span", { class: "label" }, word === "token" ? "Token" : "Key"), input), said),
         ),
-        h("div", { class: "notice info" }, h("span", { class: "grow" }, `Only the ${cap.name} connection can use it, to reach ${hosts.join(", ") || "its service"}. Your tools and your agents never see it.`)),
+        h("div", { class: "notice info" }, h("span", { class: "grow" }, "Only the ", capRef(tile ?? cap, cap.id), ` connection can use it, to reach ${hosts.join(", ") || "its service"}. Your tools and your agents never see it.`)),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), save),
       ];
     },
@@ -114,7 +114,9 @@ async function connectService(service) {
   const conn = tools.find((t) => t.id === service && t.kind === "connection");
   if (!conn) return "refused";
   const tool = readyMadeFor(tools, service);
-  const labels = [`The ${conn.name} connection`, "Its key", tool?.name].filter(Boolean);
+  // In a pill: the glyph small, no "The" (the design steward, #642).
+  const ref = (id) => toolRef(id, { shelf: tools }, { size: 14 });
+  const labels = [() => [ref(conn.id), " connection"], "Its key", tool && (() => ref(tool.id))].filter(Boolean);
   const connId = await fromShelf(conn.id, sheetSteps(labels, 0));
   if (!connId) return "not-now";
   if (!(await setUp(connId, sheetSteps(labels, 1)))) return "not-now";

@@ -102,6 +102,8 @@ function glyph(rows) {
 }
 const tile = (rows, hue, size, s = 1, cls = "") => el("span", { class: `app-icon ${cls}`.trim(), "aria-hidden": "true", style: `--size:${size}px;--hue:${hue};--s:${s}` }, glyph(rows));
 const grey = (rows, size) => tile(rows, 0, size, 0);
+/** A tool named in a sentence, with its glyph, as Hewn's own screens name one (ui.css .cap-ref). */
+const ref = (rows, hue, name, s = 1) => el("span", { class: "cap-ref" }, tile(rows, hue, 20, s), el("span", {}, name));
 /** Get started named as a tool is everywhere in Hewn: its glyph (icon.svg's rows, on its hue) and its name. */
 const ownRef = () => el("span", { class: "cap-ref" }, tile("....#/...##/..###/.####/#####", 75, 20), el("span", {}, "Get started"));
 /** An agent's mark (its own file here, logos/), black and white on a grey tile. */
@@ -112,19 +114,22 @@ const HEWN = "##..#/.#..#/.####/.#..#/.#..#";
  * The services the Connect path lists, each with its Official connection. One with a tool made for it among the
  * Official Tools (test/get-started.test.ts holds it to that, both ways) is connected from here, through Hewn's own
  * sheets; the others open Connections. `access`: what the connection does, "Read-only." unless it says; `widget`: what
- * the tool's widget on Home shows.
+ * the tool's widget on Home shows. `glyph` and `hue` draw the service; `connGlyph`/`connHue` and `toolGlyph`/`toolHue`
+ * are the connection's and the tool's own icons (the test holds them to their icon.svg and hue).
  */
 const SERVICES = [
   {
     id: "github",
+    connGlyph: ".###./#...#/#.#.#/#...#/.###.",
+    connHue: 215,
     name: "GitHub",
     glyph: ".###./#...#/#.#.#/#...#/.###.",
     hue: 0,
     s: 0,
     tool: "Issue Tracker",
     toolId: "issue-tracker",
-    toolGlyph: "#.#.#/...../#.#.#/...../#.###",
-    toolHue: 260,
+    toolGlyph: "####./###../####./#..../#....",
+    toolHue: 192,
     shows: "Issues across the repositories you follow, with your own notes and priorities.",
     lede: "Your GitHub issues show up in a tool on Home.",
     key: "a read-only token",
@@ -135,6 +140,8 @@ const SERVICES = [
   },
   {
     id: "todoist",
+    connGlyph: "#.###/...../#.###/...../#.##.",
+    connHue: 310,
     name: "Todoist",
     glyph: "....#/...##/#.##./###../.#...",
     hue: 25,
@@ -154,6 +161,8 @@ const SERVICES = [
   },
   {
     id: "garmin",
+    connGlyph: ".###./#####/#.#.#/#####/.###.",
+    connHue: 195,
     name: "Garmin",
     glyph: "..#../.#.#./#...#/...../.....",
     hue: 235,
@@ -177,6 +186,8 @@ const SERVICES = [
     glyph: "#...#/##..#/#.#.#/#..##/#...#",
     hue: 0,
     s: 0,
+    connGlyph: "#...#/##..#/#.#.#/#..##/#...#",
+    connHue: 30,
     tool: "Notion Backlog",
     toolId: "notion-backlog",
     toolGlyph: "##.##/##.#./...../#.###/..##.",
@@ -322,7 +333,7 @@ const SCREENS = {
           el(
             "button",
             { class: "svc", "aria-pressed": String(x === pick), onclick: () => ((pick = x), drawCards()) },
-            el("div", { class: "svc-head" }, tile(x.glyph, x.hue, 36, x.s), el("div", { class: "col" }, el("b", {}, x.name), el("span", { class: "small muted" }, x.toolId ? `You get: ${x.tool}` : "In Connections"))),
+            el("div", { class: "svc-head" }, tile(x.glyph, x.hue, 36, x.s), el("div", { class: "col" }, el("b", {}, x.name), el("span", { class: "small muted" }, x.toolId ? ["You get: ", ref(x.toolGlyph, x.toolHue, x.tool)] : "In Connections"))),
             el("p", {}, x.toolId ? x.shows : "No ready-made tool for it yet. Connect it, then build one on it."),
             el("span", { class: "asks" }, el("span", {}, `asks for ${x.key}`), el("span", {}, "reaches ", el("span", { class: "host", title: x.reaches }, x.reaches))),
           ),
@@ -383,9 +394,9 @@ const SCREENS = {
         el(
           "ol",
           { class: "num-steps" },
-          step(1, `Install the ${x.name} connection`, `${x.access} Only ${x.reaches} is reached, nothing else.`),
+          step(1, ["Install the ", ref(x.connGlyph, x.connHue, x.name), " connection"], `${x.access} Only ${x.reaches} is reached, nothing else.`),
           step(2, `Give it ${x.key}`, "You paste it in the sheet that opens next, not here."),
-          step(3, `Install ${x.tool}`, "An Official Tool, with a screen and a widget for Home."),
+          step(3, ["Install ", ref(x.toolGlyph, x.toolHue, x.tool)], "An Official Tool, with a screen and a widget for Home."),
         ),
         said,
       ),
@@ -482,8 +493,8 @@ const SCREENS = {
       el("p", { class: "lede" }, "An agent is an AI assistant you already use. Connected to Hewn, it uses your tools for you, in plain words."),
       el(
         "div",
-        // The terminal as the docs' diagrams draw it (docs/images/diagrams: .sb-log).
-        { class: "term", "aria-label": "An example" },
+        // A terminal's lines, quoted: no glyph there. The terminal as the docs' diagrams draw it (docs/images/diagrams: .sb-log).
+        { class: "term", "aria-label": "An example", "data-bare-name": "" },
         el("div", { class: "term-bar" }, el("span", { class: "term-logo", "aria-hidden": "true" }), "Claude Code · ~/projects"),
         el("span", {}, el("span", { class: "pr" }, "> "), "what did I read this month?"),
         el("span", { class: "tool" }, "hewn · Reading List · list_books"),

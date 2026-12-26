@@ -142,6 +142,90 @@ for (const proto of [Object.getPrototypeOf(page), Object.getPrototypeOf(page.con
     }, options);
   };
 }
+/**
+ * Tool names with their glyph (design/hewn/DESIGN-SYSTEM.md, Tool screens): on every page of the run, Hewn's own and
+ * an Official tool's screen in its frame, a tool's name in the text (one installed, or one of the Official Tools) is
+ * drawn with its icon: inside a .cap-ref (capRef), in the head of that tool's sheet, build or page beside its icon, or
+ * beside a tool's icon (a tile's, a chip's) as a label that is the name and nothing else. Any
+ * other is caught as the page draws, and fails the step it showed in, with the text and where it was. A connection is
+ * named after its service, so only "<name> connection" is the connection: "your GitHub issues" or "on GitHub" is the
+ * service. Left as they are: what's typed in a field, a <select>'s options, code, a conversation (the owner's and the
+ * builder's own words), the page's <title>, a tool's own name on its own screen, an element marked data-bare-name
+ * (words a builder or a model wrote, or a quoted terminal line), and every frame of a tool that isn't an Official one
+ * (its screen is its builder's).
+ */
+type Named = { name: string; kind?: string };
+const OFFICIAL = new Map(
+  (JSON.parse(readFileSync(resolve(import.meta.dirname, "../../seeds/shelf.json"), "utf8")).tools as string[]).map((id) => [id, JSON.parse(readFileSync(resolve(import.meta.dirname, `../../seeds/${id}/capability.json`), "utf8")) as Named]),
+);
+const bare: string[] = [];
+let names: { at: number; list: Promise<Named[]> } = { at: 0, list: Promise.resolve([]) };
+const toolNames = () => {
+  if (Date.now() - names.at > 1000) {
+    const installed = sv.admin("call", { method: "list", args: [] }).then((r: any) => r.result as Named[]).catch(() => [] as Named[]);
+    names = { at: Date.now(), list: installed.then((mine) => [...new Map([...OFFICIAL.values(), ...mine].map((c) => [c.name, { name: c.name, kind: c.kind }])).values()]) };
+  }
+  return names.list;
+};
+const guarded = new WeakSet<object>();
+const guardNames = async (ctx: any) => {
+  if (guarded.has(ctx)) return;
+  guarded.add(ctx);
+  // What a page may check: Hewn's own (its own address), or an Official tool's frame (/tools/<id>/…), less its own name.
+  await ctx.exposeBinding("__hewnNames", async (_: unknown, href: string) => {
+    const u = new URL(href);
+    if (u.host !== new URL(web).host && u.host !== new URL(base).host) return null;
+    const tool = /^\/tools\/([a-z0-9-]+)\//.exec(u.pathname)?.[1];
+    if (tool && !OFFICIAL.has(tool)) return null;
+    const own = tool ? OFFICIAL.get(tool)?.name : undefined;
+    return (await toolNames()).filter((n) => n.name !== own);
+  });
+  await ctx.exposeBinding("__hewnBare", (_: unknown, seen: string) => void (bare.includes(seen) || bare.push(seen)));
+  await ctx.addInitScript(() => {
+    if ((window as any).__bareGuard) return;
+    // Not Hewn's words: what's typed, code, a conversation (the owner's and the builder's words), and what's marked.
+    const skip = "input, textarea, select, option, title, script, style, noscript, code, pre, kbd, samp, .code-body, .thread, [data-bare-name], [aria-hidden=true]";
+    const where = (el: Element) => {
+      const path: string[] = [];
+      for (let e: Element | null = el; e && e !== document.body && path.length < 4; e = e.parentElement) path.unshift(e.tagName.toLowerCase() + [...e.classList].slice(0, 2).map((c) => `.${c}`).join(""));
+      return `${location.pathname}${location.hash} ${path.join(" > ")}`;
+    };
+    const scan = async () => {
+      const list: { name: string; kind?: string }[] | null = await (window as any).__hewnNames(location.href).catch(() => null);
+      if (!list?.length || !document.body) return;
+      const esc = (n: string) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const words = new RegExp(`(?<![\\p{L}\\p{N}-])(${list.map((n) => (n.kind === "connection" ? `${esc(n.name)} connection` : esc(n.name))).join("|")})(?![\\p{L}\\p{N}-])`, "u");
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+        const el = t.parentElement;
+        const m = el && words.exec(t.textContent ?? "");
+        if (!m || !el || el.closest(skip) || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+        // With its glyph: in a .cap-ref; in the head of what that tool is, beside its icon (a sheet's, a build's, a page's:
+        // "Install Idea Tracker", "Tab Notes · v6"); or with a tool's icon beside it (two levels up) as a label that is the
+        // name alone, or a heading.
+        const head = el.closest(".sheet-head, .build-head, .info-head");
+        let ok = !!el.closest(".cap-ref") || !!head?.querySelector(".app-icon");
+        const label = (t.textContent ?? "").trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "") === m[1] || !!el.closest("h1, h2, h3, .sheet-title, .drawer-title, .proposal-row > .grow > .strong");
+        for (let e: Element | null = el.parentElement, i = 0; !ok && label && e && i < 2; e = e.parentElement, i++) ok = !!e.querySelector(".app-icon");
+        if (!ok) (window as any).__hewnBare(`"${m[1]}" bare in "${(t.textContent ?? "").trim().slice(0, 120)}" at ${where(el)}`);
+      }
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const soon = () => (clearTimeout(timer), (timer = setTimeout(scan, 200)));
+    (window as any).__bareGuard = scan;
+    new MutationObserver(soon).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+};
+await guardNames(page.context());
+for (const make of ["newContext", "newPage"] as const) {
+  const made = (browser as any)[make].bind(browser);
+  (browser as any)[make] = async (...args: unknown[]) => {
+    const x = await made(...args);
+    await guardNames(make === "newPage" ? x.context() : x);
+    return x;
+  };
+}
+
 // The main page's trail, printed when a step fails: every address it goes to (navigations, history.pushState and
 // replaceState, with who called them, hashchange) and which page it draws (its <main>'s class, "busy" while loading),
 // each with the time since the run began. A step that waits for a page that never comes (hewn #257) then says what
@@ -267,8 +351,16 @@ const getStarted = () => page.frameLocator(".app-frame");
 const settled = (p: any) => p.waitForFunction(() => !document.getAnimations().some((a) => a.playState === "running" && a.effect?.getTiming().iterations !== Infinity));
 const step = async (name: string, fn: () => Promise<void>, { alsoIn = [] }: { alsoIn?: number[] } = {}) => {
   if (onlyPart && inPart && inPart !== onlyPart && !alsoIn.includes(onlyPart)) return;
+  bare.length = 0;
   try {
     await fn();
+    // What the main page shows as the step ends is read now, not as the next step's.
+    for (const f of page.frames()) await f.evaluate(() => (window as any).__bareGuard?.()).catch(() => {});
+    if (bare.length) {
+      const seen = bare.splice(0);
+      if (process.env.E2E_BARE_NAMES === "report") console.log(`  bare names, ${name.slice(0, 60)}:\n${seen.map((s) => `    ${s}`).join("\n")}`);
+      else throw new Error(`a tool's name without its glyph: ${seen.join(" · ")}`); // one line: a failure prints its first
+    }
     console.log("✔", name);
     if (process.env.OPEN_REQUESTS) console.log(`   open: ${(await stillOpen()).join(" | ")}`);
   } catch (e) {
@@ -1707,7 +1799,7 @@ try {
     await page.getByRole("searchbox", { name: "Search Official Tools" }).fill("Issue Tracker");
     const first = card("Issue Tracker").getByRole("button", { name: "Install Issue Tracker" });
     if ((await first.getAttribute("aria-disabled")) !== "true") throw new Error("Issue Tracker's Install isn't off");
-    if ((await first.getAttribute("title")) !== "Issue Tracker depends on GitHub connection, install it first.") throw new Error(`why it's off: ${await first.getAttribute("title")}`);
+    if ((await first.getAttribute("title")) !== "Depends on GitHub connection, install it first.") throw new Error(`why it's off: ${await first.getAttribute("title")}`);
     // Playwright waits for a button that says it's off: the click goes anyway, as a pointer's would. It opens no sheet,
     // and shows why in the card (a phone has no hover).
     const why = card("Issue Tracker").locator(".hub-card-why");
@@ -1715,7 +1807,7 @@ try {
     await first.click({ force: true });
     await why.waitFor();
     const said = (await why.textContent())?.replace(/\s+/g, " ").trim();
-    if (said !== "Issue Tracker depends on GitHub connection, install it first.") throw new Error(`why it's off, on a tap: ${said}`);
+    if (said !== "Depends on GitHub connection, install it first.") throw new Error(`why it's off, on a tap: ${said}`);
     await page.waitForTimeout(300);
     if (await page.locator("dialog[open]").count()) throw new Error("Issue Tracker's Install opened a sheet");
     if (!/#\/new\/tools$/.test(page.url())) throw new Error(`Issue Tracker's Install went to ${page.url()}`);
@@ -1723,7 +1815,8 @@ try {
     await page.screenshot({ path: shot("hub-card-first") });
     const needed = why.getByRole("link", { name: "GitHub connection" });
     if (!(await needed.locator(".cap-ref").count())) throw new Error("the tool Issue Tracker needs is named without its glyph");
-    if ((await why.locator(".cap-ref").count()) !== 2) throw new Error("the card's own tool, or the one it needs, is named without its glyph");
+    // Only the tool it needs: the card shows its own name two rows up (the owner, #642).
+    if ((await why.locator(".cap-ref").count()) !== 1) throw new Error("the line names more than the tool it needs");
     await needed.click();
     await page.waitForURL(/#\/new\/tools\/github$/);
     await page.goto(`${web}/#/new/tools`);
@@ -3070,7 +3163,9 @@ export const operations = {
     // Why Allow is off, in the warning beside it.
     // A change: it waits for CITY, and the version live now keeps working.
     const warning = card.locator(".notice.warn", { hasText: "once CITY is filled in" });
-    await warning.getByText("This change goes live once CITY is filled in, so Allow waits until it is. UI Counter keeps working as it is.").waitFor();
+    // The tool is named with its glyph (an icon with no pixel glyph has its letters: the pattern lets them be).
+    await warning.getByText(/^This change goes live once CITY is filled in, so Allow waits until it is\. \S* ?UI Counter keeps working as it is\.$/).waitFor();
+    await warning.locator(".cap-ref", { hasText: "UI Counter" }).waitFor();
     // Switched off, the warning names what won't work (and the row says so); back on, neither does.
     await hostRow.locator("input.switch").uncheck();
     // A change to a tool that works now: switched off, the whole tool stops (a tool not ready takes no calls).
@@ -8745,6 +8840,8 @@ export const operations = {
       if (got.join(" | ") !== want.join(" | ")) throw new Error(`${what}: ${got.join(" | ")}, not ${want.join(" | ")}`);
     };
     const OFFER = "Redraw in Offer Widget's own look…";
+    // A menu's lines as read: the tool's glyph is a picture (aria-hidden), its monogram letters aren't words.
+    const menuTexts = (sub: any): Promise<string[]> => sub.locator('[role="menuitem"]').evaluateAll((els: Element[]) => els.map((e) => { const c = e.cloneNode(true) as Element; c.querySelectorAll('[aria-hidden="true"]').forEach((x) => x.remove()); return (c.textContent ?? "").replace(/\s+/g, " ").trim(); }));
     const ASKED = `Redraw the "Count" widget in Offer Widget's own look: the tool draws it itself, in place of Hewn's card. Keep what it shows, what its buttons do and the sizes it comes in.`;
     // The card widget (count) beside a widget the tool draws (notes).
     for (const widget of ["notes", "count"]) {
@@ -8789,12 +8886,13 @@ export const operations = {
             await menu.waitFor();
             if (width < 640 && !(await menu.evaluate((m: Element) => m.classList.contains("sheet")))) throw new Error(`${where}: the widget's menu isn't a sheet`);
             const sub = await moreLines();
-            const lines = await sub.locator('[role="menuitem"]').allInnerTexts();
-            if (!lines.map((t: string) => t.trim()).includes(OFFER)) throw new Error(`${where}: the card widget's More has ${lines}`);
+            const lines = await menuTexts(sub);
+            if (!lines.includes(OFFER)) throw new Error(`${where}: the card widget's More has ${lines}`);
             await p.waitForTimeout(250);
             await p.screenshot({ path: shot(`redraw-offer-${width}-${scheme}`) });
             sent.length = 0;
-            await sub.getByRole("menuitem", { name: OFFER }).click();
+            // By its words: the name a screen reader gets runs the glyph's inline box into the words around it.
+            await sub.locator('[role="menuitem"]').filter({ hasText: "own look" }).click();
             // The Change drawer, about that widget, with the request in the box; nothing is sent until Send.
             await p.waitForFunction((asked: string) => (document.querySelector(".drawer textarea") as HTMLTextAreaElement | null)?.value === asked, ASKED, { timeout: 10_000 });
             const at = new URL(p.url()).hash;
@@ -8827,7 +8925,7 @@ export const operations = {
         await menu.getByRole("menuitem", { name: "More", exact: true }).click();
         const sub = p.locator(".menu.context.sub");
         await sub.locator('[role="menuitem"]').first().waitFor();
-        same("a card widget's More after a failed refresh", (await sub.locator('[role="menuitem"]').allInnerTexts()).map((t: string) => t.trim()), [OFFER, "Ask builder to fix this…"]);
+        same("a card widget's More after a failed refresh", await menuTexts(sub), [OFFER, "Ask builder to fix this…"]);
       } finally {
         await ctx.close();
       }

@@ -128,7 +128,10 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
         ? [
             isChange
               ? // The version live now keeps working while it waits, unless what's switched off stops it once it's live.
-                `This change goes live once ${andList(empty)} ${empty.length === 1 ? "is" : "are"} filled in, so Allow waits until ${empty.length === 1 ? "it is" : "they are"}.${stops.length ? "" : ` ${name} keeps working as it is.`}`
+                [
+                  `This change goes live once ${andList(empty)} ${empty.length === 1 ? "is" : "are"} filled in, so Allow waits until ${empty.length === 1 ? "it is" : "they are"}.`,
+                  ...(stops.length ? [] : [" ", capRef(all?.get(b.capabilityId) ?? { id: b.capabilityId, name }, b.capabilityId), " keeps working as it is."]),
+                ]
               : `${wontRun(name, { unset: empty }, all)[0]} Allow waits until ${empty.length === 1 ? "it is" : "they are"}.`,
           ]
         : []),
