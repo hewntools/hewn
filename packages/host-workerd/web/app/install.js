@@ -240,17 +240,18 @@ function asksRows(a, names) {
 
 /**
  * Its code, before it's installed: the code browser, read-only. `code`: where its files are (the
- * staged file's, or one of the Official Tools'); `at`: a file and line to show; `origin`: "Official" for Hewn's own.
+ * staged file's, or one of the Official Tools'); `at`: a file and line to show. Its head is
+ * "Source code", its version's chip and the tool's name: no "read-only" (#672), as the sheet has no way to edit.
  * A held change's files open in it too: then `p` is null, and `src` (the code browser's source), `tile`,
  * `title` and `sub` say what it shows.
  */
-async function sourceSheet(p, { code = p && `/bundles/${enc(p.token)}/code`, at, origin, src, tile, title, sub } = {}) {
+async function sourceSheet(p, { code = p && `/bundles/${enc(p.token)}/code`, at, src, tile, title, sub } = {}) {
   // The sheet opens with its first file in (a moment at most), not a skeleton that then grows.
-  const browser = codeBrowser(src ?? { label: verChip(p.version), list: () => api(code), file: (path) => api(`${code}?path=${enc(path)}`) }, { at });
+  const browser = codeBrowser(src ?? { list: () => api(code), file: (path) => api(`${code}?path=${enc(path)}`) }, { at });
   await Promise.race([browser.ready, new Promise((r) => setTimeout(r, 800))]);
   const shown = modal(
     (close) => [
-      h("div", { class: "row sheet-head" }, tile ?? bundleTile(p, 44), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, title ?? ["Source code ", verChip(p.version)]), h("div", { class: "small faint" }, sub ?? (origin ? `${p.name}, ${origin}` : p.name)))),
+      h("div", { class: "row sheet-head" }, tile ?? bundleTile(p, 44), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, title ?? ["Source code ", verChip(p.version)]), h("div", { class: "small faint" }, sub ?? p.name))),
       browser,
       sheetActions(h("button", { onclick: () => close() }, "Done")),
     ],

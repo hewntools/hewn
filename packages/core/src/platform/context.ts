@@ -107,11 +107,36 @@ export interface Shared {
 export function madeByOfficial(registry: Registry, capabilityId: string): string | null {
   const cap = registry.getCapability(capabilityId);
   if (!cap?.activeVersion || cap.archivedAt) return null;
-  const row = registry.getVersion(capabilityId, cap.activeVersion);
-  const source = row?.manifest.source;
-  if (!row || source?.from !== "hub") return null;
-  const made = registry.getBuild(row.buildId);
-  return made?.builder === "bundle" && (made.request as { source?: { from?: string } }).source?.from === "hub" ? source.id : null;
+  const made = registry.versionMakers(capabilityId).find((v) => v.version === cap.activeVersion);
+  const source = made?.builder === "bundle" ? made.request?.source : undefined;
+  return source?.from === "hub" && source.id ? source.id : null;
+}
+
+/**
+ * #672 The number the owner sees for each version of a tool from Official Apps, by its own number: a version installed
+ * or updated from them is their number for it ("3"), and a change counts on from the one it was made from ("3.1",
+ * "3.2"), until the next from them (the owner's ruling). A change made after a rollback counts from the Official
+ * number its base came from, after the last of that number's changes, so no two versions show one number. Null for a
+ * tool none of whose versions came from Official Apps: its own numbers are the ones shown, as for a version made
+ * before any came from them (not in the map).
+ */
+export function versionLabels(registry: Registry, capabilityId: string): Map<number, string> | null {
+  const labels = new Map<number, string>();
+  const changes = new Map<string, number>();
+  for (const v of registry.versionMakers(capabilityId)) {
+    const source = v.builder === "bundle" ? v.request?.source : undefined;
+    if (source?.from === "hub" && typeof source.version === "number") {
+      labels.set(v.version, String(source.version));
+      continue;
+    }
+    const from = v.baseVersion === null ? undefined : labels.get(v.baseVersion);
+    if (!from) continue;
+    const major = from.split(".")[0];
+    const n = (changes.get(major) ?? 0) + 1;
+    changes.set(major, n);
+    labels.set(v.version, `${major}.${n}`);
+  }
+  return labels.size ? labels : null;
 }
 
 export class Domain {

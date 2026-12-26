@@ -283,7 +283,7 @@ async function hubToolPage(id, q) {
   const shots = t.images.includes("screen") ? ["screen"] : t.images.filter((n) => n === "widget");
   const install = oneAtATime(() => installFromHub(t.id, { open: guide }).catch(fail));
   // Q5 its source: the install sheet's code browser, on the tool as it ships.
-  const source = () => sourceSheet(t, { code: `/hub/${enc(t.id)}/code`, origin: "Official" }).catch(fail);
+  const source = () => sourceSheet(t, { code: `/hub/${enc(t.id)}/code` }).catch(fail);
   // The tools it names, by name with their glyphs.
   const names = { all: new Map(all.map((c) => [c.id, c])), shelf };
   const needs = [

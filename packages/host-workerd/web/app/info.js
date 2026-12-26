@@ -59,13 +59,14 @@ function statusPills(c, cap, all) {
             ? h("span", { class: "pill with-dot" }, "you said no")
             : h("span", { class: "pill warn with-dot" }, "needs you"),
     // An Official App unchanged since: Official and its Official number, the one Official Apps give it (#672).
-    cap.official ? [h("span", { class: "pill accent" }, "Official"), verChip(cap.official)] : latest && verChip(c.version ?? latest.version),
+    // A change since shows the number counted on from theirs ("3.1"), without Official: the owner changed it.
+    cap.official ? [!String(cap.official).includes(".") && h("span", { class: "pill accent" }, "Official"), verChip(cap.official)] : latest && verChip(c.version ?? latest.version),
     // An install from a file says so once, in the origin pill.
     latest && !(latest.builder === "bundle" && cap.source) && h("span", { class: "pill" }, madeBy(latest, all).replace(/ You$/, " you")),
     latest && h("span", { class: "pill" }, ago(latest.createdAt)),
     // T4 Where it came from, when it was installed from outside (Hewn's words): Info only, Home stays clean.
     // The name the file gave, as a record: no glyph (data-bare-name).
-    !cap.official && cap.origin && h("span", { class: "pill accent", "data-bare-name": "" }, cap.origin),
+    !(cap.official && !String(cap.official).includes(".")) && cap.origin && h("span", { class: "pill accent", "data-bare-name": "" }, cap.origin),
   );
 }
 

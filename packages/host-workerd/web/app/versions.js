@@ -25,19 +25,29 @@ const madeBy = (v, all) =>
 const capital = (s) => s[0].toUpperCase() + s.slice(1);
 
 /**
- * One version as a list row: its chip (the live one green), what it changed, when and by what; Details opens it. One
- * installed from Official Apps says so in words, with their number for it (#672): the chip is this tool's own, which
- * Restore works on.
+ * #672 How a version of an app from Official Apps came to be, in words, with their number: installed or updated from
+ * them, or changed from one of theirs (its number counts on from it, "3.1"). Null for any other version.
+ */
+function fromOfficial(v) {
+  const official = v.builder === "bundle" && v.request?.source?.from === "hub" ? v.request.source.version : null;
+  if (official) return v.kind === "create" ? { installed: `Installed from Official Apps, version ${official}` } : { how: `updated from Official Apps, version ${official}` };
+  return v.label ? { how: `changed from Official App version ${String(v.label).split(".")[0]}` } : null;
+}
+
+/**
+ * One version as a list row: its chip (the live one green), what it changed, when and by what; Details opens it. An
+ * app from Official Apps shows the numbers they give it (#672, "3", then "3.1" for a change since), and says how each
+ * came from them in words; Restore works on the app's own numbers behind them.
  */
 function versionRow(c, v, active, all) {
-  const official = v.builder === "bundle" && v.request?.source?.from === "hub" ? v.request.source.version : null;
-  const installed = official && v.kind === "create";
-  const what = installed ? `Installed from Official Apps, version ${official}` : changed(v);
-  const how = installed ? null : official ? `updated from Official Apps, version ${official}` : madeBy(v, all);
+  const from = fromOfficial(v);
+  const installed = from?.installed;
+  const what = installed ?? changed(v);
+  const how = installed ? null : (from?.how ?? madeBy(v, all));
   return h(
     "li",
     {},
-    verChip(v.version, { live: v.version === active }),
+    verChip(v.label ?? v.version, { live: v.version === active }),
     h("div", { class: "grow" }, h("span", { class: installed ? "" : "clip-1" }, what || ago(v.createdAt)), h("span", { class: "sub clip-1" }, [what && ago(v.createdAt), how].filter(Boolean).join(" · "))),
     h("button", { class: "sm ghost", onclick: () => go(`#/c/${enc(c.id)}/v/${v.version}`) }, "Details"),
   );
@@ -143,18 +153,18 @@ async function versionPage(id, n, q) {
       {
         onclick: async () => {
           const goOn = goAfter({ ignoreQuery: true });
-          const ok = await confirmDialog({ title: ["Restore ", verChip(v.version), "?"], body: [`${cap.name} goes back to `, verChip(v.version), `'s code. Its data stays as it is; restoring is refused if a newer version changed the data in a way older code can't read.`], confirm: "Restore" });
+          const ok = await confirmDialog({ title: ["Restore ", verChip(v.label ?? v.version), "?"], body: [`${cap.name} goes back to `, verChip(v.label ?? v.version), `'s code. Its data stays as it is; restoring is refused if a newer version changed the data in a way older code can't read.`], confirm: "Restore" });
           if (ok) rollbackTo(c, v.version).then(() => goOn(`#/c/${enc(id)}`), fail);
         },
       },
       "Restore…",
     );
   const resume = v.conversation && h("button", { onclick: () => go(changeHref(c, { from: v.buildId })) }, "Continue from here");
-  const made = [capital(madeBy(v, all)), build && buildModelWords(build), ago(v.createdAt)].filter(Boolean).join(" · ");
+  const made = [capital(fromOfficial(v)?.installed ?? fromOfficial(v)?.how ?? madeBy(v, all)), build && buildModelWords(build), ago(v.createdAt)].filter(Boolean).join(" · ");
   // What it was asked to do: three lines, the rest a click away (a builder's request can run long).
-  const text = changed(v) || `${cap.name}, version ${v.version}`;
+  const text = changed(v) || `${cap.name}, version ${v.label ?? v.version}`;
   const long = text.length > 220;
-  const what = h("h1", { class: `version-what${long ? " clamped" : ""}` }, verChip(v.version, { live: v.version === active }), " ", text);
+  const what = h("h1", { class: `version-what${long ? " clamped" : ""}` }, verChip(v.label ?? v.version, { live: v.version === active }), " ", text);
   if (long) what.addEventListener("click", () => what.classList.toggle("clamped"));
   if (long) what.title = "Click to show all of it, or less";
   frame(

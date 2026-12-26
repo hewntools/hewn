@@ -94,6 +94,9 @@ describe("updates from Official Tools (#472)", () => {
     const shelf = later(SEEDS, "gift-ideas", "Budgets per person");
     assert.deepEqual(t.platform.hubUpdates(USER, shelf).filter((u) => u.capabilityId === id), []);
     await assert.rejects(t.platform.hubUpdate(USER, shelf, id), (e: any) => e.code === "conflict" && /changed since it was installed/.test(e.message));
+    // Its numbers, as the owner sees them (#672): Official Tools' for the install, and the change counted on from it.
+    const n = SEEDS.find((x) => x.id === "gift-ideas")!.listing.version;
+    assert.deepEqual([...t.platform.versionLabels(id)!], [[1, `${n}`], [2, `${n}.1`]]);
     // Rolled back to the version Official Tools made: it's theirs again, and offered.
     await t.platform.rollback(USER, id, 1);
     assert.deepEqual(t.platform.hubUpdates(USER, shelf).map((u) => [u.capabilityId, u.from, u.to]), [[id, 1, 3]]);
@@ -158,6 +161,8 @@ describe("updates from Official Tools (#472)", () => {
     assert.equal(changed.status, "promoted", changed.log.join("\n"));
     assert.equal(t.platform.registry.getCapability(id)!.activeVersion, 3);
     assert.equal(t.platform.activeManifest(id).source?.version, n);
+    // Shown as a change of Official version n, as its stamp says (#672): v1 is n, v2 the update (n + 1), v3 n.1.
+    assert.deepEqual([...t.platform.versionLabels(id)!], [[1, `${n}`], [2, `${n + 1}`], [3, `${n}.1`]]);
   });
 
   test("an update that would lose rows fails the check as any version would, and the tool stays on its version", async () => {

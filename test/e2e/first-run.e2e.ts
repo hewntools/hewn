@@ -1619,7 +1619,7 @@ try {
     await page.evaluate((h: Record<string, string>) => fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: h, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "done" } }) }), ui);
     // A look at the tab again reads the tool's version: the note says the change is live.
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-    const note = page.locator(".toast", { hasText: /v\d+ is ready/ });
+    const note = page.locator(".toast", { hasText: /v[\d.]+ is ready/ });
     await note.waitFor({ timeout: 20_000 });
     // Marked: a reload of the page would lose the mark.
     await page.locator(".with-drawer").evaluate((e: Element) => e.setAttribute("data-e2e", "same"));
@@ -1785,7 +1785,7 @@ try {
     // A double tap opens one sheet.
     await install.dblclick();
     const sheet = page.locator("dialog[open]", { hasText: "Install Plant Log" });
-    await sheet.getByText(/From Official Tools/).waitFor();
+    await sheet.getByText(/^Official App/).waitFor();
     await page.waitForTimeout(500);
     if ((await page.locator("dialog[open]").count()) !== 1) throw new Error(`a double tap on Install opened ${await page.locator("dialog[open]").count()} sheets`);
     if (!(await sheet.getByRole("button", { name: "Install", exact: true }).locator("svg.btn-glyph").count())) throw new Error("the sheet's Install has no glyph");
@@ -1890,7 +1890,8 @@ try {
     await page.locator(".hub-what").getByText(/^Your plants/).waitFor();
     await page.locator(".hub-what").getByRole("button", { name: "Source code ›" }).click();
     const code = page.locator("dialog[open]", { hasText: "Source code v" });
-    await code.getByText("Plant Log · Official · read-only").waitFor();
+    // Its head: "Source code", the chip and the app's name; no dot and no "read-only" (#672).
+    await code.locator(".sheet-head").getByText("Plant Log", { exact: true }).waitFor();
     await code.locator(".code-line").first().waitFor();
     await code.getByRole("button", { name: "Done" }).click();
     await code.waitFor({ state: "detached" });
@@ -1898,7 +1899,7 @@ try {
     const sheet = page.locator("dialog[open]", { hasText: "Install Plant Log" });
     // Official Tools are Apache-2.0: the sheet says so.
     await sheet.getByText("License: Apache 2.0").waitFor();
-    await sheet.getByText(/From Official Tools/).waitFor();
+    await sheet.getByText(/^Official App/).waitFor();
     await page.screenshot({ path: shot("hub-install") });
     await sheet.getByRole("button", { name: "Cancel" }).click();
     await sheet.waitFor({ state: "detached" });
@@ -2395,7 +2396,7 @@ try {
     await page.locator(".start-options").waitFor();
   });
 
-  await step("a version has one look everywhere, an outline chip with the live one green; an Official App shows Official Apps' number on its page, its install, Info and its top bar, and says it in words in Versions, newest first; no dot stands between a word and the chip (#672)", async () => {
+  await step("a version has one look everywhere, an outline chip with the live one green; an Official App shows Official Apps' number on its page, its install, Info and its top bar, and says it in words in Versions, newest first; a change of the owner's counts on from it (v3.1); no dot stands between a word and the chip (#672)", async () => {
     const official = `v${(await (await page.request.get(`${web}/api/hub/habits`)).json()).version}`;
     await page.goto(`${web}/#/new/tools/habits`);
     const head = page.locator(".info-head");
@@ -2424,14 +2425,30 @@ try {
       const pills = page.locator(".info-page .row.tight.wrap", { has: page.locator(".pill.accent", { hasText: "Official" }) });
       await pills.locator(".pill.ver", { hasText: official }).waitFor();
       if (await page.locator(".info-page .pill", { hasText: /from Official/ }).count()) throw new Error("Info says where it came from again");
-      // Versions: its own number, live, and Official Apps' in words.
+      // Versions: Official Apps' number, live, and said in words (the owner's ruling: their numbers everywhere).
       await page.goto(`${web}/#/c/habits/versions`);
       const row = page.locator("main li").first();
-      await row.locator(".pill.ver.live", { hasText: "v1" }).waitFor();
+      await row.locator(".pill.ver.live", { hasText: official }).waitFor();
       await row.getByText(`Installed from Official Apps, version ${official.slice(1)}`).waitFor();
       // The app's own top bar: the outline chip, with Official Apps' number as on Info.
       await page.goto(`${web}/#/app/habits`);
       await page.locator(".topbar .pill.ver", { hasText: new RegExp(`^${official}$`) }).waitFor();
+      // Changed by the owner (its widget taken off, a quick change): its number counts on from Official Apps' (the
+      // owner's ruling), in the top bar and in Versions, which says what it was changed from.
+      const quick = await (await page.request.delete(`${web}/api/capabilities/habits/widgets/today`, { headers: { "x-hewn-ui": "1" } })).json();
+      for (let i = 0; i < 120 && (await sv.admin("call", { method: "getBuild", args: [quick.buildId] })).result?.status !== "promoted"; i++) await page.waitForTimeout(500);
+      await page.goto(`${web}/#/`);
+      await page.goto(`${web}/#/app/habits`);
+      await page.locator(".topbar .pill.ver", { hasText: new RegExp(`^${official}\\.1$`) }).waitFor();
+      await page.goto(`${web}/#/c/habits/versions`);
+      const changed = page.locator("main li").first();
+      await changed.locator(".pill.ver.live", { hasText: `${official}.1` }).waitFor();
+      await changed.getByText(`changed from Official App version ${official.slice(1)}`).waitFor();
+      await page.locator("main li").nth(1).getByText(`Installed from Official Apps, version ${official.slice(1)}`).waitFor();
+      // Info: the changed number, and no Official pill (the owner changed it).
+      await page.goto(`${web}/#/c/habits`);
+      await page.locator(".info-page .pill.ver", { hasText: `${official}.1` }).first().waitFor();
+      if (await page.locator(".info-page .pill.accent", { hasText: /^Official$/ }).count()) throw new Error("a changed app is still marked Official");
     } finally {
       await sv.admin("call", { method: "archive", args: ["habits"] }).catch(() => {});
       await sv.admin("call", { method: "purge", args: ["habits", "habits"] }).catch(() => {});
@@ -2916,8 +2933,10 @@ try {
       if ((await first.locator(".no").count()) !== 1) throw new Error("Source has more than one gutter");
       await page.goto(`${web}/#/c/reading-list/v/1?tab=files`);
       await files.locator(".code-body.source .code-line").first().waitFor();
-      await files.getByText(/^v1 · \d+ files$/).waitFor();
-      if (await files.getByRole("button", { name: "Changes" }).count()) throw new Error("v1 offers Changes");
+      // v1's page (its heading's chip), whose files have no version before them to compare with: no Changes.
+      await page.locator("main h1 .pill.ver", { hasText: /^(live )?v1$/ }).waitFor();
+      await files.getByRole("button", { name: "Changes" }).waitFor({ state: "detached" });
+      await files.locator(".eyebrow").getByText(/^\d+ files$/).waitFor();
     });
 
   // Parts 2 and 4 lean on this one too: Activity shows the call allowed here, and UI Counter stays for a phone's

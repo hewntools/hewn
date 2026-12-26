@@ -134,16 +134,32 @@ export async function postStream(path, onEvent, body, signal) {
  * h("div", { class: "x", onclick, style: { "--hue": 30 } }, "text", child): children are text or
  * nodes, never HTML. Styles go through CSSOM (the CSP allows no inline style attributes).
  */
-/**
- * #672 A version, one look everywhere: "v3" in an outline chip, inline after a word with no dot between. `live`: the
- * version in use, green with a square dot (and "live" for a screen reader, as the dot says it to the eye).
- */
-export const verChip = (n, { live = false } = {}) => h("span", { class: live ? "pill ver live with-dot" : "pill ver" }, live && h("span", { class: "ver-said" }, "live "), `v${n}`);
-
 export function h(tag, props = {}, ...children) {
   const el = document.createElement(tag);
   return fill(el, props, children);
 }
+
+/**
+ * #672 The number version `n` of tool `c` shows: for an Official App, Official Apps' number ("3"), and each change after
+ * it counts on from that ("3.1"), as the list gives it (`labels`); a version still to come counts on from the newest.
+ * Any other tool's, or one before it came from Official Apps: its own number.
+ */
+export function verOf(c, n) {
+  const labels = c?.labels;
+  if (!labels || !Number.isFinite(Number(n))) return n;
+  if (labels[n]) return labels[n];
+  const top = Math.max(...Object.keys(labels).map(Number));
+  if (Number(n) <= top) return n;
+  const [base, since = "0"] = String(labels[top]).split(".");
+  return `${base}.${Number(since) + Number(n) - top}`;
+}
+
+/**
+ * #672 A version, one look everywhere: "v3" in an outline chip, inline after a word with no dot between. `live`: the
+ * version in use, green with a square dot (and "live" for a screen reader, as the dot says it to the eye). `of`: the
+ * tool, for the number it shows (verOf).
+ */
+export const verChip = (n, { live = false, of = null } = {}) => h("span", { class: live ? "pill ver live with-dot" : "pill ver" }, live && h("span", { class: "ver-said" }, "live "), `v${of ? verOf(of, n) : n}`);
 
 const SVG = "http://www.w3.org/2000/svg";
 export function svg(tag, attrs = {}, ...children) {

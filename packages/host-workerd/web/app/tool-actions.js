@@ -244,7 +244,7 @@ async function rollbackTo(c, version) {
   const id = enc(c.id);
   const r = await api(`/capabilities/${id}/rollback`, { method: "POST", body: { version } });
   invalidateCaps();
-  toast([capRef(c, c.id), " is back on ", verChip(r.to)], {
+  toast([capRef(c, c.id), " is back on ", verChip(r.to, { of: c })], {
     // The page shown when Undo is pressed, drawn again once it's done, if the owner is still there: its path, as a tool's
     // page rewrites its query when the drawer opens or closes (replaceState).
     undo: () => {

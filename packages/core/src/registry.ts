@@ -1496,6 +1496,25 @@ export class Registry {
     this.db.prepare("DELETE FROM passkeys WHERE credential_id = ?").run(credentialId);
   }
 
+  /**
+   * How each version of a tool was made, oldest first, read lean (Home's list asks for it, #404): its builder, and for
+   * an install or an update from a file, a link or Official Apps (builder "bundle") its request, which says where it
+   * came from. Other builds' requests (a builder's, with its spec) aren't read.
+   */
+  versionMakers(capabilityId: string): { version: number; builder: string | null; baseVersion: number | null; request: { source?: { from?: string; id?: string; version?: number } } | null }[] {
+    return this.db
+      .prepare(
+        `SELECT v.version, b.builder, b.base_version, CASE WHEN b.builder = 'bundle' THEN b.request END AS request
+         FROM capability_versions v LEFT JOIN builds b ON b.id = v.build_id
+         WHERE v.capability_id = ? ORDER BY v.version`,
+      )
+      .all(capabilityId)
+      .map((r) => {
+        const x = r as Row;
+        return { version: x.version as number, builder: (x.builder as string | null) ?? null, baseVersion: (x.base_version as number | null) ?? null, request: x.request ? JSON.parse(x.request as string) : null };
+      });
+  }
+
   /** Implementation history with the build that produced each version, and whether it kept a conversation. */
   versions(capabilityId: string) {
     return this.db

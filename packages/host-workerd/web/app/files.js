@@ -11,7 +11,6 @@ export { codeBrowser, versionSource };
 
 /** Where a tool's version's code comes from: `list()` the files, `file(path)` one of them. */
 const versionSource = (id, version) => ({
-  label: verChip(version),
   list: () => api(`/capabilities/${enc(id)}/code?version=${version}`),
   file: (path) => api(`/capabilities/${enc(id)}/code?version=${version}&path=${enc(path)}`),
 });
@@ -103,7 +102,7 @@ function codeBrowser(src, { at } = {}) {
   const drawSide = () =>
     put(
       side,
-      h("div", { class: "eyebrow" }, mode === "changes" ? ["Changed since ", verChip(data.base)] : typeof src.label === "string" ? `${shown().length} files in ${src.label}` : `${shown().length} files`),
+      h("div", { class: "eyebrow" }, mode === "changes" ? ["Changed since ", verChip(data.base)] : src.label ? `${shown().length} files in ${src.label}` : `${shown().length} files`),
       shown().map((f) =>
         h(
           "button",

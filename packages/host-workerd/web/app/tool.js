@@ -29,7 +29,7 @@ export { appBar, appPage, field, runnableOps, runPage, sidePill };
  */
 function appBar(c, { onChange, preview, back } = {}) {
   if (preview !== undefined) {
-    const mark = h("span", { class: "row tight" }, preview && verChip(preview), h("span", { class: "pill info" }, "PREVIEW"));
+    const mark = h("span", { class: "row tight" }, preview && verChip(preview, { of: c }), h("span", { class: "pill info" }, "PREVIEW"));
     return { el: bar({ left: back && glassBack("Review", back), center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), h("span", {}, c.name), mark) }) };
   }
   const name = h("span", {}, c.name);
@@ -37,7 +37,7 @@ function appBar(c, { onChange, preview, back } = {}) {
   const more = h("button", { "aria-label": "More", onclick: () => moreMenu(more, c, { rename: () => inlineRename(c, name), change: () => onChange?.() }) }, "•••");
   const change = h("button", { class: "wide-only", "aria-pressed": "false", onclick: () => onChange?.() }, "Change…");
   // The version in use (#672's chip), set again when a new one goes live on screen.
-  // An Official App unchanged since shows Official Apps' number for it, as Info does; only Versions keeps its own.
+  // An app from Official Apps shows the number Info and Versions show: theirs, or a change since counted on from it.
   const version = h("span", { class: "pill ver", hidden: !c.version }, c.version ? `v${c.official ?? c.version}` : "");
   const el = bar({
     left: c.kind === "connection" ? glassBack(capRef(c, c.id), `#/c/${enc(c.id)}`) : glassBack("Home", "#/"),
@@ -110,12 +110,12 @@ function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false, creat
         if (create) return h("div", { class: "notice ok drawer-ready" }, h("span", { class: "grow" }, h("b", {}, "It's ready."), " It's on Home too."), h("a", { class: "btn sm primary", href: `#/app/${enc(b.capabilityId)}` }, "Open it"));
         if (b.resultVersion) said.add(b.resultVersion);
         onPromoted?.(b.resultVersion);
-        const v = () => verChip(b.resultVersion ?? "?");
+        const v = () => verChip(b.resultVersion ?? "?", { of: c });
         // In the thread, a line of the build's card (a row under its head); elsewhere, a notice of its own.
         const notice = h("div", { class: inThread ? "row drawer-ready" : "notice ok drawer-ready" });
         const more = () => !inThread && h("button", { class: "sm", onclick: showIntake }, "Change more");
         // Undone: say so (the notice no longer names the version that's gone).
-        const undo = h("button", { class: "sm ghost", onclick: () => undoChange(c, b).then(() => (onReload(), put(notice, h("span", { class: "grow" }, h("b", {}, "Back to ", verChip((b.resultVersion ?? 2) - 1), ".")), more())), fail) }, "Undo");
+        const undo = h("button", { class: "sm ghost", onclick: () => undoChange(c, b).then(() => (onReload(), put(notice, h("span", { class: "grow" }, h("b", {}, "Back to ", verChip((b.resultVersion ?? 2) - 1, { of: c }), ".")), more())), fail) }, "Undo");
         // Once reloaded, it says so (no Reload to press again), and offers the next change.
         const shown = () => put(notice, h("span", { class: "grow" }, h("b", {}, v(), " is on screen.")), more(), undo);
         put(notice, h("span", { class: "grow" }, h("b", {}, v(), " is ready."), " Reload to see it."), h("button", { class: "sm primary", onclick: () => (onReload(), shown()) }, "Reload"), undo);
