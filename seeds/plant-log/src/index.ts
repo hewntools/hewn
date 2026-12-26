@@ -28,6 +28,7 @@ type PlantRow = {
   feed_every_days: number | null;
   notes: string | null;
   created_at: string;
+  has_photo?: number;
 };
 
 type EventRow = {
@@ -167,6 +168,7 @@ export function computePlant(row: PlantRow, last: Lasts, today: string) {
     feed_days_until: feed ? feed.days_until : null,
     last_repotted: last.repotted,
     repotted_days_ago: last.repotted ? t - dayNumber(last.repotted) : null,
+    has_photo: !!row.has_photo,
   };
 }
 
@@ -197,13 +199,15 @@ function cleanInterval(v: unknown, field: string): number {
 
 function pastDate(date: string, field: string): string {
   const n = dayNumber(date);
-  if (n > dayNumber(localDate())) throw new Error(`${field} can't be in the future (${date}).`);
+  if (n > dayNumber(localDate())) throw new Error(`${field} can't be in the future.`);
   return date;
 }
 
+const HAS_PHOTO = "EXISTS (SELECT 1 FROM photos WHERE photos.plant_id = plants.id) AS has_photo";
+
 function plantRow(db: Db, id: unknown): PlantRow {
-  const row = db.prepare("SELECT * FROM plants WHERE id = ?").get(id) as PlantRow | undefined;
-  if (!row) throw new Error(`No plant with id ${id}.`);
+  const row = db.prepare(`SELECT *, ${HAS_PHOTO} FROM plants WHERE id = ?`).get(id) as PlantRow | undefined;
+  if (!row) throw new Error("That plant isn't there anymore.");
   return row;
 }
 
@@ -234,7 +238,7 @@ function loadPlant(db: Db, id: number, today: string): Plant {
 }
 
 function loadPlants(db: Db, today: string): Plant[] {
-  const rows = db.prepare("SELECT * FROM plants").all() as PlantRow[];
+  const rows = db.prepare(`SELECT *, ${HAS_PHOTO} FROM plants`).all() as PlantRow[];
   const lasts = lastsFor(db);
   return rows.map((r) => computePlant(r, lasts.get(r.id) ?? NO_LASTS, today)).sort(compareDue);
 }
@@ -359,7 +363,7 @@ function imageMime(bytes: Uint8Array): MediaType | null {
   return null;
 }
 
-function readImage(image: unknown, mediaType: MediaType): string {
+function readImage(image: unknown, mediaType: MediaType, maxBytes = MAX_IMAGE_BYTES): string {
   if (typeof image !== "string" || !image.trim()) throw new Error("Choose a photo to identify.");
   let b64 = image.trim().replace(/\s+/g, "");
   if (b64.startsWith("data:")) {
@@ -373,8 +377,8 @@ function readImage(image: unknown, mediaType: MediaType): string {
   const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
   const padding = padded.endsWith("==") ? 2 : padded.endsWith("=") ? 1 : 0;
   const size = (padded.length / 4) * 3 - padding;
-  if (size > MAX_IMAGE_BYTES) {
-    throw new Error("That photo is too large (over 5 MB). Try a smaller one.");
+  if (size > maxBytes) {
+    throw new Error(`That photo is too large (over ${maxBytes / (1024 * 1024)} MB). Try a smaller one.`);
   }
   const actual = imageMime(decodeHead(padded, 12));
   if (actual && actual !== mediaType) {
@@ -382,6 +386,18 @@ function readImage(image: unknown, mediaType: MediaType): string {
     throw new Error(`That photo is a ${label} file, not the format it was labelled with. Try uploading it again.`);
   }
   return padded;
+}
+
+/** A plant's own picture, the photo it was identified from: the page sends a small copy, kept under one row's limit. */
+const MAX_PHOTO_BYTES = 1024 * 1024;
+type PhotoInput = { image: string; media_type: MediaType };
+
+function keepPhoto(db: Db, plantId: number, photo: PhotoInput) {
+  const data = readImage(photo.image, photo.media_type, MAX_PHOTO_BYTES);
+  if (!imageMime(decodeHead(data, 12))) throw new Error("That image couldn't be read. Try a JPEG, PNG or WebP photo.");
+  db.prepare(
+    "INSERT INTO photos (plant_id, media_type, data, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (plant_id) DO UPDATE SET media_type = excluded.media_type, data = excluded.data, created_at = excluded.created_at",
+  ).run(plantId, photo.media_type, data, new Date().toISOString());
 }
 
 function modelText(value: unknown, max: number): string {
@@ -459,7 +475,7 @@ type PlantFields = {
 };
 
 export const operations = {
-  "add_plant@1": (input: PlantFields & { name: string; last_watered?: string }, ctx: Ctx) => {
+  "add_plant@1": (input: PlantFields & { name: string; last_watered?: string; photo?: PhotoInput }, ctx: Ctx) => {
     const db = ctx.db;
     const name = cleanName(input.name);
     const species = cleanText(input.species, 120, "Species");
@@ -480,11 +496,12 @@ export const operations = {
         .run(name, species, location, water, feed, notes, new Date().toISOString());
       const id = Number(res.lastInsertRowid);
       if (lastWatered) recordEvent(db, id, "watered", lastWatered, null);
+      if (input.photo) keepPhoto(db, id, input.photo);
       return loadPlant(db, id, today);
     });
   },
 
-  "update_plant@1": (input: PlantFields & { id: number }, ctx: Ctx) => {
+  "update_plant@1": (input: PlantFields & { id: number; photo?: PhotoInput }, ctx: Ctx) => {
     const db = ctx.db;
     plantRow(db, input.id);
     const sets: string[] = [];
@@ -501,7 +518,10 @@ export const operations = {
     if (input.feed_every_days !== undefined) {
       set("feed_every_days", input.feed_every_days === null ? null : cleanInterval(input.feed_every_days, "Feed every"));
     }
-    if (sets.length) db.prepare(`UPDATE plants SET ${sets.join(", ")} WHERE id = ?`).run(...params, input.id);
+    db.transaction(() => {
+      if (sets.length) db.prepare(`UPDATE plants SET ${sets.join(", ")} WHERE id = ?`).run(...params, input.id);
+      if (input.photo) keepPhoto(db, input.id, input.photo);
+    });
     return loadPlant(db, input.id, localDate());
   },
 
@@ -510,6 +530,7 @@ export const operations = {
     plantRow(db, input.id);
     db.transaction(() => {
       db.prepare("DELETE FROM events WHERE plant_id = ?").run(input.id);
+      db.prepare("DELETE FROM photos WHERE plant_id = ?").run(input.id);
       db.prepare("DELETE FROM plants WHERE id = ?").run(input.id);
     });
     return { deleted: true };
@@ -553,7 +574,7 @@ export const operations = {
 
   "delete_event@1": (input: { id: number }, ctx: Ctx) => {
     const res = ctx.db.prepare("DELETE FROM events WHERE id = ?").run(input.id);
-    if (res.changes === 0) throw new Error(`No history entry with id ${input.id}.`);
+    if (res.changes === 0) throw new Error("That entry is already gone.");
     return { deleted: true };
   },
 
@@ -575,6 +596,12 @@ export const operations = {
       .prepare("SELECT * FROM events WHERE plant_id = ? ORDER BY date DESC, id DESC")
       .all(input.id) as EventRow[];
     return { ...plant, today, events };
+  },
+
+  "get_photo@1": (input: { id: number }, ctx: Ctx) => {
+    plantRow(ctx.db, input.id);
+    const row = ctx.db.prepare("SELECT media_type, data FROM photos WHERE plant_id = ?").get(input.id) as { media_type: MediaType; data: string } | undefined;
+    return { photo: row ? { media_type: row.media_type, image: row.data } : null };
   },
 
   "identify_plant@1": async (input: { image: string; media_type: MediaType }, ctx: Ctx) => {
@@ -665,7 +692,7 @@ function potOf(p: Plant) {
 
 /** What the widget's layout is filled with: the pots (thirsty ones first), how many need water, the next two weeks. */
 export function widgetData(plants: Plant[], today: string) {
-  if (plants.length === 0) return { text: "No plants yet: add your first plant, with its window and how often it needs water.", any: false };
+  if (plants.length === 0) return { text: "No plants yet.", any: false };
   const due = plants.filter(isDue);
   const upcoming = plants.find((p) => p.status === "ok") ?? null;
   const pots = plants.map(potOf);
@@ -684,7 +711,7 @@ export function widgetData(plants: Plant[], today: string) {
   });
   const allgood = upcoming ? `Next: ${upcoming.name}, ${upcoming.days_until === 1 ? "tomorrow" : `in ${upcoming.days_until} days`}` : "All watered";
   const text = due.length
-    ? `${due.length} ${due.length === 1 ? "plant needs" : "plants need"} water: ${due.map((p) => `${p.name}${p.location ? ` (${p.location})` : ""}, ${lateLabel(p)}`).join("; ")}.${upcoming ? ` ${allgood}.` : ""}`.slice(0, 2000)
+    ? `${due.length} ${due.length === 1 ? "plant needs" : "plants need"} water. ${due.map((p) => `${p.name}${p.location ? ` (${p.location})` : ""}, ${lateLabel(p)}`).join(". ")}.${upcoming ? ` ${allgood}.` : ""}`.slice(0, 2000)
     : `All watered. ${allgood}.`;
   return {
     text,

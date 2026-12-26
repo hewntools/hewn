@@ -1,10 +1,10 @@
 {
   "id": "plant-log",
   "name": "Plant Log",
-  "purpose": "Keep track of your houseplants: when each one was last watered, fed and repotted, and which ones need water today, so nothing dries out or gets drowned.",
+  "purpose": "Keep track of when your houseplants were watered and fed, and see which ones need water today.",
   "abi": "2.8",
   "license": "Apache-2.0",
-  "hue": 130,
+  "hue": 160,
   "tags": ["plants", "home", "care"],
   "ui": { "available": true },
   "requires": { "model": { "tier": "light", "input": ["image"] } },
@@ -24,7 +24,7 @@
     {
       "name": "add_plant",
       "version": 1,
-      "description": "Add a houseplant. water_every_days defaults to 7; feed_every_days is optional (left out means feeding isn't tracked). If last_watered (YYYY-MM-DD, not in the future) is given, a 'watered' entry is recorded on that date so the schedule starts from it; otherwise the plant is due for water from the day it was added. Returns the plant with its computed status.",
+      "description": "Add a houseplant, with its photo if it was identified from one. water_every_days defaults to 7; feed_every_days is optional (left out means feeding isn't tracked). If last_watered (YYYY-MM-DD, not in the future) is given, a 'watered' entry is recorded on that date so the schedule starts from it; otherwise the plant is due for water from the day it was added. Returns the plant with its computed status.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -36,7 +36,8 @@
           "water_every_days": { "type": "integer", "minimum": 1, "maximum": 3650, "default": 7 },
           "feed_every_days": { "type": ["integer", "null"], "minimum": 1, "maximum": 3650, "description": "Leave out (or null) to not track feeding" },
           "notes": { "type": ["string", "null"], "maxLength": 500 },
-          "last_watered": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Local date it was last watered (YYYY-MM-DD)" }
+          "last_watered": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Local date it was last watered (YYYY-MM-DD)" },
+          "photo": { "type": "object", "required": ["image", "media_type"], "properties": { "image": { "type": "string", "minLength": 1, "maxLength": 2000000, "description": "Base64 image data (no data: prefix). At most 1 MB once decoded." }, "media_type": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp"] } }, "additionalProperties": false, "description": "The plant's picture, usually the photo it was identified from" }
         },
         "additionalProperties": false
       },
@@ -66,14 +67,16 @@
           "feed_days_overdue": { "type": ["integer", "null"] },
           "feed_days_until": { "type": ["integer", "null"] },
           "last_repotted": { "type": ["string", "null"] },
-          "repotted_days_ago": { "type": ["integer", "null"] }
+          "repotted_days_ago": { "type": ["integer", "null"] },
+          "has_photo": { "type": "boolean", "description": "Whether the plant has a picture (get_photo)" },
+          "has_photo": { "type": "boolean", "description": "Whether the plant has a picture (get_photo)" }
         }
       }
     },
     {
       "name": "update_plant",
       "version": 1,
-      "description": "Change any of a plant's fields (name, location, species, water_every_days, feed_every_days, notes). null or an empty string clears an optional field; feed_every_days null stops tracking feeding. A changed watering interval applies from the last watering. Returns the plant with its computed status.",
+      "description": "Change a plant's name, window, species, watering or feeding interval, notes or picture. Fields: name, location, species, water_every_days, feed_every_days, notes, photo. null or an empty string clears an optional field; feed_every_days null stops tracking feeding. A changed watering interval applies from the last watering. Returns the plant with its computed status.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -85,7 +88,8 @@
           "species": { "type": ["string", "null"], "maxLength": 120 },
           "water_every_days": { "type": "integer", "minimum": 1, "maximum": 3650 },
           "feed_every_days": { "type": ["integer", "null"], "minimum": 1, "maximum": 3650 },
-          "notes": { "type": ["string", "null"], "maxLength": 500 }
+          "notes": { "type": ["string", "null"], "maxLength": 500 },
+          "photo": { "type": "object", "required": ["image", "media_type"], "properties": { "image": { "type": "string", "minLength": 1, "maxLength": 2000000, "description": "Base64 image data (no data: prefix). At most 1 MB once decoded." }, "media_type": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp"] } }, "additionalProperties": false, "description": "The plant's picture, usually the photo it was identified from; it replaces the one before" }
         },
         "additionalProperties": false
       },
@@ -115,7 +119,8 @@
           "feed_days_overdue": { "type": ["integer", "null"] },
           "feed_days_until": { "type": ["integer", "null"] },
           "last_repotted": { "type": ["string", "null"] },
-          "repotted_days_ago": { "type": ["integer", "null"] }
+          "repotted_days_ago": { "type": ["integer", "null"] },
+          "has_photo": { "type": "boolean", "description": "Whether the plant has a picture (get_photo)" }
         }
       }
     },
@@ -168,7 +173,7 @@
     {
       "name": "water",
       "version": 1,
-      "description": "Mark several plants as watered at once (date defaults to today, owner's local date). Unknown ids fail the whole call. Returns each plant with its new next watering date.",
+      "description": "Mark several plants as watered at once. date defaults to today, the owner's local date. Unknown ids fail the whole call. Returns each plant with its new next watering date.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -197,7 +202,7 @@
     {
       "name": "water_due",
       "version": 1,
-      "description": "Record 'watered' today for every plant that is overdue or due today; others are left alone. Returns how many were watered and their names in due order. today (YYYY-MM-DD) is only for tests.",
+      "description": "Mark every plant that needs water today as watered. That is each plant overdue or due today; the others are left alone. Returns how many were watered and their names in due order. today (YYYY-MM-DD) is only for tests.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -218,7 +223,7 @@
     {
       "name": "water_next",
       "version": 1,
-      "description": "Water only the first plant in due order (the most overdue one, else one due today). Returns it with its new next watering date, or plant null when nothing is due. today (YYYY-MM-DD) is only for tests.",
+      "description": "Mark the plant that most needs water as watered. That is the first in due order: the most overdue one, else one due today. Returns it with its new next watering date, or plant null when nothing is due. today (YYYY-MM-DD) is only for tests.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -259,7 +264,7 @@
     {
       "name": "list_plants",
       "version": 1,
-      "description": "All plants (optionally only one location) with last watered, next watering, status (overdue/today/ok with days_overdue/days_until), feeding status when tracked and last repotted, sorted in due order: most overdue first, then due today, then soonest, ties by location and name. Also returns the distinct locations and how many need water. today (YYYY-MM-DD) defaults to the owner's local date.",
+      "description": "List your plants, the ones that need water first. location narrows the list to one window or room. Each has last watered, next watering, status (overdue/today/ok with days_overdue/days_until), feeding status when tracked and last repotted, sorted in due order: most overdue first, then due today, then soonest, ties by location and name. Also returns the distinct locations and how many need water. today (YYYY-MM-DD) defaults to the owner's local date.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
@@ -304,7 +309,8 @@
                 "feed_days_overdue": { "type": ["integer", "null"] },
                 "feed_days_until": { "type": ["integer", "null"] },
                 "last_repotted": { "type": ["string", "null"] },
-                "repotted_days_ago": { "type": ["integer", "null"] }
+                "repotted_days_ago": { "type": ["integer", "null"] },
+                "has_photo": { "type": "boolean", "description": "Whether the plant has a picture (get_photo)" }
               }
             }
           }
@@ -314,7 +320,7 @@
     {
       "name": "get_plant",
       "version": 1,
-      "description": "One plant with its computed watering/feeding status and its full history (waterings, feedings, repottings, notes), newest first. today (YYYY-MM-DD) defaults to the owner's local date.",
+      "description": "Read one plant with its care status and history. It has its computed watering/feeding status, whether it has a picture (has_photo, read with get_photo) and its full history (waterings, feedings, repottings, notes), newest first. today (YYYY-MM-DD) defaults to the owner's local date.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
@@ -372,6 +378,32 @@
       }
     },
     {
+      "name": "get_photo",
+      "version": 1,
+      "description": "Read a plant's picture, the photo it was identified from. photo is null when the plant has none.",
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "required": ["id"],
+        "properties": { "id": { "type": "integer" } },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["photo"],
+        "properties": {
+          "photo": {
+            "type": ["object", "null"],
+            "required": ["image", "media_type"],
+            "properties": {
+              "image": { "type": "string", "description": "Base64 image data" },
+              "media_type": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp"] }
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "identify_plant",
       "version": 1,
       "description": "Identify a houseplant from a photo and suggest care defaults. Takes a base64 JPEG/PNG/WebP image (at most 5 MB, media type required). Returns up to three candidates, best first, each with a common name, botanical species, confidence from 0 to 1 and suggested watering/feeding intervals plus a short care note. not_a_plant is true when the photo shows no plant. Confidence is kept as the model reports it. This operation stores nothing.",
@@ -413,7 +445,7 @@
     {
       "name": "widget_due",
       "version": 1,
-      "description": "Widget: which plants need water today, from stored data only, in Plant Log's own look: the plants as pots on a shelf, thirsty ones first (a pot's blue is how much of its watering interval is left, its leaves droop when due), how many need water, a tap on a thirsty pot to water it and Water all (water_due), and on the large size the next two weeks with a drop on each day a plant is due. Returns what its layout (ui/widgets/due.html) is filled with, and its plain words as text.",
+      "description": "Show which plants need water today, as pots on a shelf. From stored data only: thirsty ones first (a pot's blue is how much of its watering interval is left, its leaves droop when due), how many need water, a tap on a thirsty pot to water it and Water all (water_due), and on the large size the next two weeks with a drop on each day a plant is due. Returns what its layout (ui/widgets/due.html) is filled with, and its plain words as text.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
