@@ -274,7 +274,7 @@ Operations are versioned too (`list_runs@1`). A breaking change adds `list_runs@
 
 ## Deleting an app
 
-**Delete…** removes an app from Hewn and your agents but keeps its data. Its schedules stop until you restore it, with no notices about them meanwhile. Settings › Data › Deleted apps can **Restore** it (its schedules run again), or **Delete forever** (code, versions, data, logs and secrets; only a [backup](data.md#backups) brings it back). A deleted app keeps its name until then.
+**Delete…** removes an app from Hewn and your agents but keeps its data. Its schedules stop until you restore it, with no notices about them meanwhile. Settings › Data › Deleted apps can **Restore** it (its schedules run again), or **Delete forever** (code, versions, data, logs and secrets; only a [backup](data.md#backups) brings it back). Its name is free meanwhile: install it again, and the new one takes its name. One installed from Official Apps is found by the apps that need it, which ask you again before they call it. Restore puts the deleted app back beside it, with the same name, and the apps that call the new one stay with it.
 
 ## From the terminal
 

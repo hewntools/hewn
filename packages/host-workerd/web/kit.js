@@ -89,7 +89,7 @@ export async function api(path, { method = "GET", body, refresh = false, timeout
       if (stop?.signal.aborted) throw e;
       return {};
     });
-    if (!res.ok) throw Object.assign(new Error(ownersWords(data) || data.message || data.error || res.statusText), { data, status: res.status });
+    if (!res.ok) throw Object.assign(new Error(data.message || data.error || res.statusText), { data, status: res.status });
     return data;
   } catch (e) {
     if (stop?.signal.aborted) throw Object.assign(new Error("No answer came in time: try again."), { status: 0, timedOut: true });
@@ -97,13 +97,6 @@ export async function api(path, { method = "GET", body, refresh = false, timeout
   } finally {
     if (timer) clearTimeout(timer);
   }
-}
-
-/** An error as the owner reads it here, where Hewn's own words are an agent's (or a command's). */
-function ownersWords(data) {
-  const archived = data?.details?.archived;
-  if (archived) return `${archived.name} was deleted and is kept with its data. Bring it back or delete it for good in Settings › Data › Deleted apps, or give the new one another name.`;
-  return "";
 }
 
 /** Server-sent events over a POST (EventSource is GET-only). Calls onEvent(name, data) per event; `signal` stops it. */

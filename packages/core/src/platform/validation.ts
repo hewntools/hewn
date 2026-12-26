@@ -257,10 +257,12 @@ export class Validation extends Domain {
     // calls is taken as it stands, unchecked.
     const deps = (manifest.requires?.capabilities ?? []).flatMap((d) => d.operations.map((op) => ({ id: d.id, op, optional: !!d.optional })));
     const calledBefore = new Set((base?.row.manifest.requires?.capabilities ?? []).flatMap((c) => c.operations.map((op) => `${c.id}/${op}`)));
-    const offered = (callee: string, op: string) => !hidden(callee) && this.d.grants.offers(callee, op);
-    const badDeps = deps.filter((d) => d.id === id || (!d.optional && !offered(d.id, d.op) && !(hidden(d.id) && calledBefore.has(`${d.id}/${d.op}`)))).map((d) => (d.id === id ? `${d.id}: a capability cannot call itself` : `${d.id}/${d.op} does not exist`));
+    // The tool that answers for one it names (standIn): an Official tool installed under another id answers as it.
+    const hiddenCallee = (callee: string) => hidden(this.d.grants.answerFor(id, callee));
+    const offered = (callee: string, op: string) => !hiddenCallee(callee) && this.d.grants.offersTo(id, callee, op);
+    const badDeps = deps.filter((d) => d.id === id || (!d.optional && !offered(d.id, d.op) && !(hiddenCallee(d.id) && calledBefore.has(`${d.id}/${d.op}`)))).map((d) => (d.id === id ? `${d.id}: a capability cannot call itself` : `${d.id}/${d.op} does not exist`));
     if (badDeps.length) softFail("requires.capabilities references unavailable operations", badDeps);
-    if (deps.length) step(`calls ${deps.map((d) => `${d.id}/${d.op}${d.optional ? (offered(d.id, d.op) || hidden(d.id) ? " (optional)" : " (optional, not installed)") : ""}`).join(", ")}`);
+    if (deps.length) step(`calls ${deps.map((d) => `${d.id}/${d.op}${d.optional ? (offered(d.id, d.op) || hiddenCallee(d.id) ? " (optional)" : " (optional, not installed)") : ""}`).join(", ")}`);
 
     // 4. migrations are append-only and non-destructive
     const migrations = migrationsOf(files);
@@ -919,7 +921,7 @@ export class Validation extends Domain {
     // What the owner is asked for: an optional tool that isn't installed is left out (it's asked for once it is). For a
     // client's build, so is one it can't see: whether the build waits for review says nothing of the owner's other tools.
     const viewer = this.viewerOf(build);
-    const asked = askedGrants(manifest, (callee, op) => (!viewer || this.canSee(viewer, callee)) && this.d.grants.offers(callee, op));
+    const asked = askedGrants(manifest, (callee, op) => (!viewer || this.canSee(viewer, this.d.grants.answerFor(build.capabilityId, callee))) && this.d.grants.offersTo(build.capabilityId, callee, op));
     const asks = mode === "live" ? asksOf(live, manifest, asked) : undefined;
     const held = mode === "wait" || asks || moved ? (base ? reviewOf(base, { manifest, files }, code.hash, views, asked) : newToolReview(manifest, code.hash, views)) : undefined;
     const review = held && { ...held, ...(mode === "wait" ? { approval: "wait" as const } : {}), ...(asks ? { asks } : {}), ...(moved ? { moved: true as const } : {}), allow: allowOf(manifest, asks?.grants ?? held.changes?.newGrants ?? asked) };
@@ -944,7 +946,7 @@ export class Validation extends Domain {
       ? () => {
           for (const g of chosen) {
             const [kind, ...rest] = g.split(":");
-            this.registry.approveGrant(build.capabilityId, kind as GrantKind, rest.join(":"), build.requestedBy);
+            this.registry.approveGrant(build.capabilityId, kind as GrantKind, rest.join(":"), build.requestedBy, this.d.grants.answeredBy(build.capabilityId, g));
             this.registry.addGrantEvent(build.capabilityId, "approve", g, build.requestedBy);
           }
           if (site) this.registry.dropBlockedSite(build.capabilityId, site, false);
@@ -1183,9 +1185,10 @@ export class Validation extends Domain {
         if (!declared.some((d) => d.id === call.capabilityId && d.operations.includes(call.operation))) {
           throw new PlatformError("forbidden", `${manifest.id} did not declare ${key} in requires.capabilities`);
         }
-        if (widget && this.registry.getCapability(call.capabilityId)?.activeVersion) {
+        const answers = this.d.grants.answerFor(manifest.id, call.capabilityId);
+        if (widget && this.registry.getCapability(answers)?.activeVersion) {
           const [name, v] = call.operation.split("@");
-          const callee = this.activeManifest(call.capabilityId).operations.find((o) => o.name === name && o.version === Number(v));
+          const callee = this.activeManifest(answers).operations.find((o) => o.name === name && o.version === Number(v));
           if (callee && callee.sideEffect !== "read") throw new PlatformError("forbidden", `widgets are read-only: ${key} is a ${callee.sideEffect} operation`);
         }
         if (!c.calls || !(key in c.calls)) {

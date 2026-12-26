@@ -608,6 +608,7 @@ const ADDED_COLUMNS: [string, string, string][] = [
   ["running_code", "code_hash", "TEXT"],
   ["build_models", "ran_on", "TEXT"],
   ["build_context", "thread", "TEXT"],
+  ["grants", "answered_by", "TEXT"],
 ];
 
 /** Platform metadata store. Capability state lives elsewhere (one DB per capability). */
@@ -1324,17 +1325,34 @@ export class Registry {
     );
   }
 
-  approveGrant(capabilityId: string, kind: GrantKind, name: string, by: string) {
-    this.db
-      .prepare("INSERT OR IGNORE INTO grants (capability_id, kind, name, approved_by, approved_at) VALUES (?, ?, ?, ?, ?)")
-      .run(capabilityId, kind, name, by, now());
+  /**
+   * A capability's grants to call other tools, each with the tool it was approved for when that isn't the one its name
+   * names (`answeredBy`: an Official tool installed under another id answered for it), newest approval first.
+   */
+  capabilityGrants(capabilityId: string): { grant: string; answeredBy: string | null }[] {
+    return this.db
+      .prepare("SELECT name, answered_by FROM grants WHERE capability_id = ? AND kind = 'capability' ORDER BY approved_at DESC, name")
+      .all(capabilityId)
+      .map((r) => ({ grant: `capability:${r.name as string}`, answeredBy: (r.answered_by as string | null) ?? null }));
   }
 
-  /** Grants other capabilities hold to call `capabilityId`: [holder, "capability:<id>/<op>"]. */
+  /** Approve a grant; approved again, it's tied to the tool it's approved for now (`answeredBy`, see capabilityGrants). */
+  approveGrant(capabilityId: string, kind: GrantKind, name: string, by: string, answeredBy: string | null = null) {
+    this.db
+      .prepare(
+        "INSERT INTO grants (capability_id, kind, name, approved_by, approved_at, answered_by) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (capability_id, kind, name) DO UPDATE SET approved_by = excluded.approved_by, approved_at = excluded.approved_at, answered_by = excluded.answered_by",
+      )
+      .run(capabilityId, kind, name, by, now(), answeredBy);
+  }
+
+  /**
+   * Grants other capabilities hold to call `capabilityId`: [holder, "capability:<id>/<op>"]. Those approved for it: named
+   * by its id and approved for that id, or approved for it under another id it answered for.
+   */
   grantsTo(capabilityId: string): [string, string][] {
     return this.db
-      .prepare("SELECT capability_id, name FROM grants WHERE kind = 'capability' AND substr(name, 1, ?) = ?")
-      .all(capabilityId.length + 1, `${capabilityId}/`)
+      .prepare("SELECT capability_id, name FROM grants WHERE kind = 'capability' AND ((substr(name, 1, ?) = ? AND answered_by IS NULL) OR answered_by = ?)")
+      .all(capabilityId.length + 1, `${capabilityId}/`, capabilityId)
       .map((r) => [r.capability_id as string, `capability:${r.name as string}`]);
   }
 

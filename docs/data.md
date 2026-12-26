@@ -94,7 +94,7 @@ Every change to an app is a new version, and your data moves forward with it. Re
 
 ## Deleted apps
 
-Deleting an app keeps its data. Settings › Data › Deleted apps brings it back (**Restore**), or deletes it forever. See [Building apps](building-tools.md#deleting-a-tool).
+Deleting an app keeps its data. Settings › Data › Deleted apps brings it back (**Restore**), or deletes it forever. See [Building apps](building-tools.md#deleting-an-app).
 
 ## Call logs
 

@@ -1,0 +1,3 @@
+### Fixes
+
+- **A deleted app no longer keeps its name.** Install it again, and the new one takes its name instead of "Todoist 2" or "Ghost 2". An app installed from Official Apps under another name, an earlier "Todoist 2" included, is the one the apps that need it find: Todoist Today, Garmin Trend, Daily Brief and the rest no longer say to install it first. They ask you again before they call it, since it may be signed in to another account. **Rename** takes a "Todoist 2" back to "Todoist". An app from a file or a link isn't found this way. See [Deleting an app](docs/building-tools.md#deleting-an-app).

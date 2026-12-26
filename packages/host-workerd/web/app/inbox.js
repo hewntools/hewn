@@ -215,7 +215,8 @@ async function renderInbox() {
       { class: "inbox-row link get-started-row", role: "button", tabindex: 0, "aria-label": `${n.getStarted.name} is in Official Apps. Add ${n.getStarted.name}`, onclick: add, onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), add()) },
       h("span", { class: "dot" }),
       bundleTile(n.getStarted, 36),
-      h("div", { class: "grow" }, h("span", { class: "title" }, `${n.getStarted.name} is in Official Apps`), h("span", { class: "small muted" }, "Set up Hewn step by step.")),
+      // Named with its glyph, as capRef does; from its card, since it isn't installed.
+      h("div", { class: "grow" }, h("span", { class: "title" }, h("span", { class: "cap-ref" }, bundleTile(n.getStarted, 16), h("span", {}, n.getStarted.name)), " is in Official Apps"), h("span", { class: "small muted" }, "Set up Hewn step by step.")),
       h("span", { class: "small get-started-add", "aria-hidden": "true" }, `Add ${n.getStarted.name} ›`),
     );
   };

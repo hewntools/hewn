@@ -327,7 +327,7 @@ Way D of the steward's second board, the maintainer's pick (2026-12-19: "D", the
 **Proposed with the rulings and not yet confirmed by the maintainer:** the corner a tool keeps free is 36 × 36 px; Home behind an open folder is dimmed a little and not blurred (the folder's own glass does the blurring), which is what `dialog.folder`'s backdrop draws; in a chat a widget is 4 × 2 unless the agent names a size; the ring on the tile a dragged tool would join is 2 px of `--accent-ink`, 3 px off the icon; a tooltip's details past its glass (12 px text, the small radius, no arrow, 6 px from its control, 280 px wide at most, a 400 ms wait under the pointer, Escape puts it away); on keyboard focus the page scrolls a mark's tooltip into view.
 
 ## Pass 4: the 0.5.0 smoke test (#665)
-The maintainer picked these from sketches drawn on the real CSS, light and dark, desktop and phone (2026-12-26). The picks are recorded on each issue.
+The maintainer picked these from sketches drawn on the real CSS, light and dark, desktop and phone (2026-12-26). The picks are recorded on each issue. Each pick applies once its build lands (#666, #672, #678).
 
 ### Forms that save as you edit (#666)
 For an Official App's forms, and the pattern for any app's page.
@@ -354,6 +354,15 @@ One component, the same everywhere: the top bar, Info, Versions, one version's p
 - Versions lists the newest version first.
 - An app from Official Apps shows one number, the Official one: on Info after the Official pill, on the Official Apps page, and in "v4 is available".
   - Versions keeps the app's own numbers, because Restore works on them. The row that came from Official Apps says it in words: "Installed from Official Apps, version 3".
+
+### Colours and glyphs of the Official Apps (#678)
+- **Spread over the wheel, by subject.** No two apps sit in one colour family when another hue fits their subject. The hues, as picked:
+  - Todoist Today 0, Reading List 20, Running Log 42, Notion Backlog 64, Idea Tracker 90, Plant Log 160, Aurora Watch 182, Issue Tracker 205, Daily Brief 252, Garmin Trend 274, Habits 296, Kid Quotes 318, Gift Ideas 340.
+- **Leaf (130) is for Hewn's own apps:** Get started and Hewn Feedback. Plum (320), leaf's complement, is their second colour inside their pages.
+- **A connection takes its service's colour.** A black-and-white brand is saturation 0: GitHub and Notion. The others: Garmin 245, Telegram 237, Todoist 30.
+- **No two apps share a glyph.** Get started is a sprout (`##.../.#.##/..##./..#../#####`).
+- **"You" is a face** (`.###./#.#.#/#####/#...#/.###.`) on a grey tile. An agent is head and shoulders (`.###./.###./...../#####/#####`).
+- A new hue means a new palette inside the app's page too (its `look.json` and its CSS), not only the tile.
 
 ## More classes in `ui.css`
 The classes not named above, by part. With the rest of this doc, every class selector in `ui.css` is named here.
