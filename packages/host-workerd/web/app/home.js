@@ -797,7 +797,7 @@ let redrawingHome = false;
 const CHANGES_POLL = 3000;
 
 /** Home label for a building tile: real milestones only (there's no honest % while code is written). */
-const buildingLabel = (b) => (b.step === "tests" && b.tests ? `Testing ${b.tests.passed}/${b.tests.total}` : b.step === "auth" ? "Needs you" : b.step === "waiting" ? "Waiting" : b.step === "critique" ? "Reviewing…" : b.step === "craft" ? "Polishing…" : "Building…");
+const buildingLabel = (b) => (b.step === "tests" && b.tests ? `Testing ${b.tests.passed}/${b.tests.total}` : b.step === "auth" ? "Needs you" : b.step === "waiting" ? "Waiting" : b.step === "critique" ? "Reviewing…" : b.step === "craft" ? "Fixing details…" : "Building…");
 
 /** Home's layout as it stands in the grid: icons (hidden ones too) and widgets in DOM order. */
 const layoutOf = (grid, widgets, hiddenIds) =>

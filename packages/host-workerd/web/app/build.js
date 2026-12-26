@@ -60,15 +60,18 @@ const submittedSteps = (b) => [
 ];
 /** No builder runs: an install from a file, a link, Official Tools or a directory, a client's submission, or a change that needs none. */
 const noBuilder = (b) => b.builder === "keep" || b.builder === "bundle" || b.builder === "submitted" || String(b.builder ?? "").startsWith("copy:");
-/** Retry runs the same builder again; an install from a file, a submission or your own edit had none (Hewn refuses), so it's done again instead. */
-const retryable = (b) => b.builder !== "bundle" && b.builder !== "keep" && b.builder !== "submitted";
+/**
+ * Retry runs the same builder again; an install from a file, a submission or your own edit had none (Hewn refuses), so it's done again instead.
+ * A Polish from before Polish was removed (#692) isn't run again either.
+ */
+const retryable = (b) => b.builder !== "bundle" && b.builder !== "keep" && b.builder !== "submitted" && !b.request?.polish;
 
 /** How the build that took a retried one over stands, in words, by its status. */
 const RETRY_STATE = { waiting: "waiting its turn", open: "building", building: "building", validating: "building", review: "waiting for your approval", failed: "failed too", cancelled: "stopped" };
 const retryState = (r) => (r.status === "promoted" ? (r.version ? `live as v${r.version}` : "live") : r.paused ? "paused" : (RETRY_STATE[r.status] ?? r.status));
 /** "Continued as b-…", "Retried as b-… · live as v3": the build that took this one over, one link away. */
 const takenOverLine = (label, id, tail = "") => h("div", { class: "small muted row tight wrap" }, `${label} `, h("a", { href: `#/b/${enc(id)}` }, id), tail);
-/** A Polish's steps: its builder writes no code, only sample data when the tool has none (else that step is done at once). */
+/** A Polish's steps (one from before Polish was removed, #692): its builder wrote no code, only sample data when the tool has none (else that step is done at once). */
 const POLISH_STEPS = STEPS.map(([k, label]) => [k, k === "code" ? "Sample data" : label]);
 /** The steps, with the passes the build runs (`passes`, from its step) right after its tests. */
 const stepsOf = (b, passes) => {
@@ -543,8 +546,8 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
       const attempt = f.attempt && f.maxAttempts ? ` · attempt ${f.attempt} of ${f.maxAttempts}` : "";
       // Refused by the builder's host (e.g. over the month's builds), or the builder isn't signed in: asking it to fix can't help.
       const refused = /^(refused|not signed in|sign-in unused|key refused): /.test([...b.log].reverse().find((l) => /FAILED: /.test(l))?.split("FAILED: ")[1] ?? "");
-      // Not on one put aside: its files went with it.
-      const fix = !refused && !noBuilder(b) && !b.discardedAt && h("button", { class: "primary" }, "Ask builder to fix");
+      // Not on one put aside: its files went with it. Nor on a Polish from before Polish was removed (#692).
+      const fix = !refused && !noBuilder(b) && !b.discardedAt && !b.request?.polish && h("button", { class: "primary" }, "Ask builder to fix");
       const retry = retryable(b) && h("button", { class: refused || !fix ? "primary" : "" }, "Retry");
       const again = (path, btn) => async () => {
         btn.disabled = true;

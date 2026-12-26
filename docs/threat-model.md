@@ -126,9 +126,7 @@ Also:
 
 - **What the builder's AI model sees:** the request (asked for in the chat: your conversation with the intake, and what you attached), your instructions, your other tools' names, contracts and looks, a changed tool's code, and screenshots of its screen with sample data.
 
-  Not your tools' data, with two exceptions:
-  - When you tick **Show the builder my own data** on a [Polish](building-tools.md#polishing-a-tool), the screenshots show a copy of that tool's entries.
-  - In a change you ask for yourself, when one of its migrations fails on a copy of the tool's data, the error it reads back may quote a row. A change an agent asks for, or writes and submits, says only that the migration failed on the data; the error stays in the build's log for you.
+  Not your tools' data, with one exception: in a change you ask for yourself, when one of its migrations fails on a copy of the tool's data, the error it reads back may quote a row. A change an agent asks for, or writes and submits, says only that the migration failed on the data; the error stays in the build's log for you.
 
 - **Your instructions** (standing rules for building) change only when you change them. A rule the intake proposes in the chat, to add or to drop, is recorded on the server for that conversation and saved only when you press **Keep** (or **Remove**) there, once, from your own session in the web client. Text in a tool, a page or an agent's words can lead the intake to propose one, and a tool's screen can't keep it.
 
