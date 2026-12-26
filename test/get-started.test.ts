@@ -235,6 +235,9 @@ describe("Get started (#478)", () => {
     const hue = (id: string) => manifest(id).hue;
     /** Its saturation as a tile's --s: the manifest's 0–150, default 100, over 100. */
     const sat = (id: string) => (manifest(id).saturation ?? 100) / 100;
+    // A service's own tile is its connection's glyph (Todoist's list, #679), where it has one.
+    const todoist = services.find((x) => x.id === "todoist") as { glyph?: string; connGlyph?: string } | undefined;
+    assert.equal(todoist?.glyph, todoist?.connGlyph, "Todoist's tile in Get started is its connection's glyph");
     for (const s of services.filter((x) => x.toolId)) {
       assert.deepEqual([s.connGlyph, s.connHue, s.connS ?? 1], [rows(s.id), hue(s.id), sat(s.id)], `${s.id}: the connection's own glyph, hue and saturation`);
       assert.deepEqual([s.toolGlyph, s.toolHue, 1], [rows(s.toolId!), hue(s.toolId!), sat(s.toolId!)], `${s.toolId}: the tool's own glyph and hue, at full saturation`);
