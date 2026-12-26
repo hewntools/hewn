@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, buttonWaits, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast } from "../kit.js";
+import { ago, api, appIcon, buttonWaits, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast, verChip } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
@@ -58,13 +58,14 @@ function statusPills(c, cap, all) {
           : c.saidNo
             ? h("span", { class: "pill with-dot" }, "you said no")
             : h("span", { class: "pill warn with-dot" }, "needs you"),
-    latest && h("span", { class: "pill" }, `v${c.version ?? latest.version}`),
+    // An Official App unchanged since: Official and its Official number, the one Official Apps give it (#672).
+    cap.official ? [h("span", { class: "pill accent" }, "Official"), verChip(cap.official)] : latest && verChip(c.version ?? latest.version),
     // An install from a file says so once, in the origin pill.
     latest && !(latest.builder === "bundle" && cap.source) && h("span", { class: "pill" }, madeBy(latest, all).replace(/ You$/, " you")),
     latest && h("span", { class: "pill" }, ago(latest.createdAt)),
     // T4 Where it came from, when it was installed from outside (Hewn's words): Info only, Home stays clean.
     // The name the file gave, as a record: no glyph (data-bare-name).
-    cap.origin && h("span", { class: "pill accent", "data-bare-name": "" }, cap.origin),
+    !cap.official && cap.origin && h("span", { class: "pill accent", "data-bare-name": "" }, cap.origin),
   );
 }
 
@@ -399,7 +400,7 @@ async function infoPage(id) {
     const waited = buttonWaits(btn, "Saving…");
     // The new version is waited for as a model change's is: a dropped connection doesn't lose it.
     await quickBuild(() => api(`/capabilities/${enc(id)}/sites/allow`, { method: "POST", body: { host: b.host } }))
-      .then((v) => (waited(false), v && (toast(`v${v.resultVersion} can reach ${b.host}`), refresh())))
+      .then((v) => (waited(false), v && (toast([verChip(v.resultVersion), ` can reach ${b.host}`]), refresh())))
       .catch((e) => (waited(), fail(e)));
   };
   const ignoreSite = (b) => api(`/capabilities/${enc(id)}/sites/ignore`, { method: "POST", body: { host: b.host } }).then(() => (toast("Put away"), refresh()), fail);
@@ -570,10 +571,10 @@ function updateBand(u) {
     h(
       "span",
       { class: "grow" },
-      h("span", { class: "upd-line" }, h("b", {}, `v${u.to} is available`), u.line && ` · ${u.line}`),
-      needs ? firstNotice(u.missing, undefined, { subject: `v${u.to}`, cls: "upd-sub upd-needs" }) : h("span", { class: "upd-sub" }, "Data, secrets, settings and schedules stay as they are."),
+      h("span", { class: "upd-line" }, h("b", {}, verChip(u.official.to), " is available"), u.line && ` · ${u.line}`),
+      needs ? firstNotice(u.missing, undefined, { subject: verChip(u.official.to), cls: "upd-sub upd-needs" }) : h("span", { class: "upd-sub" }, "Data, secrets, settings and schedules stay as they are."),
     ),
-    // What changed: this update in the Updates sheet, in this tool's numbers, with what each Official version since brings.
+    // What changed: this update in the Updates sheet, in Official Apps' numbers, with what each Official version since brings.
     h("span", { class: "row tight" }, h("button", { class: "link sm", onclick: () => updatesSheet(u.capabilityId) }, "What changed ›"), update),
   );
 }

@@ -2,7 +2,7 @@
 // A tool's versions (U3) and one version (U4): what led to it, kept for the tool's life (the
 // conversation with the intake, the spec the builder worked from, the builder's log), its files
 // in the code browser, Continue from here and Restore, under Info's top bar.
-import { actorLabel, ago, api, builderLabel, capRef, caps, confirmDialog, enc, fail, h, setWallpaper, skeleton, tintOf } from "../kit.js";
+import { actorLabel, ago, api, builderLabel, capRef, caps, confirmDialog, enc, fail, h, setWallpaper, skeleton, tintOf, verChip } from "../kit.js";
 import { changeLine } from "./brief.js";
 import { buildModelWords, installedFrom, updated } from "./build.js";
 import { codeBrowser, versionSource } from "./files.js";
@@ -24,14 +24,21 @@ const madeBy = (v, all) =>
   v.builder === "agent" ? `asked for by ${actorLabel(v.requestedBy, all)}` : v.builder === "submitted" ? `submitted by ${actorLabel(v.request?.submittedBy ?? v.requestedBy, all)}` : /^copy:/.test(v.builder ?? "") ? "installed" : updated(v) ? "updated from Official Tools" : v.builder === "bundle" ? `installed ${installedFrom(v)}` : v.builder === "keep" ? "a quick change" : `built with ${builderLabel(v.builder)}`;
 const capital = (s) => s[0].toUpperCase() + s.slice(1);
 
-/** One version as a list row: "v4 · live", what it changed, when and by what; Details opens it. */
+/**
+ * One version as a list row: its chip (the live one green), what it changed, when and by what; Details opens it. One
+ * installed from Official Apps says so in words, with their number for it (#672): the chip is this tool's own, which
+ * Restore works on.
+ */
 function versionRow(c, v, active, all) {
-  const what = changed(v);
+  const official = v.builder === "bundle" && v.request?.source?.from === "hub" ? v.request.source.version : null;
+  const installed = official && v.kind === "create";
+  const what = installed ? `Installed from Official Apps, version ${official}` : changed(v);
+  const how = installed ? null : official ? `updated from Official Apps, version ${official}` : madeBy(v, all);
   return h(
     "li",
     {},
-    v.version === active && h("span", { class: "dot ok" }),
-    h("div", { class: "grow" }, h("span", {}, v.version === active ? `v${v.version} · live` : `v${v.version}`), h("span", { class: "sub clip-1" }, [what, ago(v.createdAt), madeBy(v, all)].filter(Boolean).join(" · "))),
+    verChip(v.version, { live: v.version === active }),
+    h("div", { class: "grow" }, h("span", { class: "clip-1" }, what || ago(v.createdAt)), h("span", { class: "sub clip-1" }, [what && ago(v.createdAt), how].filter(Boolean).join(" · "))),
     h("button", { class: "sm ghost", onclick: () => go(`#/c/${enc(c.id)}/v/${v.version}`) }, "Details"),
   );
 }
@@ -136,7 +143,7 @@ async function versionPage(id, n, q) {
       {
         onclick: async () => {
           const goOn = goAfter({ ignoreQuery: true });
-          const ok = await confirmDialog({ title: `Restore v${v.version}?`, body: `${cap.name} goes back to v${v.version}'s code. Its data stays as it is; restoring is refused if a newer version changed the data in a way older code can't read.`, confirm: "Restore" });
+          const ok = await confirmDialog({ title: ["Restore ", verChip(v.version), "?"], body: [`${cap.name} goes back to `, verChip(v.version), `'s code. Its data stays as it is; restoring is refused if a newer version changed the data in a way older code can't read.`], confirm: "Restore" });
           if (ok) rollbackTo(c, v.version).then(() => goOn(`#/c/${enc(id)}`), fail);
         },
       },
@@ -147,7 +154,7 @@ async function versionPage(id, n, q) {
   // What it was asked to do: three lines, the rest a click away (a builder's request can run long).
   const text = changed(v) || `${cap.name}, version ${v.version}`;
   const long = text.length > 220;
-  const what = h("h1", { class: `version-what${long ? " clamped" : ""}` }, text);
+  const what = h("h1", { class: `version-what${long ? " clamped" : ""}` }, verChip(v.version, { live: v.version === active }), " ", text);
   if (long) what.addEventListener("click", () => what.classList.toggle("clamped"));
   if (long) what.title = "Click to show all of it, or less";
   frame(
@@ -156,12 +163,11 @@ async function versionPage(id, n, q) {
     h(
       "div",
       { class: "info-head version-head" },
-      h("span", { class: "version-tile", "aria-label": `Version ${v.version}` }, `v${v.version}`),
       h(
         "div",
         { class: "grow col" },
         what,
-        h("div", { class: "row tight wrap" }, v.version === active && h("span", { class: "pill ok with-dot" }, "live"), h("span", { class: "muted small" }, made)),
+        h("div", { class: "row tight wrap" }, h("span", { class: "muted small" }, made)),
       ),
       (resume || restore) && h("div", { class: "row tight version-actions" }, resume, restore),
     ),

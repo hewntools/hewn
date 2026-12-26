@@ -304,6 +304,9 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
           ...m,
           // Where it came from, when it was installed from outside, in Hewn's words (Info's pill).
           origin: m.source ? sourceWords(m.source, true) : null,
+          // An Official App unchanged since (its version came from an install or an update from Official Apps): their
+          // number for it, the one Info shows (#672). Null for any other.
+          official: m.source && platform.madeByOfficialTools(id) ? m.source.version : null,
           versions: platform.registry.versions(id),
           grants: [...platform.granted(id)],
           authorization: platform.authorization(id),

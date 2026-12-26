@@ -134,6 +134,12 @@ export async function postStream(path, onEvent, body, signal) {
  * h("div", { class: "x", onclick, style: { "--hue": 30 } }, "text", child): children are text or
  * nodes, never HTML. Styles go through CSSOM (the CSP allows no inline style attributes).
  */
+/**
+ * #672 A version, one look everywhere: "v3" in an outline chip, inline after a word with no dot between. `live`: the
+ * version in use, green with a square dot (and "live" for a screen reader, as the dot says it to the eye).
+ */
+export const verChip = (n, { live = false } = {}) => h("span", { class: live ? "pill ver live with-dot" : "pill ver" }, live && h("span", { class: "ver-said" }, "live "), `v${n}`);
+
 export function h(tag, props = {}, ...children) {
   const el = document.createElement(tag);
   return fill(el, props, children);

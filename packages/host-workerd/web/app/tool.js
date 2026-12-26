@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, loaderAfter, offerReload, requiredGrants, setWallpaper, skeleton, tintOf, toast } from "../kit.js";
+import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, loaderAfter, offerReload, requiredGrants, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
@@ -29,14 +29,15 @@ export { appBar, appPage, field, runnableOps, runPage, sidePill };
  */
 function appBar(c, { onChange, preview, back } = {}) {
   if (preview !== undefined) {
-    const mark = h("span", { class: "pill info" }, preview ? `v${preview} PREVIEW` : "PREVIEW");
+    const mark = h("span", { class: "row tight" }, preview && verChip(preview), h("span", { class: "pill info" }, "PREVIEW"));
     return { el: bar({ left: back && glassBack("Review", back), center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), h("span", {}, c.name), mark) }) };
   }
   const name = h("span", {}, c.name);
   // Its Change… (the bar's, or •••'s on a phone) opens the drawer: the tool stays as it is.
   const more = h("button", { "aria-label": "More", onclick: () => moreMenu(more, c, { rename: () => inlineRename(c, name), change: () => onChange?.() }) }, "•••");
   const change = h("button", { class: "wide-only", "aria-pressed": "false", onclick: () => onChange?.() }, "Change…");
-  const version = h("span", { class: "pill", hidden: !c.version }, c.version ? `v${c.version}` : "");
+  // The version in use (#672's chip), set again when a new one goes live on screen.
+  const version = h("span", { class: "pill ver", hidden: !c.version }, c.version ? `v${c.version}` : "");
   const el = bar({
     left: c.kind === "connection" ? glassBack(capRef(c, c.id), `#/c/${enc(c.id)}`) : glassBack("Home", "#/"),
     center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), name, version),
@@ -108,15 +109,15 @@ function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false, creat
         if (create) return h("div", { class: "notice ok drawer-ready" }, h("span", { class: "grow" }, h("b", {}, "It's ready."), " It's on Home too."), h("a", { class: "btn sm primary", href: `#/app/${enc(b.capabilityId)}` }, "Open it"));
         if (b.resultVersion) said.add(b.resultVersion);
         onPromoted?.(b.resultVersion);
-        const v = `v${b.resultVersion ?? ""}`;
+        const v = () => verChip(b.resultVersion ?? "?");
         // In the thread, a line of the build's card (a row under its head); elsewhere, a notice of its own.
         const notice = h("div", { class: inThread ? "row drawer-ready" : "notice ok drawer-ready" });
         const more = () => !inThread && h("button", { class: "sm", onclick: showIntake }, "Change more");
         // Undone: say so (the notice no longer names the version that's gone).
-        const undo = h("button", { class: "sm ghost", onclick: () => undoChange(c, b).then(() => (onReload(), put(notice, h("span", { class: "grow" }, h("b", {}, `Back to v${(b.resultVersion ?? 2) - 1}.`)), more())), fail) }, "Undo");
+        const undo = h("button", { class: "sm ghost", onclick: () => undoChange(c, b).then(() => (onReload(), put(notice, h("span", { class: "grow" }, h("b", {}, "Back to ", verChip((b.resultVersion ?? 2) - 1), ".")), more())), fail) }, "Undo");
         // Once reloaded, it says so (no Reload to press again), and offers the next change.
-        const shown = () => put(notice, h("span", { class: "grow" }, h("b", {}, `${v} is on screen.`)), more(), undo);
-        put(notice, h("span", { class: "grow" }, h("b", {}, `${v} is ready.`), " Reload to see it."), h("button", { class: "sm primary", onclick: () => (onReload(), shown()) }, "Reload"), undo);
+        const shown = () => put(notice, h("span", { class: "grow" }, h("b", {}, v(), " is on screen.")), more(), undo);
+        put(notice, h("span", { class: "grow" }, h("b", {}, v(), " is ready."), " Reload to see it."), h("button", { class: "sm primary", onclick: () => (onReload(), shown()) }, "Reload"), undo);
         return notice;
       },
       inThread,
@@ -181,7 +182,7 @@ function readyNote(c, { setVersion, reload, drawerSays }) {
     if (live <= onScreen || live <= noted || drawerSays(live)) return;
     noted = live;
     drop();
-    el = toast(`v${live} is ready`, { action: ["Reload", () => ((el = null), reload())], ms: Infinity, dismiss: true });
+    el = toast([verChip(live), " is ready"], { action: ["Reload", () => ((el = null), reload())], ms: Infinity, dismiss: true });
   };
   /** Read the tool's live version; `reloaded`: the screen shows it now. */
   // `auto`: the Inbox's poll saw a build end (the page's own look, not the owner's).

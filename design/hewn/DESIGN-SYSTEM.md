@@ -229,7 +229,7 @@ Every Change… opens the tool with `.with-drawer > .drawer-main + .drawer` (400
 **The drawer is the tool's thread** (#482, topic 5 A of the 0.5.0 design pass, the maintainer's pick 2026-12-22). One thread per tool, kept in Hewn, the same from any tab on any day. It scrolls back through every turn, its box at its foot:
 - A day starts with `.thr-day` ("Today", "Yesterday", "Mon 14 Dec").
 - The owner's turns and the intake's replies are bubbles, as in any chat. What led to an earlier version shows as it was, its proposal read-only.
-- Each build started from the thread is its panel while it runs, then "vN is ready" with Reload and Undo in its place. Opened later, it is one `.thr-ver` line: a dot (`.dot.ok` on the live version), "v5 · live · what it changed", Details, and its time (`.thr-time`). A build that is held, failed or stopped says so on its line, with View.
+- Each build started from the thread is its panel while it runs, then "vN is ready" with Reload and Undo in its place. Opened later, it is one `.thr-ver` line: its version (`.ver`, green on the live one), what it changed, Details, and its time (`.thr-time`). A build that is held, failed or stopped says so on its line, with View.
 - Schedules set from the thread end its conversation with a `.thr-note`.
 - A build asked for another way (hewn #494) has a `.thr-turn` above it: a `.thr-turn-head` (the agent's tile, or the fix glyph; "**Claude Code** asked", "**Ask builder to fix** · you sent", or "**Polish** · you sent" for one made before Polish was removed in 0.5.0; its time) and what was asked as a `.quote`. A fix's conversation in its panel shows above it, as the thread's own does. A new pattern: the maintainer OK'd it on #568.
 - The box stays at the foot while a build runs. A message sent then is a change after it (the worker's call for the owner's look, not a ruling).
@@ -348,9 +348,9 @@ One look across the Official Apps.
 - No word buttons ("Delete") on rows, no stroke ✕ icons, and no browser `confirm()`.
 
 ### A version (#672)
-One component, the same everywhere: the top bar, Info, Versions, one version's page, the Source code and Install sheets, toasts and sentences.
+One component, the same everywhere: the top bar, Info, Versions, one version's page, the Source code and Install sheets, toasts and sentences. It is `.pill.ver` in parts.css (the web client's `verChip`).
 - Mono at 12 px, 550 weight. A 1 px `--border-strong` outline, 6 px corners and no fill, in `--text-2`.
-- The live version is `--ok`: its outline is `--ok` at 60 % and it has a 6 px square dot before the number. No "· live".
+- The live version is `--ok` (`.ver.live`, with `.pill.with-dot`'s dot): its outline is `--ok` at 60 % and it has a 6 px square dot before the number. No "· live". `.ver-said` says "live" to a screen reader alone.
 - It sits inline after a word, with no dot separator: "Source code" plus the chip, "Official App" plus the chip, "back on" plus the chip.
 - Versions lists the newest version first.
 - An app from Official Apps shows one number, the Official one: on Info after the Official pill, on the Official Apps page, and in "v4 is available".

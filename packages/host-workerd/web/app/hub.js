@@ -3,7 +3,7 @@
 // release, so it works offline. A tool's page: its screens, Hewn's reading, its operations, what it
 // needs, Source code, Install (or Open and Install a copy). Installing opens the one install sheet.
 // (The file keeps the name of the Hub tab it was until 0.4.11.)
-import { api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
+import { api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast, verChip } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
 import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, settings, stillHere, topBar, view } from "./frame.js";
 import { bundleTile, firstNotice, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolRef } from "./install.js";
@@ -172,7 +172,7 @@ async function modelIsReady() {
 /** Stage an Official tool and open the install sheet (Hewn's reading ships with it; a name you have already is offered as "<name> 2"). `open`: the tool opens once it's installed (Get started's way in). */
 async function installFromHub(id, { open = false } = {}) {
   const preview = await api(`/hub/${enc(id)}/stage`, { method: "POST" });
-  return installSheet(preview, { from: "From Official Tools", open });
+  return installSheet(preview, { from: "Official App", open });
 }
 
 /** Get started's way into Official Tools (#488): its address asks for it, and Get started is there to go back to. */
@@ -306,7 +306,7 @@ async function hubToolPage(id, q) {
         "div",
         { class: "info-head" },
         bundleTile(t, 64),
-        h("div", { class: "grow col" }, h("h1", { class: "title-xl" }, t.name), h("div", { class: "row tight wrap" }, h("span", { class: "pill accent" }, "Official"), h("span", { class: "pill" }, `v${t.version}`), mine && h("span", { class: "pill ok" }, "Installed"))),
+        h("div", { class: "grow col" }, h("h1", { class: "title-xl" }, t.name), h("div", { class: "row tight wrap hub-pills" }, h("span", { class: "pill accent" }, "Official"), verChip(t.version), mine && h("span", { class: "pill ok" }, "Installed"))),
         mine ? h("span", { class: "row tight" }, installButton({ onclick: install }, "Install a copy"), h("button", { class: "primary lg", onclick: () => openCapability(mine).catch(fail) }, "Open")) : installButton({ class: "primary lg", onclick: install, disabled: t.missing.length > 0 }),
       ),
       // A tool it calls that you don't have: installed first, so Install waits.
@@ -330,7 +330,7 @@ async function hubToolPage(id, q) {
             "div",
             { class: "card info-section" },
             h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "Versions")),
-            h("ul", { class: "list" }, t.versions.map((v) => h("li", { class: "link", tabindex: 0, onclick: source, onkeydown: (e) => e.key === "Enter" && source() }, h("div", { class: "grow col" }, h("span", {}, `v${v.version}`), h("span", { class: "sub" }, `${v.line} · ${new Date(v.date).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" })}`)), h("span", { class: "faint install-source" }, btnGlyph("code"), h("span", {}, "Source code ›"))))),
+            h("ul", { class: "list" }, [...t.versions].sort((a, b) => b.version - a.version).map((v) => h("li", { class: "link", tabindex: 0, onclick: source, onkeydown: (e) => e.key === "Enter" && source() }, h("div", { class: "grow col" }, h("span", {}, verChip(v.version)), h("span", { class: "sub" }, `${v.line} · ${new Date(v.date).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" })}`)), h("span", { class: "faint install-source" }, btnGlyph("code"), h("span", {}, "Source code ›"))))),
           ),
         ),
       ),
@@ -418,10 +418,11 @@ async function updatesSheet(only) {
           h(
             "div",
             { class: "grow col" },
-            h("span", {}, `${u.name} · v${u.from} → v${u.to}`),
+            // In Official Apps' numbers, as Info and the band have them (#672).
+            h("span", {}, `${u.name} `, verChip(u.official.from), " → ", verChip(u.official.to)),
             // What it brings: one line, or one for each Official version since, newest first.
             (u.changes?.length ?? 0) > 1 ? h("ul", { class: "upd-changes sub" }, u.changes.map((c) => h("li", {}, c.line))) : u.line && h("span", { class: "sub" }, u.line),
-            needs && firstNotice(u.missing, close, { subject: `v${u.to}`, cls: "sub upd-needs" }),
+            needs && firstNotice(u.missing, close, { subject: verChip(u.official.to), cls: "sub upd-needs" }),
             !only && off,
           ),
           update,

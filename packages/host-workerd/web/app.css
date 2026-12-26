@@ -287,8 +287,9 @@ body.app-mode #app { height: 100vh; }
 @media (max-width: 760px) { .info-head { flex-wrap: wrap; } }
 /* On a phone, Info's own head (a tool's and a connection's) stacks: the icon and the name on one row, then the
    purpose and the button at full width. Beside the icon and the button, a long name and its purpose had half the
-   screen (the name wrapped to five lines). A shelf tool's head stacks the same way, its pills in one row and its
-   buttons sharing the width under them (squeezed beside them, the pills stood one per line under the buttons, #662).
+   screen (the name wrapped to five lines). A shelf tool's head stacks the same way, in Info's order (#672): its
+   buttons sharing the width under the name, then its pills in one row (squeezed beside the buttons, they stood one
+   per line, #662).
    The heads of a version and the sample data keep the wrap. */
 @media (max-width: 760px) {
   :is(.info-page, .hub-page) > .info-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3) var(--s4); }
@@ -296,6 +297,8 @@ body.app-mode #app { height: 100vh; }
   :is(.info-page, .hub-page) > .info-head > .col > :not(h1), :is(.info-page, .hub-page) > .info-head > :is(button, .row) { grid-column: 1 / -1; }
   :is(.info-page, .hub-page) > .info-head > button { width: 100%; }
   .hub-page > .info-head > .row > button { flex: 1; }
+  /* Info's order (#672): the name, Install or Open, then the pills (Info's are under its head). */
+  .hub-page > .info-head > .col > .hub-pills { order: 1; }
 }
 .info-notice { align-items: center; }
 /* Info's one-tap ask: one sentence (its "Read <tool>" inline, the operation unbroken); its actions wrap below when narrow. */
@@ -340,7 +343,6 @@ body.app-mode #app { height: 100vh; }
 .version-head { align-items: flex-start; }
 .version-what { margin: 0; font-size: var(--fs-lg); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; text-wrap: pretty; }
 .version-what.clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.version-tile { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--border); font: 650 18px var(--mono); letter-spacing: -0.02em; }
 .back-ref { display: inline-flex; align-items: center; gap: 6px; }
 .back-ref .cap-ref { font-weight: 600; }
 /* A version page's way back, the tool's name, ends in … inside the side list: in its column on a desktop, rather than
@@ -846,6 +848,8 @@ textarea.instructions { width: 100%; min-height: 160px; resize: vertical; }
 /* Where the drawer is a sheet over the tool (see ui.css), the strip would show through it: gone while it's open. */
 @media (max-width: 860px) { .with-drawer.drawer-open ~ .feedback-slot { display: none; } }
 .feedback-strip { display: flex; align-items: center; gap: var(--s2); padding: 8px var(--s6); border-top: 1px solid var(--border); font-size: var(--fs-sm); color: var(--text-2); background: var(--surface); }
+/* Under an open sheet it would show through the sheet's foot (a phone, dark): hidden while one is open (#672). */
+body:has(dialog[open]) .feedback-strip { visibility: hidden; }
 .fix-slot { padding: 0 var(--s6) var(--s2); } /* "Ask builder to fix this", under a tool's bar */
 .fix-bar { align-items: center; }
 

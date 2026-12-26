@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A build: its page, or the panel in the change drawer.
-import { actorLabel, api, appIcon, builderLabel, buttonWaits, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, requiredGrants, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, withCommand } from "../kit.js";
+import { actorLabel, api, appIcon, builderLabel, buttonWaits, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, requiredGrants, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, verChip, withCommand } from "../kit.js";
 import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
 import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -68,7 +68,7 @@ const retryable = (b) => b.builder !== "bundle" && b.builder !== "keep" && b.bui
 
 /** How the build that took a retried one over stands, in words, by its status. */
 const RETRY_STATE = { waiting: "waiting its turn", open: "building", building: "building", validating: "building", review: "waiting for your approval", failed: "failed too", cancelled: "stopped" };
-const retryState = (r) => (r.status === "promoted" ? (r.version ? `live as v${r.version}` : "live") : r.paused ? "paused" : (RETRY_STATE[r.status] ?? r.status));
+const retryState = (r) => (r.status === "promoted" ? (r.version ? ["live as ", verChip(r.version)] : "live") : r.paused ? "paused" : (RETRY_STATE[r.status] ?? r.status));
 /** "Continued as b-…", "Retried as b-… · live as v3": the build that took this one over, one link away. */
 const takenOverLine = (label, id, tail = "") => h("div", { class: "small muted row tight wrap" }, `${label} `, h("a", { href: `#/b/${enc(id)}` }, id), tail);
 /** A Polish's steps (one from before Polish was removed, #692): its builder wrote no code, only sample data when the tool has none (else that step is done at once). */
@@ -159,7 +159,7 @@ async function tryPage(id, q) {
     put(left, min > 0 ? `Ends in ${min} min` : "Ended");
   };
   const frame = h("iframe", { class: "app-frame", src: withTheme(`/try/${enc(id)}/auth?ticket=${enc(t.ticket)}`), title: `${c.name}, a preview`, sandbox: "allow-scripts allow-forms allow-modals" });
-  const strip = h("div", { class: "notice info try-strip" }, h("span", { class: "grow" }, h("strong", {}, `THIS IS A PREVIEW${version ? ` of v${version}` : ""}.`), ` Nothing you do here is kept.${t.sample ? "" : " It has no sample data, so it starts empty."}`), left);
+  const strip = h("div", { class: "notice info try-strip" }, h("span", { class: "grow" }, h("strong", {}, "THIS IS A PREVIEW", version ? [" of ", verChip(version)] : "", "."), ` Nothing you do here is kept.${t.sample ? "" : " It has no sample data, so it starts empty."}`), left);
   view(header, strip, frame);
   // A preview reads none of Hewn's setup and opens none of its sheets (session.js hewn.setup, hewn.ask, hewn.allow):
   // each is answered "refused" at once, so the screen in it doesn't wait.
@@ -337,7 +337,9 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
     // "Spec agreed" opens to the spec the builder works from (kept open across redraws). No builder (a file, a link,
     // Official Tools): the step keeps its own name, and opens to what it brings (an update's lines).
     const specText = String(b.request?.requirements ?? b.request?.request ?? "").trim();
-    const specLabel = b.builder === "bundle" ? installSteps(b)[0][1] : "Spec agreed";
+    // An Official App says so, with its number there (#672): "Official App" and the chip.
+    const official = b.request?.source?.from === "hub" && b.request.source.version;
+    const specLabel = official ? ["Official App ", verChip(official)] : b.builder === "bundle" ? installSteps(b)[0][1] : "Spec agreed";
     const specView = specText ? h("details", { class: "spec-step spec-agreed", ...(carry?.specOpen ? { open: true } : {}) }, h("summary", {}, specLabel), h("pre", { class: "spec-text" }, specText)) : null;
     // The conversation that led to it (kept with the build); an agent's build has none. In a tool's thread, it's above.
     const convoView = !inThread && context.conversation?.length ? h("details", { class: "spec-step conversation", ...(carry?.convoOpen ? { open: true } : {}) }, h("summary", {}, "Conversation"), conversationThread(context.conversation, { mode: b.kind === "create" ? "create" : "modify", cap: cap(), all, version: b.resultVersion })) : null;
@@ -375,7 +377,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
         card,
         head(
           appIcon(cap(), { size: compact ? 36 : 56, progress: step?.step === "tests" && step.tests?.total ? step.tests.passed / step.tests.total : 0, waiting: !(step?.step === "tests") }),
-          compact && b.kind !== "create" ? `Building v${(base ?? 0) + 1}` : cap().name,
+          compact && b.kind !== "create" ? ["Building ", verChip((base ?? 0) + 1)] : cap().name,
           waitingAgent ? `Waiting for ${actorLabel(b.requestedBy, all)} to build it · you can leave` : null,
           clockEl,
         ),
@@ -387,7 +389,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
           return row;
         })),
         logPre,
-        h("div", { class: "row between" }, h("span", { class: "small faint" }, compact && base ? `v${base} keeps working meanwhile` : "You can leave; it keeps building."), cancelBtn),
+        h("div", { class: "row between" }, h("span", { class: "small faint" }, compact && base ? [verChip(base), " keeps working meanwhile"] : "You can leave; it keeps building."), cancelBtn),
       );
       logPre.hidden = false;
       keepScroll();
@@ -449,14 +451,14 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
         if (!(await grantsSheet(b.capabilityId))) return void openCapability({ ...c, ready: true }).catch(fail);
       }
       if (compact && onPromoted) {
-        const built = head(appIcon(c, { size: 36 }), `${c.name} · v${b.resultVersion ?? ""}`, [kindWord(b), tests].filter(Boolean).join(" · "));
+        const built = head(appIcon(c, { size: 36 }), [`${c.name} `, b.resultVersion && verChip(b.resultVersion)], [kindWord(b), tests].filter(Boolean).join(" · "));
         // In a tool's thread: one card, the version and its tests over the line that it's ready (Reload, Undo).
         if (inThread) return put(card, h("div", { class: "card thread-built" }, built, onPromoted(b)), logBlock(false));
         return put(card, built, onPromoted(b), logBlock(false));
       }
       // H4: a quick change (manifest only): no builder, no steps.
       if (b.builder === "keep" || b.request?.manifestOnly)
-        return put(card, head(appIcon(c, { size: 56 }), `${c.name} · v${b.resultVersion ?? ""}`, `${titleCase(String(b.request?.request ?? "changed").replace(/^use /, "uses "))}. No builder needed.`, kindTag("quick change", "ok")), h("div", { class: "row tight" }, h("a", { class: "btn primary", href: `#/c/${enc(c.id)}` }, "Done")));
+        return put(card, head(appIcon(c, { size: 56 }), [`${c.name} `, b.resultVersion && verChip(b.resultVersion)], `${titleCase(String(b.request?.request ?? "changed").replace(/^use /, "uses "))}. No builder needed.`, kindTag("quick change", "ok")), h("div", { class: "row tight" }, h("a", { class: "btn primary", href: `#/c/${enc(c.id)}` }, "Done")));
       // H3: widgets only: each in every size it offers, and Add to Home.
       if (b.kind === "widgets") {
         const w = (detail?.widgets ?? []).filter((x) => !b.request?.request || String(b.request.request).includes(x.title));
@@ -482,7 +484,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
       const reading = b.builder === "submitted" && readingBlock(id);
       put(
         card,
-        head(appIcon(c, { size: 64 }), `${c.name} is ready`, b.kind === "create" ? `Added to ${connection ? "Connections" : "Home"}${tests ? ` · ${tests}` : ""}` : `Updated to v${b.resultVersion ?? "?"}${tests ? ` · ${tests}` : ""}`, h("button", { class: "primary lg", onclick: () => openCapability({ ...c, ready: true }).catch(fail) }, "Open")),
+        head(appIcon(c, { size: 64 }), `${c.name} is ready`, b.kind === "create" ? `Added to ${connection ? "Connections" : "Home"}${tests ? ` · ${tests}` : ""}` : ["Updated to ", verChip(b.resultVersion ?? "?"), tests ? ` · ${tests}` : ""], h("button", { class: "primary lg", onclick: () => openCapability({ ...c, ready: true }).catch(fail) }, "Open")),
         reading,
         builtWith(b),
         b.screenshot && h("img", { class: "build-shot", src: shotUrl(id), alt: `${c.name}, as rendered during validation` }),
@@ -582,7 +584,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
       // What's left to do with it: nothing once it was retried (the build that took it over is one link away;
       // Discard is refused then), else fix, retry or put aside, or (no builder ran) how to try once more.
       const controls = () => {
-        if (b.retriedAs) return takenOverLine("Retried as", b.retriedAs.id, ` · ${retryState(b.retriedAs)}`);
+        if (b.retriedAs) return takenOverLine("Retried as", b.retriedAs.id, [" · ", retryState(b.retriedAs)]);
         if (retry) return h("div", { class: "row tight" }, fix, retry, discard);
         const how = updated(b) ? "No builder ran: press Update on the tool's page to try once more." : b.builder === "bundle" ? "No builder ran: install the file again to try once more." : b.builder === "submitted" ? `No builder ran: ${actorLabel(b.submittedBy ?? b.requestedBy, all)} submits it again to try once more.` : "No builder ran: make the change again to try once more.";
         return [h("div", { class: "small muted" }, how), discard && h("div", { class: "row tight" }, discard)];
@@ -620,7 +622,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
         }
       });
       // What it was asked to do stays, as on a failed build: the conversation and the spec, to start again from.
-      put(card, head(appIcon(cap(), { size: compact ? 36 : 56 }), "Build cancelled", `${cap().name} · nothing changed`), convoView, specView, b.retriedAs && takenOverLine("Started again as", b.retriedAs.id, ` · ${retryState(b.retriedAs)}`), h("div", { class: "row tight" }, !b.retriedAs && retry, !compact && h("a", { class: "btn", href: "#/" }, "Home")), logBlock(false));
+      put(card, head(appIcon(cap(), { size: compact ? 36 : 56 }), "Build cancelled", `${cap().name} · nothing changed`), convoView, specView, b.retriedAs && takenOverLine("Started again as", b.retriedAs.id, [" · ", retryState(b.retriedAs)]), h("div", { class: "row tight" }, !b.retriedAs && retry, !compact && h("a", { class: "btn", href: "#/" }, "Home")), logBlock(false));
     };
 
     const inReview = () => {
@@ -663,7 +665,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
       const shotLink = (src, alt, cls) => h("a", { href: tryHref, target: "_blank", rel: "noopener", "aria-label": `Try it: ${alt[0].toLowerCase()}${alt.slice(1)} (opens in a new tab)`, title: "Try it" }, h("img", { ...(cls ? { class: cls } : {}), src, alt, loading: "lazy" }));
       const playGlyph = pixelGlyph(rowCells(PALETTE_GLYPHS.play));
       playGlyph.classList.add("btn-glyph");
-      const previewOf = `A preview${b.previewVersion ? ` of v${b.previewVersion}` : ""}`;
+      const previewOf = ["A preview", b.previewVersion ? [" of ", verChip(b.previewVersion)] : ""];
       const tryIt =
         hasScreen &&
         h("a", { class: "btn", href: tryHref, target: "_blank", rel: "noopener" }, playGlyph, h("span", {}, "Try it"), h("span", { "aria-hidden": "true" }, "↗"));
@@ -680,7 +682,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
             "div",
             { class: "col" },
             h("span", { class: "strong" }, hasScreen ? "See it run" : "No screen"),
-            h("span", { class: "small muted" }, !hasScreen ? "This tool doesn't have a screen, you or an agent can only reach it through its operations." : b.review.sample === false ? `${previewOf}. It has no sample data, so it starts empty.` : `${previewOf} on sample data`),
+            h("span", { class: "small muted" }, !hasScreen ? "This tool doesn't have a screen, you or an agent can only reach it through its operations." : b.review.sample === false ? [previewOf, ". It has no sample data, so it starts empty."] : [previewOf, " on sample data"]),
           ),
           tryIt,
         ),
@@ -691,7 +693,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false }
       // The files against the version it's built on, in the install sheet's Source code (the code browser, wide).
       const create = b.kind === "create";
       const code = { label: "the change", list: () => api(`/builds/${enc(id)}/code`), file: (p) => api(`/builds/${enc(id)}/code?path=${enc(p)}`) };
-      const showCode = (at) => sourceSheet(null, { src: code, at, tile: appIcon(cap(), { size: 44 }), title: `Source code${b.previewVersion ? ` · v${b.previewVersion}` : ""}`, sub: `${cap().name} · waiting for you · read-only` }).catch(fail);
+      const showCode = (at) => sourceSheet(null, { src: code, at, tile: appIcon(cap(), { size: 44 }), title: ["Source code", b.previewVersion ? [" ", verChip(b.previewVersion)] : ""], sub: `${cap().name}, waiting for you` }).catch(fail);
       const files = h("button", { type: "button", class: "link small self-start review-files", onclick: () => showCode() }, `${create ? "Its files" : "The files it changes"} ›`);
       const shownFiles = !!(b.review.changes || create);
       // A warning's file and line: the files, open at that line.

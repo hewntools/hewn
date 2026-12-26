@@ -419,8 +419,6 @@ const LAYOUT_DRIFT: Readonly<Record<string, readonly string[]>> = {
     ".look-shots img { border-radius: 10px }",
     ".look-play { border-radius: 10px }",
     ".spec-name { font-size: 22px }",
-    ".version-tile { border-radius: 16px }",
-    ".version-tile { font: 650 18px var(--mono) }",
     ".sample-example { font-size: 11.5px }",
     ".list.activity > li::after { font-size: 18px }",
     ".start-file { border-radius: 9px }",
