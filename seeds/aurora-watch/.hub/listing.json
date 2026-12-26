@@ -27,14 +27,14 @@
         "title": "Choosing another place deletes the stored nights",
         "detail": "A night is rated for one place and time zone, so moving starts afresh. An agent asks you first. Renaming the place keeps them.",
         "file": "src/index.ts",
-        "line": 196
+        "line": 216
       },
       {
         "kind": "ok",
         "title": "Requests go only to NOAA, MET Norway and Open-Meteo, the hosts allowed",
         "detail": "Open-Meteo gets only the name you search for, or the coordinates you type, rounded.",
         "file": "src/index.ts",
-        "line": 172
+        "line": 173
       },
       {
         "kind": "ok",

@@ -319,8 +319,9 @@
 
   function glyph(size = 56) {
     const cells = [[0, 2], [1, 1], [2, 0], [3, 1], [4, 2], [0, 3], [1, 2], [2, 1], [3, 2], [4, 3], [0, 4], [2, 4], [4, 4]];
-    return `<svg width="${size}" height="${size}" viewBox="-0.5 -0.5 6 6" aria-hidden="true" shape-rendering="crispEdges">${cells
-      .map(([x, y]) => `<rect x="${x}" y="${y}" width="1" height="1" fill="${y >= 3 ? "var(--teal)" : "var(--aurora)"}"/>`)
+    // Separate pixels, as Hewn draws every glyph: 0.8 cells with a 0.2 gap.
+    return `<svg class="glyph" width="${size}" height="${size}" viewBox="-0.5 -0.5 5.8 5.8" aria-hidden="true">${cells
+      .map(([x, y]) => `<rect x="${x}" y="${y}" width="0.8" height="0.8" fill="${y >= 3 ? "var(--teal)" : "var(--aurora)"}"/>`)
       .join("")}</svg>`;
   }
 
@@ -417,9 +418,6 @@
     }
     if (veils.length) o.push(`<g pointer-events="none">${veils.join("")}</g>`);
     o.push(kpLabels.join(""));
-    if (r.empty) {
-    }
-
     o.push(thresholdLabels);
 
     // best hour
@@ -882,11 +880,12 @@
       if (saving) return;
       saving = true;
       clearSays();
-      const label = button?.textContent;
+      // A found place's button has its name and region in it: put back as it was, not as text.
+      const label = button?.innerHTML;
       if (button) { button.disabled = true; button.textContent = "Saving…"; }
       const r = await call("set_place", place);
       saving = false;
-      if (button) { button.disabled = false; button.textContent = label; }
+      if (button) { button.disabled = false; button.innerHTML = label; }
       if (!r.ok) {
         // Each problem the server names goes under its field; anything else in the notice below.
         const marks = [["latitude", /latitude/i], ["longitude", /longitude/i], ["name", /\bname\b/i]];
@@ -981,7 +980,9 @@
       clearSays();
       const lat = parseCoord(f("latitude").value), lon = parseCoord(f("longitude").value);
       if (lat === null || Number.isNaN(lat)) fieldSays("latitude", "Write a number in decimal degrees, north positive, e.g. 69.65.");
+      else if (lat < -90 || lat > 90) fieldSays("latitude", "Latitude goes from -90 to 90.");
       if (lon === null || Number.isNaN(lon)) fieldSays("longitude", "Write a number in decimal degrees, east positive, e.g. 18.96.");
+      else if (lon < -180 || lon > 180) fieldSays("longitude", "Longitude goes from -180 to 180.");
       if (form.querySelector("[aria-invalid=true]")) { form.querySelector("[aria-invalid=true]").focus(); return; }
       // The zone comes from the coordinates; nights and times follow it.
       const label = submit.textContent;
@@ -992,12 +993,21 @@
       submit.textContent = label;
       if (!z.ok) {
         console.warn("find_timezone:", z.message);
-        if (/latitude|longitude/i.test(z.message || "")) return save({ name: f("name").value, latitude: lat, longitude: lon, timezone: "UTC" }, submit);
         errBox.textContent = "Couldn't find the time zone there. Try again.";
         errBox.hidden = false;
         return;
       }
-      await save({ name: f("name").value, latitude: lat, longitude: lon, timezone: z.value.timezone }, submit);
+      const place = { name: f("name").value, latitude: lat, longitude: lon, timezone: z.value.timezone };
+      // The button said what the move clears when the coordinates changed; a zone that changed alone clears nights too,
+      // so that asks first, as a picked place does.
+      if (clears(lat, lon, place.timezone) && !clears(lat, lon, S.place?.timezone)) {
+        pending = place;
+        warn.textContent = `${place.name || "This place"} is in another time zone, so saving it clears ${clears(lat, lon, place.timezone)}.`;
+        confirmBox.hidden = false;
+        confirmBox.querySelector("[data-act=move]").focus();
+        return;
+      }
+      await save(place, submit);
     });
   }
 
