@@ -22,7 +22,7 @@ import { openUrl as openInBrowser } from "./open-url.ts";
 import { realSetupHooks } from "./setup/hooks.ts";
 import { remoteBuilder, remoteIntake, remoteJobsFromEnv } from "./builders/remote.ts";
 import * as service from "./service.ts";
-import { defaultHome, harnesses, realExec, refreshSkill } from "./setup/harnesses.ts";
+import { defaultHome, harnesses, realExec, agentFilesAreOurs, refreshAgentFilesOnce, refreshPointers, refreshSkill } from "./setup/harnesses.ts";
 import { runSetup, type WizardIO } from "./setup/wizard.ts";
 import { runFirstSetup } from "./setup/first.ts";
 import { onPath } from "./on-path.ts";
@@ -362,6 +362,18 @@ async function main() {
       // Off unless set: a host that scrapes Hewn turns it on.
       const metricsPort = Number(process.env.HEWN_METRICS_PORT ?? 0);
       if (metricsPort) startMetrics({ port: metricsPort, url: sv.url, adminToken: sv.adminToken, version: (await import("./upgrade.ts")).appVersion(), log, status: sv.status });
+      // The agents' Skill and pointer blocks as this version writes them, once per version, now that it has started: the
+      // upgrade's own refresh ran in the old code. Only for the owner's own Hewn (agentFilesAreOurs), never a copy or a
+      // test's Hewn beside it.
+      if (agentFilesAreOurs({ homeRoot: home.root, env: process.env, hosted: !!hosted, copy: Object.keys(copy).length > 0, serviceHomeRoot: service.installed()?.homeRoot })) {
+        try {
+          const done = refreshAgentFilesOnce(defaultHome(), harnesses(), join(home.root, "agent-files-version"), upgrade.appVersion());
+          for (const dir of done?.skill ?? []) log(`the Skill ${SKILL_NAME} written to ${dir}`);
+          for (const file of done?.pointers ?? []) log(`the Hewn pointer in ${file} brought up to date`);
+        } catch (e) {
+          log(`the agents' Skill wasn't brought up to date: ${(e as Error).message}`);
+        }
+      }
       log(`Hewn on ${webOrigin(port)} · MCP ${sv.url}/mcp · tunnels point at ${sv.publicUrl}${sv.publicNetwork ? ` · public listener also on ${sv.publicNetwork}` : ""} · home ${home.root}${flag("no-sandbox") ? " · workerd sandbox OFF" : ""}`);
       // Claude Code builds or talks requests through here and isn't signed in on this Hewn: said at once, not at its first build.
       if (!hosted)
@@ -426,9 +438,11 @@ async function main() {
       // Move the checkout to the newest release (or --to <tag>), install it, check it builds.
       // Then: data is migrated by the new code at start (with a backup first).
       const { isCheckout, upgradeCheckout, upgradeNpm, newerLineNote, appVersion } = await import("./upgrade.ts");
-      // The Skill as the code now on disk ships it (readSkill reads the file), for every agent set up with Hewn.
+      // The Skill as the code now on disk ships it (readSkill reads the file), for every agent set up with Hewn, and
+      // the pointer blocks setup wrote, so they name the Skill as it is now.
       const skill = () => {
         for (const dir of refreshSkill(defaultHome(), harnesses())) console.log(`✔ the Skill ${SKILL_NAME} written to ${dir}`);
+        for (const file of refreshPointers(defaultHome())) console.log(`✔ the Hewn pointer in ${file} brought up to date`);
       };
       // A newer line (0.4 → 0.5) is a move the owner makes: a plain upgrade names it and the command, last.
       const newer = (r: { newerLine?: string }) => r.newerLine && console.log(`\n${newerLineNote(r.newerLine, appVersion())}`);

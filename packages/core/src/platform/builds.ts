@@ -2523,7 +2523,7 @@ export class Builds extends Domain {
 
   // ---------- helpers ----------
 
-  /** The Agent Skill "build a Hewn tool": this Hewn's brief for a client that writes a tool itself (`skillText`). */
+  /** The Agent Skill "build a Hewn app": this Hewn's brief for a client that writes an app itself (`skillText`). */
   skill(): string {
     return skillText(this.brief);
   }

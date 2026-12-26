@@ -14,7 +14,7 @@ Ask the agent you're working with:
 
 An agent can write the app in its own folder and hand it to Hewn, instead of asking [Hewn's builder](#asking-hewns-builder): Claude Code in a repo of yours, say, or an agent on another computer.
 
-It needs the **Make** [scope](agents.md#what-agents-can-do) for a new app, **Change** for a change, and the Skill **build a Hewn tool** ([below](#the-skill)). Its work gets exactly the checks a build by Hewn's builder gets, so the agent never decides what goes live.
+It needs the **Make** [scope](agents.md#what-agents-can-do) for a new app, **Change** for a change, and the Skill **build a Hewn app** ([below](#the-skill)). Its work gets exactly the checks a build by Hewn's builder gets, so the agent never decides what goes live.
 
 Three steps:
 
@@ -31,13 +31,13 @@ Three steps:
 
 ### The Skill
 
-The Skill **build a Hewn tool** is the brief Hewn's builder works from, with these three steps in place of its folder. To get it:
+The Skill **build a Hewn app** is the brief Hewn's builder works from, with these three steps in place of its folder. To get it:
 
 - An agent you [set up from Hewn](agents.md#claude-code-codex-and-opencode-on-the-same-machine) has it already.
 - Any connected agent finds it through `hewn_docs`.
 - Any agent that reads Agent Skills can install it with `npx skills add hewntools/hewn`.
-- Its source is on [GitHub](https://github.com/hewntools/hewn/tree/main/skills/build-a-hewn-tool).
-- It's also at `<your Hewn>/_platform/skills/build-a-hewn-tool/SKILL.md`, and in the npm package (`dist/skills/`).
+- Its source is on [GitHub](https://github.com/hewntools/hewn/tree/main/skills/build-a-hewn-app).
+- It's also at `<your Hewn>/_platform/skills/build-a-hewn-app/SKILL.md`, and in the npm package (`dist/skills/`).
 
 <a id="what-a-submission-may-carry"></a>
 
