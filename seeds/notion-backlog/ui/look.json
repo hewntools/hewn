@@ -6,7 +6,7 @@
     "rule": "#bf6e02",
     "ruleDark": "#f19e4c",
     "ochre": "#8b7609",
-    "ochreDark": "#f2b25c",
+    "ochreDark": "#cac55d",
     "leaf": "#2e7a4c",
     "leafDark": "#7fd3a0",
     "ink": "#2b2a28",
@@ -18,6 +18,6 @@
     "small": "system-ui 12-13px"
   },
   "layout": "One column. Before a database is picked: the databases the connection sees, each a card with two choices (which property marks an item done, which shows beside each item) and Use this database. After: 'From Notion · open it', the database's name large, how many are open; an add row; the open items as index cards in Notion's order, each with a square box to tick it off, the shown property as an ochre chip, and when it was added; Done today folded; the data's age, Change database and Refresh at the foot.",
-  "signature": "Items as index cards: cream card with a red margin line on the left, the title in a book serif; ticking fills the square box green and strikes the title through.",
+  "signature": "Items as index cards: cream card with an amber margin line on the left, the title in a book serif; ticking fills the square box green and strikes the title through.",
   "mood": "Quiet, papery, a desk drawer of cards"
 }

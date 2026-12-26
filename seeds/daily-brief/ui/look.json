@@ -8,7 +8,7 @@
     "dawn": "#f2f1fe",
     "dawnDark": "#242236",
     "dusk": "#d2edf5",
-    "duskDark": "#2c1a24",
+    "duskDark": "#0a2525",
     "paper": "#fffdf8",
     "paperDark": "#1d1d27",
     "off": "#8f8fa0",
@@ -21,6 +21,6 @@
     "message": "system-ui at 15px, the brief as it reads in the chat"
   },
   "layout": "One column. Hero: the day's brief as a message on a dawn band (a low sun behind it), with Send now and where it goes under it. Then What goes in: one row per line, grouped by the tool that gives it, each with a switch; a tool that gave none says so in one muted row. Then Each morning, how to schedule it. Then Sent: one row per brief, its time, who sent it and how many lines, a failed one in red with why, each opening to its text.",
-  "signature": "The dawn band: the brief sits on a soft sunrise (amber into rose) with a half sun at the horizon. The widget repeats it: the last brief as a message on the same band.",
-  "mood": "Early, warm, brief"
+  "signature": "The dawn band: the brief sits on a soft dawn sky (lavender into pale blue) with a half sun at the horizon. The widget repeats it: the last brief as a message on the same band.",
+  "mood": "Early, calm, brief"
 }

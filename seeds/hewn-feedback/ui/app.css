@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Neutral page and surfaces; the tool's own colours only in the big number, the Post button and the marks. */
 :root {
-  /* Leaf, as Hewn's own apps are, with plum second (#678): leaf for the count and the Post button, plum for what's open. */
+  /* Leaf, as Hewn's own apps are (#678): leaf for the count and the Post button. Open is green and closed grey, as GitHub marks them; marigold is a draft or a change. */
   --ink: light-dark(#3f7a2c, #a3d98a);
   --on-ink: light-dark(#ffffff, #142210);
-  --open: light-dark(#8a3a78, #e3a6d4);
+  --open: light-dark(#1a7f37, #3fb950);
   --closed: light-dark(#6b7280, #9ca3af);
   --draft: light-dark(#a86400, #ffbf5c);
 

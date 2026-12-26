@@ -5,8 +5,8 @@
     "inkDark": "#a3d98a",
     "inkSoft": "#e6f0e1",
     "inkSoftDark": "#1c2a17",
-    "open": "#8a3a78",
-    "openDark": "#e3a6d4",
+    "open": "#1a7f37",
+    "openDark": "#3fb950",
     "closed": "#6b7280",
     "closedDark": "#9ca3af",
     "draft": "#a86400",
@@ -20,7 +20,7 @@
     "body": "system-ui",
     "numbers": "ui-serif with tabular numerals; ui-monospace for #numbers"
   },
-  "layout": "One column on a neutral page. Top: the count of your open issues on GitHub, very large in serif leaf, a quiet line under it (your issues on GitHub · closed · drafts), and a strip of big marks, one per issue and draft with its #number under it (open a plum ring, closed a grey disc, a draft a dashed marigold ring; a marigold dot on one that changed). Then one box: a textarea whose first line is the title, kept as a draft as you type, the public line, and Post on GitHub (the leaf button). Then the other drafts, What changed and All your issues as one-line rows: mark, #number in mono, title, and what changed in the state's colour.",
+  "layout": "One column on a neutral page. Top: the count of your open issues on GitHub, very large in serif leaf, a quiet line under it (your issues on GitHub · closed · drafts), and a strip of big marks, one per issue and draft with its #number under it (open a green ring, as on GitHub, closed a grey disc, a draft a dashed marigold ring; a marigold dot on one that changed). Then one box: a textarea whose first line is the title, kept as a draft as you type, the public line, and Post on GitHub (the leaf button). Then the other drafts, What changed and All your issues as one-line rows: mark, #number in mono, title, and what changed in the state's colour.",
   "signature": "The marks: every issue and draft is a mark in the hero, and the same marks start each row and card, so a glance says how many are open, closed or waiting to be posted.",
   "mood": "A postbox on the workbench: letters out, replies back."
 }

@@ -1,10 +1,10 @@
 {
   "hue": 318,
   "palette": {
-    "marigold": "#f088d5 / dark #fa98e0 (accent fill, first kid)",
-    "marigold-ink": "#8f4a92 / dark #fdb2df",
+    "pink": "#f088d5 / dark #fa98e0 (accent fill, first kid)",
+    "pink-ink": "#8f4a92 / dark #fdb2df",
     "teal": "#1b9a94 / dark #4fd1c5 (second kid)",
-    "plum": "#c0478a / dark #f28cc6 (third kid)",
+    "marigold": "#ea8a1a / dark #ffaa4d (third kid)",
     "sky": "#3a7bd5 / dark #82b1ff (fourth kid)",
     "violet": "#7a5cd6 / dark #b7a2ff (fifth kid)",
     "neutrals": "platform --bg / --surface-solid (white and pale grey; near-black in dark)"
