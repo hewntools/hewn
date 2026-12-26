@@ -3,11 +3,13 @@
 // for it, each in Hewn's own sheet over Get started. The key goes into Hewn's sheet only: Get started hears "done" or
 // "not-now", never a value.
 import { api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
+import { go, settings } from "./frame.js";
 import { grantsSheet, keyLink, pasteStep, secretStepItems } from "./grants.js";
-import { settings } from "./frame.js";
 import { installSheet, toolRef } from "./install.js";
+import { OPEN_WAIT_MS, settled } from "./install-wait.js";
+import { openCapability } from "./tool-actions.js";
 
-export { connectService, readyMadeFor };
+export { connectService, installReady, openReady, readyMadeFor };
 
 /** The Official tool made for a connection: one on the shelf that needs it, and nothing else that isn't installed. */
 const readyMadeFor = (tools, service) =>
@@ -120,7 +122,7 @@ async function connectService(service) {
   const tool = readyMadeFor(tools, service);
   // In a pill: the glyph small, no "The" (the design steward, #642).
   const ref = (id) => toolRef(id, { shelf: tools }, { size: 14 });
-  const labels = [() => [ref(conn.id), " connection"], "Its key", tool && (() => ref(tool.id))].filter(Boolean);
+  const labels = [() => [ref(conn.id), " connection"], "Secret", tool && (() => ref(tool.id))].filter(Boolean);
   const connId = await fromShelf(conn.id, sheetSteps(labels, 0));
   if (!connId) return "not-now";
   if (!(await setUp(connId, sheetSteps(labels, 1)))) return "not-now";
@@ -131,5 +133,53 @@ async function connectService(service) {
     if (!cap.status.ready && !(await grantsSheet(toolId))) return "not-now";
   }
   invalidateCaps();
+  return "done";
+}
+
+/** One of the Official apps Get started offers: on the shelf, not a connection. */
+const readyApp = async (id) => {
+  const t = await api(`/hub/${enc(id)}`).catch(() => null);
+  return t && t.kind !== "connection" ? t : null;
+};
+
+/**
+ * Get started's ask "install" (tool.js, #679): one of the Official apps, installed in place with the install sheet's
+ * defaults (its name, no sample data, its suggested schedules on). Only the Allow sheet opens over Get started, when the
+ * app asks for something. When the defaults can't do it (an app it needs isn't there, its name is taken), the install
+ * sheet opens as from the shelf. "done" once it's installed; "not-now" when it isn't (a build that didn't go live says
+ * why on its page); "refused" for anything that isn't an Official app.
+ */
+async function installReady(id) {
+  const t = await readyApp(id);
+  if (!t) return "refused";
+  let capId = t.installedAs;
+  if (!capId) {
+    const p = await api(`/hub/${enc(id)}/stage`, { method: "POST" });
+    const needs = p.asks.tools.some((x) => !x.installed && !x.optional);
+    const b = needs ? null : await api(`/bundles/${enc(p.token)}/install`, { method: "POST", body: { name: p.suggestedName, sample: false, schedules: (p.schedules ?? []).map((x) => x.operation) } }).catch((e) => (e.status === 409 ? null : Promise.reject(e)));
+    if (!b) {
+      capId = (await installSheet(p, { from: "From Official Apps", stay: true }))?.capabilityId ?? null;
+    } else {
+      const done = await settled(() => api(`/builds/${enc(b.buildId)}`), OPEN_WAIT_MS);
+      // Still going after the wait: it may yet go live, so it isn't called a failure (#679).
+      if (!done) toast([toolRef(id, { shelf: [t] }), " is still installing"], { dot: "warn", action: ["See it", () => go(`#/b/${enc(b.buildId)}`)] });
+      else if (done.status !== "promoted") toast([toolRef(id, { shelf: [t] }), " wasn't installed"], { dot: "warn", ms: Infinity, action: ["See why", () => go(`#/b/${enc(b.buildId)}`)] });
+      capId = done?.status === "promoted" ? done.capabilityId : null;
+    }
+  }
+  invalidateCaps();
+  if (!capId) return "not-now";
+  // What it asks for, allowed or not now: it's installed either way, and opening it asks again.
+  const cap = await api(`/capabilities/${enc(capId)}`);
+  if (!cap.status.ready && cap.status.pendingGrants?.length) await grantsSheet(capId);
+  return "done";
+}
+
+/** Get started's ask "open" (tool.js, #679): one of the Official apps, opened where it's installed. "refused" when it isn't. */
+async function openReady(id) {
+  const capId = (await readyApp(id))?.installedAs;
+  const cap = capId && (await caps(true)).get(capId);
+  if (!cap) return "refused";
+  await openCapability(cap);
   return "done";
 }
