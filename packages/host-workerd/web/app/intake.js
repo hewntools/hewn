@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The intake (a page, or in the change drawer), its proposal card, and kept conversations.
-import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, confirmDialog, dayLabel, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, menuGlyph, postStream, setWallpaper, toast } from "../kit.js";
+import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, confirmDialog, dayLabel, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, menuGlyph, postStream, setWallpaper, toast, verChip } from "../kit.js";
 import { agentTile } from "./agents.js";
 import { briefParts, changeLine } from "./brief.js";
 import { brandTile, goAfter, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, rewriter, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
@@ -103,7 +103,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     // The cards name the tools a draft uses, so the map comes first.
     const [b, ctx, m] = await Promise.all([api(`/builds/${enc(buildId)}`), api(`/builds/${enc(buildId)}/context`), caps().catch(() => all)]);
     all = m;
-    put(earlierEl, h("div", { class: "small faint earlier-label" }, `Earlier · the conversation that made v${b.resultVersion ?? "?"}`), conversationNodes(ctx.conversation ?? [], { mode: b.kind === "create" ? "create" : "modify", cap, all, version: b.resultVersion }));
+    put(earlierEl, h("div", { class: "small faint earlier-label" }, "The conversation that made ", verChip(b.resultVersion ?? "?")), conversationNodes(ctx.conversation ?? [], { mode: b.kind === "create" ? "create" : "modify", cap, all, version: b.resultVersion }));
     earlierEl.hidden = false;
     // A long conversation comes back above: the box is where you go on, so that's where it lands.
     requestAnimationFrame(() => (composer.scrollIntoView({ block: "end" }), input.focus()));
@@ -163,7 +163,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
         put(
           offer,
           h("div", { class: "continue-title" }, "Continue the last conversation?"),
-          h("div", { class: "small muted" }, `The chat that made v${last.version} comes along, so you don't explain the tool again.`),
+          h("div", { class: "small muted" }, "The chat that made ", verChip(last.version), " comes along, so you don't explain the tool again."),
           h("div", { class: "row tight continue-actions" }, h("button", { type: "button", class: "sm primary", onclick: () => (offer.remove(), continueFrom(last.buildId).catch(fail)) }, "Continue"), h("button", { type: "button", class: "sm ghost", onclick: () => offer.remove() }, "Start fresh")),
         );
         offer.hidden = false;
@@ -575,7 +575,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     const time = h("span", { class: "thr-time" }, at ? clock(at) : "");
     if (status === "promoted" && version) {
       const live = version === liveVersion;
-      return h("div", { class: "thr-ver" }, h("span", { class: live ? "dot ok" : "dot" }), h("span", { class: "grow clip-1" }, h("b", {}, `v${version}`), live ? " · live" : "", what ? ` · ${what}` : ""), h("a", { class: "btn link sm", href: `#/c/${enc(capId)}/v/${version}` }, "Details"), time);
+      return h("div", { class: "thr-ver" }, verChip(version, { live }), h("span", { class: "grow clip-1" }, what), h("a", { class: "btn link sm", href: `#/c/${enc(capId)}/v/${version}` }, "Details"), time);
     }
     const [dot, words] = status === "review" ? ["dot warn", "Waits for your approval"] : status === "failed" ? ["dot danger", "The build failed"] : ["dot", "The build was stopped"];
     return h("div", { class: "thr-ver" }, h("span", { class: dot }), h("span", { class: "grow clip-1" }, words, what ? ` · ${what}` : ""), h("a", { class: "btn link sm", href: `#/b/${enc(id)}` }, "View"), time);
@@ -1091,7 +1091,7 @@ async function askFeedbackOnOpen(c, drawerApi, slot) {
   const gone = () => el.remove();
   put(
     el,
-    h("span", { class: "grow" }, `v${last.version} · got what you asked for?`),
+    h("span", { class: "grow" }, verChip(last.version), " Got what you asked for?"),
     h("button", { class: "link sm", onclick: () => send("yes").then(() => (gone(), toast("Noted.")), fail) }, "Yes"),
     h("button", { class: "link sm", onclick: () => send("no").then(() => (gone(), drawerApi.open?.()), fail) }, "Not quite"),
     h("button", { class: "ghost sm icon-only", "aria-label": "Skip", title: "Skip", onclick: () => send("skip").then(gone, fail) }, "×"),
@@ -1377,7 +1377,7 @@ function proposalCard(kind, list, ctx) {
     const p = preview(d);
     // What it builds on, needs and runs: always in view (the raw spec or brief stays behind "Show spec" or "Show brief").
     const block = h("div", { class: "inset-block stack-sm" }, details(r));
-    const name = kind === "widgets" ? d.title : kind === "schedules" ? d.operation : mode === "modify" ? `${cap.name} · v${ctx.nextVersion ?? (cap.version ?? 0) + 1}` : d.name;
+    const name = kind === "widgets" ? d.title : kind === "schedules" ? d.operation : mode === "modify" ? [`${cap.name} `, verChip(ctx.nextVersion ?? (cap.version ?? 0) + 1)] : d.name;
     // A change's brief says what it changes in the block below, not raw here.
     const purpose = kind === "widgets" ? d.shows : kind === "schedules" ? cadenceText(d.cadence) : mode === "modify" ? !briefOf(d).CHANGES && d.request : d.purpose;
     // A plain card names its template; a widget the tool draws has its sizes only.

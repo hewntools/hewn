@@ -5,7 +5,7 @@
 // ask for (a preview: grants still happen after install), the schedules one of the Official Tools suggests (a switch
 // each), Name, Start with sample data; R4 the
 // build page; R7 one reason and one way forward when it can't be installed.
-import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, pixelGlyph, postStream, satOf, sheetActions, sheetHead } from "../kit.js";
+import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, pixelGlyph, postStream, satOf, sheetActions, sheetHead, verChip } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
 import { browserZone, go, goAfter, put, routeAgain, settings } from "./frame.js";
 import { codeBrowser } from "./files.js";
@@ -127,7 +127,7 @@ const reader = () => (settings?.builder && settings.builder !== "remote" ? build
 const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 /** The head every install sheet shares: the tile, "Install X", and where it's from. */
-const installHead = (p, from) => h("div", { class: "row sheet-head" }, bundleTile(p), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, `Install ${p.name}`), h("div", { class: "small faint" }, `${from} · v${p.version}`)));
+const installHead = (p, from) => h("div", { class: "row sheet-head" }, bundleTile(p), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, `Install ${p.name}`), h("div", { class: "small faint" }, `${from} `, verChip(p.version))));
 
 /** Source code ›: every file, before it's installed. */
 const sourceLink = (p) => h("button", { class: "link self-start install-source", onclick: () => sourceSheet(p).catch(fail) }, btnGlyph("code"), h("span", {}, "Source code ›"));
@@ -246,11 +246,11 @@ function asksRows(a, names) {
  */
 async function sourceSheet(p, { code = p && `/bundles/${enc(p.token)}/code`, at, origin, src, tile, title, sub } = {}) {
   // The sheet opens with its first file in (a moment at most), not a skeleton that then grows.
-  const browser = codeBrowser(src ?? { label: `v${p.version}`, list: () => api(code), file: (path) => api(`${code}?path=${enc(path)}`) }, { at });
+  const browser = codeBrowser(src ?? { label: verChip(p.version), list: () => api(code), file: (path) => api(`${code}?path=${enc(path)}`) }, { at });
   await Promise.race([browser.ready, new Promise((r) => setTimeout(r, 800))]);
   const shown = modal(
     (close) => [
-      h("div", { class: "row sheet-head" }, tile ?? bundleTile(p, 44), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, title ?? `Source code · v${p.version}`), h("div", { class: "small faint" }, sub ?? [p.name, origin, "read-only"].filter(Boolean).join(" · ")))),
+      h("div", { class: "row sheet-head" }, tile ?? bundleTile(p, 44), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, title ?? ["Source code ", verChip(p.version)]), h("div", { class: "small faint" }, sub ?? (origin ? `${p.name}, ${origin}` : p.name)))),
       browser,
       sheetActions(h("button", { onclick: () => close() }, "Done")),
     ],
@@ -294,7 +294,7 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
       const words = linked.flatMap((w, i) => (i === 0 ? [w] : [i === ids.length - 1 ? " and " : ", ", w]));
       return put(box, h("span", { class: "grow" }, "Depends on ", words, `, install ${one ? "it" : "them"} first.`));
     }
-    put(box, h("span", { class: "grow" }, `${subject} depends on `, list, ". ", one ? link(ids[0], "Install it first") : "Install them first", "."));
+    put(box, h("span", { class: "grow" }, subject, " depends on ", list, ". ", one ? link(ids[0], "Install it first") : "Install them first", "."));
   };
   said([]);
   api("/hub").then((r) => said(r.tools ?? []), () => {});

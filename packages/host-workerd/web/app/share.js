@@ -3,7 +3,7 @@
 // masked, each with Show; the sample data), the ways to share below as rows (a file, a link), then
 // the links that still work, each with Revoke. S3 a link: one version, an expiry, the link shown
 // once. Write it yourself: a tool's sample data, edited by hand.
-import { api, appIcon, capRef, confirmDialog, enc, fail, h, modal, setWallpaper, sheetActions, skeleton, svg, tintOf, toast, caps } from "../kit.js";
+import { api, appIcon, capRef, caps, confirmDialog, enc, fail, h, modal, setWallpaper, sheetActions, skeleton, svg, tintOf, toast, verChip } from "../kit.js";
 import { backBar, go, goAfter, hues, put, stillHere, view } from "./frame.js";
 import { plural } from "./intake.js";
 import { download, openChange } from "./tool-actions.js";
@@ -66,7 +66,7 @@ async function shareSheet(c, { version } = {}) {
         draw();
       };
       const revoke = async (l) => {
-        if (!(await confirmDialog({ title: "Revoke this link?", body: `Nobody can install ${c.name} v${l.version} from it any more. Anyone who already did keeps their copy.`, confirm: "Revoke", danger: true }))) return;
+        if (!(await confirmDialog({ title: "Revoke this link?", body: [`Nobody can install ${c.name} `, verChip(l.version), ` from it any more. Anyone who already did keeps their copy.`], confirm: "Revoke", danger: true }))) return;
         await api(`/capabilities/${enc(c.id)}/links/${enc(l.id)}`, { method: "DELETE" });
         await reload();
       };
@@ -171,7 +171,7 @@ async function shareSheet(c, { version } = {}) {
               "div",
               {},
               h("div", { class: "eyebrow share-eyebrow" }, `Links · ${check.links.length}`),
-              h("ul", { class: "list" }, check.links.map((l) => h("li", {}, h("div", { class: "grow" }, h("span", {}, `v${l.version}`), h("span", { class: "sub" }, `${timeLeft(l.expiresAt)} · ${plural(l.downloads, "download")}`)), h("button", { class: "sm ghost danger", onclick: () => revoke(l).catch(fail) }, "Revoke")))),
+              h("ul", { class: "list" }, check.links.map((l) => h("li", {}, h("div", { class: "grow" }, h("span", {}, verChip(l.version)), h("span", { class: "sub" }, `${timeLeft(l.expiresAt)} · ${plural(l.downloads, "download")}`)), h("button", { class: "sm ghost danger", onclick: () => revoke(l).catch(fail) }, "Revoke")))),
             ),
         );
       };
@@ -236,7 +236,7 @@ function linkSheet(c, version, license) {
         }
       });
       return [
-        h("div", { class: "sheet-title" }, `Link to ${c.name} v${version}`),
+        h("div", { class: "sheet-title" }, `Link to ${c.name} `, verChip(version)),
         h("div", { class: "small muted" }, "A newer version needs a new link, so it's checked again."),
         license && h("div", { class: "small faint" }, license.id === "none" ? "All rights reserved: no license goes with it." : `Under ${licenseWords(license.id)} · ${license.copyright}`),
         h("div", { class: "stack-sm" }, h("div", { class: "eyebrow" }, "Expires"), pick, line),

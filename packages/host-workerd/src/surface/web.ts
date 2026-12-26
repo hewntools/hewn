@@ -304,6 +304,9 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
           ...m,
           // Where it came from, when it was installed from outside, in Hewn's words (Info's pill).
           origin: m.source ? sourceWords(m.source, true) : null,
+          // An Official App unchanged since (its version came from an install or an update from Official Apps): their
+          // number for it, the one Info shows (#672). Null for any other.
+          official: m.source && platform.madeByOfficialTools(id) ? m.source.version : null,
           versions: platform.registry.versions(id),
           grants: [...platform.granted(id)],
           authorization: platform.authorization(id),
@@ -1311,6 +1314,8 @@ async function capabilityList(platform: Platform, owner: Agent) {
       // Get started as shipped with Hewn (unchanged since Official Tools made it): its screen may ask Hewn to open a sheet.
       getStarted: shippedGetStarted(platform, c.id),
       version: row?.activeVersion ?? null,
+      // An Official App unchanged since: Official Apps' number for it, the one its top bar shows (#672).
+      official: m.source && platform.madeByOfficialTools(c.id) ? m.source.version : null,
       requests: platform.registry.accessRequests(c.id).length,
       // Not ready only because the owner said no (Deny) to what it asks: nothing to nag about.
       saidNo: !c.ready && !!platform.readiness(c.id).onlySaidNo,
