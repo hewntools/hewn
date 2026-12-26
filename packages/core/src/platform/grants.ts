@@ -111,7 +111,7 @@ export class Grants extends Domain {
               : connectOperation(manifest) && !required.length && !missingConfig.length
                 ? `Needs the owner to sign in to the service (never in an agent): Connections in the Hewn web client.`
                 : onlySaidNo
-                ? `The owner said no to ${[...shownSaidNo, ...(shownSaidNo.length < requiredDeclined.length ? ["what it asks of tools you can't see"] : [])].join(", ")} for this version. It won't run until they allow it in the Hewn web client, or a change makes it work without it. Don't request access again.`
+                ? `The owner said no to ${[...shownSaidNo, ...(shownSaidNo.length < requiredDeclined.length ? ["what it asks of apps you can't see"] : [])].join(", ")} for this version. It won't run until they allow it in the Hewn web client, or a change makes it work without it. Don't request access again.`
                 : `Needs authorization by the owner (never paste secrets into an agent): open it in the Hewn web client. You can file a request with capabilities_request_access.`,
           }),
     };
@@ -364,7 +364,7 @@ export class Grants extends Domain {
    */
   async allowSite(owner: Agent, capabilityId: string, host: string): Promise<BuildView> {
     requireOwner(owner);
-    if (!this.registry.getCapability(capabilityId)?.activeVersion) throw new PlatformError("not_found", `no tool ${capabilityId}`);
+    if (!this.registry.getCapability(capabilityId)?.activeVersion) throw new PlatformError("not_found", `no app ${capabilityId}`);
     const site = host.trim().toLowerCase();
     if (!allowableSite(site)) throw new PlatformError("invalid_request", site.includes("*") ? `'${site}' isn't one site: Allow adds one site by its name, never a pattern like *` : `'${site}' isn't a site's name on the internet`);
     // Allow is on a blocked row: a site this tool tried and can't reach now (as Info lists them), not any host (asking
@@ -379,7 +379,7 @@ export class Grants extends Domain {
   /** Ignore (owner only): the blocked site's row is put away, and stays away however often the tool tries again. */
   ignoreSite(owner: Agent, capabilityId: string, host: string) {
     requireOwner(owner);
-    if (!this.registry.getCapability(capabilityId)) throw new PlatformError("not_found", `no tool ${capabilityId}`);
+    if (!this.registry.getCapability(capabilityId)) throw new PlatformError("not_found", `no app ${capabilityId}`);
     this.registry.dropBlockedSite(capabilityId, host.trim().toLowerCase(), true);
   }
 

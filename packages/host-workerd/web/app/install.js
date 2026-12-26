@@ -50,10 +50,10 @@ function toolRef(id, { all, shelf } = {}, { size = 20 } = {}) {
 async function installFromFileOrLink() {
   const picked = await modal(
     (close) => {
-      const input = h("input", { type: "file", accept: ".zip,application/zip", hidden: true, "aria-label": "A tool's file" });
+      const input = h("input", { type: "file", accept: ".zip,application/zip", hidden: true, "aria-label": "An app's file" });
       input.addEventListener("change", () => input.files[0] && close(input.files[0]));
-      const zone = h("button", { type: "button", class: "drop-zone", onclick: () => input.click() }, h("span", { class: "strong" }, "Drop a tool's file here"), h("span", { class: "small muted" }, "or choose one · a .hewn.zip someone shared, up to 5 MB"));
-      const link = h("input", { type: "url", class: "mono grow", placeholder: "https://…/share/…", "aria-label": "A link to a tool's file", spellcheck: false, autocomplete: "off" });
+      const zone = h("button", { type: "button", class: "drop-zone", onclick: () => input.click() }, h("span", { class: "strong" }, "Drop an app's file here"), h("span", { class: "small muted" }, "or choose one · a .hewn.zip someone shared, up to 5 MB"));
+      const link = h("input", { type: "url", class: "mono grow", placeholder: "https://…/share/…", "aria-label": "A link to an app's file", spellcheck: false, autocomplete: "off" });
       const fetchIt = h("button", { type: "submit" }, "Fetch");
       const status = h("div", { class: "small error" });
       const tryLink = async (url) => {
@@ -93,7 +93,7 @@ async function installFromFileOrLink() {
   const p = picked.preview;
   if (p) return readThenInstall(p, { from: `From ${p.host ?? "a link"}${p.linkHost ? `, linked from ${p.linkHost}` : ""}` });
   const file = picked;
-  if (file.size > MAX_BYTES) return refusal({ message: `${file.name} is ${Math.round(file.size / 104857.6) / 10} MB; a tool's file may be at most 5 MB.` });
+  if (file.size > MAX_BYTES) return refusal({ message: `${file.name} is ${Math.round(file.size / 104857.6) / 10} MB; an app's file may be at most 5 MB.` });
   const data = await new Promise((ok, no) => {
     const r = new FileReader();
     r.onload = () => ok(String(r.result).split(",")[1] ?? "");
@@ -215,7 +215,7 @@ function refusal(e) {
   const newer = e.data?.details?.refusal === "newer";
   return modal(
     (close) => [
-      sheetHead(null, newer ? "This tool needs a newer Hewn" : "This file can't be installed"),
+      sheetHead(null, newer ? "This app needs a newer Hewn" : "This file can't be installed"),
       h("p", { class: "muted" }, e.message),
       newer && (settings?.hosted ? h("p", { class: "small muted" }, "Hewn upgrades for you; try again after the next upgrade.") : [h("div", { class: "small muted" }, "Upgrade, then install it again:"), commandBlock("hewn upgrade")]),
       sheetActions(h("button", { class: "primary", onclick: () => close() }, "OK")),
@@ -235,7 +235,7 @@ function asksRows(a, names) {
     ...a.secrets.map((x) => row("key", x)),
     ...a.config.map((x) => row("setting", x)),
   ].filter(Boolean);
-  return rows.length ? rows : [h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Nothing outside the tool is needed."))];
+  return rows.length ? rows : [h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Nothing outside the app is needed."))];
 }
 
 /**
@@ -326,7 +326,7 @@ async function installSheet(p, { from, open = false, stay = false, steps = null 
       const zone = settings?.timeZone ?? browserZone();
       const suggested = (p.schedules ?? []).map((x) => ({ ...x, on: h("input", { type: "checkbox", class: "switch", checked: true, "aria-label": `${x.operation}, ${cadenceText(x.cadence)}` }) }));
       // What happens to them follows the switches: said while one is on, gone once all are off (then nothing runs).
-      const willRun = h("div", { class: "small faint" }, "Schedules that are on run at their time once the tool is installed. Change them later in Info › Schedules.");
+      const willRun = h("div", { class: "small faint" }, "Schedules that are on run at their time once the app is installed. Change them later in Info › Schedules.");
       for (const x of suggested) x.on.addEventListener("change", () => (willRun.hidden = !suggested.some((y) => y.on.checked)));
       const status = h("div", { class: "small error" });
       // A tool it calls that you don't have: installed first, so Install waits.
@@ -377,7 +377,7 @@ async function installSheet(p, { from, open = false, stay = false, steps = null 
       return [
         steps,
         installHead(p, from),
-        h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, "What it does"), check), whatItDoes(p, p.summary), !p.summary && p.summaryBy !== "hewn" && settings?.codeReading === "asked" && h("div", { class: "small muted" }, "The code wasn't read: Hewn reads code only when you ask (Settings › AI). This is what the tool says of itself.")),
+        h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, "What it does"), check), whatItDoes(p, p.summary), !p.summary && p.summaryBy !== "hewn" && settings?.codeReading === "asked" && h("div", { class: "small muted" }, "The code wasn't read: Hewn reads code only when you ask (Settings › AI). This is what the app says of itself.")),
         flags.map((f) => h("div", { class: "notice warn" }, h("span", { class: "grow" }, f.title, f.file && h("span", { class: "mono faint" }, ` · ${findingAt(f)}`)))),
         p.summaryBy === "yours" && unreadNote(p.unread),
         sourceLink(p),

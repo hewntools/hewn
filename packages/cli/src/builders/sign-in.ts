@@ -460,7 +460,7 @@ export function removeOldClaudeHomes(platformHome: string) {
 
 /** Anthropic's Commercial Terms, which running Claude Code in a product falls under. */
 export const CLAUDE_TERMS_URL = "https://www.anthropic.com/legal/commercial-terms";
-export const CLAUDE_TERMS_ASK = `Hewn runs Claude Code to build your tools. Running Claude Code in a product falls under Anthropic's Commercial Terms:\n  ${CLAUDE_TERMS_URL}\nAccept them for this Hewn? [y/N] `;
+export const CLAUDE_TERMS_ASK = `Hewn runs Claude Code to build your apps. Running Claude Code in a product falls under Anthropic's Commercial Terms:\n  ${CLAUDE_TERMS_URL}\nAccept them for this Hewn? [y/N] `;
 
 export interface SignInIO {
   print: (line: string) => void;

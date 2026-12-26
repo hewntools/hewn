@@ -509,7 +509,7 @@ describe("a tool's thread", () => {
     assert.equal(th.builds[id].status, "failed");
     // Its retry (Retry, Ask builder to fix) is refused, saying what to do instead; no build opens.
     const builds = t.platform.registry.recentBuilds(500).length;
-    await assert.rejects(t.platform.retryBuild(USER, id), /this was a Polish, which Hewn no longer has; ask for the change in the tool's Change panel/);
+    await assert.rejects(t.platform.retryBuild(USER, id), /this was a Polish, which Hewn no longer has; ask for the change in the app's Change panel/);
     await assert.rejects(t.platform.retryBuild(USER, id, { fix: true }), /this was a Polish/);
     assert.equal(t.platform.registry.recentBuilds(500).length, builds);
     // Hewn has no way to start one.

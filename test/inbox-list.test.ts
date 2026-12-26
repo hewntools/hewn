@@ -325,7 +325,7 @@ describe("inbox_list for an agent limited to some tools, and its etag", () => {
       assert.deepEqual(feederRow((await call(both)).answer), feederRow(whole));
       // One that may not: the row, with another tool in its words, and nothing of Running Log anywhere.
       const { answer, text } = await call(feederOnly);
-      assert.equal(feederRow(answer).detail, feederRow(whole).detail.replace("Running Log", "another tool"));
+      assert.equal(feederRow(answer).detail, feederRow(whole).detail.replace("Running Log", "another app"));
       for (const words of [text, JSON.stringify(answer)]) assert.doesNotMatch(words, /Running Log|running-log/);
       // Fewer rows than the Inbox has: Home, where they all are. Every row: no such link.
       assert.ok(answer.shown < answer.total);

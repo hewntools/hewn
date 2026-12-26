@@ -122,7 +122,7 @@ async function openNeed(n) {
       const who = n.agentName ?? n.agentId;
       const ok = await confirmDialog({
         title: `Let ${who} build again?`,
-        body: `One of your stored keys turned up in the files of work it had a hand in, on ${n.title}; that failed build's log says where. A key turning up there can be how an agent confirms a guess, so change that key where you got it. Until you say so, it can't build or hand over a tool, and your own changes to its work wait too. If you didn't expect this, disconnect it on Agents instead.`,
+        body: `One of your stored keys turned up in the files of work it had a hand in, on ${n.title}; that failed build's log says where. A key turning up there can be how an agent confirms a guess, so change that key where you got it. Until you say so, it can't build or hand over an app, and your own changes to its work wait too. If you didn't expect this, disconnect it on Agents instead.`,
         confirm: "Let it build again",
         cancel: "Not now",
       });
@@ -212,11 +212,11 @@ async function renderInbox() {
     const add = () => (api("/inbox/get-started", { method: "POST" }).then(() => pollInbox()).catch(() => {}), closeInbox(), go(`#/new/tools/${enc(n.getStarted.id)}?install=1`));
     return h(
       "div",
-      { class: "inbox-row link get-started-row", role: "button", tabindex: 0, "aria-label": `${n.getStarted.name} is in Official Tools. Add ${n.getStarted.name}`, onclick: add, onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), add()) },
+      { class: "inbox-row link get-started-row", role: "button", tabindex: 0, "aria-label": `${n.getStarted.name} is in Official Apps. Add ${n.getStarted.name}`, onclick: add, onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), add()) },
       h("span", { class: "dot" }),
       bundleTile(n.getStarted, 36),
       // Named with its glyph, as capRef does; from its card, since it isn't installed.
-      h("div", { class: "grow" }, h("span", { class: "title" }, h("span", { class: "cap-ref" }, bundleTile(n.getStarted, 16), h("span", {}, n.getStarted.name)), " is in Official Tools"), h("span", { class: "small muted" }, "Set up Hewn step by step.")),
+      h("div", { class: "grow" }, h("span", { class: "title" }, h("span", { class: "cap-ref" }, bundleTile(n.getStarted, 16), h("span", {}, n.getStarted.name)), " is in Official Apps"), h("span", { class: "small muted" }, "Set up Hewn step by step.")),
       h("span", { class: "small get-started-add", "aria-hidden": "true" }, `Add ${n.getStarted.name} ›`),
     );
   };

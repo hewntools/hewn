@@ -199,7 +199,7 @@ const DRAIN_MAX_BYTES = 64 * 1024 * 1024;
 /** Refused before Hewn reads it, naming both limits (what the request was, when it said). */
 function tooLarge(bytes?: number): Response {
   const what = bytes ? `This request is ${mb(bytes)}` : "This request is too large";
-  const message = `${what}: Hewn takes MCP requests of at most ${mb(MCP_MAX_BODY_BYTES)}. A tool's files may come to ${mb(MAX_BUNDLE_BYTES)} in all; as they travel, base64 makes a file about a third bigger, so send text files as UTF-8 (encoding "utf-8").`;
+  const message = `${what}: Hewn takes MCP requests of at most ${mb(MCP_MAX_BODY_BYTES)}. An app's files may come to ${mb(MAX_BUNDLE_BYTES)} in all; as they travel, base64 makes a file about a third bigger, so send text files as UTF-8 (encoding "utf-8").`;
   return json(413, { jsonrpc: "2.0", error: { code: -32000, message }, id: null });
 }
 

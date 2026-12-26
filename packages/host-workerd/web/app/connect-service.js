@@ -20,7 +20,7 @@ async function fromShelf(id, steps = null) {
   const t = await api(`/hub/${enc(id)}`);
   if (t.installedAs) return t.installedAs;
   const p = await api(`/hub/${enc(id)}/stage`, { method: "POST" });
-  const live = await installSheet(p, { from: "From Official Tools", stay: true, steps });
+  const live = await installSheet(p, { from: "From Official Apps", stay: true, steps });
   invalidateCaps();
   return live?.capabilityId ?? null;
 }

@@ -43,5 +43,14 @@
   { "name": "nightstand empties when books are finished", "operation": "widget_nightstand", "input": {},
     "expect": { "count": 0, "others": [] } },
   { "name": "remove a book", "operation": "remove_book", "input": { "bookId": "piranesi-2" }, "expect": { "removed": true } },
-  { "name": "removing it again finds nothing", "operation": "remove_book", "input": { "bookId": "piranesi-2" }, "expect": { "removed": false } }
+  { "name": "removing it again finds nothing", "operation": "remove_book", "input": { "bookId": "piranesi-2" }, "expect": { "removed": false } },
+  { "name": "a book added with its ISBN", "operation": "add_book", "input": { "title": "Persuasion", "author": "Jane Austen", "isbn": "9780141439549" }, "expect": { "bookId": "persuasion" } },
+  { "name": "an ISBN with a wrong check digit is refused", "operation": "add_book", "input": { "title": "Typo", "isbn": "9780141439548" }, "expectError": true },
+  { "name": "set_isbn: its cover isn't fetched yet", "operation": "set_isbn", "input": { "bookId": "persuasion", "isbn": "9780141439549" }, "expect": { "isbn": "9780141439549", "cover": "not_fetched" } },
+  { "name": "an ISBN-10 with an X is taken", "operation": "set_isbn", "input": { "bookId": "persuasion", "isbn": "080442957x" }, "expect": { "isbn": "080442957X", "cover": "not_fetched" } },
+  { "name": "an ISBN that isn't one is refused", "operation": "set_isbn", "input": { "bookId": "persuasion", "isbn": "12345" }, "expectError": true },
+  { "name": "no cover is kept yet", "operation": "get_covers", "input": { "bookIds": ["persuasion", "nope"] }, "expect": { "covers": [] } },
+  { "name": "null clears the ISBN", "operation": "set_isbn", "input": { "bookId": "persuasion", "isbn": null }, "expect": { "isbn": null, "cover": null } },
+  { "name": "a book with no ISBN has no cover to fetch", "operation": "fetch_cover", "input": { "bookId": "persuasion" }, "expect": { "cover": null } },
+  { "name": "an unknown book's ISBN", "operation": "set_isbn", "input": { "bookId": "nope", "isbn": null }, "expectError": true }
 ]
