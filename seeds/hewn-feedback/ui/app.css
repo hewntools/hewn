@@ -1,11 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Neutral page and surfaces; the tool's own colours only in the big number, the Post button and the marks. */
 :root {
-  /* Leaf, as Hewn's own apps are (#678): leaf for the count and the Post button. Open is green and closed grey, as GitHub marks them; marigold is a draft or a change. */
+  /* Leaf, as Hewn's own apps are (#678): leaf for the count and the Post button. Open is green, as GitHub marks it; closed is plum, leaf's complement (a not-planned one grey, as on GitHub); marigold is a draft or a change. */
   --ink: light-dark(#3f7a2c, #a3d98a);
   --on-ink: light-dark(#ffffff, #142210);
   --open: light-dark(#1a7f37, #3fb950);
-  --closed: light-dark(#6b7280, #9ca3af);
+  --closed: light-dark(#8e3a80, #dca0d0);
+  --not-planned: light-dark(#6b7280, #9ca3af);
   --draft: light-dark(#a86400, #ffbf5c);
 
   --accent: var(--ink);
@@ -25,6 +26,7 @@ button.quiet:hover { background: var(--surface-2); color: var(--text); }
 /* ---------- The marks: an open ring, a closed disc, a dashed draft; a dot on one that changed ---------- */
 .mk { flex: none; position: relative; display: inline-block; width: 12px; height: 12px; border-radius: 50%; box-sizing: border-box; border: 2px solid var(--open); }
 .mk.closed { background: var(--closed); border-color: var(--closed); }
+.mk.closed.np { background: var(--not-planned); border-color: var(--not-planned); }
 .mk.draft { border: 2px dashed var(--draft); }
 
 /* ---------- Top: the number, and a mark per issue ---------- */
@@ -51,15 +53,12 @@ button.quiet:hover { background: var(--surface-2); color: var(--text); }
 
 /* ---------- The box ---------- */
 .box { display: flex; flex-direction: column; gap: 10px; background: var(--surface-solid); border: 1px solid var(--border); border-radius: 16px; padding: var(--s4); }
-.box textarea { width: 100%; box-sizing: border-box; min-height: 140px; resize: vertical; font: inherit; font-size: 16px; line-height: 1.5; border: 0; background: transparent; padding: 0; outline: none; box-shadow: none; }
-.box textarea::placeholder { color: var(--text-3); }
-/* What's typed couldn't be saved: a red border, as a field that couldn't save has (#666). */
-.box.failed { border-color: var(--danger); }
+/* Subject and Body, as GitHub has them: the platform's boxes (.form-grid, parts.css), 16 px so a phone doesn't zoom. */
+.box :is(input, textarea) { width: 100%; box-sizing: border-box; font-size: 16px; }
+.box textarea { min-height: 140px; resize: vertical; line-height: 1.5; }
 .box-note { margin: 0; font-size: var(--fs-xs); color: var(--text-2); }
 .box-foot { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--border); }
-.kept { margin: 0; flex: 1; min-width: 0; font-size: var(--fs-sm); color: var(--text-2); }
-.drafts-n { color: var(--draft); font-weight: 600; text-decoration: none; }
-.drafts-n:hover { text-decoration: underline; text-underline-offset: 3px; }
+.kept { margin: 0; flex: 1; min-width: 0; font-size: var(--fs-xs); color: var(--text-2); }
 .btn.post { background: var(--ink); color: var(--on-ink); border-color: transparent; font-weight: 650; text-decoration: none; }
 .btn.post:hover { background: var(--ink); color: var(--on-ink); filter: brightness(1.08); }
 .after { margin: 0; font-size: var(--fs-sm); color: var(--text); }
@@ -70,6 +69,7 @@ button.quiet:hover { background: var(--surface-2); color: var(--text); }
 section { display: flex; flex-direction: column; gap: var(--s3); }
 section h2 { margin: 0; font: 600 22px/1.2 var(--serif); }
 section h2.small-h { font: 600 var(--fs-sm)/1.2 var(--font, inherit); color: var(--text-2); }
+h2 .n { margin-left: 6px; font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); }
 .rows { list-style: none; margin: 0; padding: 0; background: var(--surface-solid); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
 .row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px var(--s4); border-top: 1px solid var(--border); }

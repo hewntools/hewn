@@ -26,22 +26,26 @@
     </div>
 
     <form class="box" id="box" autocomplete="off">
-      <label class="visually-hidden" for="text">Your feedback</label>
-      <textarea id="text" rows="6" maxlength="60000" placeholder="What happened, or what you wish for. The first line becomes the title."></textarea>
+      <div class="form-grid">
+        <div class="field full" id="subject-field">
+          <label class="field-label" for="subject">Subject</label>
+          <input type="text" id="subject" maxlength="256" enterkeyhint="next" aria-describedby="subject-error">
+          <p class="field-error" id="subject-error" hidden>Write a subject to post.</p>
+        </div>
+        <label class="field full"><span class="label">Body</span><textarea id="body" rows="6" maxlength="60000"></textarea></label>
+      </div>
       <p class="box-note" id="too-long" hidden>Too long for GitHub's page. Post on GitHub puts the text on your clipboard, to paste there.</p>
-      <div class="field-error" id="unkept" aria-live="polite" hidden></div>
       <div class="match" id="match" hidden></div>
-      <p class="box-note">Issues on GitHub are public: anyone can read what you post.</p>
       <div class="box-foot">
-        <p class="kept"><span id="drafts-link"></span></p>
+        <p class="kept" id="public">Public on GitHub</p>
         <button type="button" class="quiet" id="new" hidden>New</button>
-        <a class="btn post" id="post" href="https://github.com/hewntools/hewn/issues/new" target="_blank" rel="noopener noreferrer">Post on GitHub ↗</a>
+        <a class="btn post" id="post" aria-describedby="public" href="https://github.com/hewntools/hewn/issues/new" target="_blank" rel="noopener noreferrer">Post on GitHub ↗</a>
       </div>
       <p class="after" id="after" role="status" hidden></p>
     </form>
 
     <section id="drafts-sec" hidden aria-labelledby="drafts-h">
-      <h2 class="small-h" id="drafts-h">Drafts</h2>
+      <h2 class="small-h" id="drafts-h">Drafts <span class="n" id="drafts-n"></span></h2>
       <ol class="rows" id="drafts"></ol>
     </section>
 
