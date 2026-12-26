@@ -110,7 +110,7 @@
   function card(i) {
     const meta = [i.tag ? `<span class="tag">${esc(tagWords(i.tag, data.database.tag_type))}</span>` : "", i.created_time ? `<span>${esc(added(i.created_time))}</span>` : ""].filter(Boolean).join("");
     const box = i.done
-      ? `<span class="box" role="img" aria-label="Done">${CHECK}</span>`
+      ? `<button type="button" class="box" data-untick="${esc(i.id)}" aria-label="Untick ${esc(i.title)}">${CHECK}</button>`
       : `<button type="button" class="box" data-tick="${esc(i.id)}" aria-label="Tick off ${esc(i.title)}">${CHECK}</button>`;
     return `<li class="item${i.done ? " done" : ticking.has(i.id) ? " ticking" : ""}">
       ${box}
@@ -164,6 +164,16 @@
     toast(saved ? `“${it.title}” is ticked off.` : `“${it.title}” is done in Notion.`);
   }
 
+  async function untick(id) {
+    if (ticking.has(id)) return;
+    ticking.add(id);
+    const r = await call("untick", { id });
+    ticking.delete(id);
+    if (r.error) return toast(r.error);
+    data = r.result;
+    showList();
+  }
+
   async function add(ev) {
     ev.preventDefault();
     const title = $("add-title").value.trim();
@@ -182,6 +192,8 @@
   document.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-tick]");
     if (b) return tick(b.getAttribute("data-tick"));
+    const u = ev.target.closest("[data-untick]");
+    if (u) return untick(u.getAttribute("data-untick"));
     const p = ev.target.closest("[data-pick]");
     if (p) pick(p.getAttribute("data-pick"), p.getAttribute("data-db"));
   });

@@ -259,6 +259,25 @@ export const operations = {
     return view(ctx.db);
   },
 
+  /** Put an item ticked off today back (#682): not done in Notion, and back among the open items in its place. */
+  "untick@1": async (input: { id: string }, ctx: Ctx) => {
+    const r = needsDatabase(ctx.db);
+    const was = doneToday(ctx.db, JSON.parse(r.done) as Done[]).find((d) => sameId(d.id, input.id));
+    if (!was) throw new Error("That item wasn't ticked off today.");
+    // An item of the sample's backlog isn't Notion's: put back here only.
+    if (r.database_id !== SAMPLE) await ctx.call(NOTION, "mark_undone@1", { item_id: input.id, property: r.done_property });
+    // Read again: another tick or a refresh may have kept a list while Notion answered.
+    const k = row(ctx.db);
+    if (k.database_id !== r.database_id) return view(ctx.db);
+    const items = (JSON.parse(k.items) as Item[]).filter((i) => !sameId(i.id, input.id));
+    const back = was.item ? { ...was.item, url: k.database_id === SAMPLE ? null : notionUrl(was.item.id) } : null;
+    // Its place among the open ones: as many open items before it as there were when it was ticked off.
+    if (back) items.splice(Math.min(was.place ?? items.length, items.length), 0, back);
+    const done = (JSON.parse(k.done) as Done[]).filter((d) => !sameId(d.id, input.id));
+    ctx.db.prepare("UPDATE backlog SET items = ?, done = ? WHERE one = 1").run(JSON.stringify(items), JSON.stringify(done));
+    return view(ctx.db);
+  },
+
   "add@1": async (input: { title: string }, ctx: Ctx) => {
     const r = needsDatabase(ctx.db);
     const title = input.title.trim();

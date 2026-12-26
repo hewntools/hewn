@@ -66,7 +66,8 @@
         : "";
     const meta = [when, t.project ? `<span>${esc(t.project)}</span>` : "", t.recurring ? `<span>↻ ${esc(t.due_string)}</span>` : ""].filter(Boolean).join("");
     // Ticked off today: it stays in Today, in its place, in leaf (#682).
-    const tick = t.done ? `<span class="tick" role="img" aria-label="Done">${CHECK}</span>` : `<button type="button" class="tick" data-tick="${esc(t.id)}" aria-label="Tick off ${esc(t.content)}">${CHECK}</button>`;
+    // A done one is put back with its tick, unless it repeats: Todoist has moved it on to its next date.
+    const tick = t.done && t.recurring ? `<span class="tick" role="img" aria-label="Done">${CHECK}</span>` : t.done ? `<button type="button" class="tick" data-untick="${esc(t.id)}" aria-label="Untick ${esc(t.content)}">${CHECK}</button>` : `<button type="button" class="tick" data-tick="${esc(t.id)}" aria-label="Tick off ${esc(t.content)}">${CHECK}</button>`;
     return `<li class="task${p}${t.done ? " done" : ticking.has(t.id) ? " ticking" : ""}" data-id="${esc(t.id)}">
       ${tick}
       <div class="t-body"><p class="t-content">${esc(t.content)}</p>${meta ? `<p class="t-meta">${meta}</p>` : ""}</div>
@@ -134,7 +135,17 @@
     const saved = data.saved;
     data = r.result;
     draw();
-    toast(saved ? `“${t.content}” is ticked off here. These tasks aren't from Todoist.` : `“${t.content}” is ticked off in Todoist.`);
+    toast(saved ? `“${t.content}” is ticked off.` : `“${t.content}” is ticked off in Todoist.`);
+  }
+
+  async function untick(id) {
+    if (ticking.has(id)) return;
+    ticking.add(id);
+    const r = await call("untick", { id });
+    ticking.delete(id);
+    if (r.error) return toast(r.error);
+    data = r.result;
+    draw();
   }
 
   async function add(ev) {
@@ -157,6 +168,8 @@
   document.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-tick]");
     if (b) tick(b.getAttribute("data-tick"));
+    const u = ev.target.closest("[data-untick]");
+    if (u) untick(u.getAttribute("data-untick"));
   });
   $("add").addEventListener("submit", add);
   $("refresh").addEventListener("click", () => refresh(false));

@@ -1,8 +1,8 @@
 {
   "id": "notion",
   "name": "Notion",
-  "purpose": "Read and add to Notion databases: list the databases the token can see and a database's items with their properties and whether each is done (or only the open ones), mark an item done and add an item. Nothing else on an item changes, and nothing is deleted or archived.",
-  "description": "A connection to Notion's API with an internal connection token, which sees only the pages and databases shared with it, or a personal access token, which sees what you see. It reads databases and their items, ticks an item off (its checkbox or its status) and adds items. It has no operation that deletes, archives or changes an item's other properties.",
+  "purpose": "Read and add to Notion databases: list the databases the token can see and a database's items with their properties and whether each is done (or only the open ones), mark an item done or not done and add an item. Nothing else on an item changes, and nothing is deleted or archived.",
+  "description": "A connection to Notion's API with an internal connection token, which sees only the pages and databases shared with it, or a personal access token, which sees what you see. It reads databases and their items, ticks an item off or back on (its checkbox or its status) and adds items. It has no operation that deletes, archives or changes an item's other properties.",
   "abi": "2.8",
   "license": "Apache-2.0",
   "kind": "connection",
@@ -320,6 +320,56 @@
               "string"
             ],
             "description": "true for a checkbox; the status's name for a status."
+          }
+        }
+      }
+    },
+    {
+      "name": "mark_undone",
+      "description": "Mark an item not done, the undo of mark_done, and nothing else on it: its checkbox is cleared, or its status set to the first option in the status's To-do group. An item not done is left as it is. `property` works as for mark_done.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "item_id"
+        ],
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$",
+            "description": "From list_items."
+          },
+          "property": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The checkbox or status property to clear."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "id",
+          "property",
+          "value"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "property": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "boolean",
+              "string",
+              "null"
+            ],
+            "description": "false for a checkbox; the status's name for a status."
           }
         }
       }

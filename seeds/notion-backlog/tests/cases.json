@@ -769,6 +769,57 @@
   "expectError": true
  },
  {
+  "name": "unticking an item not ticked off today is refused",
+  "operation": "untick",
+  "input": {
+   "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0101"
+  },
+  "calls": {},
+  "expectError": true
+ },
+ {
+  "name": "unticking one ticked off today marks it not done in Notion and puts it back among the open items, in its place (#682)",
+  "operation": "untick",
+  "input": {
+   "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0102"
+  },
+  "calls": {
+   "notion/mark_undone@1": {
+    "id": "1a2b3c4d-aaaa-4aaa-8aaa-aaaaaaaa0102",
+    "property": "Stage",
+    "value": "Not started"
+   }
+  },
+  "expect": {
+   "done_today": [],
+   "items": [
+    {
+     "title": "Middlemarch"
+    },
+    {
+     "title": "The Wild Places"
+    },
+    {
+     "title": "Rings of Saturn"
+    }
+   ],
+   "list": [
+    {
+     "title": "Middlemarch",
+     "done": false
+    },
+    {
+     "title": "The Wild Places",
+     "done": false
+    },
+    {
+     "title": "Rings of Saturn",
+     "done": false
+    }
+   ]
+  }
+ },
+ {
   "name": "the sample's backlog: not taken for Notion's, and no Notion links",
   "operation": "save_backlog",
   "input": {
@@ -867,6 +918,18 @@
      "title": "Fix the squeaky door"
     }
    ]
+  }
+ },
+ {
+  "name": "unticking a sample item puts it back here: Notion isn't asked",
+  "operation": "untick",
+  "input": {
+   "id": "5a5a5a5a-aaaa-4aaa-8aaa-aaaaaaaa0001"
+  },
+  "calls": {},
+  "expect": {
+   "saved": true,
+   "done_today": []
   }
  }
 ]

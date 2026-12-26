@@ -244,6 +244,23 @@ export const operations = {
     return view(ctx.db);
   },
 
+  /**
+   * Put a task ticked off today back (#682): reopened in Todoist, and back in today's list. A recurring one has moved on
+   * to its next date in Todoist, and reopening it doesn't move it back, so it stays done here.
+   */
+  async "untick@1"(input: { id: string }, ctx: Ctx) {
+    const before = kept(ctx.db);
+    const was = before.done.find((d) => d.id === input.id);
+    if (!was) throw new Error("That task wasn't ticked off today.");
+    if (was.row?.recurring) throw new Error("A repeating task moves on to its next date when it's ticked off. Change its date in Todoist.");
+    if (!before.saved) await ctx.call(TODOIST, "reopen_task@1", { id: input.id });
+    const k = kept(ctx.db);
+    const rows = k.rows.filter((r) => r.id !== input.id).concat(was.row ? [was.row] : []);
+    const all = JSON.parse((ctx.db.prepare("SELECT done FROM list WHERE one = 1").get() as { done: string }).done) as Done[];
+    ctx.db.prepare("UPDATE list SET tasks = ?, done = ? WHERE one = 1").run(JSON.stringify(rows), JSON.stringify(all.filter((d) => !(d.id === input.id && d.done_on === was.done_on))));
+    return view(ctx.db);
+  },
+
   async "add@1"(input: { content: string; due_string?: string; priority?: number }, ctx: Ctx) {
     const added = (await ctx.call(TODOIST, "add_task@1", { content: input.content.trim(), due_string: input.due_string?.trim() || "today", ...(input.priority ? { priority: input.priority } : {}) })) as TodoistTask;
     // The list as Todoist has it now, the new one in its place (or not, when it's due after today).

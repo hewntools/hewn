@@ -22,6 +22,7 @@
           "list_databases@1",
           "list_items@1",
           "mark_done@1",
+          "mark_undone@1",
           "add_item@1"
         ]
       }
@@ -825,6 +826,233 @@
             "type": "string",
             "pattern": "^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$",
             "description": "An item's id, from backlog."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "database",
+          "saved",
+          "refreshed_at",
+          "error",
+          "count",
+          "items",
+          "done_today"
+        ],
+        "properties": {
+          "database": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The database picked; null before one is.",
+            "required": [
+              "id",
+              "title",
+              "url",
+              "title_property",
+              "done_property",
+              "tag_property",
+              "tag_type"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title_property": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "done_property": {
+                "type": "string"
+              },
+              "tag_property": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tag_type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "refreshed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When Notion was last read; null before the first time."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Notion couldn't be read the last time; null when it could."
+          },
+          "count": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "tag",
+                "created_time",
+                "last_edited_time"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tag": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The value of the property shown beside each item, in words."
+                },
+                "created_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_edited_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "The open items, in Notion's order."
+          },
+          "done_today": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "done_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "done_at": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "true: the backlog was saved here (save_backlog, the sample data), not read from Notion. refreshed_at stays null, its items have no page in Notion, and a tick stays here."
+          },
+          "list": {
+            "type": "array",
+            "description": "The list as shown (#682): the open items in Notion's order, with each item ticked off here today back in its place, done: true.",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "tag",
+                "created_time",
+                "last_edited_time",
+                "done"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tag": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "last_edited_time": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "done": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "untick",
+      "version": 1,
+      "sideEffect": "write",
+      "description": "Put an item you ticked off today back, not done in Notion and back among the open items.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$",
+            "description": "An item's id, from done_today."
           }
         }
       },

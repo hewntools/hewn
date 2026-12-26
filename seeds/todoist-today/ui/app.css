@@ -71,7 +71,7 @@ body { font-family: var(--body); }
 /* Ticked off today: in its place in Today, tinted leaf, its words readable (#682). */
 .task.done { background: var(--leaf-soft); margin: 0 -10px; padding-inline: 12px; border-radius: 10px; border-bottom-color: transparent; }
 .task.done .t-content { color: var(--leaf); }
-.task.done .tick { cursor: default; }
+.task.done span.tick { cursor: default; }
 .t-body { flex: 1; min-width: 0; }
 .t-content { margin: 0; font-size: 15.5px; line-height: 1.35; overflow-wrap: anywhere; }
 .t-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 3px 0 0; font-size: 12.5px; color: var(--text-2); }

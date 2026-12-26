@@ -217,6 +217,51 @@
   }
  },
  {
+  "name": "a repeating task ticked off can't be unticked: it has moved on to its next date",
+  "operation": "complete",
+  "input": {
+   "id": "e"
+  },
+  "calls": {},
+  "expect": {
+   "saved": true
+  }
+ },
+ {
+  "name": "unticking a repeating task is refused",
+  "operation": "untick",
+  "input": {
+   "id": "e"
+  },
+  "calls": {},
+  "expectError": true
+ },
+ {
+  "name": "unticking a task of a saved list puts it back here: Todoist isn't asked (#682)",
+  "operation": "untick",
+  "input": {
+   "id": "b"
+  },
+  "calls": {},
+  "expect": {
+   "saved": true,
+   "overdue": [
+    {
+     "id": "a"
+    },
+    {
+     "id": "b",
+     "overdue": true
+    }
+   ],
+   "done_today": [
+    {
+     "id": "e"
+    }
+   ]
+  }
+ },
+ {
   "name": "a refresh reads today's and overdue tasks, and the project names; a task's link is made from its id, never the one given",
   "operation": "refresh",
   "calls": {
@@ -476,6 +521,22 @@
    "unread": false,
    "none": false,
    "shown": "$any"
+  }
+ },
+ {
+  "name": "unticking one reopens it in Todoist and puts it back in the list (#682)",
+  "operation": "untick",
+  "input": {
+   "id": "x2"
+  },
+  "calls": {
+   "todoist/reopen_task@1": {
+    "id": "x2",
+    "completed": false
+   }
+  },
+  "expect": {
+   "done_today": []
   }
  },
  {

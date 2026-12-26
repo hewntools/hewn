@@ -20,7 +20,7 @@
       {
         "kind": "warn",
         "title": "The token can do anything in your Todoist",
-        "detail": "Todoist has one kind of API token, and it isn't limited. Only this connection's six operations use it, and none of them edits or deletes."
+        "detail": "Todoist has one kind of API token, and it isn't limited. Only this connection's seven operations use it, and none of them edits or deletes."
       },
       {
         "kind": "warn",
@@ -30,7 +30,7 @@
       {
         "kind": "ok",
         "title": "Tasks are completed and added, not edited or deleted",
-        "detail": "The only writes are a POST that closes one task and a POST that adds one.",
+        "detail": "The only writes are a POST that closes one task, one that reopens it, and one that adds a task.",
         "file": "src/index.ts",
         "line": 122
       },
