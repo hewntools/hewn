@@ -3212,5 +3212,14 @@
    "query": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
   },
   "expectError": true
+ },
+ {
+  "name": "a time zone needs coordinates on Earth",
+  "operation": "find_timezone",
+  "input": {
+   "latitude": 91,
+   "longitude": 18.96
+  },
+  "expectError": true
  }
 ]

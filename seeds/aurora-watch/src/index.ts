@@ -159,7 +159,27 @@ export function foundPlaces(json: unknown): FoundPlace[] {
   return out;
 }
 
+/** Open-Meteo's forecast, asked only for the time zone at a place (timezone=auto). */
+const ZONE_URL = "https://api.open-meteo.com/v1/forecast";
+
 export const operations = {
+  "find_timezone@1": async (input: { latitude: number; longitude: number }) => {
+    const { latitude, longitude } = input ?? ({} as { latitude: number; longitude: number });
+    const problems = placeProblems({ name: "x", latitude, longitude, timezone: "UTC" });
+    if (problems.length) throw new Error(problems.join(". "));
+    const url = `${ZONE_URL}?latitude=${latitude.toFixed(2)}&longitude=${longitude.toFixed(2)}&timezone=auto&forecast_days=1`;
+    let res: Response;
+    try {
+      res = await fetch(url, { headers: { "User-Agent": USER_AGENT, Accept: "application/json" } });
+    } catch (e) {
+      throw new Error(`Couldn't find the time zone there. Open-Meteo is unreachable: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    if (!res.ok) throw new Error(`Couldn't find the time zone there. Open-Meteo answered HTTP ${res.status}.`);
+    const timezone = ((await res.json().catch(() => null)) as { timezone?: unknown } | null)?.timezone;
+    if (typeof timezone !== "string" || !isTimeZone(timezone)) throw new Error("Couldn't find the time zone there. Open-Meteo didn't name one this app knows.");
+    return { timezone };
+  },
+
   "search_places@1": async (input: { query: string; count?: number; language?: string }) => {
     const query = typeof input?.query === "string" ? input.query.trim() : "";
     if (query.length < 2) throw new Error("Type at least two letters of the place's name.");

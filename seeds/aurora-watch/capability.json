@@ -17,7 +17,8 @@
     "hosts": [
       "services.swpc.noaa.gov",
       "api.met.no",
-      "geocoding-api.open-meteo.com"
+      "geocoding-api.open-meteo.com",
+      "api.open-meteo.com"
     ]
   },
   "operations": [
@@ -101,10 +102,46 @@
       }
     },
     {
+      "name": "find_timezone",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "Find the time zone at a place's coordinates. Asks Open-Meteo for the IANA time zone there (only the coordinates, rounded to two decimals, go out), ready for set_place when the coordinates were typed rather than found with search_places.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "description": "Decimal degrees, −90 to 90, north positive"
+          },
+          "longitude": {
+            "type": "number",
+            "description": "Decimal degrees, −180 to 180, east positive"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "timezone"
+        ],
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "description": "IANA time zone, e.g. America/Anchorage"
+          }
+        }
+      }
+    },
+    {
       "name": "set_place",
       "version": 1,
       "sideEffect": "destructive",
-      "description": "Choose where you watch the sky from. A name, latitude and longitude (decimal degrees, north and east positive) and the place's IANA time zone (e.g. Europe/Oslo); search_places finds all four from a place's name. Nights and local times follow that zone, and how strong an aurora has to be follows the place's geomagnetic latitude. Moving somewhere else (other coordinates or another time zone) deletes the stored nights and the cached cloud forecasts for the old place; renaming keeps them. Every field is checked, and the error says what is wrong with each (a blank or over-long name, a latitude outside −90…90, a longitude outside −180…180, an unknown time zone).",
+      "description": "Choose where you watch the sky from. A name, latitude and longitude (decimal degrees, north and east positive) and the place's IANA time zone (e.g. Europe/Oslo); search_places finds all four from a place's name, and find_timezone the zone from typed coordinates. Nights and local times follow that zone, and how strong an aurora has to be follows the place's geomagnetic latitude. Moving somewhere else (other coordinates or another time zone) deletes the stored nights and the cached cloud forecasts for the old place; renaming keeps them. Every field is checked, and the error says what is wrong with each (a blank or over-long name, a latitude outside −90…90, a longitude outside −180…180, an unknown time zone).",
       "inputSchema": {
         "type": "object",
         "required": [

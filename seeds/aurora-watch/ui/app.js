@@ -749,16 +749,6 @@
 
   // ---------- the place form ----------
 
-  let tzOptions = null;
-  function tzDatalist() {
-    if (tzOptions === null) {
-      let zones = [];
-      try { zones = Intl.supportedValuesOf("timeZone"); } catch { zones = []; }
-      tzOptions = zones.map((z) => `<option value="${esc(z)}"></option>`).join("");
-    }
-    return `<datalist id="tz-list">${tzOptions}</datalist>`;
-  }
-
   function formHTML(first) {
     const p = first ? null : S.place;
     const v = (x) => (x === null || x === undefined ? "" : esc(x));
@@ -792,14 +782,12 @@
             <input type="text" name="longitude" autocomplete="off" placeholder="18.96" value="${v(p?.longitude)}">
             <span class="field-error" hidden></span></label>
         </div>
-        <label class="field"><span class="label">Time zone</span>
-          <input type="text" name="timezone" list="tz-list" autocomplete="off" spellcheck="false" value="${v(p?.timezone ?? BROWSER_TZ)}">
-          <span class="field-error" hidden></span></label>
-        ${tzDatalist()}
-        <div class="form-actions"><button type="submit" class="primary">Save place</button></div>
       </details>
       <div class="notice danger form-error" role="alert" hidden></div>
-      ${first ? "" : `<div class="form-actions"><button type="button" class="ghost" data-act="cancel-place">Cancel</button></div>`}
+      <div class="form-actions"${first ? " hidden" : ""}>
+        <button type="submit" class="primary" hidden>Save place</button>
+        ${first ? "" : `<button type="button" class="ghost" data-act="cancel-place">Cancel</button>`}
+      </div>
     </form>`;
   }
 
@@ -856,9 +844,15 @@
 
     const checkMove = () => {
       const lat = parseCoord(f("latitude").value), lon = parseCoord(f("longitude").value);
-      const what = Number.isFinite(lat) && Number.isFinite(lon) ? clears(lat, lon, f("timezone").value.trim()) : null;
+      const what = Number.isFinite(lat) && Number.isFinite(lon) ? clears(lat, lon, S.place?.timezone) : null;
       submit.textContent = what ? "Move and clear nights" : "Save place";
     };
+    // Save place sits beside Cancel, and shows while the coordinates are open.
+    const actions = submit.closest(".form-actions");
+    coords.addEventListener("toggle", () => {
+      submit.hidden = !coords.open;
+      if (first) actions.hidden = !coords.open;
+    });
 
     /** A field's own line under it, with the red border; empty text clears both. */
     const fieldSays = (name, text) => {
@@ -870,7 +864,7 @@
       line.hidden = !text;
     };
     const clearSays = () => {
-      for (const n of ["name", "latitude", "longitude", "timezone"]) fieldSays(n, "");
+      for (const n of ["name", "latitude", "longitude"]) fieldSays(n, "");
       errBox.hidden = true;
     };
 
@@ -880,8 +874,7 @@
       checkMove();
     });
     f("longitude").addEventListener("input", checkMove);
-    f("timezone").addEventListener("input", checkMove);
-    for (const n of ["name", "latitude", "longitude", "timezone"]) f(n).addEventListener("input", () => fieldSays(n, ""));
+    for (const n of ["name", "latitude", "longitude"]) f(n).addEventListener("input", () => fieldSays(n, ""));
 
     /** Save a place: shut the form and load tonight there, or say what's wrong under the field it's about. */
     let saving = false;
@@ -896,7 +889,7 @@
       if (button) { button.disabled = false; button.textContent = label; }
       if (!r.ok) {
         // Each problem the server names goes under its field; anything else in the notice below.
-        const marks = [["timezone", /time zone/i], ["latitude", /latitude/i], ["longitude", /longitude/i], ["name", /name/i]];
+        const marks = [["latitude", /latitude/i], ["longitude", /longitude/i], ["name", /\bname\b/i]];
         const rest = [];
         for (const part of String(r.message || "That place couldn't be saved").split(/\.\s+/)) {
           const hit = marks.find(([, re]) => re.test(part));
@@ -961,7 +954,6 @@
       f("name").value = place.name;
       f("latitude").value = place.latitude;
       f("longitude").value = place.longitude;
-      f("timezone").value = place.timezone;
       checkMove();
       const what = clears(place.latitude, place.longitude, place.timezone);
       if (!what) { confirmBox.hidden = true; return save(place, button); }
@@ -991,7 +983,21 @@
       if (lat === null || Number.isNaN(lat)) fieldSays("latitude", "Write a number in decimal degrees, north positive, e.g. 69.65.");
       if (lon === null || Number.isNaN(lon)) fieldSays("longitude", "Write a number in decimal degrees, east positive, e.g. 18.96.");
       if (form.querySelector("[aria-invalid=true]")) { form.querySelector("[aria-invalid=true]").focus(); return; }
-      await save({ name: f("name").value, latitude: lat, longitude: lon, timezone: f("timezone").value.trim() }, submit);
+      // The zone comes from the coordinates; nights and times follow it.
+      const label = submit.textContent;
+      submit.disabled = true;
+      submit.textContent = "Saving…";
+      const z = await call("find_timezone", { latitude: lat, longitude: lon });
+      submit.disabled = false;
+      submit.textContent = label;
+      if (!z.ok) {
+        console.warn("find_timezone:", z.message);
+        if (/latitude|longitude/i.test(z.message || "")) return save({ name: f("name").value, latitude: lat, longitude: lon, timezone: "UTC" }, submit);
+        errBox.textContent = "Couldn't find the time zone there. Try again.";
+        errBox.hidden = false;
+        return;
+      }
+      await save({ name: f("name").value, latitude: lat, longitude: lon, timezone: z.value.timezone }, submit);
     });
   }
 

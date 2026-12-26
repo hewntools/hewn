@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Aurora Watch finds a place by its name: Open-Meteo's geocoding gives its coordinates and time zone, ready for set_place (#690).
+// Aurora Watch finds a place by its name, Open-Meteo's geocoding giving its coordinates and time zone, or the zone for typed coordinates, ready for set_place (#690).
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -21,6 +21,7 @@ describe("Aurora Watch: a place found by its name (#690)", () => {
   let t: ReturnType<typeof setup>;
   const realFetch = globalThis.fetch;
   const asked: string[] = [];
+  let zoneAnswer: () => Response = () => Response.json({ latitude: 64.85, longitude: -147.68, utc_offset_seconds: -32400, timezone: "America/Anchorage" });
   let answer: () => Response = () => new Response(JSON.stringify(TROMSO), { headers: { "content-type": "application/json" } });
   const invoke = (operation: string, input: Record<string, unknown>) => t.platform.invoke(USER, { capabilityId: "aurora-watch", operation, input });
 
@@ -30,6 +31,10 @@ describe("Aurora Watch: a place found by its name (#690)", () => {
     t.platform.approveGrants(USER, "aurora-watch");
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input instanceof Request ? input.url : input);
+      if (url.startsWith("https://api.open-meteo.com/")) {
+        asked.push(url);
+        return zoneAnswer();
+      }
       if (!url.startsWith("https://geocoding-api.open-meteo.com/")) return realFetch(input, init);
       asked.push(url);
       return answer();
@@ -64,6 +69,16 @@ describe("Aurora Watch: a place found by its name (#690)", () => {
   test("Open-Meteo failing says so plainly", async () => {
     answer = () => new Response("busy", { status: 503 });
     await assert.rejects(invoke("search_places", { query: "Kiruna" }), /Couldn't search for places\. Open-Meteo answered HTTP 503\./);
+  });
+
+  test("typed coordinates get their time zone, rounded to two decimals on the way out", async () => {
+    asked.length = 0;
+    const { result } = (await invoke("find_timezone", { latitude: 64.84321, longitude: -147.71987 })) as any;
+    assert.deepEqual(result, { timezone: "America/Anchorage" });
+    assert.deepEqual(asked, ["https://api.open-meteo.com/v1/forecast?latitude=64.84&longitude=-147.72&timezone=auto&forecast_days=1"]);
+    zoneAnswer = () => Response.json({ timezone: "Mars/Olympus_Mons" });
+    await assert.rejects(invoke("find_timezone", { latitude: 1, longitude: 2 }), /didn't name one this app knows/);
+    await assert.rejects(invoke("find_timezone", { latitude: 91, longitude: 2 }), /Latitude must be between -90 and 90/);
   });
 
   test("foundPlaces keeps a region from what's there, and never repeats the name", () => {
