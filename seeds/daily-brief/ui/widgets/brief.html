@@ -5,8 +5,8 @@
 <style>
 .db { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; overflow: hidden; position: relative; isolation: isolate;
   color: var(--text); font: 13px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif;
-  --ink: light-dark(#8a4500, #ffc27a); --sun: light-dark(#e8861a, #ffaa45); --dawn: light-dark(#fff1dc, #2f230f);
-  --dusk: light-dark(#fbe0e4, #2c1a24); --paper: light-dark(#fffdf8, #231d14); --bad: light-dark(#b3261e, #ff8a80);
+  --ink: light-dark(#3a579b, #c6cbfc); --sun: light-dark(#7e9bff, #afbafd); --dawn: light-dark(#f2f1fe, #242236);
+  --dusk: light-dark(#d2edf5, #2c1a24); --paper: light-dark(#fffdf8, #1d1d27); --bad: light-dark(#006b9c, #45bdfd);
   --round: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
   background: linear-gradient(160deg, var(--dawn) 0%, var(--dawn) 45%, var(--dusk) 100%); }
 .db * { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
@@ -14,7 +14,7 @@
   background: radial-gradient(circle, color-mix(in oklab, var(--sun) 65%, transparent) 0%, color-mix(in oklab, var(--sun) 25%, transparent) 55%, transparent 70%); }
 .db .when { font: 700 15px/1.15 var(--round); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .db .to { font-size: 11.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.db .msg { background: var(--paper); border-radius: 14px 14px 14px 5px; padding: 8px 10px; box-shadow: 0 1px 2px rgb(60 30 0 / 0.08), 0 6px 16px rgb(120 60 0 / 0.08); overflow: hidden; }
+.db .msg { background: var(--paper); border-radius: 14px 14px 14px 5px; padding: 8px 10px; box-shadow: 0 1px 2px rgb(28 36 69 / 0.08), 0 6px 16px rgb(51 75 135 / 0.08); overflow: hidden; }
 .db .msg ul { list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .db .msg li { position: relative; padding-left: 11px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .db .msg li::before { content: ""; position: absolute; left: 0; top: 0.5em; width: 5px; height: 5px; border-radius: 50%; background: var(--sun); }

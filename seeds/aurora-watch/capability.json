@@ -4,7 +4,7 @@
   "purpose": "Tell the owner each evening whether it's worth looking for the aurora where they are, combining NOAA's Kp forecast, MET Norway's cloud cover and whether it is actually dark. The owner chooses the place (a name, coordinates and its time zone).",
   "abi": "2.8",
   "license": "Apache-2.0",
-  "hue": 150,
+  "hue": 182,
   "ui": {
     "available": true
   },

@@ -2,8 +2,8 @@
 :root {
   --card: light-dark(#fffdf7, #1d1c1a);
   --card-edge: light-dark(#ebe3d3, #34312c);
-  --rule: light-dark(#d4574a, #ff8f80);
-  --ochre: light-dark(#a8651a, #f2b25c);
+  --rule: light-dark(#bf6e02, #f19e4c);
+  --ochre: light-dark(#8b7609, #f2b25c);
   --ochre-soft: light-dark(#f7ead6, #3a2c19);
   --leaf: light-dark(#2e7a4c, #7fd3a0);
   --leaf-soft: light-dark(#e3f1e7, #1b3424);

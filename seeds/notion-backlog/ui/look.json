@@ -1,11 +1,11 @@
 {
-  "hue": 30,
+  "hue": 64,
   "palette": {
     "card": "#fffdf7",
     "cardDark": "#1d1c1a",
-    "rule": "#d4574a",
-    "ruleDark": "#ff8f80",
-    "ochre": "#a8651a",
+    "rule": "#bf6e02",
+    "ruleDark": "#f19e4c",
+    "ochre": "#8b7609",
     "ochreDark": "#f2b25c",
     "leaf": "#2e7a4c",
     "leafDark": "#7fd3a0",

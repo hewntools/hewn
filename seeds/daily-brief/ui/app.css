@@ -1,16 +1,16 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 :root {
-  --ink: light-dark(#8a4500, #ffc27a);
-  --sun: light-dark(#e8861a, #ffaa45);
-  --dawn: light-dark(#fff1dc, #2f230f);
-  --dusk: light-dark(#fbe0e4, #2c1a24);
-  --paper: light-dark(#fffdf8, #231d14);
-  --off: light-dark(#9a8f80, #8a8070);
+  --ink: light-dark(#3a579b, #c6cbfc);
+  --sun: light-dark(#7e9bff, #afbafd);
+  --dawn: light-dark(#f2f1fe, #242236);
+  --dusk: light-dark(#d2edf5, #2c1a24);
+  --paper: light-dark(#fffdf8, #1d1d27);
+  --off: light-dark(#8f8fa0, #817f91);
 
   --accent: var(--ink);
-  --accent-text: light-dark(#ffffff, #1d1408);
+  --accent-text: light-dark(#ffffff, #141421);
   --accent-ink: var(--ink);
-  --accent-soft: light-dark(rgb(232 134 26 / 0.18), rgb(255 170 69 / 0.16));
+  --accent-soft: light-dark(rgb(126 155 255 / 0.18), rgb(175 186 253 / 0.16));
 
   --round: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
 }
@@ -34,7 +34,7 @@ body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 
 .bubble {
   position: relative; max-width: 440px; padding: 12px 14px 12px 16px; border-radius: 18px 18px 18px 6px;
-  background: var(--paper); color: var(--text); box-shadow: 0 1px 2px rgb(60 30 0 / 0.08), 0 8px 24px rgb(120 60 0 / 0.08);
+  background: var(--paper); color: var(--text); box-shadow: 0 1px 2px rgb(28 36 69 / 0.08), 0 8px 24px rgb(51 75 135 / 0.08);
   font-size: var(--fs); line-height: 1.4;
 }
 .bubble-head { margin: 0 0 6px; font-weight: 650; }

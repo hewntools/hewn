@@ -1,16 +1,17 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Neutral page and surfaces; the tool's own colours only in the big number, the Post button and the marks. */
 :root {
-  --ink: light-dark(#3442a8, #aab4ff);
-  --on-ink: light-dark(#ffffff, #10132b);
-  --open: light-dark(#2a7a4b, #7fd8a2);
-  --closed: light-dark(#7a4ab0, #c9a8ff);
+  /* Leaf, as Hewn's own apps are, with plum second (#678): leaf for the count and the Post button, plum for what's open. */
+  --ink: light-dark(#3f7a2c, #a3d98a);
+  --on-ink: light-dark(#ffffff, #142210);
+  --open: light-dark(#8a3a78, #e3a6d4);
+  --closed: light-dark(#6b7280, #9ca3af);
   --draft: light-dark(#a86400, #ffbf5c);
 
   --accent: var(--ink);
   --accent-text: var(--on-ink);
   --accent-ink: var(--ink);
-  --accent-soft: light-dark(rgb(52 66 168 / 0.12), rgb(170 180 255 / 0.14));
+  --accent-soft: light-dark(rgb(63 122 44 / 0.12), rgb(163 217 138 / 0.14));
 
   --serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;

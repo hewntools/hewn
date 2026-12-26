@@ -8,10 +8,10 @@
 <style>
   /* ---------- Look: "Bulb board". Hue 48 ember leads; stages warm up as an idea moves along. ---------- */
   :root {
-    --ember: light-dark(oklch(0.72 0.165 48), oklch(0.77 0.15 52));
-    --ember-ink: light-dark(oklch(0.52 0.15 45), oklch(0.83 0.12 58));
-    --ember-soft: light-dark(oklch(0.72 0.165 48 / 0.14), oklch(0.77 0.15 52 / 0.16));
-    --ember-text: light-dark(oklch(0.24 0.06 45), oklch(0.2 0.05 45));
+    --ember: light-dark(oklch(0.72 0.165 90), oklch(0.77 0.15 94));
+    --ember-ink: light-dark(oklch(0.52 0.15 87), oklch(0.83 0.12 100));
+    --ember-soft: light-dark(oklch(0.72 0.165 90 / 0.14), oklch(0.77 0.15 94 / 0.16));
+    --ember-text: light-dark(oklch(0.24 0.06 87), oklch(0.2 0.05 87));
 
     --accent: var(--ember);
     --accent-text: var(--ember-text);
@@ -21,11 +21,11 @@
     /* Stage colours: cool while raw, warm while worked on, green once shipped. */
     --st-raw: light-dark(oklch(0.66 0.02 255), oklch(0.7 0.02 255));
     --st-exploring: light-dark(oklch(0.6 0.1 205), oklch(0.78 0.1 205));
-    --st-validating: light-dark(oklch(0.7 0.14 85), oklch(0.84 0.13 88));
+    --st-validating: light-dark(oklch(0.7 0.14 127), oklch(0.84 0.13 130));
     --st-active: var(--ember);
     --st-parked: light-dark(oklch(0.62 0.06 295), oklch(0.74 0.06 295));
     --st-shipped: light-dark(oklch(0.58 0.13 152), oklch(0.8 0.14 152));
-    --st-killed: light-dark(oklch(0.56 0.15 25), oklch(0.72 0.14 25));
+    --st-killed: light-dark(oklch(0.56 0.15 67), oklch(0.72 0.14 67));
 
     --panel: var(--surface-solid);
     --rule: var(--border);
@@ -243,7 +243,7 @@
 <body>
 <main class="page">
   <header class="masthead">
-    <span class="app-icon" style="--hue: 48" aria-hidden="true">
+    <span class="app-icon" style="--hue: 90" aria-hidden="true">
       <svg viewBox="0 0 5 5"><rect x="1" y="0" width="1" height="1"/><rect x="2" y="0" width="1" height="1"/><rect x="3" y="0" width="1" height="1"/><rect x="0" y="1" width="1" height="1"/><rect x="1" y="1" width="1" height="1"/><rect x="2" y="1" width="1" height="1"/><rect x="3" y="1" width="1" height="1"/><rect x="4" y="1" width="1" height="1"/><rect x="1" y="2" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="3" y="2" width="1" height="1"/><rect x="1" y="4" width="1" height="1"/><rect x="2" y="4" width="1" height="1"/><rect x="3" y="4" width="1" height="1"/></svg>
     </span>
     <div class="long">
