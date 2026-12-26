@@ -30,11 +30,6 @@ body > .wallpaper { position: fixed; }
    wraps like the words around it; its icon stays with the name's first word (no break between them). */
 .notice > span .cap-ref, .toast > span .cap-ref { display: inline; }
 .notice > span .cap-ref > span:last-child { white-space: normal; }
-/* A toast on a phone is as wide as the screen less its margins, its tool named inline in the sentence. */
-@media (max-width: 600px) {
-  .toast-region { left: var(--s4); right: var(--s4); transform: none; }
-  .toast { display: flex; }
-}
 /* A tool in a sheet's step pill: the pill's own mono weight, the glyph small. */
 .pill .cap-ref { font-weight: inherit; }
 /* In a button, a tool's name takes the button's own size and weight (here, not in ui.css: the copy builders read is at its size cap). */

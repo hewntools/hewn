@@ -148,13 +148,14 @@ const logo = (name, size) =>
   el("span", { class: "app-icon", "aria-hidden": "true", style: `--size:${size}px;--hue:0;--s:0` }, el("span", { class: "icon-mask logo", style: `-webkit-mask-image:url(logos/${name}.svg);mask-image:url(logos/${name}.svg)` }));
 const HEWN = "##..#/.#..#/.####/.#..#/.#..#";
 /**
- * The Official Apps the first view draws inside Hewn, each with its own glyph and hue (test/get-started.test.ts holds
- * them to their icon.svg and manifest). Habits is also "or try".
+ * The Official Apps the first view draws inside Hewn, each with its own glyph and hue, and the line its card has in
+ * Official Apps (test/get-started.test.ts holds them to their icon.svg, manifest and listing: one description
+ * everywhere). Habits is also "or try".
  */
 const READY = [
-  { id: "habits", name: "Habits", glyph: "....#/...##/#.##./###../.#...", hue: 296, line: "Tick off a few habits a day." },
-  { id: "plant-log", name: "Plant Log", glyph: "#...#/.#.#./..#../#####/.###.", hue: 160, line: "Water your plants on time." },
-  { id: "reading-list", name: "Reading List", glyph: "#####/...../####./...../###..", hue: 15, line: "Keep the books you want to read." },
+  { id: "habits", name: "Habits", glyph: "....#/...##/#.##./###../.#...", hue: 296, line: "Check in daily, see streaks" },
+  { id: "plant-log", name: "Plant Log", glyph: "#...#/.#.#./..#../#####/.###.", hue: 160, line: "Water, feed, photos and what's due" },
+  { id: "reading-list", name: "Reading List", glyph: "#####/...../####./...../###..", hue: 20, line: "Books you're reading, and how far in" },
 ];
 /** Build an app's picture: a builder's spark, in leaf. */
 const BUILD = "....#/...#./#.#../.#.../#.#..";

@@ -243,11 +243,12 @@ describe("Get started (#478)", () => {
       assert.deepEqual([s.toolGlyph, s.toolHue, 1], [rows(s.toolId!), hue(s.toolId!), sat(s.toolId!)], `${s.toolId}: the tool's own glyph and hue, at full saturation`);
     }
     // The apps the first view draws inside Hewn (#679), and Get started's own glyph and hue.
-    const ready = new Function(`return ${/^const READY = (\[[\s\S]*?\n\]);$/m.exec(app)?.[1]}`)() as { id: string; name: string; glyph: string; hue: number }[];
+    const ready = new Function(`return ${/^const READY = (\[[\s\S]*?\n\]);$/m.exec(app)?.[1]}`)() as { id: string; name: string; glyph: string; hue: number; line?: string }[];
     assert.ok(ready.length > 0, "app.js has its READY list");
     for (const a of ready) {
       assert.deepEqual([a.glyph, a.hue], [rows(a.id), hue(a.id)], `${a.id}: the app's own glyph and hue`);
       assert.equal(a.name, JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${a.id}/capability.json`), "utf8")).name, `${a.id}: its name`);
+      if ("line" in a) assert.equal(a.line, JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${a.id}/.hub/listing.json`), "utf8")).line, `${a.id}: the line its card has in Official Apps`);
     }
     const own = new Function(`return ${/^const OWN = (\{[^\n]*\});$/m.exec(app)?.[1]}`)() as { glyph: string; hue: number };
     assert.deepEqual([own.glyph, own.hue], [rows("get-started"), hue("get-started")], "Get started's own glyph and hue");
