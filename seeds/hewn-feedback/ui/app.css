@@ -99,3 +99,6 @@ button.x:hover { color: var(--danger); background: var(--surface-2); }
   /* One change per row on a phone: the title keeps its room. */
   .row-what .ch:not(:first-child) { display: none; }
 }
+
+/* In a button, the connection's name takes the button's own size and weight. */
+:is(.btn, button) .cap-ref { font: inherit; }

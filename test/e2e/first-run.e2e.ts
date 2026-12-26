@@ -1799,7 +1799,7 @@ try {
     await page.getByRole("searchbox", { name: "Search Official Tools" }).fill("Issue Tracker");
     const first = card("Issue Tracker").getByRole("button", { name: "Install Issue Tracker" });
     if ((await first.getAttribute("aria-disabled")) !== "true") throw new Error("Issue Tracker's Install isn't off");
-    if ((await first.getAttribute("title")) !== "Issue Tracker depends on GitHub connection, install it first.") throw new Error(`why it's off: ${await first.getAttribute("title")}`);
+    if ((await first.getAttribute("title")) !== "Depends on GitHub connection, install it first.") throw new Error(`why it's off: ${await first.getAttribute("title")}`);
     // Playwright waits for a button that says it's off: the click goes anyway, as a pointer's would. It opens no sheet,
     // and shows why in the card (a phone has no hover).
     const why = card("Issue Tracker").locator(".hub-card-why");
@@ -1807,7 +1807,7 @@ try {
     await first.click({ force: true });
     await why.waitFor();
     const said = (await why.textContent())?.replace(/\s+/g, " ").trim();
-    if (said !== "Issue Tracker depends on GitHub connection, install it first.") throw new Error(`why it's off, on a tap: ${said}`);
+    if (said !== "Depends on GitHub connection, install it first.") throw new Error(`why it's off, on a tap: ${said}`);
     await page.waitForTimeout(300);
     if (await page.locator("dialog[open]").count()) throw new Error("Issue Tracker's Install opened a sheet");
     if (!/#\/new\/tools$/.test(page.url())) throw new Error(`Issue Tracker's Install went to ${page.url()}`);
@@ -1815,7 +1815,8 @@ try {
     await page.screenshot({ path: shot("hub-card-first") });
     const needed = why.getByRole("link", { name: "GitHub connection" });
     if (!(await needed.locator(".cap-ref").count())) throw new Error("the tool Issue Tracker needs is named without its glyph");
-    if ((await why.locator(".cap-ref").count()) !== 2) throw new Error("the card's own tool, or the one it needs, is named without its glyph");
+    // Only the tool it needs: the card shows its own name two rows up (the owner, #642).
+    if ((await why.locator(".cap-ref").count()) !== 1) throw new Error("the line names more than the tool it needs");
     await needed.click();
     await page.waitForURL(/#\/new\/tools\/github$/);
     await page.goto(`${web}/#/new/tools`);
@@ -8839,6 +8840,8 @@ export const operations = {
       if (got.join(" | ") !== want.join(" | ")) throw new Error(`${what}: ${got.join(" | ")}, not ${want.join(" | ")}`);
     };
     const OFFER = "Redraw in Offer Widget's own look…";
+    // A menu's lines as read: the tool's glyph is a picture (aria-hidden), its monogram letters aren't words.
+    const menuTexts = (sub: any): Promise<string[]> => sub.locator('[role="menuitem"]').evaluateAll((els: Element[]) => els.map((e) => { const c = e.cloneNode(true) as Element; c.querySelectorAll('[aria-hidden="true"]').forEach((x) => x.remove()); return (c.textContent ?? "").replace(/\s+/g, " ").trim(); }));
     const ASKED = `Redraw the "Count" widget in Offer Widget's own look: the tool draws it itself, in place of Hewn's card. Keep what it shows, what its buttons do and the sizes it comes in.`;
     // The card widget (count) beside a widget the tool draws (notes).
     for (const widget of ["notes", "count"]) {
@@ -8883,12 +8886,13 @@ export const operations = {
             await menu.waitFor();
             if (width < 640 && !(await menu.evaluate((m: Element) => m.classList.contains("sheet")))) throw new Error(`${where}: the widget's menu isn't a sheet`);
             const sub = await moreLines();
-            const lines = await sub.locator('[role="menuitem"]').allInnerTexts();
-            if (!lines.map((t: string) => t.trim()).includes(OFFER)) throw new Error(`${where}: the card widget's More has ${lines}`);
+            const lines = await menuTexts(sub);
+            if (!lines.includes(OFFER)) throw new Error(`${where}: the card widget's More has ${lines}`);
             await p.waitForTimeout(250);
             await p.screenshot({ path: shot(`redraw-offer-${width}-${scheme}`) });
             sent.length = 0;
-            await sub.getByRole("menuitem", { name: OFFER }).click();
+            // By its words: the name a screen reader gets runs the glyph's inline box into the words around it.
+            await sub.locator('[role="menuitem"]').filter({ hasText: "own look" }).click();
             // The Change drawer, about that widget, with the request in the box; nothing is sent until Send.
             await p.waitForFunction((asked: string) => (document.querySelector(".drawer textarea") as HTMLTextAreaElement | null)?.value === asked, ASKED, { timeout: 10_000 });
             const at = new URL(p.url()).hash;
@@ -8921,7 +8925,7 @@ export const operations = {
         await menu.getByRole("menuitem", { name: "More", exact: true }).click();
         const sub = p.locator(".menu.context.sub");
         await sub.locator('[role="menuitem"]').first().waitFor();
-        same("a card widget's More after a failed refresh", (await sub.locator('[role="menuitem"]').allInnerTexts()).map((t: string) => t.trim()), [OFFER, "Ask builder to fix this…"]);
+        same("a card widget's More after a failed refresh", await menuTexts(sub), [OFFER, "Ask builder to fix this…"]);
       } finally {
         await ctx.close();
       }

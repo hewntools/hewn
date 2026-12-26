@@ -78,10 +78,13 @@ function secretCard(k, name) {
 /** The Official mark: Hewn's 16px tile and the word, in the accent's ink. */
 const official = () => h("span", { class: "row tight hub-official" }, brandTile(16), h("span", { class: "small" }, "Official"));
 
-/** Why a card's Install waits for a tool that needs others first, in words (its title, and a screen reader's): "Issue Tracker depends on GitHub connection, install it first." */
+/**
+ * Why a card's Install waits for a tool that needs others first, in words (its title, and a screen reader's): "Depends on
+ * GitHub connection, install it first." Without the card's own name: the card shows it two rows up (the owner, #642).
+ */
 function firstWords(c, shelf = []) {
   const ns = c.missing.map((id) => firstName(id, shelf));
-  return `${c.name} depends on ${andList(ns)}, ${installFirst(ns)}`;
+  return `Depends on ${andList(ns)}, ${installFirst(ns)}`;
 }
 
 /** The words after the tools: "install it first." for one, "install them first." for more. */
@@ -95,8 +98,7 @@ function firstName(id, shelf = []) {
 
 /**
  * The same words as firstWords, shown on the card, each tool with its glyph as everywhere in the web client: the
- * card's own, then each it needs as a link to its page in Official Tools ("◎ Issue Tracker depends on ◎ GitHub
- * connection, install it first.").
+ * each tool it needs as a link to its page in Official Tools ("Depends on ◎ GitHub connection, install it first.").
  */
 function firstLine(c, names = {}) {
   const shelf = names.shelf ?? [];
@@ -107,7 +109,7 @@ function firstLine(c, names = {}) {
   // As andList joins them: "A, B and C".
   const ns = c.missing.map(link);
   const list = ns.flatMap((n, i) => [i === 0 ? "" : i === ns.length - 1 ? " and " : ", ", n]).filter((x) => x !== "");
-  return [toolRef(c.id, names), " depends on ", ...list, `, ${installFirst(ns)}`];
+  return ["Depends on ", ...list, `, ${installFirst(ns)}`];
 }
 
 /** A click handler that runs once at a time: a second tap while the first is still opening does nothing. */

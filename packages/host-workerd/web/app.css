@@ -37,6 +37,8 @@ body > .wallpaper { position: fixed; }
 }
 /* A tool in a sheet's step pill: the pill's own mono weight, the glyph small. */
 .pill .cap-ref { font-weight: inherit; }
+/* In a button, a tool's name takes the button's own size and weight (here, not in ui.css: the copy builders read is at its size cap). */
+:is(.btn, button) .cap-ref { font: inherit; }
 /* A finding: title and file:line, then why. */
 .finding-title { font-weight: 600; }
 /* Its screen: the desktop and the phone render side by side, the same height. */

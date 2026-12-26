@@ -262,16 +262,17 @@ async function sourceSheet(p, { code = p && `/bundles/${enc(p.token)}/code`, at,
 }
 
 /**
- * The tools a tool calls that you don't have yet: "This tool depends on the GitHub connection. Install it first.",
- * "Install it first" linked to its page in Official Tools when it's one of them (with several, each name is the
- * link). Install waits until they're there (validation would refuse it). `close`: closes the sheet the link is in.
+ * The tools a tool calls that you don't have yet: "Depends on ◎ GitHub connection, install it first.", each linked to
+ * its page in Official Tools when it's one of them. Install waits until they're there (validation would refuse it).
+ * `close`: closes the sheet the link is in.
  */
 /**
  * The tools something needs that the owner doesn't have, each linked to its page in Official Tools, and that they go
- * first. `subject`: what needs them ("This tool", or an update's "v2"); `cls`: its box (a notice of its own by default,
+ * first. `subject`: what needs them when it isn't named above (an update's "v2"); without one the line starts at
+ * "Depends on", as the sheet or page already names the tool (the owner, #642). `cls`: its box (a notice of its own by default,
  * or a line inside another, as an update's band has it).
  */
-function firstNotice(ids, close, { subject = "This tool", cls = "notice warn install-first" } = {}) {
+function firstNotice(ids, close, { subject = null, cls = "notice warn install-first" } = {}) {
   const box = h("div", { class: cls });
   const said = (cards) => {
     const on = (id) => cards.find((x) => x.id === id);
@@ -287,6 +288,12 @@ function firstNotice(ids, close, { subject = "This tool", cls = "notice warn ins
     };
     const one = ids.length === 1;
     const list = ids.map((id) => named(id, !one)).flatMap((w, i) => (i === 0 ? [w] : [i === ids.length - 1 ? " and " : ", ", w]));
+    if (!subject) {
+      // As the shelf card says it: "Depends on ◎ GitHub connection, install it first.", each tool the link.
+      const linked = ids.map((id) => (on(id) ? link(id, [toolRef(id, { shelf: cards }), on(id).kind === "connection" ? " connection" : ""]) : h("span", { class: "mono" }, id)));
+      const words = linked.flatMap((w, i) => (i === 0 ? [w] : [i === ids.length - 1 ? " and " : ", ", w]));
+      return put(box, h("span", { class: "grow" }, "Depends on ", words, `, install ${one ? "it" : "them"} first.`));
+    }
     put(box, h("span", { class: "grow" }, `${subject} depends on `, list, ". ", one ? link(ids[0], "Install it first") : "Install them first", "."));
   };
   said([]);
