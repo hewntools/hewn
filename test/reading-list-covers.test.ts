@@ -12,6 +12,8 @@ const FOUND = "9780141439549";
 const MISSING = "9780441478125";
 /** One Open Library says is too big: its body isn't read. */
 const BIG = "9780306406157";
+/** One that doesn't say its size and sends more than the limit: reading stops past it. */
+const ENDLESS = "9780262033848";
 
 describe("Reading List: covers by ISBN (#689)", () => {
   let t: ReturnType<typeof setup>;
@@ -31,6 +33,11 @@ describe("Reading List: covers by ISBN (#689)", () => {
       // A moment's wait, so two fetches at once both ask before either keeps what came.
       await new Promise((r) => setTimeout(r, 20));
       if (url.includes(`/isbn/${FOUND}-M.jpg`)) return new Response(JPEG, { status: 200, headers: { "content-type": "image/jpeg" } });
+      if (url.includes(`/isbn/${ENDLESS}-M.jpg`)) {
+        let sent = 0;
+        const body = new ReadableStream({ pull(c) { if (sent > 4 * 1024 * 1024) return c.close(); sent += 65536; c.enqueue(new Uint8Array(65536)); } });
+        return new Response(body, { status: 200, headers: { "content-type": "image/jpeg" } });
+      }
       if (url.includes(`/isbn/${BIG}-M.jpg`)) return new Response(JPEG, { status: 200, headers: { "content-type": "image/jpeg", "content-length": String(5 * 1024 * 1024) } });
       return new Response("", { status: 404 });
     }) as typeof fetch;
@@ -107,9 +114,11 @@ describe("Reading List: covers by ISBN (#689)", () => {
     assert.equal(await covers(), kept - 1, "no book has it now: it goes");
   });
 
-  test("a cover Open Library says is too big isn't read, and is kept as missing", async () => {
-    const { bookId } = await call("add_book", { title: "Big Book", isbn: BIG });
-    assert.equal((await call("fetch_cover", { bookId })).cover, null);
-    assert.equal((await call("list_books", {})).books.find((b: any) => b.bookId === bookId).cover, "missing");
+  test("a cover that's too big isn't kept, whether Open Library says its size or not", async () => {
+    for (const [title, isbn] of [["Big Book", BIG], ["Endless Book", ENDLESS]]) {
+      const { bookId } = await call("add_book", { title, isbn });
+      assert.equal((await call("fetch_cover", { bookId })).cover, null);
+      assert.equal((await call("list_books", {})).books.find((b: any) => b.bookId === bookId).cover, "missing");
+    }
   });
 });

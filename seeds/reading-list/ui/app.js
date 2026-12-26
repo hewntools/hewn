@@ -275,27 +275,31 @@
       const err = el("p", { class: "field-error", role: "alert", hidden: true });
       const input = el("input", { type: "text", maxlength: 20, inputmode: "text", autocomplete: "off", spellcheck: "false", id: `isbn-${b.bookId}` });
       let saving = false;
-      const save = async () => {
+      // Enter keeps you in the box on a typo; leaving it (Tab, a click elsewhere) only says what's wrong.
+      const save = async (stay) => {
         const isbn = input.value.trim();
         if (!isbn || saving) return;
         if (!isbnOk(isbn)) {
           input.setAttribute("aria-invalid", "true");
           showErr(err, ISBN_BAD);
-          input.focus();
+          if (stay) input.focus();
           return;
         }
         saving = true;
         const r = await api("set_isbn", { bookId: b.bookId, isbn });
-        saving = false;
-        if (r.error) { showErr(err, r.error); return; }
+        if (r.error) { saving = false; showErr(err, r.error); return; }
         b.isbn = r.result.isbn;
-        await api("fetch_cover", { bookId: b.bookId });
+        // The page fetches a cover it doesn't have yet once it loads; focus goes to the card's Finished it.
         await load();
+        $(`#page-${CSS.escape(b.bookId)}`)?.closest(".now-card")?.querySelector(".controls > button:not(.del-x)")?.focus();
       };
-      input.addEventListener("change", save);
-      input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } if (e.key === "Escape") wrap.replaceChildren(open); });
+      input.addEventListener("change", () => save(false));
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); save(true); }
+        if (e.key === "Escape") { wrap.replaceChildren(open); open.focus(); }
+      });
       input.addEventListener("input", () => { input.removeAttribute("aria-invalid"); showErr(err, ""); });
-      wrap.replaceChildren(el("label", { class: "field", for: `isbn-${b.bookId}` }, el("span", { class: "label", text: "ISBN, for its cover" }), input), err);
+      wrap.replaceChildren(el("label", { class: "field", for: `isbn-${b.bookId}` }, el("span", { class: "label", text: "ISBN" }), input), err);
       input.focus();
     } }, "Add ISBN…");
     wrap.append(open);
@@ -538,6 +542,7 @@
     $("#addBtn").setAttribute("aria-expanded", "false");
     $("#addForm").reset();
     $("#addForm [name=title]").removeAttribute("aria-invalid");
+    $("#addForm [name=isbn]").removeAttribute("aria-invalid");
     setAddStatus("want");
     showErr($("#addError"), "");
   }
@@ -647,7 +652,6 @@
     if (isbn) {
       const s = await api("set_isbn", { bookId: finishing.bookId, isbn });
       if (s.error) { btn.disabled = false; showErr($("#finishError"), s.error); return; }
-      api("fetch_cover", { bookId: finishing.bookId }).then(() => loadCovers());
     }
     const r = await api("finish_book", input);
     btn.disabled = false;

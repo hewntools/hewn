@@ -72,6 +72,23 @@ export function cleanIsbn(raw: unknown): string | null {
 // Its answer redirects to archive.org's storage, so those hosts are declared too.
 const COVER_URL = (isbn: string) => `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false`;
 const MAX_COVER_BYTES = 1024 * 1024;
+/** A response's body, read until it passes `max` bytes: one past it comes back as nothing (it isn't kept). */
+async function readUpTo(res: Response, max: number): Promise<Buffer> {
+  if (!res.body) return Buffer.alloc(0);
+  const chunks: Buffer[] = [];
+  let size = 0;
+  const reader = res.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return Buffer.concat(chunks);
+    size += value.length;
+    if (size > max) {
+      await reader.cancel().catch(() => {});
+      return Buffer.alloc(0);
+    }
+    chunks.push(Buffer.from(value));
+  }
+}
 type CoverRow = { isbn: string; media_type: string | null; data: string | null };
 const coverOf = (db: DatabaseSync, isbn: string) => db.prepare("SELECT isbn, media_type, data FROM covers WHERE isbn = ?").get(isbn) as CoverRow | undefined;
 const coverState = (db: DatabaseSync, isbn: string | null): "found" | "missing" | "not_fetched" | null => {
@@ -218,9 +235,9 @@ export const operations = {
         throw new Error("Couldn't get the cover from Open Library right now. Try again later.");
       } else {
         const type = (res.headers.get("content-type") ?? "").split(";")[0].trim();
-        // One that says it's too big isn't read at all; one that doesn't say is measured once read.
+        // One that says it's too big isn't read at all; one that doesn't say is read only up to the limit.
         const said = Number(res.headers.get("content-length") ?? NaN);
-        const bytes = said > MAX_COVER_BYTES ? Buffer.alloc(0) : Buffer.from(await res.arrayBuffer());
+        const bytes = said > MAX_COVER_BYTES ? Buffer.alloc(0) : await readUpTo(res, MAX_COVER_BYTES);
         const image = /^image\/(jpeg|png|webp|gif)$/.test(type) && bytes.length > 0 && bytes.length <= MAX_COVER_BYTES;
         // Two fetches of one cover at once: the first written stays.
         db.prepare("INSERT INTO covers (isbn, media_type, data, fetched_at) VALUES (?, ?, ?, ?) ON CONFLICT(isbn) DO NOTHING").run(
