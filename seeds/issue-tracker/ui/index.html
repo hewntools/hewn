@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Issue Tracker</title>
   <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="/_platform/parts.css">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -16,7 +17,7 @@
       </div>
       <div class="hero-actions">
         <button type="button" id="refresh">Refresh</button>
-        <button type="button" id="all-seen" hidden>All looked at</button>
+        <button type="button" id="all-seen" hidden>Mark all as seen</button>
       </div>
     </header>
     <p class="fetched" id="fetched" hidden></p>
@@ -52,13 +53,18 @@
           <input type="text" id="follow-what" name="what" placeholder="owner/name or owner/name#12" spellcheck="false">
           <button type="submit" class="primary" id="follow-btn">Follow</button>
         </div>
-        <p class="hint" id="follow-hint">A repository brings its open issues, and what is there now doesn't count as new. A GitHub link works too.</p>
       </form>
       <div class="notice danger" id="follow-error" role="alert" hidden></div>
       <ul class="follows" id="follows"></ul>
-      <p class="hint about">GitHub is read through the GitHub connection, and nothing is written there. Your priorities and notes stay here.</p>
     </section>
   </main>
+  <dialog id="confirm-dialog" class="confirm" role="alertdialog" aria-labelledby="cd-title" aria-describedby="cd-text">
+    <form method="dialog">
+      <h2 id="cd-title"></h2>
+      <p id="cd-text" class="muted"></p>
+      <div class="actions"><button value="" class="ghost" id="cd-cancel">Cancel</button><button value="ok" class="danger solid" id="cd-ok">Unfollow</button></div>
+    </form>
+  </dialog>
   <div class="toast-region" id="toasts" aria-live="polite"></div>
   <script src="app.js"></script>
 </body>

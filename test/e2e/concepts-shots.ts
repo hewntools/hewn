@@ -72,10 +72,13 @@ try {
     const preview = await api(`/hub/${id}/stage`, "POST");
     const b = await t.platform.settle((await api(`/bundles/${preview.token}/install`, "POST", { name: preview.name, sample: true })).buildId);
     if (b.status !== "promoted") throw new Error(`${id}: ${b.log.join("\n")}`);
-    if (id !== "aurora-watch") await api(`/capabilities/${id}/grants/approve`, "POST");
+    await api(`/capabilities/${id}/grants/approve`, "POST");
     // A tool without sample data (Aurora Watch: its place is the owner's) is drawn from the calls its pictures use.
     const shots = join(SEEDS, id, ".hub", "shots.json");
     if (existsSync(shots)) for (const c of JSON.parse(readFileSync(shots, "utf8")) as { operation: string; input?: Record<string, unknown> }[]) await t.platform.invoke(USER, { capabilityId: id, operation: c.operation, input: c.input ?? {} });
+    // Its calls above need its hosts allowed. Aurora Watch's then wait for the owner again: grant.png is the Inbox's ask
+    // for them.
+    if (id === "aurora-watch") for (const grant of (await api(`/capabilities/${id}`)).grants ?? []) await api(`/capabilities/${id}/grants/revoke`, "POST", { grant });
   }
   const { gallery, layout } = await api("/home");
   const onHome = new Set((layout ?? []).map((e: { id: string; widget?: string }) => `${e.id}/${e.widget}`));

@@ -1,7 +1,7 @@
 {
   "id": "garmin",
   "name": "Garmin",
-  "purpose": "Read your own Garmin Connect data through Garmin's Personal API: sleep per night, activities, daily steps, and recovery (HRV and Body Battery). It writes nothing to Garmin.",
+  "purpose": "Read your Garmin sleep, activities, steps and recovery.",
   "description": "A connection to Garmin's Personal API with a Personal API key that the owner makes in Garmin Connect on the web. It trades the key for a short-lived token by itself and renews it as needed, so no password is typed into Hewn. It reads sleep summaries, activities, daily steps, overnight HRV and Body Battery reports for a range of days (the last week by default). It has no operation that creates, changes or deletes anything on Garmin.",
   "abi": "2.9",
   "license": "Apache-2.0",
@@ -14,14 +14,14 @@
     "secrets": [
       {
         "name": "GARMIN_API_KEY",
-        "description": "A Personal API key. In Garmin Connect on the web: Settings › Personal API (connect.garmin.com/app/settings/personalApiToken) › create a key. Garmin shows it once and lets it last a year at most: paste it here when it's shown, and make a new one when this connection says it has expired."
+        "description": "A Personal API key from Settings › Personal API in Garmin Connect on the web, at connect.garmin.com/app/settings/personalApiToken. Garmin shows it once."
       }
     ]
   },
   "operations": [
     {
       "name": "health",
-      "description": "Whether the Personal API key works.",
+      "description": "Check that the secret works.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
@@ -36,7 +36,7 @@
     },
     {
       "name": "get_sleep",
-      "description": "Sleep per night from `start` to `end` (at most 31 nights; by default the seven days up to tomorrow in UTC, so that today is in it wherever you are). A night belongs to the day you woke up. Each night has its seconds asleep, napping, in deep, light and REM sleep and awake; the sleep score where your device keeps one; when it started and ended (in UTC, and as the clock showed where you slept); and the night's average heart rate, breathing rate and stress, and how many times you woke. A value Garmin didn't record is null.",
+      "description": "Read your sleep per night. It comes from `start` to `end`, at most 31 nights, by default the seven days up to tomorrow in UTC, so that today is in it wherever you are. A night belongs to the day you woke up. Each night has its seconds asleep, napping, in deep, light and REM sleep and awake, the sleep score where your device keeps one, when it started and ended (in UTC, and as the clock showed where you slept), and the night's average heart rate, breathing rate and stress, and how many times you woke. A value Garmin didn't record is null.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -100,7 +100,7 @@
     },
     {
       "name": "list_activities",
-      "description": "Activities from `start` to `end` (by default the seven days up to tomorrow in UTC, so that today is in it wherever you are), newest first, `limit` at a time. Distances are in meters and durations in seconds. `next_offset` is the `offset` to ask for next, or null when there are no more.",
+      "description": "List your activities. They come from `start` to `end` (by default the seven days up to tomorrow in UTC, so that today is in it wherever you are), newest first, `limit` at a time. Distances are in meters and durations in seconds. `next_offset` is the `offset` to ask for next, or null when there are no more.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -144,7 +144,7 @@
     },
     {
       "name": "get_steps",
-      "description": "Steps per day from `start` to `end` (at most 28 days; by default the seven days up to tomorrow in UTC, so that today is in it wherever you are): the total, the day's goal and the distance in meters.",
+      "description": "Read your steps per day. They come from `start` to `end`, at most 28 days, by default the seven days up to tomorrow in UTC, so that today is in it wherever you are. Each day has the total, the day's goal and the distance in meters.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -179,7 +179,7 @@
     },
     {
       "name": "get_recovery",
-      "description": "The recovery measures the Personal API gives, from `start` to `end` (at most 31 days; by default the seven days up to tomorrow in UTC, so that today is in it wherever you are): overnight heart rate variability per night (last night's average and its highest 5 minutes and the weekly average, in milliseconds, and Garmin's status word, such as BALANCED) and how much the Body Battery charged and drained each day. A value Garmin didn't record is null.",
+      "description": "Read your recovery: heart rate variability and Body Battery. They come from `start` to `end`, at most 31 days, by default the seven days up to tomorrow in UTC, so that today is in it wherever you are. It gives overnight heart rate variability per night (last night's average and its highest 5 minutes and the weekly average, in milliseconds, and Garmin's status word, such as BALANCED) and how much the Body Battery charged and drained each day. A value Garmin didn't record is null.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {

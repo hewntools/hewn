@@ -7,7 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { readZip } from "@hewntools/core/bundle.ts";
-import { SKILL_URL } from "@hewntools/core/skill.ts";
+import { OLD_SKILL_URLS, SKILL_URL } from "@hewntools/core/skill.ts";
 import { oauthToken, parse, startTestHost, type TestHost } from "./workerd-helpers.ts";
 
 /** The workerd socket a tunnel points at: the Public entrypoint in front of the owner's DO. */
@@ -102,7 +102,11 @@ describe("workerd: the public socket", () => {
     const r = await get(SKILL_URL);
     assert.equal(r.status, 200);
     assert.match(r.headers.get("content-type")!, /^text\/markdown/);
-    assert.match(await r.text(), /^---\nname: build-a-hewn-tool\n/);
+    assert.match(await r.text(), /^---\nname: build-a-hewn-app\n/);
+    // And at its old address, through 0.5.x (#739).
+    const old = await get(OLD_SKILL_URLS[0]!);
+    assert.equal(old.status, 200);
+    assert.match(await old.text(), /^---\nname: build-a-hewn-app\n/);
   });
 
   test("registration is rate limited per client address", async () => {

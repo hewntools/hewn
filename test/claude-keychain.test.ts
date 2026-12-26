@@ -145,10 +145,10 @@ describe("its keychain, checked before every run and the sign-in", { skip: !mac 
       doIt();
       forgetKeychainPasswords();
       assert.equal(await claudeKeychain(root), "foreign", harm);
-      await assert.rejects(claudeRunIn(root, join(root, "builds", "b-1"), "b-1", {}), (e: any) => e.notSignedIn === true && /holds something Hewn didn't make/.test(e.message), harm);
+      await assert.rejects(claudeRunIn(root, join(root, "builds", "b-1"), "b-1", {}), (e: any) => e.notSignedIn === true && /holds files from elsewhere/.test(e.message), harm);
       assert.equal(await makeClaudeKeychain(root), "foreign", harm);
       intact(harm);
-      await assert.rejects(removeClaudeKeychain(root), /holds something Hewn didn't make, so Hewn left it alone/, harm);
+      await assert.rejects(removeClaudeKeychain(root), /holds files from elsewhere, and they were left as they are/, harm);
       intact(harm);
       assert.ok(!fake.items.has(`${CLAUDE_KEYCHAIN_SERVICE}|${keychainAccount(root)}`), `${harm}: its password, Hewn's own, removed`);
     }
@@ -197,7 +197,7 @@ describe("its keychain, checked before every run and the sign-in", { skip: !mac 
     await makeClaudeKeychain(root);
     const silent = useSecurity(async (args, o) => (args[0] === "delete-generic-password" ? { status: null, stdout: "", stderr: "" } : fake.run(args, o)));
     try {
-      await assert.rejects(removeClaudeKeychain(root), /couldn't remove the password of Claude Code's keychain/);
+      await assert.rejects(removeClaudeKeychain(root), /password of Claude Code's keychain on this Hewn couldn't be removed/);
     } finally {
       useSecurity(silent);
     }

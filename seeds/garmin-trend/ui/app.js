@@ -22,7 +22,7 @@
       if (!out || out.error) return { error: (out && out.message) || "Something went wrong. Try again." };
       return { result: out.result };
     } catch {
-      return { error: "Garmin Trend couldn't be reached just now. Try again in a moment." };
+      return { error: "Couldn't connect. Try again in a moment." };
     }
   }
 
@@ -145,7 +145,7 @@
     if (!data) return;
     const unread = data.refreshed_at === null && !data.saved;
     $("headline").textContent = unread ? "Training and recovery" : data.headline;
-    $("range").textContent = `Last 7 days against the 3 weeks before · ${span(data.weeks[0].start, data.today)}`;
+    $("range-dates").textContent = span(data.weeks[0].start, data.today);
     $("unread").hidden = !unread;
     const n = data.last_night;
     $("night").hidden = !n;
@@ -153,7 +153,8 @@
       $("n-hrv").textContent = n.hrv_ms === null ? "–" : String(Math.round(n.hrv_ms));
       const tone = n.hrv_status === null ? "" : /^balanced$/i.test(n.hrv_status) ? "good" : "low";
       $("n-hrv-s").className = `stat-s ${tone}`;
-      $("n-hrv-s").textContent = [n.hrv_status, n.hrv_week_ms === null ? null : `week ${Math.round(n.hrv_week_ms)} ms`].filter(Boolean).join(" · ");
+      $("n-hrv-s").textContent = n.hrv_status ?? "";
+      $("n-hrv-w").textContent = n.hrv_week_ms === null ? "" : `week ${Math.round(n.hrv_week_ms)} ms`;
       $("n-sleep").textContent = n.sleep_s === null ? "–" : hm(n.sleep_s / 60);
       $("n-sleep-s").textContent = n.sleep_score === null ? "" : `score ${Math.round(n.sleep_score)}`;
       $("n-bb").textContent = n.bb_charged === null ? "–" : `+${Math.round(n.bb_charged)}`;
@@ -161,9 +162,10 @@
     }
     drawMeasures();
     drawWeeks();
-    $("fetched").textContent = data.saved ? "These days were saved here, not read from Garmin." : unread ? "Garmin hasn't been read yet." : `Garmin read ${ago(data.refreshed_at)}.`;
+    // Only a line that needs you: days saved here, or days read more than a day and a bit ago (a refresh runs daily).
+    $("fetched").textContent = data.saved ? "These days were saved here, not read from Garmin." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 30 * 3600000 ? `Garmin read ${ago(data.refreshed_at)}.` : "";
     $("fetch-error").hidden = !data.error;
-    $("fetch-error-text").textContent = data.error ? `Garmin couldn't be read: ${data.error}` : "";
+    $("fetch-error-text").textContent = data.error ? `Garmin couldn't be read. ${data.error.charAt(0).toUpperCase()}${data.error.slice(1)}` : "";
   }
 
   async function refresh(quiet) {

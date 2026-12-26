@@ -46,7 +46,7 @@ describe("hewn mcp --inspect", () => {
 
   test("answers initialize and tools/list; makes no home folder", async () => {
     assert.deepEqual(inspect.getServerVersion(), { name: "hewn", version: VERSION }, "the CLI's version");
-    assert.match(inspect.getInstructions() ?? "", /^Hewn is the user's personal capability platform/);
+    assert.match(inspect.getInstructions() ?? "", /^Hewn is the user's personal app platform/);
     assert.ok((await inspect.listTools()).tools.length > 0);
     assert.deepEqual(readdirSync(home), [], "nothing written under HOME (no ~/.hewn)");
     assert.equal(existsSync(hewnHome), false, "HEWN_HOME not made");
@@ -69,9 +69,9 @@ describe("hewn mcp --inspect", () => {
       const token = t.platform.agentStore.issue(t.platform.agentStore.approveDirect("every-scope", [...SCOPES])).access_token;
       await real.connect(new StreamableHTTPClientTransport(new URL(serverUrl(server)), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
       const owner = (await real.listTools()).tools;
-      const appended = owner.filter((x) => /\n\nThe user has no capabilities yet\.|\n\nModels you may ask for \(model\): /.test(x.description ?? "")).map((x) => x.name);
+      const appended = owner.filter((x) => /\n\nThe user has no apps yet\.|\n\nModels you may ask for \(model\): /.test(x.description ?? "")).map((x) => x.name);
       assert.ok(appended.includes("capabilities_list") && appended.includes("capabilities_create"), "the real Hewn does append them");
-      const stripped = owner.map((x) => ({ ...x, description: x.description!.replace("\n\nThe user has no capabilities yet.", "").replace(/\n\nModels you may ask for \(model\): [^\n]*$/, "") }));
+      const stripped = owner.map((x) => ({ ...x, description: x.description!.replace("\n\nThe user has no apps yet.", "").replace(/\n\nModels you may ask for \(model\): [^\n]*$/, "") }));
       assert.deepEqual((await inspect.listTools()).tools, stripped);
     } finally {
       await real.close();

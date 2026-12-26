@@ -1,10 +1,10 @@
 {
-  "line": "Write down what they said",
+  "line": "Write down the funny and wise things your kids say, and see one again on Home.",
   "tags": [
     "Kids",
     "Family"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
@@ -15,17 +15,22 @@
       "version": 2,
       "line": "Polished: a quote to remember, and each child's quotes along the years",
       "date": "2026-11-06"
+    },
+    {
+      "version": 3,
+      "line": "Delete a quote with its ✕ and undo it, edits save as you go, and dates follow your locale",
+      "date": "2026-12-26"
     }
   ],
   "summary": {
-    "message": "Write down the funny and wise things your children say, and see one of them again on Home.",
-    "keeps": "Each child's name and birth date, and the quotes with their date and context, are kept in the tool.",
+    "message": "Write down the funny and wise things your kids say, and see one again on Home.",
+    "keeps": "Each child's name and birth date, and the quotes with their date and context, are kept in the app.",
     "reaches": "",
     "findings": [
       {
         "kind": "ok",
-        "title": "No requests go out from the tool itself",
-        "detail": "Your agents read names, birth dates and quotes through its operations."
+        "title": "No requests go out from the app",
+        "detail": "Your agents can read names, birth dates and quotes."
       }
     ]
   }

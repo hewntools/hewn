@@ -1,7 +1,7 @@
 {
   "id": "github",
   "name": "GitHub",
-  "purpose": "Read issues on GitHub: list a repository's issues, all of them or those one person opened, and read one issue or pull request with its labels, milestone and comments. It writes nothing to GitHub.",
+  "purpose": "Follow issues and pull requests in your repositories.",
   "description": "A connection to GitHub's API with a fine-grained token that can only read, which GitHub lets read every public repository. It lists issues (pull requests are left out) and reads one issue or pull request with its comments, and says whose token it holds. It has no operation that creates, changes or deletes anything on GitHub.",
   "abi": "2.9",
   "license": "Apache-2.0",
@@ -15,14 +15,14 @@
     "secrets": [
       {
         "name": "GITHUB_TOKEN",
-        "description": "A fine-grained token that can only read. On GitHub: Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token (github.com/settings/personal-access-tokens/new). Under Repository access choose Public repositories, and leave every permission off: it then reads public repositories and nothing else."
+        "description": "A fine-grained token with Public repositories and no permissions. Make one at github.com/settings/personal-access-tokens/new."
       }
     ]
   },
   "operations": [
     {
       "name": "health",
-      "description": "Whether the token works, and which account it belongs to.",
+      "description": "Check that the secret works.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
@@ -37,7 +37,7 @@
     },
     {
       "name": "get_account",
-      "description": "The GitHub account the token belongs to: its login, its name and its page, and when the token expires, if it has an expiry date.",
+      "description": "See whose GitHub account the secret belongs to. It gives the account's login, name and page, and when the secret expires, if it has an expiry date.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
@@ -48,13 +48,13 @@
           "login": { "type": "string" },
           "name": { "type": ["string", "null"] },
           "url": { "type": "string" },
-          "expires": { "type": ["string", "null"], "description": "When the token expires, as GitHub gives it; null when it doesn't say." }
+          "expires": { "type": ["string", "null"], "description": "When the secret expires, as GitHub gives it, or null when it doesn't say." }
         }
       }
     },
     {
       "name": "list_issues",
-      "description": "A repository's issues, newest first, a page at a time: open ones by default, or closed or all, and only those one person opened when `creator` names their login. Pull requests are left out, so a page can hold fewer than `per_page`. `next_page` is the page to ask for next, or null on the last.",
+      "description": "List a repository's issues, newest first. A page at a time: open ones by default, or closed or all, and only those one person opened when `creator` names their login. Pull requests are left out, so a page can hold fewer than `per_page`. `next_page` is the page to ask for next, or null on the last.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -99,7 +99,7 @@
     },
     {
       "name": "get_issue",
-      "description": "One issue or pull request: its title, text, state (and why it was closed: a merged pull request's reason is `merged`), labels, milestone and comments, oldest first. `pull_request` says which it is. At most the first 300 comments come back; `comment_count` is how many it has.",
+      "description": "Read one issue or pull request with its comments. It gives the title, text, state (and why it was closed: a merged pull request's reason is `merged`), labels, milestone and comments, oldest first. `pull_request` says which it is. At most the first 300 comments come back, and `comment_count` is how many it has.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
