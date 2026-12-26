@@ -92,6 +92,12 @@ Check a screen against this list before its pictures go to the design steward. T
 - **One flow where two steps could be one.** For example, one box that keeps a draft by itself and one Post button, not Save draft and then a separate Post card.
 - **No Hewn, tool or page as actor or owner**, possessive included: not "Hewn's GitHub".
 - **Tool names with their glyph** and name, never a bare name.
+  - The web client uses `capRef` or `toolRef`. A tool's own page uses `.cap-ref` from `ui.css`.
+  - A connection is named after its service, so only "the GitHub connection" names the connection. "On GitHub" names the service.
+  - Two checks fail a bare name:
+    - The E2E reads every page it reaches, the Official Tools' own pages included.
+    - `test/bare-tool-names.test.ts` reads the web client's strings.
+  - Text that must stay bare (a quoted terminal line) carries `data-bare-name`. In the web client's code, a `// bare-name: <why>` comment marks it.
 - **No sample data for a tool whose data is the owner's own.** "Start with sample data" on the install sheet is unchecked by default ("Start with sample data should be unchecked by default", 2026-12-26).
 - **Hosted never shows "this Mac" or the Keychain.**
 - **The 0.5.0 smoke test's rules** (2026-12-26, [above](#the-050-smoke-tests-rules-2026-12-26)), on every screen:

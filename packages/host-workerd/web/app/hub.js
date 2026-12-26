@@ -3,7 +3,7 @@
 // release, so it works offline. A tool's page: its screens, Hewn's reading, its operations, what it
 // needs, Source code, Install (or Open and Install a copy). Installing opens the one install sheet.
 // (The file keeps the name of the Hub tab it was until 0.4.11.)
-import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
+import { api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
 import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, settings, stillHere, topBar, view } from "./frame.js";
 import { bundleTile, firstNotice, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolRef } from "./install.js";
@@ -78,10 +78,13 @@ function secretCard(k, name) {
 /** The Official mark: Hewn's 16px tile and the word, in the accent's ink. */
 const official = () => h("span", { class: "row tight hub-official" }, brandTile(16), h("span", { class: "small" }, "Official"));
 
-/** Why a card's Install waits for a tool that needs others first, in words (its title, and a screen reader's): "Issue Tracker depends on GitHub connection, install it first." */
+/**
+ * Why a card's Install waits for a tool that needs others first, in words (its title, and a screen reader's): "Depends on
+ * GitHub connection, install it first." Without the card's own name: the card shows it two rows up (the owner, #642).
+ */
 function firstWords(c, shelf = []) {
   const ns = c.missing.map((id) => firstName(id, shelf));
-  return `${c.name} depends on ${andList(ns)}, ${installFirst(ns)}`;
+  return `Depends on ${andList(ns)}, ${installFirst(ns)}`;
 }
 
 /** The words after the tools: "install it first." for one, "install them first." for more. */
@@ -95,8 +98,7 @@ function firstName(id, shelf = []) {
 
 /**
  * The same words as firstWords, shown on the card, each tool with its glyph as everywhere in the web client: the
- * card's own, then each it needs as a link to its page in Official Tools ("◎ Issue Tracker depends on ◎ GitHub
- * connection, install it first.").
+ * each tool it needs as a link to its page in Official Tools ("Depends on ◎ GitHub connection, install it first.").
  */
 function firstLine(c, names = {}) {
   const shelf = names.shelf ?? [];
@@ -107,7 +109,7 @@ function firstLine(c, names = {}) {
   // As andList joins them: "A, B and C".
   const ns = c.missing.map(link);
   const list = ns.flatMap((n, i) => [i === 0 ? "" : i === ns.length - 1 ? " and " : ", ", n]).filter((x) => x !== "");
-  return [toolRef(c.id, names), " depends on ", ...list, `, ${installFirst(ns)}`];
+  return ["Depends on ", ...list, `, ${installFirst(ns)}`];
 }
 
 /** A click handler that runs once at a time: a second tap while the first is still opening does nothing. */
@@ -195,10 +197,11 @@ function guideCard(gs) {
       "div",
       { class: "row guide-head" },
       appIcon(gs, { size: 28 }),
+      // bare-name: the eyebrow is Get started's label beside its own icon.
       h("span", { class: "eyebrow" }, "Get started"),
       // Its steps, as Get started draws them: what first (done), this way in (here), and the six screens after it.
       h("span", { class: "guide-steps grow", role: "img", "aria-label": "Step 2 of 8" }, h("i", { class: "done" }), h("i", { class: "here" }), ...Array.from({ length: 6 }, () => h("i"))),
-      h("a", { class: "btn link sm", href: `#/app/${GET_STARTED}` }, "Back to Get started"),
+      h("a", { class: "btn link sm", href: `#/app/${GET_STARTED}` }, "Back to ", capRef(gs, GET_STARTED, { size: 16 })),
     ),
     h("h2", { class: "flush" }, "Start with something ready"),
     h("p", { class: "muted flush" }, "A tool can have four parts, and so can any tool you build later. Pick one below and install it. It opens right after, so you can record one real thing."),
@@ -318,7 +321,7 @@ async function hubToolPage(id, q) {
           "div",
           { class: "stack-md" },
           h("div", { class: "card info-section hub-what" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "What it does")), h("div", { class: "pretty" }, t.summary.message), keptAndSent(t.summary), h("button", { class: "link self-start install-source", onclick: source }, "Source code ›")),
-          h("div", { class: "card info-section" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, `Operations · ${t.operations.length}`)), h("ul", { class: "list" }, t.operations.map((o) => h("li", {}, h("div", { class: "grow" }, h("span", { class: "mono" }, o.name), o.description && h("span", { class: "sub clip-1" }, o.description)), h("span", { class: `pill ${o.sideEffect === "read" ? "" : o.sideEffect === "destructive" ? "danger" : "accent"}` }, o.sideEffect))))),
+          h("div", { class: "card info-section" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, `Operations · ${t.operations.length}`)), h("ul", { class: "list" }, t.operations.map((o) => h("li", {}, h("div", { class: "grow" }, h("span", { class: "mono" }, o.name), o.description && h("span", { class: "sub clip-1", "data-bare-name": "" }, o.description)), h("span", { class: `pill ${o.sideEffect === "read" ? "" : o.sideEffect === "destructive" ? "danger" : "accent"}` }, o.sideEffect))))),
         ),
         h(
           "div",

@@ -220,4 +220,21 @@ describe("Get started (#478)", () => {
       assert.ok(tool.requires.capabilities.some((c: { id: string; optional?: boolean }) => c.id === s.id && !c.optional), `${s.toolId} is made for ${s.id}`);
     }
   });
+
+  test("a connection or a tool Get started names has its own glyph and hue there, as its icon.svg and manifest give them", () => {
+    const app = readFileSync(resolve(import.meta.dirname, "../seeds/get-started/ui/app.js"), "utf8");
+    const services = new Function(`return ${/^const SERVICES = (\[[\s\S]*?\n\]);$/m.exec(app)?.[1]}`)() as { id: string; toolId?: string; connGlyph?: string; connHue?: number; toolGlyph?: string; toolHue?: number }[];
+    /** An icon.svg's cells as Get started writes a glyph: five rows of five, # lit. */
+    const rows = (id: string) => {
+      const grid = Array.from({ length: 5 }, () => Array(5).fill("."));
+      const svg = readFileSync(resolve(import.meta.dirname, `../seeds/${id}/ui/icon.svg`), "utf8");
+      for (const [, x, y, w, h] of svg.matchAll(/<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)"/g)) for (let j = +y; j < +y + +h; j++) for (let i = +x; i < +x + +w; i++) grid[j][i] = "#";
+      return grid.map((r) => r.join("")).join("/");
+    };
+    const hue = (id: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${id}/capability.json`), "utf8")).hue;
+    for (const s of services.filter((x) => x.toolId)) {
+      assert.deepEqual([s.connGlyph, s.connHue], [rows(s.id), hue(s.id)], `${s.id}: the connection's own glyph and hue`);
+      assert.deepEqual([s.toolGlyph, s.toolHue], [rows(s.toolId!), hue(s.toolId!)], `${s.toolId}: the tool's own glyph and hue`);
+    }
+  });
 });

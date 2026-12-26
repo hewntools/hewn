@@ -332,7 +332,7 @@ function widgetTile(e, c, hooks) {
     try {
       let r = await send(false);
       if (r.confirm) {
-        if (!(await confirmDialog({ title: `${b.label}?`, body: `Runs ${b.operation.split("@")[0]} on ${c.name}. It changes or removes data, and can't be undone.`, confirm: b.label, danger: true }))) return void (btn.disabled = false);
+        if (!(await confirmDialog({ title: `${b.label}?`, body: [`Runs ${b.operation.split("@")[0]} on `, capRef(c, c.id), ". It changes or removes data, and can't be undone."], confirm: b.label, danger: true }))) return void (btn.disabled = false);
         r = await send(true);
       }
       Object.assign(e, r);
@@ -379,7 +379,7 @@ function widgetTile(e, c, hooks) {
       let r = await send(false);
       if (r.confirm) {
         running(false);
-        if (!(await confirmDialog({ title: `${words}?`, body: `Runs ${t.run.split("@")[0]} on ${c.name}. It changes or removes data, and can't be undone.`, confirm: words, danger: true }))) return;
+        if (!(await confirmDialog({ title: `${words}?`, body: [`Runs ${t.run.split("@")[0]} on `, capRef(c, c.id), ". It changes or removes data, and can't be undone."], confirm: words, danger: true }))) return;
         running(true);
         r = await send(true);
       }
@@ -421,7 +421,7 @@ function widgetTile(e, c, hooks) {
   const menu = () => {
     const sizes = (e.sizes ?? []).length > 1 && sizeShapes(e.sizes, e.size, (s) => (closeMenu(), s !== e.size && (resize(s), hooks.resized?.(s)), el.focus()), { menu: true });
     const moved = hooks.moves?.();
-    const more = [!e.own && [`Redraw in ${c.name}'s own look…`, redrawOwn, { icon: "polish" }], e.error && ["Ask builder to fix this…", askFix, { icon: "fix" }]].filter(Boolean);
+    const more = [!e.own && [["Redraw in ", capRef(c, c.id, { size: 16 }), "'s own look…"], redrawOwn, { icon: "polish" }], e.error && ["Ask builder to fix this…", askFix, { icon: "fix" }]].filter(Boolean);
     return e.missing
       ? [["Open", open, { icon: "open" }], moved && "-", moved, "--", ["Remove widget", hooks.remove, { danger: true, icon: "remove" }]]
       : [
