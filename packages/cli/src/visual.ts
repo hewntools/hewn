@@ -111,6 +111,8 @@ for (const w of widgets) for (const size of w.sizes) {
   const cap = document.createElement("figcaption");
   // In words (#684): the widget's title and its size, as the picture shows them to people.
   cap.textContent = (w.title || w.name) + ", " + size;
+  // The builder's lines name the widget by its id, as its manifest does.
+  fig.dataset.label = w.name + " · " + size;
   fig.append(cell, cap);
   sheet.append(fig);
 }
@@ -238,7 +240,7 @@ for (const f of frames) f.drawn ? look(f) : console.error(\`widget \${f.label}: 
 const clipped = (el) => el && el.scrollHeight > el.clientHeight + 2;
 if (window.fitFont) for (const fig of sheet.children) {
   if (fig.querySelector("iframe")) continue;
-  const label = fig.querySelector("figcaption").textContent;
+  const label = fig.dataset.label;
   const body = () => fig.querySelector(".jw-body");
   if (clipped(body()) || clipped(fig.querySelector(".jw-text"))) console.error(\`widget \${label}: the content doesn't fit. Show less at this size, or don't offer it.\`);
   const show = fig.querySelector(".jw-show");
