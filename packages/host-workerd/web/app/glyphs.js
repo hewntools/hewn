@@ -31,8 +31,6 @@ const PALETTE_GLYPHS = {
   // A down chevron, its point dropping into a tray with sides (not backup's arrow onto a bar): on every Install button,
   // and the palette's install action.
   install: ["#.#.#", ".###.", "..#..", "#...#", "#####"],
-  // Two short carets, apart (#675, the maintainer's pick): on every Source code link.
-  code: [".....", ".#.#.", "#...#", ".#.#.", "....."],
 };
 /** One of these glyphs inside a button, before its words ("Install"). */
 const btnGlyph = (name) => {

@@ -528,18 +528,6 @@ function buttonCalls(src: string): string[] {
   return calls;
 }
 
-test("Hewn's code glyph is one shape, in the web client's table and in its file, and every Source code link carries it (#675)", () => {
-  const rows = /^\s*code: \[([^\]]+)\]/m.exec(read(GLYPH_TABLE))?.[1].match(/[.#]{5}/g);
-  assert.equal(rows?.length, 5, `${GLYPH_TABLE} has a code glyph of five rows`);
-  assert.deepEqual(rowsOf(read("design/hewn/glyphs/hewn/code.svg")), rows, "design/hewn/glyphs/hewn/code.svg");
-  const APP = "packages/host-workerd/web/app";
-  for (const f of readdirSync(join(ROOT, APP)).filter((n) => n.endsWith(".js"))) {
-    for (const line of read(join(APP, f)).split("\n").filter((l) => l.includes('"Source code ›"'))) {
-      assert.match(line, /btnGlyph\("code"\), h\("span", \{\}, "Source code ›"\)/, `${f}: Source code › has the code glyph before its words`);
-    }
-  }
-});
-
 test("Hewn's install glyph is one shape, in the web client's table, in its file and on the icons card, and every Install button carries it", () => {
   const rows = /^\s*install: \[([^\]]+)\]/m.exec(read(GLYPH_TABLE))?.[1].match(/[.#]{5}/g);
   assert.equal(rows?.length, 5, `${GLYPH_TABLE} has an install glyph of five rows`);

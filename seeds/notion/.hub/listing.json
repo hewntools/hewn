@@ -36,6 +36,7 @@
     ]
   },
   "secret": {
+    "chip": "Your Notion token · what you share with it",
     "title": "A Notion token",
     "kind": "An internal connection token (recommended) or a personal access token",
     "can": [

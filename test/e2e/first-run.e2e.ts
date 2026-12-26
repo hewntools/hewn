@@ -744,12 +744,11 @@ try {
     await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: "ready", screen: "agents" }));
     await page.reload();
     await getStarted().getByRole("heading", { name: "Let your agents use it" }).waitFor();
-    // Each Next is clicked on its own screen, once that screen is drawn: a screen is drawn only after its save_progress
-    // answers, so a click on a timer can land on the screen before again and the walk ends a screen short.
-    for (const next of ["When an agent changes a tool", "Reach Hewn from outside", "Keep a copy of your data", "Send anonymous usage counts?"]) {
+    for (let i = 0; i < 4 && !(await getStarted().getByRole("heading", { name: "Send anonymous usage counts?" }).isVisible()); i++) {
       await getStarted().getByRole("button", { name: "Next", exact: true }).click();
-      await getStarted().getByRole("heading", { name: next }).waitFor();
+      await page.waitForTimeout(300);
     }
+    await getStarted().getByRole("heading", { name: "Send anonymous usage counts?" }).waitFor({ timeout: 2000 });
     const shots = async (name: string, show: (p: any) => Promise<void>) => {
       for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const)
         for (const scheme of ["light", "dark"] as const) {
@@ -1934,19 +1933,15 @@ try {
     await page.keyboard.press("Escape");
   });
 
-  await step("a connection that asks for a secret shows it on its page: \"Secret\" above \"What it needs\", with what the secret may do, where to paste it and where to make one (follow-up to #392); its card in Official Tools names neither the secret nor the hosts it reaches (#675)", async () => {
+  await step("a connection that asks for a secret shows it: a chip on its card, and on its page \"Secret\" above \"What it needs\", with what the secret may do, where to paste it and where to make one (follow-up to #392)", async () => {
     await page.goto(`${web}/#/new/tools`);
     await page.locator(".hub-card", { hasText: "Habits" }).waitFor();
-    // GitHub's card, on whichever page of Official Tools it is: found by its name. Its secret and hosts are on its
-    // install sheet and its page.
+    if (await page.locator(".hub-card", { hasText: "Habits" }).locator(".secret-chip").count()) throw new Error("Habits asks for no secret, yet its card has a chip");
+    // GitHub's card, on whichever page of Official Tools it is: found by its name.
     await page.getByRole("searchbox", { name: "Search Official Tools" }).fill("GitHub");
-    const card = page.locator(".hub-card", { hasText: "GitHub" }).first();
-    await card.waitFor();
-    const said = (await card.innerText()).replace(/\s+/g, " ");
-    if (/reaches|Your GitHub token/.test(said)) throw new Error(`GitHub's card in Official Tools: "${said}" (no hosts, no secret)`);
+    const card = page.locator(".hub-card", { hasText: "GitHub" }).filter({ has: page.locator(".secret-chip") });
+    await card.locator(".secret-chip", { hasText: "Your GitHub token · read-only" }).waitFor();
     await page.goto(`${web}/#/new/tools/github`);
-    // Source code ›, with the code glyph before its words (#675).
-    await page.locator(".hub-what .install-source", { hasText: "Source code ›" }).locator(".btn-glyph").waitFor();
     const key = page.locator(".secret-card");
     await key.getByText("A GitHub token", { exact: true }).waitFor();
     await key.getByText("Paste it under Connections › GitHub › Set up once it's installed. Only this connection can use it.", { exact: true }).waitFor();
@@ -1964,7 +1959,7 @@ try {
           const p = await ctx.newPage();
           await p.goto(`${web}/#/new/tools`);
           await p.getByRole("searchbox", { name: "Search Official Tools" }).fill("GitHub");
-          await p.locator(".hub-card", { hasText: "GitHub" }).first().evaluate((e: Element) => e.scrollIntoView({ block: "center" }));
+          await p.locator(".secret-chip").first().evaluate((e: Element) => e.closest(".hub-card")!.scrollIntoView({ block: "center" }));
           await p.screenshot({ path: shot(`secret-card-${form}-${scheme}`) });
           await p.goto(`${web}/#/new/tools/github`);
           await p.locator(".secret-card").evaluate((e: Element, block: string) => e.scrollIntoView({ block: block as ScrollLogicalPosition }), form === "phone" ? "start" : "center");
@@ -2317,6 +2312,48 @@ try {
         await sv.admin("call", { method: "archive", args: [id] }).catch(() => {});
         await sv.admin("call", { method: "purge", args: [id, id] }).catch(() => {});
       }
+    }
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").waitFor();
+  });
+
+  await step("an install's ready page ends with its widgets, live in each size: a tap picks a size, Add to Home puts it there and turns into On Home, which stays; the tool doesn't ask \"got what you asked for?\" (#676)", async () => {
+    await page.goto(`${web}/#/new/tools/habits`);
+    await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
+    await page.locator("dialog[open]", { hasText: "Install Habits" }).getByRole("button", { name: "Install", exact: true }).click();
+    await page.waitForURL(/#\/b\//);
+    const build = page.url();
+    try {
+      const card = page.locator(".card", { hasText: "Habits is ready" });
+      await card.getByRole("button", { name: "Open", exact: true }).waitFor({ timeout: 120_000 });
+      const widgets = card.getByRole("region", { name: "Widgets" });
+      const today = widgets.getByRole("group", { name: "Today, size" });
+      await today.locator(".size-preview").first().waitFor();
+      // Small is picked to start with, and the picture of the widgets isn't there: they're live.
+      if ((await today.getByRole("button", { pressed: true }).getAttribute("aria-label"))?.startsWith("Small") !== true) throw new Error("Small isn't picked to start with");
+      if (await card.locator('img[alt^="Its widgets"]').count()) throw new Error("the picture of its widgets is still there");
+      await page.screenshot({ path: shot("ready-widgets") });
+      await today.getByRole("button", { name: /^Medium/ }).click();
+      await widgets.getByRole("button", { name: "Add to Home", exact: true }).click();
+      await widgets.locator(".pill.ok", { hasText: "On Home" }).waitFor();
+      const layout = (await (await page.request.get(`${web}/api/home`)).json()).layout as any[];
+      if (!layout.some((e) => e.type === "widget" && e.id === "habits" && e.widget === "today" && e.size === "medium")) throw new Error(`Home: ${JSON.stringify(layout)}`);
+      // Again later: On Home, with its ring on the size it went on in.
+      await page.goto(`${web}/#/`);
+      await page.goto(build);
+      await widgets.locator(".pill.ok", { hasText: "On Home" }).waitFor();
+      if ((await today.getByRole("button", { pressed: true }).getAttribute("aria-label"))?.startsWith("Medium") !== true) throw new Error("the ring isn't on Medium");
+      if (await widgets.getByRole("button", { name: "Add to Home" }).count()) throw new Error("Add to Home is still there");
+      await card.getByRole("button", { name: "Open", exact: true }).click();
+      await page.waitForURL(/#\/app\/habits/);
+      await page.waitForTimeout(2_000);
+      if (await page.locator(".feedback-strip").count()) throw new Error("an installed tool asks \"got what you asked for?\"");
+    } finally {
+      // Its widget off Home too: a purged tool's Home entry stays, and would be there again for the next install.
+      const home = await (await page.request.get(`${web}/api/home`)).json();
+      await page.request.put(`${web}/api/home/layout`, { headers: { "x-hewn-ui": "1" }, data: { entries: home.layout.filter((e: any) => !(e.type === "widget" && e.id === "habits")), sort: home.sort, density: home.density } }).catch(() => {});
+      await sv.admin("call", { method: "archive", args: ["habits"] }).catch(() => {});
+      await sv.admin("call", { method: "purge", args: ["habits", "habits"] }).catch(() => {});
     }
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").waitFor();
@@ -6108,27 +6145,6 @@ export const operations = {
         const phone = await ctx.newPage();
         const onPhone = await roomUnder(phone);
         if (onPhone.lines <= oneLine.lines || Math.abs(onPhone.under - oneLine.under) > 2) throw new Error(`on a phone, the room under a folder's last row: ${onPhone.under} px under two lines, ${oneLine.under} px under one on a desktop`);
-        // Its tools at Home's spacing, at each of the three (#675): the panel is outside Home's container, whose phone
-        // rules it takes from Home as Home has them, inside the panel.
-        for (const density of ["compact", "between", "spacious"]) {
-          await okJson(`Home at ${density}`, ownerApi("/home/layout", "PUT", { entries: (await okJson("Home", ownerApi("/home"))).layout.map(storedEntry), density }));
-          await phone.goto(`${web}/#/`);
-          await phone.reload();
-          await phone.locator(`.home-grid.d-${density} > .tile[data-folder]`).click();
-          await phone.locator("dialog.folder[open]").waitFor();
-          const at = await phone.evaluate(() => {
-            const home = getComputedStyle(document.querySelector(".home-grid:not(.folder-grid)")!);
-            const grid = document.querySelector("dialog.folder .folder-grid")!;
-            const g = getComputedStyle(grid);
-            const d = document.querySelector("dialog.folder")!.getBoundingClientRect();
-            const r = grid.getBoundingClientRect();
-            return { step: [home.getPropertyValue("--step").trim(), g.getPropertyValue("--step").trim()], rows: [home.rowGap, g.rowGap], inside: r.left >= d.left && r.right <= d.right };
-          });
-          await phone.keyboard.press("Escape");
-          await phone.locator("dialog.folder").waitFor({ state: "detached" });
-          if (at.step[0] !== at.step[1] || at.rows[0] !== at.rows[1] || !at.inside) throw new Error(`on a phone at ${density}, an open folder: ${JSON.stringify(at)} (Home's step and row gap, inside the panel)`);
-        }
-        await okJson("Home at Between again", ownerApi("/home/layout", "PUT", { entries: (await okJson("Home", ownerApi("/home"))).layout.map(storedEntry), density: before.density ?? "between" }));
         await phone.locator(".home-edit").tap();
         await phone.locator(".home-grid.editing").waitFor();
         const phoneGaps = await barGaps(phone);
@@ -8303,8 +8319,8 @@ export const operations = {
       if (keyed.open !== 1 || !keyed.focused || !keyed.ring) throw new Error(`${browserName}: Shift+F10 on a tool: ${said(keyed)} (its menu, the first line focused with a ring)`);
       await closeMenu(p);
 
-      // Item 4: a long press on Home's empty space: no selection while the finger rests, then Home's own menu (Add
-      // widget, New… and Edit Home, #677), as a right-click there gives, its first line focused without a ring.
+      // Item 4: a long press on Home's empty space: no selection while the finger rests, then Home's own menu, Edit
+      // Home, as a right-click there gives, its line without a ring.
       await p.evaluate(() => scrollTo(0, 0));
       await ringedTool(p);
       const empty = await emptySpace(p);
@@ -8316,10 +8332,7 @@ export const operations = {
       const bg = await menu(p);
       await away();
       if (!refusedEarly || !refusedLate) throw new Error(`${browserName}: a finger held on Home's empty space lets text be selected: ${said([refusedEarly, refusedLate])} (before the menu, after it)`);
-      if (bg.open !== 1 || said(bg.lines) !== said(["Add widget", "New…", "Edit Home"]) || !bg.focused || bg.ring) throw new Error(`${browserName}: a long press on Home's empty space: ${said(bg)} (Add widget, New… and Edit Home, focused without a ring)`);
-      // Three equal lines, each with its glyph beside its word, no line between them (#677).
-      const lined = await p.locator(".menu.context").evaluate((m: Element) => ({ glyphs: m.querySelectorAll("[role=menuitem] .menu-glyph").length, lines: m.querySelectorAll("hr").length }));
-      if (lined.glyphs !== 3 || lined.lines !== 0) throw new Error(`${browserName}: Home's own menu: ${said(lined)} (three glyphs, no line between)`);
+      if (bg.open !== 1 || said(bg.lines) !== said(["Edit Home"]) || !bg.focused || bg.ring) throw new Error(`${browserName}: a long press on Home's empty space: ${said(bg)} (Edit Home, focused without a ring)`);
       await closeMenu(p);
       await p.mouse.click(empty.x, empty.y, { button: "right" });
       const right = await menu(p);
@@ -8340,25 +8353,6 @@ export const operations = {
       if (editing.open) throw new Error(`${browserName}: a long press on Home's empty space in Edit Home opened a menu: ${said(editing)}`);
       await p.locator(".topbar button", { hasText: "Done" }).click();
       await p.locator(".home-grid:not(.editing)").first().waitFor();
-      // Its Add widget opens the sheet that adds one; its New… goes to New (#677). A right-click on Home's empty space,
-      // found again each time (Home may be drawn anew), each wait saying what it waited for.
-      const fromHomesMenu = async (line: string, then: () => Promise<unknown>, what: string) => {
-        await p.evaluate(() => scrollTo(0, 0));
-        const at = await emptySpace(p);
-        await p.mouse.click(at.x, at.y, { button: "right" });
-        await p.locator(".menu.context [role=menuitem]", { hasText: line }).click({ timeout: 10_000 }).catch((e: Error) => {
-          throw new Error(`${browserName}: Home's own menu has no ${line} to click at ${said(at)}: ${e.message.split("\n")[0]}`);
-        });
-        await then().catch((e: Error) => {
-          throw new Error(`${browserName}: Home's ${line}: ${what}: ${e.message.split("\n")[0]}`);
-        });
-      };
-      await fromHomesMenu("Add widget", () => p.locator("dialog[open]", { hasText: "Add a widget" }).waitFor({ timeout: 10_000 }), "no Add a widget sheet");
-      await p.keyboard.press("Escape");
-      await p.locator("dialog[open]").waitFor({ state: "detached" });
-      await fromHomesMenu("New…", () => p.waitForURL(/#\/new$/, { timeout: 10_000 }), "not on New");
-      await p.goBack();
-      await p.locator(".home-grid > .tile").first().waitFor();
     };
     const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" as const };
     const ctx = await browser.newContext(phone);

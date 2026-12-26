@@ -194,7 +194,7 @@ function capabilityMenu(c, { rename, editHome, onHome, setOnHome, change, moves,
     moves,
     intoFolder && { sub: "Move to folder", icon: "folder", items: intoFolder() },
     outOfFolder && ["Move out of folder", outOfFolder, { icon: "folder" }],
-    editHome && ["Edit Home", editHome, { icon: "change" }],
+    editHome && ["Edit Home", editHome, { icon: "home" }],
     onHome !== undefined && setOnHome && ["Show on Home", () => setOnHome(!onHome), { icon: "home", checked: onHome }],
   ].filter(Boolean);
   const build = [

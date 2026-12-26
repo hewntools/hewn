@@ -734,8 +734,6 @@ const MENU_GLYPHS = {
   manage: ["..#..", "##.##", ".#.#.", "##.##", "..#.."],
   fix: ["##...", "###..", ".###.", "..###", "...##"],
   hidden: [".....", "#####", "#...#", "#.#.#", "#####"],
-  // New… (Home's own menu, #677): a plus, as the palette's.
-  new: ["..#..", "..#..", "#####", "..#..", "..#.."],
   // Home's three spacings (Edit Home's Spacing): squares a cell apart, blocks of four a cell apart, every cell.
   spacious: ["#.#.#", ".....", "#.#.#", ".....", "#.#.#"],
   between: ["##.##", "##.##", ".....", "##.##", "##.##"],

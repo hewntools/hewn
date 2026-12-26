@@ -45,6 +45,7 @@
     ]
   },
   "secret": {
+    "chip": "Your bot's token · sends as your bot",
     "title": "Your bot's token",
     "kind": "From @BotFather · you make the bot in Telegram",
     "can": [

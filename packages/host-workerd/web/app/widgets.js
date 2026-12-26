@@ -8,7 +8,7 @@ import { morph, settled } from "./motion.js";
 import { askFixLatest, fixButton, openCapability, openChange } from "./tool-actions.js";
 import { field } from "./tool.js";
 
-export { addWidgetSheet, boxPx, placeMarkTips, renderer as widgetRenderer, segmented, SIZE_BOX, sizeList, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
+export { addWidgetSheet, boxPx, readyWidgets, placeMarkTips, renderer as widgetRenderer, segmented, SIZE_BOX, sizeList, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
 
 // ---------- widgets on Home ----------
 
@@ -541,9 +541,9 @@ const boxPx = (size) => {
  * Every size a widget comes in, side by side and scaled down (.size-strip, #269): each is the widget live at its real
  * box, under an empty button that picks it. The pressed one is what gets added; nothing is written under them.
  * `on(size)` when one is picked; `load(input)` draws them again with other options; `press(size)` presses that one
- * (null: none, another widget's size is picked).
+ * (null: none, another widget's size is picked). `named`: each size's name under it ("Small"), as the ready page has it.
  */
-function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
+function sizeStrip(cap, capabilityId, w, { size, input = {}, on, named = false }) {
   let viewModel = null;
   let problem = null;
   const picks = sizesOf(w.sizes).map((s) => {
@@ -589,7 +589,7 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
   draw();
   load();
   // Named by its widget: the add sheet shows several strips at once.
-  const el = h("div", { class: "size-strip", role: "group", "aria-label": `${w.title}, size` }, picks.map((p) => p.el));
+  const el = h("div", { class: `size-strip${named ? " named" : ""}`, role: "group", "aria-label": `${w.title}, size` }, picks.map((p) => (named ? h("div", { class: "size-named" }, p.el, h("span", { class: "size-name", "aria-hidden": "true" }, SIZE_LABEL[p.s] ?? p.s)) : p.el)));
   const press = (s) => {
     size = s;
     for (const p of picks) p.btn.setAttribute("aria-pressed", String(p.s === s));
@@ -629,6 +629,66 @@ function scrollBar(row) {
     for (const kind of ["pointerup", "pointercancel"]) bar.addEventListener(kind, end);
   });
   return bar;
+}
+
+/**
+ * #676 A tool's widgets at the foot of the page shown when its install is ready: each with its sizes live, a size
+ * picked by a tap, and Add to Home, which turns into an On Home pill once it's added (the size on Home keeps its ring).
+ * A widget with options to fill in opens the add sheet for it. It takes `slot`'s place; a tool without widgets
+ * leaves nothing there.
+ */
+async function readyWidgets(c, slot) {
+  const { gallery, layout } = await api("/home");
+  const offered = gallery.find((g) => g.capabilityId === c.id)?.widgets ?? [];
+  if (!offered.length) return void slot.remove();
+  // The picked size in view, where the sizes scroll sideways (a phone).
+  const inView = (strip) => {
+    const p = strip.el.querySelector('[aria-pressed="true"]')?.closest(".size-named");
+    if (!p) return;
+    const [a, b] = [strip.el.getBoundingClientRect(), p.getBoundingClientRect()];
+    strip.el.scrollLeft += b.left - a.left - (a.width - b.width) / 2;
+  };
+  const strips = [];
+  const placed = (w, on) => on.find((e) => e.type === "widget" && e.id === c.id && e.widget === w.name);
+  const rows = offered.map((w) => {
+    let home = placed(w, layout);
+    // Small picked to start with, where it comes in that size.
+    let size = home?.size ?? (w.sizes.includes("small") ? "small" : sizesOf(w.sizes)[0]);
+    // Once it's on Home, its ring stays on the size it went on in.
+    const strip = sizeStrip(c, c.id, w, { size, named: true, on: (s) => (home ? strip.press(home.size) : (size = s)) });
+    const slot = h("span", { class: "row tight" });
+    strips.push(strip);
+    const onHome = (e) => {
+      home = e;
+      strip.press(e.size);
+      inView(strip);
+      put(slot, h("span", { class: "pill ok" }, "On Home"));
+    };
+    const add = h("button", { class: "sm primary" }, "Add to Home");
+    add.addEventListener("click", async () => {
+      add.disabled = true;
+      try {
+        if ((w.inputSchema?.required ?? []).length) {
+          // Its options first, in the add sheet; what it added is read back from Home.
+          await addWidgetSheet({ capabilityId: c.id, widget: w.name, onAdded: () => {} });
+          const now = placed(w, (await api("/home")).layout);
+          if (now) onHome(now);
+          else add.disabled = false;
+          return;
+        }
+        await api("/home/widgets", { method: "POST", body: { id: c.id, widget: w.name, size } });
+        onHome({ size });
+      } catch (err) {
+        add.disabled = false;
+        fail(err);
+      }
+    });
+    if (home) onHome(home);
+    else put(slot, add);
+    return h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("span", {}, w.title), slot), h("div", { class: "size-stage" }, strip.el, strip.bar));
+  });
+  slot.replaceWith(h("section", { class: "ready-widgets stack-md", "aria-label": "Widgets" }, h("div", { class: "strong" }, "Widgets"), rows));
+  requestAnimationFrame(() => strips.forEach(inView));
 }
 
 /**

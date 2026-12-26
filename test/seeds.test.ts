@@ -127,13 +127,14 @@ describe("seeds", () => {
     await assert.rejects(t.platform.installBundle(USER, sheet.token, { name: "Aurora Watch", schedules: ["fetch_tonight"] }), /suggests no schedules/);
   });
 
-  test("Official Tools: every connection that asks for a secret shows it, in its listing's words, on its page and not its card; nothing else has one", () => {
+  test("Official Tools: every connection that asks for a secret shows it, in its listing's words, on its card and its page; nothing else has one", () => {
     const shelf = readShelf(SEEDS).tools;
     for (const x of shelf) assert.deepEqual(listingSecretProblems(x.listing.secret, JSON.parse(text(x.files["capability.json"]))), [], x.id);
     const keyed = shelf.filter((x) => x.listing.secret).map((x) => x.id).sort();
     assert.ok(["garmin", "github", "notion", "telegram", "todoist"].every((id) => keyed.includes(id)), keyed.join());
-    // Its card no longer shows it (#675): the page and the install sheet do.
-    assert.ok(!("secret" in t.platform.hubCards(USER, shelf).find((c) => c.id === "github")!));
+    const card = t.platform.hubCards(USER, shelf).find((c) => c.id === "github")!;
+    assert.deepEqual(card.secret, { chip: "Your GitHub token · read-only" });
+    assert.equal(t.platform.hubCards(USER, shelf).find((c) => c.id === "habits")!.secret, null);
     const page = t.platform.hubDetail(USER, shelf, "github");
     assert.equal(page.secretCard?.title, "A GitHub token");
     assert.ok(page.secretCard?.can.some((r) => r.what === "Write anything" && r.word === "none" && r.tone === "no"));
@@ -143,11 +144,11 @@ describe("seeds", () => {
   test("Official Tools' own check refuses a secret on a tool that asks for none, a connection that asks for a secret with none, and a secret with a field missing or a link that isn't https", () => {
     const github = JSON.parse(readFileSync(join(SEEDS, "github", "capability.json"), "utf8"));
     const habits = JSON.parse(readFileSync(join(SEEDS, "habits", "capability.json"), "utf8"));
-    const key = { title: "A token", kind: "Yours", can: [{ what: "Read", word: "read", tone: "yes" }], where: "https://example.com/new" };
+    const key = { chip: "Your token", title: "A token", kind: "Yours", can: [{ what: "Read", word: "read", tone: "yes" }], where: "https://example.com/new" };
     assert.deepEqual(listingSecretProblems(key, github), []);
     assert.match(listingSecretProblems(undefined, github).join(), /has no secret in its listing/);
     assert.match(listingSecretProblems(key, habits).join(), /only a connection that asks for a secret/);
-    assert.match(listingSecretProblems({ ...key, title: " " }, github).join(), /secret\.title/);
+    assert.match(listingSecretProblems({ ...key, chip: " " }, github).join(), /secret\.chip/);
     assert.match(listingSecretProblems({ ...key, where: "http://example.com" }, github).join(), /an https link/);
     assert.match(listingSecretProblems({ ...key, can: [] }, github).join(), /a row each/);
     assert.match(listingSecretProblems({ ...key, can: [{ what: "Read", word: "read", tone: "maybe" }] }, github).join(), /a tone/);
