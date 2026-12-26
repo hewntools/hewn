@@ -31,7 +31,7 @@
     {
       "name": "add_draft",
       "version": 1,
-      "description": "Write a feedback draft to post later. It stays here until the owner posts it from the app; nothing is sent anywhere.",
+      "description": "Write a feedback draft to post later. It is kept until you post it from the app.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -55,7 +55,7 @@
           "created_at": {
             "type": "string",
             "format": "date-time",
-            "description": "When it was first written, for a draft written again (Undo after a delete); not later than now. Now when left out."
+            "description": "When it was first written, for a draft written again (Undo after a delete). Not later than now, and now when left out."
           }
         }
       },
@@ -106,7 +106,7 @@
     {
       "name": "update_draft",
       "version": 1,
-      "description": "Change a draft's title or text. Only what you pass changes. A draft already matched to its issue on GitHub can't change: edit the issue there.",
+      "description": "Change a draft's title or text. What you leave out doesn't change. A draft already matched to its issue on GitHub can't change: edit the issue there.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -271,7 +271,7 @@
     {
       "name": "post_link",
       "version": 1,
-      "description": "Get the GitHub link that posts a draft as an issue: GitHub's New issue page for hewntools/hewn with the title and text filled in, for the owner to open and submit there. It posts nothing. When the address would be too long (fits is false), it carries the title and a line asking to paste the text, and the screen puts the text on the clipboard.",
+      "description": "Get the GitHub link that posts a draft as an issue. It is GitHub's New issue page for hewntools/hewn with the title and text filled in, for you to open and submit there. When the address would be too long (fits is false), it carries the title and a line asking to paste the text, and the app puts the text on the clipboard.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
@@ -310,7 +310,7 @@
     {
       "name": "mark_opened",
       "version": 1,
-      "description": "Note that a draft was opened on GitHub. The app calls it when Post on GitHub is pressed.",
+      "description": "Note that a draft was opened on GitHub. Pressing Post on GitHub calls it.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -442,7 +442,7 @@
     {
       "name": "refresh",
       "version": 1,
-      "description": "Read your issues on GitHub again. It reads through the GitHub connection: which account its token belongs to, the issues that account opened on hewntools/hewn (open and closed, newest first, up to 300), and who commented where new comments came in. Reads only; nothing is posted. A draft is matched to an issue with its title opened after it was written. Without the connection it says what is missing and changes nothing else.",
+      "description": "Read your issues on GitHub again. It reads through the GitHub connection: which account its token belongs to, the issues that account opened on hewntools/hewn (open and closed, newest first, up to 300), and who commented where new comments came in. A draft is matched to an issue with its title opened after it was written. Without the connection it says what is missing.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",

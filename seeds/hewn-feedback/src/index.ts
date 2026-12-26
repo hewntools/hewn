@@ -198,12 +198,12 @@ function failure(e: unknown): { status: "missing" | "not_ready" | "failed"; erro
   // The GitHub connection's own words: "GitHub refused the token…" (401), "…rate limit for this token is used up…",
   // "GitHub answered 403 for …" (the token may not read the repository).
   const said = /refused the token|\b401\b|bad credentials/i.test(message)
-    ? "GitHub didn't accept the connection's secret. Check its secret in Connections."
+    ? "GitHub refused the token. Replace it in Connections."
     : /rate limit/i.test(message)
       ? "GitHub is asking to wait a while before it's read again."
       : /\b403\b|can't read it/i.test(message)
-        ? "GitHub didn't let the connection read your issues. Check its secret in Connections."
-        : /timed? ?out|fetch failed|network|ENOTFOUND|ECONNRE|didn't send the request/i.test(message)
+        ? "GitHub didn't let the token read your issues. Check it in Connections."
+        : /timed? ?out|fetch failed|network|ENOTFOUND|ECONNRE|didn't send the request|request wasn't sent/i.test(message)
           ? "GitHub couldn't be reached."
           : "GitHub couldn't be read.";
   return { status: "failed", error: said };
@@ -346,9 +346,9 @@ export const operations = {
     const missing = g.status === "missing" || g.status === "not_ready";
     const draftWords = c.drafts ? `${plural(c.drafts, "draft")} to post` : "";
     const text = none
-      ? `Hewn Feedback: no issues on ${REPO} yet${c.drafts ? `; ${draftWords}` : ""}.${missing ? " Following issues needs the GitHub connection." : ""}`
+      ? `Hewn Feedback: no issues on ${REPO} yet.${c.drafts ? ` ${plural(c.drafts, "draft")} to post.` : ""}${missing ? " Following issues needs the GitHub connection." : ""}`
       : `Hewn Feedback: ${plural(c.open, "issue")} open on ${REPO}, ${c.closed} closed${c.drafts ? `, ${draftWords}` : ""}. ${
-          changed.length ? `What changed: ${changed.slice(0, 6).map((i) => `#${i.number} ${i.title} (${i.changes.map((x) => x.text).join(", ")})`).join("; ")}.` : "Nothing changed since you last looked."
+          changed.length ? `What changed: ${changed.slice(0, 6).map((i) => `#${i.number} ${i.title} (${i.changes.map((x) => x.text).join(", ")}).`).join(" ")}` : "Nothing changed since you last looked."
         }`;
     return {
       open: c.open,

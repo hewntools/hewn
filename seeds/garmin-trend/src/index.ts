@@ -73,7 +73,7 @@ const addDays = (date: string, n: number) => {
 };
 const now = () => new Date().toISOString();
 const message = (e: unknown) => {
-  if ((e as { code?: unknown })?.code === "not_ready") return "The Garmin connection isn't set up yet: add your Personal API key under Connections.";
+  if ((e as { code?: unknown })?.code === "not_ready") return "Add your Garmin Personal API key in Connections.";
   return String((e as { message?: unknown })?.message ?? e).slice(0, 500);
 };
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -210,8 +210,8 @@ function view(db: DatabaseSync) {
 function headline(training: Direction, recovery: Direction, read: boolean) {
   if (!read) return "Garmin hasn't been read yet.";
   const t = training === "up" ? "More training than the 3 weeks before" : training === "down" ? "Less training than the 3 weeks before" : training === "steady" ? "Training as in the 3 weeks before" : "No training to compare yet";
-  const r = recovery === "up" ? "recovery is up" : recovery === "down" ? "recovery is down" : recovery === "steady" ? "recovery is holding" : "no recovery data to compare yet";
-  return `${t}; ${r}.`;
+  const r = recovery === "up" ? "Recovery is up" : recovery === "down" ? "Recovery is down" : recovery === "steady" ? "Recovery is holding" : "No recovery data to compare yet";
+  return `${t}. ${r}.`;
 }
 
 async function fetchActivities(ctx: Ctx, start: string, end: string): Promise<Activity[]> {
@@ -310,13 +310,13 @@ export const operations = {
     if (n && n.date >= addDays(v.today, -1)) {
       const parts = [
         n.sleep_s !== null ? `slept ${hm(n.sleep_s)}${n.sleep_score !== null ? ` (score ${Math.round(n.sleep_score)})` : ""}` : null,
-        n.hrv_ms !== null ? `HRV ${Math.round(n.hrv_ms)} ms${n.hrv_status ? `, ${n.hrv_status.toLowerCase()}` : ""}` : null,
+        n.hrv_ms !== null ? `HRV ${Math.round(n.hrv_ms)} ms${n.hrv_status ? ` (${n.hrv_status.toLowerCase()})` : ""}` : null,
         n.bb_charged !== null ? `Body Battery +${Math.round(n.bb_charged)}` : null,
       ].filter(Boolean);
       // Last night only when it's today's; an older one (the watch not synced yet, a brief before the morning's read)
       // by its date, as the screen names it.
       const night = n.date === v.today ? "Last night" : `The night to ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${n.date}T12:00:00Z`))}`;
-      if (parts.length) lines.push({ id: "last_night", label: "Last night", text: `${night}: ${parts.join("; ")}.` });
+      if (parts.length) lines.push({ id: "last_night", label: "Last night", text: `${night}: ${parts.join(", ")}.` });
     }
     const w = v.weeks[3]!;
     if (v.measures.some((m) => m.now !== null)) {
@@ -350,7 +350,7 @@ export const operations = {
       sleep: n?.sleep_s != null ? hm(n.sleep_s) : null,
       rows,
       bars: v.weeks.map((w, i) => ({ ht: Math.max(4, Math.round((w.training_min / most) * 100)), label: i === 3 ? "Last 7 days" : `${3 - i} wk`, min: hm(w.training_min * 60), now: i === 3 })),
-      text: unread ? "Garmin Trend hasn't read Garmin yet." : v.saved ? `${v.headline} (From days saved here, not read from Garmin.)` : v.headline,
+      text: unread ? "Garmin hasn't been read yet." : v.saved ? `${v.headline} (From days saved here, not read from Garmin.)` : v.headline,
     };
   },
 };

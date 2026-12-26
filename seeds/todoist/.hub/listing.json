@@ -1,5 +1,5 @@
 {
-  "line": "Your Todoist tasks: read them, tick them off, add new ones",
+  "line": "Read your Todoist tasks, tick them off and add new ones.",
   "tags": [
     "Connection",
     "Daily"
@@ -18,19 +18,19 @@
     }
   ],
   "summary": {
-    "message": "Your tools and agents read your Todoist tasks through this connection, and tick them off or add new ones.",
-    "keeps": "The token is kept in Hewn's secret store, not in the tool.",
+    "message": "Read your Todoist tasks, tick them off and add new ones.",
+    "keeps": "The token is kept in the secret store.",
     "reaches": "Requests go to Todoist's API (api.todoist.com) with your token, to read tasks and projects, complete a task and add one.",
     "findings": [
       {
         "kind": "warn",
         "title": "The token can do anything in your Todoist",
-        "detail": "Todoist has one kind of API token, and it isn't limited. Only this connection's seven operations use it, and none of them edits or deletes."
+        "detail": "Todoist has one kind of API token, and it isn't limited. The seven operations of the Todoist connection use it, and none of them edits or deletes."
       },
       {
         "kind": "warn",
         "title": "What your tasks say is passed on as it is",
-        "detail": "A task's text can come from someone you share a project with, or from an email you forwarded to Todoist. It goes as it is to the tools and agents that call this connection."
+        "detail": "A task's text can come from someone you share a project with, or from an email you forwarded to Todoist. It goes as it is to the apps and agents that use the Todoist connection."
       },
       {
         "kind": "ok",
@@ -41,13 +41,13 @@
       },
       {
         "kind": "ok",
-        "title": "Requests go only to api.todoist.com, the one host allowed"
+        "title": "Requests go to api.todoist.com, the one host allowed"
       }
     ]
   },
   "secret": {
     "title": "Your Todoist API token",
-    "kind": "One per account · you copy it in Todoist",
+    "kind": "One per account, copied from Todoist",
     "can": [
       {
         "what": "Tasks and projects",
@@ -55,7 +55,7 @@
         "tone": "warn"
       },
       {
-        "what": "What this connection does",
+        "what": "What the connection does",
         "word": "read, tick off, add",
         "tone": "yes"
       },
@@ -65,7 +65,7 @@
         "tone": "no"
       }
     ],
-    "note": "The token can do anything in your Todoist: only this connection's operations limit what it does.",
+    "note": "The token can do anything in your Todoist. The connection's operations limit what is done with it.",
     "where": "https://app.todoist.com/app/settings/integrations/developer"
   }
 }

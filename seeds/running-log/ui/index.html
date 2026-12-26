@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Running Log</title>
   <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="/_platform/parts.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,10 +13,10 @@
     <div class="top-wrap">
       <header class="top">
         <span class="mark" aria-hidden="true">
-          <svg viewBox="0 0 5 5" shape-rendering="crispEdges"><path d="M4 0h1v5H0V4h1V3h1V2h1V1h1z"/></svg>
+          <svg class="glyph" viewBox="-0.2 -0.2 5.2 5.2" fill="currentColor" aria-hidden="true"><rect x="4" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="4" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="4" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="4" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="4" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="4" width="0.8" height="0.8" rx="0.08"/></svg>
         </span>
         <div class="top-text">
-          <h1>Running log</h1>
+          <h1>Running Log</h1>
           <p class="tagline" id="tagline">&nbsp;</p>
         </div>
         <div class="streak" id="streak" hidden></div>
@@ -40,7 +41,7 @@
 
     <section class="entry" aria-labelledby="log-h">
       <div class="entry-head">
-        <h2 id="log-h">Log a run</h2>
+        <h2 id="log-h">New run</h2>
         <button type="button" class="chip plain repeat" id="repeat" hidden></button>
       </div>
       <form id="run-form" novalidate autocomplete="off">
@@ -65,13 +66,12 @@
           <label class="dial-cell">
             <span class="label">Time</span>
             <span class="dial-input">
-              <input type="text" id="f-time" name="time" placeholder="28:30" required aria-describedby="time-hint form-error">
+              <input type="text" id="f-time" name="time" placeholder="28:30" required aria-describedby="form-error">
             </span>
           </label>
-          <p class="time-hint" id="time-hint">Time as mm:ss or h:mm:ss</p>
         </div>
         <label class="field note-field">
-          <span class="label">Note <span class="opt">optional</span></span>
+          <span class="label">Note</span>
           <input type="text" id="f-note" name="notes" placeholder="How did it feel?" maxlength="280">
         </label>
         <div class="notice danger" id="form-error" role="alert" hidden></div>
@@ -87,12 +87,12 @@
 
     <section class="trace" aria-labelledby="trace-h">
       <div class="trace-head">
-        <h2 id="trace-h">Runs over time</h2>
+        <h2 id="trace-h">Trend</h2>
         <div class="keys" aria-hidden="true">
           <span class="key k-dist"><i></i>Distance</span>
           <span class="key k-pace"><i></i>Pace</span>
           <span class="key k-best"><i></i>Best</span>
-          <span class="key k-avg"><i></i>Avg</span>
+          <span class="key k-avg"><i></i>Average</span>
         </div>
         <div class="segmented" role="group" aria-label="Time span" id="ranges">
           <button type="button" data-range="3m" aria-pressed="true">3 months</button>
@@ -107,14 +107,14 @@
       <div class="tip" id="tip" role="tooltip" hidden></div>
     </section>
 
-    <section class="runs" aria-labelledby="runs-h">
+    <section class="runs" id="runs" aria-labelledby="runs-h">
       <div class="runs-head">
         <h2 id="runs-h">Runs</h2>
         <span class="runs-count" id="runs-count"></span>
       </div>
       <div class="sheet">
         <div class="ledger-head" aria-hidden="true">
-          <span>Day</span><span>Distance</span><span class="r">Time</span><span class="r">Pace</span><span>Note</span>
+          <span>Day</span><span>Distance</span><span class="r">Time</span><span class="r">Pace</span><span>Note</span><span></span>
         </div>
         <ol class="ledger" id="ledger"></ol>
       </div>

@@ -59,4 +59,10 @@ export const operations = {
       averagePaceSecondsPerKm: r.km > 0 ? Math.round(r.s / r.km) : null,
     };
   },
+
+  "delete_run@1"(input: { runId: string }, { db }: Ctx) {
+    const r = db.prepare("DELETE FROM runs WHERE id = ?").run(input.runId);
+    if (!r.changes) throw new Error("No run with that id.");
+    return { deleted: true, runId: input.runId };
+  },
 };

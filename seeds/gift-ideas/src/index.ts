@@ -610,8 +610,8 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
         },
         maxTokens: 4000,
       });
-    } catch (e) {
-      throw new Error(`Couldn't get suggestions right now: ${e instanceof Error ? e.message : String(e)}`);
+    } catch {
+      throw new Error("Couldn't get suggestions right now.");
     }
     const { suggestions, excluded } = parseSuggestions(reply, gifts.map((g) => g.idea), count);
     return { person_id: person.id, count: suggestions.length, excluded, suggestions };
@@ -716,7 +716,7 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
     const next = first ? { ...first, unit: first.days === 1 ? "day" : "days", when: first.days === 0 ? "today" : first.days === 1 ? "tomorrow" : `in ${first.days} days` } : null;
     const bought = list.filter((u) => u.person_id !== null && u.ready === "bought").length;
     const text = first
-      ? `Coming up: ${rows.slice(0, 8).map((r) => `${r.who}, ${r.what}, ${r.when} (${r.status})`).join("; ")}.`.slice(0, 2000)
+      ? `Coming up: ${rows.slice(0, 8).map((r) => `${r.who}, ${r.what}, ${r.when} (${r.status})`).join(". ")}.`.slice(0, 2000)
       : `${empty}.`;
     return {
       text,

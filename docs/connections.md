@@ -49,7 +49,7 @@ On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), as
 Issue Tracker, in Official Apps, follows issues on GitHub through this connection. Install the connection first: Issue Tracker's page in Official Apps says so, with a link to it, and its **Install** waits until you have it.
 - **Follow:** a repository (`owner/name`, its open issues) or one issue or pull request (`owner/name#12`), or paste its GitHub link. What is there when you start following doesn't count as new.
 - **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date. Its sample data follows three public repositories (Hewn, workerd and the Model Context Protocol). They show as not fetched yet until you press Refresh: they are fetched like any you follow.
-- **Since you last looked:** each issue says what changed: new, closed, reopened, new comments, labels, a new title. **Looked at** clears it, for one issue or all.
+- **Since you last looked:** each issue says what changed: new, closed, reopened, new comments, labels, a new title. **Mark looked at** clears it, for one issue or **Mark all looked at** for all.
 - **Yours:** a priority (urgent, high, normal, low) and a note on each issue. They stay in the app: GitHub never sees them.
 - **Needs you:** every issue with something new since you looked, the ones you marked urgent or high first. A priority on its own doesn't put an issue there. The page, the widget and your agents (`needs_attention`) get the same list.
 
@@ -91,7 +91,7 @@ Install [Daily Brief](#daily-brief), ask for an app that uses it ("Message me on
 With Daily Brief, in Official Apps, you get one short message a day through this connection, with a line or two from the Official Apps you have. Install the connection first: Daily Brief's **Install** waits until you have it.
 - **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#official-tools), how many issues need you, from [Issue Tracker](#issue-tracker), your overdue tasks and today's, from [Todoist Today](#todoist-today), last night and the training and recovery trend, from [Garmin Trend](#garmin-trend), and what's open in your backlog, from [Notion Backlog](#notion-backlog). Each is optional: an app you don't have, haven't allowed it to read yet, or have from before Hewn 0.5 (which has no lines to give) is left out with no error. Once you install one, allow Daily Brief to read it on Daily Brief's Info page, under **Allowed to**. If your Habits is from before 0.5, update it on Habits' page first, then allow it on Daily Brief's Info page as above.
 - **Its page:** the brief as it would go now, **Send now**, a switch for each line, and every brief it sent, with why when one didn't go.
-- **Each morning:** the brief goes only when you press **Send now** or a schedule runs it. On its page, under **Schedules**, press **+ Add schedule** and pick `send_brief`, daily at the time you want it.
+- **Schedule:** the brief goes when you press **Send now** or a schedule runs it. To get it each morning, add a schedule in **Info › Schedules**.
 
 Apps you build yourself aren't in the brief. To add your own apps to it, open **Change…** on Daily Brief and describe what you'd like. An app gives lines through an operation `brief_lines@1`, which takes no input and returns up to five lines, each `{ "id", "label", "text" }`, and Daily Brief names it in its `requires.capabilities` as optional.
 
@@ -116,7 +116,7 @@ On its own it shows nothing on Home. Install [Garmin Trend](#garmin-trend), ask 
 ### Garmin Trend
 
 Garmin Trend, in Official Apps, shows how training and recovery are trending, from the last four weeks read through this connection. Install the connection first: Garmin Trend's page in Official Apps says so, with a link to it, and its **Install** waits until you have it.
-- **The trend:** training time, sleep, overnight HRV, Body Battery charged overnight and steps. Each one compares the last 7 days with the 3 weeks before: up, down, or about the same (within 5%). Its 28 days are drawn as a small line beside it. Above them, one sentence sums it up ("More training than the 3 weeks before; recovery is down.").
+- **The trend:** training time, sleep, overnight HRV, Body Battery charged overnight and steps. Each one compares the last 7 days with the 3 weeks before: up, down, or about the same (within 5%). Its 28 days are drawn as a small line beside it. Above them, one sentence sums it up ("More training than the 3 weeks before. Recovery is down.").
 - **Last night:** HRV with Garmin's status, time asleep with the sleep score, and how much the Body Battery charged.
 - **Week by week:** training time stacked by kind of activity, and sleep split into deep, REM and light.
 - **On Home:** its widget's small size shows last night's HRV, with Garmin's status and time asleep. The medium size adds each measure's direction over the last 7 days. The large size shows the sentence that sums it up, each measure's direction and the four weeks' training time.

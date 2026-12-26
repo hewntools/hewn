@@ -87,12 +87,12 @@
 
   /* ---------- API ---------- */
   async function call(op, input) {
-    if (!window.hewn || typeof window.hewn.call !== "function") throw new Error("Can't reach your running log right now.");
+    if (!window.hewn || typeof window.hewn.call !== "function") throw new Error("Couldn't connect.");
     let out;
     try { out = await window.hewn.call(op, input || {}); }
-    catch (e) { throw new Error("Can't reach your running log right now."); }
-    if (!out) throw new Error("Something went wrong. Try again.");
-    if (out.error) throw new Error(out.message || "Something went wrong. Try again.");
+    catch (e) { throw new Error("Couldn't connect."); }
+    if (!out) throw new Error("Something went wrong.");
+    if (out.error) throw new Error(out.message || "Something went wrong.");
     return out.result;
   }
 
@@ -144,7 +144,7 @@
     const runs = state.runs;
     const streakEl = $("#streak");
     if (!runs.length) {
-      el.textContent = "Log your first run to start the trace.";
+      el.innerHTML = "&nbsp;";
       streakEl.hidden = true;
       return;
     }
@@ -155,7 +155,7 @@
     if (diff <= 0) when = diff === 0 ? "today" : rtf.format(-diff, "day");
     else if (diff < 14) when = rtf.format(-diff, "day");
     else when = rtf.format(-Math.round(diff / 7), "week");
-    el.innerHTML = `Last run <b>${esc(when)}</b>, ${esc(fmtKm(last.distanceKm))} km. ${runs.length} ${runs.length === 1 ? "run" : "runs"} on the log.`;
+    el.innerHTML = `Last run <b>${esc(when)}</b>, ${esc(fmtKm(last.distanceKm))} km`;
 
     // 12-week streak strip: one tile per week, shaded by volume
     const streak = weekStreak(runs);
@@ -360,17 +360,7 @@
     const box = $("#chart");
     hideTip();
     if (!state.runs.length) {
-      box.innerHTML = `<div class="trace-empty">
-        <svg viewBox="0 0 160 60" aria-hidden="true">
-          <line x1="4" y1="54" x2="156" y2="54" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 4"/>
-          ${[18, 30, 22, 40, 26, 46].map((h, i) => `<rect x="${14 + i * 24}" y="${54 - h}" width="10" height="${h}" rx="2" fill="var(--ember)" opacity="${0.18 + i * 0.06}"/>`).join("")}
-          <path d="M19 26 C31 22 55 26 67 24 S103 12 115 16 S133 11 139 9" fill="none" stroke="var(--lake)" stroke-width="2" stroke-dasharray="4 4" opacity=".5"/>
-        </svg>
-        <strong>Your runs will draw here</strong>
-        <p>Each run adds a bar for distance and a point on the pace line.</p>
-        <button type="button" class="primary" id="empty-log">Log your first run</button>
-      </div>`;
-      $("#empty-log").addEventListener("click", () => { $("#f-dist").focus(); $("#f-dist").scrollIntoView({ block: "center", behavior: "smooth" }); });
+      box.innerHTML = `<div class="trace-empty">${GLYPH}<strong>No runs yet.</strong></div>`;
       return;
     }
 
@@ -383,8 +373,7 @@
     }).sort((a, b) => (a.date < b.date ? -1 : 1));
 
     if (!inRange.length) {
-      box.innerHTML = `<div class="trace-empty"><strong>No runs in this span</strong>
-        <p>Your latest run is further back.</p>
+      box.innerHTML = `<div class="trace-empty"><strong>No runs in this span.</strong>
         <button type="button" id="see-all">Show all runs</button></div>`;
       $("#see-all").addEventListener("click", () => setRange("all"));
       return;
@@ -562,6 +551,9 @@
   }
   function hideTip() { const t = $("#tip"); if (t) t.hidden = true; }
 
+  /* Running Log's own glyph, in separate pixels as Home draws it. */
+  const GLYPH = '<svg class="glyph" viewBox="-0.2 -0.2 5.2 5.2" fill="currentColor" aria-hidden="true"><rect x="4" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="4" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="4" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="4" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="4" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="4" width="0.8" height="0.8" rx="0.08"/></svg>';
+
   /* ---------- rendering: ledger (split sheet, by week) ---------- */
   const STAR = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0l1.5 3.2 3.5.4-2.6 2.4.7 3.5L5 7.8 1.9 9.5l.7-3.5L0 3.6l3.5-.4z"/></svg>';
 
@@ -578,9 +570,10 @@
     const list = $("#ledger");
     const runs = state.runs.slice().reverse();
     $("#runs-count").textContent = runs.length ? `${runs.length} ${runs.length === 1 ? "run" : "runs"}` : "";
-    $(".ledger-head").hidden = !runs.length;
+    // No runs: the trend above says so, and the list shows nothing.
+    $("#runs").hidden = !runs.length;
     if (!runs.length) {
-      list.innerHTML = `<li class="ledger-empty">No runs yet. Your runs will be listed here, newest first, week by week.</li>`;
+      list.innerHTML = "";
       $("#show-all").hidden = true;
       return;
     }
@@ -617,6 +610,7 @@
         <div class="r-time r" aria-label="Time ${esc(fmtDur(r.durationSeconds))}">${esc(fmtDur(r.durationSeconds))}</div>
         <div class="r-pace r${isFast ? " best" : ""}" aria-label="Pace ${pace} per km">${pace}<small>/km</small></div>
         <div class="r-note${!r.notes && !tags.length ? " no-note" : ""}">${r.notes ? `<span class="txt">${esc(r.notes)}</span>` : ""}${tags.join("")}</div>
+        <button type="button" class="del-x" data-del="${esc(r.runId)}" title="Delete" aria-label="Delete the run of ${esc(dfFull.format(d))}, ${esc(fmtKm(r.distanceKm))} km"></button>
       </li>`);
     }
     list.innerHTML = html.join("");
@@ -722,14 +716,56 @@
     await load();
   });
 
-  function toast(msg) {
+  function toast(msg, action) {
     const region = $("#toasts");
     const t = document.createElement("div");
     t.className = "toast";
-    t.textContent = msg;
+    const words = document.createElement("span");
+    words.textContent = msg;
+    t.appendChild(words);
+    if (action) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "sm";
+      b.textContent = action.label;
+      b.addEventListener("click", () => { t.remove(); action.run(); });
+      t.appendChild(b);
+    }
     region.appendChild(t);
-    setTimeout(() => t.remove(), 3200);
+    setTimeout(() => t.remove(), action ? 7000 : 3200);
   }
+
+  /* ---------- delete: a run goes at once, with Undo in a toast that records it again as it was ---------- */
+  $("#ledger").addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-del]");
+    if (!btn) return;
+    const run = state.runs.find((r) => r.runId === btn.dataset.del);
+    if (!run) return;
+    btn.disabled = true;
+    try {
+      await call("delete_run", { runId: run.runId });
+    } catch (err) {
+      btn.disabled = false;
+      toast(err.message);
+      return;
+    }
+    await load();
+    toast("Run deleted", {
+      label: "Undo",
+      run: async () => {
+        const back = { distanceKm: run.distanceKm, durationSeconds: run.durationSeconds, date: run.date };
+        if (run.notes) back.notes = run.notes;
+        try {
+          const res = await call("record_run", back);
+          state.fresh = res && res.runId;
+        } catch (err) {
+          toast(err.message);
+          return;
+        }
+        await load();
+      },
+    });
+  });
 
   /* ---------- range, list toggles ---------- */
   function setRange(r) {
@@ -770,7 +806,7 @@
       state.loaded = true;
       $("#load-error").hidden = true;
     } catch (err) {
-      $("#load-error-text").textContent = `Couldn't load your runs. ${err.message}`;
+      $("#load-error-text").textContent = "Couldn't load your runs.";
       $("#load-error").hidden = false;
     }
     renderAll();

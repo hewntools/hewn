@@ -111,12 +111,26 @@
         state.ids[box] = null;
       } else {
         const r = id === null ? await call("add_draft", { title, body }) : await call("update_draft", { id, title, body });
-        if (r.error) return void toast(r.error);
+        if (r.error) return void unkept(box);
         state.ids[box] = r.result.id;
       }
+      kept();
       await load();
     });
     return state.keeping;
+  }
+
+  /** What's typed couldn't be kept: the box turns red, with Couldn't save and Try again under it (#666). */
+  function unkept(box) {
+    if (box !== state.box) return void toast("A draft couldn't be saved.");
+    $("box").classList.add("failed");
+    const again = h("button", { type: "button", onclick: () => keep() }, "Try again");
+    $("unkept").replaceChildren(h("span", {}, "Couldn't save"), again);
+    $("unkept").hidden = false;
+  }
+  function kept() {
+    $("box").classList.remove("failed");
+    $("unkept").hidden = true;
   }
 
   function drawBox() {
@@ -140,6 +154,7 @@
     if (state.dirty) keep();
     state.box++;
     state.ids[state.box] = d.id;
+    kept();
     $("text").value = d.body ? `${d.title}\n\n${d.body}` : d.title;
     $("after").hidden = true;
     drawBox();
@@ -149,6 +164,7 @@
 
   function newDraft() {
     state.box++;
+    kept();
     $("text").value = "";
     drawBox();
     render();
@@ -261,7 +277,7 @@
     if (github.status === "missing") {
       box.replaceChildren(h("p", {}, "Following your issues needs ", githubConnection(), "."), h("a", { class: "btn sm", href: "/#/new/tools/github" }, h("span", {}, "Add ", githubConnection(16))));
     } else if (github.status === "not_ready") {
-      box.replaceChildren(h("p", {}, "The ", window.hewnCapRef("GitHub", GITHUB), " connection has no secret yet. Add it in Connections."), h("a", { class: "btn sm", href: "/#/connections" }, "Open Connections"));
+      box.replaceChildren(h("p", {}, "The ", window.hewnCapRef("GitHub", GITHUB), " connection has no token yet."), h("a", { class: "btn sm", href: "/#/connections" }, "Open Connections"));
     } else if (github.status === "failed") {
       box.className = "notice danger";
       box.replaceChildren(h("p", {}, github.error ?? "GitHub couldn't be read."), h("button", { type: "button", class: "sm", onclick: () => refresh(false) }, "Try again"));
@@ -314,7 +330,7 @@
       ...changed.map((i) =>
         issueRow(i, [
           h("span", { class: "row-what" }, i.changes.map((c) => h("span", { class: `ch ${TONE[c.kind]}` }, c.text))),
-          h("button", { type: "button", class: "tick", "aria-label": `Looked at #${i.number}`, title: "Looked at", onclick: () => seen(i.number) }, "✓"),
+          h("button", { type: "button", class: "tick", "aria-label": `Mark #${i.number} as seen`, title: "Mark as seen", onclick: () => seen(i.number) }, "✓"),
         ], " news"),
       ),
     );

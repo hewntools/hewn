@@ -32,7 +32,7 @@
       {
         "kind": "warn",
         "title": "Issues on GitHub are public",
-        "detail": "What you post can be read by anyone. The app says so above the Post on GitHub button."
+        "detail": "What you post can be read by anyone. A line above the Post on GitHub button says so."
       },
       {
         "kind": "warn",
@@ -42,7 +42,7 @@
       {
         "kind": "ok",
         "title": "No requests go out from the app itself",
-        "detail": "Everything from GitHub comes through the connection, which holds the token."
+        "detail": "Everything from GitHub comes through the GitHub connection, which holds the token."
       },
       {
         "kind": "ok",

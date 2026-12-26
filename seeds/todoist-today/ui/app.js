@@ -150,18 +150,18 @@
 
   async function add(ev) {
     ev.preventDefault();
-    const content = $("add-content").value.trim();
-    if (!content) return;
-    const when = $("add-when").value.trim();
-    $("add-go").disabled = true;
-    const r = await call("add", { content, ...(when ? { due_string: when } : {}) });
-    $("add-go").disabled = false;
+    // One box, Enter adds (#666): due today, as Todoist Today is.
+    const box = $("add-content");
+    const content = box.value.trim();
+    if (!content || box.readOnly) return;
+    box.readOnly = true;
+    const r = await call("add", { content });
+    box.readOnly = false;
     if (r.error) return toast(r.error);
     const { added, ...rest } = r.result;
     data = rest;
     draw();
-    $("add-content").value = "";
-    $("add-when").value = "";
+    box.value = "";
     toast(added.today ? `“${added.content}” is in Todoist, for today.` : `“${added.content}” is in Todoist${added.due_date ? `, due ${short(added.due_date)}` : ""}.`);
   }
 

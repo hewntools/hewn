@@ -8,7 +8,7 @@ const call = (operation, input = {}) =>
     body: JSON.stringify({ operation, input }),
   })
     .then((r) => r.json())
-    .catch(() => ({ error: "network", message: "Couldn't reach Hewn. Check the connection and try again." }));
+    .catch(() => ({ error: "network", message: "Couldn't connect. Try again." }));
 
 const $ = (id) => document.getElementById(id);
 const PAGE = 50;
@@ -79,15 +79,38 @@ function formatDate(iso) {
   return dateFmt.format(day(iso));
 }
 
+// A date box: the day in your own words over the date input, which opens the picker.
+const fieldDateFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long", year: "numeric" });
+function dateBox(input) {
+  const text = input.closest(".date-box").querySelector(".date-text");
+  const show = () => (text.textContent = !input.value ? "" : input.value === localToday() ? "Today" : fieldDateFmt.format(day(input.value)));
+  input.addEventListener("input", show);
+  input.addEventListener("change", show);
+  input.addEventListener("click", () => {
+    try {
+      input.showPicker?.();
+    } catch {}
+  });
+  show();
+  return show;
+}
+
 function showError(box, message) {
   box.textContent = message || "Something went wrong.";
   box.hidden = false;
 }
 
-function toast(message) {
-  const t = el("div", { class: "toast", role: "status", text: message });
+function toast(message, action) {
+  const t = el("div", { class: "toast", role: "status" }, el("span", { text: message }));
+  if (action) t.append(el("button", { type: "button", class: "sm", text: action.label, onclick: () => (t.remove(), action.run()) }));
   $("toasts").append(t);
-  setTimeout(() => t.remove(), 3200);
+  setTimeout(() => t.remove(), action ? 7000 : 3200);
+}
+
+// A quote said before the kid was born can't be saved: say so in words, not dates.
+function beforeBirth(kidId, saidOn) {
+  const k = state.kids.find((x) => x.id === kidId);
+  return k?.birthdate && saidOn < k.birthdate ? `That's before ${k.name} was born.` : null;
 }
 
 function kidVars(id) {
@@ -115,7 +138,8 @@ function ageNode(age) {
 async function loadKids() {
   const r = await call("list_kids");
   if (r.error) return r;
-  state.kids = Array.isArray(r.result) ? r.result : [];
+  // In the order they were added, as Home's widget has them.
+  state.kids = (Array.isArray(r.result) ? r.result : []).sort((a, b) => a.id - b.id);
   if (state.lastKidId === null || !state.kids.some((k) => k.id === state.lastKidId)) {
     // Default to whoever was quoted last.
     const recent = [...state.kids].filter((k) => k.last_quote_at).sort((a, b) => (a.last_quote_at < b.last_quote_at ? 1 : -1))[0];
@@ -179,7 +203,6 @@ function renderKidCard(open) {
   card.hidden = !open;
   $("kids-intro").hidden = hasKids;
   $("kid-done").hidden = !hasKids;
-  $("kid-list").textContent = hasKids ? `Added: ${state.kids.map((k) => k.name).join(", ")}` : "";
 }
 
 $("kid-form").addEventListener("submit", async (e) => {
@@ -202,6 +225,7 @@ $("kid-form").addEventListener("submit", async (e) => {
   state.lastKidId = r.result.id;
   $("kid-name").value = "";
   $("kid-birthdate").value = "";
+  showBirthdate();
   await loadKids();
   toast(`${r.result.name} added`);
   renderAll(true);
@@ -233,6 +257,8 @@ $("quote-form").addEventListener("submit", async (e) => {
   }
   if (state.lastKidId === null) return showError(err, "Pick who said it.");
   const input = { text, kid: state.lastKidId, said_on: $("said-on").value || localToday() };
+  const early = beforeBirth(state.lastKidId, input.said_on);
+  if (early) return showError(err, early);
   const context = $("context").value.trim();
   if (context) input.context = context;
   const btn = $("quote-save");
@@ -243,11 +269,15 @@ $("quote-form").addEventListener("submit", async (e) => {
   $("text").value = "";
   $("context").value = "";
   $("said-on").value = localToday();
+  showSaidOn();
   toast(`Saved ${r.result.kid}'s quote`);
   await Promise.all([loadKids(), refreshQuotes()]);
   renderKidFilter();
   $("text").focus();
 });
+
+const showSaidOn = dateBox($("said-on"));
+const showBirthdate = dateBox($("kid-birthdate"));
 
 // Enter saves; Shift+Enter makes a new line.
 $("text").addEventListener("keydown", (e) => {
@@ -287,88 +317,147 @@ function quoteRow(q) {
       avatar(q.kid_id, q.kid),
       el("div", { class: "q-who" }, el("span", { class: "q-name", text: q.kid }), q.context ? el("span", { class: "q-ctx", text: q.context }) : null),
       el("div", { class: "q-when" }, ageNode(q.age_at_time), el("span", { class: "q-date", text: formatDate(q.said_on) })),
+      el("button", { type: "button", class: "del-x", title: "Delete", "aria-label": `Delete "${q.text.slice(0, 40)}"`, onclick: (e) => deleteQuote(q, e.currentTarget) }),
     ),
   );
 }
 
+// A quote goes at once, with Undo in a toast: Undo writes it back as it was.
+async function deleteQuote(q, btn) {
+  btn.disabled = true;
+  const r = await call("delete_quote", { id: q.id });
+  if (r.error) {
+    btn.disabled = false;
+    return toast(r.message || "Couldn't delete it.");
+  }
+  if (state.editing === q.id) state.editing = null;
+  await Promise.all([loadKids(), refreshQuotes()]);
+  toast("Quote deleted", {
+    label: "Undo",
+    run: async () => {
+      const back = await call("add_quote", { text: q.text, kid: q.kid_id, said_on: q.said_on, ...(q.context ? { context: q.context } : {}) });
+      if (back.error) return toast(back.message || "Couldn't put it back.");
+      await Promise.all([loadKids(), refreshQuotes()]);
+    },
+  });
+}
+
+// Each box saves when it's left (#666): no Save button, and nothing says it saved. One that couldn't save turns red,
+// with why, and Try again when trying again could help. Saves go one after another.
+let saving = Promise.resolve();
+function saveOnLeave(field, { read, save }) {
+  let saved = read();
+  const line = el("div", { class: "field-error", "aria-live": "polite" });
+  const clear = () => {
+    field.classList.remove("failed");
+    line.remove();
+  };
+  const fail = (message, retry) => {
+    if (!field.isConnected) return toast("A change didn't save. Try again.");
+    field.classList.add("failed");
+    line.replaceChildren(el("span", { text: message }), retry ? el("button", { type: "button", text: "Try again", onclick: run }) : null);
+    field.append(line);
+  };
+  async function run() {
+    let value;
+    try {
+      value = read();
+    } catch (err) {
+      return fail(err.message, false);
+    }
+    if (value === saved) return clear();
+    clear();
+    const before = saved;
+    saved = value; // a second event for the same change (change, then focusout) doesn't save it twice
+    const done = saving.then(() => save(value));
+    saving = done.catch(() => {});
+    try {
+      await done;
+    } catch (err) {
+      saved = before;
+      fail(err.message || "Couldn't save.", !err.final);
+    }
+  }
+  field.addEventListener("focusout", (e) => {
+    if (!field.contains(e.relatedTarget)) run();
+  });
+  field.addEventListener("change", run);
+}
+
 function editRow(q) {
-  const text = el("textarea", { maxlength: "500", required: true, "aria-label": "Quote" });
+  const text = el("textarea", { maxlength: "500", required: true });
   text.value = q.text;
-  const kid = el("select", { "aria-label": "Who said it" });
+  const kid = el("select");
   for (const k of state.kids) {
     const o = el("option", { value: String(k.id), text: k.name });
     if (k.id === q.kid_id) o.selected = true;
     kid.append(o);
   }
-  const date = el("input", { type: "date", required: true, "aria-label": "When" });
+  const date = el("input", { type: "date", required: true });
   date.value = q.said_on;
-  const context = el("input", { type: "text", maxlength: "200", placeholder: "at dinner", "aria-label": "Where or what was happening" });
+  const context = el("input", { type: "text", maxlength: "200", placeholder: "at dinner" });
   context.value = q.context ?? "";
-  const err = el("div", { class: "notice danger", role: "alert", hidden: true });
-  const save = el("button", { type: "submit", class: "primary", text: "Save" });
-  let armed = false;
-  const del = el("button", { type: "button", class: "danger", text: "Delete" });
-  del.addEventListener("click", async () => {
-    if (!armed) {
-      armed = true;
-      del.textContent = "Delete this quote for good?";
-      return;
-    }
-    del.disabled = true;
-    const r = await call("delete_quote", { id: q.id });
-    if (r.error) {
-      del.disabled = false;
-      return showError(err, r.message);
-    }
-    state.editing = null;
-    toast("Quote deleted");
-    await Promise.all([loadKids(), refreshQuotes()]);
+  const fields = {
+    text: el("label", { class: "field", style: "margin-top: 0" }, el("span", { class: "label", text: "Quote" }), text),
+    kid: el("label", { class: "field" }, el("span", { class: "label", text: "Who said it" }), kid),
+    date: el("label", { class: "field" }, el("span", { class: "label", text: "When" }), el("span", { class: "date-box" }, el("span", { class: "date-text", "aria-hidden": "true" }), date)),
+    context: el("label", { class: "field" }, el("span", { class: "label", text: "Where or what was happening" }), context),
+  };
+  let changed = false;
+  // A change the quote's own rules refuse says why, with no Try again: trying again wouldn't help.
+  const refuse = (message) => {
+    throw Object.assign(new Error(message), { final: true });
+  };
+  const update = async (change) => {
+    const r = await call("update_quote", { id: q.id, ...change });
+    if (r.error === "network") throw new Error("Couldn't save.");
+    if (r.error) refuse(r.message || "Couldn't save.");
+    changed = true;
+  };
+  saveOnLeave(fields.text, {
+    read: () => text.value.trim() || refuse("Write what they said."),
+    save: (v) => update({ text: v }),
   });
+  saveOnLeave(fields.kid, {
+    read: () => Number(kid.value),
+    save: (v) => {
+      const early = beforeBirth(v, date.value);
+      return early ? refuse(early) : update({ kid: v });
+    },
+  });
+  saveOnLeave(fields.date, {
+    read: () => date.value || refuse("Pick a day."),
+    save: (v) => {
+      const early = beforeBirth(Number(kid.value), v);
+      return early ? refuse(early) : update({ said_on: v });
+    },
+  });
+  saveOnLeave(fields.context, {
+    read: () => context.value.trim(),
+    save: (v) => update({ context: v || null }),
+  });
+  // Leaving the last box saves it before the list is drawn again.
+  const done = async () => {
+    document.activeElement?.blur();
+    await saving;
+    state.editing = null;
+    if (changed) await Promise.all([loadKids(), refreshQuotes()]);
+    else renderQuotes();
+  };
   const form = el(
     "form",
-    { class: "edit-form", novalidate: true },
-    el("label", { class: "field", style: "margin-top: 0" }, el("span", { class: "label", text: "Quote" }), text),
-    el(
-      "div",
-      { class: "two" },
-      el("label", { class: "field" }, el("span", { class: "label", text: "Who said it" }), kid),
-      el("label", { class: "field" }, el("span", { class: "label", text: "When" }), date),
-    ),
-    el("label", { class: "field" }, el("span", { class: "label", text: "Where or what was happening" }), context),
-    err,
-    el(
-      "div",
-      { class: "edit-actions" },
-      save,
-      el("button", { type: "button", class: "ghost", text: "Cancel", onclick: () => { state.editing = null; renderQuotes(); } }),
-      el("span", { class: "spacer" }),
-      del,
-    ),
+    { class: "edit-form", novalidate: true, onsubmit: (e) => e.preventDefault() },
+    fields.text,
+    el("div", { class: "two" }, fields.kid, fields.date),
+    fields.context,
+    el("div", { class: "edit-actions" }, el("button", { type: "button", class: "ghost", text: "Done", onclick: done })),
   );
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    err.hidden = true;
-    if (!text.value.trim()) return showError(err, "The quote can't be empty.");
-    if (!date.value) return showError(err, "Pick a date.");
-    save.disabled = true;
-    const r = await call("update_quote", {
-      id: q.id,
-      text: text.value.trim(),
-      kid: Number(kid.value),
-      said_on: date.value,
-      context: context.value.trim() || null,
-    });
-    save.disabled = false;
-    if (r.error) return showError(err, r.message);
-    state.editing = null;
-    toast("Saved");
-    await Promise.all([loadKids(), refreshQuotes()]);
-  });
+  dateBox(date);
   return el("li", { class: "q editing", style: kidVars(q.kid_id) }, form);
 }
 
-const BUBBLE_ART =
-  '<svg viewBox="0 0 64 52" aria-hidden="true"><path d="M8 4h36a6 6 0 0 1 6 6v18a6 6 0 0 1-6 6H22l-10 8v-8H8a6 6 0 0 1-6-6V10a6 6 0 0 1 6-6z" fill="var(--k0)" opacity=".9"/><path d="M30 18h26a5 5 0 0 1 5 5v13a5 5 0 0 1-5 5h-3v7l-8-7H30a5 5 0 0 1-5-5V23a5 5 0 0 1 5-5z" fill="var(--k1)" opacity=".85"/></svg>';
+// Kid Quotes' own glyph, in separate pixels as Home draws it.
+const GLYPH = '<svg class="glyph" viewBox="-0.2 -0.2 5.2 5.2" fill="currentColor" aria-hidden="true"><rect x="0" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="4" width="0.8" height="0.8" rx="0.08"/></svg>';
 
 function renderQuotes() {
   const list = $("quote-list");
@@ -385,10 +474,8 @@ function renderQuotes() {
         el(
           "div",
           { class: "empty-quotes" },
-          el("span", { html: BUBBLE_ART }),
-          el("strong", { text: "No quotes yet" }),
-          el("span", { text: "Write down the next funny thing they say." }),
-          el("button", { type: "button", class: "primary", text: "Add the first quote", onclick: () => $("text").focus() }),
+          el("span", { html: GLYPH }),
+          el("strong", { text: "No quotes yet." }),
         ),
       );
     }
@@ -512,12 +599,8 @@ function pickFromTimeline(q) {
 
 function renderInsight() {
   const box = $("insight");
+  // Only a kid you haven't written anything down from in a while.
   const parts = [];
-  const total = state.all.length;
-  if (state.kids.length > 1 && total > 1) {
-    const counts = state.kids.map((k) => ({ k, n: state.all.filter((q) => q.kid_id === k.id).length })).sort((a, b) => b.n - a.n);
-    if (counts[0].n > counts[1].n) parts.push(`${counts[0].k.name} has said the most: ${counts[0].n} of ${total}.`);
-  }
   const today = day(localToday());
   for (const k of state.kids) {
     const last = state.all.find((q) => q.kid_id === k.id); // newest first
@@ -686,6 +769,8 @@ function renderAll(keepKidCardOpen = false) {
 
 async function start() {
   $("said-on").value = localToday();
+  showSaidOn();
+  $("kid-birthdate").max = localToday();
   const r = await loadKids();
   if (r.error) {
     $("loading").hidden = true;

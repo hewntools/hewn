@@ -41,10 +41,10 @@
   async function call(operation, input) {
     try {
       const out = await hewn.call(operation, input);
-      if (!out || out.error) return { error: (out && out.message) || "Something went wrong. Try again." };
+      if (!out || out.error) return { error: (out && out.message) || "Something went wrong." };
       return { result: out.result };
     } catch {
-      return { error: "Couldn't reach Habits just now. Try again in a moment." };
+      return { error: "Couldn't connect." };
     }
   }
 
@@ -180,8 +180,6 @@
       el.hidden = true;
       return;
     }
-    const done = habits.filter((h) => h.done).length;
-    const left = total - done;
     const lanes = new Map(state.hist ? state.hist.habits.map((l) => [l.habitId, l]) : []);
     const q = (s) => `<q>${esc(s)}</q>`;
     let text;
@@ -189,20 +187,17 @@
     const record = habits
       .filter((h) => h.done && h.streak >= 3 && lanes.get(h.habitId) && lanes.get(h.habitId).best <= h.streak)
       .sort((a, b) => b.streak - a.streak)[0];
-    if (left === 0) {
-      text = total === 1 ? "Done for today. The chain grew by one link." : `Every chain grew by a link today.`;
-      if (record) text += ` ${q(record.name)} is at its best run yet: ${record.streak} days.`;
-    } else if (risk) {
+    // Only what the meter doesn't say already: a run at risk, or a new best.
+    if (risk) {
       text = `${q(risk.name)} has a ${risk.streak}-day run riding on today.`;
     } else if (record) {
       text = `New best for ${q(record.name)}: ${record.streak} days in a row.`;
-    } else if (done === 0) {
-      text = "Tap a habit when it's done, and its chain begins.";
     } else {
-      text = `${left} to go. ${done === 1 ? "One" : done} down already.`;
+      el.hidden = true;
+      return;
     }
     el.innerHTML = text;
-    el.classList.toggle("risk", !!risk && left > 0);
+    el.classList.toggle("risk", !!risk);
     el.hidden = false;
   }
 
@@ -247,19 +242,20 @@
 
   // ---------- Add ----------
 
+  // One box: Enter adds the habit.
+  let adding = false;
   $("add-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const input = $("add-name");
-    const btn = $("add-btn");
     const err = $("add-error");
     const name = input.value.trim();
-    if (!name) {
+    if (!name || adding) {
       input.focus();
       return;
     }
-    btn.disabled = true;
+    adding = true;
     const res = await call("add_habit", { name });
-    btn.disabled = false;
+    adding = false;
     if (res.error) {
       err.textContent = res.error;
       err.hidden = false;
@@ -299,9 +295,7 @@
     sec.hidden = false;
     // Before any habit has a past or a check-in the board is all promise: say so in the subtitle.
     const started = hist.habits.some((h) => h.days.length || h.since < state.today);
-    $("weeks-sub").textContent = started
-      ? "The last five weeks. Each day you check off links to the one before it; a missed day leaves a gap."
-      : "Your chains start today. Each day you check off links to the one before it, right here.";
+    $("weeks-sub").textContent = started ? "The last five weeks." : "Your chains start today.";
     const elapsedFrom = (h) => {
       const from = h.since > state.start ? h.since : state.start;
       return Math.max(1, Math.round((parse(state.today) - parse(from)) / 864e5) + 1);

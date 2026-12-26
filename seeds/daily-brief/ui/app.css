@@ -76,7 +76,7 @@ body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 .sent .failed .sent-meta, .sent li.failed .sent-meta { color: var(--danger); }
 .sent-why { margin: 0 0 var(--s2); color: var(--danger); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .sent-to { margin: 0 0 var(--s2); color: var(--text-2); font-size: var(--fs-sm); }
-.sent-text { margin: 0 0 var(--s3); padding: 10px 12px; border-radius: var(--radius); background: var(--dawn); font: var(--fs-sm)/1.45 system-ui, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sent-text { margin: 0 0 var(--s3); padding: 10px 12px; border-radius: var(--radius); background: var(--surface-2); font: var(--fs-sm)/1.45 system-ui, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 @media (max-width: 480px) {
   .dawn { padding: var(--s4) var(--s4) var(--s3); }

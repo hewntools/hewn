@@ -1,5 +1,5 @@
 {
-  "line": "Today's and overdue Todoist tasks, on Home",
+  "line": "See today's and overdue Todoist tasks, tick them off and add new ones.",
   "tags": [
     "Tasks",
     "Daily"
@@ -18,8 +18,8 @@
     }
   ],
   "summary": {
-    "message": "See today's and overdue Todoist tasks, and tick them off or add one from the app or Home.",
-    "keeps": "The last list read from Todoist (today's and overdue tasks, with their project names), when it was read, the tasks ticked off here today, and your time zone (so today is your today) are kept in the app.",
+    "message": "See today's and overdue Todoist tasks, tick them off and add new ones.",
+    "keeps": "The last list read from Todoist, when it was read, the tasks ticked off today and your time zone are kept in the app.",
     "reaches": "",
     "findings": [
       {

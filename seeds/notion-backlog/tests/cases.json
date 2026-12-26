@@ -13,7 +13,7 @@
   "operation": "widget_backlog",
   "expect": {
    "unpicked": true,
-   "text": "Notion Backlog has no database picked yet."
+   "text": "No Notion database is picked yet."
   }
  },
  {

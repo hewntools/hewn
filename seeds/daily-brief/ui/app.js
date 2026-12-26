@@ -4,7 +4,7 @@
 
   const $ = (id) => document.getElementById(id);
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-  const BY = { you: "you", schedule: "its schedule", agent: "an agent", tool: "another tool" };
+  const BY = { you: "you", schedule: "a schedule", agent: "an agent", tool: "another app" };
   const fmtWhen = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const fmtDay = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" });
 
@@ -16,7 +16,7 @@
       if (!out || out.error) return { error: (out && out.message) || "Something went wrong. Try again." };
       return { result: out.result };
     } catch {
-      return { error: "Couldn't reach Daily Brief just now. Try again in a moment." };
+      return { error: "Couldn't connect. Try again in a moment." };
     }
   }
 
@@ -78,26 +78,36 @@
   function noLines(tool) {
     const p = el("p", "group-none");
     const old = BEFORE_05.has(tool.id);
-    // Allowed to is on Daily Brief's Info page (••• › Info), not on this screen.
+    // Allowed to is in this app's Info (••• › Info), not on this page.
     // One way on, in order: have a version that gives lines (install it, or update one from before 0.5), then allow it.
-    p.append(
-      old
-        ? `No lines from ${tool.name} yet. Install ${tool.name} from Official Tools, or update it on its own page if you have it from before Hewn 0.5. Then allow it under `
-        : `No lines from ${tool.name} yet. Install ${tool.name} from Official Tools, then allow it under `,
-      el("b", "", "Allowed to"),
-      " on Daily Brief's Info page.",
-    );
+    p.append(old ? "No lines yet. Install or update it from Official Apps, then allow it in " : "No lines yet. Install it from Official Apps, then allow it in ", el("b", "", "Info › Allowed to"), ".");
     return p;
   }
+  // The apps that give lines, each named with its own glyph and hue (its icon.svg and manifest), as Hewn names one.
+  const HABITS = { glyph: "....#/...##/#.##./###../.#...", hue: 296 };
+  const ISSUE_TRACKER = { glyph: "####./###../####./#..../#....", hue: 205 };
+  const TODOIST_TODAY = { glyph: ".#.#./#####/#...#/#.#.#/#####", hue: 0 };
+  const GARMIN_TREND = { glyph: "....#/...#./.#.#./#.#../#####", hue: 274 };
+  const NOTION_BACKLOG = { glyph: "##.##/##.#./...../#.###/..##.", hue: 64 };
+  const REF = {
+    habits: () => window.hewnCapRef("Habits", HABITS),
+    "issue-tracker": () => window.hewnCapRef("Issue Tracker", ISSUE_TRACKER),
+    "todoist-today": () => window.hewnCapRef("Todoist Today", TODOIST_TODAY),
+    "garmin-trend": () => window.hewnCapRef("Garmin Trend", GARMIN_TREND),
+    "notion-backlog": () => window.hewnCapRef("Notion Backlog", NOTION_BACKLOG),
+  };
+  const nameOf = (tool) => (REF[tool.id] && window.hewnCapRef ? REF[tool.id]() : tool.name);
   function renderGroups() {
     const g = $("groups");
     g.replaceChildren();
     for (const tool of state.preview.tools) {
       const lines = state.preview.lines.filter((l) => l.tool === tool.id);
       const box = el("div", "group");
-      box.append(el("h3", "group-name", tool.name));
+      const head = el("h3", "group-name");
+      head.append(nameOf(tool));
+      box.append(head);
       if (!lines.length) {
-        if (tool.answered) box.append(el("p", "group-none", `${tool.name} has nothing for the brief today.`));
+        if (tool.answered) box.append(el("p", "group-none", "Nothing today."));
         else box.append(noLines(tool));
       }
       for (const l of lines) {

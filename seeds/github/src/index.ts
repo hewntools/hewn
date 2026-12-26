@@ -5,7 +5,7 @@
 type Ctx = { secrets: Record<string, string | undefined> };
 
 const API = "https://api.github.com";
-const NEW_TOKEN = "Make a fine-grained token at github.com/settings/personal-access-tokens/new (Repository access: Public repositories, no permissions) and paste it on this connection's page.";
+const NEW_TOKEN = "Make a fine-grained token at github.com/settings/personal-access-tokens/new (Repository access: Public repositories, no permissions) and paste it under Connections.";
 
 /** What went wrong with a request, with what to do about it. */
 class GitHubError extends Error {
@@ -33,11 +33,12 @@ async function get(ctx: Ctx, path: string, what: string): Promise<Response> {
     }
   })();
   // Hewn's own refusal (a host not approved, the network off) isn't GitHub's answer.
-  if (r.status === 403 && said.startsWith("egress denied")) throw new GitHubError(403, `Hewn didn't send the request: ${said.slice("egress denied: ".length)}.`);
-  if (r.status === 401) throw new GitHubError(401, `GitHub refused the token: it's wrong, expired or revoked. ${NEW_TOKEN}`);
+  if (r.status === 403 && said.startsWith("egress denied")) throw new GitHubError(403, `The request wasn't sent: ${said.slice("egress denied: ".length)}.`);
+  if (r.status === 401) throw new GitHubError(401, `GitHub refused the token. It's wrong, expired or revoked. ${NEW_TOKEN}`);
   if ((r.status === 403 || r.status === 429) && r.headers.get("x-ratelimit-remaining") === "0") {
     const reset = Number(r.headers.get("x-ratelimit-reset"));
-    throw new GitHubError(r.status, `GitHub's rate limit for this token is used up${Number.isFinite(reset) && reset > 0 ? ` until ${new Date(reset * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC` : ""}.`);
+    const minutes = Number.isFinite(reset) && reset > 0 ? Math.max(1, Math.ceil((reset * 1000 - Date.now()) / 60_000)) : 0;
+    throw new GitHubError(r.status, `GitHub's rate limit for this token is used up${minutes ? `. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}` : ""}.`);
   }
   if (r.status === 404) throw new GitHubError(404, `${what} isn't there, or this token can't read it.`);
   throw new GitHubError(r.status, `GitHub answered ${r.status} for ${what}${message ? `: ${message}` : ""}.`);
@@ -79,9 +80,9 @@ export const operations = {
     if (!ctx.secrets.GITHUB_TOKEN) return { status: "broken", detail: `No token yet. ${NEW_TOKEN}` };
     try {
       const r = await get(ctx, "/user", "the token's account");
-      const { login } = (await r.json()) as { login: string };
-      const expires = r.headers.get("github-authentication-token-expiration");
-      return { status: "connected", detail: `Reads as ${login}${expires ? `; the token expires ${expires}` : ""}.` };
+      // A status line only when it needs you: the expiry once it is two weeks off or closer.
+      const days = Math.ceil((Date.parse(r.headers.get("github-authentication-token-expiration") ?? "") - Date.now()) / 86_400_000);
+      return days <= 14 ? { status: "connected", detail: days <= 1 ? "The token expires within a day." : `The token expires in ${days} days.` } : { status: "connected" };
     } catch (e) {
       if (e instanceof GitHubError && e.status === 401) return { status: "expired", detail: e.message };
       return { status: "broken", detail: (e as Error).message };

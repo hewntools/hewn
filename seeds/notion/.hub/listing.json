@@ -1,5 +1,5 @@
 {
-  "line": "Read Notion databases, tick items off and add items",
+  "line": "Read your Notion databases, tick items off and add new ones.",
   "tags": [
     "Connection",
     "Tasks"
@@ -18,14 +18,14 @@
     }
   ],
   "summary": {
-    "message": "Your tools and agents read Notion databases through this connection, and tick items off or add new ones.",
-    "keeps": "The token is kept in Hewn's secret store, not in the tool.",
+    "message": "Read your Notion databases, tick items off and add new ones.",
+    "keeps": "The token is kept in the secret store.",
     "reaches": "Requests go to Notion's API (api.notion.com) with your token, to read databases and items, mark items done and add items.",
     "findings": [
       {
         "kind": "warn",
         "title": "What is in your Notion is passed on as it is",
-        "detail": "The text of the databases and items the token can see goes as it is to the tools and agents that call this connection. With a personal access token that is everything you can see in Notion."
+        "detail": "The text of the databases and items the token can see goes as it is to the apps and agents that use the Notion connection. With a personal access token that is everything you can see in Notion."
       },
       {
         "kind": "ok",
@@ -36,7 +36,7 @@
       },
       {
         "kind": "ok",
-        "title": "Requests go only to api.notion.com, the one host allowed"
+        "title": "Requests go to api.notion.com, the one host allowed"
       }
     ]
   },
@@ -50,17 +50,16 @@
         "tone": "yes"
       },
       {
-        "what": "The rest of your workspace",
-        "word": "none",
-        "tone": "no"
+        "what": "Your whole workspace, with a personal access token",
+        "word": "read, add",
+        "tone": "warn"
       },
       {
-        "what": "Edit or delete",
+        "what": "Delete or archive",
         "word": "none",
         "tone": "no"
       }
     ],
-    "note": "A personal access token sees your whole workspace: an internal connection token sees only what you share with it.",
     "where": "https://www.notion.so/profile/integrations"
   }
 }

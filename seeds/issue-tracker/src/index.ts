@@ -71,7 +71,7 @@ function changes(r: Row): Change[] {
   const is: string[] = JSON.parse(r.labels);
   const added = is.filter((l) => !was.includes(l));
   const removed = was.filter((l) => !is.includes(l));
-  const said = [added.length ? `labelled ${added.join(", ")}` : "", removed.length ? `unlabelled ${removed.join(", ")}` : ""].filter(Boolean).join("; ");
+  const said = [added.length ? `labelled ${added.join(", ")}` : "", removed.length ? `unlabelled ${removed.join(", ")}` : ""].filter(Boolean).join(" and ");
   if (said) out.push({ kind: "labels", text: said[0].toUpperCase() + said.slice(1) });
   if (r.seen_title !== null && r.seen_title !== r.title) out.push({ kind: "title", text: "Retitled" });
   return out;
@@ -350,15 +350,15 @@ export const operations = {
     const waiting = count === 0 && unfetched(db);
     const text =
       following === 0
-        ? "Issue Tracker follows nothing yet."
+        ? "Issue Tracker: nothing followed yet."
         : waiting
-          ? "Issue Tracker: nothing is fetched from GitHub yet. Press Refresh on its screen to fetch what it follows."
+          ? "Issue Tracker: nothing fetched from GitHub yet. Open the app to fetch it."
           : count === 0
-          ? `Issue Tracker: nothing needs your attention${failed ? `; ${plural(failed, "follow")} couldn't be fetched` : ""}${pending ? `; ${plural(pending, "follow")} not fetched yet` : ""}.`
+          ? `Issue Tracker: nothing needs your attention.${failed ? ` ${plural(failed, "follow")} couldn't be fetched.` : ""}${pending ? ` ${plural(pending, "follow")} not fetched yet.` : ""}`
           : `Issue Tracker: ${plural(count, "issue needs", "issues need")} your attention. ${all
               .slice(0, 8)
-              .map((i) => `${i.repo}#${i.number} ${i.title} (${i.reasons.join(", ")})`)
-              .join("; ")}${count > 8 ? `; and ${count - 8} more` : ""}.`;
+              .map((i) => `${i.repo}#${i.number} ${i.title} (${i.reasons.join(", ")}).`)
+              .join(" ")}${count > 8 ? ` And ${count - 8} more.` : ""}`;
     return {
       count,
       // The number shown: none while nothing is fetched yet.
