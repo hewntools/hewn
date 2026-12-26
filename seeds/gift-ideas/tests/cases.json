@@ -38,6 +38,7 @@
     { "person_name": null, "kind": "other", "name": "Wedding anniversary", "date": "2026-11-10", "days_until": 21, "ready": "none" }
   ] } },
   { "name": "upcoming wider window adds Christmas Eve per person", "operation": "upcoming", "version": 1, "input": { "today": "2026-10-20", "days": 70 }, "expect": { "count": 7 } },
+  { "name": "list_people lists the occasion that isn't anyone's", "operation": "list_people", "version": 1, "input": { "today": "2026-10-20" }, "expect": { "occasions": [{ "id": 1, "person_id": null, "name": "Wedding anniversary", "date": "11-10" }] } },
   { "name": "upcoming rejects too long window", "operation": "upcoming", "version": 1, "input": { "days": 1000 }, "expectError": true },
 
   { "name": "list_people sorts by next occasion", "operation": "list_people", "version": 1, "input": { "today": "2026-10-20" }, "expect": { "people": [

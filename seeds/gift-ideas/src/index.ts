@@ -481,7 +481,8 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
     });
     rows.sort((a, b) =>
       (a.next_occasion?.days_until ?? 9999) - (b.next_occasion?.days_until ?? 9999) || a.name.localeCompare(b.name));
-    return { today, people: rows };
+    // Occasions that aren't anyone's (an anniversary), whenever they fall, for the page's Shared occasions.
+    return { today, people: rows, occasions: occasions.filter((o) => o.person_id === null) };
   },
 
   "get_person@1": (input: { id: number; today?: string }, ctx: Ctx) => {

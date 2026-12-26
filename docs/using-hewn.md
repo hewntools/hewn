@@ -99,7 +99,7 @@ Everything an Official App keeps for you can be deleted, on its page and by an a
 
 - A row, such as a run, a quote or a gift, has its ✕. It goes at once, and **Undo** in the message that follows puts it back.
 - Something that holds more, such as a plant with its history or a kid with their quotes, has **Delete…** in its ⋯ menu. It asks first and says what goes with it.
-  - Kid Quotes' kids are listed in **Add a kid**.
+  - In Kid Quotes, open **Add a kid** to see your kids, each with its ⋯ menu.
   - In Gift Ideas, an occasion of your own has its ✕ in **Coming up**, and in its person's sheet. One that isn't anyone's, such as an anniversary, is under **Shared occasions**, below People.
 - To empty an app, sample data and all, use [Start over](sharing.md#start-over).
 

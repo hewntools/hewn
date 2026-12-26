@@ -313,14 +313,15 @@ function confirmDelete(title, text) {
 // A kid goes with their quotes, after asking. There's no Undo: it would have to write every quote back.
 async function deleteKid(k, more) {
   const n = k.quote_count ?? 0;
-  const ok = await confirmDelete(`Delete “${k.name}”?`, n === 1 ? `${k.name}'s 1 quote is deleted too.` : n ? `${k.name}'s ${n} quotes are deleted too.` : "");
+  const name = k.name.length > 40 ? `${k.name.slice(0, 39)}…` : k.name;
+  const ok = await confirmDelete(`Delete “${name}”?`, n === 1 ? `${name}'s 1 quote is deleted too.` : n ? `${name}'s ${n} quotes are deleted too.` : "");
   if (!ok) return more.focus();
   const r = await call("delete_kid", { kid: k.id });
-  if (r.error) return toast(r.message);
+  if (r.error) return toast(`Couldn't delete ${name}. Try again.`);
   if (state.filterKid === k.id) state.filterKid = null;
   if (state.lastKidId === k.id) state.lastKidId = null;
   await loadKids();
-  toast(`${k.name} deleted`);
+  toast(`${name} deleted`);
   renderAll(state.kids.length > 0);
   await refreshQuotes();
   $("kid-name").focus();

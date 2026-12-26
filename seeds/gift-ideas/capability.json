@@ -116,7 +116,7 @@
     {
       "name": "list_people",
       "version": 1,
-      "description": "See everyone you buy for, soonest occasion first. Each comes with the next occasion (birthday, Christmas Eve or a custom one), days until it, how ready it is, and counts of ideas and bought gifts.",
+      "description": "See everyone you buy for, soonest occasion first. Each comes with the next occasion (birthday, Christmas Eve or a custom one), days until it, how ready it is, and counts of ideas and bought gifts. Occasions that aren't anyone's come in occasions.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
@@ -127,6 +127,7 @@
         "type": "object",
         "required": ["today", "people"],
         "properties": {
+          "occasions": { "type": "array", "description": "Occasions that aren't anyone's, such as an anniversary, whenever they fall", "items": { "type": "object", "properties": { "id": { "type": "integer" }, "person_id": { "type": "null" }, "name": { "type": "string" }, "date": { "type": "string" } } } },
           "today": { "type": "string" },
           "people": {
             "type": "array",

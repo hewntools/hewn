@@ -214,6 +214,7 @@ async function refresh() {
     call("get_prepared"),
   ]);
   people = list.people;
+  shared = list.occasions ?? [];
   $("#loading").classList.add("hidden");
   $("#load-error").classList.add("hidden");
   $("#today-note").textContent = longTodayFmt.format(new Date(utcOf(today)));
@@ -237,14 +238,13 @@ async function refresh() {
   renderPersonPicker();
 }
 
-// Occasions of your own with no person (an anniversary), under People: each with its ✕, whenever it falls. A person's
-// own are in their sheet.
+// Occasions that aren't anyone's (an anniversary), under People, each with its ✕, whenever it falls (list_people gives
+// them all). A person's own are in their sheet.
+let shared = [];
 function renderShared() {
-  const seen = new Set();
-  const shared = lastYear.filter((u) => u.occasion_id && !u.person_id && !seen.has(u.occasion_id) && seen.add(u.occasion_id));
   $("#shared-occasions").innerHTML = shared.length ? `
     <h3 class="later-head">Shared occasions</h3>
-    <ul class="gifts">${shared.map((u) => `<li><div class="grow"><span>${esc(u.name)}</span><span class="sub">${esc(shortMonthDayFmt.format(new Date(utcOf(u.date))))}</span></div><button type="button" class="del-x" data-delete-occasion="${u.occasion_id}" aria-label="Delete ${esc(u.name)}"></button></li>`).join("")}</ul>` : "";
+    <ul class="gifts">${shared.map((o) => `<li><div class="grow"><span>${esc(o.name)}</span><span class="sub">${esc(occasionDate(o.date))}</span></div><button type="button" class="del-x" data-delete-occasion="${o.id}" aria-label="Delete ${esc(o.name)}"></button></li>`).join("")}</ul>` : "";
 }
 
 function birthdayFieldsOnce(form) {
@@ -439,11 +439,13 @@ function agendaRow(g) {
   const solo = soloPerson(g);
   const d = new Date(utcOf(g.date));
   const near = g.days_until <= 7;
-  const attrs = solo ? `class="occ link${near ? " near" : ""}" tabindex="0" role="button" data-person="${solo.person_id}"` : `class="occ${near ? " near" : ""}"`;
+  const x = g.items.length === 1 && g.items[0].occasion_id ? " has-x" : "";
+  const attrs = solo ? `class="occ link${near ? " near" : ""}${x}" tabindex="0" role="button" data-person="${solo.person_id}"` : `class="occ${near ? " near" : ""}${x}"`;
   const turning = g.turning ? ` <span class="turning">turns ${g.turning}</span>` : "";
   const withPerson = g.items.filter((u) => u.person_id);
-  // An occasion of your own (not a birthday or Christmas Eve) has its ✕.
-  const ownIds = g.items.every((u) => u.occasion_id) ? g.items.map((u) => u.occasion_id) : [];
+  // One occasion of your own (not a birthday or Christmas Eve) has its ✕. A row that groups several, one per person,
+  // has none: each is deleted in its person's sheet or under Shared occasions.
+  const ownId = g.items.length === 1 ? g.items[0].occasion_id : null;
   let chips;
   if (!withPerson.length) chips = `<span class="shared">Shared occasion</span>`;
   else chips = `<div class="chips">${withPerson.map((u) => {
@@ -461,7 +463,7 @@ function agendaRow(g) {
     <div class="tag" aria-hidden="true"><span class="tag-m">${esc(monthShortFmt.format(d))}</span><span class="tag-d">${d.getUTCDate()}</span></div>
     <div class="occ-main"><span class="occ-title">${esc(groupTitle(g))}${turning}</span>${chips}</div>
     <div class="occ-when"><span class="n">${daysText(g.days_until)}</span><span class="wd">${esc(weekdayFmt.format(d))}</span></div>
-    ${ownIds.length ? `<button type="button" class="del-x" data-delete-occasion="${ownIds.join(",")}" aria-label="Delete ${esc(groupTitle(g))}"></button>` : ""}
+    ${ownId ? `<button type="button" class="del-x" data-delete-occasion="${ownId}" aria-label="Delete ${esc(groupTitle(g))}"></button>` : ""}
   </li>`;
 }
 
@@ -618,7 +620,7 @@ async function deleteOccasions(btn, ids) {
     if (openId !== null) await renderPerson(openId);
     await refresh();
     const was = gone.filter(Boolean);
-    toast(was.length === 1 ? `${was[0].name} deleted` : "Occasion deleted", was.length ? {
+    toast(was.length ? `${was[0].name} deleted` : "Occasion deleted", was.length ? {
       label: "Undo",
       run: async () => {
         try {
@@ -651,6 +653,7 @@ function bindLists() {
     const root = $(id);
     root.addEventListener("click", openFrom);
     root.addEventListener("keydown", (e) => {
+      if (e.target.closest("[data-delete-occasion]")) return;
       if ((e.key === "Enter" || e.key === " ") && e.target.closest("[data-person]")) { e.preventDefault(); openFrom(e); }
     });
   }

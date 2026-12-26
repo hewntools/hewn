@@ -110,6 +110,9 @@
     .occ { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; grid-template-areas: "tag title when" "tag chips when"; gap: 6px 14px; align-items: start; padding: 12px 8px; margin: 0 -8px; border-radius: 12px; position: relative; }
     .occ > .tag { grid-area: tag; }
     .occ > .occ-when { grid-area: when; padding-top: 2px; }
+    /* An occasion of your own has its ✕ at the row's end. */
+    .occ.has-x { grid-template-columns: 48px minmax(0, 1fr) auto auto; grid-template-areas: "tag title when x" "tag chips when x"; }
+    .occ > .del-x { grid-area: x; align-self: center; }
     .occ-main { display: contents; }
     .occ-main > .occ-title { grid-area: title; }
     .occ-main > .chips, .occ-main > .shared { grid-area: chips; }
@@ -230,6 +233,7 @@
       .two { grid-template-columns: 1fr; }
       .birthday { grid-template-columns: 1fr 0.8fr 1fr; }
       .occ { grid-template-columns: 44px minmax(0, 1fr); grid-template-areas: "tag title" "tag when" "tag chips"; gap: 2px 12px; }
+      .occ.has-x { grid-template-columns: 44px minmax(0, 1fr) auto; grid-template-areas: "tag title x" "tag when x" "tag chips x"; }
       .occ > .occ-when { flex-direction: row; align-items: baseline; gap: 8px; text-align: left; padding-top: 0; }
       .occ-when .n { font-size: 14px; font-weight: 600; color: var(--text-2); }
       .occ-main > .chips, .occ-main > .shared { margin-top: 6px; }
