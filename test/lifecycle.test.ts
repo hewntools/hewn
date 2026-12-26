@@ -350,7 +350,8 @@ describe("creation lifecycle", () => {
     const third = await t.build(() => t.platform.create(USER, ask), (ws) => cpSync(SEED, ws, { recursive: true }));
     assert.equal(third.status, "promoted", third.log.join("\n"));
     await assert.rejects(t.platform.retryBuild(USER, retried.buildId), /has been created since/);
-    await assert.rejects(t.platform.create(USER, ask), /capability 'running-log' already exists/);
+    // Live under its name: the name is taken (the message names a tool, or an app since #713).
+    await assert.rejects(t.platform.create(USER, ask), /already have an? (tool|app) called Running Log/);
   });
 
   test("a paused create keeps its name until the owner continues or stops it: a new create, an install and an older build's Retry are refused", async () => {
