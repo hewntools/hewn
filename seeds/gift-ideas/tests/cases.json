@@ -23,6 +23,10 @@
   { "name": "adds a given gift, stamping given_at", "operation": "add_gift", "version": 1, "input": { "person_id": 1, "idea": "Wool scarf", "status": "given", "occasion": "christmas", "year": 2025 }, "expect": { "id": 3, "status": "given", "given_at": "$any", "year": 2025 } },
   { "name": "adds an idea for Ben", "operation": "add_gift", "version": 1, "input": { "person_id": 2, "idea": "Catan expansion", "today": "2026-10-20" }, "expect": { "id": 4, "occasion": "birthday", "status": "idea" } },
   { "name": "add_gift rejects unknown person", "operation": "add_gift", "version": 1, "input": { "person_id": 99, "idea": "Book" }, "expectError": true },
+  { "name": "add_gift accepts only web links", "operation": "add_gift", "version": 1, "input": { "person_id": 1, "idea": "Mug", "link": "javascript:alert(1)" }, "expectError": true },
+  { "name": "add_gift: a link without a host isn't one", "operation": "add_gift", "version": 1, "input": { "person_id": 1, "idea": "Mug", "link": "https://" }, "expectError": true },
+  { "name": "update_gift accepts only web links", "operation": "update_gift", "version": 1, "input": { "id": 1, "link": "javascript:alert(1)" }, "expectError": true },
+  { "name": "update_gift keeps a web link", "operation": "update_gift", "version": 1, "input": { "id": 1, "link": " https://example.com/mug2 " }, "expect": { "id": 1, "link": "https://example.com/mug2" } },
 
   { "name": "status idea to bought keeps given_at empty", "operation": "update_gift", "version": 1, "input": { "id": 4, "status": "bought" }, "expect": { "status": "bought", "given_at": null } },
   { "name": "status bought to given sets given_at", "operation": "update_gift", "version": 1, "input": { "id": 4, "status": "given" }, "expect": { "status": "given", "given_at": "$any", "year": "$any" } },

@@ -642,7 +642,8 @@ async function renderPerson(id) {
     const sub = [];
     if (g.status !== "idea" || g.occasion !== "other") sub.push(occasionLabel(g.occasion));
     if (g.year && g.status !== "given") sub.push(String(g.year));
-    const link = g.link ? ` <a href="${esc(g.link)}" target="_blank" rel="noopener noreferrer">Link</a>` : "";
+    // Only a web link is a link; anything else kept from before shows as its text.
+    const link = !g.link ? "" : /^https?:\/\//i.test(g.link) ? ` <a href="${esc(g.link)}" target="_blank" rel="noopener noreferrer">Link</a>` : ` <span class="sub">${esc(g.link)}</span>`;
     const state = g.status === "idea" ? "g-ideas" : g.status === "bought" ? "g-bought" : "g-given";
     return `<li>
       ${box(state)}
