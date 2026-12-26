@@ -4,7 +4,7 @@ Hewn is a personal capability platform that runs on the owner's own machine. A *
 
 Source: GitHub `hewntools/hewn` (main). See `packages/ui/src/ui.css` (the stylesheet), `packages/host-workerd/web/app/` and `web/app.css` (the web client), `packages/host-workerd/web/logos/`.
 
-**Jobs.** Hewn has two: **Builds tools** (talks the request through and builds it; one agent, one model and effort) and **Thinks inside tools** (a model provider's API, with your key).
+**Jobs.** Hewn has two: **Builds apps** (talks the request through and builds it; one agent, one model and effort) and **Thinks inside apps** (a model provider's API, with your key).
 
 **Direction:** dark smoked glass, a leaf-green signal accent, pixel glyphs, and a mono typeface for machine output. It should feel like a phone home screen for your own software: calm by default, alive only when something is being made.
 
@@ -47,10 +47,11 @@ What a change to anything built on `ui.css` is judged by. The design system stew
 - **The fact first, then what to do:** "Depends on ◎ GitHub connection, install it first." (2026-12-22: "this reads backwards").
 - Sentence case everywhere. Buttons are plain verbs: *Allow*, *Build it*, *Try again*, *Not now*, *View* (not "Give it what it needs", 2026-12-23). The word is Allow, never Authorize (2026-12-10).
 - Address the owner as "you". The platform doesn't speak as "I" or "we". Intake is the only conversational surface.
-- **The owner acts; things happen.** Say what happens to the owner's things and what the owner can do; Hewn, a page or a setting is never the actor. The thing that runs is the subject ("Schedules that are on run at their time once the tool is installed"), a control is an instruction ("Change them later in Info › Schedules"). Write a whole sentence when a fragment would hide what happens, when, or how to undo it.
+- **The owner acts; things happen.** Say what happens to the owner's things and what the owner can do; Hewn, a page or a setting is never the actor. The thing that runs is the subject ("Schedules that are on run at their time once the app is installed"), a control is an instruction ("Change them later in Info › Schedules"). Write a whole sentence when a fragment would hide what happens, when, or how to undo it.
   - Possessive included, on every screen: not "Hewn's GitHub" or "Its data", but "the Official Todoist connection" ("Hewn's Todoist Connection, one of the official tools" -> The Official Todoist connection, 2026-12-22).
 - **One name for one thing:**
-  - **Official Tools**, everywhere ("Official Tools everywhere", 2026-12-22).
+  - **Official Apps**, everywhere ("Official Tools everywhere", 2026-12-22; apps since #649, "app: OK page").
+  - **App**, not tool or capability; an app's own UI is its **page** (#649).
   - **Connections**, not Accounts (#511).
   - **Anonymous usage counts**, by that name everywhere, said to help guide development, with a link to [What Hewn sends](../../docs/what-hewn-sends.md) for the rest. No list of what is never sent: "It says anonymous, they can click the link if they want to know more" (2026-12-22).
 - A hosted Hewn never shows "this Mac" or the Keychain, on any screen.
@@ -247,8 +248,8 @@ Every Change… opens the tool with `.with-drawer > .drawer-main + .drawer` (400
 | Job (owner-facing) | Internal | Runs on | Paid by |
 |---|---|---|---|
 | Writes the spec | intake | an agent CLI on this machine | your subscription |
-| Builds tools | builder | an agent CLI on this machine | your subscription |
-| Thinks inside tools | model port | provider API | your API key, metered |
+| Builds apps | builder | an agent CLI on this machine | your subscription |
+| Thinks inside apps | model port | provider API | your API key, metered |
 
 Agents (inbound MCP) show one row per identity with `.role-chips` ("uses your tools" accent; "builds tools", "writes the spec" link to Settings › AI). "Add…" offers the three ways in. A model is a grant row with a tier select; with no provider, the key goes in the same sheet.
 

@@ -86,7 +86,7 @@ const forgetHanded = (drawn = false) => {
 const keyHandlers = new Map();
 const onKey = (key, fn) => (keyHandlers.set(key, fn), onLeave(() => keyHandlers.get(key) === fn && keyHandlers.delete(key)));
 const SHORTCUTS = [
-  ["n", "New tool", () => go("#/new")],
+  ["n", "New app", () => go("#/new")],
   ["h", "Home", () => go("#/")],
   ["e", "Edit Home", null],
   ["i", "Inbox", () => toggleInbox()],
@@ -284,7 +284,7 @@ const loadSettings = async () => {
 const sandboxNotice = () =>
   settings?.sandbox === false &&
   !settings.hosted &&
-  h("div", { class: "notice danger sandbox-off" }, h("span", {}, "Sandbox is off. Tool code runs with your full access. ", h("a", { href: "#/settings/general" }, "Settings")));
+  h("div", { class: "notice danger sandbox-off" }, h("span", {}, "Sandbox is off. App code runs with your full access. ", h("a", { href: "#/settings/general" }, "Settings")));
 
 const GLYPH = ["##..#", ".#..#", ".####", ".#..#", ".#..#"];
 const brandGlyph = () => pixelGlyph(rowCells(GLYPH));

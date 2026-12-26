@@ -313,7 +313,7 @@ describe("the Inbox's notice after an upgrade", () => {
       t.platform.registry.setKv(TOLD, "0.4.17");
       const [release, n] = await releaseNotice(t.platform, at("0.5.0"));
       assert.deepEqual([release.kind, release.id, release.getStarted], ["release", "0.5.0", undefined]);
-      assert.deepEqual([n.kind, n.title, n.action], ["get-started", "Get started is in Official Tools", "Add Get started ›"]);
+      assert.deepEqual([n.kind, n.title, n.action], ["get-started", "Get started is in Official Apps", "Add Get started ›"]);
       assert.deepEqual([n.getStarted?.id, n.getStarted?.name, typeof n.getStarted?.icon.hue], ["get-started", "Get started", "number"]);
       assert.ok(n.getStarted?.icon.glyph?.length, "its glyph, as Official Tools show it");
       assert.equal(t.platform.registry.getCapability("get-started"), undefined, "not installed by the notice");

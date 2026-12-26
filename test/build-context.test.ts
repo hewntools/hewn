@@ -166,7 +166,7 @@ describe("what a build keeps", () => {
     assert.match(words([{ role: "intake", content: "IDEAS\n1. A\n…", reply: { kind: "ideas", message: "Two ways:", ideas: [{ name: "A", purpose: "a" }, { name: "B", purpose: "b" }] } }]), /INTAKE: Two ways:\n  \(It offered:\n  - A: a\n  - B: b\)$/);
     assert.match(words([{ role: "intake", content: "SCHEDULES\n…", reply: { kind: "schedules" } }]), /INTAKE: SCHEDULES\n  …$/);
     // A separate new tool a change needed (#310): its name, and where the owner starts it.
-    assert.match(words([{ role: "intake", content: "NEW TOOL …", reply: { kind: "new_tool", message: "That needs a Weather tool first.", draft: { name: "Weather", purpose: "Today's forecast.", requirements: "r" } } }]), /INTAKE: That needs a Weather tool first\.\n  \(It drafted a new tool to start from New tool: Weather: Today's forecast\.\)$/);
+    assert.match(words([{ role: "intake", content: "NEW TOOL …", reply: { kind: "new_tool", message: "That needs a Weather tool first.", draft: { name: "Weather", purpose: "Today's forecast.", requirements: "r" } } }]), /INTAKE: That needs a Weather tool first\.\n  \(It drafted a new tool to start from New app: Weather: Today's forecast\.\)$/);
     // A change's draft has no name: the first line of its request, cut short.
     const change = words([{ role: "intake", content: "DRAFT\nAdd a notes field to each run.\nrecord_run@2 …", reply: { kind: "draft", message: "Like this?", draft: { request: "Add a notes field to each run.\nrecord_run@2 …" } } }]);
     assert.match(change, /INTAKE: Like this\?\n  \(It drafted a change: Add a notes field to each run\.…\)$/);

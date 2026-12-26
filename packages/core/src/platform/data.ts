@@ -45,8 +45,8 @@ export class Data extends Domain {
       const b = this.registry.getBuild(id);
       if (b?.capabilityId !== capabilityId || !["open", "waiting", "building"].includes(b.status)) continue;
       try {
-        this.d.builds.cancelBuild(owner, id, "the tool was deleted");
-        this.logger(`${capabilityId}: build ${id} cancelled, the tool was deleted`);
+        this.d.builds.cancelBuild(owner, id, "the app was deleted");
+        this.logger(`${capabilityId}: build ${id} cancelled, the app was deleted`);
       } catch {
         // Ended meanwhile.
       }

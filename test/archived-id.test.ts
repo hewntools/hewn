@@ -29,8 +29,8 @@ test("the core: a deleted tool's name is free, its id isn't: a new one of its na
     // A live one has the name now: the sheet offers the next, and the name as it is is refused, for a new tool an agent
     // asks for by it too.
     assert.equal((await t.platform.stageBundle(USER, bundle)).suggestedName, "Running Log 2");
-    await assert.rejects(t.platform.installBundle(USER, (await t.platform.stageBundle(USER, bundle)).token, { name: "Running Log" }), /already have a tool called Running Log/);
-    await assert.rejects(t.platform.create(t.claude, { name: "Running Log", purpose: "x", requirements: "x" }), /already have a tool called Running Log/);
+    await assert.rejects(t.platform.installBundle(USER, (await t.platform.stageBundle(USER, bundle)).token, { name: "Running Log" }), /already have an app called Running Log/);
+    await assert.rejects(t.platform.create(t.claude, { name: "Running Log", purpose: "x", requirements: "x" }), /already have an app called Running Log/);
     // A create of a deleted tool's name that never went live keeps the id it took for the next one of that name.
     const other = await t.platform.settle((await t.platform.installBundle(USER, (await t.platform.stageBundle(USER, bundle)).token, { name: "Second Log" })).buildId);
     assert.equal(other.capabilityId, "second-log");
