@@ -266,7 +266,7 @@ function widgetTile(e, c, hooks) {
   // tool's drawing is dimmed, with the words under the tile.
   const mark = () => {
     const drawn = !!own && !!e.view;
-    const why = e.error ? "Couldn't refresh." : "";
+    const why = e.error ? "It couldn't refresh." : "";
     staleNote.hidden = !e.error || !!own || cant;
     put(staleNote, h("span", { class: "dot warn" }), e.at ? ago(e.at) : "not refreshed");
     staleNote.title = why;

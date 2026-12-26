@@ -319,7 +319,7 @@ function inline(text) {
 const AGENT_LABELS = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode", claude: "Claude", agent: "the asking agent", "mcp-client": "MCP client", hewn: "Hewn" };
 /** Agents' own names (from the Agents API), for activity and cards. */
 export const rememberAgents = (list) => list.forEach((a) => a.name && (AGENT_LABELS[a.id] = a.name));
-/** Schedules' cadences by id, so what one ran reads "Schedule, daily at 9:30 AM", not its id (#653). */
+/** Schedules' cadences by id, so what one ran reads "A schedule (daily at 9:30 AM)", not its id (#653). */
 const SCHEDULES = {};
 export const rememberSchedules = (list) => list.forEach((s) => s.id && (SCHEDULES[s.id] = s.cadence));
 /** Human name for an actor id: agents by label; the owner (web, CLI, an opened app) is "You". */
@@ -327,7 +327,7 @@ export function actorLabel(id, caps) {
   if (!id) return "";
   if (id === "web" || id === "user" || id.startsWith("ui:")) return "You";
   if (id.startsWith("capability:")) return caps?.get(id.slice(11))?.name ?? id.slice(11);
-  if (id.startsWith("schedule:")) return SCHEDULES[id.slice(9)] ? `Schedule, ${cadenceWords(SCHEDULES[id.slice(9)])}` : "A schedule";
+  if (id.startsWith("schedule:")) return SCHEDULES[id.slice(9)] ? `A schedule (${cadenceWords(SCHEDULES[id.slice(9)])})` : "A schedule";
   if (id.startsWith("widget:")) return "A widget";
   return AGENT_LABELS[id] ?? id;
 }

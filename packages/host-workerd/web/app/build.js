@@ -497,7 +497,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
       put(
         card,
         // Where it went, alone; its tests only when some failed, on a line of their own.
-        head(appIcon(c, { size: 64 }), `${c.name} is ready`, b.kind === "create" ? `Added to ${connection ? "Connections" : "Home"}` : (updated(b) && b.request?.source?.version) || b.resultVersion ? ["Updated to ", verChip(updated(b) && b.request?.source?.version ? b.request.source.version : b.resultVersion, { of: updated(b) ? null : c })] : "Updated", h("button", { class: "primary lg", onclick: () => openCapability({ ...c, ready: true }).catch(fail) }, "Open")),
+        head(appIcon(c, { size: 64 }), `${c.name} is ready`, b.kind === "create" ? `Added to ${connection ? "Connections" : "Home"}` : (updated(b) && b.request?.source?.version) || b.resultVersion ? ["Updated to ", verChip(updated(b) && b.request?.source?.version ? b.request.source.version : b.resultVersion, { of: updated(b) ? null : c })] : "Updated", h("button", { class: "primary lg", onclick: () => openCapability({ ...c, ready: true }, guide ? { guide } : {}).catch(fail) }, "Open")),
         b.tests && b.tests.passed < b.tests.total && h("div", { class: "small", style: { color: "var(--warn)" } }, `${b.tests.total - b.tests.passed} of ${b.tests.total} tests failed`),
         reading,
         builtWith(b),

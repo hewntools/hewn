@@ -108,7 +108,7 @@ function timeZoneSheet(current) {
     title: "Time zone",
     sub: "New schedules run in it. Schedules you already have keep theirs.",
     build: (close) => {
-      const select = h("select", { "aria-label": "Time zone" }, zones.map((z) => h("option", { value: z, selected: z === current }, zoneWords(z))));
+      const select = h("select", { "aria-label": "Time zone" }, zones.map((z) => [z, zoneWords(z)]).sort(([, a], [, b]) => a.localeCompare(b)).map(([z, w]) => h("option", { value: z, selected: z === current }, w)));
       return [
         h("label", { class: "field" }, h("span", { class: "label" }, "Time zone"), select),
         h("button", { class: "link self-start", onclick: () => (select.value = browserZone()) }, `Use this browser's (${zoneWords(browserZone())})`),

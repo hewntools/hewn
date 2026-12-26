@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Schedules: a tool's, and the one an agent proposes.
-import { actorLabel, ago, api, appIcon, buttonWaits, capRef, caps, enc, fail, h, kindTag, modal, requestSheet, sheetActions, sheetHead, toast } from "../kit.js";
+import { actorLabel, ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, enc, fail, h, kindTag, modal, requestSheet, sheetActions, sheetHead, toast } from "../kit.js";
 import { browserZone, put, settings, zoneWords } from "./frame.js";
 import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
@@ -12,10 +12,10 @@ export { addScheduleSheet, cadenceText, proposalSheet, runFailure, scheduleRow, 
 
 // ---------- K: schedules ----------
 
-/** "daily 07:00" → "Daily 07:00", "weekly mon 07:00" → "Weekly Mon 07:00"; cron stays as it is. */
 /** A schedule's input as words, "days: 3, list: today", not JSON (#653). */
 const inputWords = (input) => Object.entries(input).map(([k, v]) => `${k.replaceAll("_", " ")}: ${typeof v === "object" && v !== null ? (Array.isArray(v) ? v.join(", ") : "…") : v}`).join(", ");
-const cadenceText = (c = "") => c.replace(/^(hourly|daily|weekly)\b/, (w) => titleCase(w)).replace(/\b(mon|tue|wed|thu|fri|sat|sun)\b/, (d) => titleCase(d));
+/** "daily 07:00" → "Daily at 7:00 AM" (as this browser writes a time), "weekly mon 07:00" → "Weekly on Monday at 7:00 AM"; cron stays as it is. */
+const cadenceText = (c = "") => { const w = cadenceWords(c); return w.charAt(0).toUpperCase() + w.slice(1); };
 /** "in 3 h", "in 12 min", "tomorrow": how far off a run is. */
 const inFuture = (iso) => {
   const s = Math.round((new Date(iso).getTime() - Date.now()) / 1000);
@@ -185,7 +185,7 @@ async function proposalSheet(x) {
   const [opName] = x.operation.split("@");
   const op = cap?.operations.find((o) => o.name === opName);
   const who = actorLabel(x.createdBy, all);
-  const when = /^(hourly|daily|weekly)/.test(x.cadence) ? cadenceText(x.cadence).replace(/^(Daily|Weekly)( \w{3})? (\d\d:\d\d)$/, (_, w, d, t) => `${w.toLowerCase()}${d ?? ""} at ${t}`).replace(/^Hourly$/, "every hour") : `on “${x.cadence}”`;
+  const when = /^(hourly|daily|weekly)/.test(x.cadence) ? (x.cadence === "hourly" ? "every hour" : cadenceWords(x.cadence)) : `on “${x.cadence}”`;
   return requestSheet({
     icon: appIcon(c, { size: 48 }),
     title: `${who} wants to run ${opName} ${when}`,

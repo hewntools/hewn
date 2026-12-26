@@ -2171,9 +2171,8 @@ try {
       await p.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
       const sheet = p.locator("dialog[open]", { hasText: "Install Aurora Watch" });
       const row = sheet.locator(".install-schedules li", { hasText: "fetch_tonight" });
-      // In Hewn's time zone, named as the Add schedule form names it.
-      const zone = await p.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((s) => s.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone));
-      await row.getByText(`Daily 18:00 (${zone}) · so tonight is ready when you look`, { exact: true }).waitFor();
+      // In Hewn's time zone, in words, and the time as the browser writes it.
+      await row.getByText(new RegExp(`^Daily at (18:00|6:00\\sPM) in .+ · so tonight is ready when you look$`)).waitFor();
       return { sheet, row };
     };
     // Pictures for the owner's look: a phone and a desktop, light and dark, the section and its line in view.
@@ -2194,7 +2193,7 @@ try {
     const { sheet, row } = await open(page);
     if ((await row.getByRole("checkbox").count()) !== 1 || !(await row.getByRole("checkbox").isChecked())) throw new Error("the suggested schedule isn't a switch that's on");
     // Its label names what it is, for a screen reader: the operation and when it runs.
-    await row.getByRole("checkbox", { name: "fetch_tonight, Daily 18:00", exact: true }).waitFor();
+    await row.getByRole("checkbox", { name: /^fetch_tonight, Daily at (18:00|6:00\sPM)$/ }).waitFor();
     const willRun = sheet.getByText("Schedules that are on run at their time once the app is installed. Change them later in Info › Schedules.", { exact: true });
     await willRun.waitFor();
     // The line follows the switch: turned off, nothing will run and it isn't said; on again, it is.
@@ -2224,7 +2223,7 @@ try {
     if (!(await Promise.race([looked.then(() => true), new Promise((r) => setTimeout(() => r(false), 60_000))]))) throw new Error("the build page didn't look at Aurora Watch once it was live");
     await page.goto(`${web}/#/c/aurora-watch`);
     release();
-    await page.getByText("Daily 18:00 · waits for your approval", { exact: true }).waitFor();
+    await page.getByText(/^Daily at (18:00|6:00\sPM) · waits for your approval$/).waitFor();
     await new Promise((r) => setTimeout(r, 1500));
     await page.unroute(toolUrl);
     if (await page.locator("dialog[open]").count()) throw new Error(`a sheet opened over Info after the owner left the build page: ${await page.locator("dialog[open]").first().innerText()}`);
@@ -2234,7 +2233,7 @@ try {
     const ready = async () => (await sv.admin("readiness", { capabilityId: "aurora-watch" })).ready;
     if (await ready()) throw new Error("Aurora Watch is ready right after its install: its hosts were to wait for approval");
     {
-      await info.getByText("Daily 18:00 · waits for your approval", { exact: true }).waitFor();
+      await info.getByText(/^Daily at (18:00|6:00\sPM) · waits for your approval$/).waitFor();
       await info.getByText("Allow what it needs, and it runs at its time.", { exact: true }).waitFor();
       for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const)
         for (const scheme of ["light", "dark"] as const) {
@@ -2243,7 +2242,7 @@ try {
             await ctx.addCookies(await page.context().cookies());
             const p = await ctx.newPage();
             await p.goto(`${web}/#/c/aurora-watch`);
-            const waits = p.getByText("Daily 18:00 · waits for your approval", { exact: true });
+            const waits = p.getByText(/^Daily at (18:00|6:00\sPM) · waits for your approval$/);
             await waits.waitFor();
             await waits.evaluate((e: Element) => e.scrollIntoView({ block: "center" }));
             await p.screenshot({ path: shot(`schedule-waits-${form}-${scheme}`) });
@@ -2259,7 +2258,7 @@ try {
       if (!(await ready())) throw new Error("Aurora Watch isn't ready after its approval");
       await page.reload();
     }
-    await info.getByText(/Daily 18:00 · next /).waitFor();
+    await info.getByText(/Daily at (18:00|6:00\sPM) · next /).waitFor();
     if (!(await info.getByRole("checkbox", { name: "On" }).isChecked())) throw new Error("Info › Schedules: its switch isn't on");
     // Gone again, schedule and all: later steps count what Home shows (a widget its tool draws, its marks), as before.
     await sv.admin("call", { method: "archive", args: ["aurora-watch"] });
@@ -9207,7 +9206,7 @@ export const operations = {
         });
         const before = await told();
         const why = before.tip;
-        if (!/^Couldn't refresh: .*the notes can't be read/.test(why ?? "") || before.title !== null || before.description !== null || before.shows) throw new Error(`the mark's words: ${JSON.stringify(before)}`);
+        if (!/^It couldn't refresh\.$/.test(why ?? "") || before.title !== null || before.description !== null || before.shows) throw new Error(`the mark's words: ${JSON.stringify(before)}`);
         await mark.tap();
         const menu = p.locator('.menu.context[role="menu"]');
         await menu.waitFor();

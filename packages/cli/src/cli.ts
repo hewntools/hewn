@@ -251,7 +251,7 @@ function allowWords(g: string, a: { keys: { name: string }[]; hosts?: Record<str
   if (kind === "host") return `reach ${where(x)}`;
   if (kind === "capability") return `use ${x}${a.ops?.[g] ? ` (${a.ops[g]})` : ""}`;
   if (kind === "model") return `use a model (${x}), which costs per call`;
-  return a.keys.some((k) => k.name === x) ? `use the key ${x}` : `use your stored ${x}`;
+  return a.keys.some((k) => k.name === x) ? `use the secret ${x}` : `use your stored ${x}`;
 }
 
 /** "a", "a and b", "a, b and c". */
@@ -867,7 +867,7 @@ async function main() {
       const ctl = async (path: string, body: unknown = {}) => {
         const res = await tokenFetch(`${info!.control.url}${path}`, "x-hewn-control", info!.control.token, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
         const out = (await res.json()) as any;
-        if (!res.ok) throw new Error(out.error ?? "the running Hewn sent back an error");
+        if (!res.ok) throw new Error(out.error ?? "the request to the running Hewn failed");
         return out;
       };
       const dir = backupLocation(home, readConfig(home).backupDir).dir;
@@ -1327,7 +1327,7 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
     await c.call("setSecret", id, name, value);
     console.log(`✔ ${name} stored (encrypted)`);
   };
-  // A grant in words, as hewn review says it: "reach api.example.com", "use the key API_KEY".
+  // A grant in words, as hewn review says it: "reach api.example.com", "use the secret API_KEY".
   const grantWords = async (id: string) => {
     const items: { grant: string; kind: string }[] = (await c.call("authorization", id))?.items ?? [];
     const keys = items.filter((i) => i.kind === "secret").map((i) => ({ name: i.grant.slice(7) }));

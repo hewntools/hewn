@@ -198,7 +198,7 @@ function readingSheet(p, { from }) {
         .catch((e) => {
           ended = true;
           if (stop.signal.aborted) return;
-          put(body, h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, /no builder/i.test(e.message) ? "No summary: no builder set up." : "No summary.")), sourceLink(p));
+          put(body, h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, /no builder/i.test(e.message) ? "No summary: no builder set up." : "There's no summary.")), sourceLink(p));
         });
       return [installHead(p, from), body, actions];
     },

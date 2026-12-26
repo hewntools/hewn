@@ -12,7 +12,6 @@ export { grantRow, grantsSheet, grantText, hostOf, keyName, kindPill, setUpText,
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
-/** Capability-ref text for an authorization item: "Write to <Running Log>", "Reach host", "SECRET". */
 /** A description's first sentence (cut at 200 characters). */
 export const summaryOf = (d = "") => {
   const first = /^[\s\S]+?[.!?](?=\s|$)/.exec(d.trim())?.[0] ?? d.trim();
@@ -21,6 +20,7 @@ export const summaryOf = (d = "") => {
 /** What an operation an app asks for does, in its own words (its first sentence), not its name (#653). */
 export const opSummary = (i) => (i.description && i.description !== "(not available)" ? summaryOf(i.description).replaceAll("`", "") : "");
 
+/** Capability-ref text for an authorization item: "Write to <Running Log>", "Reach host", "SECRET". */
 function grantText(i, all, { inSentence = false, tool = "" } = {}) {
   // Inside a sentence ("Wants to read …") the verb starts lower case; on its own row it starts the line.
   const w = (s) => (inSentence ? s[0].toLowerCase() + s.slice(1) : s);
