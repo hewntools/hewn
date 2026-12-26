@@ -54,7 +54,7 @@ Keep `id` equal to the tool's id: for a change, the `capabilityId` you packed; f
 
 Set `"hue"` (integer 0–359, OKLCH) to the colour the subject is known for (e.g. 145 plants or money, 295 sleep, 240 water, 25 workouts, 75 for books). A subject without one (people, plans, words, time) takes a hue at least 40° from every hue in `OTHER_TOOLS.md` (hues wrap: 350 and 10 are 20° apart), or, when none is that far, the middle of the widest gap, which `OTHER_TOOLS.md` names. The hue colours the icon tile and leads the UI palette; the design system derives light and dark shades from it.
 
-`"saturation"` (ABI 2.4; integer 0–150, default 100) is how colourful the tile is. Set it only for a brand, with the brand's hue: `0` for a black-and-white service (Ghost, Notion, the BBC: black or white on grey), 30–60 for a muted brand, up to 150 for a loud one (Todoist red).
+`"saturation"` (ABI 2.4; integer 0–150, default 100) is how colourful the tile is. Set it only for a brand, with the brand's hue: `0` for a black-and-white service (Ghost, Notion, the BBC: black or white on grey), 30–60 for a muted brand, up to 150 for a loud one (Todoist red). A connection takes its service's main colour.
 
 Never write `"source"` (ABI 2.5), or `hub` and `minVersion` in `requires.capabilities`: the platform writes them. Leave `"license"` (ABI 2.7) as you found it, and a `LICENSE` file too: the owner picks the license when they share the tool.
 
@@ -69,6 +69,7 @@ Ship `ui/icon.svg` as a **5×5 pixel glyph**, even with no other UI:
 - `viewBox="0 0 5 5"`, whole-unit `<rect>`s only (`width="1" height="1"`)
 - `fill="currentColor"` and `shape-rendering="crispEdges"` on `<svg>`; no colours in the file
 - 7–17 lit cells, one simple idea from the subject, readable at 28px
+- its own: no two tools share a glyph, so draw the subject's own object, not a generic chart, list or tick
 - centred: the lit cells' bounding box sits mid-grid (an empty column left needs one right, an empty row top one bottom; a 4-wide shape uses columns 0–3 or 1–4 only when it reads better)
 
 Running Log (a rising slope):
@@ -333,7 +334,7 @@ For a **new UI or requested redesign**, read `OTHER_TOOLS.md` when present. Befo
 
 Record the result in `ui/look.json`: `{"hue": …, "palette": {"name": "#hex", …}, "type": {"display": "…", "body": "…"}, "layout": "…", "signature": "…", "mood": "…"}`. Other tools' builders see this record.
 
-**Changes:** keep the concept, icon, hue, palette, type and layout unless the request asks for a new look, but make a tinted page background neutral. Design additions to fit, and skip the three directions for routine changes. Keep `ui/look.json` accurate, or record the existing look if it's missing.
+**Changes:** keep the concept, icon, hue, palette, type and layout unless the request asks for a new look, but make a tinted page background neutral. Design additions to fit, and skip the three directions for routine changes. Keep `ui/look.json` accurate, or record the existing look if it's missing. A new hue brings a new palette: the page's colours follow it.
 
 #### The design system is your base, not your limit
 

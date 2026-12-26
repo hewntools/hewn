@@ -327,7 +327,7 @@ Way D of the steward's second board, the maintainer's pick (2026-12-19: "D", the
 **Proposed with the rulings and not yet confirmed by the maintainer:** the corner a tool keeps free is 36 × 36 px; Home behind an open folder is dimmed a little and not blurred (the folder's own glass does the blurring), which is what `dialog.folder`'s backdrop draws; in a chat a widget is 4 × 2 unless the agent names a size; the ring on the tile a dragged tool would join is 2 px of `--accent-ink`, 3 px off the icon; a tooltip's details past its glass (12 px text, the small radius, no arrow, 6 px from its control, 280 px wide at most, a 400 ms wait under the pointer, Escape puts it away); on keyboard focus the page scrolls a mark's tooltip into view.
 
 ## Pass 4: the 0.5.0 smoke test (#665)
-The maintainer picked these from sketches drawn on the real CSS, light and dark, desktop and phone (2026-12-26). The picks are recorded on each issue.
+The maintainer picked these from sketches drawn on the real CSS, light and dark, desktop and phone (2026-12-26). The picks are recorded on each issue. Each pick applies once its build lands (#666, #672, #678).
 
 ### Forms that save as you edit (#666)
 For an Official App's forms, and the pattern for any app's page.
