@@ -657,7 +657,10 @@ async function connectionPage(c, cap, all, agents, calls) {
   api(`/capabilities/${enc(id)}/health`)
     .then((hl) => {
       const [dot, word] = HEALTH[hl.status] ?? ["warn", hl.status];
-      put(healthLine, h("span", { class: `dot ${dot}` }), `${word} · checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, ` · ${hl.detail}`));
+      // Connected: the word and what it reaches (its detail), nothing more (#673). One that fails says when it was
+      // checked too, for the owner to tell an old failure from a new one.
+      const ok = hl.status === "connected";
+      put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
       put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, `Checked ${ago(hl.checkedAt)}${hl.detail ? ` · ${hl.detail}` : ""}`)), h("span", { class: `pill ${dot}` }, hl.status === "connected" ? "ok" : word.toLowerCase()));
     })
     .catch((e) => put(healthLine, h("span", { class: "dot danger" }), e.message));

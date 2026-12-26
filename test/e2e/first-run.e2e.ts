@@ -2303,7 +2303,7 @@ try {
     while (Date.now() < until && !(await sv.admin("status", {})).capabilities.find((c: any) => c.id === "github")?.version) await new Promise((r) => setTimeout(r, 500));
     try {
       const build = await install("hewn-feedback", "Hewn Feedback");
-      const sheet = page.locator("dialog[open]", { hasText: "Allow Hewn Feedback to" });
+      const sheet = page.locator("dialog[open]", { hasText: "Allow Hewn Feedback" });
       await sheet.getByText("· optional").first().waitFor({ timeout: 120_000 });
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
       await page.waitForURL(/#\/app\/hewn-feedback$/);
@@ -2376,7 +2376,7 @@ try {
     await page.locator("dialog[open]", { hasText: "Install GitHub" }).getByRole("button", { name: "Install", exact: true }).click();
     await page.waitForURL(/#\/b\//);
     try {
-      const sheet = page.locator("dialog[open]", { hasText: "Allow GitHub to" });
+      const sheet = page.locator("dialog[open]", { hasText: "Allow GitHub" });
       await sheet.getByPlaceholder("Paste value").waitFor({ timeout: 120_000 });
       await page.screenshot({ path: shot("connection-done-sheet") });
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
