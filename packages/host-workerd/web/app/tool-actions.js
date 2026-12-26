@@ -54,10 +54,10 @@ async function openCapability(c, { guide } = {}) {
 // ---------- a tool Hewn suspended (it kept Hewn's tools from responding) ----------
 
 /** What a suspension says, on the tool's Info page and when it's opened. */
-const suspendedText = (reason) => `Suspended: ${reason}. Its calls, schedules and widgets are refused until you resume it.`;
+const suspendedText = (reason) => `Suspended: ${reason}. Calls, schedules and widgets are refused until you resume it.`;
 
 /** Ask builder to fix: a Change with what happened in the box. */
-const fixSuspended = (c) => openChange(c, { m: "It worked for more than 10 seconds without a pause, 3 times within an hour, so Hewn suspended it. Find the code that runs that long without a pause (an endless loop?) and split the work across calls." });
+const fixSuspended = (c) => openChange(c, { m: "It worked for more than 10 seconds without a pause, 3 times within an hour, so it was suspended. Find the code that runs that long without a pause (an endless loop?) and split the work across calls." });
 
 /** Resume: it runs again. Resolves whether it did. */
 const resumeSuspended = (c) =>
@@ -75,7 +75,7 @@ const suspendedSheet = (c) =>
       if (await resumeSuspended(c)) close(true);
       else resume.disabled = false;
     };
-    return [sheetHead(appIcon(c, { size: 40 }), c.name, "Suspended by Hewn"), h("p", { class: "notice danger" }, suspendedText(c.suspended)), sheetActions(h("button", { onclick: () => (close(false), fixSuspended(c)) }, "Ask builder to fix"), resume)];
+    return [sheetHead(appIcon(c, { size: 40 }), c.name, "Suspended"), h("p", { class: "notice danger" }, suspendedText(c.suspended)), sheetActions(h("button", { onclick: () => (close(false), fixSuspended(c)) }, "Ask builder to fix"), resume)];
   }, { width: 480 });
 
 /**
@@ -181,7 +181,7 @@ async function setOnHome(c, on, undo = true) {
     const again = location.hash === "" || location.hash === "#/" ? routeAgain({ once: true }) : () => {};
     return setOnHome(c, true, false).then(() => again());
   };
-  toast([capRef(c, c.id), on ? " is on Home again" : " is off Home. You can still find it by searching, and your agents can still find it as normal."], undo && !on ? { undo: back } : {});
+  toast([capRef(c, c.id), on ? " is on Home again" : " is off Home."], undo && !on ? { undo: back } : {});
 }
 
 /**
@@ -283,9 +283,9 @@ async function instructionsSheet(c) {
       });
       const hint = c
         ? h("div", { class: "small faint" }, "One rule per line, for this app only. Rules for every app are under ", h("a", { href: "#/settings/ai", onclick: () => close(false) }, "Settings › AI"), ".")
-        : h("div", { class: "small faint" }, "One rule per line, for every app you build. The intake adds to these when you tell it a rule; the builder reads them on every build.");
+        : h("div", { class: "small faint" }, "One rule per line, for every app you build. The intake adds to these when you tell it a rule. The builder reads them on every build.");
       setTimeout(() => text.focus());
-      return [sheetHead(c ? appIcon(c, { size: 44 }) : null, c ? `Instructions · ${c.name}` : "Instructions for building"), h("div", { class: "stack-md" }, text, hint), sheetActions(h("button", { type: "button", onclick: () => close(false) }, "Cancel"), save)];
+      return [sheetHead(c ? appIcon(c, { size: 44 }) : null, c ? "Instructions" : "Instructions for building"), h("div", { class: "stack-md" }, text, hint), sheetActions(h("button", { type: "button", onclick: () => close(false) }, "Cancel"), save)];
     },
     { width: 560 },
   );
@@ -307,7 +307,7 @@ function memoryNotice(what, { scope, text, id }, cap, session) {
   const el = h(
     "div",
     { class: "notice memory-notice" },
-    h("span", { class: "grow memory-text" }, what === "remember" ? ["Press Keep to save this as a rule", ...where, ": "] : ["Press Remove to remove this rule", ...where, ": "], text),
+    h("span", { class: "grow memory-text" }, what === "remember" ? ["Save as a rule", ...where, ": "] : ["Remove this rule", ...where, ": "], text),
     h("div", { class: "memory-actions" }, notNow, keep),
   );
   const answer = async (arg) => {
@@ -397,8 +397,8 @@ async function deleteDialog(c) {
           "div",
           { class: "muted dialog-body" },
           usedBy.length
-            ? [usedBy.map((u, i) => [i ? ", " : "", capRef(all.get(u.id), u.id)]), usedBy.length > 1 ? " use it and will stop working. " : " uses it and will stop working. ", "Its data is kept, so you can restore it later."]
-            : "Its data is kept, so you can restore it later.",
+            ? [usedBy.map((u, i) => [i ? ", " : "", capRef(all.get(u.id), u.id)]), usedBy.length > 1 ? " use it and will stop working. " : " uses it and will stop working. ", "The data is kept, so you can restore it later."]
+            : "The data is kept, so you can restore it later.",
         ),
         h("label", { class: "field flush" }, h("span", { class: "label" }, "Type ", h("b", {}, c.id), " to confirm"), typed),
         h("div", { class: "actions" }, h("button", { onclick: () => close(false) }, "Cancel"), yes),
@@ -465,8 +465,8 @@ async function iconDialog(c) {
   };
   const drawPreview = () => {
     [64, 28, 20].forEach((size, i) => put(previews[i], tileAt(size)));
-    litCount.textContent = `${grid.flat().filter(Boolean).length} lit`;
-    satLabel.textContent = `Saturation · ${saturation}%`;
+    litCount.textContent = `${grid.flat().filter(Boolean).length} lit.`;
+    satLabel.textContent = `Saturation, ${saturation}%`;
   };
   const cellButtons = grid.map((r, y) =>
     r.map((_, x) => {
@@ -482,8 +482,8 @@ async function iconDialog(c) {
   const satInput = h("input", { type: "range", min: 0, max: 150, step: 5, value: saturation, class: "hue-range", "aria-label": "Saturation" });
   satInput.addEventListener("input", () => ((saturation = Number(satInput.value)), touched.add("saturation"), drawPreview()));
   const panes = {
-    glyph: h("div", { class: "stack-sm icon-draw" }, editor, h("span", { class: "small faint" }, litCount, " · 7–17 cells, one simple idea.")),
-    image: h("label", { class: "field" }, h("span", { class: "label" }, "Image"), file, h("span", { class: "hint" }, "PNG, JPEG, WebP or SVG, up to 256 KB")),
+    glyph: h("div", { class: "stack-sm icon-draw" }, editor, h("span", { class: "small faint" }, litCount, " 7–17 cells, one simple idea.")),
+    image: h("label", { class: "field" }, h("span", { class: "label" }, "Image"), file),
   };
   const body = h("div", {});
   const seg = h("div", { class: "segmented self-center", role: "group", "aria-label": "Icon type" });
