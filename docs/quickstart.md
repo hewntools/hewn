@@ -72,8 +72,8 @@ A new Hewn opens **Get started**, an app from [Official Apps](using-hewn.md#offi
 - **Start with something ready**:
   - three apps from [Official Apps](using-hewn.md#official-tools), each installed with one tap, without leaving Get started.
   - An app that asks for something (a model, say) then shows what it asks for, for you to allow.
-  - Once it's installed, **Open** opens it.
-  - **More in Official Apps** opens Official Apps, with Get started's card on top: the four parts an app can have, the ones you build too. The app you install there opens right after.
+  - Once it's installed, **Open** opens it, and the app's back button goes to Get started.
+  - **More in Official Apps** opens Official Apps with **Back to Get started** over it. An app you install there shows as ready with the same way back, which goes on at the steps that come next.
 - **Build an app**:
   - choose who [builds your apps](concepts.md#hewns-two-jobs): the agent on this machine that talks each request through with you and builds it;
   - then describe your first app in Hewn's box beside it.
