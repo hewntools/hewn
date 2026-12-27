@@ -1405,7 +1405,7 @@ function proposalCard(kind, list, ctx) {
       if (kind === "widgets") {
         const picked = chosen().map((r) => r.d);
         // A replacement keeps its widget's name, so it stays where it is on Home.
-        const b = await buildWidgets(cap, `Build exactly ${picked.length === 1 ? "this widget" : "these widgets"}:\n${picked.map((p, i) => `${i + 1}. ${p.replaces ? `Change the existing widget "${p.replaces}" (keep its name, give it a new operation version) into ` : ""}"${p.title}" (${p.template ? `a plain ${p.template} card` : "drawn in the app's own look"}; ${p.sizes.join(", ")}): ${p.shows}`).join("\n")}`, messages, ask, fromThread);
+        const b = await buildWidgets(cap, `Build exactly ${picked.length === 1 ? "this widget" : "these widgets"}:\n${picked.map((p, i) => `${i + 1}. ${p.replaces ? `Change the existing widget "${p.replaces}" (keep its name, give it a new operation version) into ` : ""}"${p.title}" (${p.template ? `a plain ${p.template} card` : "drawn in the app's own look"}, in ${p.sizes.join(", ")}): ${p.shows}`).join("\n")}`, messages, ask, fromThread);
         return onBuilt(b);
       }
       if (kind === "schedules") {

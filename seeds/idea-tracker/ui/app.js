@@ -343,7 +343,7 @@ function renderBoard() {
     boardWrap.replaceChildren(h("div", { class: "first-run" },
       bulbGlyph(),
       h("strong", {}, "No ideas yet"),
-      h("p", {}, "Type one in the box above and press Enter. A title is enough; it starts in Raw."),
+      h("p", {}, "Type one in the box above and press Enter. A title is enough. It starts in Raw."),
       h("button", { type: "button", class: "primary", onclick: () => qTitle.focus() }, "Add an idea"),
     ));
     return;
