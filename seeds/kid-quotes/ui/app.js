@@ -7,7 +7,6 @@ const SAID = {
   add_kid: "The kid couldn't be added.",
   add_quote: "The quote couldn't be saved.",
   delete_quote: "The quote couldn't be deleted.",
-  delete_kid: "The kid couldn't be deleted.",
   update_quote: "The change couldn't be saved.",
   list_quotes: "The quotes couldn't be loaded.",
 };
@@ -343,7 +342,7 @@ async function deleteKid(k, more) {
     await Promise.all([loadKids(), refreshQuotes()]);
     // Why, when the guard stopped it: a quote added (or deleted) since the owner was asked.
     const now = state.kids.find((x) => x.id === k.id)?.quote_count;
-    toast(now !== undefined && now !== n ? `${name} has ${now === 1 ? "1 quote" : `${now} quotes`} now, so nothing was deleted.` : `Couldn't delete ${name}.`);
+    toast(now !== undefined && now !== n ? `${name} has ${now === 1 ? "1 quote" : `${now} quotes`} now, so ${name} wasn't deleted.` : `Couldn't delete ${name}.`);
     return renderAll(state.kids.length > 0);
   }
   if (state.filterKid === k.id) state.filterKid = null;

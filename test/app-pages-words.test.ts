@@ -274,6 +274,32 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
+  test("Kid Quotes: a kid's delete stopped by a quote added meanwhile says why, not That didn't work", { skip, timeout: TEST_MS }, async () => {
+    await installFrom(t.platform, resolve(SEEDS, "kid-quotes"));
+    t.platform.approveGrants(USER, "kid-quotes");
+    await call("kid-quotes", "add_kid", { name: "Juno" });
+    // A quote comes in between the question and the delete: the delete names 0 quotes, so the app stops it.
+    const site = await serve("kid-quotes", (op, input) =>
+      op === "delete_kid" ? call("kid-quotes", "add_quote", { kid: "Juno", text: "The moon follows our car." }).then(() => failure("kid-quotes", "delete_kid", input)) : undefined,
+    );
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      await page.goto(site.url, 800);
+      await until(() => page.eval<boolean>(`!!document.querySelector('#kid-list [aria-label="More for Juno"]')`));
+      await page.eval(`document.querySelector('#kid-list [aria-label="More for Juno"]').click()`);
+      await page.eval(`document.querySelector("#kid-list .menu-item.danger").click()`);
+      await until(() => page.eval<boolean>(`document.querySelector("#confirm").open`));
+      await page.eval(`document.querySelector("#confirm-yes").click()`);
+      const said = await until(() => page.eval<string>(`[...document.querySelectorAll("#toasts .toast")].map((t) => t.textContent).join(" | ")`));
+      assert.equal(said, "Juno has 1 quote now, so Juno wasn't deleted.", JSON.stringify(await call("kid-quotes", "list_kids", {})));
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
   test("Ghost Deck: a stored read error shows as a plain line with Ghost drawn with its glyph, never the connection's words, and a refused secret links Connections", { skip, timeout: TEST_MS }, async () => {
     await installFrom(t.platform, resolve(SEEDS, "ghost"));
     t.platform.setConfig(USER, "ghost", "GHOST_API_URL", "https://blog.example.com");
