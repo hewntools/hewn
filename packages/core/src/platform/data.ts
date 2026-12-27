@@ -6,7 +6,7 @@ import { type Agent, requireOwner } from "../auth.ts";
 import { type CodeFile, codeFiles, type CodeText, codeText } from "../code.ts";
 import { PlatformError } from "../errors.ts";
 import { sampleOrNull } from "../bundle.ts";
-import { type CapabilityManifest, opKey } from "../manifest.ts";
+import { abiAtLeast, type CapabilityManifest, opKey } from "../manifest.ts";
 import { migrationsOf, rollbackProblems, rollbackReasons } from "../migrations.ts";
 import { Domain, type Domains } from "./context.ts";
 import { freeName, nameTaken, slugify } from "./builds.ts";
@@ -24,6 +24,12 @@ export interface DataSummary {
   callsChecked: number;
   /** How many sample records the active version carries (null: none). */
   sample: number | null;
+  /**
+   * How many rows its sample data wrote are still there, as its `sampleData.count` says (ABI 2.9): Info shows Remove
+   * sample data while it's above 0. Null for a tool without `sampleData`, or when the count couldn't be read (a tool
+   * that isn't ready).
+   */
+  sampleRows: number | null;
 }
 
 export class Data extends Domain {
@@ -60,14 +66,14 @@ export class Data extends Domain {
    * the newer migrations aren't safe for older code, or if a capability that uses this one relies
    * on an operation the target version doesn't have. State is kept as is (migrations are additive).
    */
-  async rollback(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number }> {
+  async rollback(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number; words: string }> {
     requireOwner(owner);
     this.visibleActive(owner, capabilityId);
     // After a version going live now, never during it (its migrations, then its activation, are one step).
     return this.platform.promotionLock(capabilityId, () => this.rollbackNow(owner, capabilityId, version), `${capabilityId} is being rolled back`);
   }
 
-  private async rollbackNow(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number }> {
+  private async rollbackNow(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number; words: string }> {
     const cap = this.visibleActive(owner, capabilityId);
     const from = cap.activeVersion!;
     const to = version ?? from - 1;
@@ -87,9 +93,11 @@ export class Data extends Domain {
     this.registry.activate(capabilityId, to);
     // Its widgets draw with that version's code.
     this.platform.changes.data(capabilityId);
-    this.registry.addLifecycleEvent(capabilityId, "rollback", `v${from} → v${to}`, owner.id);
+    // In words as the owner sees the versions (#791); Hewn's own from and to go with it, for what reads the record.
+    const words = `${this.platform.shownWords(capabilityId, from)} → ${this.platform.shownWords(capabilityId, to)}`;
+    this.registry.addLifecycleEvent(capabilityId, "rollback", words, owner.id, { from, to });
     this.logger(`${capabilityId} rolled back v${from} → v${to} by ${owner.id}`);
-    return { from, to };
+    return { from, to, words };
   }
 
   /**
@@ -179,7 +187,40 @@ export class Data extends Domain {
         break;
       }
     }
-    return { tables, rows: Object.values(tables).reduce((n, x) => n + x, 0), lastWriteAt, callsChecked: headers.length, sample: sampleOrNull(active.files)?.length ?? null };
+    const m = active.row.manifest;
+    const sampleRows = m.sampleData && abiAtLeast(m, "2.9") ? await this.sampleOp(owner, capabilityId, m.sampleData.count, { record: false, readOnly: true }).then((r) => (r as { rows?: unknown } | undefined)?.rows, () => null) : null;
+    return {
+      tables,
+      rows: Object.values(tables).reduce((n, x) => n + x, 0),
+      lastWriteAt,
+      callsChecked: headers.length,
+      sample: sampleOrNull(active.files)?.length ?? null,
+      sampleRows: typeof sampleRows === "number" && Number.isInteger(sampleRows) && sampleRows >= 0 ? sampleRows : null,
+    };
+  }
+
+  /**
+   * Remove sample data (#667, ABI 2.9): the tool's own `sampleData.remove`, called for the owner, which deletes only the
+   * rows its sample data wrote. One entry in Activity says how many went.
+   */
+  async removeSample(owner: Agent, capabilityId: string): Promise<{ removed: number }> {
+    requireOwner(owner);
+    const cap = this.visibleActive(owner, capabilityId);
+    const m = (await this.loadVersion(capabilityId, cap.activeVersion!)).row.manifest;
+    if (!m.sampleData || !abiAtLeast(m, "2.9")) throw new PlatformError("invalid_request", `${capabilityId} has no sample data to remove`);
+    const r = (await this.sampleOp(owner, capabilityId, m.sampleData.remove)) as { removed?: unknown } | undefined;
+    const removed = typeof r?.removed === "number" ? r.removed : 0;
+    this.registry.addLifecycleEvent(capabilityId, "sample", `Sample data removed: ${removed === 1 ? "1 row" : `${removed} rows`}`, owner.id);
+    return { removed };
+  }
+
+  /**
+   * One of the tool's `sampleData` operations ("name@N"), called as the owner: its result. Info's count isn't recorded
+   * (every look at Info would be a call in the log) and may only read; the removal is, as the owner's own action.
+   */
+  private async sampleOp(owner: Agent, capabilityId: string, key: string, opts?: { record?: boolean; readOnly?: boolean }): Promise<unknown> {
+    const [operation, version] = key.split("@");
+    return (await this.platform.invoke(owner, { capabilityId, operation, operationVersion: Number(version), input: {} }, undefined, undefined, opts)).result;
   }
 
   /**

@@ -49,6 +49,12 @@ export interface Ctx {
   call(capabilityId: string, operation: string, input?: unknown): Promise<unknown>;
   /** Who made this call (informational). */
   caller?: { kind: string; id: string };
+  /**
+   * True on the calls a sample replay makes (ABI 2.9): installing with sample data, Start over with it, and validation's
+   * replay of sample/calls.json. Only the host sets it. A tool with `sampleData` marks what these calls write, to count
+   * and remove later. Absent on every other call.
+   */
+  sample?: boolean;
   /** A model the host runs for the tool (ABI 2.2, with `requires.model`). */
   model?: { generate(req: GenerateRequest): Promise<GenerateResult> };
   /**
@@ -69,7 +75,8 @@ export interface Ctx {
 export type Operations = Record<string, (input: unknown, ctx: Ctx) => unknown>;
 
 /** Every `ctx` member, with the ABI version that introduced it. */
-export const CTX_MEMBERS: { name: keyof Ctx; since: string }[] = [
+/** `when`: a member that is there only on some calls (`sample`: a sample replay's). */
+export const CTX_MEMBERS: { name: keyof Ctx; since: string; when?: string }[] = [
   { name: "db", since: "2.0" },
   { name: "secrets", since: "2.0" },
   { name: "config", since: "2.1" },
@@ -78,6 +85,7 @@ export const CTX_MEMBERS: { name: keyof Ctx; since: string }[] = [
   { name: "call", since: "2.0" },
   { name: "caller", since: "2.0" },
   { name: "model", since: "2.2" },
+  { name: "sample", since: "2.9", when: "a sample replay's call" },
   { name: "timeZone", since: "2.9" },
   { name: "locale", since: "2.9" },
 ];

@@ -220,11 +220,21 @@ Paste both in **Set up** on the connection page in Connections. A secret Ghost r
 
 An Admin API key from Ghost can do more than this connection does: it could publish and delete. The connection has no operation for that. If you stop using it, delete the integration in Ghost.
 
-On its own it shows nothing on Home. Ask for an app that uses it ("Draft a post in Ghost from my notes"), or let an agent call it.
+On its own it shows nothing on Home. Install [Ghost Deck](#ghost-deck), ask for an app that uses it ("Draft a post in Ghost from my notes"), or let an agent call it.
+
+### Ghost Deck
+
+Ghost Deck, in Official Apps, shows the drafts waiting on your Ghost site, how long ago the last post went out and the next scheduled one, read through this connection. Install the connection first: Ghost Deck's page in Official Apps says so, with a link to it, and its **Install** waits until you have it.
+- **The deck:** the drafts waiting, drawn as a fan of cards with the count beside it, then **Last post 6 days ago.** and the next scheduled post with when it goes out.
+- **Drafts:** newest change first, each with the excerpt, the tags, when it was last changed. A press on a draft opens it in the Ghost editor, in a new tab. Ghost Deck only reads: nothing is written to Ghost.
+- **On Home:** its widget shows the drafts waiting, the last post and the next scheduled one; the medium size adds the three newest drafts.
+- **Refresh:** the page reads Ghost again when you open it. Its install sheet suggests an hourly schedule for `refresh`. The last read stays in the app; when Ghost can't be read, the page and the widget say so and show it.
+- **Your agents:** `get_deck` gives agents you allow the drafts, the last post and the next scheduled one, and `refresh` reads Ghost again.
+- **Your day:** days and times are counted in your time zone and written in your language (Settings › General).
 
 ## Health
 
-Each connection reports its health: **connected**, **refused** (the service refused its secret: replace it), **expired** (a sign-in that ran out: sign in again) or **broken**. The **Connections** page lists each connection on one line: its health only when it needs you, and the apps that use it as their glyphs at the right. Everything else is on the connection's page. When one needs you, it's in the [Inbox](using-hewn.md#the-inbox) too: its row opens **Connections** with that connection marked, or signs you in again for one that uses a sign-in.
+Each connection reports its health: **connected**, **refused** (the service refused its secret: replace it), **expired** (a sign-in that ran out: sign in again) or **broken**. The **Connections** page lists each connection on one line: its health only when it needs you, and the apps that use it as their glyphs at the right. Everything else is on the connection's page. When one needs you, it's in the [Inbox](using-hewn.md#the-inbox) too, a refused secret in red with what the service said. The row opens **Connections** with that connection marked, or signs you in again for one that uses a sign-in.
 
 ![The Connections page with two connections: Photo Library, refused, and Todo Service, used by Tasks Today](images/connections.png)
 
@@ -233,7 +243,7 @@ Each connection reports its health: **connected**, **refused** (the service refu
 Click a connection on the **Connections** page. Its sections are in the order an app's page has them:
 - **Operations:** run any of them from a form. `health` is among them only when its check fails, with when it ran and what it found
 - **Allowed to:** its secret and the sites it reaches
-  - The secret's row says when you set it, never its value. **Replace…** opens the same sheet as **Set up**, where you paste a new one.
+  - The secret's row says when you set it, never its value. **Replace…** opens the same sheet as **Set up**, where you paste a new one. Save there allows the secret only, so the sheet doesn't list the sites. When a site still waits for you, the new secret is saved and checked once you allow it.
   - A site it asks for and you haven't allowed has **Deny** and **Allow** beside it.
 - **Agents:** which of your agents can use it
 - **Settings**, when it has any: sign in again, and its settings, each saved when you leave the box

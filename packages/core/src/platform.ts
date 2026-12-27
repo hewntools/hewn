@@ -36,7 +36,7 @@ import { type StallRole, Stalls, type Suspension } from "./platform/stalls.ts";
 import { type TryOpened, Trying } from "./platform/trying.ts";
 import { type ThreadView, Threads } from "./platform/threads.ts";
 import { type Pass, passesIn } from "./passes.ts";
-import { Events, type Shared, type Domains, type LoadedVersion, nextLabel, type VersionLabel, versionLabels } from "./platform/context.ts";
+import { Events, type Shared, type Domains, type LoadedVersion, nextLabel, shownNumber, shownWords, type VersionLabel, versionLabels } from "./platform/context.ts";
 
 // What the domains define, importable from here as before.
 export { type CapabilitySummary } from "./platform/discovery.ts";
@@ -289,13 +289,14 @@ export class Platform {
   // ---------- data: archive, restore, rollback, purge, export, import (platform/data.ts) ----------
 
   archive(owner: Agent, capabilityId: string) { return this.d.data.archive(owner, capabilityId); }
-  rollback(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number }> { return this.d.data.rollback(owner, capabilityId, version); }
+  rollback(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number; words: string }> { return this.d.data.rollback(owner, capabilityId, version); }
   purge(owner: Agent, capabilityId: string, confirm: string) { return this.d.data.purge(owner, capabilityId, confirm); }
   exportData(owner: Agent, capabilityId: string): Promise<{ capability: string; version: number; exportedAt: string; source: "operation" | "state"; data: unknown }> { return this.d.data.exportData(owner, capabilityId); }
   versionCode(owner: Agent, capabilityId: string, version: number) { return this.d.data.versionCode(owner, capabilityId, version); }
   versionFile(owner: Agent, capabilityId: string, version: number, path: string) { return this.d.data.versionFile(owner, capabilityId, version, path); }
   startOver(owner: Agent, capabilityId: string, req: { confirm: string; sample?: boolean }) { return this.d.data.startOver(owner, capabilityId, req); }
   dataSummary(owner: Agent, capabilityId: string): Promise<DataSummary> { return this.d.data.dataSummary(owner, capabilityId); }
+  removeSample(owner: Agent, capabilityId: string) { return this.d.data.removeSample(owner, capabilityId); }
   importData(owner: Agent, capabilityId: string, tables: Record<string, Record<string, unknown>[]>): Promise<{ rows: number }> { return this.d.data.importData(owner, capabilityId, tables); }
   archived(owner: Agent): { id: string; name: string; archivedAt: string }[] { return this.d.data.archived(owner); }
   restore(owner: Agent, capabilityId: string) { return this.d.data.restore(owner, capabilityId); }
@@ -334,6 +335,10 @@ export class Platform {
   madeByOfficialTools(capabilityId: string): string | null { return this.d.sharing.madeByOfficialTools(capabilityId); }
   /** #672, #731 The numbers the owner sees for an installed tool's versions ("4", a fork's "1"), each with its fork's base: versionLabels. */
   versionLabels(capabilityId: string): Map<number, VersionLabel> | null { return versionLabels(this.registry, capabilityId); }
+  /** A version's number as the owner sees it (#784): its label's, else Hewn's own. */
+  shownNumber(capabilityId: string, version: number): number { return shownNumber(this.versionLabels(capabilityId), version); }
+  /** A version as Activity names it (#791): "v1", or "v1 from Official Apps" for one installed or updated from somewhere. */
+  shownWords(capabilityId: string, version: number): string { return shownWords(this.versionLabels(capabilityId), version); }
   /** #731 The number the next change of an installed tool would get (its live version's fork, counted on): nextLabel. */
   nextLabel(capabilityId: string): string | null { return nextLabel(this.versionLabels(capabilityId), this.registry.getCapability(capabilityId)?.activeVersion); }
 

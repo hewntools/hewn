@@ -68,7 +68,7 @@ describe("Aurora Watch: a place found by its name (#690)", () => {
 
   test("Open-Meteo failing says so plainly", async () => {
     answer = () => new Response("busy", { status: 503 });
-    await assert.rejects(invoke("search_places", { query: "Kiruna" }), /Couldn't search for places\. Open-Meteo answered HTTP 503\./);
+    await assert.rejects(invoke("search_places", { query: "Kiruna" }), /Couldn't search for places, since Open-Meteo answered HTTP 503\./);
   });
 
   test("typed coordinates get their time zone, rounded to two decimals on the way out", async () => {

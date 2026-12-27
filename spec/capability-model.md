@@ -401,7 +401,7 @@ A manifest's `abi` declares the lowest version the capability needs. Minor versi
 | 2.6 | `config[].suggested` |
 | 2.7 | `license` |
 | 2.8 | a widget's `layout`, and the widget size `strip` |
-| 2.9 | `requires.capabilities[]` `optional`, `requires.secrets[]` `steps` and `afterSave`, `link`, `ctx.timeZone` and `ctx.locale`, a widget layout's `<time datetime data-format>` |
+| 2.9 | `requires.capabilities[]` `optional`, `requires.secrets[]` `steps` and `afterSave`, `link`, `sampleData`, `ctx.sample`, `ctx.timeZone` and `ctx.locale`, a widget layout's `<time datetime data-format>` |
 
 A manifest without `abi` is 2.0.
 

@@ -801,8 +801,10 @@ async function main() {
     case "rollback":
       await owner(async (c) => {
         const [id, v] = positional();
-        const { from, to } = await c.call("rollback", id ?? "", v ? Number(v.replace(/^v/, "")) : undefined);
-        console.log(`✔ ${id}: v${from} → v${to}`);
+        const { from, to, words } = await c.call("rollback", id ?? "", v ? Number(v.replace(/^v/, "")) : undefined);
+        // The versions as Hewn shows them (#791), then the numbers this command takes, where they differ.
+        const own = `v${from} → v${to}`;
+        console.log(`✔ ${id}: ${words ?? own}${words && words !== own ? ` (to undo: hewn rollback ${id} ${from})` : ""}`);
       });
       return;
 
@@ -824,7 +826,9 @@ async function main() {
       const out = (await res.json()) as any;
       if (!res.ok) throw new Error(out.message ?? out.error);
       const { check } = out;
-      console.log(`${check.name} v${check.version}: ${check.files} files${check.sample ? `, sample data (${check.sample.calls} calls)` : ""}`);
+      // The number Hewn shows and the file carries (#784), then the one --version takes, where they differ.
+      const shown = check.shown ?? check.version;
+      console.log(`${check.name} v${shown}${shown !== check.version ? ` (--version ${check.version})` : ""}: ${check.files} files${check.sample ? `, sample data (${check.sample.calls} calls)` : ""}`);
       for (const f of check.findings) console.log(`  ${f.blocks ? "✖" : "!"} ${f.file}:${f.line}  ${f.label}: ${f.masked}`);
       if (!check.findings.length) console.log("  nothing personal or shaped like a secret found");
       console.log("  never in it: your data, secrets, settings, conversations, logs");

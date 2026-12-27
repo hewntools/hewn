@@ -17,8 +17,8 @@
   let data = null;
   const ticking = new Set();
 
-  /** The lines a failed read is kept with that say what to do. */
-  const ACT = ["Set up Notion in Connections.", "Notion refused the secret, so replace it in Connections."];
+  /** The lines a failed read is kept with that say what to do: word for word as src/index.ts keeps them (message). */
+  const ACT = ["Set up Notion in Connections.", "Notion refused the secret, so replace it in Connections.", "The database isn't shared with the Notion connection, or is gone."];
 
   /** One plain line for each action that failed. */
   const SAID = {
@@ -68,8 +68,8 @@
   /** A date property's value ("2026-12-30") in words; anything else as it is. */
   const tagWords = (tag, type) => (type === "date" && /^\d{4}-\d{2}-\d{2}/.test(tag) ? fmtShort.format(new Date(`${tag.slice(0, 10)}T12:00:00`)) : tag);
 
-  /** Of a failed read's raw words, the line that says what to do, if there is one: no secret yet, or one Notion refused. */
-  const actOn = (raw = "") => (/not_ready|no secret/i.test(raw) ? ACT[0] : /\b401\b|refused|unauthori[sz]ed|paste it under Connections/i.test(raw) ? ACT[1] : null);
+  /** Of a failed read's raw words, the line that says what to do, if there is one: no secret yet, one Notion refused, or a database not shared with the connection. */
+  const actOn = (raw = "") => (/not_ready|no secret/i.test(raw) ? ACT[0] : /\b401\b|refused|unauthori[sz]ed|paste it under Connections/i.test(raw) ? ACT[1] : /isn't shared/i.test(raw) ? ACT[2] : null);
   /** The connection, named with its glyph as Hewn names it (#653). */
   const NOTION = { glyph: "#...#/##..#/#.#.#/#..##/#...#", hue: 30, saturation: 0 };
   /**
@@ -110,6 +110,7 @@
       $("pick-title").hidden = true;
       $("pick-error").hidden = false;
       sayWithLink($("pick-error-text"), actOn(r.raw) ?? r.error);
+      $("pick-share").hidden = actOn(r.raw) !== ACT[2];
       return;
     }
     const { databases, hint } = r.result;
@@ -175,12 +176,17 @@
     $("count").textContent = String(data.count);
     // One list (#682): the open items, each ticked off today in its place.
     $("items").innerHTML = (data.list ?? data.items).map(card).join("");
-    $("calm").hidden = (data.refreshed_at === null && !data.saved) || data.count > 0;
+    // A failed read with nothing to show: the notice only, no "0 open" or "Nothing open." it never read.
+    const blank = !!data.error && data.count === 0;
+    $("count").parentElement.hidden = blank;
+    $("calm").hidden = blank || (data.refreshed_at === null && !data.saved) || data.count > 0;
     // Only a line that needs you: a sample list, or one read a day or more ago.
     $("fetched").textContent = data.saved ? "These are sample items." : data.refreshed_at && Date.now() - new Date(data.refreshed_at).getTime() > 86400000 ? `Notion read ${ago(data.refreshed_at)}.` : "";
     $("fetch-error").hidden = !data.error;
     // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
     sayWithLink($("fetch-error-text"), !data.error ? "" : ACT.includes(data.error) ? data.error : "Notion couldn't be read.");
+    // Not shared: the step in Notion, folded under the line.
+    $("fetch-share").hidden = data.error !== ACT[2];
   }
 
   async function refresh(quiet) {
@@ -250,6 +256,9 @@
   $("pick-retry").addEventListener("click", () => showPick());
   $("change").addEventListener("click", showPick);
   $("pick-cancel").addEventListener("click", showList);
+
+  // The eyebrow names Notion with its glyph, as Hewn names a connection.
+  if (window.hewnCapRef) $("from").replaceChildren("From ", window.hewnCapRef("Notion", { ...NOTION, size: 16 }));
 
   (async () => {
     const r = await call("backlog", {});

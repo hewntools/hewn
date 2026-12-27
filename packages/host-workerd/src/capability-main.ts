@@ -109,7 +109,7 @@ export class Capability extends DurableObject {
    * Run one operation. Errors come back as values (not throws) so the capability's log lines
    * survive the trip back to the platform.
    */
-  async invoke(key: string, input: unknown, secrets: Record<string, string>, caller: { kind: string; id: string } | undefined, call: (capabilityId: string, operation: string, input: unknown) => Promise<unknown>, config: Record<string, string> = {}, model: ((req: unknown) => Promise<any>) | null = null, readOnly = false, watch: { names: { config: string[]; secrets: string[] }; reached: () => Promise<unknown> } | null = null, local: { timeZone: string; locale: string } | null = null) {
+  async invoke(key: string, input: unknown, secrets: Record<string, string>, caller: { kind: string; id: string; sample?: boolean } | undefined, call: (capabilityId: string, operation: string, input: unknown) => Promise<unknown>, config: Record<string, string> = {}, model: ((req: unknown) => Promise<any>) | null = null, readOnly = false, watch: { names: { config: string[]; secrets: string[] }; reached: () => Promise<unknown> } | null = null, local: { timeZone: string; locale: string } | null = null) {
     const lines: string[] = [];
     if (watch) marks.set(lines, watch.reached);
     try {

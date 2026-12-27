@@ -243,7 +243,7 @@ function settingRow(x, onInput) {
  * `keyField(name)`: a key's field, or null (a connection that signs in, a key already stored); `model`: what it asks
  * for, with `m` (/models) its tier's cost; `tierSelect`: the model row's control instead of a switch.
  */
-function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, keyMissing = () => true, model = null, m = null, tierSelect = null, modelSwitch = false, tool = "", secrets = [] }) {
+function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, keyMissing = () => true, model = null, m = null, tierSelect = null, modelSwitch = false, tool = "", secrets = [], signIn = false }) {
   const secretName = i.kind === "secret" ? i.grant.slice(7) : null;
   const field = secretName ? keyField(secretName) : null;
   const withSteps = !!(field && i.steps?.length && keyMissing(secretName));
@@ -263,8 +263,8 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
     main: grantText(i, all, { tool, secrets }),
     // An optional tool's operation (one it works with but doesn't need) says so, as the install sheet does.
     // A secret with its own steps says nothing more above them: the steps are how to make it. They show while it's
-    // missing and has a field (one stored, or a sign-in, has its description instead).
-    sub: i.kind === "capability" ? `${i.optional ? "Optional: " : ""}${opWords(i.grant.split("/").at(-1))}` : i.kind === "secret" && !withSteps ? i.description : null,
+    // missing and has a field (one stored has its description instead; a sign-in's says where it comes from).
+    sub: i.kind === "capability" ? `${i.optional ? "Optional: " : ""}${opWords(i.grant.split("/").at(-1))}` : i.kind === "secret" && !withSteps ? (signIn ? "Filled in when you sign in" : i.description) : null,
     extra: secretName ? (withSteps ? keyStepsAnd(i.steps, field, secretName, i.afterSave) : field && i.afterSave && keyMissing(secretName) ? h("div", { class: "col" }, field, h("span", { class: "small faint" }, i.afterSave)) : field) : null,
     control: sw,
   };
@@ -402,17 +402,17 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         config.set(x.name, input);
         return row;
       };
-      // Its box is named for its app ("Telegram secret"), or by its own name when it has two.
-      const secretCount = items.filter((i) => i.kind === "secret").length;
+      // Its box is named for its app ("Telegram secret"), numbered when it has two or more.
+      const secretNames = items.filter((i) => i.kind === "secret").map((i) => i.grant.slice(7));
       const keyField = (name) => {
         if (signIn) return null;
-        const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Paste a new value", "aria-label": secretCount > 1 ? keyName(name, c.name) : `${c.name} secret`, oninput: check });
+        const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Paste a new value", "aria-label": secretLabel(name, c.name, secretNames), oninput: check });
         secrets.set(name, input);
         return input;
       };
       const tierSelect =
         modelReq?.tier && h("select", { class: "tier-select", "aria-label": "Tier", onchange: (e) => (tier = e.target.value) }, TIERS.map((t) => h("option", { value: t, selected: t === tier }, `${titleCase(t)} tier`)));
-      const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, keyMissing: (n) => missingSecrets.has(n), model: modelReq, m, tierSelect, tool: c.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)) });
+      const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, keyMissing: (n) => missingSecrets.has(n), model: modelReq, m, tierSelect, tool: c.name, secrets: secretNames, signIn });
       // The rows first: their fields (a suggested value already in one) decide whether Authorize starts enabled.
       const rows = requestRows([...missingConfig.map(configRow), ...pending.map(row)]);
       check();
@@ -445,7 +445,7 @@ function approvedSheet(capId, c, cap, items, all, close) {
       ...current.map((i) => {
         const isSecret = i.kind === "secret";
         const action = i.kind === "model" ? null : h("button", { class: "link sm" }, isSecret ? "Replace" : "Revoke");
-        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: c.name }), isSecret && i.description && h("span", { class: "sub" }, i.description), i.kind === "model" && h("span", { class: "sub" }, i.label)), action);
+        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: c.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)) }), isSecret && i.description && h("span", { class: "sub" }, i.description), i.kind === "model" && h("span", { class: "sub" }, i.label)), action);
         action?.addEventListener("click", async () => {
           if (isSecret) {
             const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste a new value" });
@@ -454,7 +454,7 @@ function approvedSheet(capId, c, cap, items, all, close) {
               if (!input.value) return input.focus();
               try {
                 await api(`/capabilities/${id}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
-                toast(`Replaced ${i.grant.slice(7)}`);
+                toast(`${secretLabel(i.grant.slice(7), c.name, current.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)))} replaced`);
                 render(current);
               } catch (e) {
                 fail(e);

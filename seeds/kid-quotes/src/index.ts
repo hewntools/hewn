@@ -4,8 +4,8 @@ type Db = {
   prepare(sql: string): { run(...p: unknown[]): { changes: number; lastInsertRowid: number }; all(...p: unknown[]): any[]; get(...p: unknown[]): any };
   transaction<T>(fn: () => T): T;
 };
-/** What an operation gets: its database, and the owner's time zone and language (ABI 2.9). */
-type Ctx = { db: Db; timeZone?: string; locale?: string };
+/** What an operation gets: its database, the owner's time zone and language, and `sample` on a sample replay's calls, whose rows are marked for Remove sample data (ABI 2.9). */
+type Ctx = { db: Db; sample?: boolean; timeZone?: string; locale?: string };
 
 type KidRow = { id: number; name: string; birthdate: string | null };
 type QuoteRow = {
@@ -129,8 +129,8 @@ function findKid(db: Db, kid: string | number): KidRow {
     (/^\d+$/.test(name) ? db.prepare("SELECT id, name, birthdate FROM kids WHERE id = ?").get(Number(name)) : undefined);
   if (!row) {
     const names = db.prepare("SELECT name FROM kids ORDER BY name").all().map((k: any) => k.name);
-    const known = names.length ? `Known kids: ${names.join(", ")}.` : "No kids added yet.";
-    throw new Error(`No kid named '${name}'. Add them with add_kid first. ${known}`);
+    const known = names.length ? `the kids are ${names.join(", ")}` : "no kids are added yet";
+    throw new Error(`No kid named '${name}' (${known}), so add them with add_kid first.`);
   }
   return row;
 }
@@ -199,7 +199,7 @@ export const operations = {
     if (db.prepare("SELECT 1 FROM kids WHERE name = ? COLLATE NOCASE").get(name)) {
       throw new Error(`A kid named '${name}' already exists`);
     }
-    const r = db.prepare("INSERT INTO kids (name, birthdate, created_at) VALUES (?, ?, ?)").run(name, birthdate, new Date().toISOString());
+    const r = db.prepare("INSERT INTO kids (name, birthdate, created_at, sample) VALUES (?, ?, ?, ?)").run(name, birthdate, new Date().toISOString(), ctx.sample ? 1 : 0);
     return { id: Number(r.lastInsertRowid), name, birthdate };
   },
 
@@ -228,8 +228,8 @@ export const operations = {
     const saidOn = input.said_on ? checkDate(input.said_on, "said_on") : today(ctx.timeZone);
     checkAge(kid, saidOn);
     const r = db
-      .prepare("INSERT INTO quotes (kid_id, text, context, said_on, created_at) VALUES (?, ?, ?, ?, ?)")
-      .run(kid.id, text, cleanContext(input.context), saidOn, new Date().toISOString());
+      .prepare("INSERT INTO quotes (kid_id, text, context, said_on, created_at, sample) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(kid.id, text, cleanContext(input.context), saidOn, new Date().toISOString(), ctx.sample ? 1 : 0);
     return toQuote(getQuoteRow(db, Number(r.lastInsertRowid))!);
   },
 
@@ -245,7 +245,8 @@ export const operations = {
     const saidOn = input.said_on !== undefined ? checkDate(input.said_on, "said_on") : row.said_on;
     const context = input.context !== undefined ? cleanContext(input.context) : row.context;
     checkAge(kid, saidOn);
-    db.prepare("UPDATE quotes SET text = ?, kid_id = ?, said_on = ?, context = ? WHERE id = ?").run(text, kid.id, saidOn, context, row.id);
+    // A sample quote the owner edits is theirs from then on: Remove sample data leaves it.
+    db.prepare("UPDATE quotes SET text = ?, kid_id = ?, said_on = ?, context = ?, sample = 0 WHERE id = ?").run(text, kid.id, saidOn, context, row.id);
     return toQuote(getQuoteRow(db, row.id)!);
   },
 
@@ -260,12 +261,14 @@ export const operations = {
     });
   },
 
-  "delete_kid@1": (input: { kid: string | number }, ctx: Ctx) => {
+  "delete_kid@1": (input: { kid: string | number; quotes?: number }, ctx: Ctx) => {
     const { db } = ctx;
     const kid = findKid(db, input.kid);
     return db.transaction(() => {
       // Their quotes go with them, and the widget forgets any of them it showed.
       const ids = db.prepare("SELECT id FROM quotes WHERE kid_id = ?").all(kid.id).map((r: any) => r.id as number);
+      // There's no Undo, so the owner deletes no more than they were told: a quote added meanwhile stops it.
+      if (input.quotes !== undefined && input.quotes !== ids.length) throw new Error(`${kid.name} has ${ids.length === 1 ? "1 quote" : `${ids.length} quotes`} now. Nothing was deleted.`);
       for (const id of ids) {
         db.prepare("DELETE FROM widget_shown WHERE quote_id = ?").run(id);
         db.prepare("UPDATE widget_state SET current_quote_id = NULL, shown_at = NULL WHERE current_quote_id = ?").run(id);
@@ -273,6 +276,30 @@ export const operations = {
       db.prepare("DELETE FROM quotes WHERE kid_id = ?").run(kid.id);
       db.prepare("DELETE FROM kids WHERE id = ?").run(kid.id);
       return { deleted: true as const, id: kid.id, name: kid.name, quotes: ids.length };
+    });
+  },
+
+  "sample_rows@1": (_input: {}, ctx: Ctx) => {
+    // What remove_sample_data deletes, so the count the owner is asked about is the one that goes: not a sample kid
+    // with a quote of the owner's (they stay).
+    const n = (sql: string) => Number((ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${sql}`).get() as { n: number }).n);
+    return { rows: n("quotes WHERE sample = 1") + n("kids WHERE sample = 1 AND id NOT IN (SELECT kid_id FROM quotes WHERE sample = 0)") };
+  },
+
+  "remove_sample_data@1": (_input: {}, ctx: Ctx) => {
+    const { db } = ctx;
+    return db.transaction(() => {
+      // The sample quotes go, and the widget forgets any of them it showed.
+      const ids = db.prepare("SELECT id FROM quotes WHERE sample = 1").all().map((r: any) => r.id as number);
+      for (const id of ids) {
+        db.prepare("DELETE FROM widget_shown WHERE quote_id = ?").run(id);
+        db.prepare("UPDATE widget_state SET current_quote_id = NULL, shown_at = NULL WHERE current_quote_id = ?").run(id);
+      }
+      db.prepare("DELETE FROM quotes WHERE sample = 1").run();
+      // A sample kid goes too, unless the owner has added quotes of their own: then the kid is theirs and stays.
+      db.prepare("UPDATE kids SET sample = 0 WHERE sample = 1 AND id IN (SELECT kid_id FROM quotes)").run();
+      const kids = db.prepare("DELETE FROM kids WHERE sample = 1").run().changes;
+      return { removed: ids.length + kids, quotes: ids.length, kids };
     });
   },
 

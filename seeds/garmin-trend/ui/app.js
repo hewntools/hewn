@@ -164,7 +164,8 @@
     for (const sec of document.querySelectorAll("main section:not(#night)")) sec.hidden = failing;
     $("headline").textContent = unread ? "Training and recovery" : data.headline;
     $("range-dates").textContent = span(data.weeks[0].start, data.today);
-    $("unread").hidden = !unread;
+    // Nothing read yet: the failure notice when a read failed, else this line, never both.
+    $("unread").hidden = !unread || !!data.error;
     const n = data.last_night;
     $("night").hidden = !n || failing;
     if (n) {

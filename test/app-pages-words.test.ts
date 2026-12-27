@@ -133,7 +133,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     t.platform.approveGrants(USER, "plant-log");
     // The app's own words for a photo over its limit, as Hewn passes them on.
     const tooLarge = await failure("plant-log", "identify_plant", { image: "A".repeat(8 * 1024 * 1024), media_type: "image/jpeg" });
-    assert.match(tooLarge.message, /That photo is too large/);
+    assert.match(tooLarge.message, /That photo is over \d+ MB, so try a smaller one\./);
     const asked: string[] = [];
     const site = await serve("plant-log", (op) => {
       if (op === "identify_plant") return Promise.resolve(tooLarge);
@@ -160,7 +160,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
         input.dispatchEvent(new Event("change"));
       })()`);
       assert.equal(await said("#identify-error"), tooLarge.message.replace(/^.*?@\d+ failed: /, ""));
-      assert.match(await said("#identify-error"), /^That photo is too large \(over \d+ MB\)\. Try a smaller one\.$/);
+      assert.match(await said("#identify-error"), /^That photo is over \d+ MB, so try a smaller one\.$/);
 
       // Watered tomorrow: the page says what the app would, and asks nothing.
       await page.eval(`(() => {
@@ -182,6 +182,36 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       await until(() => Promise.resolve(asked.length > 0));
       await until(() => page.eval<boolean>(`document.querySelector("#add-error").textContent !== "Last watered can't be in the future."`));
       assert.equal(await said("#add-error"), "The plant couldn't be added.");
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
+  test("Notion Backlog: a database not shared with the connection says so, with the step in Notion folded under it and none of its words drawn or linked (follow-up to #761)", { skip, timeout: TEST_MS }, async () => {
+    await installFrom(t.platform, resolve(SEEDS, "notion"));
+    t.platform.setSecret(USER, "notion", "NOTION_TOKEN", "ntn_1234567890test0token0only0abcdef");
+    t.platform.approveGrants(USER, "notion");
+    await installFrom(t.platform, resolve(SEEDS, "notion-backlog"));
+    t.platform.approveGrants(USER, "notion-backlog");
+    const base = await call("notion-backlog", "backlog", {});
+    const NOT_SHARED = "The database isn't shared with the Notion connection, or is gone.";
+    let error = NOT_SHARED;
+    const database = { id: "11111111111111111111111111111111", title: "Groceries", url: "https://www.notion.so/11111111111111111111111111111111", title_property: "Name", done_property: "Status", tag_property: null };
+    const site = await serve("notion-backlog", (op) => (op === "backlog" || op === "refresh" ? Promise.resolve({ result: { ...base, database, saved: false, refreshed_at: new Date().toISOString(), error } }) : undefined));
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      const seen = () => until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); if (!e || e.hidden) return ""; const f = document.querySelector("#fetch-share"); return JSON.stringify([document.querySelector("#fetch-error-text").textContent, f.hidden, f.querySelector("summary").textContent, f.querySelector("p").textContent, f.querySelectorAll("a, .cap-ref").length]); })()`));
+      await page.goto(site.url, 800);
+      assert.deepEqual(JSON.parse(await seen()), [NOT_SHARED, false, "How to share the database", "In Notion, open the database, then ••• › Connections, and add the connection.", 0]);
+      assert.equal(await page.eval<string>(`[document.querySelector("#from").textContent, !!document.querySelector("#from .cap-ref .app-icon svg")].join(" ")`), "From Notion true", "the eyebrow names Notion with its glyph");
+      // Nothing to show while the read fails: no "0 open" or "Nothing open." it never read.
+      assert.equal(await page.eval<string>(`[document.querySelector("#count").parentElement.hidden, document.querySelector("#calm").hidden].join(" ")`), "true true");
+      error = "Notion couldn't be read.";
+      await page.goto(site.url, 800);
+      assert.deepEqual(JSON.parse(await seen()).slice(0, 2), ["Notion couldn't be read.", true], "the step only for a database not shared");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
@@ -215,6 +245,27 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
         { head: "Notion Backlog", none: "" },
         { head: "Habits, Todoist Today and Garmin Trend", none: "No lines yet, so install or update them from Official Apps, then allow each here in Info › Allowed to." },
       ]);
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
+  test("Todoist Today: a failed read with nothing read shows the notice only, with no ring of 0 left, no empty Today and no Set up line beside it", { skip, timeout: TEST_MS }, async () => {
+    await installFrom(t.platform, resolve(SEEDS, "todoist"));
+    t.platform.setSecret(USER, "todoist", "TODOIST_TOKEN", "todoist-page-words-token-test-only");
+    t.platform.approveGrants(USER, "todoist");
+    await installFrom(t.platform, resolve(SEEDS, "todoist-today"));
+    t.platform.approveGrants(USER, "todoist-today");
+    const base = await call("todoist-today", "list_today", {});
+    const site = await serve("todoist-today", (op) => (op === "list_today" || op === "refresh" ? Promise.resolve({ result: { ...base, refreshed_at: null, saved: false, error: "Todoist couldn't be read." } }) : undefined));
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      await page.goto(site.url, 800);
+      const seen = await until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); if (!e || e.hidden) return ""; return ["ring", "today-group", "unread", "calm"].map((id) => id + "=" + document.getElementById(id).hidden).join(" "); })()`));
+      assert.equal(seen, "ring=true today-group=true unread=true calm=true");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
@@ -257,6 +308,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       await page.goto(site.url, 800);
       await shown();
       assert.equal(await hidden(), "true true", "nothing read yet: the notice only, no empty rows or charts");
+      assert.equal(await page.eval<boolean>(`document.querySelector("#unread").hidden`), true, "the failure notice alone, not Set up Garmin beside it");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
