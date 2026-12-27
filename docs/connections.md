@@ -177,7 +177,7 @@ Hewn's own Notion connection reads your databases, ticks items off and adds item
 - **list_databases:** the databases it can see, with their properties; a status has its groups too (To-do, In progress, Complete)
 - **list_items:** a database's items, with their properties as plain values and whether each is done, by the same rule as **mark_done**; it can list only the items not done, or only those done
 - **mark_done:** marks an item done, by its checkbox or its status (the first option in the status's **Complete** group), and changes nothing else on it; an item already done is left as it is
-- **mark_undone:** the undo of **mark_done**: clears the checkbox, or sets the status to the first option in its **To-do** group
+- **mark_undone:** the undo of **mark_done**: clears the checkbox, or sets the status back to the option it had before, else to the first option in its **To-do** group
 - **add_item:** adds an item with its title and, if you give them, other properties; a select takes one of its options, and adds none
 
 It has no operation that deletes or archives, and none that changes an item's other properties.
@@ -194,7 +194,7 @@ On its own it shows nothing on Home. Install [Notion Backlog](#notion-backlog), 
 
 Notion Backlog, in Official Apps, keeps one Notion database as a backlog, through this connection. Install the connection first: Notion Backlog's page in Official Apps says so, with a link to it, and its **Install** waits until you have it.
 - **Pick a database:** its page lists the databases the connection can see. For the one you pick, choose the checkbox or status that marks an item done, and, if you like, one property to show beside each item (a select, a status, a date, a person, text or a number). A database with no checkbox or status says so. **Change database** picks another; its list starts afresh.
-- **The backlog:** its open items, in Notion's order, each with a link to it in Notion. Tick one off, and its checkbox is ticked or its status set to the first option in **Complete**, in Notion; nothing else on it changes. Add one with its title, and it's added to the database in Notion. An item ticked off today keeps its card and its place in the list, in green, until the next day. Tap its tick to put it back.
+- **The backlog:** its open items, in Notion's order, each with a link to it in Notion. Tick one off, and its checkbox is ticked or its status set to the first option in **Complete**, in Notion; nothing else on it changes. Add one with its title, and it's added to the database in Notion. An item ticked off today keeps its card and its place in the list, in green, until the next day. Tap its tick to put it back: its checkbox is cleared, or its status is set back to the one it had before.
 - **On Home:** its widget shows how many items are open and the first ones, each with a box that ticks it off.
 - **Refresh:** the page reads Notion again when you open it. Its install sheet suggests a schedule for `refresh` every hour, so the widget keeps up with what changed in Notion. The last list read stays in the app (titles, links and the property shown); when Notion can't be read, the list stays and the page says why.
 - **Your agents and Daily Brief:** `backlog`, `tick` and `add` give agents you allow the same list and the same two actions. `tick` takes only an open item of the backlog's database; any other page is refused and left as it is. [Daily Brief](#daily-brief) gets a line: how many items are open, and the next three.

@@ -35,7 +35,7 @@
 .it.s .top .title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; }
 .it.s .top .why { font-size: 11.5px; font-weight: 650; color: var(--need); margin-bottom: 2px; }
 .it.s .top.urgent .why { color: var(--urgent); }
-.it.s .calm, .it.s .hint { margin-top: auto; }
+.it.s .calm, .it.s .hint, .it.s .warn { margin-top: auto; }
 /* medium */
 .it.m { padding: 12px 14px 8px; }
 .it.m .head { display: flex; align-items: baseline; gap: 8px; padding-right: 30px; height: 34px; }
@@ -43,6 +43,7 @@
 .it.m .head .rest { margin-left: auto; }
 .it.m .rows { margin-top: auto; }
 .it.m .calm { margin-top: auto; margin-bottom: 6px; }
+.it.m .head + .warn { margin-top: auto; margin-bottom: 6px; }
 /* large */
 .it.l { padding: 14px 14px 10px; }
 .it.l .head { display: flex; align-items: baseline; gap: 8px; padding-right: 30px; }
@@ -50,6 +51,7 @@
 .it.l .rows { margin-top: 10px; padding-top: 4px; border-top: 1px solid var(--border); }
 .it.l .rest { margin-top: auto; padding-top: 4px; }
 .it.l .calm { margin-top: 14px; }
+.it.l .head + .warn { margin-top: 14px; }
 .it.l .hint { margin-top: 6px; }
 </style>
 
@@ -58,6 +60,7 @@
     {{#nothing}}<p class="count">0</p><p class="word">following</p><p class="hint">Open the app to follow a repository.</p>{{/nothing}}
     {{#none}}<p class="count">0</p><p class="word">need you</p><p class="calm">All caught up</p>{{/none}}
     {{#unfetched}}<p class="count">–</p><p class="word">need you</p><p class="hint">Open the app to fetch from GitHub.</p>{{/unfetched}}
+    {{#unread}}<p class="count">–</p><p class="word">need you</p><p class="warn">Mentions couldn't be checked. Open the app to see why.</p>{{/unread}}
     {{#count}}
     <div class="head"><p class="count">{{count}}</p><p class="word">{{word}}</p></div>
     {{#top}}<div class="top {{tone}}" data-open="ui#i-{{key}}"><i class="flag"></i><div class="txt"><p class="why">{{why}}</p><p class="title">{{title}}</p></div></div>{{/top}}
@@ -71,6 +74,7 @@
     {{#nothing}}<p class="hint">Open the app to follow a repository.</p>{{/nothing}}
     {{#none}}<p class="calm">All caught up</p>{{#failed}}<p class="warn">Something couldn't be fetched. Open the app to see why.</p>{{/failed}}{{/none}}
     {{#unfetched}}<p class="hint">Open the app to fetch from GitHub.</p>{{/unfetched}}
+    {{#unread}}<p class="warn">Mentions and replies couldn't be checked. Open the app to see why.</p>{{/unread}}
     <div class="rows">
       {{#m}}<div class="row {{tone}}" data-open="ui#i-{{key}}"><i class="flag"></i><div class="txt"><p class="title">{{title}}</p><p class="meta"><span>{{at}}</span><b>{{why}}</b><span>{{more}}</span></p></div></div>{{/m}}
     </div>
@@ -82,6 +86,7 @@
     <div class="head"><p class="count">{{shown}}</p><p class="word">{{word}}</p></div>
     {{#nothing}}<p class="calm">Nothing followed yet</p><p class="hint">Open the app to follow a repository or an issue.</p>{{/nothing}}
     {{#unfetched}}<p class="calm">Not fetched yet</p><p class="hint">Open the app to fetch from GitHub.</p>{{/unfetched}}
+    {{#unread}}<p class="warn">Mentions and replies couldn't be checked. Open the app to see why.</p>{{/unread}}
     {{#none}}<p class="calm">All caught up</p>{{#failed}}<p class="warn">Something couldn't be fetched. Open the app to see why.</p>{{/failed}}{{/none}}
     {{#count}}<div class="rows">
       {{#l}}<div class="row {{tone}}" data-open="ui#i-{{key}}"><i class="flag"></i><div class="txt"><p class="title">{{title}}</p><p class="meta"><span>{{at}}</span><b>{{why}}</b><span>{{more}}</span></p></div></div>{{/l}}

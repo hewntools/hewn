@@ -779,6 +779,28 @@ describe("seeds", () => {
         }
       });
 
+      test("with the account unreadable, mentions aren't checked: the follow says so, and the widget says so, never All caught up", async () => {
+        await connect();
+        await tracker();
+        await t.platform.startOver(USER, "issue-tracker", { confirm: "issue-tracker" });
+        const fake = fakeGitHub((url) => {
+          if (url.pathname === "/repos/u/x/issues") return Response.json([issue(1)]);
+          if (url.pathname === "/user") return new Response("{}", { status: 500 });
+          return new Response("[]", { status: 404 });
+        });
+        try {
+          await call("issue-tracker", "follow_repo", { repo: "u/x" });
+          const r = await call("issue-tracker", "refresh");
+          const why = "Your GitHub account couldn't be read, so mentions and replies weren't checked. Check the GitHub secret under Connections.";
+          assert.deepEqual(r.follows, [{ repo: "u/x", number: null, issues: 1, error: why }]);
+          const w = await call("issue-tracker", "widget_attention");
+          assert.deepEqual([w.unread, w.none, w.shown], [true, false, "–"], "not All caught up, and no 0");
+          assert.equal(w.text, "Issue Tracker: mentions and replies couldn't be checked. Open the app to see why.");
+        } finally {
+          fake.restore();
+        }
+      });
+
       test("a follow that fails keeps one plain line for why, never GitHub's minutes or the call's name", async () => {
         await connect();
         await tracker();
@@ -2386,7 +2408,7 @@ describe("seeds", () => {
       });
       const patches = () => fake.seen.filter((s) => s.method === "PATCH").map((s) => s.body);
       try {
-        assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM }), { id: ITEM, property: "Status", value: "Bought" });
+        assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM }), { id: ITEM, property: "Status", value: "Bought", was: "Not started" });
         assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM, property: "Urgent" }), { id: ITEM, property: "Urgent", value: true });
         assert.deepEqual(patches(), [{ properties: { st: { status: { name: "Bought" } } } }, { properties: { ur: { checkbox: true } } }]);
         await assert.rejects(call("notion", "mark_done", { item_id: ITEM, property: "Name" }), /Name isn't a status or checkbox property of its database: it has Status, Urgent\./);
@@ -2410,6 +2432,15 @@ describe("seeds", () => {
         current = page;
         assert.deepEqual(await call("notion", "mark_undone", { item_id: ITEM, property: "Status" }), { id: ITEM, property: "Status", value: "Not started" });
         assert.equal(patches().length, 5);
+        // Set back to the option it had before (#722): In progress stays In progress. One that means done, or one the
+        // status doesn't have, isn't used.
+        current = { ...page, properties: { ...page.properties, Status: { id: "st", type: "status", status: { id: "o2", name: "In progress" } } } };
+        assert.deepEqual(await call("notion", "mark_done", { item_id: ITEM }), { id: ITEM, property: "Status", value: "Bought", was: "In progress" });
+        current = { ...page, properties: { ...page.properties, Status: { id: "st", type: "status", status: { id: "o3", name: "Bought" } } } };
+        assert.deepEqual(await call("notion", "mark_undone", { item_id: ITEM, to: "In progress" }), { id: ITEM, property: "Status", value: "In progress" });
+        assert.deepEqual(await call("notion", "mark_undone", { item_id: ITEM, to: "Skipped" }), { id: ITEM, property: "Status", value: "Not started" });
+        assert.deepEqual(await call("notion", "mark_undone", { item_id: ITEM, to: "Gone" }), { id: ITEM, property: "Status", value: "Not started" });
+        assert.deepEqual(patches().slice(5).map((b: any) => b.properties.st.status.name), ["Bought", "In progress", "Not started", "Not started"]);
         for (const s of fake.seen) assert.ok(!JSON.stringify(s.body ?? {}).match(/archived|in_trash/), "nothing archives");
       } finally {
         fake.restore();
@@ -2622,6 +2653,35 @@ describe("seeds", () => {
           // Writes: one status set, one page added. No DELETE, no archive.
           assert.deepEqual(fake.seen.filter((x) => x.method === "PATCH" || (x.method === "POST" && x.url.pathname === "/v1/pages")).map((x) => `${x.method} ${x.url.pathname}`), [`PATCH /v1/pages/${ITEM}`, "POST /v1/pages"]);
           assert.ok(fake.seen.every((x) => x.method !== "DELETE" && !JSON.stringify(x.body ?? {}).includes("archived")));
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("an untick sets back the status the item had before: In progress stays In progress, not Not started (#722)", async () => {
+        await connect();
+        await backlogTool();
+        let status = { id: "o2", name: "In progress" };
+        const withStatus = () => ({ ...item(ITEM, "Milk"), properties: { ...item(ITEM, "Milk").properties, Status: { id: "st", type: "status", status } } });
+        const fake = fakeNotion((method, url, body) => {
+          if (method === "POST" && url.pathname === "/v1/search") return Response.json({ object: "list", results: [database({ Name: NAME, Status: STATUS, Shelf: SHELF })], has_more: false, next_cursor: null });
+          if (method === "GET" && url.pathname === `/v1/databases/${DB}`) return Response.json(database({ Name: NAME, Status: STATUS, Shelf: SHELF }));
+          if (method === "POST" && url.pathname === `/v1/databases/${DB}/query`) return Response.json({ object: "list", results: status.id === "o3" ? [] : [withStatus()], has_more: false, next_cursor: null });
+          if (method === "GET" && url.pathname.startsWith("/v1/pages/")) return Response.json(withStatus());
+          if (method === "PATCH" && url.pathname.startsWith("/v1/pages/")) {
+            status = STATUS.status.options.find((o) => o.name === body.properties.st.status.name)!;
+            return Response.json(withStatus());
+          }
+          return Response.json({ object: "error", status: 404, code: "object_not_found", message: "Could not find it" }, { status: 404 });
+        });
+        try {
+          await call("notion-backlog", "choose", { database_id: DB, done_property: "Status" });
+          await call("notion-backlog", "tick", { id: ITEM });
+          assert.equal(status.name, "Bought");
+          const back = await call("notion-backlog", "untick", { id: ITEM });
+          assert.equal(status.name, "In progress", "the status it had before, not the first To-do option");
+          assert.deepEqual(back.items.map((i: { title: string }) => i.title), ["Milk"]);
+          assert.deepEqual(fake.seen.filter((x) => x.method === "PATCH").map((x) => x.body.properties.st.status.name), ["Bought", "In progress"]);
         } finally {
           fake.restore();
         }
