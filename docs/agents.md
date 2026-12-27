@@ -125,7 +125,7 @@ Once a style in Get started has set how agents work, the sheet where you approve
 
 Whatever their scopes, agents can't approve [grants](concepts.md#grants) or secrets, enable [schedules](concepts.md#schedules), or manage other agents. Those are yours.
 
-When an agent calls an operation marked **destructive**, it waits until you allow it (once) in Hewn: a banner shows on every page until you answer. Its sheet shows every field the call sends, a field sent empty as "empty". The agent waits for you up to about 25 seconds. If you haven't answered by then, it's told to ask you and call again with the same input once you've allowed it.
+When an agent calls an operation marked **destructive**, it waits until you allow it (once) in Hewn: a banner shows on every page until you answer. The sheet for the call shows every field it sends, a field sent empty as "empty". The agent waits for you up to about 25 seconds. If you haven't answered by then, it's told to ask you and call again with the same input once you've allowed it.
 
 <a id="what-agents-see"></a>
 

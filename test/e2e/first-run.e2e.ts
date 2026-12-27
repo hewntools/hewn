@@ -1082,7 +1082,7 @@ try {
       try {
         await field.fill("github_pat_e2e");
         await key.getByRole("button", { name: "Save" }).click();
-        await key.locator(".small.muted", { hasText: "GitHub secret saved. Its page in Connections shows what's left." }).waitFor();
+        await key.locator(".small.muted", { hasText: "GitHub secret saved. The GitHub page in Connections shows what's left." }).waitFor();
         if ((await said.textContent())?.trim()) throw new Error(`said as an alert: ${await said.textContent()}`);
       } finally {
         await page.unroute("**/api/capabilities/github/health");

@@ -83,11 +83,11 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
           // replaced secret's sheet is done; a first set-up's says so and stays.
           if (health.status === "needs_setup" && named) {
             waited(false);
-            toast(`${label} saved`);
+            toast(`${label} saved`, { dot: "" });
             return close(true);
           }
           waited();
-          if (health.status === "needs_setup") saved.textContent = `${label} saved. Its page in Connections shows what's left.`;
+          if (health.status === "needs_setup") saved.textContent = `${label} saved. The ${cap.name} page in Connections shows what's left.`;
           else if (health.status === "expired") {
             // Refused: what the service said, and the field ready for the next paste.
             said.textContent = health.detail ?? `${cap.name} didn't take it.`;
