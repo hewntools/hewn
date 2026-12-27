@@ -696,9 +696,20 @@ export function formSheet({ icon, title, sub, build, width = 440 }) {
   return modal((close) => [sheetHead(icon, title, sub), build(close)].flat(Infinity), { width });
 }
 
-/** A command or address to copy: mono text on the log surface, with Copy. */
+/**
+ * A command or a value to copy: mono text on the log surface, with Copy. A command breaks at its spaces, a value with
+ * none after "_" (a bot name such as hewn_orchard_a9pyt_bot), each piece kept whole. Only a piece wider than the block
+ * on its own (a long address) wraps anywhere in it.
+ */
 export const commandBlock = (text, what = "Command") =>
-  h("div", { class: "command-block" }, h("span", {}, text), h("button", { class: "sm", onclick: () => navigator.clipboard.writeText(text).then(() => toast(`${what} copied`), fail) }, "Copy"));
+  h(
+    "div",
+    { class: "command-block" },
+    // A command breaks only at its spaces, each word kept whole (a hyphen or a slash doesn't break it). A value with no
+    // space, such as a bot name, may break after "_" too (a <wbr>).
+    h("span", {}, text.split(/(\s+)/).flatMap((t) => (/^\s*$/.test(t) ? [t] : /\s/.test(text) ? [h("span", {}, t)] : t.split(/(?<=_)/).flatMap((part, n) => (n ? [h("wbr"), h("span", {}, part)] : [h("span", {}, part)]))))),
+    h("button", { class: "sm", onclick: () => navigator.clipboard.writeText(text).then(() => toast(`${what} copied`), fail) }, "Copy"),
+  );
 
 /** Confirmation dialog. Resolves true when confirmed. */
 export function confirmDialog({ title, body, confirm = "OK", danger = false, cancel = "Cancel" }) {

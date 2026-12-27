@@ -1034,9 +1034,19 @@ try {
       // Installed: its token sheet, Hewn's own, with where to make one and no field in Get started's screen.
       await getStarted().getByRole("button", { name: "Connect GitHub…" }).click();
       await install.getByRole("button", { name: "Install", exact: true }).click();
-      const key = page.locator("dialog[open]", { hasText: "GitHub's token" });
+      const key = page.locator("dialog[open]", { hasText: "GitHub secret" });
       await key.waitFor({ timeout: 60_000 });
-      if ((await key.getByRole("link", { name: /Open github\.com\/settings\/personal-access-tokens\/new/ }).getAttribute("href")) !== "https://github.com/settings/personal-access-tokens/new") throw new Error("the token sheet doesn't link where to make one");
+      // Its steps, the link on their own words, headed by the key's name; its box without a label, as on the Allow sheet; the Keychain line.
+      if ((await key.getByRole("link", { name: "GitHub's page for a new fine-grained token ↗" }).getAttribute("href")) !== "https://github.com/settings/personal-access-tokens/new") throw new Error("the token sheet doesn't link where to make one");
+      await key.getByText("Paste the token here.", { exact: true }).waitFor();
+      await key.getByLabel("GitHub secret").waitFor();
+      if (await key.locator("label.field").count()) throw new Error("the token's box has a label");
+      // What Save allows, named; the Keychain line only where the secrets' key is in the Keychain (this Hewn's /status).
+      await key.locator(".small.faint", { hasText: /^After Save, the\s*GitHub connection can reach api\.github\.com\.$/ }).waitFor();
+      const store = await page.evaluate(() => fetch("/api/status", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((s) => s.secretsKey));
+      if (store === "keychain") await key.getByText("Secrets go to your Keychain.", { exact: true }).waitFor();
+      else if (await key.getByText("Secrets go to your Keychain.").isVisible()) throw new Error(`the Keychain line, with the secrets' key kept as "${store}"`);
+      if (await key.locator(".notice").count()) throw new Error("the token sheet still has its notice");
       if (await getStarted().locator("input").count()) throw new Error("Get started's screen has a field");
       await page.screenshot({ path: shot("get-started-connect-key") });
       await key.getByRole("button", { name: "Not now" }).click();
@@ -2448,6 +2458,35 @@ try {
     } finally {
       await sv.admin("call", { method: "archive", args: ["github"] }).catch(() => {});
       await sv.admin("call", { method: "purge", args: ["github", "github"] }).catch(() => {});
+    }
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").waitFor();
+  });
+
+  await step("Telegram's Allow sheet shows its secret's steps: each link on its words with its host after them, a bot username to copy, \"Paste the token here.\", the box named for the app, and what's left after Save (#732)", async () => {
+    await page.goto(`${web}/#/new/tools/telegram`);
+    await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
+    await page.locator("dialog[open]", { hasText: "Install Telegram" }).getByRole("button", { name: "Install", exact: true }).click();
+    await page.waitForURL(/#\/b\//);
+    try {
+      const sheet = page.locator("dialog[open]", { hasText: "Allow Telegram" });
+      await sheet.getByPlaceholder("Paste value").waitFor({ timeout: 120_000 });
+      const steps = sheet.locator("ol.key-numbered > li");
+      // The link is on its words, and its host follows it in the same step: the owner sees where it goes.
+      const botFather = steps.filter({ has: page.getByRole("link", { name: "BotFather ↗" }) });
+      if (!(await botFather.innerText()).includes("BotFather ↗ t.me")) throw new Error(`BotFather's step: "${await botFather.innerText()}"`);
+      if ((await sheet.getByRole("link", { name: "BotFather ↗" }).getAttribute("href")) !== "https://t.me/BotFather") throw new Error("BotFather's link");
+      const name = (await sheet.locator(".command-block > span").first().innerText()).trim();
+      if (!/^hewn_[a-z]+_[a-z0-9]{5}_bot$/.test(name)) throw new Error(`the bot username offered: "${name}"`);
+      const last = steps.last();
+      await last.getByText("Paste the token here.", { exact: true }).waitFor();
+      await last.getByRole("textbox", { name: "Telegram secret" }).waitFor();
+      await last.getByText("Once it's saved, open its page to pair your chat.", { exact: true }).waitFor();
+      if (/[[\]]/.test(await sheet.innerText())) throw new Error("a step's [ ] reached the sheet");
+      await sheet.getByRole("button", { name: "Not now", exact: true }).click();
+    } finally {
+      await sv.admin("call", { method: "archive", args: ["telegram"] }).catch(() => {});
+      await sv.admin("call", { method: "purge", args: ["telegram", "telegram"] }).catch(() => {});
     }
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").waitFor();
