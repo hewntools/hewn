@@ -449,7 +449,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         rows,
         keyBlock,
         signIn
-          ? h("div", { class: "small faint" }, "Next, you sign in to the service here.")
+          ? h("div", { class: "small faint" }, "Next, you sign in to the service here, and agents never see the password.")
           : pending.some((i) => i.kind === "secret") && keychainLine(),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), authorize),
       ];

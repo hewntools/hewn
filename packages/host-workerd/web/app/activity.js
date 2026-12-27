@@ -154,7 +154,8 @@ function activityRow(g, all, showCap) {
       const m = /^([\w-]+)(?:@\d+)? ?(.*)$/.exec(rest);
       return m ? [opWords(m[1]), m[2] && cadenceWords(m[2])].filter(Boolean).join(", ") : rest;
     };
-    const schedule = sm ? `Schedule ${sm[1]}${sm[2] ? `: ${said(sm[2])}` : ""}` : "Schedule";
+    // One that paused itself says why in words of its own ("after 3 failures"), not an operation and a cadence.
+    const schedule = !sm ? "Schedule" : /^after /.test(sm[2]) ? `Schedule ${sm[1]} ${sm[2]}` : `Schedule ${sm[1]}${sm[2] ? `: ${said(sm[2])}` : ""}`;
     // A stall's details read "spin@1", or "list_runs@1 — waiting on a fetch": what of the tool was there, and what it was doing.
     const [stallOp, stallState] = (g.detail ?? "").split(" — ");
     const op = opWords(stallOp);
