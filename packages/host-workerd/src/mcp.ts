@@ -163,7 +163,7 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
         const words = own ? viewText("", r.view, size).trim() || r.title : undefined;
         const view = words !== undefined ? { template: "text" as const, text: cut(words, 280) } : r.view;
         const shown = { ...r, view, ...(own ? { own: true } : {}), icon: await widgetIcon(platform, a.capabilityId), input: a.input ?? {}, size };
-        if (own && words !== undefined) ownShown.set(shown, { words, drawn: { html: own.html, css: own.css, taps: own.taps ?? [] } });
+        if (own && words !== undefined) ownShown.set(shown, { words, drawn: { html: own.html, css: own.css, taps: own.taps ?? [], ...(own.timeZone ? { timeZone: own.timeZone } : {}) } });
         return shown;
       },
       format: (r) => {

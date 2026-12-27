@@ -8,7 +8,7 @@ import type { Platform } from "@hewntools/core/platform.ts";
 import type { SurfaceHost } from "./host.ts";
 import { body, errorBody, json, readJson, typeOf } from "./http.ts";
 import type { Site } from "./site.ts";
-import { TRY_SANDBOX, withShim } from "./ui.ts";
+import { localArgs, TRY_SANDBOX, withShim } from "./ui.ts";
 
 /** /try/<build>/…: the build's id and the rest of the path. */
 export function tryPath(pathname: string): { buildId: string; path: string } | undefined {
@@ -43,7 +43,7 @@ export async function handleTry(platform: Platform, host: SurfaceHost, site: Sit
     const session = key ? await platform.redeemTryTicket(url.searchParams.get("ticket") ?? "", buildId) : undefined;
     if (!session) return send(401, { error: "this preview has ended, or the link was used" });
     const theme = /^(?:light|dark)$/.exec(url.searchParams.get("theme") ?? "")?.[0];
-    return new Response(`<!doctype html><meta http-equiv="refresh" content="0;url=${base}#hewn_session=${session}${theme ? `&theme=${theme}` : ""}"><title>Opening…</title>`, { status: 200, headers: headers({ "content-type": "text/html; charset=utf-8" }) });
+    return new Response(`<!doctype html><meta http-equiv="refresh" content="0;url=${base}#hewn_session=${session}${theme ? `&theme=${theme}` : ""}${localArgs(platform)}"><title>Opening…</title>`, { status: 200, headers: headers({ "content-type": "text/html; charset=utf-8" }) });
   }
 
   const keyed = /^\/~([A-Za-z0-9_-]+)(\/.*)?$/.exec(path);

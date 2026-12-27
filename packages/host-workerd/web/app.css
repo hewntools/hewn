@@ -32,6 +32,8 @@ body > .wallpaper { position: fixed; }
 .notice > span .cap-ref > span:last-child { white-space: normal; }
 /* A tool in a sheet's step pill: the pill's own mono weight, the glyph small. */
 .pill .cap-ref { font-weight: inherit; }
+/* A name and the comma or full stop right after it: never split, so no line starts with the punctuation. */
+.cap-ref-with { white-space: nowrap; }
 /* In a button, a tool's name takes the button's own size and weight (here, not in ui.css: the copy builders read is at its size cap). */
 :is(.btn, button) .cap-ref { font: inherit; }
 /* A finding: title and file:line, then why. */
@@ -615,6 +617,8 @@ dialog .sheet-steps { flex-wrap: wrap; }
 .ready-widgets { border-top: 1px solid var(--border); padding-top: var(--s4); }
 /* Its On Home pill in the UI's font, as a state in words (not a mono tag). */
 .ready-widgets .pill { font-family: var(--font); letter-spacing: normal; }
+/* Official Apps' Installed pill in the UI's font too: a state in words, not a mono tag. */
+.pill.hub-installed { font-family: var(--font); letter-spacing: normal; }
 .size-stage > .scroll-bar { margin: 0 var(--s4) var(--s2); }
 /* A folder, open (#271): its tools on Home's own tiles, up to four in a row (three on a phone), centred in the panel. */
 /* Its tools stand at Home's spacing (its d- class, #675), four to a row. */
@@ -914,4 +918,8 @@ body.routing::before { content: ""; position: fixed; z-index: 1000; top: 0; left
 .hub-version-side { flex: none; align-items: flex-end; gap: 2px; }
 /* When a version from Official Apps was made, at its row's right: its how-line wraps under what it is. */
 .list > li > .version-when { flex: none; }
+/* Under an open sheet a dark panel on the page (a log, code, a command: --log-bg) fades to 10 %, so the sheet stays
+   glass over Hewn's own ground: such a panel isn't that ground, and the sheet's quiet text is held to it (DESIGN-SYSTEM,
+   Glass). One inside the sheet stays as it is. Under reduced motion ui.css's own rule takes the fade's time away. */
+body:has(dialog[open]) :is(.log, .code-body, .code-edit, .command-block):not(dialog *) { opacity: .1; transition: opacity var(--dur) var(--ease); }
 } /* @layer hewn */

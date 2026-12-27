@@ -30,6 +30,8 @@ export interface PlatformConfig {
   publicListen?: string;
   /** The owner's time zone (IANA), the default for new schedules. Unset: the machine's. */
   timeZone?: string;
+  /** The owner's language (BCP 47), for dates in what tools write (ctx.locale). Unset: the machine's. */
+  locale?: string;
   /** Hewn's jobs the owner has picked an agent for ("builder", "intake"). */
   jobsChosen?: string[];
   /** Model and effort per job, remembered per agent (see Settings in surface/host.ts). */
@@ -65,7 +67,7 @@ export const DEFAULT_CONFIG: PlatformConfig = { builder: "claude", maxBuildAttem
 /** The defaults here: a host that runs the builder and intake (HEWN_BUILD_URL) makes them the default. */
 const defaults = (): PlatformConfig => ({ ...DEFAULT_CONFIG, ...(process.env.HEWN_BUILD_URL ? { builder: "remote", intake: "remote" } : {}) });
 
-const KEYS = ["builder", "maxBuildAttempts", "sandbox", "intake", "backupDir", "pastBackupDirs", "firstRunDone", "logRetentionDays", "publicListen", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "builderIdleMinutes", "claudeTermsAccepted", "claudeRunsOn", "codeReading", "agentApprovalMode", "releaseCheck", "usageCounts", "homeIdleMinutes"] as const;
+const KEYS = ["builder", "maxBuildAttempts", "sandbox", "intake", "backupDir", "pastBackupDirs", "firstRunDone", "logRetentionDays", "publicListen", "timeZone", "locale", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "builderIdleMinutes", "claudeTermsAccepted", "claudeRunsOn", "codeReading", "agentApprovalMode", "releaseCheck", "usageCounts", "homeIdleMinutes"] as const;
 
 const path = (home: Home) => join(home.root, "platform.json");
 
@@ -114,7 +116,7 @@ function holdsHome(dir: string, homeRoot: string): boolean {
 /** Re-read on every call so edits apply without restarting Hewn. */
 export function readConfig(home: Home): PlatformConfig {
   // Unknown keys (e.g. the retired "discovery") are ignored.
-  const { builder, maxBuildAttempts, sandbox, intake, backupDir, firstRunDone, logRetentionDays, publicListen, timeZone, jobsChosen, jobModels, agentModels, buildPasses, toolDataLimitMB, toolDataLimitsMB, builderIdleMinutes, claudeTermsAccepted, claudeRunsOn, codeReading, agentApprovalMode, releaseCheck, usageCounts, homeIdleMinutes } = { ...defaults(), ...stored(home) } as Record<string, any>;
+  const { builder, maxBuildAttempts, sandbox, intake, backupDir, firstRunDone, logRetentionDays, publicListen, timeZone, locale, jobsChosen, jobModels, agentModels, buildPasses, toolDataLimitMB, toolDataLimitsMB, builderIdleMinutes, claudeTermsAccepted, claudeRunsOn, codeReading, agentApprovalMode, releaseCheck, usageCounts, homeIdleMinutes } = { ...defaults(), ...stored(home) } as Record<string, any>;
   return {
     builder,
     maxBuildAttempts,
@@ -137,6 +139,7 @@ export function readConfig(home: Home): PlatformConfig {
     ...(firstRunDone === true ? { firstRunDone } : {}),
     ...(typeof publicListen === "string" && IPV4.test(publicListen) ? { publicListen } : {}),
     ...(typeof timeZone === "string" && timeZone && !ownerPrefProblems({ timeZone }).length ? { timeZone } : {}),
+    ...(typeof locale === "string" && locale && !ownerPrefProblems({ locale }).length ? { locale } : {}),
     ...(Array.isArray(jobsChosen) && !ownerPrefProblems({ jobsChosen }).length ? { jobsChosen } : {}),
     ...(jobModels !== undefined && !modelPrefProblems({ jobModels }).length ? { jobModels } : {}),
     ...(agentModels !== undefined && !modelPrefProblems({ agentModels }).length ? { agentModels } : {}),
