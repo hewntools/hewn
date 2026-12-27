@@ -199,7 +199,8 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     const NOT_SHARED = "The database isn't shared with the Notion connection, or is gone.";
     let error = NOT_SHARED;
     const database = { id: "11111111111111111111111111111111", title: "Groceries", url: "https://www.notion.so/11111111111111111111111111111111", title_property: "Name", done_property: "Status", tag_property: null };
-    const site = await serve("notion-backlog", (op) => (op === "backlog" || op === "refresh" ? Promise.resolve({ result: { ...base, database, saved: false, refreshed_at: new Date().toISOString(), error } }) : undefined));
+    let read: string | null = null;
+    const site = await serve("notion-backlog", (op) => (op === "backlog" || op === "refresh" ? Promise.resolve({ result: { ...base, database, saved: false, refreshed_at: read, error } }) : undefined));
     const b = await launchIn("en-GB");
     try {
       const page = await b.page(DESK);
@@ -208,11 +209,18 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       assert.deepEqual(JSON.parse(await seen()), [NOT_SHARED, false, "How to share the database", "In Notion, open the database, then ••• › Connections, and add the connection.", 0]);
       // The eyebrow names the service: Notion's own mark, as on the head's link, not the connection glyph.
       assert.equal(await page.eval<string>(`[document.querySelector("#from").textContent, !!document.querySelector("#from svg.mark"), !!document.querySelector("#from .cap-ref")].join(" ")`), "From Notion true false");
-      // Nothing to show while the read fails: no "0 open" or "Nothing open." it never read.
-      assert.equal(await page.eval<string>(`[document.querySelector("#count").parentElement.hidden, document.querySelector("#calm").hidden].join(" ")`), "true true");
+      // Nothing ever read: no "0 open" or "Nothing open." it never read.
+      const empty = () => page.eval<string>(`[document.querySelector("#count").parentElement.hidden, document.querySelector("#calm").hidden].join(" ")`);
+      assert.equal(await empty(), "true true");
       error = "Notion couldn't be read.";
       await page.goto(site.url, 800);
       assert.deepEqual(JSON.parse(await seen()).slice(0, 2), ["Notion couldn't be read.", true], "the step only for a database not shared");
+      // Read empty before, then a read fails: the list read keeps its count and its empty line, with the notice.
+      read = new Date().toISOString();
+      await page.goto(site.url, 800);
+      await seen();
+      assert.equal(await empty(), "false false");
+      assert.equal(await page.eval<string>(`document.querySelector("#count").parentElement.textContent`), "0 open");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
@@ -253,20 +261,25 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
-  test("Todoist Today: a failed read with nothing read shows the notice only, with no ring of 0 left, no empty Today and no Set up line beside it", { skip, timeout: TEST_MS }, async () => {
+  test("Todoist Today: a failed read with nothing ever read shows the notice only, with no ring of 0 left, no empty Today and no Set up line beside it; a list read empty before keeps them", { skip, timeout: TEST_MS }, async () => {
     await installFrom(t.platform, resolve(SEEDS, "todoist"));
     t.platform.setSecret(USER, "todoist", "TODOIST_TOKEN", "todoist-page-words-token-test-only");
     t.platform.approveGrants(USER, "todoist");
     await installFrom(t.platform, resolve(SEEDS, "todoist-today"));
     t.platform.approveGrants(USER, "todoist-today");
     const base = await call("todoist-today", "list_today", {});
-    const site = await serve("todoist-today", (op) => (op === "list_today" || op === "refresh" ? Promise.resolve({ result: { ...base, refreshed_at: null, saved: false, error: "Todoist couldn't be read." } }) : undefined));
+    let read: string | null = null;
+    const site = await serve("todoist-today", (op) => (op === "list_today" || op === "refresh" ? Promise.resolve({ result: { ...base, refreshed_at: read, saved: false, error: "Todoist couldn't be read." } }) : undefined));
     const b = await launchIn("en-GB");
     try {
       const page = await b.page(DESK);
       await page.goto(site.url, 800);
-      const seen = await until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); if (!e || e.hidden) return ""; return ["ring", "today-group", "unread", "calm"].map((id) => id + "=" + document.getElementById(id).hidden).join(" "); })()`));
-      assert.equal(seen, "ring=true today-group=true unread=true calm=true");
+      const seen = () => until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); if (!e || e.hidden) return ""; return ["ring", "today-group", "unread", "calm"].map((id) => id + "=" + document.getElementById(id).hidden).join(" "); })()`));
+      assert.equal(await seen(), "ring=true today-group=true unread=true calm=true");
+      // Read empty before, then a read fails: the ring, Today and "Nothing left for today." stay, with the notice.
+      read = new Date().toISOString();
+      await page.goto(site.url, 800);
+      assert.equal(await seen(), "ring=false today-group=false unread=true calm=false");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();

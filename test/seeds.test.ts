@@ -3368,17 +3368,42 @@ describe("seeds", () => {
     assert.deepEqual(await call("kid-quotes", "remove_sample_data"), { removed: 0, quotes: 0, kids: 0 }, "again, nothing");
     // A sample kid with nothing of yours goes with its quotes.
     await t.platform.startOver(USER, "kid-quotes", { confirm: "kid-quotes", sample: true });
+    const copies = () => t.platform.runtime.listStates("kid-quotes", "backup:remove-sample-");
+    const had = (await copies()).length;
     assert.deepEqual(await call("kid-quotes", "remove_sample_data"), { removed: 7, quotes: 5, kids: 2 });
     assert.deepEqual(await call("kid-quotes", "list_kids"), []);
+    assert.equal((await copies()).length, Math.min(had + 1, 3), "a call of remove_sample_data keeps a copy first, as Info's Remove does (#776)");
+    const kept = await copies();
+    assert.deepEqual(await call("kid-quotes", "remove_sample_data"), { removed: 0, quotes: 0, kids: 0 });
+    assert.deepEqual(await copies(), kept, "nothing left to remove: no copy, so none that holds some is pushed out");
     // Info › Data: the count Remove sample data shows by, the action itself, and its entry in Activity.
     await t.platform.startOver(USER, "kid-quotes", { confirm: "kid-quotes", sample: true });
     const logged = () => t.platform.registry.capabilityLogHeaders("kid-quotes", 500).filter((h: string) => / sample_rows(@1)? /.test(h)).length;
     const before = logged();
     assert.equal((await t.platform.dataSummary(USER, "kid-quotes")).sampleRows, 7);
     assert.equal(logged(), before, "Info's count isn't a call in the log");
-    assert.deepEqual(await t.platform.removeSample(USER, "kid-quotes"), { removed: 7 });
+    const removed = await t.platform.removeSample(USER, "kid-quotes");
+    assert.equal(removed.removed, 7);
+    // A copy of the data from before, as Start over keeps one (#776): the newest three.
+    assert.match(removed.backup!, /^backup:remove-sample-\d+$/);
+    assert.ok((await copies()).includes(removed.backup!));
+    assert.ok((await copies()).length <= 3);
     assert.equal((await t.platform.dataSummary(USER, "kid-quotes")).sampleRows, 0);
-    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "kid-quotes" && e.action === "sample" && e.detail === "Sample data removed: 7 rows"));
+    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "kid-quotes" && e.action === "sample" && e.detail === "Sample data removed: 7 rows, a backup kept"));
+  });
+
+  test("Remove sample data: an app that isn't ready yet (no model, hosts not allowed) still counts and removes its sample data (#776)", async () => {
+    const shelf = readShelf(SEEDS).tools;
+    for (const id of ["reading-list", "plant-log", "gift-ideas"]) {
+      const p = await t.platform.hubStage(USER, shelf, id);
+      const b = await t.platform.settle((await t.platform.installBundle(USER, p.token, { name: p.name, sample: true })).buildId);
+      assert.equal(b.status, "promoted", b.log.join("\n"));
+      assert.equal(t.platform.readiness(b.capabilityId).ready, false, `${id} waits for a model or an Allow`);
+      const rows = (await t.platform.dataSummary(USER, b.capabilityId)).sampleRows;
+      assert.ok(rows! > 0, `${id} counts its sample data: ${rows}`);
+      assert.equal((await t.platform.removeSample(USER, b.capabilityId)).removed, rows);
+      assert.equal((await t.platform.dataSummary(USER, b.capabilityId)).sampleRows, 0);
+    }
   });
 
   test("Remove sample data: a tool without sampleData has no count on Info, and nothing to remove (#667)", async () => {
