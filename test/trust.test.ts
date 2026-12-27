@@ -46,7 +46,8 @@ describe("trust: rollback, export, purge", () => {
 
   test("rollback is refused when newer migrations aren't safe for older code", async () => {
     await modifySeed(t, "CREATE UNIQUE INDEX runs_id_unique ON runs(id);");
-    await assert.rejects(t.platform.rollback(USER, "running-log"), /unique index/);
+    // The reasons apart in `details` too, for the web client's words (#784): the migration's, no tool missing an operation.
+    await assert.rejects(t.platform.rollback(USER, "running-log"), (e: any) => /unique index/.test(e.message) && e.details.migrations.length === 1 && /unique index/.test(e.details.migrations[0]) && e.details.missing.length === 0);
     assert.equal(rollbackProblems([{ name: "002_x.sql", sql: "ALTER TABLE runs ADD COLUMN shoe TEXT NOT NULL" }]).length, 1);
     assert.deepEqual(rollbackProblems([{ name: "002_x.sql", sql: "ALTER TABLE runs ADD COLUMN shoe TEXT NOT NULL DEFAULT ''" }]), []);
     assert.equal(rollbackProblems([{ name: "003_x.sql", sql: "ALTER TABLE runs RENAME TO jogs" }]).length, 1);

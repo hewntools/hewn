@@ -585,7 +585,8 @@ export function toast(text, { undo, action, dot = "ok", ms = 6000, dismiss = fal
   if (Number.isFinite(ms)) setTimeout(() => el.remove(), undo || action ? ms : Math.min(ms, 4000));
   return el;
 }
-export const fail = (e) => toast(e.message || String(e), { dot: "danger" });
+/** An error as a toast: its words when the page put them (`words`, a sentence with a tool's glyph in it), else its message. */
+export const fail = (e) => toast(e?.words ?? (e?.message || String(e)), { dot: "danger" });
 
 // ---------- dialogs ----------
 
