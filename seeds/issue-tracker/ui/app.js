@@ -25,13 +25,31 @@
     panel: null, // "closed" or "following"
   };
 
+  /** One plain line for each action that failed, named by what was asked. The load lines sit beside a Try again button. */
+  const SAID = {
+    needs_attention: "Your issues couldn't be loaded.",
+    list_issues: "Your issues couldn't be loaded.",
+    list_follows: "Your issues couldn't be loaded.",
+    set_note: "The change couldn't be saved.",
+    mark_seen: "The issue couldn't be marked as seen.",
+    refresh: "GitHub couldn't be read.",
+    unfollow: (input) => (input?.number ? "The issue couldn't be unfollowed." : "The repository couldn't be unfollowed."),
+    follow_issue: "The issue couldn't be followed.",
+    follow_repo: "The repository couldn't be followed.",
+  };
+
   async function call(operation, input) {
     try {
       const out = await hewn.call(operation, input);
-      if (!out || out.error) return { error: (out && out.message) || "Something went wrong. Try again." };
+      if (!out || out.error) {
+        // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+        console.warn(operation, out && out.message);
+        const said = SAID[operation];
+        return { error: (typeof said === "function" ? said(input) : said) ?? "That didn't work." };
+      }
       return { result: out.result };
     } catch {
-      return { error: "Couldn't reach Issue Tracker just now. Try again in a moment." };
+      return { error: "Couldn't reach Issue Tracker just now." };
     }
   }
 
@@ -54,6 +72,9 @@
     const [n, a, f] = await Promise.all([call("needs_attention", {}), call("list_issues", { state: "all" }), call("list_follows", {})]);
     const err = n.error || a.error || f.error;
     $("load-error").hidden = !err;
+    // A load that failed (#653): the notice and the Follow box, no count and no rows still loading.
+    $("hero").hidden = !!err;
+    $("lists").hidden = !!err;
     if (err) {
       $("load-error-text").textContent = err;
       return;
@@ -161,7 +182,28 @@
       html += `<div class="panel" id="panel">${state.panel === "closed" ? closedList(closed) : state.panel === "following" ? followList() : ""}</div>`;
     }
     $("lists").innerHTML = html;
+    for (const bad of $("lists").querySelectorAll(".follows .state.bad")) sayNamed(bad, bad.textContent);
     if (state.opened !== null) wireNote(state.opened);
+  }
+
+  const GITHUB = { glyph: "#...#/#####/#####/.###./##.#.", hue: 215, saturation: 0 };
+  /**
+   * A follow's kept reason in `el`: "GitHub" drawn with its glyph and "Connections" a link to the GitHub connection's
+   * page in Hewn. It takes the app's own plain lines only (the server keeps no other), so no other "GitHub" or
+   * "Connections" gets drawn or linked.
+   */
+  function sayNamed(el, line) {
+    if (!window.hewnCapRef) return;
+    el.replaceChildren(
+      ...line.split(/(GitHub|Connections)/).map((part) => {
+        if (part === "GitHub") return window.hewnCapRef("GitHub", GITHUB);
+        if (part !== "Connections") return part;
+        const a = document.createElement("a");
+        a.href = "/#/c/github";
+        a.textContent = "Connections";
+        return a;
+      }),
+    );
   }
 
   const closedList = (closed) =>
@@ -197,7 +239,7 @@
       field.querySelector(".field-error")?.remove();
       const r = await call("set_note", { repo: i.repo, number: i.number, note });
       if (r.error) {
-        if (!field.isConnected) return toast("The note didn't save. Open the issue and try again.");
+        if (!field.isConnected) return toast("The note didn't save, so open the issue and try again.");
         field.classList.add("failed");
         const line = Object.assign(document.createElement("div"), { className: "field-error" });
         const again = Object.assign(document.createElement("button"), { type: "button", textContent: "Try again" });

@@ -31,6 +31,7 @@
 .db.s .msg { margin-top: auto; }
 .db.s .msg li { -webkit-line-clamp: 3; }
 .db.s .hint { margin-top: auto; }
+.db.s .bad.end { -webkit-line-clamp: 6; }
 /* medium */
 .db.m { padding: 12px 14px 10px; }
 .db.m .head { display: flex; align-items: baseline; gap: 8px; padding-right: 30px; height: 22px; }
@@ -54,7 +55,7 @@
     <div class="head"><p class="when">{{when}}</p>{{#failed}}<p class="bad">Last one not sent</p>{{/failed}}</div>
     <div class="msg"><ul>{{#s}}<li>{{t}}</li>{{/s}}{{#empty}}<li class="quiet">Nothing from your apps</li>{{/empty}}</ul></div>
     {{/sent}}
-    {{^sent}}{{#failed}}<p class="title">Brief</p><p class="bad end">Not sent: {{why}}</p>{{/failed}}{{/sent}}
+    {{^sent}}{{#failed}}<p class="title">Brief</p><p class="bad end">{{notSent}} {{why}}</p>{{/failed}}{{/sent}}
   </div>
 </template>
 
@@ -63,10 +64,10 @@
     {{#none}}<p class="title">Brief</p><p class="hint">No brief sent yet, so send one from Daily Brief or schedule Send brief in Info › Schedules.</p>{{/none}}
     {{#sent}}
     <div class="head"><p class="when">{{when}}</p><p class="to">{{to}}</p></div>
-    {{#failed}}<p class="bad">{{failedWhen}} not sent: {{why}}</p>{{/failed}}
+    {{#failed}}<p class="bad">{{notSent}} {{why}}</p>{{/failed}}
     <div class="msg"><ul>{{#m}}<li>{{t}}</li>{{/m}}{{#empty}}<li class="quiet">Nothing from your apps</li>{{/empty}}</ul>{{#more}}<p class="more">{{more}}</p>{{/more}}</div>
     {{/sent}}
-    {{^sent}}{{#failed}}<p class="title">Brief</p><p class="bad">{{failedWhen}} not sent: {{why}}</p>{{/failed}}{{/sent}}
+    {{^sent}}{{#failed}}<p class="title">Brief</p><p class="bad">{{notSent}} {{why}}</p>{{/failed}}{{/sent}}
   </div>
 </template>
 
@@ -75,9 +76,9 @@
     {{#none}}<p class="title">Brief</p><p class="hint">No brief sent yet, so send one from Daily Brief or schedule Send brief in Info › Schedules.</p>{{/none}}
     {{#sent}}
     <div class="head"><p class="when">{{when}}</p><p class="to">{{to}}</p></div>
-    {{#failed}}<p class="bad">{{failedWhen}} not sent: {{why}}</p>{{/failed}}
+    {{#failed}}<p class="bad">{{notSent}} {{why}}</p>{{/failed}}
     <div class="msg"><ul>{{#l}}<li>{{t}}</li>{{/l}}{{#empty}}<li class="quiet">Nothing from your apps</li>{{/empty}}</ul>{{#lMore}}<p class="more">{{lMore}}</p>{{/lMore}}</div>
     {{/sent}}
-    {{^sent}}{{#failed}}<p class="title">Brief</p><p class="bad">{{failedWhen}} not sent: {{why}}</p>{{/failed}}{{/sent}}
+    {{^sent}}{{#failed}}<p class="title">Brief</p><p class="bad">{{notSent}} {{why}}</p>{{/failed}}{{/sent}}
   </div>
 </template>

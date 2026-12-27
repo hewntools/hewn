@@ -11,7 +11,6 @@ import { connectDialog } from "./connect.js";
 import { addressSheet, backupFolderSheet, modelKeySheet, passkeySheet } from "./setup-sheets.js";
 import { grantsSheet } from "./grants.js";
 import { askFeedbackOnOpen, inThread, intakeView } from "./intake.js";
-import { runFailure } from "./schedules.js";
 import { screenGate } from "./screen-gate.js";
 import { usageQuestion } from "./settings.js";
 import { shareButton } from "./share.js";
@@ -560,7 +559,7 @@ async function appPage(id, q) {
     // This screen's own failure (its calls run as ui:<id>), not an agent's or a schedule's.
     const f = (await api(`/capabilities/${enc(c.id)}/failures`).catch(() => [])).find((x) => x.caller === `ui:${c.id}`);
     if (!f || Date.now() - Date.parse(f.at) > 60_000) return;
-    put(fixSlot, h("div", { class: "notice danger fix-bar" }, h("span", { class: "grow" }, `${opWords(f.operation)} failed: ${runFailure(f.error, f.operation)}`), fixButton(() => askFix(c, f)), h("button", { class: "ghost sm icon-only", "aria-label": "Dismiss", onclick: () => put(fixSlot) }, "×")));
+    put(fixSlot, h("div", { class: "notice danger fix-bar" }, h("span", { class: "grow" }, "A call from this page failed."), fixButton(() => askFix(c, f)), h("button", { class: "ghost sm icon-only", "aria-label": "Dismiss", onclick: () => put(fixSlot) }, "×")));
   };
   // A tool's screen's session lasts minutes. The page asks for a renewal when it runs out (session.js waits until the tab
   // is shown): at most one every few seconds, with the owner's session, marked as the page's own so Hewn's idle clock
