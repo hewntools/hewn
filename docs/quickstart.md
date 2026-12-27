@@ -45,7 +45,7 @@ The same, one at a time:
 ```sh
 hewn service install    # runs in the background, starts at login, restarts if it stops
 hewn setup --agents claude-code,codex,opencode   # registers Hewn with these agents; they sign in
-hewn builder sign-in claude   # if Claude Code builds your tools: signs it in once for this Hewn
+hewn builder sign-in claude   # if Claude Code builds your apps: signs it in once for this Hewn
 hewn doctor             # checks everything: each problem comes with the fix
 hewn open               # opens Hewn in your browser, signed in
 ```

@@ -49,7 +49,9 @@ export interface DocSection {
   level: number;
   /** The heading's anchor, as links write it ("concepts.md#hewns-two-jobs"). */
   slug: string;
-  /** The markdown, the heading line included. */
+  /** Older anchors kept on the line above the heading (`<a id="a-tools-page"></a>`), so links to them still land. */
+  ids: string[];
+  /** The markdown, the heading line included, without the anchor lines that name a heading. */
   text: string;
 }
 
@@ -78,19 +80,32 @@ export const slug = (heading: string) =>
     .replace(/[^\p{L}\p{N}\s_-]/gu, "")
     .replace(/\s/g, "-");
 
+/** An anchor of its own on a line: `<a id="a-tools-page"></a>`. */
+const ANCHOR = /^\s*<a id="([^"]+)"><\/a>\s*$/;
+
 /** A page cut at every heading (not inside code blocks). */
 export function docSections(page: DocPage): DocSection[] {
   const lines = page.text.split("\n");
-  const heads: { line: number; level: number; heading: string }[] = [];
+  const heads: { line: number; level: number; heading: string; ids: string[] }[] = [];
   let fence: string | null = null;
+  // `<a id="…"></a>` lines just above a heading are its older anchors: the docs keep a renamed heading's old link.
+  let ids: string[] = [];
+  let idLines: number[] = [];
+  const kept = new Set<number>();
   lines.forEach((line, i) => {
     const f = /^\s*(```|~~~)/.exec(line);
     if (f) fence = fence === null ? f[1] : fence === f[1] ? null : fence;
+    const a = fence === null && ANCHOR.exec(line);
     const h = fence === null && /^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/.exec(line);
-    if (h) heads.push({ line: i, level: h[1].length, heading: h[2] });
+    if (a) (ids.push(a[1]), idLines.push(i));
+    else if (h) {
+      heads.push({ line: i, level: h[1].length, heading: h[2], ids });
+      for (const n of idLines) kept.add(n);
+      (ids = []), (idLines = []);
+    } else if (line.trim()) (ids = []), (idLines = []);
   });
   const title = (heads.find((h) => h.level === 1) ?? heads[0])?.heading ?? page.name;
-  const starts = [{ line: 0, level: 0, heading: "" }, ...heads];
+  const starts = [{ line: 0, level: 0, heading: "", ids: [] as string[] }, ...heads];
   // A heading repeated on the page gets "-1", "-2" … after its anchor, as on GitHub.
   const seen = new Map<string, number>();
   const anchor = (heading: string) => {
@@ -100,7 +115,7 @@ export function docSections(page: DocPage): DocSection[] {
     return n ? `${s}-${n}` : s;
   };
   return starts
-    .map((h, i) => ({ page: page.name, title, heading: h.heading || title, level: h.level, slug: anchor(h.heading), text: lines.slice(h.line, starts[i + 1]?.line ?? lines.length).join("\n").trim() }))
+    .map((h, i) => ({ page: page.name, title, heading: h.heading || title, level: h.level, slug: anchor(h.heading), ids: h.ids, text: lines.slice(h.line, starts[i + 1]?.line ?? lines.length).filter((_, n) => !kept.has(h.line + n)).join("\n").trim() }))
     .filter((s, i) => i > 0 || s.text);
 }
 
@@ -115,11 +130,11 @@ export function findPage(pages: DocPage[], name: string): DocPage | undefined {
   return same.length === 1 ? same[0] : undefined;
 }
 
-/** One section of a page with the sections under it, by its anchor or heading text (its anchor, the text, and the anchors in it); undefined if it has none such. */
+/** One section of a page with the sections under it, by its anchor, an older anchor kept above its heading, or its heading text (its anchor, the text, and the anchors in it); undefined if it has none such. */
 export function sectionText(page: DocPage, heading: string): { slug: string; text: string; slugs: Set<string> } | undefined {
   const all = docSections(page);
   const want = slug(heading);
-  let i = all.findIndex((s) => s.level > 0 && s.slug === want);
+  let i = all.findIndex((s) => s.level > 0 && (s.slug === want || s.ids.includes(want)));
   if (i < 0 && want) i = all.findIndex((s) => s.level > 0 && s.slug.includes(want));
   if (i < 0) return undefined;
   let end = i + 1;
