@@ -882,7 +882,7 @@ try {
     const row = steps.locator("li[data-step='background']");
     await row.getByText("Hewn runs in the background").waitFor();
     // Hewn in the terminal stops first: the service's Hewn can't start beside it.
-    await row.getByText("In Hewn's terminal, press Ctrl-C, then run:").waitFor();
+    await row.getByText("In the terminal where Hewn runs, press Ctrl-C, then run:").waitFor();
     if ((await row.locator("code").textContent()) !== "hewn service install") throw new Error(`the command: ${await row.locator("code").textContent()}`);
     await row.getByRole("button", { name: "Copy" }).waitFor();
     if (await row.getByRole("link").count()) throw new Error("a terminal's step has a link too");

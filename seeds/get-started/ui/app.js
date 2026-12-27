@@ -851,8 +851,7 @@ function commandBlock(command, docker, stopFirst = false) {
   return el(
     "div",
     { class: "terminal" },
-    // copy-ok: "Hewn's terminal" is the terminal Hewn runs in, not something Hewn owns (the steward's words, #770)
-    el("span", { class: "small muted" }, docker ? "Run this in a terminal, in the folder with the compose file:" : stopFirst ? "In Hewn's terminal, press Ctrl-C, then run:" : "Run this in a terminal on the machine Hewn runs on:"),
+    el("span", { class: "small muted" }, docker ? "Run this in a terminal, in the folder with the compose file:" : stopFirst ? "In the terminal where Hewn runs, press Ctrl-C, then run:" : "Run this in a terminal on the machine Hewn runs on:"),
     el("div", { class: "command" }, el("code", {}, command), copy),
   );
 }
