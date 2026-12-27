@@ -197,9 +197,9 @@ Hewn's own Ghost connection reads your Ghost site's posts and writes drafts:
 
 It never publishes, schedules, changes or deletes a post. A draft it writes stays a draft until you publish it in Ghost.
 
-It asks for two things, both on the same screen in Ghost:
-- **Your site's API URL,** as a setting. Its host is the one host it reaches.
-- **An Admin API key.** In Ghost Admin, open **Settings** › **Integrations**, choose **Add custom integration**, name it Hewn, and copy its **Admin API key** and **API URL**.
+It asks for two things:
+- **Your site's address,** as a setting, such as https://example.ghost.io. Its host is the one host it reaches.
+- **An Admin API key.** In Ghost Admin, open **Settings** › **Integrations**, choose **Add custom integration**, name it Hewn, and copy its **Admin API key**.
 
 Paste both in the connection's **Set up** on Connections. A key Ghost refuses (wrong, or its integration deleted) shows as **expired**, with where to make a new one.
 

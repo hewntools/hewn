@@ -120,11 +120,11 @@ const splitExample = (description) => {
   return [`${d.slice(0, m.index)}${m[0].includes("(") ? rest : ""}`.replace(/\s+/g, " ").trim(), example];
 };
 /**
- * A setting by the owner's words: its description without its example ("Your Ghost site's API URL, e.g. https://…" is
- * "Your Ghost site's API URL"), or its name in words when it has none. Never the variable's own name.
+ * A setting by the owner's words: its description without its example ("Your Ghost site's address, e.g. https://…" is
+ * "Your Ghost site's address"), or its name in words when it has none. Never the variable's own name.
  */
 const settingLabel = (description, name = "") => splitExample(description)[0].replace(/[.\s]+$/, "") || keyName(name) || "A setting";
-/** A setting's example, for its box's placeholder: "Your Ghost site's API URL, e.g. https://example.ghost.io" is "https://example.ghost.io"; none without one. */
+/** A setting's example, for its box's placeholder: "Your Ghost site's address, e.g. https://example.ghost.io" is "https://example.ghost.io"; none without one. */
 const settingExample = (description) => splitExample(description)[1];
 /**
  * A label inside a sentence: its first word lower case when it's a plain word ("Who reviews" is "who reviews", "Feed
@@ -134,7 +134,7 @@ const inSentence = (label, tool = "") => {
   const first = label.split(/\s/)[0];
   return /^\p{Lu}[\p{Ll}']*$/u.test(first) && !tool.split(/\s+/).includes(first) ? label[0].toLowerCase() + label.slice(1) : label;
 };
-/** The site a host setting points at, in a sentence: "Your Ghost site's API URL" is "your Ghost site". */
+/** The site a host setting points at, in a sentence: "Your Ghost site's address" is "your Ghost site". */
 const siteWords = (description, name) => {
   const label = settingLabel(description, name);
   const site = /^(.+?)'s (?:[A-Z]+ )?(?:URL|address|host)$/i.exec(label)?.[1];

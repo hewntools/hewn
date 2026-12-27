@@ -19,20 +19,20 @@ class GhostError extends Error {
 /** The site's API address from the setting, without a trailing slash; an error that says what to set when it's missing or odd. */
 export function siteUrl(raw: string | undefined): string {
   const s = (raw ?? "").trim();
-  if (!s) throw new GhostError(0, "No Ghost site yet. Set its API URL on this connection's page: Ghost Admin shows it under Settings › Integrations, next to the key.");
+  if (!s) throw new GhostError(0, "No Ghost site yet. Set its address on this connection's page.");
   let u: URL;
   try {
     u = new URL(s);
   } catch {
-    throw new GhostError(0, `"${s}" isn't a web address. Use the API URL Ghost Admin shows, e.g. https://example.ghost.io.`);
+    throw new GhostError(0, `"${s}" isn't a web address. Use your site's address, e.g. https://example.ghost.io.`);
   }
-  if (u.protocol !== "https:") throw new GhostError(0, "The site's API URL needs https://.");
-  // Ghost Admin's own address (".../ghost/") pasted for the API URL is the site it belongs to.
+  if (u.protocol !== "https:") throw new GhostError(0, "The site's address needs https://.");
+  // Ghost Admin's own address (".../ghost/") pasted for the site's is the site it belongs to.
   return `${u.origin}${u.pathname.replace(/\/+$/, "").replace(/\/ghost$/i, "")}`;
 }
 
 /** A 404 for the site's posts: no Ghost site's Admin API at that address. */
-const NO_SITE = "No Ghost site answers at this address. Check the API URL in the connection's settings.";
+const NO_SITE = "No Ghost site answers at this address. Check the site's address in the connection's settings.";
 
 const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const b64urlText = (s: string) => b64url(new TextEncoder().encode(s));

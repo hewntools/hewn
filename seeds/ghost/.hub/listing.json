@@ -14,8 +14,8 @@
   ],
   "summary": {
     "message": "Use your Ghost site's posts in your apps and agents, and have them write drafts for you to finish.",
-    "keeps": "Nothing: the connection keeps no data. The key is kept as a secret, apart from the app's data, and the site's API URL as its setting.",
-    "reaches": "Requests go only to your site's API URL, with a token made from your key that lasts five minutes, to read posts and create drafts.",
+    "keeps": "Nothing: the connection keeps no data. The key is kept as a secret, apart from the app's data, and the site's address as its setting.",
+    "reaches": "Requests go only to your site's address, with a token made from your key that lasts five minutes, to read posts and create drafts.",
     "findings": [
       {
         "kind": "ok",
