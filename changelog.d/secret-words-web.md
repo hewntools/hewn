@@ -4,4 +4,4 @@
 
 ### Fixes
 
-- **One full stop.** A line that ends with an error's own words, as on a suspended app, ends with one full stop, not two. A review whose read didn't finish says only that, with Read it again.
+- **One full stop.** A line that ends with an error's own words, as on a suspended app, ends with one full stop, not two. A review whose read didn't finish says only that, with Read it again. A held change says in one line that "it passed its checks and goes live only if you allow it".

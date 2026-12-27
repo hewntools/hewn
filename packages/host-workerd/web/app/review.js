@@ -336,7 +336,7 @@ const warningsAsk = (b, all, findings = []) => {
   return `Fix what ${what} warned about in ${b.request?.fixOf ? "this" : `${actorLabel(b.requestedBy, all)}'s`} ${b.kind === "create" ? "new app" : "change"}, and change nothing else:\n${lines.join("\n")}`;
 };
 /** The card's line under its title: "It passed its checks" (with 2 warnings). */
-const warnedWords = (ws = []) => `It passed its checks${ws.length ? ` with ${ws.length === 1 ? "a warning" : `${ws.length} warnings`}` : ""}. It goes live only if you allow it.`;
+const warnedWords = (ws = []) => `It passed its checks${ws.length ? ` with ${ws.length === 1 ? "a warning" : `${ws.length} warnings`}` : ""} and goes live only if you allow it.`;
 const changeList = (items) => h("ul", { class: "small stack-sm change-list" }, items.map(([ok, text]) => h("li", { class: ok ? "muted" : "strong" }, `${ok ? "✓" : "•"} ${text}`)));
 
 /** The agent's own words, folded: written for the builder, so not the first thing to read. */
