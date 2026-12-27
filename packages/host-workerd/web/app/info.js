@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, changedPill, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, rememberSchedules, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast, verChip } from "../kit.js";
+import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, forkedPill, h, invalidateCaps, kindTag, modal, opDescription, rememberSchedules, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast, verChip } from "../kit.js";
 import { healthWords } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
@@ -42,6 +42,9 @@ function richText(text, all, self) {
 /** Operations shown before Show all. */
 const OPS_SHOWN = 5;
 
+/** #731 Where a fork started, in the words Hewn uses for a source: "from Official App", "from a file", "from example.com". */
+const forkedFromWords = (f) => (f.from === "hub" ? "from Official App" : f.from === "link" ? `from ${f.host ?? "a link"}` : "from a file");
+
 /** A tool's status as pills: needs you, building or a failed build, the version, what built it, when. */
 function statusPills(c, cap, all) {
   const latest = cap.versions[0];
@@ -59,20 +62,22 @@ function statusPills(c, cap, all) {
           : c.saidNo
             ? h("span", { class: "pill with-dot" }, "you said no")
             : h("span", { class: "pill warn with-dot" }, "needs you"),
-    // An Official App unchanged since: Official and its Official number, the one Official Apps give it (#672). Changed
-    // since: "Changed" in place of Official, then "From Official App" and the number (#731). Where it came from is in
-    // Versions, so no origin pill either.
-    cap.official
-      ? cap.changed
-        ? [changedPill(), h("span", { class: "row tight" }, "From Official App ", verChip(cap.official))]
-        : [h("span", { class: "pill accent" }, "Official"), verChip(cap.official)]
-      : latest && verChip(c.version ?? latest.version),
+    // An Official App unchanged since: Official and its Official number, the one Official Apps give it (#672). A fork
+    // (the owner changed an installed app, #731): "Forked" in place of Official or the origin pill (the top bar has its
+    // own number), then
+    // where it was forked from and the number it came with ("Forked from Official App [v4]", "Forked from a file [v3]",
+    // "Forked from example.com [v3]"; the steward, #784). Any other: its number, and its origin pill below.
+    cap.forkedFrom
+      ? [forkedPill(), h("span", { class: "row tight" }, `Forked ${forkedFromWords(cap.forkedFrom)} `, verChip(cap.forkedFrom.version))]
+      : cap.official
+        ? [h("span", { class: "pill accent" }, "Official"), verChip(cap.official)]
+        : latest && verChip(cap.shown ?? c.version ?? latest.version),
     // An install from a file says so once, in the origin pill.
     latest && !(latest.builder === "bundle" && cap.source) && h("span", { class: "pill" }, madeBy(latest, all).replace(/ You$/, " you")),
     latest && h("span", { class: "pill" }, ago(latest.createdAt)),
     // T4 Where it came from, when it was installed from outside (Hewn's words): Info only, Home stays clean.
     // The name the file gave, as a record: no glyph (data-bare-name).
-    !cap.official && cap.origin && h("span", { class: "pill accent", "data-bare-name": "" }, cap.origin),
+    !cap.official && !cap.forkedFrom && cap.origin && h("span", { class: "pill accent", "data-bare-name": "" }, cap.origin),
   );
 }
 

@@ -24,7 +24,6 @@ import {
   switchLine,
   toast,
   verChip,
-  verOf,
 } from "../kit.js";
 import { go, goAfter, goWith, put, routeAgain } from "./frame.js";
 import { grantsSheet } from "./grants.js";
@@ -245,42 +244,37 @@ const download = (href) => {
 };
 
 /**
- * Why a rollback to `words` (the version as the owner sees it: "v3", "the change from 27 Dec") was refused, in one
- * sentence of words, none of the app's own numbers, which a changed Official App never shows (#731): a newer
- * migration's reason ("a newer version renames a table or column, so older code would look for the old name"), and
- * each tool that uses this one with the operations it calls that the version lacks ("Gift Ideas uses Check in and Add
- * habit, which that change doesn't have", the steward, #784). Null when the server gave no reasons apart.
+ * Why a rollback to `version` (its chip, the number the owner sees: an installed app's, or its fork's, #731) was
+ * refused, in one sentence of words with none of the app's own numbers a fork's chips stand in for: a newer migration's
+ * reason ("a newer version renames a table or column, so older code would look for the old name"), and each tool that
+ * uses this one with the operations it calls that the version lacks ("Gift Ideas uses Check in and Add habit, which
+ * that version doesn't have", the steward, #784). Null when the server gave no reasons apart.
  */
-const refusedWords = (c, words, details, all = new Map()) => {
+const refusedWords = (c, version, details, all = new Map()) => {
   const migrations = Array.isArray(details?.migrations) ? details.migrations : [];
   const missing = Array.isArray(details?.missing) ? details.missing : [];
   if (!migrations.length && !missing.length) return null;
-  const that = typeof words === "string" && words.startsWith("the change") ? "that change" : "that version";
   const and = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
   const reasons = [
     ...migrations.map((p) => {
       const m = /^[^:]+: (.+?) \((.+)\)$/.exec(p);
       return m ? [`a newer version ${m[1]}, so ${m[2]}`] : [p.replace(/^[^:]+: /, "")];
     }),
-    ...missing.map((u) => [capRef(all.get(u.capabilityId) ?? { id: u.capabilityId, name: u.name }, u.capabilityId, { size: 18 }), ` uses ${and(u.operations.map(opWords))}, which ${that} doesn't have`]),
+    ...missing.map((u) => [capRef(all.get(u.capabilityId) ?? { id: u.capabilityId, name: u.name }, u.capabilityId, { size: 18 }), ` uses ${and(u.operations.map(opWords))}, which that version doesn't have`]),
   ];
-  return [`${c.name} can't go back to `, words, ": ", ...reasons.flatMap((r, n) => (n ? [", and ", ...r] : r)), "."];
+  return [`${c.name} can't go back to `, verChip(version, { of: c }), ": ", ...reasons.flatMap((r, n) => (n ? [", and ", ...r] : r)), "."];
 };
 
-/**
- * Roll a tool back to `version` (Undo rolls forward again). `words`: that version as the page names it ("the change
- * from 27 Dec"), for the toast and for a refusal; else its chip.
- */
-async function rollbackTo(c, version, { words } = {}) {
+/** Roll a tool back to `version` (Undo rolls forward again). A refusal says why in words (refusedWords). */
+async function rollbackTo(c, version) {
   const id = enc(c.id);
-  const named = words ?? `v${verOf(c, version)}`;
   const r = await api(`/capabilities/${id}/rollback`, { method: "POST", body: { version } }).catch(async (e) => {
     // The refusal in words, shown by fail (`words`), the tools in it with their glyphs; its message stays the server's.
-    const said = refusedWords(c, named, e.data?.details, e.data?.details?.missing?.length ? await caps().catch(() => new Map()) : undefined);
+    const said = refusedWords(c, version, e.data?.details, e.data?.details?.missing?.length ? await caps().catch(() => new Map()) : undefined);
     throw said ? Object.assign(e, { words: said }) : e;
   });
   invalidateCaps();
-  toast([capRef(c, c.id), " is back on ", words ?? verChip(r.to, { of: c })], {
+  toast([capRef(c, c.id), " is back on ", verChip(r.to, { of: c })], {
     // The page shown when Undo is pressed, drawn again once it's done, if the owner is still there: its path, as a tool's
     // page rewrites its query when the drawer opens or closes (replaceState).
     undo: () => {

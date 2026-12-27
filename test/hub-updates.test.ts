@@ -94,10 +94,12 @@ describe("updates from Official Tools (#472)", () => {
     const shelf = later(SEEDS, "gift-ideas", "Budgets per person");
     assert.deepEqual(t.platform.hubUpdates(USER, shelf).filter((u) => u.capabilityId === id), []);
     await assert.rejects(t.platform.hubUpdate(USER, shelf, id), (e: any) => e.code === "conflict" && /changed since it was installed/.test(e.message));
-    // Its numbers, as the owner sees them (#672): Official Apps' for the install, and the change keeps it, marked
-    // changed (#731: "Official number plus Changed tag").
+    // Its numbers, as the owner sees them (#672): Official Apps' for the install, and the change is a fork's first, v1,
+    // forked from it (#731: "Forked", the fork's own number). The next change would be the fork's v2.
     const n = SEEDS.find((x) => x.id === "gift-ideas")!.listing.version;
-    assert.deepEqual([...t.platform.versionLabels(id)!], [[1, { number: `${n}`, changed: false }], [2, { number: `${n}`, changed: true }]]);
+    const base = { own: 1, version: n, from: "hub" };
+    assert.deepEqual([...t.platform.versionLabels(id)!], [[1, { number: `${n}`, forked: false, base }], [2, { number: "1", forked: true, base }]]);
+    assert.equal(t.platform.nextLabel(id), "2");
     // Rolled back to the version Official Tools made: it's theirs again, and offered.
     await t.platform.rollback(USER, id, 1);
     assert.deepEqual(t.platform.hubUpdates(USER, shelf).map((u) => [u.capabilityId, u.from, u.to]), [[id, 1, 3]]);
@@ -162,8 +164,10 @@ describe("updates from Official Tools (#472)", () => {
     assert.equal(changed.status, "promoted", changed.log.join("\n"));
     assert.equal(t.platform.registry.getCapability(id)!.activeVersion, 3);
     assert.equal(t.platform.activeManifest(id).source?.version, n);
-    // Shown as a change of Official version n, as its stamp says (#672): v1 is n, v2 the update (n + 1), v3 n changed.
-    assert.deepEqual([...t.platform.versionLabels(id)!], [[1, { number: `${n}`, changed: false }], [2, { number: `${n + 1}`, changed: false }], [3, { number: `${n}`, changed: true }]]);
+    // Shown as a fork of Official version n, as its stamp says (#672, #731): v1 is n, v2 the update (n + 1), v3 the
+    // first of the fork from n.
+    const first = { own: 1, version: n, from: "hub" };
+    assert.deepEqual([...t.platform.versionLabels(id)!], [[1, { number: `${n}`, forked: false, base: first }], [2, { number: `${n + 1}`, forked: false, base: { own: 2, version: n + 1, from: "hub" } }], [3, { number: "1", forked: true, base: first }]]);
   });
 
   test("an update that would lose rows fails the check as any version would, and the tool stays on its version", async () => {

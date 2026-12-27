@@ -24,44 +24,26 @@ const madeBy = (v, all) =>
   v.builder === "agent" ? `asked for by ${actorLabel(v.requestedBy, all)}` : v.builder === "submitted" ? `submitted by ${actorLabel(v.request?.submittedBy ?? v.requestedBy, all)}` : /^copy:/.test(v.builder ?? "") ? "installed" : updated(v) ? "updated from Official Apps" : v.builder === "bundle" ? `installed ${installedFrom(v)}` : v.builder === "keep" ? "a quick change" : `built with ${builderLabel(v.builder)}`;
 const capital = (s) => s[0].toUpperCase() + s.slice(1);
 
-/** #672 A version installed or updated from Official Apps, in words: their number is on its chip. Null for any other. */
+/**
+ * #672, #731 A version installed or updated from Official Apps, a file or a link, in words ("Installed from a file",
+ * as Activity says it): the number it came with is on its chip, a fork's over it. Null for any other.
+ */
 function fromOfficial(v) {
-  const official = v.builder === "bundle" && v.request?.source?.from === "hub" ? v.request.source.version : null;
-  return official ? (v.kind === "create" ? "Installed from Official Apps" : "Updated from Official Apps") : null;
+  const source = v.builder === "bundle" && typeof v.request?.source?.version === "number" ? v.request.source : null;
+  if (!source) return null;
+  return `${v.kind === "create" ? "Installed" : "Updated"} ${installedFrom(v)}`;
 }
-
-/** The day a version was made: "27 Dec", with the year when it isn't this one. */
-const dayOf = (at) => {
-  const d = new Date(at);
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
-};
-/** #731 A change of an Official App's, by its day, as it has no number to show: "Changed 27 Dec". */
-const changeDay = (v) => `Changed ${dayOf(v.createdAt)}`;
-/** A version as words with no chip: a change of an Official App's ("the change from 27 Dec"), else its chip. */
-const versionWords = (v) => (v.changed ? `the change from ${dayOf(v.createdAt)}` : verChip(v.label ?? v.version));
 
 /**
  * One version as a list row: its chip (the live one green), what it changed, when and by what; Details opens it. An
- * app from Official Apps shows the numbers they give it (#672): its row from them says how in words after the chip
- * ("Installed from Official Apps"), and a change since has no chip, but its day and what it changed ("Changed 27 Dec:
- * Adds a pace chart", #731), with who made it under. Restore works on the app's own numbers behind the rows.
+ * installed app shows the numbers it came with (#672): its row from Official Apps says how in words after the chip
+ * ("Installed from Official Apps"). The owner's changes since are a fork's, each with the fork's own chip ("[v2] Adds a
+ * pace chart", #731). Restore works on the app's own numbers behind the chips.
  */
 function versionRow(c, v, active, all) {
   const from = fromOfficial(v);
   const details = h("button", { class: "sm ghost", onclick: () => go(`#/c/${enc(c.id)}/v/${v.version}`) }, "Details");
   const live = v.version === active;
-  if (v.changed) {
-    const what = changed(v);
-    return h(
-      "li",
-      {},
-      // No chip: the live one says so with the dot the live chip has (and in words for a screen reader); the others
-      // keep its room, so the changes' lines start in one column.
-      live ? h("span", { class: "dot ok", role: "img", "aria-label": "live" }) : h("span", { class: "dot", "aria-hidden": "true", style: { visibility: "hidden" } }),
-      h("div", { class: "grow" }, h("span", {}, what ? `${changeDay(v)}: ${what}` : changeDay(v)), h("span", { class: "sub" }, capital(madeBy(v, all)))),
-      details,
-    );
-  }
   const chip = verChip(v.label ?? v.version, { live });
   // One from Official Apps says how in a whole line of its own that wraps, with when at the right, so a phone shows
   // all of it (the steward, #731).
@@ -148,7 +130,7 @@ async function versionPage(id, n, q) {
     files: async () => codeBrowser(versionSource(id, v.version, all.get(id))),
   };
   let part = parts[q?.get("tab")] ? q.get("tab") : "conversation";
-  const menu = h("nav", { class: "side-list", "aria-label": v.changed ? changeDay(v) : `v${v.label ?? v.version}` });
+  const menu = h("nav", { class: "side-list", "aria-label": `v${v.label ?? v.version}` });
   // The tool on top, as the way back to its Info; then the version's parts.
   const drawMenu = () => put(menu, backRef(c, id, "side-back"), PARTS.map(([k, label]) => h("button", { "aria-pressed": String(k === part), onclick: () => show(k) }, label)));
   // Switching parts keeps the page (and the URL, for a reload) without a new route.
@@ -177,12 +159,12 @@ async function versionPage(id, n, q) {
         onclick: async () => {
           const goOn = goAfter({ ignoreQuery: true });
           const ok = await confirmDialog({
-            title: ["Restore ", versionWords(v), "?"],
+            title: ["Restore ", verChip(v.label ?? v.version), "?"],
             // One sentence (the steward, #784 round 1); a refusal says why in words (rollbackTo).
-            body: [capRef(c, c.id, { size: 18 }), " goes back to the code of ", versionWords(v), ", and the data stays as it is."],
+            body: [capRef(c, c.id, { size: 18 }), " goes back to the code of ", verChip(v.label ?? v.version), ", and the data stays as it is."],
             confirm: "Restore",
           });
-          if (ok) rollbackTo(c, v.version, v.changed ? { words: versionWords(v) } : {}).then(() => goOn(`#/c/${enc(id)}`), fail);
+          if (ok) rollbackTo(c, v.version).then(() => goOn(`#/c/${enc(id)}`), fail);
         },
       },
       "Restore…",
@@ -192,8 +174,7 @@ async function versionPage(id, n, q) {
   // What it was asked to do: three lines, the rest a click away (a builder's request can run long).
   const text = changed(v) || cap.name;
   const long = text.length > 220;
-  // A change of an Official App's leads with its day, as it has no chip (#731).
-  const what = h("h1", { class: `version-what${long ? " clamped" : ""}` }, v.changed ? `${changeDay(v)}: ${text}` : [verChip(v.label ?? v.version, { live: v.version === active }), " ", text]);
+  const what = h("h1", { class: `version-what${long ? " clamped" : ""}` }, verChip(v.label ?? v.version, { live: v.version === active }), " ", text);
   if (long) what.addEventListener("click", () => what.classList.toggle("clamped"));
   if (long) what.title = "Click to show all of it, or less";
   frame(

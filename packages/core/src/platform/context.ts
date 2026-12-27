@@ -6,7 +6,7 @@ import type { AgentStore } from "../agents.ts";
 import { type Agent, canSee } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
 import { contentHash, decodeVersion } from "../files.ts";
-import type { CapabilityManifest } from "../manifest.ts";
+import type { CapabilityManifest, ToolSource } from "../manifest.ts";
 import type { Blobs, CapabilityRuntime, CodeRef, Files, SecretStore, Workbench } from "../ports.ts";
 import type { BuildRow, Registry, VersionRow } from "../registry.ts";
 import type { ScheduleStore } from "../schedules.ts";
@@ -112,29 +112,48 @@ export function madeByOfficial(registry: Registry, capabilityId: string): string
   return source?.from === "hub" && source.id ? source.id : null;
 }
 
-/** #672, #731 What the owner sees for a version of an app from Official Apps: the Official number, and whether it's a change since. */
-export type VersionLabel = { number: string; changed: boolean };
+/**
+ * #731 Where a fork started: the installed version a change was made from. `own`: that version's own number; `version`:
+ * the number it came with (Official Apps' for one from them, the file's or the link's for one shared); `from` and
+ * `host` as its source says.
+ */
+export type ForkBase = { own: number; version: number; from: ToolSource["from"]; host?: string };
+/** #672, #731 What the owner sees for a version of an installed app: its number, whether it's a fork's, and the fork's base. */
+export type VersionLabel = { number: string; forked: boolean; base: ForkBase };
 
 /**
- * #672 The number the owner sees for each version of a tool from Official Apps, by its own number: a version installed
- * or updated from them is their number for it ("3"). A change keeps the number of the one it was made from, marked
- * changed: the owner's ruling of 2026-12-27 (#731 option 1, the steward's option A), "Official number plus Changed
- * tag", with no number of the owner's own. A change made after a rollback keeps the number its base came from. Null for
- * a tool none of whose versions came from Official Apps: its own numbers are the ones shown, as for a version made
- * before any came from them (not in the map).
+ * #672, #731 The number the owner sees for each version of an installed app (from Official Apps, a file or a link), by
+ * its own number. A version installed or updated from somewhere is the number it came with ("4"). The owner's changes
+ * make it a fork with numbers of its own, counted from the installed version they were made from: the first change
+ * is "1", then "2" (the owner's ruling of 2026-12-27 on #784: "Forked", the fork's own number, no minor numbers). A
+ * change after a rollback counts on with the fork of the installed version its base came from. Each label keeps that
+ * base: Info's "Forked from Official App [v4]", and the update piece of 0.5.1, read it. Null for a tool none of whose
+ * versions was installed: its own numbers are the ones shown, as for a version made before one was (not in the map).
  */
 export function versionLabels(registry: Registry, capabilityId: string): Map<number, VersionLabel> | null {
   const labels = new Map<number, VersionLabel>();
+  const forks = new Map<number, number>();
   for (const v of registry.versionMakers(capabilityId)) {
-    const source = v.builder === "bundle" ? v.request?.source : undefined;
-    if (source?.from === "hub" && typeof source.version === "number") {
-      labels.set(v.version, { number: String(source.version), changed: false });
+    // A build request's record of where an install came from (ToolSource, as the install wrote it).
+    const source = (v.builder === "bundle" ? v.request?.source : undefined) as Partial<ToolSource> | undefined;
+    if (source?.from && typeof source.version === "number") {
+      labels.set(v.version, { number: String(source.version), forked: false, base: { own: v.version, version: source.version, from: source.from, ...(source.host ? { host: source.host } : {}) } });
       continue;
     }
     const from = v.baseVersion === null ? undefined : labels.get(v.baseVersion);
-    if (from) labels.set(v.version, { number: from.number, changed: true });
+    if (!from) continue;
+    const n = (forks.get(from.base.own) ?? 0) + 1;
+    forks.set(from.base.own, n);
+    labels.set(v.version, { number: String(n), forked: true, base: from.base });
   }
   return labels.size ? labels : null;
+}
+
+/** #731 The number a change of version `live` would get: the next of its fork. Null when it has none (not installed). */
+export function nextLabel(labels: Map<number, VersionLabel> | null, live: number | null | undefined): string | null {
+  const base = live ? labels?.get(live)?.base : undefined;
+  if (!base) return null;
+  return String([...labels!.values()].filter((l) => l.forked && l.base.own === base.own).length + 1);
 }
 
 export class Domain {

@@ -2,7 +2,7 @@
 // The code browser (U4, Q5): the one place code is shown, wherever it comes in (a version's
 // Files, Source code on one of the Official Tools, the install sheet, updates). Files on the left; on the right
 // the file, as Changes (a git-style unified diff against the version before) or as Source.
-import { api, enc, h, skeleton, verChip, verOf } from "../kit.js";
+import { api, enc, h, skeleton, verChip } from "../kit.js";
 import { put } from "./frame.js";
 import { highlighter } from "./highlight.js";
 import { segmented } from "./widgets.js";
@@ -104,7 +104,7 @@ function codeBrowser(src, { at } = {}) {
   const drawSide = () =>
     put(
       side,
-      h("div", { class: "eyebrow" }, mode === "changes" ? ["Changed since ", verChip(src.of ? verOf(src.of, data.base) : data.base)] : src.label ? `${shown().length} files in ${src.label}` : `${shown().length} files`),
+      h("div", { class: "eyebrow" }, mode === "changes" ? ["Changed since ", verChip(data.base, { of: src.of })] : src.label ? `${shown().length} files in ${src.label}` : `${shown().length} files`),
       shown().map((f) =>
         h(
           "button",

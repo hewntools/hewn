@@ -144,37 +144,34 @@ export function h(tag, props = {}, ...children) {
 const yetToCome = (c, n) => Number(n) > Math.max(...Object.keys(c.labels).map(Number));
 
 /**
- * #672 The number version `n` of app `c` shows: for an app from Official Apps, Official Apps' number ("3"), as the list
- * gives it (`labels`). A change keeps the number it was made from (#731, the owner's ruling: "Official number plus
- * Changed tag"), and so does a version still to come, a change of the live one. Any other app's, or one before it came
- * from Official Apps: its own number.
+ * #672, #731 The number version `n` of app `c` shows: for an installed app, the list's (`labels`): the number it came
+ * with ("4"), or a fork's own once the owner changed it ("1", "2"; the owner's ruling, "Forked", no minor numbers). A
+ * version still to come is the next change of the live one (`next`). Any other app's, or one before it was installed:
+ * its own number.
  */
 export function verOf(c, n) {
   const labels = c?.labels;
   if (!labels || !Number.isFinite(Number(n))) return n;
   if (labels[n]) return labels[n];
-  return yetToCome(c, n) && labels[c.version] ? labels[c.version] : n;
+  return yetToCome(c, n) && c.next ? String(Number(c.next) + Number(n) - Math.max(...Object.keys(labels).map(Number)) - 1) : n;
 }
 
-/** #731 Whether version `n` of app `c` is a change of an Official App's: one the list marks (`changes`), or one still to come of an app from Official Apps. */
-export function changeOf(c, n) {
+/** #731 Whether version `n` of app `c` is a fork's: one the list marks (`forks`), or one still to come of an installed app. */
+export function forkOf(c, n) {
   if (!c?.labels || !Number.isFinite(Number(n))) return false;
-  if (c.labels[n]) return (c.changes ?? []).includes(Number(n));
-  return yetToCome(c, n) && !!c.labels[c.version];
+  if (c.labels[n]) return (c.forks ?? []).includes(Number(n));
+  return yetToCome(c, n) && !!c.next;
 }
 
-/** #731 The "Changed" tag of a changed Official App: a plain pill, not a version, right after its chip. */
-export const changedPill = () => h("span", { class: "pill" }, "Changed");
+/** #731 The "Forked" tag of an installed app the owner changed: a plain pill, not a version, right after its chip. */
+export const forkedPill = () => h("span", { class: "pill" }, "Forked");
 
 /**
  * #672 A version, one look everywhere: "v3" in an outline chip, inline after a word with no dot between. `live`: the
  * version in use, green with a square dot (and "live" for a screen reader, as the dot says it to the eye). `of`: the
- * tool, for the number it shows (verOf); a change of an Official App's is its chip with "Changed" after it (#731).
+ * tool, for the number it shows (verOf).
  */
-export const verChip = (n, { live = false, of = null } = {}) => {
-  const chip = h("span", { class: live ? "pill ver live with-dot" : "pill ver" }, live && h("span", { class: "ver-said" }, "live "), `v${of ? verOf(of, n) : n}`);
-  return of && changeOf(of, n) ? h("span", { class: "ver-changed" }, chip, " ", changedPill()) : chip;
-};
+export const verChip = (n, { live = false, of = null } = {}) => h("span", { class: live ? "pill ver live with-dot" : "pill ver" }, live && h("span", { class: "ver-said" }, "live "), `v${of ? verOf(of, n) : n}`);
 
 const SVG = "http://www.w3.org/2000/svg";
 export function svg(tag, attrs = {}, ...children) {
