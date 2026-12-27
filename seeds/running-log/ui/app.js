@@ -13,6 +13,16 @@
   // Connect line, a run's chip and the toasts.
   const GARMIN = { glyph: ".###./#####/#.#.#/#####/.###.", hue: 245 };
   const garminRef = (size) => (window.hewnCapRef ? window.hewnCapRef("Garmin", { ...GARMIN, size }) : "Garmin");
+  /** A problem from the app, with "Garmin" drawn with its glyph and "Connections" a link to the Garmin connection. */
+  const named = (line) =>
+    line.split(/(Garmin|Connections)/).map((part) => {
+      if (part === "Garmin") return garminRef(14);
+      if (part !== "Connections") return part;
+      const a = document.createElement("a");
+      a.href = "/#/c/garmin";
+      a.textContent = "Connections";
+      return a;
+    });
 
   /* ---------- dates and numbers ---------- */
   const pad = (n) => String(n).padStart(2, "0");
@@ -823,7 +833,7 @@
       const res = await call("import_runs", {});
       const n = res ? res.added : 0;
       // Garmin not connected, its secret refused or out of reach: the owner's to fix, said in its own line.
-      if (res && res.problem) toast(res.problem, null, "warn");
+      if (res && res.problem) toast(named(res.problem), null, "warn");
       else toast([n ? `${n} ${n === 1 ? "run" : "runs"} from ` : "No new runs from ", garminRef()]);
     } catch (err) {
       toast(err.message, null, "warn");

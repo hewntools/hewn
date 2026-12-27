@@ -2482,7 +2482,7 @@ try {
       const last = steps.last();
       await last.getByText("Paste the token here.", { exact: true }).waitFor();
       await last.getByRole("textbox", { name: "Telegram secret" }).waitFor();
-      await last.getByText("Once it's saved, open its page to pair your chat.", { exact: true }).waitFor();
+      await last.getByText("Once it's saved, open the page of the connection to pair your chat.", { exact: true }).waitFor();
       if (/[[\]]/.test(await sheet.innerText())) throw new Error("a step's [ ] reached the sheet");
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
     } finally {

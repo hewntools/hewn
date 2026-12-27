@@ -14,7 +14,7 @@
   ],
   "summary": {
     "message": "Your apps and agents send messages to your own Telegram chat through this connection, from a bot you make.",
-    "keeps": "Your chat with the bot (the chat number and your name in Telegram) is kept in the app, and so is the pairing code until a chat is set. The Telegram secret is kept in the secret store.",
+    "keeps": "Your chat with the bot (the chat number and your name in Telegram) is kept in the app, and so is the pairing code until a chat is set, and the Telegram secret is kept in the secret store.",
     "reaches": "Requests go to Telegram's Bot API (api.telegram.org) with the Telegram secret, to find the message with the pairing code once and to send to your chat.",
     "findings": [
       {
@@ -27,7 +27,7 @@
       {
         "kind": "ok",
         "title": "Only the pairing code sets the chat",
-        "detail": "Anyone can find a bot by name and write to it. A message without the code is ignored and not kept.",
+        "detail": "Anyone can write to the bot, and a message without the pairing code is ignored.",
         "file": "src/index.ts",
         "line": 94
       },

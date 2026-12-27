@@ -40,11 +40,11 @@ async function api<T>(ctx: Ctx, method: string, body: Record<string, unknown> = 
   if (r.ok && out.ok) return out.result as T;
   const description = String(out.description ?? said.slice(0, 200));
   // A token Telegram doesn't know is 401; one that isn't a token at all is 404.
-  if (r.status === 401 || r.status === 404) throw new TelegramError(401, "Telegram refused the secret.");
-  if (r.status === 403) throw new TelegramError(403, "Telegram won't deliver to your chat: you blocked the bot or deleted the chat with it. Open the bot in Telegram and press Start (or unblock it).");
+  if (r.status === 401 || r.status === 404) throw new TelegramError(401, "Telegram refused the secret, so replace it in Connections.");
+  if (r.status === 403) throw new TelegramError(403, "Telegram won't deliver to your chat, so open the bot in Telegram and press Start or unblock it.");
   // A webhook holds the bot's messages; or another reader was at them at the same moment.
-  if (r.status === 409 && /webhook/i.test(description)) throw new TelegramError(409, "This bot gets its messages somewhere else (a webhook): make a bot of its own for Hewn with /newbot.");
-  if (r.status === 409) throw new TelegramError(409, "Another reader was looking at the bot's messages at the same moment: try again in a moment. If it keeps saying so, another program reads them: make a bot of its own for Hewn with /newbot.");
+  if (r.status === 409 && /webhook/i.test(description)) throw new TelegramError(409, "This bot gets messages somewhere else (a webhook), so make a bot just for Hewn with /newbot.");
+  if (r.status === 409) throw new TelegramError(409, "Another reader was reading the messages of the bot at the same moment, so try again, or make a bot just for Hewn with /newbot if it keeps happening.");
   if (r.status === 429) throw new TelegramError(429, `Telegram asks to slow down${out.parameters?.retry_after ? `: try again in ${out.parameters.retry_after} s` : ""}.`);
   throw new TelegramError(r.status, `Telegram answered ${r.status} to ${method}${description ? `: ${description}` : ""}.`);
 }

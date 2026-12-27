@@ -33,7 +33,7 @@ async function get(ctx: Ctx, path: string, what: string): Promise<Response> {
   })();
   // Hewn's own refusal (a host not approved, the network off) isn't GitHub's answer.
   if (r.status === 403 && said.startsWith("egress denied")) throw new GitHubError(403, `The request wasn't sent: ${said.slice("egress denied: ".length)}.`);
-  if (r.status === 401) throw new GitHubError(401, "GitHub refused the secret.");
+  if (r.status === 401) throw new GitHubError(401, "GitHub refused the secret, so replace it in Connections.");
   if ((r.status === 403 || r.status === 429) && r.headers.get("x-ratelimit-remaining") === "0") {
     const reset = Number(r.headers.get("x-ratelimit-reset"));
     const minutes = Number.isFinite(reset) && reset > 0 ? Math.max(1, Math.ceil((reset * 1000 - Date.now()) / 60_000)) : 0;

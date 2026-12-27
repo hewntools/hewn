@@ -65,7 +65,7 @@
         "tone": "no"
       }
     ],
-    "note": "The secret can do anything in your Todoist. The operations of the connection limit what is done with it.",
+    "note": "The secret can do anything in your Todoist, and only the operations of the connection use it.",
     "where": "https://app.todoist.com/app/settings/integrations/developer"
   }
 }

@@ -14,7 +14,7 @@
     "secrets": [
       {
         "name": "GARMIN_API_KEY",
-        "description": "Made under Settings › Personal API in Garmin Connect on the web. Garmin shows it once.",
+        "description": "Made under Settings › Personal API in Garmin Connect on the web, where Garmin shows it once.",
         "steps": [
           {"text": "Open [Personal API in Garmin Connect's settings], on the web.", "link": "https://connect.garmin.com/app/settings/personalApiToken"},
           {"text": "Create a key, and copy it: Garmin shows it only once."}

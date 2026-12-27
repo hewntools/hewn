@@ -31,6 +31,11 @@
   }
   /** The GitHub connection, named with its glyph (its icon.svg and hue: test/seeds.test.ts holds them to it). */
   const GITHUB = { glyph: "#...#/#####/#####/.###./##.#.", hue: 215, saturation: 0 };
+  /** One of the app's own lines, with "GitHub" drawn with its glyph and "Connections" a link to the GitHub connection. */
+  const named = (line) =>
+    line.split(/(GitHub|Connections)/).map((part) =>
+      part === "GitHub" && window.hewnCapRef ? window.hewnCapRef("GitHub", GITHUB) : part === "Connections" ? h("a", { href: "/#/c/github" }, "Connections") : part,
+    );
   const githubConnection = (size = 20) => ["the ", window.hewnCapRef("GitHub", { ...GITHUB, size }), " connection"];
   /** An issue's mark: open, closed (done) or closed as not planned, as GitHub tells them apart. */
   const issueMark = (i) => (i.state === "closed" && i.state_reason === "not_planned" ? "closed np" : i.state);
@@ -277,7 +282,7 @@
       box.replaceChildren(h("p", {}, "The ", window.hewnCapRef("GitHub", GITHUB), " connection has no secret yet."), h("a", { class: "btn sm", href: "/#/connections" }, "Open Connections"));
     } else if (github.status === "failed") {
       box.className = "notice danger";
-      box.replaceChildren(h("p", {}, github.error ?? "GitHub couldn't be read."), h("button", { type: "button", class: "sm", onclick: () => refresh(false) }, "Try again"));
+      box.replaceChildren(h("p", {}, ...named(github.error ?? "GitHub couldn't be read.")), h("button", { type: "button", class: "sm", onclick: () => refresh(false) }, "Try again"));
     } else return void (box.hidden = true);
     box.hidden = false;
   }

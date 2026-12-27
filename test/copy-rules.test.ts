@@ -5,7 +5,7 @@
 // a time zone), isn't copy. Where a pattern is right (code, a prompt to a model, mono text), the line says why:
 // `// copy-ok: <why>` (in a page, `<!-- copy-ok: <why> -->`) on the line or the one above.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { test } from "node:test";
@@ -109,8 +109,9 @@ const FIRST_SENTENCE = /^[\s\S]+?(?<!\b(?:e\.g|i\.e|etc|vs|cf))[.!?](?=\s|$)/i;
 /**
  * What Hewn shows from an Official App beside its page: in Info, the purpose, the first sentence of each operation
  * description and the version notes. On the shelf, the install sheet and the Allow sheet: the listing line, what it
- * keeps and reaches with each finding, the secret card, and each secret description, step and after-save line. Each is
- * checked whole, as one string.
+ * keeps and reaches with each finding, the secret card, and each secret description, step and after-save line. And
+ * what an app says when it refuses a call: the text of each error its src/ throws, which a page shows under a field or
+ * in a toast. Each is checked whole, as one string (an error in a template, piece by piece).
  */
 export function seedInfoStrings(root: string): Hit[] {
   return readdirSync(join(root, "seeds")).flatMap((id) => {
@@ -134,7 +135,7 @@ export function seedInfoStrings(root: string): Hit[] {
         line?: string;
         versions?: { line?: string }[];
         summary?: { keeps?: string; reaches?: string; findings?: { title?: string; detail?: string }[] };
-        secret?: { kind?: string; note?: string; can?: { what?: string }[] };
+        secret?: { title?: string; kind?: string; note?: string; where?: unknown; can?: { what?: string }[] };
       };
       const texts = [
         l.line,
@@ -142,15 +143,29 @@ export function seedInfoStrings(root: string): Hit[] {
         l.summary?.keeps,
         l.summary?.reaches,
         ...(l.summary?.findings ?? []).flatMap((f) => [f.title, f.detail]),
+        l.secret?.title,
         l.secret?.kind,
         l.secret?.note,
+        typeof l.secret?.where === "string" ? l.secret.where : undefined,
         ...(l.secret?.can ?? []).map((c) => c.what),
       ];
       for (const text of texts) if (text) out.push({ file, line: 0, text });
     } catch {}
+    for (const name of existsSync(join(dir, "src")) ? readdirSync(join(dir, "src")) : []) {
+      if (!/\.(ts|js)$/.test(name) || /\.test\./.test(name)) continue;
+      const file = `seeds/${id}/src/${name}`;
+      const code = readFileSync(join(dir, "src", name), "utf8");
+      for (const m of code.matchAll(THROWN)) {
+        const line = code.slice(0, m.index).split("\n").length;
+        const body = m[1].slice(1, -1);
+        for (const text of m[1][0] === "`" ? body.split(/\$\{[^}]*\}/) : [body]) if (/\p{L}/u.test(text)) out.push({ file, line, text });
+      }
+    }
     return out;
   });
 }
+/** An error an app throws, with its text as the first argument, or the second after a status: `new GhostError(401, "…")`. */
+const THROWN = /new \w*Error\(\s*(?:[\w.]+,\s*)?("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)/g;
 const brokenInfo = (root: string): Broken[] =>
   seedInfoStrings(root).flatMap((s) => RULES.filter((r) => r.re.test(s.text)).map((r) => ({ file: s.file, line: 0, rule: r.name, text: s.text.trim().slice(0, 100) })));
 
@@ -253,10 +268,19 @@ test("the check catches each rule in a string or a page, and lets code, markup a
   assert.deepEqual(caught(`<!-- copy-ok: an example of the old words -->\n<p>Done · 2</p>`, "x.html"), []);
 });
 
-test("what Hewn shows from an Official App beside its page is checked: Info, the listing and the secret", () => {
+test("what Hewn shows from an Official App beside its page is checked: Info, the listing, the secret and the errors", () => {
   const root = mkdtempSync(join(tmpdir(), "copy-info-"));
   try {
     mkdirSync(join(root, "seeds", "x", ".hub"), { recursive: true });
+    mkdirSync(join(root, "seeds", "x", "src"));
+    writeFileSync(
+      join(root, "seeds", "x", "src", "index.ts"),
+      [
+        'if (!name) throw new Error("The plant\'s name is empty.");',
+        "if (r.status === 401) throw new XError(401, `${id} keeps its ${n} notes`);",
+        'throw new Error("Pick a plant first.");',
+      ].join("\n"),
+    );
     writeFileSync(
       join(root, "seeds", "x", "capability.json"),
       JSON.stringify({
@@ -275,6 +299,8 @@ test("what Hewn shows from an Official App beside its page is checked: Info, the
         "seeds/x/.hub/listing.json Your apps' lines",
         "seeds/x/.hub/listing.json A task's text",
         "seeds/x/.hub/listing.json From BotFather · in Telegram",
+        "seeds/x/src/index.ts The plant's name is empty.",
+        "seeds/x/src/index.ts keeps its",
       ],
     );
   } finally {

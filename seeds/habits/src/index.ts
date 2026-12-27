@@ -84,7 +84,7 @@ export const operations = {
   "rename_habit@1"(input: { habitId: string; name: string }, { db }: Ctx) {
     const h = habit(db, input.habitId);
     const name = input.name.trim();
-    if (!name) throw new Error("a habit's name can't be empty");
+    if (!name) throw new Error("A habit needs a name.");
     db.prepare("UPDATE habits SET name = ? WHERE id = ?").run(name, h.id);
     return { habitId: h.id, name };
   },

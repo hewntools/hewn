@@ -118,7 +118,7 @@ type Issue = ReturnType<typeof shape>;
 
 function issueRow(db: DatabaseSync, repo: string, number: number): Row {
   const r = db.prepare(`${SELECT} WHERE i.repo = ? AND i.number = ?`).get(repoKey(repo), number) as Row | undefined;
-  if (!r) throw new Error(`${repo}#${number} isn't kept here: follow its repository or the issue first`);
+  if (!r) throw new Error(`${repo}#${number} isn't kept here, so follow the repository or the issue first`);
   return r;
 }
 
@@ -226,7 +226,7 @@ const why = (e: unknown) => {
   // The GitHub connection's words: "GitHub refused the secret…" (401), "…rate limit for this secret is used up…",
   // "… isn't there, or this secret can't read it." (404), "GitHub answered 403 for …", "The request wasn't sent: …".
   // A status is matched only in those words: an issue's own number (#401 in o/r) is in the message too.
-  if (/refused the secret|bad credentials/i.test(m)) return "GitHub refused the secret. Replace it in Connections.";
+  if (/refused the secret|bad credentials/i.test(m)) return "GitHub refused the secret, so replace it in Connections.";
   if (/rate limit/i.test(m)) return "GitHub is asking to wait a while before it's read again.";
   if (/isn't there/i.test(m)) return "It isn't on GitHub, or the secret can't read it.";
   if (/GitHub answered 403\b|can't read it/i.test(m)) return "GitHub didn't let the secret read it. Check it in Connections.";
@@ -403,7 +403,7 @@ export const operations = {
   },
 
   "mark_seen@1"(input: { repo?: string; number?: number }, { db }: Ctx) {
-    if (input.number !== undefined && !input.repo) throw new Error("an issue's number needs its repo");
+    if (input.number !== undefined && !input.repo) throw new Error("An issue number needs the repository too.");
     const where = input.repo ? (input.number !== undefined ? "WHERE repo = ? AND number = ?" : "WHERE repo = ?") : "";
     const args = input.repo ? (input.number !== undefined ? [repoKey(input.repo), input.number] : [repoKey(input.repo)]) : [];
     // Looked at, and off Needs you: only a mention or a reply after now brings it back.

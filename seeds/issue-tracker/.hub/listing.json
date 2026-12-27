@@ -42,7 +42,7 @@
       {
         "kind": "ok",
         "title": "Unfollowing is marked destructive",
-        "detail": "An agent asks you first. Unfollowing lets the issues of a repository go, and your notes and priorities on them stay."
+        "detail": "Unfollowing drops the issues of a repository and keeps your notes and priorities, and an agent asks you first."
       }
     ]
   }

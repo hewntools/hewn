@@ -63,7 +63,7 @@ async function request<T>(ctx: Ctx, method: "GET" | "POST", path: string, what: 
   const said = await r.text().catch(() => "");
   // Hewn's own refusal (a host not allowed, the network off) isn't Ghost's answer.
   if (r.status === 403 && said.startsWith("egress denied")) throw new GhostError(403, `The request wasn't sent: ${said.slice("egress denied: ".length)}.`);
-  if (r.status === 401 || r.status === 403) throw new GhostError(r.status, "Ghost refused the secret.");
+  if (r.status === 401 || r.status === 403) throw new GhostError(r.status, "Ghost refused the secret, so replace it in Connections.");
   // `what` is a thing ("That post") or, ending in a full stop, the whole sentence.
   if (r.status === 404) throw new GhostError(404, what.endsWith(".") ? what : `${what} isn't there.`);
   if (r.status === 429) throw new GhostError(429, "Ghost asks to slow down. Try again in a minute.");

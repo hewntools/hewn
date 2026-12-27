@@ -130,7 +130,7 @@ async function build(ctx: Ctx) {
 /** Why a brief wasn't sent, as the plain lines kept with it: each says what to do. Anything else is SENT_GENERIC. */
 const WHY = {
   notReady: "Set up Telegram in Connections.",
-  refused: "Telegram refused the secret. Replace it in Connections.",
+  refused: "Telegram refused the secret, so replace it in Connections.",
   blocked: "The bot is blocked. Open it in Telegram and press Start.",
   unpaired: "Your chat isn't paired yet. Pair it in Connections.",
 } as const;
@@ -142,7 +142,7 @@ export function whyNotSent(e: unknown): string {
   if ((e as { code?: unknown })?.code === "not_ready") return WHY.notReady;
   const m = oneLine(e instanceof Error ? e.message : e, 300);
   console.log(`The brief wasn't sent: ${m}`);
-  // The connection's words: "No Telegram secret yet." (or "No bot token yet…" before 0.5.0), "Telegram refused the secret." (401), "Telegram won't deliver to your
+  // The connection's words: "No Telegram secret yet." (or "No bot token yet…" before 0.5.0), "Telegram refused the secret, so replace it in Connections." (401), "Telegram won't deliver to your
   // chat: you blocked the bot…" (403), "No chat is set yet…".
   if (/no (bot token|telegram secret)/i.test(m)) return WHY.notReady;
   if (/refused the (token|secret)/i.test(m)) return WHY.refused;

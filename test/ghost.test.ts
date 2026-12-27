@@ -138,7 +138,7 @@ describe("Ghost connection (#685)", () => {
     t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", `${KEY_ID}:${"ff".repeat(32)}`);
     const h = await invoke("ghost", "health");
     assert.equal(h.status, "expired");
-    assert.equal(h.detail, "Ghost refused the secret.");
+    assert.equal(h.detail, "Ghost refused the secret, so replace it in Connections.");
     t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", KEY);
   });
 

@@ -54,7 +54,7 @@ function newBookId(db: DatabaseSync, title: string): string {
 export function cleanIsbn(raw: unknown): string | null {
   if (raw === null || raw === undefined || raw === "") return null;
   const s = String(raw).replace(/[\s-]/g, "").toUpperCase();
-  const bad = () => new Error("That ISBN doesn't look right. Check its digits.");
+  const bad = () => new Error("Check the digits of the ISBN.");
   if (/^\d{9}[\dX]$/.test(s)) {
     const sum = [...s].reduce((n, c, i) => n + (c === "X" ? 10 : Number(c)) * (10 - i), 0);
     if (sum % 11) throw bad();
