@@ -9,7 +9,6 @@ export const BRAND = "Hewn";
 export { CHANGELOG_URL, changelogAt } from "./app/links.js";
 export const CLI = "hewn";
 export { cadenceWords, clockWords, zoneWords } from "./app/zones.js";
-import { cadenceWords } from "./app/zones.js";
 
 /**
  * The server's web-client fingerprint (x-hewn-web). If it changes while this page is open, Hewn was
@@ -416,9 +415,10 @@ export function actorLabel(id, caps) {
  * agent asks itself: `agent` is its name (`name`, when the caller has it: the Inbox's own words). Anything else is no
  * actor, so the call is the subject and `from` says where it came from: a page by its app, with the app's glyph, the
  * owner's own Run as an app they ran, a schedule by its app and when it runs. `text` says the same in plain words.
- * `c`: the call's agentId, and its schedule when one ran it.
+ * `c`: the call's agentId, and its schedule when one ran it. `words`: a cadence in words (cadenceWords), given by the caller
+ * as for rememberSchedules, so the page's first modules don't load zones.js.
  */
-export function callerOf(c, caps, { size = 14, name: agentName } = {}) {
+export function callerOf(c, caps, { size = 14, name: agentName, words = String } = {}) {
   const id = c.agentId ?? "";
   const app = (cid) => caps?.get(cid) ?? { id: cid, name: cid };
   if (id.startsWith("ui:")) {
@@ -429,7 +429,7 @@ export function callerOf(c, caps, { size = 14, name: agentName } = {}) {
   if (id.startsWith("schedule:")) {
     if (!c.schedule) return { from: ["from a schedule"], text: "from a schedule" };
     const a = app(c.schedule.capabilityId);
-    const when = cadenceWords(c.schedule.cadence);
+    const when = words(c.schedule.cadence);
     return { from: ["from a schedule of ", capRef(a, a.id, { size }), ` (${when})`], text: `from a schedule of ${a.name} (${when})` };
   }
   const name = agentName ?? actorLabel(id, caps);

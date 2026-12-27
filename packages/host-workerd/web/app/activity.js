@@ -167,7 +167,7 @@ function activityRow(g, all, showCap) {
   } else if (g.kind === "authority") {
     const subject = actorLabel(g.subject, all);
     // A call that waited: an agent asked for it, else it came from a page, the owner's Run or a schedule (callerOf).
-    const waited = callerOf({ agentId: g.subject }, all);
+    const waited = callerOf({ agentId: g.subject }, all, { words: cadenceWords });
     const words = {
       agent_connected: () => ((dot = "ok"), on(`Connected ${subject}`, g.detail && h("span", { class: "faint" }, g.detail))),
       agent_declined: () => on(`Declined ${g.subject}`),

@@ -29,6 +29,7 @@ import {
   sheetHead,
   skeleton,
   toast,
+  cadenceWords,
 } from "../kit.js";
 import { mmss } from "./build.js";
 import { nextLook } from "./builder-watch.js";
@@ -576,7 +577,7 @@ async function confirmationSheet(c) {
   const cap = all.get(c.capabilityId) ?? { id: c.capabilityId, name: c.capabilityId };
   // A hitl call is named for where it came from (a page, the owner's Run, a schedule), never "You": the owner hasn't
   // said yes to it yet. The title names an app with its glyph, a toast in words.
-  const caller = callerOf(c, all, { size: 20 });
+  const caller = callerOf(c, all, { size: 20, words: cadenceWords });
   const who = caller.text;
   const asker = caller.agent;
   const [op] = c.operation.split("@");

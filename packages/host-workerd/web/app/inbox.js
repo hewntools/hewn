@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Inbox (Needs you, Building, Recent), behind the bell in the top bar, and the banner for an
 // agent blocked on a destructive call.
-import { api, appIcon, BRAND, callerOf, caps, changelogAt, opWords, commandBlock, confirmDialog, enc, fail, h, pixelGlyph, rowCells, skeleton, toast } from "../kit.js";
+import { api, appIcon, BRAND, cadenceWords, callerOf, caps, changelogAt, opWords, commandBlock, confirmDialog, enc, fail, h, pixelGlyph, rowCells, skeleton, toast } from "../kit.js";
 import { activityRow, groupItems } from "./activity.js";
 import { agentRequestSheet, agentTile, confirmationSheet, providerTile } from "./agents.js";
 import { waitingPill } from "./build.js";
@@ -236,7 +236,7 @@ async function renderInbox() {
         { class: "grow" },
         h("span", { class: "title" }, n.title),
         // A call that waits names where it came from with the app's glyph (#782's review).
-        h("span", { class: `small muted ${n.command ? "" : "clip-1"}` }, n.kind === "confirmation" && n.operation && !callerOf(n, all).agent ? [opWords(n.operation), " ", ...callerOf(n, all).from, " waits for you"] : n.detail),
+        h("span", { class: `small muted ${n.command ? "" : "clip-1"}` }, n.kind === "confirmation" && n.operation && !callerOf(n, all, { words: cadenceWords }).agent ? [opWords(n.operation), " ", ...callerOf(n, all, { words: cadenceWords }).from, " waits for you"] : n.detail),
         // Only a terminal can do it (Claude Code's sign-in): the command, whole, to copy without opening the row.
         n.command && h("div", { class: "inbox-command", onclick: (e) => e.stopPropagation(), onkeydown: (e) => e.stopPropagation() }, commandBlock(n.command)),
       ),
@@ -305,7 +305,7 @@ function showBanner(blocking, all) {
   if (!blocking.length) return (banner.hidden = true);
   const first = blocking[0];
   // An agent waits itself. A call from anywhere else is the subject: where it came from, with the app's glyph.
-  const caller = callerOf(first, all, { name: first.detail.replace(/ wants to run .*$/, "") });
+  const caller = callerOf(first, all, { words: cadenceWords, name: first.detail.replace(/ wants to run .*$/, "") });
   put(banner, h("span", { class: "dot danger" }), h("span", {}, ...(caller.agent ? [caller.agent, " is waiting for you"] : [first.operation ? opWords(first.operation) : "A call", " ", ...caller.from, " waits for you"])), h("button", { class: "sm", onclick: () => openNeed(first) }, "Review"));
   banner.hidden = false;
 }
