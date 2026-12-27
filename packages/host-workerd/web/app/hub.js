@@ -382,7 +382,7 @@ async function updatesSheet(only) {
         }
         updates = updates.filter((x) => x !== u);
         pollInbox();
-        toast(`Updates for ${u.name} are off. Turn them on again in Info.`);
+        toast(`Updates for ${u.name} are off until you turn them on again in Info.`);
         draw();
       };
       const row = (u) => {

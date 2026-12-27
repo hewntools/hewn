@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The grants sheet (what a tool may do, to authorize or revoke), and signing in to a connection.
-import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, enc, fail, h, invalidateCaps, kindTag, modal, opWords, requestRows, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
+import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, enc, fail, h, invalidateCaps, kindTag, modal, opWords, requestRows, sheetActions, sheetHead, sheetSteps, summaryOf, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { put, settings } from "./frame.js";
 import { hostOf, privateHost } from "./hosts.js";
@@ -12,6 +12,9 @@ import { quickModelChange } from "./tool-model.js";
 export { botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, inSentence, keyName, kindPill, secretLabel, setUpText, perCall, providerKeyBlock, reachText, settingExample, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
+
+/** What an operation an app asks for does, in its own words (its first sentence), not its name (#653). */
+export const opSummary = (i) => (i.description && i.description !== "(not available)" ? summaryOf(i.description).replaceAll("`", "") : "");
 
 /** Capability-ref text for an authorization item: "Write to <Running Log>", "Reach host", "SECRET". */
 function grantText(i, all, { inSentence = false, tool = "" } = {}) {
@@ -234,7 +237,7 @@ function providerKeyBlock(m, onReady) {
   const el = h(
     "div",
     { class: "inset-block stack-sm" },
-    h("div", { class: "small" }, "Apps call a model directly, not through an agent, so your Claude Code or Codex login doesn't cover them. They need a secret from one of these providers."),
+    h("div", { class: "small" }, "Apps call a model directly, not through an agent, so they need a secret from one of these providers."),
     h("div", { class: "row tight nowrap" }, select, key),
     status,
     !m.provider && h("div", { class: "row tight nowrap budget-row" }, h("div", { class: "grow col" }, h("span", { class: "small" }, "Monthly budget"), h("span", { class: "small faint" }, "It covers every app, and calls stop once it's spent.")), h("span", { class: "small faint" }, "$"), budget),

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, buttonWaits, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, opWords, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast, verChip } from "../kit.js";
+import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, opWords, rememberSchedules, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast, verChip } from "../kit.js";
 import { healthWords } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
 import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { keySheet } from "./connect-service.js";
-import { grantsSheet, grantText, kindPill, settingExample, settingLabel, signInDialog, TIERS } from "./grants.js";
+import { grantsSheet, grantText, kindPill, opSummary, settingExample, settingLabel, signInDialog, TIERS } from "./grants.js";
 import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
 import { firstNotice, toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
@@ -84,7 +84,7 @@ function startOverDialog(c, hasSample) {
         go.disabled = true;
         try {
           const r = await api(`/capabilities/${enc(c.id)}/start-over`, { method: "POST", body: { confirm: typed.value.trim(), sample: hasSample && replay.checked } });
-          toast(r.sample?.failed ? `${c.name} started over. The sample data stopped at ${opWords(r.sample.failed.operation)}: ${r.sample.failed.error}` : r.sample ? `${c.name} started over with the sample data` : `${c.name} started over`);
+          toast(r.sample?.failed ? `${c.name} started over, but the sample data stopped at ${opWords(r.sample.failed.operation)}: ${r.sample.failed.error}` : r.sample ? `${c.name} started over with the sample data` : `${c.name} started over`);
           close(true);
         } catch (e) {
           go.disabled = false;
@@ -93,7 +93,7 @@ function startOverDialog(c, hasSample) {
       });
       return [
         sheetHead(appIcon(c, { size: 44 }), `Start ${c.name} over?`),
-        h("p", { class: "muted" }, "The data is emptied and the app stays. A copy of the data is kept aside first."),
+        h("p", { class: "muted" }, "The data is emptied and the app stays, with a copy kept aside first."),
         h("label", { class: "field flush" }, h("span", { class: "label" }, `Type ${c.id} to confirm`), typed),
         hasSample && h("label", { class: "check" }, replay, " And replay the sample data"),
         sheetActions(h("button", { onclick: () => close(false) }, "Cancel"), go),
@@ -148,7 +148,11 @@ async function infoPage(id) {
   const c = all.get(id) ?? { id, name: cap.name, ui: !!cap.ui?.available, ready: cap.status.ready, kind: cap.kind };
   setWallpaper(await hues([tintOf(c)]));
   if (!here()) return;
-  if (cap.kind === "connection") return connectionPage(c, cap, all, agents, calls.items);
+  // Schedules by their cadence in words, so Recent calls name one that ran (#653).
+  if (cap.kind === "connection") {
+    rememberSchedules(await api("/schedules").catch(() => []), cadenceWords);
+    return here() && connectionPage(c, cap, all, agents, calls.items);
+  }
   const req = cap.requires?.model;
   const [scheds, home, m, instr, data, update] = await Promise.all([
     api("/schedules").catch(() => []),
@@ -158,6 +162,7 @@ async function infoPage(id) {
     api(`/capabilities/${enc(id)}/data`).catch(() => null),
     cap.origin ? updateOf(id) : null,
   ]);
+  rememberSchedules(scheds, cadenceWords);
   if (!here()) return;
   const ops = runnableOps(cap);
   const items = cap.authorization?.items ?? [];
@@ -218,12 +223,11 @@ async function infoPage(id) {
   const shownNeeded = shownPending.filter((i) => !i.optional);
   if (shownPending.length === 1 && oneTap(shownPending[0]) && !missingConfig.length) {
     const i = shownPending[0];
-    // One sentence that wraps as a whole, the operation in brackets and in words kept on one line; on a phone, Deny and
-    // Allow go below.
-    notices.push(h("div", { class: `notice ${i.optional ? "info" : "warn"} info-notice info-ask-notice` }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all, { inSentence: true }), i.kind === "capability" && [" ", h("span", { class: "info-ask-op" }, `(${opWords(i.grant.split("/").at(-1))})`)], ".", i.optional && h("span", { class: "faint" }, " It runs without it.")), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"))));
+    // One sentence that wraps as a whole, the operation in brackets kept on one line; on a phone, Deny and Allow go below.
+    notices.push(h("div", { class: `notice ${i.optional ? "info" : "warn"} info-notice info-ask-notice` }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all, { inSentence: true }), ".", i.kind === "capability" && opSummary(i) && h("span", { class: "faint" }, ` ${opSummary(i)}`), i.optional && h("span", { class: "faint" }, " Optional.")), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"))));
   } else if (shownNeeded.length || missingConfig.length) {
     const n = shownNeeded.length + missingConfig.length;
-    notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `Needs ${plural(n, "thing")} from you before it can run`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Give it what it needs")));
+    notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `This app needs ${plural(n, "thing")} from you before it can run.`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set it up")));
   } else if (shownPending.length) {
     notices.push(h("div", { class: "notice info info-notice" }, h("span", { class: "grow" }, `Asks for ${plural(shownPending.length, "optional thing")}`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Review")));
   }
@@ -235,7 +239,7 @@ async function infoPage(id) {
   else if (saidNo.length > 1)
     notices.push(h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `You said no to ${plural(saidNo.length, "thing")} it asks for. It won't run until you allow them or it changes.`), h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without them")));
   if (c.lastBuild?.paused && !c.building)
-    notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, "The last change is paused, and the work on it is kept. The live version is unchanged."), h("a", { class: "btn sm primary", href: `#/b/${enc(c.lastBuild.buildId)}` }, "Continue…")));
+    notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, "The last change is paused with the work on it kept, and the live version is unchanged."), h("a", { class: "btn sm primary", href: `#/b/${enc(c.lastBuild.buildId)}` }, "Continue…")));
   else if (c.lastBuild?.status === "failed" && !c.building)
     notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "The last change didn't build. The live version is unchanged."), h("a", { class: "btn sm", href: `#/b/${enc(c.lastBuild.buildId)}` }, "Details"), retryable(c.lastBuild) && h("button", { class: "sm primary", onclick: () => { const goOn = goAfter(); api(`/builds/${enc(c.lastBuild.buildId)}/retry`, { method: "POST" }).then((b) => goOn(`#/b/${enc(b.buildId ?? c.lastBuild.buildId)}`), fail); } }, "Retry"), h("button", { class: "sm", onclick: () => api(`/builds/${enc(c.lastBuild.buildId)}/discard`, { method: "POST" }).then(() => (toast("Discarded: it stays in Activity"), again()), fail) }, "Discard")));
   if (cap.status.retiredModel) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `${cap.status.retiredModel.model} is no longer available.`), h("button", { class: "sm primary", onclick: () => toolModelSheet(c, { replace: true }).then((ok) => ok || again()) }, "Replace…")));
@@ -274,13 +278,13 @@ async function infoPage(id) {
     const isPending = pending.includes(i);
     if (i.kind === "model") return modelRow(i, isPending);
     let actions;
-    if (isPending && oneTap(i)) actions = [!denied(i) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow")];
+    // Two buttons in one group: on a phone they go on a line of their own under the text, which keeps the row's width.
+    if (isPending && oneTap(i)) actions = h("span", { class: "row-buttons" }, !denied(i) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"));
     else if (isPending) actions = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, i.kind === "secret" ? "Set…" : "Allow…");
     else if (i.kind === "secret") actions = h("button", { class: "sm ghost", onclick: (e) => replaceSecret(i, e.currentTarget) }, "Replace");
     else actions = h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke");
-    // An operation of another app, in words ("Fetch tonight"): its name in mono is for the operations list.
-    const op = i.kind === "capability" && opWords(i.grant.split("/").at(-1));
-    const sub = isPending && i.optional ? (denied(i) ? "Optional, and you said no" : op ? `Optional: ${op}` : "Optional") : isPending ? (denied(i) ? "You said no" : "Asked for, not allowed yet") : op || (i.kind === "secret" ? i.description : null);
+    // What it does, then where it stands: a pending row's dot and its Deny and Allow say it waits (#653).
+    const sub = [i.kind === "capability" ? opSummary(i) : i.kind === "secret" ? i.description : "", isPending && denied(i) && "You said no.", isPending && i.optional && "Optional."].filter(Boolean).join(" ") || null;
     // An optional ask holds nothing back: its dot tells (as the notice above does), it doesn't warn.
     return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all), sub && h("span", { class: "sub" }, sub)), actions);
   };
@@ -397,7 +401,7 @@ async function infoPage(id) {
         "ul",
         { class: "site-ask" },
         h("li", {}, `${cap.name} wasn't built to reach this site, so it was blocked.`),
-        h("li", {}, `Allow saves a new version of ${cap.name} that can reach it. Going back to the version before undoes it.`),
+        h("li", {}, `Allow saves a new version of ${cap.name} that can reach it, and going back to the version before undoes it.`),
         h("li", {}, "Allow it only if you know why the app needs it."),
       ),
       confirm: "Allow",
@@ -452,7 +456,7 @@ async function infoPage(id) {
       h(
         "li",
         {},
-        h("div", { class: "grow" }, h("span", {}, "Start over"), h("span", { class: "sub" }, "Empty it and keep the app. A backup is kept.")),
+        h("div", { class: "grow" }, h("span", {}, "Start over"), h("span", { class: "sub" }, "Empty it and keep the app, with a backup kept.")),
         h("button", { class: "sm danger", onclick: () => startOverDialog(c, hasSample).then((ok) => ok && again()) }, "Start over…"),
       ),
     ),
@@ -515,14 +519,7 @@ async function infoPage(id) {
   // Every section, empty or not, each with its way to add one.
   const columns = h("div", { class: "info-sections" }, h("div", { class: "info-col" }, operations, allowed, agentsSection(c, agents, 2), dataSection), h("div", { class: "info-col" }, widgetSection, schedules, instructions, versions, recentCalls(id, calls.items, all, 7)));
 
-  // The apps it uses, is used by and works with, each a sentence after its description ("Uses ◎ GitHub."). One the
-  // description already names (drawn there with its glyph) isn't named again.
-  const nameOf = (x) => all.get(x)?.name ?? shelfNames.shelf?.find((t) => t.id === x)?.name;
-  const unnamed = (ids) => ids.filter((x) => !(nameOf(x)?.length > 2 && cap.purpose?.includes(nameOf(x))));
-  const related = (verb, ids, ref) => {
-    const shown = unnamed(ids);
-    return shown.length > 0 && h("span", {}, `${verb} `, shown.flatMap((x, n) => [n > 0 && (n === shown.length - 1 ? " and " : ", "), ref(x)]), ".");
-  };
+  const connected = [...new Set([...uses, ...usedBy])];
   view(
     backBar("Home", "#/", toolActions(c, { rename: () => inlineRename(c, name), extra: shareButton(c) })),
     sandboxNotice(),
@@ -537,7 +534,10 @@ async function infoPage(id) {
           "div",
           { class: "grow col" },
           h("h1", { class: "title-xl" }, name),
-          h("div", { class: "muted row tight wrap" }, richText(cap.purpose, all, id), related("Uses", uses, (x) => capRef(all.get(x), x)), related("Used by", usedBy.filter((x) => !uses.includes(x)), (x) => capRef(all.get(x), x)), related("Works with", worksWith, (x) => toolRef(x, shelfNames))),
+          h("div", { class: "muted row tight wrap" }, richText(cap.purpose, all, id)),
+          // The apps it's joined to, each on a line of its own under the purpose (no dot between, #653).
+          connected.length > 0 && h("div", { class: "muted row tight wrap" }, uses.length ? "Uses" : "Used by", connected.map((x) => capRef(all.get(x), x))),
+          worksWith.length > 0 && h("div", { class: "muted row tight wrap" }, "Works with", worksWith.map((x) => toolRef(x, shelfNames))),
         ),
         h("button", { class: "lg", onclick: () => openCapability(c).catch(fail) }, "Open"),
       ),

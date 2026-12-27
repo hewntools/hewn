@@ -22,8 +22,6 @@ export { bundleTile, firstNotice, guideStrip, installFromFileOrLink, installShee
 const MAX_BYTES = 5 * 1024 * 1024;
 
 /** The tile of a tool that isn't installed yet: its hue, saturation and glyph from the file (or its card in Official Tools). */
-/** A message as a sentence: a capital first, a full stop last. */
-const sentence = (m = "") => { const t = String(m).trim(); return t ? `${t.charAt(0).toUpperCase()}${t.slice(1)}${/[.!?]$/.test(t) ? "" : "."}` : ""; };
 
 function bundleTile(p, size = 48) {
   const cap = { id: p.id, name: p.name, hue: p.icon?.hue ?? undefined, saturation: p.icon?.saturation ?? undefined };
@@ -201,7 +199,7 @@ function readingSheet(p, { from }) {
         .catch((e) => {
           ended = true;
           if (stop.signal.aborted) return;
-          put(body, h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, /no builder/i.test(e.message) ? "No summary: no builder set up." : `No summary. ${sentence(e.message)}`)), sourceLink(p));
+          put(body, h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, /no builder/i.test(e.message) ? "No summary: no builder set up." : "There's no summary.")), sourceLink(p));
         });
       return [installHead(p, from), body, actions];
     },
@@ -342,12 +340,12 @@ async function installSheet(p, { from, open = false, stay = false, steps = null,
       // Unticked until the owner ticks it: a tool starts with their own data (hewn #664).
       const sample = h("input", { type: "checkbox", checked: false });
       // The schedules one of the Official Tools suggests: a switch each, on until the owner turns it off.
-      // Each runs in Hewn's time zone, named on its row as the Add schedule form names it.
+      // Each runs in Hewn's time zone, named on its row by its city ("Daily at 6:00 PM (Stockholm time)"); an hourly
+      // one runs in every zone alike.
       const zone = settings?.timeZone ?? browserZone();
+      const city = zone && zone.includes("/") && !zone.startsWith("Etc/") ? zone.split("/").at(-1).replaceAll("_", " ") : zone;
+      const inZone = (cadence) => (city && !/^hourly/.test(cadence) ? ` (${city} time)` : "");
       const suggested = (p.schedules ?? []).map((x) => ({ ...x, on: h("input", { type: "checkbox", class: "switch", checked: true, "aria-label": `${opWords(x.operation)}, ${cadenceText(x.cadence)}` }) }));
-      // What happens to them follows the switches: said while one is on, gone once all are off (then nothing runs).
-      const willRun = h("div", { class: "small faint" }, "Schedules that are on run at their time once the app is installed. Change them later in Info › Schedules.");
-      for (const x of suggested) x.on.addEventListener("change", () => (willRun.hidden = !suggested.some((y) => y.on.checked)));
       const status = h("div", { class: "small error" });
       // A tool it calls that you don't have: installed first, so Install waits.
       // Only a tool it needs holds Install; one it works with (optional) doesn't.
@@ -406,8 +404,7 @@ async function installSheet(p, { from, open = false, stay = false, steps = null,
             "div",
             { class: "install-schedules" },
             h("div", { class: "eyebrow share-eyebrow" }, "Schedules"),
-            h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", {}, opWords(x.operation)), h("span", { class: "sub" }, `${cadenceText(x.cadence)}${zone ? ` (${zone})` : ""}, ${x.why}`)), x.on))),
-            willRun,
+            h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", {}, opWords(x.operation)), h("span", { class: "sub" }, `${cadenceText(x.cadence)}${inZone(x.cadence)}, ${x.why}`)), x.on))),
           ),
         // The license it comes with (its LICENSE file says the rest).
         h("div", { class: "small faint" }, p.license ? `License: ${licenseWords(p.license)}` : "No license: all rights reserved by its authors"),

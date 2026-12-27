@@ -30,7 +30,7 @@ export default {
 
     await s.step("its request: Authorize is enabled with the settings empty, and the line under it names them", async () => {
       page = await s.page(`#/c/${ID}`);
-      await page.getByRole("button", { name: "Give it what it needs" }).click();
+      await page.getByRole("button", { name: "Set it up" }).click();
       const authorize = page.locator("dialog").getByRole("button", { name: "Authorize" });
       await authorize.waitFor({ timeout: 10_000 });
       if (!(await authorize.isEnabled())) throw new Error("Authorize is disabled");

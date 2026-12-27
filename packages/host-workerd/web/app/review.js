@@ -292,7 +292,7 @@ const reviewReading = (reading, { openAt, read, busy = false, onBusy, who = null
   // Files it left out or cut short: never All clear then, and the head says how many (folded, it's all there is).
   const cut = (s && reading.cut?.length) || 0;
   const status = s && (warns.length ? h("span", { class: "pill warn with-dot" }, warns.length === 1 ? "1 warning" : `${warns.length} warnings`) : cut ? h("span", { class: "pill info with-dot" }, "Read in part") : h("span", { class: "pill ok with-dot" }, "All clear"));
-  const byline = s ? `Read by your builder${by ? `, ${by},` : ""} ${ago(reading.at)}${cut ? `. ${cut === 1 ? "1 file" : `${cut} files`} not read.` : ""}` : busy ? `${who ?? "Your builder"} is reading it…` : asked ? "Not read yet: code is read when you ask" : "Not read";
+  const byline = s ? `Read by your builder${by ? `, ${by},` : ""} ${ago(reading.at)}${cut ? `, with ${cut === 1 ? "1 file" : `${cut} files`} not read` : ""}` : busy ? `${who ?? "Your builder"} is reading it…` : asked ? "Not read yet: code is read when you ask" : "Not read";
   const button = (words) => read && h("button", { type: "button", disabled: busy, onclick: () => read() }, readGlyph(), h("span", {}, words));
   const reads = busy && button("Reading the code…");
   if (reads) onBusy?.(reads);
