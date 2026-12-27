@@ -18,10 +18,23 @@
   let data = null;
   const ticking = new Set();
 
+  /** One plain line for each action that failed. */
+  const SAID = {
+    list_today: "Today's tasks couldn't be loaded. Try again in a moment.",
+    refresh: "Todoist couldn't be read. Try again in a moment.",
+    complete: "The task couldn't be ticked off. Try again.",
+    untick: "The task couldn't be unticked. Try again.",
+    add: "The task couldn't be added. Try again.",
+  };
+
   async function call(operation, input) {
     try {
       const out = await hewn.call(operation, input ?? {});
-      if (!out || out.error) return { error: (out && out.message) || "Something went wrong. Try again." };
+      if (!out || out.error) {
+        // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+        console.warn(operation, out && out.message);
+        return { error: SAID[operation] ?? "That didn't work. Try again." };
+      }
       return { result: out.result };
     } catch {
       return { error: "Couldn't connect. Try again in a moment." };
@@ -109,7 +122,9 @@
     // Only a line that needs you: a sample list, or one read three hours or more ago (a refresh runs hourly).
     $("fetched").textContent = data.saved ? "These are sample tasks." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 3 * 3600000 ? `Todoist read ${ago(data.refreshed_at)}.` : "";
     $("fetch-error").hidden = !data.error;
-    $("fetch-error-text").textContent = data.error ? `Todoist couldn't be read. ${data.error.charAt(0).toUpperCase()}${data.error.slice(1)}` : "";
+    // The stored error is the connection's own words, for the log. Only "Set up … in Connections." says what to do (#653).
+    if (data.error) console.warn("refresh", data.error);
+    $("fetch-error-text").textContent = !data.error ? "" : `Todoist couldn't be read. ${/ in Connections\.$/.test(data.error) ? data.error : "Try again in a moment."}`;
   }
 
   async function refresh(quiet) {

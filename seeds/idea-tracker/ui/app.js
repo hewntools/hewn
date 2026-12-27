@@ -18,6 +18,18 @@ const PREVIEW_NOTICE = {
 };
 const fake = preview in PREVIEW_NOTICE ? createFakeBackend(preview) : null;
 
+/** One plain line for each action that failed. Where a heading already says what failed, the line says what to do. */
+const SAID = {
+  add_idea: "The idea couldn't be added. Try again.",
+  list_ideas: "Try again in a moment.",
+  list_tags: "Try again in a moment.",
+  get_idea: "Try again in a moment.",
+  update_idea: "The idea couldn't be saved. Try again.",
+  add_note: "The note couldn't be added. Try again.",
+  delete_note: "The note couldn't be deleted. Try again.",
+  delete_idea: "The idea couldn't be deleted. Try again.",
+};
+
 async function call(operation, input = {}) {
   if (fake) return fake(operation, input);
   try {
@@ -26,7 +38,11 @@ async function call(operation, input = {}) {
       headers: { "content-type": "application/json", "x-hewn-ui": "1" },
       body: JSON.stringify({ operation, input, operationVersion: VERSIONS[operation] }),
     });
-    return await r.json().catch(() => ({ error: "BAD_RESPONSE", message: "Hewn sent a reply the page couldn't read. Try again." }));
+    const out = await r.json().catch(() => null);
+    if (out && !out.error) return out;
+    // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+    console.warn(operation, out && out.message);
+    return { error: (out && out.error) || "BAD_RESPONSE", message: SAID[operation] ?? "That didn't work. Try again." };
   } catch {
     return { error: "NETWORK", message: "Couldn't reach Hewn. Check the connection and try again." };
   }

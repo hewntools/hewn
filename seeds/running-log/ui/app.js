@@ -86,13 +86,22 @@
   }
 
   /* ---------- API ---------- */
+  /** One plain line for each action that failed. */
+  const SAID = {
+    record_run: "The run couldn't be saved. Try again.",
+    delete_run: "The run couldn't be deleted. Try again.",
+  };
+
   async function call(op, input) {
     if (!window.hewn || typeof window.hewn.call !== "function") throw new Error("Couldn't connect.");
     let out;
     try { out = await window.hewn.call(op, input || {}); }
     catch (e) { throw new Error("Couldn't connect."); }
-    if (!out) throw new Error("Something went wrong.");
-    if (out.error) throw new Error(out.message || "Something went wrong.");
+    if (!out || out.error) {
+      // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+      console.warn(op, out && out.message);
+      throw new Error(SAID[op] ?? "That didn't work. Try again.");
+    }
     return out.result;
   }
 
@@ -758,8 +767,8 @@
         try {
           const res = await call("record_run", back);
           state.fresh = res && res.runId;
-        } catch (err) {
-          toast(err.message);
+        } catch {
+          toast("The run couldn't be put back. Try again.");
           return;
         }
         await load();

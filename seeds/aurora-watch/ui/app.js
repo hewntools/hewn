@@ -42,10 +42,23 @@
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
+  /** One plain line for each action that failed. */
+  const SAID = {
+    set_place: "The place couldn't be saved. Try again.",
+    dark_window: "Tonight couldn't be loaded. Try again in a moment.",
+    get_tonight: "Tonight couldn't be loaded. Try again in a moment.",
+    list_nights: "The nights couldn't be loaded. Try again in a moment.",
+    fetch_tonight: "The forecast couldn't be fetched. Try again in a moment.",
+  };
+
   async function call(op, input = {}) {
     try {
       const out = await hewn.call(op, input);
-      if (out && out.error) return { ok: false, message: out.message || String(out.error) };
+      if (out && out.error) {
+        // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+        console.warn(op, out.message);
+        return { ok: false, message: SAID[op] ?? "That didn't work. Try again." };
+      }
       return { ok: true, value: out && out.result !== undefined ? out.result : null };
     } catch {
       return { ok: false, message: "Couldn't connect. Check your connection and try again." };
@@ -69,10 +82,9 @@
     for (const x of fmt({ locale: "en-CA", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }, zone).formatToParts(new Date(ms))) p[x.type] = x.value;
     return { date: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) % 24, minute: Number(p.minute) };
   }
-  const hhmm = (ms) => {
-    const p = parts(ms);
-    return `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
-  };
+  // A time in the place's zone, as the browser writes one: "21:10" in Europe, "9:10 PM" in the US.
+  const H24 = /^h2[34]$/.test(new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hourCycle ?? "");
+  const hhmm = (ms) => fmt({ hour: H24 ? "2-digit" : "numeric", minute: "2-digit" }, tz()).format(new Date(ms));
   function addDays(date, n) {
     const [y, m, d] = date.split("-").map(Number);
     return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
@@ -523,8 +535,8 @@
     } else moon = `<div class="fact-value soft">–</div><div class="fact-sub">Not known</div>`;
     let bestH;
     if (best && best.start && best.end) {
-      const s = best.start_local || hhmm(Date.parse(best.start));
-      const e = best.end_local || hhmm(Date.parse(best.end));
+      const s = best.start ? hhmm(Date.parse(best.start)) : best.start_local;
+      const e = best.end ? hhmm(Date.parse(best.end)) : best.end_local;
       const bits = [];
       if (best.kp !== null && best.kp !== undefined) bits.push(`Kp ${fmtKp(best.kp)}`);
       if (best.cloud_pct !== null && best.cloud_pct !== undefined) bits.push(`${Math.round(best.cloud_pct)}% cloud`);
@@ -887,19 +899,9 @@
       saving = false;
       if (button) { button.disabled = false; button.innerHTML = label; }
       if (!r.ok) {
-        // Each problem the server names goes under its field; anything else in the notice below.
-        const marks = [["latitude", /latitude/i], ["longitude", /longitude/i], ["name", /\bname\b/i]];
-        const rest = [];
-        for (const part of String(r.message || "That place couldn't be saved").split(/\.\s+/)) {
-          const hit = marks.find(([, re]) => re.test(part));
-          if (hit) fieldSays(hit[0], /[.!?]$/.test(part) ? part : part + ".");
-          else if (part.trim()) rest.push(/[.!?]$/.test(part) ? part : part + ".");
-        }
-        if (form.querySelector("[aria-invalid=true]")) {
-          coords.open = true;
-          form.querySelector("[aria-invalid=true]").focus();
-        }
-        if (rest.length) { errBox.textContent = rest.join(" "); errBox.hidden = false; }
+        // Each field was checked here first: what's left is one plain line in the notice below.
+        errBox.textContent = r.message;
+        errBox.hidden = false;
         return;
       }
       const before = S.place;
@@ -983,6 +985,9 @@
       else if (lat < -90 || lat > 90) fieldSays("latitude", "Latitude goes from -90 to 90.");
       if (lon === null || Number.isNaN(lon)) fieldSays("longitude", "Write a number in decimal degrees, east positive, e.g. 18.96.");
       else if (lon < -180 || lon > 180) fieldSays("longitude", "Longitude goes from -180 to 180.");
+      const name = f("name").value.trim();
+      if (!name) fieldSays("name", "Give the place a name, e.g. Tromsø.");
+      else if (name.length > 60) fieldSays("name", "Keep the name to 60 characters.");
       if (form.querySelector("[aria-invalid=true]")) { form.querySelector("[aria-invalid=true]").focus(); return; }
       // The zone comes from the coordinates; nights and times follow it.
       const label = submit.textContent;

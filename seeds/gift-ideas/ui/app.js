@@ -8,6 +8,26 @@ const DAY = 86400000;
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
+/** One plain line for each action that failed. */
+const SAID = {
+  list_people: "Your people couldn't be loaded. Try again in a moment.",
+  upcoming: "Your people couldn't be loaded. Try again in a moment.",
+  get_prepared: "Your people couldn't be loaded. Try again in a moment.",
+  get_person: "This person couldn't be loaded. Try again.",
+  add_person: "The person couldn't be added. Try again.",
+  update_person: "The change couldn't be saved. Try again.",
+  delete_person: "The person couldn't be deleted. Try again.",
+  add_gift: "The idea couldn't be saved. Try again.",
+  update_gift: "The idea couldn't be changed. Try again.",
+  delete_gift: "The idea couldn't be deleted. Try again.",
+  add_note: "The note couldn't be saved. Try again.",
+  delete_note: "The note couldn't be deleted. Try again.",
+  save_suggestion: "The idea couldn't be saved. Try again.",
+  suggest_gifts: "Suggestions couldn't be made. Try again in a moment.",
+};
+/** The app's own lines about its model (src/index.ts modelTrouble): plain, and each says where to fix it, so they show as they are. */
+const MODEL_LINE = /^(Suggestions need a model|This month's model budget is spent|Suggestions aren't available in a preview)/;
+
 async function call(operation, input = {}, operationVersion = 1) {
   let res;
   try {
@@ -20,7 +40,12 @@ async function call(operation, input = {}, operationVersion = 1) {
   } catch {
     throw new Error("Couldn't connect. Try again.");
   }
-  if (res && res.error) throw new Error(res.message || res.error);
+  if (res && res.error) {
+    // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+    console.warn(operation, res.message);
+    const said = String(res.message ?? "").replace(/^[\w-]+(?:\/[\w-]+)?@\d+ failed: /, "");
+    throw new Error(operation === "suggest_gifts" && MODEL_LINE.test(said) ? said : SAID[operation] ?? "That didn't work. Try again.");
+  }
   return res.result;
 }
 

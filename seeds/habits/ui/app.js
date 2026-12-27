@@ -38,10 +38,21 @@
     pending: new Set(),
   };
 
+  /** One plain line for each action that failed. The load line sits beside a Try again button. */
+  const SAID = {
+    get_day: "Today's habits couldn't be loaded.",
+    get_history: "The weeks couldn't be loaded.",
+    add_habit: "The habit couldn't be added. Try again.",
+  };
+
   async function call(operation, input) {
     try {
       const out = await hewn.call(operation, input);
-      if (!out || out.error) return { error: (out && out.message) || "Something went wrong." };
+      if (!out || out.error) {
+        // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+        console.warn(operation, out && out.message);
+        return { error: SAID[operation] ?? "That didn't work. Try again." };
+      }
       return { result: out.result };
     } catch {
       return { error: "Couldn't connect." };
@@ -227,7 +238,7 @@
       Object.assign(h, before);
       if (lane) Object.assign(lane, laneBefore);
       render();
-      toast(`Couldn't save "${h.name}". ${res.error}`);
+      toast(`"${h.name}" couldn't be saved. Try again.`);
       return;
     }
     if (!was && typeof res.result.streak === "number") h.streak = res.result.streak;

@@ -1,6 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 "use strict";
 
+/** One plain line for each action that failed. */
+const SAID = {
+  list_kids: "The kids couldn't be loaded. Try again in a moment.",
+  add_kid: "The kid couldn't be added. Try again.",
+  add_quote: "The quote couldn't be saved. Try again.",
+  delete_quote: "The quote couldn't be deleted. Try again.",
+  update_quote: "The change couldn't be saved. Try again.",
+  list_quotes: "The quotes couldn't be loaded. Try again in a moment.",
+};
+
 const call = (operation, input = {}) =>
   fetch("/api/invoke", {
     method: "POST",
@@ -8,7 +18,15 @@ const call = (operation, input = {}) =>
     body: JSON.stringify({ operation, input }),
   })
     .then((r) => r.json())
-    .catch(() => ({ error: "network", message: "Couldn't connect. Try again." }));
+    .then(
+      (out) => {
+        if (out && !out.error) return out;
+        // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+        console.warn(operation, out && out.message);
+        return { error: (out && out.error) || "failed", message: SAID[operation] ?? "That didn't work. Try again." };
+      },
+      () => ({ error: "network", message: "Couldn't connect. Try again." }),
+    );
 
 const $ = (id) => document.getElementById(id);
 const PAGE = 50;
@@ -224,6 +242,11 @@ $("kid-form").addEventListener("submit", async (e) => {
     $("kid-name").focus();
     return;
   }
+  if (state.kids.some((k) => k.name.toLowerCase() === name.replace(/\s+/g, " ").toLowerCase())) {
+    showError(err, `${name} is here already.`);
+    $("kid-name").focus();
+    return;
+  }
   const btn = $("kid-save");
   btn.disabled = true;
   const input = { name };
@@ -345,7 +368,7 @@ async function deleteQuote(q, btn) {
     label: "Undo",
     run: async () => {
       const back = await call("add_quote", { text: q.text, kid: q.kid_id, said_on: q.said_on, ...(q.context ? { context: q.context } : {}) });
-      if (back.error) return toast(back.message || "Couldn't put it back.");
+      if (back.error) return toast("The quote couldn't be put back. Try again.");
       await Promise.all([loadKids(), refreshQuotes()]);
     },
   });
@@ -419,8 +442,8 @@ function editRow(q) {
   };
   const update = async (change) => {
     const r = await call("update_quote", { id: q.id, ...change });
-    if (r.error === "network") throw new Error("Couldn't save.");
-    if (r.error) refuse(r.message || "Couldn't save.");
+    // The quote's own rules are checked here first: what's left can be tried again.
+    if (r.error) throw new Error("Couldn't save.");
     changed = true;
   };
   saveOnLeave(fields.text, {

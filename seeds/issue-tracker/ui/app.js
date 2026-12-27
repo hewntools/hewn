@@ -25,10 +25,27 @@
     panel: null, // "closed" or "following"
   };
 
+  /** One plain line for each action that failed. The load lines sit beside a Try again button. */
+  const SAID = {
+    needs_attention: "Your issues couldn't be loaded.",
+    list_issues: "Your issues couldn't be loaded.",
+    list_follows: "Your issues couldn't be loaded.",
+    set_note: "The change couldn't be saved. Try again.",
+    mark_seen: "The issue couldn't be marked as seen. Try again.",
+    refresh: "GitHub couldn't be read. Try again in a moment.",
+    unfollow: "It couldn't be unfollowed. Try again.",
+    follow_issue: "It couldn't be followed. Try again.",
+    follow_repo: "It couldn't be followed. Try again.",
+  };
+
   async function call(operation, input) {
     try {
       const out = await hewn.call(operation, input);
-      if (!out || out.error) return { error: (out && out.message) || "Something went wrong. Try again." };
+      if (!out || out.error) {
+        // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+        console.warn(operation, out && out.message);
+        return { error: SAID[operation] ?? "That didn't work. Try again." };
+      }
       return { result: out.result };
     } catch {
       return { error: "Couldn't reach Issue Tracker just now. Try again in a moment." };

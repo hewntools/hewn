@@ -19,10 +19,25 @@
   let data = null;
   const ticking = new Set();
 
+  /** One plain line for each action that failed. */
+  const SAID = {
+    databases: "Notion couldn't be read. Set up Notion in Connections, or try again in a moment.",
+    choose: "The database couldn't be chosen. Try again.",
+    refresh: "Notion couldn't be read. Try again in a moment.",
+    tick: "The item couldn't be ticked off. Try again.",
+    untick: "The item couldn't be unticked. Try again.",
+    add: "The item couldn't be added. Try again.",
+    backlog: "The backlog couldn't be loaded. Try again in a moment.",
+  };
+
   async function call(operation, input) {
     try {
       const out = await hewn.call(operation, input ?? {});
-      if (!out || out.error) return { error: (out && out.message) || "Something went wrong. Try again." };
+      if (!out || out.error) {
+        // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+        console.warn(operation, out && out.message);
+        return { error: SAID[operation] ?? "That didn't work. Try again." };
+      }
       return { result: out.result };
     } catch {
       return { error: "Couldn't connect. Try again in a moment." };
@@ -65,7 +80,7 @@
     $("pick-loading").hidden = true;
     if (r.error) {
       $("pick-hint").hidden = false;
-      $("pick-hint").textContent = `Notion couldn't be read: ${r.error}`;
+      $("pick-hint").textContent = r.error;
       return;
     }
     const { databases, hint } = r.result;
@@ -135,7 +150,9 @@
     // Only a line that needs you: a sample list, or one read a day or more ago.
     $("fetched").textContent = data.saved ? "These are sample items." : data.refreshed_at && Date.now() - new Date(data.refreshed_at).getTime() > 86400000 ? `Notion read ${ago(data.refreshed_at)}.` : "";
     $("fetch-error").hidden = !data.error;
-    $("fetch-error-text").textContent = data.error ? `Notion couldn't be read. ${data.error.charAt(0).toUpperCase()}${data.error.slice(1)}` : "";
+    // The stored error is the connection's own words, for the log. Only "Set up … in Connections." says what to do (#653).
+    if (data.error) console.warn("refresh", data.error);
+    $("fetch-error-text").textContent = !data.error ? "" : `Notion couldn't be read. ${/ in Connections\.$/.test(data.error) ? data.error : "Try again in a moment."}`;
   }
 
   async function refresh(quiet) {

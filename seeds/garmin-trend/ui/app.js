@@ -16,10 +16,20 @@
 
   let data = null;
 
+  /** One plain line for each action that failed. */
+  const SAID = {
+    refresh: "Garmin couldn't be read. Try again in a moment.",
+    trend: "Your trend couldn't be loaded. Try again in a moment.",
+  };
+
   async function call(operation, input) {
     try {
       const out = await hewn.call(operation, input ?? {});
-      if (!out || out.error) return { error: (out && out.message) || "Something went wrong. Try again." };
+      if (!out || out.error) {
+        // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+        console.warn(operation, out && out.message);
+        return { error: SAID[operation] ?? "That didn't work. Try again." };
+      }
       return { result: out.result };
     } catch {
       return { error: "Couldn't connect. Try again in a moment." };
@@ -165,7 +175,9 @@
     // Only a line that needs you: days saved here, or days read more than a day and a bit ago (a refresh runs daily).
     $("fetched").textContent = data.saved ? "These days were saved here, not read from Garmin." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 30 * 3600000 ? `Garmin read ${ago(data.refreshed_at)}.` : "";
     $("fetch-error").hidden = !data.error;
-    $("fetch-error-text").textContent = data.error ? `Garmin couldn't be read. ${data.error.charAt(0).toUpperCase()}${data.error.slice(1)}` : "";
+    // The stored error is the connection's own words, for the log. Only "Set up … in Connections." says what to do (#653).
+    if (data.error) console.warn("refresh", data.error);
+    $("fetch-error-text").textContent = !data.error ? "" : `Garmin couldn't be read. ${/ in Connections\.$/.test(data.error) ? data.error : "Try again in a moment."}`;
   }
 
   async function refresh(quiet) {

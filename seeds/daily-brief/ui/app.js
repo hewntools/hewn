@@ -10,10 +10,22 @@
 
   const state = { preview: null, sent: [], busy: false };
 
+  /** One plain line for each action that failed. The load lines sit beside a Try again button. */
+  const SAID = {
+    preview: "Today's brief couldn't be loaded.",
+    list_sent: "The sent briefs couldn't be loaded.",
+    set_line: "The line couldn't be changed. Try again.",
+    send_brief: "The brief wasn't sent. Try again.",
+  };
+
   async function call(operation, input) {
     try {
       const out = await hewn.call(operation, input);
-      if (!out || out.error) return { error: (out && out.message) || "Something went wrong. Try again." };
+      if (!out || out.error) {
+        // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+        console.warn(operation, out && out.message);
+        return { error: SAID[operation] ?? "That didn't work. Try again." };
+      }
       return { result: out.result };
     } catch {
       return { error: "Couldn't connect. Try again in a moment." };
@@ -62,7 +74,7 @@
     b.append(list);
     const tried = state.sent[0];
     $("last-failed").hidden = !(tried && tried.error);
-    if (tried && tried.error) $("last-failed-text").textContent = `The brief of ${fmtWhen.format(new Date(tried.at))} wasn't sent: ${tried.error}`;
+    if (tried && tried.error) $("last-failed-text").textContent = `The brief of ${fmtWhen.format(new Date(tried.at))} wasn't sent.`;
     const last = state.sent.find((s) => !s.error);
     $("where").textContent = last && last.to ? `To ${last.to} on Telegram` : "To your own chat on Telegram";
     $("send").disabled = state.busy;
@@ -153,7 +165,8 @@
       sum.append(el("span", "sent-when", fmtWhen.format(new Date(s.at))));
       sum.append(el("span", "sent-meta", s.error ? `Not sent, by ${BY[s.by] || s.by}` : `${plural(s.lines, "line")}, by ${BY[s.by] || s.by}`));
       d.append(sum);
-      if (s.error) d.append(el("p", "sent-why", s.error));
+      // The stored reason is a connection's own words: the page says the plain part only.
+      if (s.error) d.append(el("p", "sent-why", "The brief didn't reach Telegram."));
       else if (s.to) d.append(el("p", "sent-to", `To ${s.to}`));
       d.append(el("pre", "sent-text", s.text.replace(/^Your brief for [^\n]*\n\n?/, "")));
       li.append(d);

@@ -5,6 +5,23 @@ const app = document.getElementById("app");
 const toasts = document.getElementById("toasts");
 const datalist = document.getElementById("locations");
 
+/** One plain line for each action that failed. */
+const SAID = {
+  list_plants: "Your plants couldn't be loaded. Try again in a moment.",
+  get_plant: "This plant couldn't be loaded. Try again.",
+  add_plant: "The plant couldn't be added. Try again.",
+  update_plant: "The change couldn't be saved. Try again.",
+  delete_plant: "The plant couldn't be deleted. Try again.",
+  get_photo: "The photo couldn't be loaded. Try again.",
+  identify_plant: "The plant couldn't be identified. Try again in a moment.",
+  log_event: "The entry couldn't be saved. Try again.",
+  delete_event: "The entry couldn't be deleted. Try again.",
+  water: "The watering couldn't be saved. Try again.",
+};
+
+/** identify_plant's own plain lines (src/index.ts), shown as they come. */
+const OWN_LINE = /^(Choose a photo to identify\.|That image couldn't be read\.|That photo is |The plant recognizer )/;
+
 async function call(operation, input = {}) {
   let body;
   try {
@@ -18,7 +35,11 @@ async function call(operation, input = {}) {
     throw new Error("Couldn't reach your plants. Check your connection and try again.");
   }
   if (!body || body.error || !("result" in body)) {
-    throw new Error((body && (body.message || body.error)) || "Something went wrong. Try again.");
+    // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+    console.warn(operation, body && body.message);
+    const said = String(body?.message ?? "").replace(/^[\w-]+(?:\/[\w-]+)?@\d+ failed: /, "");
+    // The recognizer's own lines say what to do (a smaller photo, try later): those stay as they are.
+    throw new Error(operation === "identify_plant" && OWN_LINE.test(said) ? said : SAID[operation] ?? "That didn't work. Try again.");
   }
   return body.result;
 }
