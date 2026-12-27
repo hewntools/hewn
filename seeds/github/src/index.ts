@@ -7,7 +7,6 @@
 type Ctx = { secrets: Record<string, string | undefined>; updateSecret: (name: string, value: string) => void };
 
 const API = "https://api.github.com";
-const NEW_TOKEN = "Make a fine-grained token at github.com/settings/personal-access-tokens/new (Repository access: Public repositories, no permissions) and paste it under Connections.";
 
 /** What went wrong with a request, with what to do about it. */
 class GitHubError extends Error {
@@ -21,7 +20,7 @@ class GitHubError extends Error {
 /** A GET to GitHub's API with the token; the response when it's 2xx, else a GitHubError that says what to do. */
 async function get(ctx: Ctx, path: string, what: string): Promise<Response> {
   const token = ctx.secrets.GITHUB_TOKEN;
-  if (!token) throw new GitHubError(0, `No GitHub secret yet. ${NEW_TOKEN}`);
+  if (!token) throw new GitHubError(0, "No GitHub secret yet.");
   const r = await fetch(`${API}${path}`, {
     headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "x-github-api-version": "2022-11-28", "user-agent": "hewn-github/1 (+https://github.com/hewntools/hewn)" },
   });
@@ -36,7 +35,7 @@ async function get(ctx: Ctx, path: string, what: string): Promise<Response> {
   })();
   // Hewn's own refusal (a host not approved, the network off) isn't GitHub's answer.
   if (r.status === 403 && said.startsWith("egress denied")) throw new GitHubError(403, `The request wasn't sent: ${said.slice("egress denied: ".length)}.`);
-  if (r.status === 401) throw new GitHubError(401, `GitHub refused the secret. It's wrong, expired or revoked. ${NEW_TOKEN}`);
+  if (r.status === 401) throw new GitHubError(401, "GitHub refused the secret, so replace it in Connections.");
   if ((r.status === 403 || r.status === 429) && r.headers.get("x-ratelimit-remaining") === "0") {
     const reset = Number(r.headers.get("x-ratelimit-reset"));
     const minutes = Number.isFinite(reset) && reset > 0 ? Math.max(1, Math.ceil((reset * 1000 - Date.now()) / 60_000)) : 0;
@@ -175,7 +174,7 @@ const repoPath = (repo: string) => repo.split("/").map(encodeURIComponent).join(
 
 export const operations = {
   async "health@1"(_input: unknown, ctx: Ctx) {
-    if (!ctx.secrets.GITHUB_TOKEN) return { status: "broken", detail: `No secret yet. ${NEW_TOKEN}` };
+    if (!ctx.secrets.GITHUB_TOKEN) return { status: "broken", detail: "No secret yet." };
     try {
       const r = await get(ctx, "/user", "the secret's account");
       // A status line only when it needs you: the expiry once it is two weeks off or closer.

@@ -155,7 +155,7 @@ An agent with `invoke` can propose running an operation on a timetable: `schedul
 - **Size:** `small`, `medium` or `large`, and `strip` for a widget its tool draws; by default the largest size the widget offers.
 - **A widget the tool draws** (ABI 2.8, see [tools.md](tools.md#a-widget-the-tool-draws-since-28)) is shown in the tool's own look, and its markup stays out of what the model reads:
   - `content` is the widget's plain words. `structuredContent.view` is a text card of them (the first 280 characters), and `structuredContent.own` is `true`. Neither holds markup.
-  - The drawing is in the result's `_meta`, under `tools.hewn/widget` (`WIDGET_META`): `{ html, css, taps }`, the size's filled layout, its CSS and its taps. A client hands `_meta` to the widget page and not to the model.
+  - The drawing is in the result's `_meta`, under `tools.hewn/widget` (`WIDGET_META`): `{ html, css, taps, timeZone?, locale? }`, the size's filled layout, its CSS and its taps, and when the markup has a `<time>`, the owner's time zone and the language set under Dates, to write its dates in. A client hands `_meta` to the widget page and not to the model.
   - The page copies only the listed elements and attributes into itself, as Home's frame does. It also sets a policy of its own, on top of the client's: its one script runs by its hash, an image is a `data:` one, and nothing else loads.
   - The tool's CSS is held to its drawing (`@scope`), and the drawing to its box: it can't restyle the host's box, the tool's icon, the buttons over the tap targets or the page's size. A browser without `@scope` shows the text card.
   - Where a client keeps `_meta` from the page, the page shows the text card, calls `widgets_show` itself and draws what that returns.

@@ -182,7 +182,7 @@ const SERVICES = [
     toolHue: 205,
     shows: "Follow issues across your repositories, with your own notes and priorities.",
     lede: "Your GitHub issues show up in an app on Home.",
-    key: "a read-only token",
+    key: "the GitHub secret",
     reaches: ["api.github.com", "github.com"],
     access: "Issues in the repositories you follow are read.",
     data: "Your repositories",
@@ -202,7 +202,7 @@ const SERVICES = [
     toolHue: 0,
     shows: "Tick off or add today's and overdue tasks, in the app or on Home.",
     lede: "Your Todoist tasks for today show up in an app on Home.",
-    key: "a personal token",
+    key: "the Todoist secret",
     reaches: "api.todoist.com",
     access: "Your tasks are read, and one is ticked off or added when you do it.",
     data: "Your tasks",
@@ -223,7 +223,7 @@ const SERVICES = [
     toolHue: 274,
     shows: "See how your training, sleep and recovery trend over four weeks.",
     lede: "Your Garmin data shows up as a four-week trend in an app on Home.",
-    key: "a Personal API key",
+    key: "the Garmin secret",
     reaches: "personal.connectapi.garmin.com",
     access: "Your activities, sleep and recovery are read.",
     data: "Your activities, sleep and recovery",
@@ -245,14 +245,14 @@ const SERVICES = [
     toolHue: 64,
     shows: "Work through one Notion database as a backlog, in the app or on Home.",
     lede: "One of your Notion databases shows up as a backlog in an app on Home.",
-    key: "an integration token",
+    key: "the Notion secret",
     reaches: "api.notion.com",
     access: "The databases you share are read, and an item is ticked off or added when you do it.",
     data: "Your databases",
     keeps: "The last list read, and what you ticked off today",
     widget: "A widget of the open items",
   },
-  { id: "telegram", name: "Telegram", glyph: "....#/..###/####./..##./..#..", hue: 237, s: 1, key: "a bot token", reaches: "api.telegram.org" },
+  { id: "telegram", name: "Telegram", glyph: "....#/..###/####./..##./..#..", hue: 237, s: 1, key: "the Telegram secret", reaches: "api.telegram.org" },
 ];
 /** A service's screen carries its id ("connect-github"): the service, if it's one Get started connects. */
 const serviceAt = (screen) => SERVICES.find((x) => x.toolId && screen === `connect-${x.id}`);
@@ -314,7 +314,7 @@ const EXAMPLES = {
   coffee: { records: "beans, the roast date, a rating", shows: "the bag I'm on, the best this month", asks: "“which beans did I like?”" },
   reading: { records: "books, the page I'm on, a rating", shows: "what I'm reading, what's next", asks: "“what did I finish this year?”" },
   habits: { records: "a few habits, a tick a day", shows: "today's ticks and my streaks", asks: "“which habit do I skip most?”" },
-  gifts: { records: "people, occasions, ideas", shows: "the next occasion and its ideas", asks: "“what could I give Ada?”" },
+  gifts: { records: "people, occasions, ideas", shows: "the next occasion and ideas for it", asks: "“what could I give Ada?”" },
 };
 
 /**
@@ -346,7 +346,7 @@ const here = () => (setup.mac ? "this Mac" : "this computer");
 /** Where the secrets key is kept, as the rest of a sentence that starts "Secrets are locked with the secrets key". */
 const KEY_KEPT = {
   keychain: ", kept in this Mac's Keychain.",
-  libsecret: ", kept in this computer's keyring.",
+  libsecret: ", kept in the keyring of this computer.",
   file: ", kept in a file in the Hewn home folder (master.key).",
   given: ", which you hand to Hewn each time it starts.",
 };
@@ -545,7 +545,7 @@ const SCREENS = {
         arrow(),
         node(logo("claude", 32), "The builder writes it", "In a sandbox", true),
         arrow(),
-        node(tile(HEWN, OWN.hue, 32, 1, "brand"), "It's checked", "Its tests, your data, the code"),
+        node(tile(HEWN, OWN.hue, 32, 1, "brand"), "It's checked", "The tests, your data, the code"),
         arrow(),
         node(tile(".###./#...#/#####/#...#/.###.", 45, 32), "Your app", "On Home"),
       ),
@@ -592,14 +592,14 @@ const SCREENS = {
       el("p", { class: "lede" }, "Say what you want to keep track of."),
       hints,
       el("div", { class: "tries" }, el("span", { class: "small muted" }, "Or try one:"), chips),
-      el("div", { class: "band" }, "The app shows up on Home when its build is done, in a few minutes."),
+      el("div", { class: "band" }, "The app shows up on Home when the build is done, in a few minutes."),
       el("div", { class: "act" }, open),
       said,
       foot(hosted ? "start" : "builder", "agents"),
     ];
   },
 
-  sent: () => [progressBar(), el("h1", {}, "It's building"), el("p", { class: "lede" }, "The app shows up on Home when its build is done."), foot("describe", "agents")],
+  sent: () => [progressBar(), el("h1", {}, "It's building"), el("p", { class: "lede" }, "The app shows up on Home when the build is done."), foot("describe", "agents")],
 
   // What an agent does with Hewn (679-steps2): an agent wired to an app in Hewn, then a row per agent.
   agents: () => {
@@ -693,12 +693,12 @@ const SCREENS = {
         "details",
         { class: "fine" },
         el("summary", {}, "What the stops mean"),
-        el("p", { class: "small muted" }, "Say you ask Claude Code to ", el("q", {}, "add a weekly chart to my issue tracker"), ". Claude Code writes the change, then it's checked: its tests must pass and none of your data may be lost."),
+        el("p", { class: "small muted" }, "Say you ask Claude Code to ", el("q", {}, "add a weekly chart to my issue tracker"), ". Claude Code writes the change, then it's checked: the tests must pass and none of your data may be lost."),
         el("ul", { class: "small muted" }, ...STYLES.map((s) => meaning(s.name, s.line))),
-        el("ul", { class: "small muted" }, meaning("Code read", "Your builder reads the change and says what it does with your data."), meaning("Second look", "For a new app, its page gets a critique, then the details.")),
+        el("ul", { class: "small muted" }, meaning("Code read", "Your builder reads the change and says what it does with your data."), meaning("Second look", "For a new app, the page gets a critique, then the details.")),
         el("p", { class: "small muted" }, "Each is another run of your builder, which takes more time and more of your plan."),
       ),
-      el("details", { class: "fine" }, el("summary", {}, "Set each agent on its own"), el("p", { class: "small muted" }, "Each agent follows the style you set here, unless you give it its own in ", el("a", { href: "/#/agents" }, "Agents"), "."), !setup.agents && el("p", { class: "small muted" }, "When the first agent connects, its approval sheet starts from this style.")),
+      el("details", { class: "fine" }, el("summary", {}, "A style for each agent"), el("p", { class: "small muted" }, "Each agent follows the style you set here, unless you give it another in ", el("a", { href: "/#/agents" }, "Agents"), "."), !setup.agents && el("p", { class: "small muted" }, "When the first agent connects, the approval sheet for it starts from this style.")),
       el("div", { class: "act" }, setUp),
       said,
       foot(before("approve"), next),
@@ -756,7 +756,7 @@ const SCREENS = {
     el("h1", {}, "Keep a copy of your data"),
     el("p", { class: "lede" }, "Your apps and their data are copied to a folder every night."),
     lesson(
-      node(tile(HEWN, OWN.hue, 32, 1, "brand"), "Your apps' data", `On ${here()}`),
+      node(tile(HEWN, OWN.hue, 32, 1, "brand"), "App data", `On ${here()}`),
       arrow(),
       node(grey(".###./#...#/#.#.#/#..##/.###.", 32), "Every night", "7 daily and 4 weekly copies kept", true),
       arrow(),

@@ -26,7 +26,7 @@
       "name": "search_places",
       "version": 1,
       "sideEffect": "read",
-      "description": "Find a place by its name. Asks Open-Meteo's geocoding for places matching the name (only the name you type goes out) and returns each with its region, latitude, longitude and IANA time zone, ready for set_place. Best matches first; an empty list when nothing matches.",
+      "description": "Find a place by name. Asks Open-Meteo's geocoding for places matching the name (only the name you type goes out) and returns each with its region, latitude, longitude and IANA time zone, ready for set_place. Best matches first; an empty list when nothing matches.",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -105,7 +105,7 @@
       "name": "find_timezone",
       "version": 1,
       "sideEffect": "read",
-      "description": "Find the time zone at a place's coordinates. Asks Open-Meteo for the IANA time zone there (only the coordinates, rounded to two decimals, go out), ready for set_place when the coordinates were typed rather than found with search_places.",
+      "description": "Find the time zone at the coordinates of a place. Asks Open-Meteo for the IANA time zone there (only the coordinates, rounded to two decimals, go out), ready for set_place when the coordinates were typed rather than found with search_places.",
       "inputSchema": {
         "type": "object",
         "required": [

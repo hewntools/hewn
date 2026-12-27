@@ -286,7 +286,7 @@ function settingRow(x, onInput) {
  * for, with `m` (/models) its tier's cost; `tierSelect`: the model row's control instead of a switch. `allOptional`:
  * every other app's operation on the sheet is optional, which one line under the rows says instead of each row.
  */
-function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, keyMissing = () => true, model = null, m = null, tierSelect = null, modelSwitch = false, tool = "", allOptional = false }) {
+function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, keyMissing = () => true, model = null, m = null, tierSelect = null, modelSwitch = false, tool = "", allOptional = false, signIn = false }) {
   const secretName = i.kind === "secret" ? i.grant.slice(7) : null;
   const field = secretName ? keyField(secretName) : null;
   const withSteps = !!(field && i.steps?.length && keyMissing(secretName));
@@ -307,8 +307,8 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
     // An optional tool's operation (one it works with but doesn't need) says so, as the install sheet does, unless
     // every one on the sheet is (one line under the rows says it then).
     // A secret with its own steps says nothing more above them: the steps are how to make it. They show while it's
-    // missing and has a field (one stored, or a sign-in, has its description instead).
-    sub: i.kind === "capability" ? `${i.optional && !allOptional ? "Optional: " : ""}${opWords(i.grant.split("/").at(-1))}` : i.kind === "secret" && !withSteps ? i.description : null,
+    // missing and has a field (one stored has its description instead; a sign-in's says where it comes from).
+    sub: i.kind === "capability" ? `${i.optional && !allOptional ? "Optional: " : ""}${opWords(i.grant.split("/").at(-1))}` : i.kind === "secret" && !withSteps ? (signIn ? "Filled in when you sign in" : i.description) : null,
     extra: secretName ? (withSteps ? keyStepsAnd(i.steps, field, secretName, i.afterSave) : field && i.afterSave && keyMissing(secretName) ? h("div", { class: "col" }, field, h("span", { class: "small faint" }, i.afterSave)) : field) : null,
     control: sw,
   };
@@ -462,7 +462,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
       // Every other app's operation asked for here is optional: one line under the rows says so, not "Optional: " on each.
       const toolRows = pending.filter((i) => i.kind === "capability");
       const allOptional = toolRows.length > 0 && toolRows.every((i) => i.optional);
-      const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, keyMissing: (n) => missingSecrets.has(n), model: modelReq, m, tierSelect, tool: c.name, allOptional });
+      const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, keyMissing: (n) => missingSecrets.has(n), model: modelReq, m, tierSelect, tool: c.name, allOptional, signIn });
       // The rows first: their fields (a suggested value already in one) decide whether Authorize starts enabled.
       const rows = requestRows([...missingConfig.map(configRow), ...pending.map(row)]);
       check();
@@ -476,7 +476,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         allOptional && h("div", { class: "small faint" }, capRef(c, c.id, { size: 14 }), ` runs without ${toolRows.length === 1 ? "this" : "these"}.`),
         keyBlock,
         signIn
-          ? h("div", { class: "small faint" }, "Next, you sign in to the service here.")
+          ? h("div", { class: "small faint" }, "Next, you sign in to the service here, and agents never see the password.")
           : pending.some((i) => i.kind === "secret") && keychainLine(),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), authorize),
       ];

@@ -16,6 +16,7 @@ import {
   lineAside,
   menuFrom,
   modal,
+  opWords,
   pixelGlyph,
   rowCells,
   sheetActions,
@@ -242,10 +243,39 @@ const download = (href) => {
   a.remove();
 };
 
-/** Roll a tool back to `version` (Undo rolls forward again). */
+/** #784 Each reason core gives (`details.reasons`, once each) in plain words. */
+const REFUSED = {
+  "not-null": "a newer version added something every new entry needs, which older code doesn't fill in",
+  rename: "a newer version renamed something, and older code looks for the old name",
+  unique: "a newer version allows no duplicates, which older code may write",
+};
+/**
+ * Why a rollback to `version` (its chip, the number the owner sees: an installed app's, or its fork's, #731) was
+ * refused, in one sentence of words with none of the app's own numbers a fork's chips stand in for: each reason a newer
+ * migration gives, once (REFUSED: "a newer version renamed something, and older code looks for the old name"), and each tool that
+ * uses this one with the operations it calls that the version lacks ("Gift Ideas uses Check in and Add habit, which
+ * that version doesn't have", the steward, #784). Null when the server gave no reasons apart.
+ */
+const refusedWords = (c, version, details, all = new Map()) => {
+  const reasons = Array.isArray(details?.reasons) ? details.reasons.filter((r) => REFUSED[r]) : [];
+  const missing = Array.isArray(details?.missing) ? details.missing : [];
+  if (!reasons.length && !missing.length) return null;
+  const and = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+  const said = [
+    ...reasons.map((r) => [REFUSED[r]]),
+    ...missing.map((u) => [capRef(all.get(u.capabilityId) ?? { id: u.capabilityId, name: u.name }, u.capabilityId, { size: 18 }), ` uses ${and(u.operations.map(opWords))}, which that version doesn't have`]),
+  ];
+  return [`${c.name} can't go back to `, verChip(version, { of: c }), ": ", ...said.flatMap((r, n) => (n ? [", and ", ...r] : r)), "."];
+};
+
+/** Roll a tool back to `version` (Undo rolls forward again). A refusal says why in words (refusedWords). */
 async function rollbackTo(c, version) {
   const id = enc(c.id);
-  const r = await api(`/capabilities/${id}/rollback`, { method: "POST", body: { version } });
+  const r = await api(`/capabilities/${id}/rollback`, { method: "POST", body: { version } }).catch(async (e) => {
+    // The refusal in words, shown by fail (`words`), the tools in it with their glyphs; its message stays the server's.
+    const said = refusedWords(c, version, e.data?.details, e.data?.details?.missing?.length ? await caps().catch(() => new Map()) : undefined);
+    throw said ? Object.assign(e, { words: said }) : e;
+  });
   invalidateCaps();
   toast([capRef(c, c.id), " is back on ", verChip(r.to, { of: c })], {
     // The page shown when Undo is pressed, drawn again once it's done, if the owner is still there: its path, as a tool's

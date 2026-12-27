@@ -29,7 +29,8 @@ export const WIDGET_APP_URI = "ui://hewn/widget";
 export const WIDGET_APP_MIME = "text/html;profile=mcp-app";
 /**
  * Where a `widgets_show` result carries the drawing of a widget its tool draws (ABI 2.8), in the result's `_meta`:
- * `{ html, css, taps }`, for the widget page alone. A client gives `_meta` to the page and not to the model, which
+ * `{ html, css, taps, timeZone?, locale? }` (the last two when the markup has a `<time>`: the owner's zone and the
+ * language set under Dates, to write its dates in), for the widget page alone. A client gives `_meta` to the page and not to the model, which
  * gets the widget's plain words.
  */
 export const WIDGET_META = "tools.hewn/widget";

@@ -58,8 +58,8 @@ An agent also starts at most 30 builds and hand-overs an hour.
 Once an app an agent wrote itself passes its checks, the agent that builds your apps reads its code, as for an [app from a file](sharing.md#installing-a-tool-someone-shared), and says what it does with your data. Its card has that in a section of its own, **What the code does**, folded to one row: who read it and when, and how many warnings it found, or **All clear** (**Read in part** when it left files out, with how many). **Show** opens it: what the app does, what it keeps and where data goes, and each warning with why. It stays open until you reload the page.
 
 - The reading is yours: the agent that wrote the app never sees it.
-- A read that fails, or **Reading code: When I ask** in Settings › AI ([models](models.md#building-tools)), leaves the card saying the code wasn't read, with **Read the code**. Either way nothing waits on it.
-- Once it's live, its build's page shows the reading too, with **Read the code** if the code wasn't read.
+- A read that fails, or **Reading code: When I ask** in Settings › AI ([models](models.md#building-tools)), leaves the card saying the code wasn't read, with **Run a scan**. Either way nothing waits on it.
+- Once it's live, its build's page shows the reading too, with **Run a scan** if the code wasn't read.
 
 ### Your approval
 
@@ -289,5 +289,7 @@ hewn install <dir | file | url>  install a tool from a folder, or a file or link
 hewn share <id>                a tool as a file to give someone (see Sharing tools)
 hewn data reset <id>           Start over: empty a tool's data, keep the tool
 ```
+
+`hewn rollback` counts an app's versions as Hewn does, from v1 at its install, not as its chips do. An installed app or a fork can show another number, so take the one at the end of the version's page address in **Versions** › **Details** (`#/c/<id>/v/<N>`). Without a version, it goes back one.
 
 To read or write an app's code yourself, see [Writing apps](capabilities.md).

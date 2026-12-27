@@ -8,7 +8,7 @@
   "versions": [
     {
       "version": 1,
-      "line": "Lists and reads issues, with setup steps for its secret",
+      "line": "Lists and reads issues, with setup steps for the GitHub secret",
       "date": "2026-12-22"
     }
   ],

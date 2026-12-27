@@ -15,7 +15,9 @@
   let data = null;
 
   /** The lines a failed read is kept with that say what to do. */
-  const ACT = ["Set up Garmin in Connections.", "Garmin refused the secret. Replace it in Connections."];
+  const ACT = ["Set up Garmin in Connections.", "Garmin refused the secret, so replace it in Connections."];
+  /** A read that got part of Garmin: the server names the part that wasn't read (#653). */
+  const PARTLY = /^(?:(?:Sleep|Steps|Heart rate variability and Body Battery|Activities) couldn't be read from Garmin|Part of Garmin couldn't be read)\.$/;
 
   /** One plain line for each action that failed. */
   const SAID = {
@@ -182,7 +184,7 @@
     $("fetched").textContent = data.saved ? "These days were saved here, not read from Garmin." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 30 * 3600000 ? `Garmin read ${ago(data.refreshed_at)}.` : "";
     $("fetch-error").hidden = !data.error;
     // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
-    sayNamed($("fetch-error-text"), !data.error ? "" : ACT.includes(data.error) ? data.error : "Garmin couldn't be read.");
+    sayNamed($("fetch-error-text"), !data.error ? "" : ACT.includes(data.error) || PARTLY.test(data.error) ? data.error : "Garmin couldn't be read.");
   }
 
   /** The connection, named with its glyph as Hewn names it (#653). */

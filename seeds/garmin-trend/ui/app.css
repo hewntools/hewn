@@ -25,6 +25,8 @@
 .page { padding-top: var(--s7); padding-bottom: var(--s8); max-width: 720px; }
 .k { margin: 0 0 var(--s2); font: 700 12.5px/1.2 system-ui, sans-serif; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-2); }
 section { margin-top: var(--s6); }
+/* What couldn't be read sits a block apart from the heading, as the sections do. */
+#fetch-error { margin-top: var(--s6); }
 
 .hero .range { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0 0 6px; color: var(--text-2); font-size: 14px; }
 .hero .range-dates { color: var(--text-3); font-variant-numeric: tabular-nums; }
