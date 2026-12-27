@@ -21,7 +21,12 @@
     "secrets": [
       {
         "name": "NOTION_TOKEN",
-        "description": "An internal connection token, with each database shared with it in Notion under ••• › Connections, or a personal access token. Make one at notion.so/profile/integrations."
+        "description": "An internal connection token, with each database shared with it in Notion under ••• › Connections, or a personal access token. Make one at notion.so/profile/integrations.",
+        "steps": [
+          {"text": "Open [Notion's page for connections], and make a new internal connection for your workspace.", "link": "https://www.notion.so/profile/integrations"},
+          {"text": "Name it Hewn, save it, and copy its token."},
+          {"text": "In Notion, open each database it should see, then ••• › Connections, and add Hewn."}
+        ]
       }
     ]
   },
