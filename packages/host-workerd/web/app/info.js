@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, rememberSchedules, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast, verChip } from "../kit.js";
+import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, changedPill, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, rememberSchedules, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast, verChip } from "../kit.js";
 import { healthWords } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
@@ -59,10 +59,14 @@ function statusPills(c, cap, all) {
           : c.saidNo
             ? h("span", { class: "pill with-dot" }, "you said no")
             : h("span", { class: "pill warn with-dot" }, "needs you"),
-    // An Official App unchanged since: Official and its Official number, the one Official Apps give it (#672).
-    // A change since shows the number counted on from theirs ("3.1"), without Official: the owner changed it. Where it
-    // came from is in Versions, so no origin pill either.
-    cap.official ? [!String(cap.official).includes(".") && h("span", { class: "pill accent" }, "Official"), verChip(cap.official)] : latest && verChip(c.version ?? latest.version),
+    // An Official App unchanged since: Official and its Official number, the one Official Apps give it (#672). Changed
+    // since: "Changed" in place of Official, then "From Official App" and the number (#731). Where it came from is in
+    // Versions, so no origin pill either.
+    cap.official
+      ? cap.changed
+        ? [changedPill(), h("span", { class: "row tight" }, "From Official App ", verChip(cap.official))]
+        : [h("span", { class: "pill accent" }, "Official"), verChip(cap.official)]
+      : latest && verChip(c.version ?? latest.version),
     // An install from a file says so once, in the origin pill.
     latest && !(latest.builder === "bundle" && cap.source) && h("span", { class: "pill" }, madeBy(latest, all).replace(/ You$/, " you")),
     latest && h("span", { class: "pill" }, ago(latest.createdAt)),

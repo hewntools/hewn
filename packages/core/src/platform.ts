@@ -36,7 +36,7 @@ import { type StallRole, Stalls, type Suspension } from "./platform/stalls.ts";
 import { type TryOpened, Trying } from "./platform/trying.ts";
 import { type ThreadView, Threads } from "./platform/threads.ts";
 import { type Pass, passesIn } from "./passes.ts";
-import { Events, type Shared, type Domains, type LoadedVersion, versionLabels } from "./platform/context.ts";
+import { Events, type Shared, type Domains, type LoadedVersion, type VersionLabel, versionLabels } from "./platform/context.ts";
 
 // What the domains define, importable from here as before.
 export { type CapabilitySummary } from "./platform/discovery.ts";
@@ -328,8 +328,8 @@ export class Platform {
   setHubUpdatesOffered(owner: Agent, capabilityId: string, offered: boolean): void { this.d.sharing.setHubUpdatesOffered(owner, capabilityId, offered); }
   /** The Official tool `capabilityId` is, as Official Tools made it (installed or updated from them, unchanged since); null otherwise. */
   madeByOfficialTools(capabilityId: string): string | null { return this.d.sharing.madeByOfficialTools(capabilityId); }
-  /** #672 The numbers the owner sees for a tool's versions, when any came from Official Apps ("3", "3.1"): versionLabels. */
-  versionLabels(capabilityId: string): Map<number, string> | null { return versionLabels(this.registry, capabilityId); }
+  /** #672 The numbers the owner sees for a tool's versions, when any came from Official Apps ("3", or "3" changed): versionLabels. */
+  versionLabels(capabilityId: string): Map<number, VersionLabel> | null { return versionLabels(this.registry, capabilityId); }
 
   // ---------- one version going live at a time, per tool ----------
 

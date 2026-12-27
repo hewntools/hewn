@@ -456,6 +456,15 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
   .topbar-center { justify-self: start; overflow: hidden; max-width: 100%; }
   .app-title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .app-title > .pill { flex: none; }
+  /* A bar with nothing in its middle (Versions, a version's page): the back link gets the room the actions leave, and a
+     long app name in it ends in … instead of running under them (#731). */
+  .topbar:has(> .topbar-center:empty) { grid-template-columns: minmax(0, 1fr) auto; }
+  .topbar:has(> .topbar-center:empty) > .topbar-center { display: none; }
+  .topbar:has(> .topbar-center:empty) > .topbar-left { max-width: 100%; }
+  .topbar-left > .glass-bar, .glass-bar > a:has(.cap-ref) { min-width: 0; max-width: 100%; }
+  .glass-bar > a .cap-ref { display: inline-flex; align-items: center; min-width: 0; }
+  .glass-bar > a .cap-ref > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .glass-bar > a .cap-ref > .app-icon { flex: none; }
   .app-subtitle { display: none; }
   .glass-bar > a, .glass-bar > button { padding: 0 10px; }
   /* An opened tool's bar keeps ••• alone, which holds Change… and Share… too: the tool's name gets the room. */

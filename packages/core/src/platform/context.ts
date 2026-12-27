@@ -112,30 +112,27 @@ export function madeByOfficial(registry: Registry, capabilityId: string): string
   return source?.from === "hub" && source.id ? source.id : null;
 }
 
+/** #672, #731 What the owner sees for a version of an app from Official Apps: the Official number, and whether it's a change since. */
+export type VersionLabel = { number: string; changed: boolean };
+
 /**
  * #672 The number the owner sees for each version of a tool from Official Apps, by its own number: a version installed
- * or updated from them is their number for it ("3"), and a change counts on from the one it was made from ("3.1",
- * "3.2"), until the next from them (the owner's ruling). A change made after a rollback counts from the Official
- * number its base came from, after the last of that number's changes. (Taking the same update twice, after a rollback
- * to the version before it, shows its number twice: both came from that Official version.) Null for a
- * tool none of whose versions came from Official Apps: its own numbers are the ones shown, as for a version made
+ * or updated from them is their number for it ("3"). A change keeps the number of the one it was made from, marked
+ * changed: the owner's ruling of 2026-12-27 (#731 option 1, the steward's option A), "Official number plus Changed
+ * tag", with no number of the owner's own. A change made after a rollback keeps the number its base came from. Null for
+ * a tool none of whose versions came from Official Apps: its own numbers are the ones shown, as for a version made
  * before any came from them (not in the map).
  */
-export function versionLabels(registry: Registry, capabilityId: string): Map<number, string> | null {
-  const labels = new Map<number, string>();
-  const changes = new Map<string, number>();
+export function versionLabels(registry: Registry, capabilityId: string): Map<number, VersionLabel> | null {
+  const labels = new Map<number, VersionLabel>();
   for (const v of registry.versionMakers(capabilityId)) {
     const source = v.builder === "bundle" ? v.request?.source : undefined;
     if (source?.from === "hub" && typeof source.version === "number") {
-      labels.set(v.version, String(source.version));
+      labels.set(v.version, { number: String(source.version), changed: false });
       continue;
     }
     const from = v.baseVersion === null ? undefined : labels.get(v.baseVersion);
-    if (!from) continue;
-    const major = from.split(".")[0];
-    const n = (changes.get(major) ?? 0) + 1;
-    changes.set(major, n);
-    labels.set(v.version, `${major}.${n}`);
+    if (from) labels.set(v.version, { number: from.number, changed: true });
   }
   return labels.size ? labels : null;
 }

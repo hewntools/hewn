@@ -140,30 +140,41 @@ export function h(tag, props = {}, ...children) {
   return fill(el, props, children);
 }
 
+/** A version still to come of app `c`: past every one it has (`labels` lists them all). */
+const yetToCome = (c, n) => Number(n) > Math.max(...Object.keys(c.labels).map(Number));
+
 /**
- * #672 The number version `n` of app `c` shows: for an app from Official Apps, Official Apps' number ("3"), and each
- * change after it counts on from that ("3.1"), as the list gives it (`labels`). A version still to come is a change of
- * the live one, as the server counts it (versionLabels): it counts on from the live version's Official number, after
- * the changes of it there are already. Any other app's, or one before it came from Official Apps: its own number.
+ * #672 The number version `n` of app `c` shows: for an app from Official Apps, Official Apps' number ("3"), as the list
+ * gives it (`labels`). A change keeps the number it was made from (#731, the owner's ruling: "Official number plus
+ * Changed tag"), and so does a version still to come, a change of the live one. Any other app's, or one before it came
+ * from Official Apps: its own number.
  */
 export function verOf(c, n) {
   const labels = c?.labels;
   if (!labels || !Number.isFinite(Number(n))) return n;
   if (labels[n]) return labels[n];
-  const top = Math.max(...Object.keys(labels).map(Number));
-  const live = labels[c.version];
-  if (Number(n) <= top || !live) return n;
-  const base = String(live).split(".")[0];
-  const since = Math.max(0, ...Object.values(labels).map(String).filter((l) => l.split(".")[0] === base).map((l) => Number(l.split(".")[1] ?? 0)));
-  return `${base}.${since + Number(n) - top}`;
+  return yetToCome(c, n) && labels[c.version] ? labels[c.version] : n;
 }
+
+/** #731 Whether version `n` of app `c` is a change of an Official App's: one the list marks (`changes`), or one still to come of an app from Official Apps. */
+export function changeOf(c, n) {
+  if (!c?.labels || !Number.isFinite(Number(n))) return false;
+  if (c.labels[n]) return (c.changes ?? []).includes(Number(n));
+  return yetToCome(c, n) && !!c.labels[c.version];
+}
+
+/** #731 The "Changed" tag of a changed Official App: a plain pill, not a version, right after its chip. */
+export const changedPill = () => h("span", { class: "pill" }, "Changed");
 
 /**
  * #672 A version, one look everywhere: "v3" in an outline chip, inline after a word with no dot between. `live`: the
  * version in use, green with a square dot (and "live" for a screen reader, as the dot says it to the eye). `of`: the
- * tool, for the number it shows (verOf).
+ * tool, for the number it shows (verOf); a change of an Official App's is its chip with "Changed" after it (#731).
  */
-export const verChip = (n, { live = false, of = null } = {}) => h("span", { class: live ? "pill ver live with-dot" : "pill ver" }, live && h("span", { class: "ver-said" }, "live "), `v${of ? verOf(of, n) : n}`);
+export const verChip = (n, { live = false, of = null } = {}) => {
+  const chip = h("span", { class: live ? "pill ver live with-dot" : "pill ver" }, live && h("span", { class: "ver-said" }, "live "), `v${of ? verOf(of, n) : n}`);
+  return of && changeOf(of, n) ? h("span", { class: "ver-changed" }, chip, " ", changedPill()) : chip;
+};
 
 const SVG = "http://www.w3.org/2000/svg";
 export function svg(tag, attrs = {}, ...children) {

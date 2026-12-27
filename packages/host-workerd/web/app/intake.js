@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The intake (a page, or in the change drawer), its proposal card, and kept conversations.
-import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, confirmDialog, dayLabel, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, menuGlyph, opWords, postStream, setWallpaper, toast, verChip } from "../kit.js";
+import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, changedPill, changeOf, clock, confirmDialog, dayLabel, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, menuGlyph, opWords, postStream, setWallpaper, toast, verChip } from "../kit.js";
 import { agentTile } from "./agents.js";
 import { briefParts, changeLine } from "./brief.js";
 import { brandTile, goAfter, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, rewriter, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
@@ -575,7 +575,8 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     const time = h("span", { class: "thr-time" }, at ? clock(at) : "");
     if (status === "promoted" && version) {
       const live = version === liveVersion;
-      return h("div", { class: "thr-ver" }, verChip(version, { live, of: cap }), h("span", { class: "grow clip-1" }, what), h("a", { class: "btn link sm", href: `#/c/${enc(capId)}/v/${version}` }, "Details"), time);
+      // A change of an Official App's shows "Changed" in place of the chip: it has no number of its own (#731).
+      return h("div", { class: "thr-ver" }, changeOf(cap, version) ? changedPill() : verChip(version, { live, of: cap }), h("span", { class: "grow clip-1" }, what), h("a", { class: "btn link sm", href: `#/c/${enc(capId)}/v/${version}` }, "Details"), time);
     }
     const [dot, words] = status === "review" ? ["dot warn", "Waits for your approval"] : status === "failed" ? ["dot danger", "The build failed"] : ["dot", "The build was stopped"];
     return h("div", { class: "thr-ver" }, h("span", { class: dot }), h("span", { class: "grow clip-1" }, words, what ? `: ${what}` : ""), h("a", { class: "btn link sm", href: `#/b/${enc(id)}` }, "View"), time);
@@ -1091,7 +1092,8 @@ async function askFeedbackOnOpen(c, drawerApi, slot) {
   const gone = () => el.remove();
   put(
     el,
-    h("span", { class: "grow" }, "Got what you asked for in ", verChip(last.label ?? last.version), "?"),
+    // A change of an Official App's has no number of its own (#731): "this change".
+    h("span", { class: "grow" }, ...(last.changed ? ["Got what you asked for in this change?"] : ["Got what you asked for in ", verChip(last.label ?? last.version), "?"])),
     h("button", { class: "link sm", onclick: () => send("yes").then(() => (gone(), toast("Noted.")), fail) }, "Yes"),
     h("button", { class: "link sm", onclick: () => send("no").then(() => (gone(), drawerApi.open?.()), fail) }, "Not quite"),
     h("button", { class: "ghost sm icon-only", "aria-label": "Skip", title: "Skip", onclick: () => send("skip").then(gone, fail) }, "×"),

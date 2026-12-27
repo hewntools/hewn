@@ -2493,7 +2493,7 @@ try {
     await page.locator(".start-options").waitFor();
   });
 
-  await step("a version has one look everywhere, an outline chip with the live one green; an Official App shows Official Apps' number on its page, its install, Info and its top bar, and says it in words in Versions, newest first; a change of the owner's counts on from it (v3.1); no dot stands between a word and the chip (#672)", async () => {
+  await step("a version has one look everywhere, an outline chip with the live one green; an Official App shows Official Apps' number on its page, its install, Info and its top bar, and says it in words in Versions, newest first; a change of the owner's keeps the number with a Changed tag, and is a row of its own in Versions with no chip (#731); no dot stands between a word and the chip (#672)", async () => {
     const official = `v${(await (await page.request.get(`${web}/api/hub/habits`)).json()).version}`;
     await page.goto(`${web}/#/new/tools/habits`);
     const head = page.locator(".info-head");
@@ -2526,28 +2526,33 @@ try {
       await page.goto(`${web}/#/c/habits/versions`);
       const row = page.locator("main li").first();
       await row.locator(".pill.ver.live", { hasText: official }).waitFor();
-      await row.getByText(`Installed from Official Apps, version ${official.slice(1)}`).waitFor();
+      await row.getByText("Installed from Official Apps", { exact: true }).waitFor();
       // The app's own top bar: the outline chip, with Official Apps' number as on Info.
       await page.goto(`${web}/#/app/habits`);
       await page.locator(".topbar .pill.ver", { hasText: new RegExp(`^${official}$`) }).waitFor();
-      // Changed by the owner (its widget taken off, a quick change): its number counts on from Official Apps' (the
-      // owner's ruling), in the top bar and in Versions, which says what it was changed from.
+      // Changed by the owner (its widget taken off, a quick change): it keeps Official Apps' number, with "Changed" after
+      // it (the owner's ruling, #731), in the top bar and on Info; Versions has the change as a row with no chip.
       const quick = await (await page.request.delete(`${web}/api/capabilities/habits/widgets/today`, { headers: { "x-hewn-ui": "1" } })).json();
       for (let i = 0; i < 120 && (await sv.admin("call", { method: "getBuild", args: [quick.buildId] })).result?.status !== "promoted"; i++) await page.waitForTimeout(500);
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/app/habits`);
-      await page.locator(".topbar .pill.ver", { hasText: new RegExp(`^${official}\\.1$`) }).waitFor();
+      await page.locator(".topbar .pill.ver", { hasText: new RegExp(`^${official}$`) }).waitFor();
+      await page.locator(".topbar .app-title .pill:not(.ver)", { hasText: /^Changed$/ }).waitFor();
       await page.goto(`${web}/#/c/habits/versions`);
       const changed = page.locator("main li").first();
-      await changed.locator(".pill.ver.live", { hasText: `${official}.1` }).waitFor();
-      // Said in a line of its own, whole and in sentence case, with when at the right: no dot (the steward, #731).
-      await changed.getByText(`Changed from Official App version ${official.slice(1)}`, { exact: true }).waitFor();
-      await changed.locator(".version-when").waitFor();
+      // The change: its day and what it did, no chip; the live one marked by the dot.
+      await changed.getByText(/^Changed \d{1,2} [A-Z][a-z]{2,3}( \d{4})?: /).waitFor();
+      await changed.locator(".dot.ok").waitFor();
+      if (await changed.locator(".pill.ver").count()) throw new Error(`a change of an Official App's has a chip: ${await changed.innerText()}`);
       if ((await changed.innerText()).includes("·")) throw new Error(`a changed Official App's row has a dot: ${await changed.innerText()}`);
-      await page.locator("main li").nth(1).getByText(`Installed from Official Apps, version ${official.slice(1)}`).waitFor();
-      // Info: the changed number, and no Official pill (the owner changed it).
+      const install = page.locator("main li").nth(1);
+      await install.locator(".pill.ver", { hasText: new RegExp(`^${official}$`) }).waitFor();
+      await install.getByText("Installed from Official Apps", { exact: true }).waitFor();
+      // Info: "Changed" in place of the Official pill, then "From Official App" and the number.
       await page.goto(`${web}/#/c/habits`);
-      await page.locator(".info-page .pill.ver", { hasText: `${official}.1` }).first().waitFor();
+      const infoHead = page.locator(".info-page .row.tight.wrap", { has: page.locator(".pill", { hasText: /^Changed$/ }) });
+      await infoHead.getByText("From Official App").waitFor();
+      await infoHead.locator(".pill.ver", { hasText: new RegExp(`^${official}$`) }).waitFor();
       if (await page.locator(".info-page .pill.accent", { hasText: /^Official$/ }).count()) throw new Error("a changed app is still marked Official");
       // Nor where it came from: Versions says it.
       if (await page.locator(".info-page .pill", { hasText: /from Official/ }).count()) throw new Error("a changed app's Info says where it came from");

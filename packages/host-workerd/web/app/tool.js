@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, loaderAfter, offerReload, opWords, requiredGrants, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
+import { api, appIcon, capRef, caps, changedPill, changeOf, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, loaderAfter, offerReload, opWords, requiredGrants, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
@@ -36,8 +36,11 @@ function appBar(c, { onChange, preview, back, guide } = {}) {
   const more = h("button", { "aria-label": "More", onclick: () => moreMenu(more, c, { rename: () => inlineRename(c, name), change: () => onChange?.() }) }, "•••");
   const change = h("button", { class: "wide-only", "aria-pressed": "false", onclick: () => onChange?.() }, "Change…");
   // The version in use (#672's chip), set again when a new one goes live on screen.
-  // An app from Official Apps shows the number Info and Versions show: theirs, or a change since counted on from it.
+  // An app from Official Apps shows the number Info and Versions show: theirs, with "Changed" after it once the owner
+  // changed it (#731: "Running Log [v2] Changed").
   const version = h("span", { class: "pill ver", hidden: !c.version }, c.version ? `v${c.official ?? c.version}` : "");
+  const changed = changedPill();
+  changed.hidden = !c.changed;
   const el = bar({
     // Opened from Get started (#679): back goes to it, where it left off, whatever page came before (Official Apps,
     // a tool's page there), so an install from the guide returns to it.
@@ -47,10 +50,10 @@ function appBar(c, { onChange, preview, back, guide } = {}) {
         : guide
           ? h("div", { class: "glass-bar" }, h("a", { href: `#/app/${GET_STARTED}` }, "‹ ", capRef(guide, GET_STARTED)))
           : glassBack("Home", "#/"),
-    center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), name, version),
+    center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), name, version, changed),
     right: h("div", { class: "glass-bar tool-actions" }, change, wideOnly(shareButton(c)), more),
   });
-  const setVersion = (v) => ((version.textContent = `v${v}`), (version.hidden = false));
+  const setVersion = (v, isChange = false) => ((version.textContent = `v${v}`), (version.hidden = false), (changed.hidden = !isChange));
   return { el, change, setVersion };
 }
 
@@ -123,8 +126,10 @@ function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false, creat
         // Undone: say so (the notice no longer names the version that's gone).
         const undo = h("button", { class: "sm ghost", onclick: () => undoChange(c, b).then(() => (onReload(), put(notice, h("span", { class: "grow" }, h("b", {}, "Back to ", verChip((b.resultVersion ?? 2) - 1, { of: c }), ".")), more())), fail) }, "Undo");
         // Once reloaded, it says so (no Reload to press again), and offers the next change.
-        const shown = () => put(notice, h("span", { class: "grow" }, h("b", {}, v(), " is open.")), more(), undo);
-        put(notice, h("span", { class: "grow" }, h("b", {}, v(), " is ready."), " Reload to see it."), h("button", { class: "sm primary", onclick: () => (onReload(), shown()) }, "Reload"), undo);
+        // A change of an Official App's has no number of its own: "Change ready" (#731).
+        const isChange = changeOf(c, b.resultVersion);
+        const shown = () => put(notice, h("span", { class: "grow" }, h("b", {}, isChange ? "The change is open." : [v(), " is open."])), more(), undo);
+        put(notice, h("span", { class: "grow" }, ...(isChange ? [h("b", {}, "Change ready.")] : [h("b", {}, v(), " is ready."), " Reload to see it."])), h("button", { class: "sm primary", onclick: () => (onReload(), shown()) }, "Reload"), undo);
         return notice;
       },
       inThread,
@@ -183,15 +188,17 @@ function readyNote(c, { setVersion, reload, drawerSays }) {
   let onScreen = c.version ?? 0;
   let live = onScreen;
   let noted = onScreen;
-  // The number the owner sees for it: Official Apps' for an Official App unchanged since (#672), else its own.
+  // The number the owner sees for it: Official Apps' for an Official App (#672), else its own; and whether it's a change
+  // of an Official App's, whose note says "Change ready" (#731).
   let shownAs = c.official ?? live;
+  let isChange = !!c.changed;
   let el = null;
   const drop = () => (el?.remove(), (el = null));
   const show = () => {
     if (live <= onScreen || live <= noted || drawerSays(live)) return;
     noted = live;
     drop();
-    el = toast([verChip(shownAs), " is ready"], { action: ["Reload", () => ((el = null), reload())], ms: Infinity, dismiss: true });
+    el = toast(isChange ? "Change ready" : [verChip(shownAs), " is ready"], { action: ["Reload", () => ((el = null), reload())], ms: Infinity, dismiss: true });
   };
   /** Read the tool's live version; `reloaded`: the screen shows it now. */
   // `auto`: the Inbox's poll saw a build end (the page's own look, not the owner's).
@@ -201,7 +208,8 @@ function readyNote(c, { setVersion, reload, drawerSays }) {
     if (!now?.version) return;
     live = now.version;
     shownAs = now.official ?? live;
-    setVersion(shownAs);
+    isChange = !!now.changed;
+    setVersion(shownAs, isChange);
     if (reloaded) (onScreen = noted = live), drop();
     else show();
   };
