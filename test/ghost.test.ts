@@ -84,12 +84,12 @@ describe("Ghost connection (#685)", () => {
   test("its card in Official Tools says it reaches the host the owner sets", () => {
     const card = t.platform.hubCards(USER, readShelf(join(import.meta.dirname, "..", "seeds")).tools).find((c) => c.id === "ghost")!;
     assert.equal(card.kind, "connection");
-    assert.deepEqual(card.needs, { hosts: [], settingHosts: [{ name: "GHOST_API_URL", description: "Your Ghost site's address, e.g. https://example.ghost.io" }], model: null, tools: [] });
+    assert.deepEqual(card.needs, { hosts: [], settingHosts: [{ name: "GHOST_API_URL", description: "Ghost site address, e.g. https://example.ghost.io" }], model: null, tools: [] });
   });
 
   test("the Allow sheet's site row carries its setting's description, to name the site by", () => {
     const host = (t.platform.authorization("ghost").items as { grant: string; description?: string }[]).find((i) => i.grant === "host:config:GHOST_API_URL");
-    assert.equal(host?.description, "Your Ghost site's address, e.g. https://example.ghost.io");
+    assert.equal(host?.description, "Ghost site address, e.g. https://example.ghost.io");
   });
 
   test("its host is the site the owner sets, and health names the site", async () => {
@@ -181,12 +181,12 @@ describe("a setting by its words", () => {
   const body = src.slice(src.indexOf("// setting words:"), src.indexOf("// end of setting words"));
   const w = new Function("keyName", `${body}; return { settingLabel, settingExample, siteWords, inSentence };`)((n: string) => n.toLowerCase()) as Record<
     "settingLabel" | "settingExample" | "siteWords" | "inSentence",
-    (a: string, b?: string) => string
+    (a: string, b?: string, c?: string) => string
   >;
 
   test("its label is its description without the example, and the example is the box's placeholder", () => {
     for (const [description, label, example] of [
-      ["Your Ghost site's address, e.g. https://example.ghost.io", "Your Ghost site's address", "https://example.ghost.io"],
+      ["Ghost site address, e.g. https://example.ghost.io", "Ghost site address", "https://example.ghost.io"],
       ["Your city (e.g. Umeå) to look up weather", "Your city to look up weather", "Umeå"],
       ["Your city, e.g. Stockholm. Used for the forecast", "Your city", "Stockholm"],
       ["Labels such as bug to watch", "Labels such as bug to watch", ""],
@@ -207,7 +207,11 @@ describe("a setting by its words", () => {
     assert.equal(w.inSentence("GitHub repository"), "GitHub repository");
     assert.equal(w.inSentence("API URL"), "API URL");
     assert.equal(w.inSentence("Todoist project", "Todoist Today"), "Todoist project");
-    assert.equal(w.siteWords("Your Ghost site's address, e.g. https://example.ghost.io", "GHOST_API_URL"), "your Ghost site");
+    assert.equal(w.siteWords("Ghost site address, e.g. https://example.ghost.io", "GHOST_API_URL"), "your Ghost site");
+    assert.equal(w.siteWords("Ghost site address, e.g. https://example.ghost.io", "GHOST_API_URL", "Ghost"), "your Ghost site", "a word of the tool's name keeps its capital");
+    assert.equal(w.siteWords("Blog site address", "BLOG", "Ghost"), "your blog site");
+    assert.equal(w.siteWords("Your Ghost site's address", "GHOST_API_URL"), "your Ghost site");
+    assert.equal(w.siteWords("Site URL", "SITE_URL"), "your site");
     assert.equal(w.siteWords("The feed", "FEED"), "the site in the feed");
   });
 });

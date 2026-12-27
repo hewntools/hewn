@@ -5,7 +5,7 @@
 
 type Ctx = { secrets: Record<string, string | undefined>; config: Record<string, string | undefined> };
 
-const NEW_KEY = "In Ghost Admin, open Settings › Integrations, add a custom integration and copy its Admin API key, then paste it on this connection's page.";
+const NEW_KEY = "In Ghost Admin, open Settings › Integrations, add a custom integration and copy the Admin API key, then paste it on the connection page.";
 
 /** What went wrong with a request, with what to do about it. */
 class GhostError extends Error {
@@ -19,20 +19,20 @@ class GhostError extends Error {
 /** The site's API address from the setting, without a trailing slash; an error that says what to set when it's missing or odd. */
 export function siteUrl(raw: string | undefined): string {
   const s = (raw ?? "").trim();
-  if (!s) throw new GhostError(0, "No Ghost site yet. Set its address on this connection's page.");
+  if (!s) throw new GhostError(0, "No Ghost site yet. Set the site address on the connection page.");
   let u: URL;
   try {
     u = new URL(s);
   } catch {
-    throw new GhostError(0, `"${s}" isn't a web address. Use your site's address, e.g. https://example.ghost.io.`);
+    throw new GhostError(0, `"${s}" isn't a web address. Use your site address, e.g. https://example.ghost.io.`);
   }
-  if (u.protocol !== "https:") throw new GhostError(0, "The site's address needs https://.");
-  // Ghost Admin's own address (".../ghost/") pasted for the site's is the site it belongs to.
+  if (u.protocol !== "https:") throw new GhostError(0, "The site address needs https://.");
+  // Ghost Admin's own address (".../ghost/") pasted for the site address is the site it belongs to.
   return `${u.origin}${u.pathname.replace(/\/+$/, "").replace(/\/ghost$/i, "")}`;
 }
 
 /** A 404 for the site's posts: no Ghost site's Admin API at that address. */
-const NO_SITE = "No Ghost site answers at this address. Check the site's address in the connection's settings.";
+const NO_SITE = "No Ghost site answers at this address. Check the site address in the connection settings.";
 
 const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const b64urlText = (s: string) => b64url(new TextEncoder().encode(s));
@@ -64,7 +64,7 @@ async function request<T>(ctx: Ctx, method: "GET" | "POST", path: string, what: 
   const said = await r.text().catch(() => "");
   // Hewn's own refusal (a host not allowed, the network off) isn't Ghost's answer.
   if (r.status === 403 && said.startsWith("egress denied")) throw new GhostError(403, `The request wasn't sent: ${said.slice("egress denied: ".length)}.`);
-  if (r.status === 401 || r.status === 403) throw new GhostError(r.status, `Ghost refused the key: it's wrong, or its integration was deleted. ${NEW_KEY}`);
+  if (r.status === 401 || r.status === 403) throw new GhostError(r.status, `Ghost refused the key: it's wrong, or the integration was deleted. ${NEW_KEY}`);
   // `what` is a thing ("That post") or, ending in a full stop, the whole sentence.
   if (r.status === 404) throw new GhostError(404, what.endsWith(".") ? what : `${what} isn't there.`);
   if (r.status === 429) throw new GhostError(429, "Ghost asks to slow down. Try again in a minute.");
@@ -139,7 +139,7 @@ export const operations = {
     const base = siteUrl(ctx.config.GHOST_API_URL);
     const filters: string[] = [];
     if (input.status && input.status !== "all") {
-      if (!(STATUSES as readonly string[]).includes(input.status)) throw new GhostError(0, `A post's status is draft, published or scheduled (or all), not "${input.status}".`);
+      if (!(STATUSES as readonly string[]).includes(input.status)) throw new GhostError(0, `Status is draft, published or scheduled (or all), not "${input.status}".`);
       filters.push(`status:${input.status}`);
     }
     if (input.search?.trim()) filters.push(`title:~${quoted(input.search.trim())}`);
@@ -155,7 +155,7 @@ export const operations = {
 
   async "get_post@1"(input: { id: string }, ctx: Ctx) {
     const base = siteUrl(ctx.config.GHOST_API_URL);
-    if (!/^[0-9a-f]{24}$/i.test(input?.id ?? "")) throw new GhostError(0, "A post's id is Ghost's: 24 hex characters, as list_posts gives it.");
+    if (!/^[0-9a-f]{24}$/i.test(input?.id ?? "")) throw new GhostError(0, "A post id is 24 hex characters, as list_posts gives it.");
     const r = await request<Posts>(ctx, "GET", `/posts/${input.id}/?formats=html&include=tags`, "That post");
     return post(r.posts[0], base, true);
   },

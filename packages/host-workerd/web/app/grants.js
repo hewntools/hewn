@@ -22,7 +22,7 @@ function grantText(i, all, { inSentence = false, tool = "" } = {}) {
     return h("span", { class: "row tight wrap" }, `${w(verb)} `, capRef(all.get(i.target), i.target));
   }
   // A host from a setting is named by the setting's description ("Reach your Ghost site"), with the host once it's set.
-  if (i.kind === "host" && i.grant.startsWith("host:config:")) return h("span", {}, `${w("Reach")} ${siteWords(i.description, i.grant.slice(12))}`, i.host && [" (", hostName(hostWords(i.host)), ")"]);
+  if (i.kind === "host" && i.grant.startsWith("host:config:")) return h("span", {}, `${w("Reach")} ${siteWords(i.description, i.grant.slice(12), tool)}`, i.host && [" (", hostName(hostWords(i.host)), ")"]);
   if (i.kind === "host") return h("span", {}, `${w("Reach")} `, hostName(reachText(i.grant.slice(5), i.host)));
   if (i.kind === "model") return h("span", {}, w("Use a model"));
   return h("span", {}, secretLabel(i.grant.slice(7), tool));
@@ -82,7 +82,7 @@ function keyName(name, tool = "") {
  * `model`: no model is set up.
  */
 function setUpText(name, { wants = [], secrets = [], settings = [], model = false }, all) {
-  const hosts = wants.filter((i) => i.kind === "host").map((i) => i.host ?? (i.grant.startsWith("host:config:") ? siteWords(i.description, i.grant.slice(12)) : reachText(i.grant.slice(5))));
+  const hosts = wants.filter((i) => i.kind === "host").map((i) => i.host ?? (i.grant.startsWith("host:config:") ? siteWords(i.description, i.grant.slice(12), name) : reachText(i.grant.slice(5))));
   const others = wants.filter((i) => i.kind !== "host").map((i) => (i.kind === "capability" ? `${i.sideEffect === "read" ? "reading" : "writing to"} ${all.get(i.target)?.name ?? i.target}` : i.kind === "model" ? "using a model" : null)).filter(Boolean);
   const parts = [
     (hosts.length || others.length) && `allow ${andList([...hosts, ...others])}`,
@@ -120,11 +120,11 @@ const splitExample = (description) => {
   return [`${d.slice(0, m.index)}${m[0].includes("(") ? rest : ""}`.replace(/\s+/g, " ").trim(), example];
 };
 /**
- * A setting by the owner's words: its description without its example ("Your Ghost site's address, e.g. https://…" is
- * "Your Ghost site's address"), or its name in words when it has none. Never the variable's own name.
+ * A setting by the owner's words: its description without its example ("Ghost site address, e.g. https://…" is
+ * "Ghost site address"), or its name in words when it has none. Never the variable's own name.
  */
 const settingLabel = (description, name = "") => splitExample(description)[0].replace(/[.\s]+$/, "") || keyName(name) || "A setting";
-/** A setting's example, for its box's placeholder: "Your Ghost site's address, e.g. https://example.ghost.io" is "https://example.ghost.io"; none without one. */
+/** A setting's example, for its box's placeholder: "Ghost site address, e.g. https://example.ghost.io" is "https://example.ghost.io"; none without one. */
 const settingExample = (description) => splitExample(description)[1];
 /**
  * A label inside a sentence: its first word lower case when it's a plain word ("Who reviews" is "who reviews", "Feed
@@ -134,12 +134,17 @@ const inSentence = (label, tool = "") => {
   const first = label.split(/\s/)[0];
   return /^\p{Lu}[\p{Ll}']*$/u.test(first) && !tool.split(/\s+/).includes(first) ? label[0].toLowerCase() + label.slice(1) : label;
 };
-/** The site a host setting points at, in a sentence: "Your Ghost site's address" is "your Ghost site". */
-const siteWords = (description, name) => {
+/**
+ * The site a host setting points at, in a sentence: "Ghost site address" (or "Your Ghost site's address") is "your Ghost
+ * site". A word of the tool's own name, or one in a label of more words, keeps its capital: it's a name.
+ */
+const siteWords = (description, name, tool = "") => {
   const label = settingLabel(description, name);
-  const site = /^(.+?)'s (?:[A-Z]+ )?(?:URL|address|host)$/i.exec(label)?.[1];
+  const site = /^(.+?)(?:'s)? (?:[A-Z]+ )?(?:URL|address|host)$/i.exec(label)?.[1];
   const lower = (s) => s[0].toLowerCase() + s.slice(1);
-  return site ? lower(site) : `the site in ${lower(label)}`;
+  if (!site) return `the site in ${lower(label)}`;
+  if (/^(your|the|a|an)\s/i.test(site)) return lower(site);
+  return `your ${tool ? inSentence(site, tool) : /\s/.test(site) ? site : inSentence(site)}`;
 };
 // end of setting words
 /** A declared host as the owner reads it: "api.example.com", "any site ending in .example.com", "the host in FEED (example.com)". */

@@ -204,20 +204,20 @@ It deletes and archives nothing in Notion.
 
 ## Hewn's Ghost connection
 
-Hewn's own Ghost connection reads your Ghost site's posts and writes drafts:
-- **list_posts:** your posts, newest change first, a page at a time; drafts, published or scheduled posts, or all, by words in the title or by a tag. Each has its link on the site and in Ghost's editor, its excerpt and its tags.
-- **get_post:** one post with its body, as HTML.
+Hewn's own Ghost connection reads posts on your Ghost site and writes drafts:
+- **list_posts:** your posts, newest change first, a page at a time; drafts, published or scheduled posts, or all, by words in the title or by a tag. Each has a link on the site and in the Ghost editor, the excerpt and tags.
+- **get_post:** one post, body included, as HTML.
 - **create_draft:** a draft with a title and, if you give them, a body in HTML, an excerpt and tags.
 
 It never publishes, schedules, changes or deletes a post. A draft it writes stays a draft until you publish it in Ghost.
 
 It asks for two things:
-- **Your site's address,** as a setting, such as https://example.ghost.io. Its host is the one host it reaches.
-- **An Admin API key.** In Ghost Admin, open **Settings** › **Integrations**, choose **Add custom integration**, name it Hewn, and copy its **Admin API key**.
+- **Your site address,** as a setting, such as https://example.ghost.io. That host is the one host it reaches.
+- **An Admin API key.** In Ghost Admin, open **Settings** › **Integrations**, choose **Add custom integration**, name it Hewn, and copy the **Admin API key**.
 
-Paste both in the connection's **Set up** on Connections. A key Ghost refuses (wrong, or its integration deleted) shows as **expired**, with where to make a new one.
+Paste both in **Set up** on the connection page in Connections. A key Ghost refuses (wrong, or the integration deleted) shows as **expired**, with where to make a new one.
 
-Ghost's Admin API key can do more than this connection does: it could publish and delete. The connection has no operation for that. If you stop using it, delete the integration in Ghost.
+An Admin API key from Ghost can do more than this connection does: it could publish and delete. The connection has no operation for that. If you stop using it, delete the integration in Ghost.
 
 On its own it shows nothing on Home. Ask for an app that uses it ("Draft a post in Ghost from my notes"), or let an agent call it.
 
