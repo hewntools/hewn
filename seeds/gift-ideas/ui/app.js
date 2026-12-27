@@ -142,16 +142,28 @@ function toast(message, action) {
   setTimeout(() => el.remove(), action ? 7000 : 3500);
 }
 
-function showError(form, message) {
+function showError(form, message, fields = []) {
   const box = $("[data-error]", form);
   box.textContent = message;
   box.classList.remove("hidden");
+  markBirthday(form, fields);
 }
 
 function clearError(form) {
   const box = $("[data-error]", form);
   box.textContent = "";
   box.classList.add("hidden");
+  markBirthday(form, []);
+}
+
+/** Turns red only the birthday boxes an error names ("month", "day", "year"). */
+function markBirthday(root, fields) {
+  for (const f of ["month", "day", "year"]) {
+    const box = $(`[name=b_${f}]`, root);
+    if (!box) continue;
+    if (fields.includes(f)) box.setAttribute("aria-invalid", "true");
+    else box.removeAttribute("aria-invalid");
+  }
 }
 
 // ---------------------------------------------------------------- birthday fields
@@ -488,7 +500,7 @@ function bindFirstForm() {
     const name = form.elements.name.value.trim();
     if (!name) { showError(form, "Write a name."); form.elements.name.focus(); return; }
     let birthday;
-    try { birthday = readBirthday(form); } catch (err) { showError(form, err.message); return; }
+    try { birthday = readBirthday(form); } catch (err) { showError(form, err.message, err.fields); return; }
     button.disabled = true;
     try {
       await call("add_person", { name, ...(birthday ? { birthday } : {}) });
@@ -526,7 +538,7 @@ function bindPersonForm() {
     const name = form.elements.name.value.trim();
     if (!name) { showError(form, "Write a name."); form.elements.name.focus(); return; }
     let birthday;
-    try { birthday = readBirthday(form); } catch (err) { showError(form, err.message); return; }
+    try { birthday = readBirthday(form); } catch (err) { showError(form, err.message, err.fields); return; }
     const relation = form.elements.relation.value.trim();
     button.disabled = true;
     try {
@@ -795,10 +807,12 @@ function saveOnLeave(field, { read, save }) {
   const line = document.createElement("div");
   line.className = "field-error";
   line.setAttribute("aria-live", "polite");
-  const clear = () => { field.classList.remove("failed"); line.remove(); };
-  const fail = (message, retry) => {
+  const clear = () => { field.classList.remove("failed"); markBirthday(field, []); line.remove(); };
+  const fail = (message, retry, fields) => {
     if ((!field.isConnected || !field.closest("dialog[open]"))) { toast("A change didn't save. Open it again and try again."); return; }
-    field.classList.add("failed");
+    // A birthday error names its boxes: only those turn red, not the whole field.
+    if (fields?.length) markBirthday(field, fields);
+    else field.classList.add("failed");
     line.replaceChildren(Object.assign(document.createElement("span"), { textContent: message }));
     if (retry) {
       const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Try again" });
@@ -809,7 +823,7 @@ function saveOnLeave(field, { read, save }) {
   };
   async function run() {
     let value;
-    try { value = read(); } catch (err) { fail(err.message, false); return; }
+    try { value = read(); } catch (err) { fail(err.message, false, err.fields); return; }
     if (value === saved) { clear(); return; }
     clear();
     const done = saving.then(() => save(value));

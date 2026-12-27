@@ -18,12 +18,12 @@ test("a birthday reads as MM-DD or YYYY-MM-DD, and empty is no birthday", () => 
 });
 
 test("a day the month doesn't have says so in the owner's date order, never a save that fails", () => {
-  assert.throws(() => birthdayValue("4", "31", "", "en-US"), { message: "April 31 doesn't exist." });
+  assert.throws(() => birthdayValue("4", "31", "", "en-US"), { message: "April 31 doesn't exist.", fields: ["month", "day"] });
   assert.throws(() => birthdayValue("4", "31", "", "sv-SE"), { message: "31 april doesn't exist." });
-  assert.throws(() => birthdayValue("2", "29", "2025", "en-GB"), { message: "29 February doesn't exist in 2025." });
+  assert.throws(() => birthdayValue("2", "29", "2025", "en-GB"), { message: "29 February doesn't exist in 2025.", fields: ["month", "day", "year"] });
   assert.throws(() => birthdayValue("2", "30", "", "en-US"), { message: "February 30 doesn't exist." });
-  assert.throws(() => birthdayValue("4", "", ""), { message: "Pick both a month and a day for the birthday, or leave it empty." });
-  assert.throws(() => birthdayValue("4", "3", "90"), { message: "The year needs four digits." });
+  assert.throws(() => birthdayValue("4", "", ""), { message: "Pick both a month and a day for the birthday, or leave it empty.", fields: ["day"] });
+  assert.throws(() => birthdayValue("4", "3", "90"), { message: "The year needs four digits.", fields: ["year"] });
   assert.equal(dayMonth(4, 31, "de-DE"), "31. April");
 });
 

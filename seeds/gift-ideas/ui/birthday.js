@@ -15,16 +15,19 @@ export function dayMonth(m, d, locale) {
  * saving that again wouldn't help.
  */
 export function birthdayValue(month, day, year, locale) {
+  // The error names the boxes to fix ("month", "day", "year"), so only those turn red.
+  const wrong = (message, fields) => Object.assign(new Error(message), { fields });
   const m = String(month ?? "").trim();
   const d = String(day ?? "").trim();
   const y = String(year ?? "").trim();
   if (!m && !d && !y) return "";
-  if (!m || !d) throw new Error("Pick both a month and a day for the birthday, or leave it empty.");
-  if (y && !/^\d{4}$/.test(y)) throw new Error("The year needs four digits.");
+  if (!m || !d) throw wrong("Pick both a month and a day for the birthday, or leave it empty.", [!m && "month", !d && "day"].filter(Boolean));
+  if (y && !/^\d{4}$/.test(y)) throw wrong("The year needs four digits.", ["year"]);
   const days = new Date(Date.UTC(y ? Number(y) : 2000, Number(m), 0)).getUTCDate();
   if (!Number.isInteger(Number(d)) || Number(d) < 1 || Number(d) > days) {
     const named = dayMonth(Number(m), Number(d), locale);
-    throw new Error(y && Number(m) === 2 && Number(d) === 29 ? `${named} doesn't exist in ${y}.` : `${named} doesn't exist.`);
+    if (y && Number(m) === 2 && Number(d) === 29) throw wrong(`${named} doesn't exist in ${y}.`, ["month", "day", "year"]);
+    throw wrong(`${named} doesn't exist.`, ["month", "day"]);
   }
   const p = (n) => String(n).padStart(2, "0");
   const md = `${p(Number(m))}-${p(Number(d))}`;

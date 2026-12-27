@@ -73,9 +73,10 @@
   // ---------- Drawing ----------
   function renderTop() {
     const n = state.needs.length;
-    // Mentions and replies not checked: no 0, and not "Nothing needs you".
+    // Mentions and replies not checked: no count at all, and Needs you says why.
     const unread = unchecked();
-    $("count").textContent = unfetched() || unread ? "–" : String(n);
+    $("hero").hidden = unread;
+    $("count").textContent = unfetched() ? "–" : String(n);
     $("count-word").textContent = n === 1 ? "needs you" : "need you";
     $("hero").classList.toggle("calm", n === 0 && !unread);
     const failed = state.follows.filter((x) => x.error && !x.unread).length;
@@ -147,7 +148,7 @@
       html += state.needs.length
         ? `<ul class="list">${state.needs.map((i) => row({ ...find(i.key), ...i }, { needs: true })).join("")}</ul>`
         : unchecked()
-          ? '<ul class="list"><li><p class="empty-line">Mentions and replies couldn\'t be checked. Following says why.</p></li></ul>'
+          ? '<ul class="list"><li><p class="empty-line">Mentions and replies couldn\'t be checked. Open Following to see why.</p></li></ul>'
           : '<ul class="list"><li><p class="empty-line">Nothing needs you. A mention, or a reply after your last comment, shows here.</p></li></ul>';
       html += `<h2 class="sec">Open <span>${open.length}</span></h2>`;
       html += open.length ? `<ul class="list">${open.map((i) => row(i)).join("")}</ul>` : '<ul class="list"><li><p class="empty-line">No other open issues.</p></li></ul>';
