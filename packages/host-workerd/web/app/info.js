@@ -440,7 +440,7 @@ async function infoPage(id) {
   const removeSample = async (btn) => {
     const ok = await confirmDialog({
       title: "Remove sample data?",
-      body: `${plural(sampleRows, "sample row")} ${sampleRows === 1 ? "is" : "are"} deleted. What you added stays.`,
+      body: `Only the ${plural(sampleRows, "sample row")} ${sampleRows === 1 ? "is" : "are"} deleted.`,
       confirm: "Remove",
       danger: true,
     });
@@ -471,7 +471,7 @@ async function infoPage(id) {
         h(
           "li",
           {},
-          h("div", { class: "grow" }, h("span", {}, "Remove sample data"), h("span", { class: "sub" }, `${plural(sampleRows, "sample row")}. What you added stays.`)),
+          h("div", { class: "grow" }, h("span", {}, "Remove sample data"), h("span", { class: "sub" }, plural(sampleRows, "sample row"))),
           h("button", { class: "sm danger", onclick: (e) => removeSample(e.currentTarget) }, "Remove…"),
         ),
       h(
