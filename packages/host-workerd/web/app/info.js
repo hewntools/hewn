@@ -843,10 +843,11 @@ async function connectionPage(c, cap, all, agents, calls) {
         // Needs setup is worked out now, not checked: one status, what it waits on after it.
         put(healthLine, h("span", { class: `dot ${dot}` }), hl.detail ? `${word}, ${hl.detail}` : word);
       } else put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
-      if (!ok) {
+      // Under Operations, the health row only for a check that ran: needs setup is the header's to say, once.
+      if (!ok && hl.status !== "needs_setup") {
         put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, `Checked ${ago(hl.checkedAt)}${hl.detail ? `, ${hl.detail}` : ""}`)), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
         healthRow.hidden = false;
-      }
+      } else healthRow.hidden = true;
     })
     .catch((e) => put(healthLine, h("span", { class: "dot danger" }), e.message));
 }
