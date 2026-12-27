@@ -1976,7 +1976,7 @@ async function activity(platform: Platform, owner: Agent, q: { capability?: stri
     items.push({ kind: "model", at: m.at, capabilityId: m.capabilityId, actor: m.caller, outcome: m.status, model: m.model, costUsd: m.costUsd, inputTokens: m.inputTokens, outputTokens: m.outputTokens, ...(m.error ? { error: m.error } : {}) });
   }
   for (const e of platform.registry.lifecycleEvents(500)) {
-    items.push({ kind: "lifecycle", at: e.at, capabilityId: e.capabilityId, actor: e.actor, outcome: e.action, detail: e.detail });
+    items.push({ kind: "lifecycle", at: e.at, capabilityId: e.capabilityId, actor: e.actor, outcome: e.action, detail: e.detail, ...(e.action === "share" && typeof e.data?.version === "number" ? { shared: e.data.version } : {}) });
   }
   for (const g of platform.registry.grantEvents(1000)) {
     items.push({ kind: "grant", at: g.at, capabilityId: g.capabilityId, actor: g.actor, outcome: g.action, grant: g.grant });

@@ -53,7 +53,7 @@ describe("a license on a shared tool", () => {
     const file = licenseOf(bundle)!;
     assert.match(file, /^MIT License\n\nCopyright \(c\) \d{4} the Running Log authors\n\nPermission is hereby granted/);
     assert.equal(t.platform.registry.versions("running-log").length, versions, "choosing a license never makes a version");
-    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.action === "share" && /as a file, MIT$/.test(e.detail)));
+    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.action === "share" && /as a download, under MIT$/.test(e.detail)));
     // On another Hewn: the install sheet shows it, the tool keeps it, and its next share offers it.
     other = setup();
     const preview = await other.platform.stageBundle(USER, bundle);
