@@ -133,7 +133,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     t.platform.approveGrants(USER, "plant-log");
     // The app's own words for a photo over its limit, as Hewn passes them on.
     const tooLarge = await failure("plant-log", "identify_plant", { image: "A".repeat(8 * 1024 * 1024), media_type: "image/jpeg" });
-    assert.match(tooLarge.message, /That photo is too large/);
+    assert.match(tooLarge.message, /That photo is over \d+ MB, so try a smaller one\./);
     const asked: string[] = [];
     const site = await serve("plant-log", (op) => {
       if (op === "identify_plant") return Promise.resolve(tooLarge);
@@ -160,7 +160,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
         input.dispatchEvent(new Event("change"));
       })()`);
       assert.equal(await said("#identify-error"), tooLarge.message.replace(/^.*?@\d+ failed: /, ""));
-      assert.match(await said("#identify-error"), /^That photo is too large \(over \d+ MB\)\. Try a smaller one\.$/);
+      assert.match(await said("#identify-error"), /^That photo is over \d+ MB, so try a smaller one\.$/);
 
       // Watered tomorrow: the page says what the app would, and asks nothing.
       await page.eval(`(() => {

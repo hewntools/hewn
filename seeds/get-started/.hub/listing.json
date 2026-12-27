@@ -19,7 +19,7 @@
       {
         "kind": "ok",
         "title": "Sets nothing itself",
-        "detail": "You choose a builder and send a request yourself. Agents can't call it."
+        "detail": "You choose a builder and send a request yourself, and agents can't call it."
       }
     ]
   }

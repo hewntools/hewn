@@ -92,7 +92,7 @@ async function get(ctx: Ctx, path: string, query: Record<string, string | number
       return body.trim() ? JSON.parse(body) : null;
     }
     if (r.status === 401) throw new GarminError("Garmin refused the secret, so replace it in Connections.", true);
-    if (r.status === 429) throw new GarminError("Garmin's limit on requests is used up for now. Try again later.");
+    if (r.status === 429) throw new GarminError("The Garmin limit on requests is used up for now.");
     const m = await said(r);
     throw new GarminError(`Garmin answered ${r.status} for ${what}${m ? `: ${m}` : ""}.`);
   }
