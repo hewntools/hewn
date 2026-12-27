@@ -8,7 +8,7 @@ import { brandTile, setSettings } from "./frame.js";
 export { allowSheet, readAllowAsk };
 
 /** The areas a tool may ask about, by Hewn's name for each. */
-const AREAS = { agents: "How agents work" };
+const AREAS = { agents: "how agents work" };
 /** What may be set in each area, and the values each takes, in Hewn's words (as Settings and Agents say them). */
 const MODES = { wait: "Checking required", live: "Full auto" };
 const READING = { always: "Every time", asked: "When I ask" };
@@ -143,7 +143,7 @@ async function allowSheet(c, ask, rec) {
         : "done";
     const allowed = await modal(
       (close) => [
-        sheetHead(brandTile(44), "Allow these changes?", h("span", { class: "allow-from" }, "From ", capRef(c, c.id, { size: 18 }), ` · ${AREAS[ask.area]}`)),
+        sheetHead(brandTile(44), "Allow these changes?", h("span", { class: "allow-from" }, "From ", capRef(c, c.id, { size: 18 }), `, about ${AREAS[ask.area]}`)),
         changeList(rows),
         h("div", { class: "allow-proof" }, h("span", {}, "Suggested by ", capRef(c, c.id, { size: 18 }))),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), h("button", { class: "primary", onclick: () => close(true) }, "Allow")),

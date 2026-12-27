@@ -1554,6 +1554,12 @@ export class Registry {
     this.db.prepare("INSERT INTO authority_events (at, actor, action, subject, capability_id, detail) VALUES (?, ?, ?, ?, ?, ?)").run(now(), e.actor, e.action, e.subject, e.capabilityId ?? null, e.detail ?? "");
   }
 
+  /** #674 When each of a tool's secrets was last set, by its name: the newest secret_set in the authority log. */
+  secretsSetAt(capabilityId: string): Map<string, string> {
+    const rows = this.db.prepare("SELECT subject, max(at) AS at FROM authority_events WHERE capability_id = ? AND action = 'secret_set' GROUP BY subject").all(capabilityId);
+    return new Map(rows.map((r) => [(r as Row).subject as string, (r as Row).at as string]));
+  }
+
   authorityEvents(limit = 500) {
     return this.db
       .prepare("SELECT * FROM authority_events ORDER BY at DESC, rowid DESC LIMIT ?")

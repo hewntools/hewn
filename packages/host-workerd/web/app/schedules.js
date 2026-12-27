@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Schedules: a tool's, and the one an agent proposes.
-import { actorLabel, ago, api, appIcon, buttonWaits, capRef, caps, enc, fail, h, kindTag, modal, requestSheet, sheetActions, sheetHead, toast } from "../kit.js";
+import { actorLabel, ago, api, appIcon, buttonWaits, capRef, caps, enc, fail, h, inputWords, kindTag, modal, opWords, requestSheet, sheetActions, sheetHead, toast } from "../kit.js";
 import { browserZone, put, settings } from "./frame.js";
 import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
@@ -62,12 +62,12 @@ function scheduleRow(c, x, after, leave = () => {}, { allow } = {}) {
   sw.addEventListener("change", () => act({ status: sw.checked ? "active" : "paused" }, sw.checked ? "Schedule on" : "Schedule paused")());
   const sub =
     x.status === "proposed"
-      ? h("span", { class: "sub" }, `${cadenceText(x.cadence)} · proposed by ${actorLabel(x.createdBy)}`)
+      ? h("span", { class: "sub" }, `${cadenceText(x.cadence)}, proposed by ${actorLabel(x.createdBy)}`)
       : x.status === "paused"
-        ? h("span", { class: `sub ${x.pausedReason ? "danger-text" : ""}` }, x.pausedReason ? `${cadenceText(x.cadence)} · paused after ${x.failures} failures in a row` : `${cadenceText(x.cadence)} · paused`)
+        ? h("span", { class: `sub ${x.pausedReason ? "danger-text" : ""}` }, x.pausedReason ? `${cadenceText(x.cadence)}, paused after ${x.failures} failures in a row` : `${cadenceText(x.cadence)}, paused`)
         : x.waitsForApproval
-          ? h("span", { class: "sub" }, `${cadenceText(x.cadence)} · waits for your approval`)
-          : h("span", { class: "sub" }, `${cadenceText(x.cadence)}${x.nextRunAt ? ` · next ${inFuture(x.nextRunAt)}` : ""}`);
+          ? h("span", { class: "sub" }, `${cadenceText(x.cadence)}, waits for your approval`)
+          : h("span", { class: "sub" }, `${cadenceText(x.cadence)}${x.nextRunAt ? `, next ${inFuture(x.nextRunAt)}` : ""}`);
   // Its runs are skipped until the owner allows what the tool asks for: say where, and it runs at its next time after.
   // The line on its own, the way in under it, as a failed run's are: side by side, a phone squeezes the line.
   const waiting = x.status === "active" && x.waitsForApproval;
@@ -95,7 +95,7 @@ function scheduleRow(c, x, after, leave = () => {}, { allow } = {}) {
         try {
           const r = await api(`/schedules/${enc(x.id)}/run`, { method: "POST" });
           waited(false);
-          toast(r.ok ? `${x.operation.split("@")[0]} ran without an error` : `Failed again: ${runFailure(r.outcome, x.operation)}`, r.ok ? {} : { dot: "danger" });
+          toast(r.ok ? `${opWords(x.operation)} ran without an error` : `Failed again: ${runFailure(r.outcome, x.operation)}`, r.ok ? {} : { dot: "danger" });
           after();
         } catch (err) {
           waited();
@@ -106,7 +106,7 @@ function scheduleRow(c, x, after, leave = () => {}, { allow } = {}) {
   return h(
     "li",
     {},
-    h("div", { class: "grow" }, h("span", { class: "mono" }, x.operation.split("@")[0]), sub, waits, waitsFix, why, failed && h("div", { class: "row tight schedule-fixes" }, retry, fix)),
+    h("div", { class: "grow" }, h("span", {}, opWords(x.operation)), sub, waits, waitsFix, why, failed && h("div", { class: "row tight schedule-fixes" }, retry, fix)),
     x.status === "proposed" ? h("button", { class: "sm primary", onclick: act({ status: "active" }, "Schedule enabled") }, "Enable") : x.status === "paused" && x.pausedReason ? h("button", { class: "sm", onclick: act({ status: "active" }, "Resumed") }, "Resume") : sw,
     h("button", { class: "ghost sm icon-only", "aria-label": "Delete schedule", onclick: act(null, "Schedule deleted") }, "×"),
   );
@@ -115,13 +115,13 @@ function scheduleRow(c, x, after, leave = () => {}, { allow } = {}) {
 /** K2 New schedule: an operation, a preset cadence (or cron), a time in the owner's zone. `add` posts it. */
 function newScheduleForm(c, runnable, onAdded) {
   const zone = settings?.timeZone ?? browserZone();
-  const op = h("select", { "aria-label": "Operation" }, runnable.map((o) => h("option", { value: o.name }, o.name)));
+  const op = h("select", { "aria-label": "Operation" }, runnable.map((o) => h("option", { value: o.name }, opWords(o.name))));
   let kind = "daily";
   const time = h("input", { type: "time", value: "07:00", class: "time-input", "aria-label": "At" });
   const day = h("select", { "aria-label": "Day", class: "day-select" }, ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => h("option", { value: d }, titleCase(d))));
   const cron = h("input", { type: "text", class: "code", placeholder: "0 7 * * 1-5", "aria-label": "Cron" });
   const when = h("div", { class: "row tight" });
-  const drawWhen = () => put(when, kind === "hourly" ? null : kind === "custom" ? cron : [kind === "weekly" && day, time], h("span", { class: "small faint" }, `${zone} · your time zone`));
+  const drawWhen = () => put(when, kind === "hourly" ? null : kind === "custom" ? cron : [kind === "weekly" && day, time], h("span", { class: "small faint" }, zone));
   const cadence = () => (kind === "hourly" ? "hourly" : kind === "custom" ? cron.value.trim() : kind === "weekly" ? `weekly ${day.value} ${time.value}` : `daily ${time.value}`);
   drawWhen();
   const add = h("button", { class: "primary" }, "Add schedule");
@@ -129,7 +129,7 @@ function newScheduleForm(c, runnable, onAdded) {
     try {
       add.disabled = true;
       await api("/schedules", { method: "POST", body: { capabilityId: c.id, operation: op.value, cadence: cadence() } });
-      toast(`Scheduled ${op.value}: ${cadenceText(cadence())}`);
+      toast(`Schedule set: ${opWords(op.value)}, ${cadenceText(cadence())}`);
       onAdded();
     } catch (e) {
       fail(e);
@@ -155,9 +155,9 @@ async function schedulesSheet(c, ops) {
         put(list, all.length ? all.map((x) => scheduleRow(c, x, render, () => close?.())) : h("li", {}, h("span", { class: "grow muted" }, "Nothing runs on a timetable.")));
       };
       render();
-      if (!runnable.length) return [sheetHead(appIcon(c, { size: 44 }), `Schedules · ${c.name}`), list, sheetActions(h("button", { onclick: () => close() }, "Done"))];
+      if (!runnable.length) return [sheetHead(appIcon(c, { size: 44 }), "Schedules"), list, sheetActions(h("button", { onclick: () => close() }, "Done"))];
       const form = newScheduleForm(c, runnable, render);
-      return [sheetHead(appIcon(c, { size: 44 }), `Schedules · ${c.name}`), list, h("div", { class: "inset-block stack-sm" }, h("div", { class: "eyebrow" }, "New schedule"), form.fields), sheetActions(h("button", { onclick: () => close() }, "Done"), form.add)];
+      return [sheetHead(appIcon(c, { size: 44 }), "Schedules"), list, h("div", { class: "inset-block stack-sm" }, h("div", { class: "eyebrow" }, "New schedule"), form.fields), sheetActions(h("button", { onclick: () => close() }, "Done"), form.add)];
     },
     { width: 480 },
   );
@@ -169,7 +169,7 @@ function addScheduleSheet(c, ops) {
   return modal(
     (close) => {
       const form = newScheduleForm(c, runnable, () => close(true));
-      return [sheetHead(appIcon(c, { size: 44 }), `New schedule · ${c.name}`), h("div", { class: "stack-sm" }, form.fields), sheetActions(h("button", { onclick: () => close(false) }, "Cancel"), form.add)];
+      return [sheetHead(appIcon(c, { size: 44 }), "New schedule"), h("div", { class: "stack-sm" }, form.fields), sheetActions(h("button", { onclick: () => close(false) }, "Cancel"), form.add)];
     },
     { width: 440 },
   );
@@ -186,15 +186,15 @@ async function proposalSheet(x) {
   const when = /^(hourly|daily|weekly)/.test(x.cadence) ? cadenceText(x.cadence).replace(/^(Daily|Weekly)( \w{3})? (\d\d:\d\d)$/, (_, w, d, t) => `${w.toLowerCase()}${d ?? ""} at ${t}`).replace(/^Hourly$/, "every hour") : `on “${x.cadence}”`;
   return requestSheet({
     icon: appIcon(c, { size: 48 }),
-    title: `${who} wants to run ${opName} ${when}`,
-    sub: `It runs as you, with what ${c.name} is already allowed to do`,
+    title: `${who} wants to run ${opWords(opName).toLowerCase()} ${when}`,
+    sub: "It runs as you, with what it's already allowed to do",
     quote: x.note,
-    rows: [{ pill: op ? sidePill(op.sideEffect) : kindTag("run"), main: capRef(c, x.capabilityId), sub: `${opName} · ${cadenceText(x.cadence)}${x.input && Object.keys(x.input).length ? ` · ${JSON.stringify(x.input)}` : ""}`, mono: false }],
+    rows: [{ pill: op ? sidePill(op.sideEffect) : kindTag("run"), main: capRef(c, x.capabilityId), sub: [opWords(opName), cadenceText(x.cadence), inputWords(x.input)].filter(Boolean).join(", "), mono: false }],
     decline: "Decline",
     accept: "Enable",
     onAccept: async (close) => {
       await api(`/schedules/${enc(x.id)}`, { method: "PUT", body: { status: "active" } });
-      toast(`Scheduled ${opName}: ${cadenceText(x.cadence)}`);
+      toast(`Schedule set: ${opWords(opName)}, ${cadenceText(x.cadence)}`);
       close(true);
     },
     onDecline: async (close) => {

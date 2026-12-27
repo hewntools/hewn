@@ -185,6 +185,14 @@
     /* ---------- kids sheet ---------- */
     .kids-intro strong { display: block; font: 720 20px/1.2 var(--round); margin-bottom: 4px; }
     .kid-form-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+    .kid-list { list-style: none; margin: 0 0 18px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+    .kid-list > li { display: flex; align-items: center; gap: 10px; position: relative; }
+    .kid-list .who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .kid-list .who > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .kid-list .who > span { font-size: 13px; color: var(--ink-3); }
+    .more-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; max-width: min(300px, 80vw); background: var(--surface-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    .menu-item.named { display: flex; gap: 0; justify-content: flex-start; }
+    .menu-item.named .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     /* iOS Safari draws a date box at its own width, past width: 100% and off a phone's edge (#663), unless its native look is reset. */
     @supports (-webkit-touch-callout: none) {
       input[type=date] { -webkit-appearance: none; appearance: none; min-width: 0; }
@@ -215,6 +223,7 @@
       <div id="kids-intro" class="kids-intro">
         <strong>Who's talking?</strong>
       </div>
+      <ul id="kid-list" class="kid-list" aria-label="Your kids" hidden></ul>
       <form id="kid-form" novalidate>
         <div class="two">
           <label class="field"><span class="label">Name</span><input type="text" id="kid-name" required maxlength="100" autocomplete="off"></label>
@@ -289,6 +298,14 @@
       <div class="more-row"><button type="button" id="more" hidden>Show more</button></div>
     </section>
   </main>
+  <dialog id="confirm">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text" class="muted"></p>
+    <div class="actions">
+      <button type="button" class="ghost" data-answer="no">Cancel</button>
+      <button type="button" class="danger solid" data-answer="yes" id="confirm-yes">Delete</button>
+    </div>
+  </dialog>
   <div class="toast-region" id="toasts" aria-live="polite"></div>
   <script src="app.js"></script>
 </body>
