@@ -447,7 +447,8 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
         }
       }
       // A new tool that runs, with asks it can do without (optional: a tool it works with) not answered yet: the sheet
-      // opens for them too, once, as the install ends. Not now opens the tool, and they wait in the Inbox.
+      // opens for them too, once, as the install ends. Not now opens the tool, and they wait in the Inbox. Opened from a
+      // guide (Get started), the tool's back button goes there, as Open's does.
       const declined = detail?.status.declinedGrants ?? [];
       const optional = (detail?.authorization?.items ?? []).filter((i) => i.optional && !i.approved && !declined.includes(i.grant));
       const asked = `hewn:optional-asked:${id}`;
@@ -456,7 +457,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
         localStorage.setItem(asked, "1");
         step = { ...step, step: "auth" };
         live();
-        if (!(await grantsSheet(b.capabilityId))) return void openCapability({ ...c, ready: true }).catch(fail);
+        if (!(await grantsSheet(b.capabilityId))) return void openCapability({ ...c, ready: true }, guide ? { guide } : {}).catch(fail);
       }
       if (compact && onPromoted) {
         const built = head(appIcon(c, { size: 36 }), [`${c.name} `, b.resultVersion && verChip(b.resultVersion, { of: c })], [kindWord(b), tests].filter(Boolean).join(", "));

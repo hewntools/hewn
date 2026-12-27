@@ -74,7 +74,7 @@ It posts nothing to GitHub: no agent can post through it.
 ## Hewn's Telegram connection
 
 Hewn's own Telegram connection sends messages to you, and does nothing else:
-- `send_message`: a message, as plain text, to your own chat with your bot. It takes no destination, so it can't reach any other chat. `silent` sends it without a sound.
+- `send_message`: a message to your own chat with your bot, as plain text, or with `html` in Telegram's formatting (bold, italics, quotes and links). A link has to show its own web address: a message with a link that hides it isn't sent, and any other tag in it shows as written. It takes no destination, so it can't reach any other chat. `silent` sends it without a sound.
 - `pairing_code`: the one-time code that sets your chat, and the link that sends it (only for you).
 - `forget_chat`: forgets your chat and makes a new code, for when it should send to another Telegram account.
 
@@ -96,6 +96,7 @@ Install [Daily Brief](#daily-brief), ask for an app that uses it ("Message me on
 
 With Daily Brief, in Official Apps, you get one short message a day through this connection, with a line or two from the Official Apps you have. Install the connection first: Daily Brief's **Install** waits until you have it.
 - **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#official-tools), how many issues need you, from [Issue Tracker](#issue-tracker), your overdue tasks and today's, from [Todoist Today](#todoist-today), last night and the training and recovery trend, from [Garmin Trend](#garmin-trend), and what's open in your backlog, from [Notion Backlog](#notion-backlog). Each is optional: an app you don't have, haven't allowed it to read yet, or have from before Hewn 0.5 (which has no lines to give) is left out with no error. Once you install one, allow Daily Brief to read it on Daily Brief's Info page, under **Allowed to**. If your Habits is from before 0.5, update it on Habits' page first, then allow it on Daily Brief's Info page as above.
+- **The message:** each app's name in bold, with its lines under it. A web address in a line is a link.
 - **Its page:** the brief as it would go now, **Send now**, a switch for each line, and every brief it sent, with why when one didn't go.
 - **Schedule:** the brief goes when you press **Send now** or a schedule runs it. To get it each morning, add a schedule in **Info › Schedules**.
 
