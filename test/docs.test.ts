@@ -95,13 +95,17 @@ describe("docs: sections and search", () => {
     assert.deepEqual(docSections(page).map((x) => [x.slug, x.ids]), [["using", []], ["home", []], ["an-apps-page", ["a-tools-page", "tool-page"]], ["data", []]]);
     assert.equal(sectionText(page, "a-tools-page")?.slug, "an-apps-page");
     assert.equal(sectionText(page, "tool-page")?.slug, "an-apps-page");
+    assert.equal(sectionText(page, "A tools page")?.slug, "an-apps-page", "an older anchor read as a heading's is");
     assert.equal(sectionText(page, "a-tools-page")?.text, "## An app's page\n\nInfo.\n\n### Data\n\nRows.");
     assert.equal(sectionText(page, "home")?.text, "## Home\n\nTiles.", "the anchor lines aren't part of the section above");
     assert.match(docsText([page], { page: "using.md#a-tools-page" }), /^docs\/using\.md#an-apps-page\n\n## An app's page/);
     // Every <a id> the docs keep finds its section, so a link written before a heading was renamed still lands.
     for (const name of DOC_PAGES) {
       const doc = { name, text: readFileSync(join(ROOT, name), "utf8") };
-      for (const [, id] of doc.text.matchAll(/^<a id="([^"]+)"><\/a>$/gm)) assert.ok(sectionText(doc, id), `${name}#${id}`);
+      for (const m of doc.text.matchAll(/^<a id="([^"]+)"><\/a>$/gm)) {
+        const below = /^#{1,6}\s+(.+?)\s*$/m.exec(doc.text.slice(m.index))![1];
+        assert.equal(sectionText(doc, m[1])?.slug, slug(below), `${name}#${m[1]} lands on "${below}"`);
+      }
     }
   });
 

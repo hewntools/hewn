@@ -250,7 +250,7 @@ function allowWords(g: string, a: { keys: { name: string }[]; hosts?: Record<str
   if (kind === "host") return `reach ${where(x)}`;
   if (kind === "capability") return `use ${x}${a.ops?.[g] ? ` (${a.ops[g]})` : ""}`;
   if (kind === "model") return `use a model (${x}), which costs per call`;
-  return a.keys.some((k) => k.name === x) ? `use the key ${x}` : `use your stored ${x}`;
+  return a.keys.some((k) => k.name === x) ? `use the secret ${x}` : `use your stored ${x}`;
 }
 
 /** "a", "a and b", "a, b and c". */

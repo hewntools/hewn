@@ -27,8 +27,8 @@ If you say yes, once a day it sends this, and only this:
 | `quickChanges` | How many quick changes there were, such as an Allow, a model or a widget, made without a builder. |
 | `agents` | How many agents are connected. |
 | `agentsActive7d` | Of those, how many signed in within the last 7 days. |
-| `personCalls24h`, `personCalls7d` | Tool calls you made, in the last 24 hours and the last 7 days. |
-| `agentCalls24h`, `agentCalls7d` | Tool calls your agents made, in the last 24 hours and the last 7 days. |
+| `personCalls24h`, `personCalls7d` | Calls you made to apps, in the last 24 hours and the last 7 days. |
+| `agentCalls24h`, `agentCalls7d` | Calls your agents made to apps, in the last 24 hours and the last 7 days. |
 
 Get started isn't counted: not as an app, its install not as a build, and using it not as a call.
 
@@ -79,4 +79,4 @@ The ID stays with your Hewn's data: a Hewn restored from a backup keeps it. A co
 
 ## Everything else
 
-Builds and model calls go to the providers you set up: your coding agent for builds, and the model provider whose key you gave Hewn for [apps that think](models.md). [Connections](connections.md) reach the services you connected, as your apps use them.
+Builds and model calls go to the providers you set up: your coding agent for builds, and the model provider whose secret you gave Hewn for [apps that think](models.md). [Connections](connections.md) reach the services you connected, as your apps use them.

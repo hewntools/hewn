@@ -51,7 +51,7 @@ export interface DocSection {
   slug: string;
   /** Older anchors kept on the line above the heading (`<a id="a-tools-page"></a>`), so links to them still land. */
   ids: string[];
-  /** The markdown, the heading line included, without those anchor lines. */
+  /** The markdown, the heading line included, without the anchor lines that name a heading. */
   text: string;
 }
 
@@ -90,14 +90,19 @@ export function docSections(page: DocPage): DocSection[] {
   let fence: string | null = null;
   // `<a id="…"></a>` lines just above a heading are its older anchors: the docs keep a renamed heading's old link.
   let ids: string[] = [];
+  let idLines: number[] = [];
+  const kept = new Set<number>();
   lines.forEach((line, i) => {
     const f = /^\s*(```|~~~)/.exec(line);
     if (f) fence = fence === null ? f[1] : fence === f[1] ? null : fence;
     const a = fence === null && ANCHOR.exec(line);
     const h = fence === null && /^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/.exec(line);
-    if (a) ids.push(a[1]);
-    else if (h) (heads.push({ line: i, level: h[1].length, heading: h[2], ids }), (ids = []));
-    else if (line.trim()) ids = [];
+    if (a) (ids.push(a[1]), idLines.push(i));
+    else if (h) {
+      heads.push({ line: i, level: h[1].length, heading: h[2], ids });
+      for (const n of idLines) kept.add(n);
+      (ids = []), (idLines = []);
+    } else if (line.trim()) (ids = []), (idLines = []);
   });
   const title = (heads.find((h) => h.level === 1) ?? heads[0])?.heading ?? page.name;
   const starts = [{ line: 0, level: 0, heading: "", ids: [] as string[] }, ...heads];
@@ -110,7 +115,7 @@ export function docSections(page: DocPage): DocSection[] {
     return n ? `${s}-${n}` : s;
   };
   return starts
-    .map((h, i) => ({ page: page.name, title, heading: h.heading || title, level: h.level, slug: anchor(h.heading), ids: h.ids, text: lines.slice(h.line, starts[i + 1]?.line ?? lines.length).filter((l) => !ANCHOR.test(l)).join("\n").trim() }))
+    .map((h, i) => ({ page: page.name, title, heading: h.heading || title, level: h.level, slug: anchor(h.heading), ids: h.ids, text: lines.slice(h.line, starts[i + 1]?.line ?? lines.length).filter((_, n) => !kept.has(h.line + n)).join("\n").trim() }))
     .filter((s, i) => i > 0 || s.text);
 }
 
@@ -129,7 +134,7 @@ export function findPage(pages: DocPage[], name: string): DocPage | undefined {
 export function sectionText(page: DocPage, heading: string): { slug: string; text: string; slugs: Set<string> } | undefined {
   const all = docSections(page);
   const want = slug(heading);
-  let i = all.findIndex((s) => s.level > 0 && (s.slug === want || s.ids.includes(heading.trim())));
+  let i = all.findIndex((s) => s.level > 0 && (s.slug === want || s.ids.includes(want)));
   if (i < 0 && want) i = all.findIndex((s) => s.level > 0 && s.slug.includes(want));
   if (i < 0) return undefined;
   let end = i + 1;
