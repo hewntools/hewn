@@ -149,7 +149,8 @@
     if (state.dirty) keep();
     state.box++;
     state.ids[state.box] = d.id;
-    $("subject").value = d.title;
+    // A draft kept with no subject is titled by its body's first line: that line stays in the body alone, not in both.
+    $("subject").value = d.title === (d.body.split("\n")[0] ?? "").trim().slice(0, 256) ? "" : d.title;
     $("body").value = d.body;
     $("after").hidden = true;
     drawBox();
@@ -198,8 +199,17 @@
     $("load-error").hidden = !r.error;
     if (r.error) return void ($("load-error-text").textContent = r.error);
     state.data = r.result;
-    // The draft in the box was posted and matched, or deleted elsewhere: the box starts a new one.
-    if (boxDraft() !== null && !r.result.drafts.some((d) => d.id === boxDraft())) state.ids[state.box] = null;
+    // The draft in the box was posted and matched, or deleted elsewhere: the box starts a new one, empty unless
+    // something was typed since (that stays, and becomes the new draft).
+    if (boxDraft() !== null && !r.result.drafts.some((d) => d.id === boxDraft())) {
+      state.ids[state.box] = null;
+      if (!state.dirty) {
+        state.box++;
+        $("subject").value = "";
+        $("body").value = "";
+        drawBox();
+      }
+    }
     render();
   }
 
