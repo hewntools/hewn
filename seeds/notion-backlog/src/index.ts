@@ -6,11 +6,6 @@ import type { DatabaseSync } from "node:sqlite";
 
 /** What an operation gets: its database, calls to the connection, and the owner's time zone and language (ABI 2.9). */
 type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown>; timeZone?: string; locale?: string };
-/**
- * The owner's time zone (ctx.timeZone, ABI 2.9), set as each operation starts (`operations` below): every call's is
- * the owner's, so calls running at once agree on it. (The zone a page sent before 0.5.0, kept in a row, isn't read.)
- */
-let ownerZone: string | undefined;
 
 type Property = { name: string; type: string; options?: string[]; groups?: { name: string; options: string[] }[] };
 type Database = { id: string; title: string; url: string; properties: Property[] };
@@ -60,6 +55,13 @@ function knownZone(zone: unknown): string | undefined {
     return undefined;
   }
 }
+/**
+ * The owner's time zone (ctx.timeZone, ABI 2.9) for each call, kept with that call's own handle on the database
+ * (`operations` below), so whatever is passed the handle counts days in the right zone, and calls running at once each
+ * keep their own. (The zone a page sent before 0.5.0, kept in a row, isn't read any more.)
+ */
+const zones = new WeakMap<object, string | undefined>();
+const zoneOf = (db: DatabaseSync): string | undefined => zones.get(db);
 /** The day (YYYY-MM-DD) a moment falls on in a time zone; with none, in the runtime's, UTC on the host. */
 function dayIn(zone: string | undefined, at: Date): string {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(at);
@@ -67,12 +69,11 @@ function dayIn(zone: string | undefined, at: Date): string {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 /**
- * What of `done` was ticked off today, in the owner's time zone: the one their browser sent (kept), else the
- * runtime's. Each tick's day comes from when it was made, counted in the zone as it is now, so a tick made before
- * the zone was kept (by an agent, just after midnight) still counts as today's once it is.
+ * What of `done` was ticked off today, in the owner's time zone (`zoneOf`). Each tick's day comes from when it was
+ * made, counted in the zone as it is now, so a tick made just after midnight by an agent counts as today's.
  */
 function doneToday(db: DatabaseSync, done: Done[]): Done[] {
-  const zone = ownerZone;
+  const zone = zoneOf(db);
   const today = dayIn(zone, new Date());
   return done.filter((d) => {
     const at = new Date(d.done_at);
@@ -218,13 +219,14 @@ const ops = {
     return view(ctx.db);
   },
 
-  "refresh@1": async (input: { timezone?: string }, ctx: Ctx) => {
+  // `timezone`, which a page sent before 0.5.0, is taken and not used: the owner's comes with every call (ctx.timeZone).
+  "refresh@1": async (_input: { timezone?: string }, ctx: Ctx) => {
     needsDatabase(ctx.db);
     await refresh(ctx);
     return view(ctx.db);
   },
 
-  "backlog@1": (input: { timezone?: string }, { db }: Ctx) => {
+  "backlog@1": (_input: { timezone?: string }, { db }: Ctx) => {
     return view(db);
   },
 
@@ -346,7 +348,15 @@ const ops = {
   },
 };
 
-/** Each operation, the owner's zone set first (`ownerZone`): a call's ctx.timeZone, checked, else none (the runtime's). */
+/** Each operation with its own handle on the database, which carries the owner's zone (`zoneOf`). */
 export const operations = Object.fromEntries(
-  Object.entries(ops).map(([key, op]) => [key, (input: never, ctx: Ctx) => ((ownerZone = knownZone(ctx?.timeZone)), (op as (i: never, c: Ctx) => unknown)(input, ctx))]),
+  Object.entries(ops).map(([key, op]) => [
+    key,
+    (input: never, ctx: Ctx) => {
+      const db = new Proxy(ctx.db, { get: (t, k) => (typeof Reflect.get(t, k, t) === "function" ? Reflect.get(t, k, t).bind(t) : Reflect.get(t, k, t)) });
+      zones.set(db, knownZone(ctx.timeZone));
+      // The rest of ctx as it is: read through it, so nothing is read before the operation reads it.
+      return (op as (i: never, c: Ctx) => unknown)(input, Object.create(ctx, { db: { value: db } }));
+    },
+  ]),
 ) as typeof ops;

@@ -2,7 +2,7 @@
 // Widgets on Home: a placed widget, Add a widget, a widget's options, and a tool's widgets.
 import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, LOADER_AFTER_MS, loaderAfter, menuFrom, modal, pickerSheet, sheetActions, sheetHead, svg, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
 import { isDark } from "./appearance.js";
-import { go, goAfter, put, routeAgain } from "./frame.js";
+import { go, goAfter, put, routeAgain, settings } from "./frame.js";
 import { storedEntry } from "./home.js";
 import { morph, settled } from "./motion.js";
 import { askFixLatest, fixButton, openCapability, openChange } from "./tool-actions.js";
@@ -104,7 +104,7 @@ function ownFrame(c, label, onTap) {
       if (!view) return undefined;
       if (!ready || !frame.contentWindow) return sent + 1;
       // "*": a sandboxed frame's origin can't be named. The web client's policy lets this frame hold nothing but Hewn's page.
-      frame.contentWindow.postMessage({ type: "draw", n: ++sent, theme: isDark() ? "dark" : "light", view: { html: view.html, css: view.css, timeZone: view.timeZone } }, "*");
+      frame.contentWindow.postMessage({ type: "draw", n: ++sent, theme: isDark() ? "dark" : "light", view: { html: view.html, css: view.css, timeZone: view.timeZone, locale: settings?.locale } }, "*");
       return sent;
     },
     heard(message) {

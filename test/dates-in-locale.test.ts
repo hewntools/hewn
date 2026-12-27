@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The owner's time zone and language (ABI 2.9, #749): ctx.timeZone and ctx.locale, and a widget's <time>.
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { join, resolve } from "node:path";
+import { afterEach, describe, test } from "node:test";
+import { USER } from "@hewntools/core/auth.ts";
+import { writeConfig } from "@hewntools/cli/config.ts";
 import { DATE_FORMATS } from "@hewntools/spec/widgets.ts";
 import { runOperation } from "@hewntools/core/abi.ts";
 import { dateWords, DEFAULT_LOCAL, localeOf, localeOfPosix, localOf, writeDates, zoneOf } from "@hewntools/core/local.ts";
 import { ownViews, parseLayout, readLayouts } from "@hewntools/core/widgets.ts";
 import { ownerPrefProblems } from "@hewntools/host-workerd/surface/host.ts";
-import { dateWords as readerWords, DATE_FORMATS as READER_FORMATS } from "../packages/ui/src/widget-own.js";
+import { installFrom, setup } from "./helpers.ts";
+
+type Reader = { dateWords: (value: string, format: string, locale: string, timeZone: string) => string | null; DATE_FORMATS: unknown };
+const { dateWords: readerWords, DATE_FORMATS: READER_FORMATS } = (await import(new URL("../packages/ui/src/widget-own.js", import.meta.url).href)) as Reader;
 
 const SE = { timeZone: "Europe/Stockholm", locale: "sv-SE" };
 const US = { timeZone: "America/New_York", locale: "en-US" };
@@ -90,5 +96,26 @@ describe("a widget's <time>", () => {
     for (const format of Object.keys(DATE_FORMATS))
       for (const value of ["2026-12-27", "2026-12-27T17:05:00Z"]) assert.equal(readerWords(value, format, "sv-SE", "Europe/Stockholm"), dateWords(value, format, SE), `${format} ${value}`);
     assert.equal(readerWords("Sunday", "day-month", "en-US", "UTC"), null, "not a date: the host's words stay");
+  });
+});
+
+describe("on a Hewn", () => {
+  let t: ReturnType<typeof setup> | undefined;
+  afterEach(() => t?.cleanup?.());
+
+  test("the owner's Settings reach an operation, and a widget's <time>s are written in them", async () => {
+    t = setup();
+    await installFrom(t.platform, join(resolve(import.meta.dirname, "../seeds"), "habits"));
+    await t.platform.invoke(USER, { capabilityId: "habits", operation: "add_habit", input: { name: "Stretch" } });
+    writeConfig(t.home, { timeZone: "Pacific/Kiritimati", locale: "sv-SE" });
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Kiritimati" }).format(new Date());
+    const weekday = new Intl.DateTimeFormat("sv-SE", { weekday: "long", timeZone: "UTC" }).format(new Date(`${today}T00:00:00Z`));
+    const data = (await t.platform.invoke(USER, { capabilityId: "habits", operation: "widget_today", input: {} })).result as { date: string; text: string };
+    assert.equal(data.date, today, "today in the owner's zone, UTC+14");
+    assert.match(data.text, new RegExp(`^${weekday}: 0 of 1 habits done today`));
+    const { view } = await t.platform.widget(USER, "habits", "today");
+    const sizes = Object.values(view as Record<string, { html: string; timeZone?: string }>);
+    assert.ok(sizes.every((v) => v.timeZone === "Pacific/Kiritimati"));
+    assert.ok(sizes.some((v) => v.html.includes(`data-format="weekday">${weekday}</time>`)), sizes.map((v) => v.html).join("\n"));
   });
 });

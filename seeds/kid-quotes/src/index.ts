@@ -356,15 +356,15 @@ export const operations = {
   },
 
   // The widget Kid Quotes draws itself (ui/widgets/kid_quote.html): this returns what fills it, and its plain words.
-  "widget_kid_quote@1": (input: { date?: string }, ctx: Ctx) => kidQuoteWidget(input, ctx, "en-US"),
+  "widget_kid_quote@1": (input: { date?: string }, ctx: Ctx) => kidQuoteWidget(input, ctx, "en-US", false),
 
   // The same widget with the quote's date as a date (`said_on`, ABI 2.9): its layout's <time> writes the month out in
   // the reader's language. Its plain words are in the owner's (ctx.locale).
-  "widget_kid_quote@2": (input: { date?: string }, ctx: Ctx) => kidQuoteWidget(input, ctx, ctx.locale),
+  "widget_kid_quote@2": (input: { date?: string }, ctx: Ctx) => kidQuoteWidget(input, ctx, ctx.locale, true),
 };
 
 /** The quote widget's data, its words in `locale`, and the quote's date as a date too, for a layout's <time>. */
-function kidQuoteWidget(input: { date?: string }, ctx: Ctx, locale: string | undefined) {
+function kidQuoteWidget(input: { date?: string }, ctx: Ctx, locale: string | undefined, withDate: boolean) {
   const { db } = ctx;
   const date = input.date && isDate(input.date) ? input.date : today(ctx.timeZone);
   const current = currentQuoteId(db);
@@ -403,7 +403,7 @@ function kidQuoteWidget(input: { date?: string }, ctx: Ctx, locale: string | und
       initial: (new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(row.kid_name.trim())[Symbol.iterator]().next().value?.segment ?? "").toUpperCase(),
       age: formatAge(row.birthdate, row.said_on),
       when: monthYear(row.said_on, locale),
-      said_on: row.said_on,
+      ...(withDate ? { said_on: row.said_on } : {}),
       context: row.context,
       slot: slot(row.kid_id),
       size: row.text.length <= 48 ? "short" : row.text.length > 120 ? "long" : "",

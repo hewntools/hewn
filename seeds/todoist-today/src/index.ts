@@ -39,21 +39,18 @@ function knownZone(zone: unknown): string | undefined {
     return undefined;
   }
 }
+/**
+ * The owner's time zone (ctx.timeZone, ABI 2.9) for each call, kept with that call's own handle on the database
+ * (`operations` below), so whatever is passed the handle counts days in the right zone, and calls running at once each
+ * keep their own. (The zone a page sent before 0.5.0, kept in a row, isn't read any more.)
+ */
+const zones = new WeakMap<object, string | undefined>();
+const zoneOf = (db: DatabaseSync): string | undefined => zones.get(db);
 /** The day (YYYY-MM-DD) and time (HH:MM) of `at` in `zone` (the runtime's own when there is none). */
 function dayAndTime(at: Date, zone?: string): { day: string; time: string } {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(at);
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
   return { day: `${part("year")}-${part("month")}-${part("day")}`, time: `${part("hour")}:${part("minute")}` };
-}
-/**
- * The owner's time zone (ctx.timeZone, ABI 2.9), set as each operation starts (`operations` below): every call's is
- * the owner's, so calls running at once agree on it. Today, overdue and a task's time are counted in it. A task's own
- * zone isn't the owner's: a task fixed to Tokyo's time says nothing about where the owner is. (The zone a page sent
- * before 0.5.0, kept in the list's row, isn't read any more.)
- */
-let ownerZone: string | undefined;
-function zoneOf(_db: DatabaseSync): string | undefined {
-  return ownerZone;
 }
 /** The instant a day (YYYY-MM-DD) and a time (HH:MM) are in `zone`, as ISO (Z): what a widget's <time> takes. */
 function instantIn(day: string, time: string, zone: string | undefined): string {
@@ -327,18 +324,18 @@ const ops = {
 
   // The widget Todoist Today draws itself (ui/widgets/today.html), from the kept list: a tick on it runs complete@1.
   "widget_today@1"(_input: unknown, ctx: Ctx) {
-    return todayWidget(ctx, undefined);
+    return todayWidget(ctx, undefined, false);
   },
 
   // The same widget with a task's time as an instant (`at`, ABI 2.9): its layout's <time> writes it out in the reader's
   // language, in the owner's zone. Its plain words are in the owner's (ctx.locale).
   "widget_today@2"(_input: unknown, ctx: Ctx) {
-    return todayWidget(ctx, ctx.locale);
+    return todayWidget(ctx, ctx.locale, true);
   },
 };
 
-/** The widget's data: its words in `locale` (the runtime's own for version 1), and each row's time as an instant too. */
-function todayWidget({ db }: Ctx, locale: string | undefined) {
+/** The widget's data: its words in `locale` (the runtime's own for version 1), and (`withAt`, version 2) each row's time as an instant too. */
+function todayWidget({ db }: Ctx, locale: string | undefined, withAt: boolean) {
   const all = tasks(db);
   const { refreshed_at, error, saved } = fetchState(db);
   const done = kept(db).done.length;
@@ -348,7 +345,7 @@ function todayWidget({ db }: Ctx, locale: string | undefined) {
     content: t.content,
     when: t.overdue ? "Overdue" : (t.time ?? ""),
     // A task at a time, not overdue: when it's due, for a layout of version 2's <time datetime="{{at}}" data-format="time">.
-    at: !t.overdue && t.time ? instantIn(t.due_date, t.time, zoneOf(db)) : null,
+    ...(withAt ? { at: !t.overdue && t.time ? instantIn(t.due_date, t.time, zoneOf(db)) : null } : {}),
     late: t.overdue,
     p: t.priority >= 2 ? `p${5 - t.priority}` : "",
   });
@@ -385,7 +382,15 @@ function todayWidget({ db }: Ctx, locale: string | undefined) {
   };
 }
 
-/** Each operation, the owner's zone set first (`ownerZone`): a call's ctx.timeZone, checked, else none (the runtime's). */
+/** Each operation with its own handle on the database, which carries the owner's zone (`zoneOf`). */
 export const operations = Object.fromEntries(
-  Object.entries(ops).map(([key, op]) => [key, (input: never, ctx: Ctx) => ((ownerZone = knownZone(ctx?.timeZone)), (op as (i: never, c: Ctx) => unknown)(input, ctx))]),
+  Object.entries(ops).map(([key, op]) => [
+    key,
+    (input: never, ctx: Ctx) => {
+      const db = new Proxy(ctx.db, { get: (t, k) => (typeof Reflect.get(t, k, t) === "function" ? Reflect.get(t, k, t).bind(t) : Reflect.get(t, k, t)) });
+      zones.set(db, knownZone(ctx.timeZone));
+      // The rest of ctx as it is: read through it, so nothing is read before the operation reads it.
+      return (op as (i: never, c: Ctx) => unknown)(input, Object.create(ctx, { db: { value: db } }));
+    },
+  ]),
 ) as typeof ops;

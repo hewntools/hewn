@@ -185,7 +185,8 @@ export function drawOwn(root, style, view) {
   const out = document.createDocumentFragment();
   copy(parsed.body, out, dropped);
   // Its dates, which the host wrote in the owner's language, in the reader's (ABI 2.9).
-  readerDates(out, view?.timeZone);
+  // In the language the view names (Home: the owner's Dates), else the reader's browser's (an agent's chat).
+  readerDates(out, view?.timeZone, typeof view?.locale === "string" && view.locale ? view.locale : navigator.language);
   root.replaceChildren(out);
   return [...new Set(dropped)];
 }

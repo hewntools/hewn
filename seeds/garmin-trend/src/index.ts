@@ -6,11 +6,6 @@ import type { DatabaseSync } from "node:sqlite";
 
 /** What an operation gets: its database, calls to the connection, and the owner's time zone and language (ABI 2.9). */
 type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown>; timeZone?: string; locale?: string };
-/**
- * The owner's time zone (ctx.timeZone, ABI 2.9), set as each operation starts (`operations` below): every call's is
- * the owner's, so calls running at once agree on it. (The zone a page sent before 0.5.0, kept in a row, isn't read.)
- */
-let ownerZone: string | undefined;
 
 type Night = { date: string | null; sleep_s: number | null; deep_s: number | null; light_s: number | null; rem_s: number | null; awake_s: number | null; score: number | null; avg_stress: number | null };
 type StepDay = { date: string | null; steps: number | null; goal: number | null };
@@ -59,9 +54,16 @@ function knownZone(zone: unknown): string | undefined {
     return undefined;
   }
 }
-/** Today (YYYY-MM-DD) in the owner's time zone, the one their browser sent (kept); else the runtime's, UTC on the host. */
+/**
+ * The owner's time zone (ctx.timeZone, ABI 2.9) for each call, kept with that call's own handle on the database
+ * (`operations` below), so whatever is passed the handle counts days in the right zone, and calls running at once each
+ * keep their own. (The zone a page sent before 0.5.0, kept in a row, isn't read any more.)
+ */
+const zones = new WeakMap<object, string | undefined>();
+const zoneOf = (db: DatabaseSync): string | undefined => zones.get(db);
+/** Today (YYYY-MM-DD) in the owner's time zone (`zoneOf`). */
 function today(db: DatabaseSync): string {
-  const zone = ownerZone;
+  const zone = zoneOf(db);
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "01";
   return `${part("year")}-${part("month")}-${part("day")}`;
@@ -280,12 +282,13 @@ async function refresh(ctx: Ctx) {
 type SavedDay = Partial<Omit<Day, "date" | "kinds">> & { date?: string; in_days?: number; kinds?: Record<string, number> };
 
 const ops = {
-  async "refresh@1"(input: { timezone?: string }, ctx: Ctx) {
+  // `timezone`, which a page sent before 0.5.0, is taken and not used: the owner's comes with every call (ctx.timeZone).
+  async "refresh@1"(_input: { timezone?: string }, ctx: Ctx) {
     await refresh(ctx);
     return view(ctx.db);
   },
 
-  "trend@1"(input: { timezone?: string }, { db }: Ctx) {
+  "trend@1"(_input: { timezone?: string }, { db }: Ctx) {
     return view(db);
   },
 
@@ -354,7 +357,15 @@ const ops = {
   },
 };
 
-/** Each operation, the owner's zone set first (`ownerZone`): a call's ctx.timeZone, checked, else none (the runtime's). */
+/** Each operation with its own handle on the database, which carries the owner's zone (`zoneOf`). */
 export const operations = Object.fromEntries(
-  Object.entries(ops).map(([key, op]) => [key, (input: never, ctx: Ctx) => ((ownerZone = knownZone(ctx?.timeZone)), (op as (i: never, c: Ctx) => unknown)(input, ctx))]),
+  Object.entries(ops).map(([key, op]) => [
+    key,
+    (input: never, ctx: Ctx) => {
+      const db = new Proxy(ctx.db, { get: (t, k) => (typeof Reflect.get(t, k, t) === "function" ? Reflect.get(t, k, t).bind(t) : Reflect.get(t, k, t)) });
+      zones.set(db, knownZone(ctx.timeZone));
+      // The rest of ctx as it is: read through it, so nothing is read before the operation reads it.
+      return (op as (i: never, c: Ctx) => unknown)(input, Object.create(ctx, { db: { value: db } }));
+    },
+  ]),
 ) as typeof ops;

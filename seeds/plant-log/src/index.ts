@@ -49,7 +49,8 @@ type Lasts = { watered: string | null; fed: string | null; repotted: string | nu
 
 /**
  * The owner's time zone (ctx.timeZone, ABI 2.9), set as each operation starts (`operations` below): every call's is the
- * owner's, so calls running at once agree on it. None (a bad one): the runtime's own.
+ * owner's, so calls running at once agree on it. None (a bad one): the runtime's own. Every read of it comes before
+ * an operation's first await (identify_plant's model call reads no date), so a call can't see another's.
  */
 let TIME_ZONE: string | undefined;
 const zoneOrNone = (zone: unknown): string | undefined => {

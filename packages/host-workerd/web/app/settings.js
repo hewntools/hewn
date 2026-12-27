@@ -128,9 +128,12 @@ function dateExample(locale) {
   return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric", hour: h24 ? "2-digit" : "numeric", minute: "2-digit" }).format(at);
 }
 
-/** The languages to pick from: the browser's own, the one set now, and a few common ones, each once. */
+/** Common ways to write dates, after the one set now and the browser's own. */
+const COMMON_LOCALES = ["en-US", "en-GB", "en-AU", "en-CA", "en-IN", "sv-SE", "da-DK", "nb-NO", "fi-FI", "de-DE", "nl-NL", "fr-FR", "es-ES", "es-MX", "it-IT", "pt-PT", "pt-BR", "pl-PL", "cs-CZ", "ja-JP", "ko-KR", "zh-CN"];
+
+/** The languages to pick from: the one set now, the browser's own, and the common ones, each once. */
 function dateLocales(current) {
-  const tags = [current, ...(navigator.languages ?? []), "en-US", "en-GB"].flatMap((t) => {
+  const tags = [current, ...(navigator.languages ?? []), ...COMMON_LOCALES].flatMap((t) => {
     try {
       return Intl.getCanonicalLocales(t);
     } catch {
@@ -157,7 +160,7 @@ function datesSheet(current) {
       const here = browserLocale();
       return [
         h("label", { class: "field" }, h("span", { class: "label" }, "Dates"), select),
-        here && h("button", { class: "link self-start", onclick: () => (select.value = here) }, `Use this browser's (${dateExample(here)})`),
+        here && h("button", { class: "link self-start", onclick: () => (select.value = here) }, `Use this browser's language (${dateExample(here)})`),
         sheetActions(h("button", { onclick: () => close() }, "Cancel"), h("button", { class: "primary", onclick: () => (close(), saveSettings({ locale: select.value }, `Dates: ${dateExample(select.value)}`)) }, "Save")),
       ];
     },

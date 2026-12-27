@@ -173,7 +173,7 @@ export const operations = {
     const weekday = new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", { weekday: "long" });
     return {
       ...view,
-      text: view.total ? `${weekday}: ${view.text}` : view.text,
+      text: view.total ? `${weekday}: ${view.text}`.slice(0, 2000) : view.text,
       weekday,
       // The small size's: "Wednesday 23 Dec" is wider than it has room for beside the tool's icon.
       wd: new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short" }),
@@ -188,7 +188,7 @@ export const operations = {
     const date = today(timeZone);
     const { week, ...view } = todayView(db, date, timeZone);
     const weekday = new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
-    return { ...view, text: view.total ? `${weekday}: ${view.text}` : view.text, date, axis: week.map((d) => ({ day: d, today: d === date })) };
+    return { ...view, text: view.total ? `${weekday}: ${view.text}`.slice(0, 2000) : view.text, date, axis: week.map((d) => ({ day: d, today: d === date })) };
   },
 };
 
@@ -220,8 +220,8 @@ function todayView(db: DatabaseSync, date: string, timeZone: string | undefined)
   // all of them only when every habit is done, and at least one when any is.
   const lit = (n: number) => (count === total ? n : count === 0 ? 0 : Math.min(n - 1, Math.max(1, Math.round((count / total) * n))));
   const chain = (n: number) => (total <= n ? rows.map((r) => ({ on: r.done })) : Array.from({ length: n }, (_, i) => ({ on: i < lit(n) })));
-  // The day's name goes before it, in each version's words (up to 2,000 characters in all).
-  const text = total ? `${count} of ${total} habits done today. ${rows.map((r) => `${r.name}: ${r.done ? "done" : "not yet"}${r.streak ? `, ${r.streak}-day streak` : ""}.`).join(" ")}`.slice(0, 1980) : "No habits yet.";
+  // The day's name goes before it, in each version's words, and each version cuts it at 2,000 characters.
+  const text = total ? `${count} of ${total} habits done today. ${rows.map((r) => `${r.name}: ${r.done ? "done" : "not yet"}${r.streak ? `, ${r.streak}-day streak` : ""}.`).join(" ")}` : "No habits yet.";
   return {
     text,
     week,

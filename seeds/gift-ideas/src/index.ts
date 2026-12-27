@@ -700,15 +700,15 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
   }),
 
   // The widget Gift Ideas draws itself (ui/widgets/upcoming.html): this returns what fills it, and its plain words.
-  "widget_upcoming@2": (input: { today?: string }, ctx: Ctx) => upcomingWidget(input, ctx, "en-GB"),
+  "widget_upcoming@2": (input: { today?: string }, ctx: Ctx) => upcomingWidget(input, ctx, "en-GB", false),
 
   // The same widget with its far dates as dates (ABI 2.9): its layout's <time> writes them out in the reader's language.
   // Its plain words, and the ring's months, are in the owner's (ctx.locale).
-  "widget_upcoming@3": (input: { today?: string }, ctx: Ctx) => upcomingWidget(input, ctx, ctx.locale),
+  "widget_upcoming@3": (input: { today?: string }, ctx: Ctx) => upcomingWidget(input, ctx, ctx.locale, true),
 };
 
 /** The upcoming widget's data: its words in `locale`, and each row's date as a date too, for a layout's <time>. */
-function upcomingWidget(input: { today?: string }, ctx: Ctx, locale: string | undefined) {
+function upcomingWidget(input: { today?: string }, ctx: Ctx, locale: string | undefined, withDate: boolean) {
   const today = resolveToday(input.today, ctx.timeZone);
   const stored = preparedRows(ctx.db, today);
   const list = upcomingFor(ctx.db, today);
@@ -739,8 +739,7 @@ function upcomingWidget(input: { today?: string }, ctx: Ctx, locale: string | un
       status: u.person_id === null ? "" : shared ? `${bought} of ${g.length} bought` : statusOf(u),
       when: u.days_until === 0 ? "today" : u.days_until === 1 ? "tomorrow" : u.days_until <= 30 ? `${u.days_until} d` : formatDay(u.date, locale),
       // Past a month, a date: a layout of version 3 writes it out (<time datetime="{{date}}">) in the reader's words.
-      date: u.date,
-      far: u.days_until > 30,
+      ...(withDate ? { date: u.date, far: u.days_until > 30 } : {}),
       soon: worst.person_id !== null && worst.ready === "none" && u.days_until <= 21,
       cls: giftState(worst),
       days: u.days_until,
