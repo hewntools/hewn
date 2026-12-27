@@ -599,7 +599,7 @@
   }
  },
  {
-  "name": "a task fixed to a time zone (a Z date), with no zone from the browser: its day and time in the zone Todoist gives",
+  "name": "a task fixed to a time zone (a Z date): its day and time in the owner's zone (UTC in a test), not the task's",
   "operation": "refresh",
   "calls": {
    "todoist/list_tasks@1": {
@@ -654,15 +654,15 @@
    "overdue": [
     {
      "id": "z1",
-     "due_date": "2020-01-02",
-     "time": "05:00",
+     "due_date": "2020-01-01",
+     "time": "20:00",
      "overdue": true
     }
    ]
   }
  },
  {
-  "name": "with the owner's zone from the browser: its day and time there",
+  "name": "a zone a page sends (as before 0.5.0) isn't used: the owner's comes with the call",
   "operation": "refresh",
   "input": {
    "timezone": "Europe/Stockholm"
@@ -721,73 +721,9 @@
     {
      "id": "z1",
      "due_date": "2020-01-01",
-     "time": "21:00"
+     "time": "20:00"
     }
    ]
-  }
- },
- {
-  "name": "a zone this runtime doesn't know is left out: the one kept before stays",
-  "operation": "refresh",
-  "input": {
-   "timezone": "Not/AZone"
-  },
-  "expect": {
-   "overdue": [
-    {
-     "id": "z1",
-     "due_date": "2020-01-01",
-     "time": "21:00"
-    }
-   ]
-  },
-  "calls": {
-   "todoist/list_tasks@1": {
-    "filter": "today | overdue",
-    "tasks": [
-     {
-      "id": "z1",
-      "content": "Call the Tokyo office",
-      "description": "",
-      "project_id": "p2",
-      "section_id": null,
-      "parent_id": null,
-      "labels": [],
-      "priority": 4,
-      "due": {
-       "date": "2020-01-01T20:00:00Z",
-       "string": "Jan 2 5am",
-       "is_recurring": false,
-       "timezone": "Asia/Tokyo"
-      },
-      "completed": false,
-      "added_at": null,
-      "url": "https://app.todoist.com/app/task/z1"
-     }
-    ],
-    "next_cursor": null
-   },
-   "todoist/list_projects@1": {
-    "projects": [
-     {
-      "id": "p1",
-      "name": "Home",
-      "parent_id": null,
-      "is_inbox": false,
-      "is_favorite": false,
-      "url": "https://app.todoist.com/app/project/p1"
-     },
-     {
-      "id": "p2",
-      "name": "Work",
-      "parent_id": null,
-      "is_inbox": false,
-      "is_favorite": false,
-      "url": "https://app.todoist.com/app/project/p2"
-     }
-    ],
-    "next_cursor": null
-   }
   }
  }
 ]

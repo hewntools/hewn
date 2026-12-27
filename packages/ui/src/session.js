@@ -25,16 +25,35 @@
     mine = null;
     if ((t === "light" || t === "dark") && root.dataset.theme === undefined) root.dataset.theme = root.style.colorScheme = mine = t;
   };
+  // The owner's way of writing dates and time zone (Settings › General), for a page to write dates as Home does:
+  // hewn.locale and hewn.timeZone. They come with the session and are kept beside it in window.name, for a
+  // reload. One that doesn't parse is left out: the page then has the browser's own.
+  let local = {};
+  const known = (locale, timeZone) => {
+    const out = {};
+    try {
+      if (locale) out.locale = Intl.getCanonicalLocales(locale)[0];
+    } catch {}
+    try {
+      if (timeZone) out.timeZone = new Intl.DateTimeFormat("en", { timeZone }).resolvedOptions().timeZone;
+    } catch {}
+    return out;
+  };
+  const keep = (token) => (window.name = NAME + (local.locale || local.timeZone ? [token, local.locale ?? "", local.timeZone ?? ""].join("\n") : token));
   const m = /(?:^#|&)hewn_session=([^&]+)/.exec(location.hash);
   if (m) {
     memory = decodeURIComponent(m[1]);
-    window.name = NAME + memory;
+    const arg = (k) => { const v = new RegExp(`&${k}=([^&]+)`).exec(location.hash)?.[1]; return v && decodeURIComponent(v); };
+    local = known(arg("locale"), arg("zone"));
+    keep(memory);
     setTheme(/&theme=(light|dark)(?:&|$)/.exec(location.hash)?.[1]);
     // A widget's tap opens the UI at a section (`ui#today`): the page sees that as its fragment.
     const section = /&section=([A-Za-z0-9_-]{1,40})(?:&|$)/.exec(location.hash)?.[1];
     history.replaceState(null, "", location.pathname + location.search + (section ? `#${section}` : ""));
   } else if (window.name.startsWith(NAME)) {
-    memory = window.name.slice(NAME.length);
+    const [token, locale, timeZone] = window.name.slice(NAME.length).split("\n");
+    memory = token;
+    local = known(locale, timeZone);
   }
 
   // window.name outlives the page within this frame: a page on another site loaded here could
@@ -121,7 +140,7 @@
       const session = res.ok ? (await res.json()).session : null;
       if (typeof session !== "string") return false;
       memory = session;
-      window.name = NAME + session;
+      keep(session);
       return true;
     })()
       .catch(() => false)
@@ -280,6 +299,9 @@
     call: (operation, input = {}) =>
       fetch("/api/invoke", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ operation, input }) }).then((r) => r.json()),
     manifest: () => fetch("/api/manifest").then((r) => r.json()),
+    /** The owner's way of writing dates ("en-SE"), and time zone ("Europe/Stockholm"); undefined is the browser's own. */
+    locale: local.locale,
+    timeZone: local.timeZone,
     embedded: window.top !== window.self,
   };
 })();

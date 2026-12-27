@@ -15,10 +15,10 @@
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
   const plural = (n, one, many) => (n === 1 ? one : many);
-  const fmtWeekday = new Intl.DateTimeFormat(undefined, { weekday: "long" });
-  const fmtDate = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long", year: "numeric" });
-  const fmtShort = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
-  const fmtWd = new Intl.DateTimeFormat(undefined, { weekday: "narrow" });
+  const fmtWeekday = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "long" });
+  const fmtDate = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "long", year: "numeric" });
+  const fmtShort = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short" });
+  const fmtWd = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "narrow" });
   const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
   /** The five Monday-aligned weeks ending with the week that holds `today`. */

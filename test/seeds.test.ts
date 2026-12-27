@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, mock, test } from "node:test";
 import { type Agent, SCOPES, USER } from "@hewntools/core/auth.ts";
 import { listingSecretProblems, packBundle, readSample, scanFiles, suggestedScheduleProblems, unpackBundle } from "@hewntools/core/bundle.ts";
 import { text } from "@hewntools/core/files.ts";
+import { writeConfig } from "@hewntools/cli/config.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
 import { BLUR_PAD, widgetData as auroraWidget } from "../seeds/aurora-watch/src/widget.ts";
 import { operations as dailyBrief } from "../seeds/daily-brief/src/index.ts";
@@ -344,9 +345,13 @@ describe("seeds", () => {
     // The widget is drawn by the tool: its tick checks in the next open habit (data-run="check_in@1" with its id).
     const w = await call("habits", "widget_today");
     assert.deepEqual(w.next, { id: habitId, name: "Stretch" });
-    // The small size names the day short: "Wednesday 23 Dec" doesn't fit beside the tool's icon.
-    assert.match(w.wd, /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/);
-    assert.equal(w.wd, w.weekday.slice(0, 3));
+    // Version 2 sends today as a date: its layout's <time>s write the day out (ABI 2.9).
+    assert.match(w.date, /^\d{4}-\d{2}-\d{2}$/);
+    assert.equal(w.axis.length, 7);
+    // Version 1 names the day short at the small size: "Wednesday 23 Dec" doesn't fit beside the tool's icon.
+    const v1 = (await t.platform.invoke(USER, { capabilityId: "habits", operation: "widget_today", operationVersion: 1, input: {} })).result as any;
+    assert.match(v1.wd, /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/);
+    assert.equal(v1.wd, v1.weekday.slice(0, 3));
     assert.match(w.text, /: 0 of 1 habits done today\. Stretch: not yet\.$/);
     await call("habits", "check_in", { habitId: w.next.id });
     const after = await call("habits", "widget_today");
@@ -1249,7 +1254,8 @@ describe("seeds", () => {
         d.setDate(d.getDate() + n);
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       };
-      const heading = () => `Your brief for ${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}.`;
+      // In the owner's language and zone (ctx.locale, ctx.timeZone): en-US and this machine's zone in a test.
+      const heading = () => `Your brief for ${new Date().toLocaleDateString("en-US", { weekday: "long", day: "numeric", month: "long" })}.`;
       /** The Telegram connection, set up and paired with Ada's chat; `blocked` makes Telegram refuse to deliver. */
       const paired = async () => {
         await setUp();
@@ -2234,8 +2240,10 @@ describe("seeds", () => {
         const fake = garmin();
         try {
           // Today a day or two apart: the window moves on between the two reads (UTC−12, then UTC+14).
-          const first = await call("garmin-trend", "refresh", { timezone: "Etc/GMT+12" });
-          const second = await call("garmin-trend", "refresh", { timezone: "Etc/GMT-14" });
+          writeConfig(t.home, { timeZone: "Etc/GMT+12" });
+          const first = await call("garmin-trend", "refresh");
+          writeConfig(t.home, { timeZone: "Etc/GMT-14" });
+          const second = await call("garmin-trend", "refresh");
           assert.ok(first.days[0].date < second.days[0].date, `${first.days[0].date} → ${second.days[0].date}`);
           const db = new DatabaseSync(join(t.home.capabilities, "garmin-trend", "state.db"), { readOnly: true });
           try {
@@ -2952,23 +2960,24 @@ describe("seeds", () => {
         }
       });
 
-      test("a tick just after midnight is today's in the owner's zone, kept before or after it, and only until their midnight", async (c) => {
+      test("a tick just after midnight is today's in the owner's zone, and only until their midnight", async (c) => {
         // 23:30 UTC is 00:30 the next day in Stockholm: its own test cases pass at this hour too (they run at install).
-        // The runtime's own zone is UTC, as on a host: a zone the owner's browser hasn't sent yet is counted in it.
+        // The runtime's own zone is UTC, as on a host: the owner's (Settings, ctx.timeZone) is what counts.
         const tz = process.env.TZ;
         process.env.TZ = "UTC";
         c.after(() => (tz === undefined ? delete process.env.TZ : (process.env.TZ = tz)));
         c.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-23T23:30:00Z") });
+        writeConfig(t.home, { timeZone: "Europe/Stockholm" });
         await connect();
         await backlogTool();
         const open = { list: [item(ITEM, "Milk"), item(ITEM2, "Eggs")] };
         const fake = live(open);
         try {
           await call("notion-backlog", "choose", { database_id: DB, done_property: "Status" });
-          // An agent ticks it off before the owner's browser has sent its zone; the screen opens after.
           await call("notion-backlog", "tick", { id: ITEM });
-          assert.deepEqual(ids(await call("notion-backlog", "backlog", { timezone: "Europe/Stockholm" })), [[ITEM2], [ITEM]]);
-          assert.deepEqual(ids(await call("notion-backlog", "refresh", { timezone: "Europe/Stockholm" })), [[ITEM2], [ITEM]]);
+          assert.deepEqual(ids(await call("notion-backlog", "backlog")), [[ITEM2], [ITEM]]);
+          // A zone a page sends, as before 0.5.0, isn't used.
+          assert.deepEqual(ids(await call("notion-backlog", "refresh", { timezone: "America/Los_Angeles" })), [[ITEM2], [ITEM]]);
           // 23:30 in Stockholm, a new day in UTC: still today's.
           c.mock.timers.setTime(Date.parse("2026-12-24T22:30:00Z"));
           assert.deepEqual(ids(await call("notion-backlog", "backlog")), [[ITEM2], [ITEM]]);

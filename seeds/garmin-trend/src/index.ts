@@ -4,7 +4,8 @@
 // the 21 before. It only reads from Garmin.
 import type { DatabaseSync } from "node:sqlite";
 
-type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown> };
+/** What an operation gets: its database, calls to the connection, and the owner's time zone and language (ABI 2.9). */
+type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown>; timeZone?: string; locale?: string };
 
 type Night = { date: string | null; sleep_s: number | null; deep_s: number | null; light_s: number | null; rem_s: number | null; awake_s: number | null; score: number | null; avg_stress: number | null };
 type StepDay = { date: string | null; steps: number | null; goal: number | null };
@@ -53,17 +54,19 @@ function knownZone(zone: unknown): string | undefined {
     return undefined;
   }
 }
-/** Today (YYYY-MM-DD) in the owner's time zone, the one their browser sent (kept); else the runtime's, UTC on the host. */
+/**
+ * The owner's time zone (ctx.timeZone, ABI 2.9) for each call, kept with that call's own handle on the database
+ * (`operations` below), so whatever is passed the handle counts days in the right zone, and calls running at once each
+ * keep their own. (The zone a page sent before 0.5.0, kept in a row, isn't read any more.)
+ */
+const zones = new WeakMap<object, string | undefined>();
+const zoneOf = (db: DatabaseSync): string | undefined => zones.get(db);
+/** Today (YYYY-MM-DD) in the owner's time zone (`zoneOf`). */
 function today(db: DatabaseSync): string {
-  const zone = knownZone((db.prepare("SELECT zone FROM fetches WHERE one = 1").get() as { zone: string | null }).zone);
+  const zone = zoneOf(db);
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "01";
   return `${part("year")}-${part("month")}-${part("day")}`;
-}
-/** Keep the time zone the owner's browser sent, when this runtime knows it. */
-function keepZone(db: DatabaseSync, input: unknown) {
-  const zone = knownZone((input as { timezone?: unknown } | null)?.timezone);
-  if (zone) db.prepare("UPDATE fetches SET zone = ? WHERE one = 1").run(zone);
 }
 /** `date` (YYYY-MM-DD) moved by `n` calendar days, counted at noon so DST changes don't matter. */
 const addDays = (date: string, n: number) => {
@@ -297,15 +300,14 @@ async function refresh(ctx: Ctx) {
 /** A day saved here: its date counted from today (in_days), or given (date). */
 type SavedDay = Partial<Omit<Day, "date" | "kinds">> & { date?: string; in_days?: number; kinds?: Record<string, number> };
 
-export const operations = {
-  async "refresh@1"(input: { timezone?: string }, ctx: Ctx) {
-    keepZone(ctx.db, input);
+const ops = {
+  // `timezone`, which a page sent before 0.5.0, is taken and not used: the owner's comes with every call (ctx.timeZone).
+  async "refresh@1"(_input: { timezone?: string }, ctx: Ctx) {
     await refresh(ctx);
     return view(ctx.db);
   },
 
-  "trend@1"(input: { timezone?: string }, { db }: Ctx) {
-    keepZone(db, input);
+  "trend@1"(_input: { timezone?: string }, { db }: Ctx) {
     return view(db);
   },
 
@@ -321,7 +323,7 @@ export const operations = {
     return view(db);
   },
 
-  "brief_lines@1"(_input: Record<string, never>, { db }: Ctx) {
+  "brief_lines@1"(_input: Record<string, never>, { db, locale }: Ctx) {
     const v = view(db);
     if (v.refreshed_at === null) return { lines: [] };
     const lines: { id: string; label: string; text: string }[] = [];
@@ -333,8 +335,8 @@ export const operations = {
         n.bb_charged !== null ? `Body Battery +${Math.round(n.bb_charged)}` : null,
       ].filter(Boolean);
       // Last night only when it's today's; an older one (the watch not synced yet, a brief before the morning's read)
-      // by its weekday: it is yesterday's at most, and a weekday reads the same in every locale's order.
-      const night = n.date === v.today ? "Last night" : `The night to ${new Intl.DateTimeFormat("en", { weekday: "long", timeZone: "UTC" }).format(new Date(`${n.date}T12:00:00Z`))}`;
+      // by its weekday: it is yesterday's at most. The weekday is written in the owner's language (ctx.locale), as the dates are.
+      const night = n.date === v.today ? "Last night" : `The night to ${new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" }).format(new Date(`${n.date}T12:00:00Z`))}`;
       if (parts.length) lines.push({ id: "last_night", label: "Last night", text: `${night}: ${parts.join(", ")}.` });
     }
     const w = v.weeks[3]!;
@@ -373,3 +375,16 @@ export const operations = {
     };
   },
 };
+
+/** Each operation with its own handle on the database, which carries the owner's zone (`zoneOf`). */
+export const operations = Object.fromEntries(
+  Object.entries(ops).map(([key, op]) => [
+    key,
+    (input: never, ctx: Ctx) => {
+      const db = new Proxy(ctx.db, { get: (t, k) => (typeof Reflect.get(t, k, t) === "function" ? Reflect.get(t, k, t).bind(t) : Reflect.get(t, k, t)) });
+      zones.set(db, knownZone(ctx.timeZone));
+      // The rest of ctx as it is: read through it, so nothing is read before the operation reads it.
+      return (op as (i: never, c: Ctx) => unknown)(input, Object.create(ctx, { db: { value: db } }));
+    },
+  ]),
+) as typeof ops;
