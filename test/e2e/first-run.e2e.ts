@@ -3374,7 +3374,7 @@ export const operations = {
     await page.goto(`${web}/#/`);
     await tile.click();
     await card.getByRole("button", { name: "Allow", exact: true }).click();
-    await page.locator(".card", { hasText: "UI Counter is ready" }).getByRole("button", { name: "Open" }).click();
+    await page.locator(".card", { has: page.locator(".build-title", { hasText: /^UI Counter is ready$/ }) }).getByRole("button", { name: "Open" }).click();
     await page.waitForURL(/#\/app\/ui-counter/);
     const now = (await sv.admin("call", { method: "list", args: [] })).result.find((c: any) => c.id === "ui-counter");
     if (!/, and again$/.test(now?.purpose)) throw new Error(`purpose ${now?.purpose}`);
@@ -10110,9 +10110,9 @@ export const operations = {
       // A version's page of a tool with a long name: the way back to the tool, its name in the top bar (the steward, #784),
       // stays inside the screen.
       await p.goto(`${web}/#/c/ui-counter/v/1`);
-      const back = p.locator(".topbar-left .glass-bar a .cap-ref");
-      await back.waitFor();
-      const named = (await back.textContent())!.trim();
+      // Its name alone, as it's put back after: the link's text also has the icon's letters ("UC"), which aren't the name.
+      const named = "UI Counter";
+      await p.locator(".topbar-left .glass-bar a .cap-ref > span:last-child", { hasText: /^UI Counter$/ }).waitFor();
       const rename = (to: string) =>
         p.evaluate(async (to: string) => {
           const r = await fetch("/api/capabilities/ui-counter/rename", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ name: to }) });
@@ -11216,15 +11216,15 @@ export const operations = {
     // A change: it waits for CITY, and the version live now keeps working.
     const warning = card.locator(".notice.warn", { hasText: "once your city is filled in" });
     // The tool is named with its glyph (an icon with no pixel glyph has its letters: the pattern lets them be).
-    await warning.getByText(/^This change goes live once your city is filled in, so Allow waits until it is\. \S* ?UI Counter keeps working as it is\.$/).waitFor();
-    await warning.locator(".cap-ref", { hasText: "UI Counter" }).waitFor();
+    await warning.getByText(/^This change goes live once your city is filled in, so Allow waits until it is\. (UC)?UI Counter keeps working as it is\.$/).waitFor();
+    await warning.locator(".cap-ref", { hasText: /^(UC)?UI Counter$/ }).waitFor();
     // Switched off, the warning names what won't work (and the row says so); back on, neither does.
     await hostRow.locator("input.switch").uncheck();
     // A change to a tool that works now: switched off, the whole tool stops (a tool not ready takes no calls).
-    await card.locator(".notice.warn").getByText(/Once it's live, \S* ?UI Counter stops working until you allow it to reach api\.example\.com, on the Info page\./).waitFor();
+    await card.locator(".notice.warn").getByText(/Once it's live, (UC)?UI Counter stops working until you allow it to reach api\.example\.com, on the Info page\./).waitFor();
     // CITY is still empty: the change waits for it, and "keeps working" isn't said beside "stops working".
     await card.locator(".notice.warn").getByText("This change goes live once your city is filled in, so Allow waits until it is.", { exact: true }).waitFor();
-    await hostRow.getByText(/Switched off: \S* ?UI Counter stops working without it\./).waitFor();
+    await hostRow.getByText(/Switched off: (UC)?UI Counter stops working without it\./).waitFor();
     await hostRow.locator("input.switch").check();
     if (await card.getByText("allow it to reach api.example.com").count()) throw new Error("the switched-off warning stays after switching it back on");
     if (await hostRow.getByText("Switched off").isVisible()) throw new Error("the row still says it's switched off");
@@ -11232,7 +11232,7 @@ export const operations = {
     await card.getByLabel("Your city").fill("Umeå");
     if (await card.locator(".notice.warn").isVisible()) throw new Error("a warning stays with everything filled in and switched on");
     await yes.click();
-    await page.locator(".card", { hasText: "UI Counter is ready" }).waitFor();
+    await page.locator(".card", { has: page.locator(".build-title", { hasText: /^UI Counter is ready$/ }) }).waitFor();
     await page.waitForTimeout(800);
     if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened after Allow");
     const ready = (await sv.admin("call", { method: "readiness", args: ["ui-counter"] })).result;
@@ -11270,7 +11270,7 @@ export const operations = {
     if (await card.getByText("stops working").count()) throw new Error("switching off an optional tool warns that it stops working");
     if (await row.getByText("Switched off").count()) throw new Error("the optional row says what switching it off breaks");
     await card.getByRole("button", { name: "Allow", exact: true }).click();
-    await page.locator(".card", { hasText: "UI Counter is ready" }).waitFor();
+    await page.locator(".card", { has: page.locator(".build-title", { hasText: /^UI Counter is ready$/ }) }).waitFor();
     const ready = (await sv.admin("call", { method: "readiness", args: ["ui-counter"] })).result;
     if (!ready.ready) throw new Error(`a no to an optional tool held it back: ${JSON.stringify(ready)}`);
   });
