@@ -60,14 +60,14 @@ export class Data extends Domain {
    * the newer migrations aren't safe for older code, or if a capability that uses this one relies
    * on an operation the target version doesn't have. State is kept as is (migrations are additive).
    */
-  async rollback(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number }> {
+  async rollback(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number; words: string }> {
     requireOwner(owner);
     this.visibleActive(owner, capabilityId);
     // After a version going live now, never during it (its migrations, then its activation, are one step).
     return this.platform.promotionLock(capabilityId, () => this.rollbackNow(owner, capabilityId, version), `${capabilityId} is being rolled back`);
   }
 
-  private async rollbackNow(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number }> {
+  private async rollbackNow(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number; words: string }> {
     const cap = this.visibleActive(owner, capabilityId);
     const from = cap.activeVersion!;
     const to = version ?? from - 1;
@@ -87,9 +87,11 @@ export class Data extends Domain {
     this.registry.activate(capabilityId, to);
     // Its widgets draw with that version's code.
     this.platform.changes.data(capabilityId);
-    this.registry.addLifecycleEvent(capabilityId, "rollback", `v${this.platform.shownNumber(capabilityId, from)} → v${this.platform.shownNumber(capabilityId, to)}`, owner.id);
+    // In words as the owner sees the versions (#791); Hewn's own from and to go with it, for what reads the record.
+    const words = `${this.platform.shownWords(capabilityId, from)} → ${this.platform.shownWords(capabilityId, to)}`;
+    this.registry.addLifecycleEvent(capabilityId, "rollback", words, owner.id, { from, to });
     this.logger(`${capabilityId} rolled back v${from} → v${to} by ${owner.id}`);
-    return { from, to };
+    return { from, to, words };
   }
 
   /**

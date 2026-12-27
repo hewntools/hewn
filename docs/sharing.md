@@ -25,7 +25,7 @@ Two things stop a share (a file and a link alike):
 - **One of your own secrets is in the code, or anything shaped like one:** a secret you gave any of your apps, a model provider's secret, or something like `sk-…`, a GitHub, Slack or AWS token, a JWT or a private key (no Hewn would install it). Share… lists each by file and line, and **Change…** asks the builder to take them all out. Share again once the new version is live.
 - **No sample data.** **Ask builder** adds it, or **Write it yourself**. A [connection](connections.md) shares without it; its sign-in never travels.
 
-From the terminal: `hewn share <id> [--version N] [--out file]` prints the same findings and writes the file unless something stops it.
+From the terminal: `hewn share <id> [--version N] [--out file]` prints the same findings and writes the file unless something stops it. `--version N` counts versions the way [`hewn rollback`](building-tools.md#from-the-terminal) does, from v1 at the install, so it can differ from the chip: the first line names both.
 
 ![Share Running Log: a version picker, its contents (its sample data, always included), its license (MIT, with the copyright line and a field for your name), Download and Link, and one link that works for 7 more days with Revoke](images/share.png)
 

@@ -41,6 +41,8 @@ export interface ShareCheck {
   id: string;
   name: string;
   version: number;
+  /** The number the owner sees on it, and that the file carries (#784): `version` is Hewn's own (`hewn share --version`). */
+  shown: number;
   versions: number[];
   files: number;
   findings: Finding[];
@@ -277,6 +279,7 @@ export class Sharing extends Domain {
       id: capabilityId,
       name: cap.displayName ?? cap.name,
       version: v,
+      shown: this.platform.shownNumber(capabilityId, v),
       versions: this.registry.versions(capabilityId).map((x) => x.version),
       files: Object.keys(files).length,
       findings,

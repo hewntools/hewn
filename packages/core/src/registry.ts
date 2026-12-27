@@ -609,6 +609,7 @@ const ADDED_COLUMNS: [string, string, string][] = [
   ["build_models", "ran_on", "TEXT"],
   ["build_context", "thread", "TEXT"],
   ["grants", "answered_by", "TEXT"],
+  ["lifecycle_events", "data", "TEXT"],
 ];
 
 /** Platform metadata store. Capability state lives elsewhere (one DB per capability). */
@@ -1620,8 +1621,8 @@ export class Registry {
   }
 
   /** Lifecycle actions for the activity timeline: delete, restore, rollback, purge …, and Hewn's own (stalled, suspend). */
-  addLifecycleEvent(capabilityId: string, action: "delete" | "restore" | "rollback" | "purge" | "schedule" | "start-over" | "sample" | "share" | "stalled" | "held-up" | "suspend" | "resume" | "logs" | "key-lock" | "update-undone", detail: string, actor: string) {
-    this.db.prepare("INSERT INTO lifecycle_events (capability_id, action, detail, actor, at) VALUES (?, ?, ?, ?, ?)").run(capabilityId, action, detail, actor, now());
+  addLifecycleEvent(capabilityId: string, action: "delete" | "restore" | "rollback" | "purge" | "schedule" | "start-over" | "sample" | "share" | "stalled" | "held-up" | "suspend" | "resume" | "logs" | "key-lock" | "update-undone", detail: string, actor: string, data?: Record<string, number | string>) {
+    this.db.prepare("INSERT INTO lifecycle_events (capability_id, action, detail, actor, at, data) VALUES (?, ?, ?, ?, ?, ?)").run(capabilityId, action, detail, actor, now(), data ? JSON.stringify(data) : null);
   }
 
   /** An agent read a tool's call log: one row per agent and tool while it keeps reading (within an hour of its last), counting the reads. */
@@ -1637,7 +1638,8 @@ export class Registry {
       .all(limit)
       .map((r) => {
         const x = r as Row;
-        return { capabilityId: x.capability_id as string, action: x.action as string, detail: x.detail as string, actor: x.actor as string, at: x.at as string };
+        // `data`: what the line says in words, for Hewn to read rather than the words (a rollback's own from and to, #791).
+        return { capabilityId: x.capability_id as string, action: x.action as string, detail: x.detail as string, actor: x.actor as string, at: x.at as string, ...(x.data ? { data: JSON.parse(x.data as string) as Record<string, number | string> } : {}) };
       });
   }
 

@@ -401,8 +401,13 @@ describe("sharing: a tool as a file", () => {
     assert.equal(await sharedAs(2), 1, "the fork, at its own number");
     const shared = other.platform.registry.lifecycleEvents().filter((e) => e.action === "share").map((e) => e.detail);
     assert.ok(shared.some((d) => d.startsWith("v2 as a file")) && shared.some((d) => d.startsWith("v1 as a file")), JSON.stringify(shared));
-    await other.platform.rollback(USER, "running-log", 1);
-    assert.ok(other.platform.registry.lifecycleEvents().some((e) => e.action === "rollback" && e.detail === "v1 → v2"), "from the fork's v1 to the file's v2");
+    const back = await other.platform.rollback(USER, "running-log", 1);
+    // The installed one says where it came from, as the Restore dialog does (#791): a fork's v1 can sit beside an
+    // install's v1. Hewn's own numbers go in the record, for what reads it.
+    assert.deepEqual(back, { from: 2, to: 1, words: "v1 → v2 from a file" });
+    const line = other.platform.registry.lifecycleEvents().find((e) => e.action === "rollback");
+    assert.equal(line?.detail, "v1 → v2 from a file", "from the fork's v1 to the file's v2");
+    assert.deepEqual(line?.data, { from: 2, to: 1 });
     // A fork counts once (the steward, #784): a change after the restore goes on from the fork's last number, its v2,
     // and goes out as that.
     const after = await other.build(
