@@ -2656,9 +2656,11 @@ try {
             seen += len;
           }
           const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
-          return { right: all.getBoundingClientRect().right, button: li.querySelector("button")!.getBoundingClientRect().left, lines: tops.size };
+          const b = li.querySelector("button")!.getBoundingClientRect();
+          return { right: all.getBoundingClientRect().right, bottom: all.getBoundingClientRect().bottom, button: b.left, buttonTop: b.top, lines: tops.size };
         }, host);
-        if (drawn.right > drawn.button + 0.5) throw new Error(`${host}: the words run under the row's buttons: ${JSON.stringify(drawn)}`);
+        // On a phone a row's two buttons go on a line of their own under the words (#653): then the words have the row's width.
+        if (drawn.right > drawn.button + 0.5 && drawn.bottom > drawn.buttonTop + 0.5) throw new Error(`${host}: the words run under the row's buttons: ${JSON.stringify(drawn)}`);
         if (host === "api.met.no" && drawn.lines !== 1) throw new Error(`api.met.no is split over ${drawn.lines} lines, though it fits on one`);
       }
     } finally {
