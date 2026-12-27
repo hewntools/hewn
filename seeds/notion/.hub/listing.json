@@ -13,7 +13,7 @@
     },
     {
       "version": 2,
-      "line": "Mark an item not done again",
+      "line": "Mark an item not done again, and setup steps for its secret",
       "date": "2026-12-26"
     }
   ],

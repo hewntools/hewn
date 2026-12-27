@@ -15,7 +15,14 @@
     "secrets": [
       {
         "name": "GITHUB_TOKEN",
-        "description": "A fine-grained token with Public repositories and no permissions. Make one at github.com/settings/personal-access-tokens/new."
+        "description": "A fine-grained token with Public repositories and no permissions. Make one at github.com/settings/personal-access-tokens/new.",
+        "steps": [
+          {"text": "Open [GitHub's page for a new fine-grained token], and sign in if it asks.", "link": "https://github.com/settings/personal-access-tokens/new"},
+          {"text": "Name it Hewn, and choose when it expires."},
+          {"text": "Under Repository access, choose Public repositories."},
+          {"text": "Leave every permission off, so the token can only read."},
+          {"text": "Choose Generate token, and copy it."}
+        ]
       }
     ]
   },
