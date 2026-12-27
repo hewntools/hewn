@@ -6,7 +6,7 @@ They have a page of their own: **Connections** in the top bar.
 
 ## Getting one
 
-Five ship with Hewn, under **+ New** › **Install** › **Official Apps**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection), [Garmin](#hewns-garmin-connection) and [Notion](#hewns-notion-connection).
+Six ship with Hewn, under **+ New** › **Install** › **Official Apps**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection), [Garmin](#hewns-garmin-connection), [Notion](#hewns-notion-connection) and [Ghost](#hewns-ghost-connection).
 
 To let an app use your account with a service, mention the service when you ask for the app:
 
@@ -202,6 +202,25 @@ Notion Backlog, in Official Apps, keeps one Notion database as a backlog, throug
 - **Your agents and Daily Brief:** `backlog`, `tick` and `add` give agents you allow the same list and the same two actions. `tick` takes only an open item of the backlog's database; any other page is refused and left as it is. [Daily Brief](#daily-brief) gets a line: how many items are open, and the next three.
 
 It deletes and archives nothing in Notion.
+
+## Hewn's Ghost connection
+
+Hewn's own Ghost connection reads posts on your Ghost site and writes drafts:
+- **list_posts:** your posts, newest change first, a page at a time; drafts, published or scheduled posts, or all, by words in the title or by a tag. Each has a link on the site and in the Ghost editor, the excerpt and tags.
+- **get_post:** one post, body included, as HTML.
+- **create_draft:** a draft with a title and, if you give them, a body in HTML, an excerpt and tags.
+
+It never publishes, schedules, changes or deletes a post. A draft it writes stays a draft until you publish it in Ghost.
+
+It asks for two things:
+- **Your site address,** as a setting, such as https://example.ghost.io. That host is the one host it reaches.
+- **An Admin API key.** In Ghost Admin, open **Settings** › **Integrations**, choose **Add custom integration**, name it Hewn, and copy the **Admin API key**.
+
+Paste both in **Set up** on the connection page in Connections. A key Ghost refuses (wrong, or the integration deleted) shows as **expired**, with where to make a new one.
+
+An Admin API key from Ghost can do more than this connection does: it could publish and delete. The connection has no operation for that. If you stop using it, delete the integration in Ghost.
+
+On its own it shows nothing on Home. Ask for an app that uses it ("Draft a post in Ghost from my notes"), or let an agent call it.
 
 ## Health
 
