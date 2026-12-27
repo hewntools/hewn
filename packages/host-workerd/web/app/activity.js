@@ -214,7 +214,7 @@ function activityRow(g, all, showCap) {
           ? [TIER_NAMES.includes(gWhat) ? `the ${gWhat} model` : modelName(gWhat)]
           : gKind === "secret"
             ? // The secret, not its id: "allowed ◇ GitHub to use the secret" (#653).
-              [ref ? "the secret" : "the app's secret"]
+              [ref ? "the secret" : "a secret"]
             : gKind === "host"
               ? [h("span", { class: "mono" }, gWhat)]
               : [g.grant];
