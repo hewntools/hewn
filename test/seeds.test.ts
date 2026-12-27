@@ -2633,6 +2633,37 @@ describe("seeds", () => {
     assert.deepEqual(await call("idea-tracker", "sample_rows"), { rows: 0 });
   });
 
+  test("plant log: Remove sample data takes the sample's plants and history and keeps yours (#667)", async () => {
+    await installFrom(t.platform, join(SEEDS, "plant-log"));
+    await t.platform.startOver(USER, "plant-log", { confirm: "plant-log", sample: true });
+    assert.deepEqual(await call("plant-log", "sample_rows"), { rows: 10 }, "5 plants, 3 waterings and 2 entries");
+    await t.platform.startOver(USER, "plant-log", { confirm: "plant-log", sample: true });
+    assert.deepEqual(await call("plant-log", "sample_rows"), { rows: 10 }, "Start over with it again: emptied first, not doubled");
+    // Yours: Fern edited, a note for Basil, and Monstera watered today, as the sample data did.
+    await call("plant-log", "update_plant", { id: 2, location: "Hallway" });
+    await call("plant-log", "log_event", { plant_id: 4, type: "note", text: "Pinched the tops" });
+    await call("plant-log", "water", { plant_ids: [1] });
+    assert.deepEqual(await call("plant-log", "remove_sample_data"), { removed: 6, plants: 2, events: 4 });
+    const plants = (await call("plant-log", "list_plants", {})).plants.map((p: { name: string }) => p.name).sort();
+    assert.deepEqual(plants, ["Basil", "Fern", "Monstera"]);
+    assert.deepEqual(await call("plant-log", "sample_rows"), { rows: 0 });
+  });
+
+  test("reading list: Remove sample data takes the sample's books and keeps yours (#667)", async () => {
+    await installFrom(t.platform, join(SEEDS, "reading-list"));
+    await t.platform.startOver(USER, "reading-list", { confirm: "reading-list", sample: true });
+    assert.deepEqual(await call("reading-list", "sample_rows"), { rows: 12 });
+    await t.platform.startOver(USER, "reading-list", { confirm: "reading-list", sample: true });
+    assert.deepEqual(await call("reading-list", "sample_rows"), { rows: 12 }, "Start over with it again: emptied first, not doubled");
+    // Yours: a book of your own, and sample Piranesi you started reading.
+    const mine = (await call("reading-list", "add_book", { title: "My Book" })).bookId;
+    await call("reading-list", "set_progress", { bookId: "piranesi", page: 20 });
+    assert.deepEqual(await call("reading-list", "remove_sample_data"), { removed: 11, books: 11 });
+    const books = (await call("reading-list", "list_books", {})).books.map((b: { bookId: string }) => b.bookId).sort();
+    assert.deepEqual(books, [mine, "piranesi"].sort());
+    assert.deepEqual(await call("reading-list", "sample_rows"), { rows: 0 });
+  });
+
   test("kid quotes: the widget's avatar is the name's first grapheme; Another only when another quote fits", async () => {
     await installFrom(t.platform, join(SEEDS, "kid-quotes"));
     await call("kid-quotes", "add_kid", { name: "🦊 Fox" });

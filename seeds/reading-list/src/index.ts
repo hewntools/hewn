@@ -3,7 +3,8 @@ import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
-type Ctx = { db: DatabaseSync };
+/** `sample`: a call from a sample replay (ABI 2.9), whose books are marked for Remove sample data. */
+type Ctx = { db: DatabaseSync; sample?: boolean };
 type Status = "want" | "reading" | "finished";
 type BookRow = {
   id: string;
@@ -107,10 +108,10 @@ function cloth(bookId: string): number {
 }
 
 export const operations = {
-  "add_book@1"(input: { title: string; author?: string; pages?: number; status?: "want" | "reading"; isbn?: string }, { db }: Ctx) {
+  "add_book@1"(input: { title: string; author?: string; pages?: number; status?: "want" | "reading"; isbn?: string }, { db, sample }: Ctx) {
     const isbn = cleanIsbn(input.isbn);
     const bookId = newBookId(db, input.title);
-    db.prepare("INSERT INTO books (id, title, author, status, pages, isbn, added_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+    db.prepare("INSERT INTO books (id, title, author, status, pages, isbn, added_at, sample) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(
       bookId,
       input.title,
       input.author ?? null,
@@ -118,24 +119,27 @@ export const operations = {
       input.pages ?? null,
       isbn,
       new Date().toISOString(),
+      sample ? 1 : 0,
     );
     return { bookId };
   },
 
-  "set_progress@1"(input: { bookId: string; page: number }, { db }: Ctx) {
+  "set_progress@1"(input: { bookId: string; page: number }, { db, sample }: Ctx) {
     const b = book(db, input.bookId);
     if (b.status === "finished") throw new Error(`"${b.title}" is already finished`);
     const page = b.pages ? Math.min(input.page, b.pages) : input.page;
-    db.prepare("UPDATE books SET page = ?, status = 'reading' WHERE id = ?").run(page, b.id);
+    // A sample book the owner reads on, finishes or gives an ISBN is theirs from then on: Remove sample data leaves it.
+    db.prepare("UPDATE books SET page = ?, status = 'reading', sample = sample AND ? WHERE id = ?").run(page, sample ? 1 : 0, b.id);
     return { bookId: b.id, page, percent: percent({ page, pages: b.pages }) };
   },
 
-  "finish_book@1"(input: { bookId: string; rating?: number; date?: string }, { db }: Ctx) {
+  "finish_book@1"(input: { bookId: string; rating?: number; date?: string }, { db, sample }: Ctx) {
     const b = book(db, input.bookId);
     const finishedOn = input.date ?? today();
-    db.prepare("UPDATE books SET status = 'finished', page = COALESCE(pages, page), rating = ?, finished_on = ? WHERE id = ?").run(
+    db.prepare("UPDATE books SET status = 'finished', page = COALESCE(pages, page), rating = ?, finished_on = ?, sample = sample AND ? WHERE id = ?").run(
       input.rating ?? null,
       finishedOn,
+      sample ? 1 : 0,
       b.id,
     );
     return { bookId: b.id, finishedOn };
@@ -198,10 +202,21 @@ export const operations = {
     return { bookId: b.bookId };
   },
 
-  "set_isbn@1"(input: { bookId: string; isbn: string | null }, { db }: Ctx) {
+  "sample_rows@1"(_input: {}, { db }: Ctx) {
+    return { rows: (db.prepare("SELECT COUNT(*) AS n FROM books WHERE sample = 1").get() as { n: number }).n };
+  },
+
+  "remove_sample_data@1"(_input: {}, { db }: Ctx) {
+    const books = Number(db.prepare("DELETE FROM books WHERE sample = 1").run().changes);
+    // Their covers go too, unless a book of the owner's has the same ISBN.
+    db.prepare("DELETE FROM covers WHERE isbn NOT IN (SELECT isbn FROM books WHERE isbn IS NOT NULL)").run();
+    return { removed: books, books };
+  },
+
+  "set_isbn@1"(input: { bookId: string; isbn: string | null }, { db, sample }: Ctx) {
     const b = book(db, input.bookId);
     const isbn = cleanIsbn(input.isbn);
-    db.prepare("UPDATE books SET isbn = ? WHERE id = ?").run(isbn, b.id);
+    db.prepare("UPDATE books SET isbn = ?, sample = sample AND ? WHERE id = ?").run(isbn, sample ? 1 : 0, b.id);
     // The old ISBN's cover goes with it, unless another book still has that ISBN.
     if (b.isbn && b.isbn !== isbn) db.prepare("DELETE FROM covers WHERE isbn = ? AND NOT EXISTS (SELECT 1 FROM books WHERE isbn = ?)").run(b.isbn, b.isbn);
     return { bookId: b.id, isbn, cover: coverState(db, isbn) };

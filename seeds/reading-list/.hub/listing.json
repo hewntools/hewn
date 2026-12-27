@@ -17,7 +17,7 @@
     },
     {
       "version": 3,
-      "line": "Covers from Open Library for books with an ISBN",
+      "line": "Covers from Open Library for books with an ISBN, and the sample data removed in one step",
       "date": "2026-12-26"
     }
   ],

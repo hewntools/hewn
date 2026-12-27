@@ -2,11 +2,12 @@
   "id": "plant-log",
   "name": "Plant Log",
   "purpose": "Keep track of when your houseplants were watered and fed, and see which ones need water today.",
-  "abi": "2.8",
+  "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 160,
   "tags": ["plants", "home", "care"],
   "ui": { "available": true },
+  "sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" },
   "requires": { "model": { "tier": "light", "input": ["image"] } },
   "widgets": [
     {
@@ -258,6 +259,30 @@
         "type": "object",
         "required": ["deleted"],
         "properties": { "deleted": { "type": "boolean" } }
+      }
+    },
+    {
+      "name": "sample_rows",
+      "version": 1,
+      "description": "How many plants and history entries from the sample data are left. A plant you edited is yours, and isn't counted.",
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "outputSchema": { "type": "object", "required": ["rows"], "properties": { "rows": { "type": "integer", "minimum": 0, "description": "Sample plants and history entries left" } } }
+    },
+    {
+      "name": "remove_sample_data",
+      "version": 1,
+      "description": "Delete the plants and history entries the sample data added, and nothing you added. A sample plant you edited or logged something for stays.",
+      "sideEffect": "destructive",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "outputSchema": {
+        "type": "object",
+        "required": ["removed", "plants", "events"],
+        "properties": {
+          "removed": { "type": "integer", "minimum": 0, "description": "Plants and history entries deleted" },
+          "plants": { "type": "integer", "minimum": 0 },
+          "events": { "type": "integer", "minimum": 0 }
+        }
       }
     },
     {
