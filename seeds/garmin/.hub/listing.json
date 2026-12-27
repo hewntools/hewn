@@ -25,7 +25,7 @@
       {
         "kind": "ok",
         "title": "Nothing is written to Garmin",
-        "detail": "The one POST trades the secret for a token. Every read is a GET, and no operation creates, changes or deletes anything.",
+        "detail": "The one POST trades the secret for a token, every read is a GET, and no operation creates, changes or deletes anything.",
         "file": "src/index.ts",
         "line": 57
       },

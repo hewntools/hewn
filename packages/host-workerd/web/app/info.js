@@ -216,6 +216,7 @@ async function infoPage(id) {
   };
   const deny = (i) =>
     api(`/capabilities/${enc(id)}/grants/decline`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Said no, so it won't ask again for this version."), refresh()), fail);
+  // copy-ok: a message to the builder, put in the Change box
   const withoutIt = (list) => openChange(c, { m: `Make it work without ${list.map((i) => `being allowed to ${i.label}`).join(", or ")}. I said no to ${list.length > 1 ? "those" : "that"}.` });
   const giveWhatItNeeds = () => grantsSheet(id).then(refresh);
 

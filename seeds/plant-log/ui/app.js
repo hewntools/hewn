@@ -280,7 +280,7 @@ function loadImage(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("That image couldn't be read. Try a JPEG or PNG photo."));
+    img.onerror = () => reject(new Error("That image couldn't be read, so try a JPEG or PNG photo."));
     img.src = src;
   });
 }
@@ -291,7 +291,7 @@ async function downscalePhoto(file, sizes = [1280]) {
     throw new Error("That file isn't a photo. Choose an image.");
   }
   if (file.size > MAX_PHOTO_BYTES) {
-    throw new Error("That photo is too large (over 30 MB). Try a smaller one.");
+    throw new Error("That photo is over 30 MB, so try a smaller one.");
   }
   let bitmap = null;
   let fallback = null;

@@ -129,8 +129,8 @@ function findKid(db: Db, kid: string | number): KidRow {
     (/^\d+$/.test(name) ? db.prepare("SELECT id, name, birthdate FROM kids WHERE id = ?").get(Number(name)) : undefined);
   if (!row) {
     const names = db.prepare("SELECT name FROM kids ORDER BY name").all().map((k: any) => k.name);
-    const known = names.length ? `Known kids: ${names.join(", ")}.` : "No kids added yet.";
-    throw new Error(`No kid named '${name}'. Add them with add_kid first. ${known}`);
+    const known = names.length ? `the kids are ${names.join(", ")}` : "no kids are added yet";
+    throw new Error(`No kid named '${name}' (${known}), so add them with add_kid first.`);
   }
   return row;
 }
