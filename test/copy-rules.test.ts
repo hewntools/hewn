@@ -5,7 +5,8 @@
 // a time zone), isn't copy. Where a pattern is right (code, a prompt to a model, mono text), the line says why:
 // `// copy-ok: <why>` (in a page, `<!-- copy-ok: <why> -->`) on the line or the one above.
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { test } from "node:test";
 import { literals } from "./copy-strings.ts";
@@ -102,6 +103,34 @@ export function brokenRules(file: string, code: string): Broken[] {
   const ok = (n: number) => /copy-ok: \S/.test(lines[n - 1] ?? "") || /copy-ok: \S/.test(lines[n - 2] ?? "");
   return strings(file, code).flatMap((s) => RULES.filter((r) => r.re.test(s.text) && !ok(s.line)).map((r) => ({ file, line: s.line, rule: r.name, text: s.text.trim().slice(0, 100) })));
 }
+/** The first sentence of an operation description, as Info shows it (kit.js summaryOf, #652). */
+const FIRST_SENTENCE = /^[\s\S]+?(?<!\b(?:e\.g|i\.e|etc|vs|cf))[.!?](?=\s|$)/i;
+
+/**
+ * What Info shows from an Official App beside its page: the purpose, the first sentence of each operation description
+ * and the version notes (each listing.json versions[].line). Each is checked whole, as one string.
+ */
+export function seedInfoStrings(root: string): Hit[] {
+  return readdirSync(join(root, "seeds")).flatMap((id) => {
+    const dir = join(root, "seeds", id);
+    const out: Hit[] = [];
+    try {
+      const file = `seeds/${id}/capability.json`;
+      const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8")) as { purpose?: string; operations?: { description?: string }[] };
+      if (m.purpose) out.push({ file, line: 0, text: m.purpose });
+      for (const o of m.operations ?? []) if (o.description) out.push({ file, line: 0, text: FIRST_SENTENCE.exec(o.description.trim())?.[0] ?? o.description });
+    } catch {}
+    try {
+      const file = `seeds/${id}/.hub/listing.json`;
+      const l = JSON.parse(readFileSync(join(dir, ".hub", "listing.json"), "utf8")) as { versions?: { line?: string }[] };
+      for (const v of l.versions ?? []) if (v.line) out.push({ file, line: 0, text: v.line });
+    } catch {}
+    return out;
+  });
+}
+const brokenInfo = (root: string): Broken[] =>
+  seedInfoStrings(root).flatMap((s) => RULES.filter((r) => r.re.test(s.text)).map((r) => ({ file: s.file, line: 0, rule: r.name, text: s.text.trim().slice(0, 100) })));
+
 const broken = (file: string, code: string) => brokenRules(file, code).map((b) => `${b.file}:${b.line} ${b.rule} in ${JSON.stringify(b.text)}`);
 
 /**
@@ -114,7 +143,8 @@ const KNOWN: [file: string, text: string][] = JSON.parse(readFileSync(join(impor
 
 test("the web client's and the Official Apps' words keep the copy rules", (t) => {
   assert.ok(FILES.length > 60, `the files are read (${FILES.length})`);
-  const found = FILES.flatMap((f) => brokenRules(relative(ROOT, f), readFileSync(f, "utf8")));
+  assert.ok(seedInfoStrings(ROOT).length > 200, "what Info shows from the Official Apps is read");
+  const found = [...FILES.flatMap((f) => brokenRules(relative(ROOT, f), readFileSync(f, "utf8"))), ...brokenInfo(ROOT)];
   const left = [...KNOWN.map(([file, text]) => `${file} ${JSON.stringify(text)}`)];
   const unknown: string[] = [];
   for (const b of found) {
@@ -192,4 +222,22 @@ test("the check catches each rule in a string or a page, and lets code, markup a
   ]) assert.deepEqual(caught(code), [], code);
   assert.deepEqual(caught(`<style>a { color: red; }</style><script>if (a === null) b();</script><p>Done&nbsp;today</p>`, "x.html"), []);
   assert.deepEqual(caught(`<!-- copy-ok: an example of the old words -->\n<p>Done · 2</p>`, "x.html"), []);
+});
+
+test("what Info shows from an Official App is checked: the purpose, an operation's first sentence and the version notes", () => {
+  const root = mkdtempSync(join(tmpdir(), "copy-info-"));
+  try {
+    mkdirSync(join(root, "seeds", "x", ".hub"), { recursive: true });
+    writeFileSync(
+      join(root, "seeds", "x", "capability.json"),
+      JSON.stringify({ purpose: "Keep plants and its notes", operations: [{ description: "List a plant's waterings. Its rest, for agents, isn't read." }] }),
+    );
+    writeFileSync(join(root, "seeds", "x", ".hub", "listing.json"), JSON.stringify({ versions: [{ line: "Your apps' lines" }, { line: "Find a place by name" }] }));
+    assert.deepEqual(
+      brokenInfo(root).map((b) => `${b.file} ${b.text}`),
+      ["seeds/x/capability.json Keep plants and its notes", "seeds/x/capability.json List a plant's waterings.", "seeds/x/.hub/listing.json Your apps' lines"],
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

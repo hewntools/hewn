@@ -16,7 +16,7 @@
     {
       "name": "get_progress",
       "version": 1,
-      "description": "Where the owner is in Get started: the path they chose (null before they choose), the screen they were on, and the steps done, and the style picked for how agents work.",
+      "description": "Where the owner is in Get started: the path they chose (none before they choose), the page they were on, the steps done and the style picked for how agents work.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
@@ -122,7 +122,7 @@
     {
       "name": "save_progress",
       "version": 1,
-      "description": "Keep where the owner is: the path, the screen, and any steps done (added to those already done). Returns the progress as get_progress does.",
+      "description": "Keep where the owner is: the path, the page, and any steps done (added to those already done). Returns the progress as get_progress does.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -375,7 +375,7 @@
       "name": "save_style",
       "version": 1,
       "sideEffect": "write",
-      "description": "Keep how agents work as answered in Get started: the style picked (the name of the style is a placeholder), each answer as the owner left it, and set: true once Hewn's Allow set them. Nothing in Hewn changes here: Hewn's own settings change only through its Allow. Returns the progress as get_progress does.",
+      "description": "Keep how agents work as answered in Get started: the style picked (the name of the style is a placeholder), each answer as the owner left it, and set: true once Allow in Hewn set them. Nothing in Hewn changes here: settings in Hewn change only through Allow. Returns the progress as get_progress does.",
       "inputSchema": {
         "type": "object",
         "properties": {
