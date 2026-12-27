@@ -208,7 +208,7 @@ export class Grants extends Domain {
     const manifest = this.activeManifest(capabilityId);
     const req = manifest.requires ?? {};
     const granted = this.granted(capabilityId);
-    const items: { grant: string; kind: "capability" | "host" | "secret" | "model"; approved: boolean; label: string; sideEffect?: string; target?: string; description?: string; host?: string | null; optional?: boolean }[] = [];
+    const items: { grant: string; kind: "capability" | "host" | "secret" | "model"; approved: boolean; label: string; sideEffect?: string; target?: string; description?: string; host?: string | null; optional?: boolean; setAt?: string | null }[] = [];
     // Optional as optionalGrants has it: an operation also named in an entry without "optional" is needed.
     const optional = optionalGrants(manifest);
     for (const c of req.capabilities ?? []) {
@@ -241,8 +241,10 @@ export class Grants extends Domain {
       const label = derived ? `connect to the host in ${derived} (${host ?? "not set yet"})` : `connect to ${hostWords(h)}`;
       items.push({ grant: `host:${h}`, kind: "host", approved: granted.has(`host:${h}`), label, host });
     }
+    // When each was last set (#674: "Set 12 Dec" on a connection's page), never its value; null for one never set here.
+    const setAt = req.secrets?.length ? this.registry.secretsSetAt(capabilityId) : new Map<string, string>();
     for (const s of req.secrets ?? []) {
-      items.push({ grant: `secret:${s.name}`, kind: "secret", approved: granted.has(`secret:${s.name}`), label: `use secret ${s.name}`, description: s.description });
+      items.push({ grant: `secret:${s.name}`, kind: "secret", approved: granted.has(`secret:${s.name}`), label: `use secret ${s.name}`, description: s.description, setAt: setAt.get(s.name) ?? null });
     }
     if (req.model) {
       const g = modelGrant(req.model);

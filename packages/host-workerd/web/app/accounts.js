@@ -4,7 +4,7 @@ import { api, appIcon, caps, enc, formSheet, h, setWallpaper, sheetActions, skel
 import { go, goWith, hues, onLeave, page, routeAgain, stillHere } from "./frame.js";
 import { buildingLabel } from "./home.js";
 
-export { accountsPage, addConnectionSheet, HEALTH };
+export { accountsPage, addConnectionSheet, HEALTH, healthWords };
 
 // ---------- I: Accounts and connections ----------
 
@@ -14,6 +14,11 @@ const HEALTH = {
   broken: ["danger", "Not working"],
   needs_setup: ["warn", "Needs setup"],
 };
+/**
+ * A connection's health in words, its tone first. "expired" from one that uses a secret is the service refusing it:
+ * Refused, in red (the steward's ruling on #674). One that signs in has a sign-in that ran out: Expired.
+ */
+const healthWords = (status, { signIn = false } = {}) => (status === "expired" && !signIn ? ["danger", "Refused"] : (HEALTH[status] ?? null));
 
 /** I1 Connections (Accounts until 0.5.0): one line per connection, its state only when it needs you, the apps that use it as glyphs (#673); the rest is on its page. */
 /** `auto`: redrawn by the page's own poll (a connection's build moved on), not by the owner: its requests are the page's own. */
@@ -34,7 +39,7 @@ async function accountsPage({ auto = false, focus = "" } = {}) {
     const held = !b && !c.version && c.held;
     // A state only when it needs you (#673, the maintainer's pick A): building, waiting for approval, or not connected
     // (one that isn't ready, grants or settings missing, isn't "connected": its health says needs_setup).
-    const [tone, word] = b ? ["accent", buildingLabel(b)] : held ? ["warn", "Waits for your approval"] : x.health?.status === "connected" ? [null, null] : (HEALTH[x.health?.status] ?? ["warn", "Needs setup"]);
+    const [tone, word] = b ? ["accent", buildingLabel(b)] : held ? ["warn", "Waits for your approval"] : x.health?.status === "connected" ? [null, null] : (healthWords(x.health?.status, { signIn: !!x.signIn }) ?? ["warn", "Needs setup"]);
     const lit = b?.step === "tests" && b.tests?.total ? b.tests.passed / b.tests.total : b ? 0 : undefined;
     const href = b && !c.version ? `#/b/${enc(b.buildId)}` : held ? `#/b/${enc(held)}` : `#/c/${enc(x.id)}`;
     // The apps that use it, as their glyphs at the right, each named on hover and to a screen reader; nothing when none does.
