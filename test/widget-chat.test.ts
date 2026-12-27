@@ -12,6 +12,7 @@ import { Script } from "node:vm";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { USER } from "@hewntools/core/auth.ts";
+import { writeConfig } from "@hewntools/cli/config.ts";
 import { WIDGET_META } from "@hewntools/spec/agents.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
 import { FIXTURES, installFrom, serve, setup, TOKENS } from "./helpers.ts";
@@ -62,6 +63,18 @@ describe("a tool's own widget in an agent's chat", () => {
       [{ run: "toggle@1", input: { id: 1 } }, { open: "ui#item-1" }, { run: "toggle@1", input: { id: 2 } }, { open: "ui#item-2" }, { open: "ui" }, { show: "about" }, { run: "clear_done@1", input: {} }],
     );
     assert.deepEqual([...drawn.html.matchAll(/data-tap="([^"]*)"/g)].map((m: string[]) => m[1]), drawn.taps.map((x: { id: string }) => x.id));
+  });
+
+  test("a drawing with a date carries the owner's time zone, for the page to write an instant in (ABI 2.9)", async () => {
+    await installFrom(t.platform, join(FIXTURES, "../../seeds/habits"));
+    await t.platform.invoke(USER, { capabilityId: "habits", operation: "add_habit", input: { name: "Stretch" } });
+    writeConfig(t.home, { timeZone: "Pacific/Kiritimati", locale: "en-GB" });
+    const r = (await client.callTool({ name: "widgets_show", arguments: { capabilityId: "habits", widget: "today" } })) as any;
+    const drawn = r._meta[WIDGET_META];
+    assert.match(drawn.html, /<time datetime="\d{4}-\d{2}-\d{2}"/);
+    assert.equal(drawn.timeZone, "Pacific/Kiritimati");
+    // One without a date has none (the list above: html, css and taps).
+    assert.equal((await show({ size: "large" }))._meta[WIDGET_META].timeZone, undefined);
   });
 
   test("a chat shows a widget at the largest size it offers, unless the agent names one the widget offers", async () => {

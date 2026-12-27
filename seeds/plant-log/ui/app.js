@@ -101,7 +101,7 @@ function isoDate(iso) {
 
 function dateLabel(iso, today) {
   const sameYear = today && today.slice(0, 4) === iso.slice(0, 4);
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(globalThis.hewn?.locale, {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -135,9 +135,9 @@ function wireDateBoxes(root) {
 }
 
 const longDay = (iso) =>
-  new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(isoDate(iso));
-const narrowDay = (iso) => new Intl.DateTimeFormat(undefined, { weekday: "narrow", timeZone: "UTC" }).format(isoDate(iso));
-const monthShort = (iso) => new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" }).format(isoDate(iso));
+  new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(isoDate(iso));
+const narrowDay = (iso) => new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "narrow", timeZone: "UTC" }).format(isoDate(iso));
+const monthShort = (iso) => new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "short", timeZone: "UTC" }).format(isoDate(iso));
 const oneDecimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 
 function daysBetween(a, b) {

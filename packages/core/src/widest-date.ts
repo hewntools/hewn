@@ -6,7 +6,8 @@
  *
  * Dates in English words: a weekday's name, and a month's name beside a day number, a year or a weekday, or alone in
  * its text, with that day number; and a day of the month sent on its own, under a key that says so (`day`). A date in
- * digits or in another language stays as it is. Pure: what's stored is never touched.
+ * digits or in another language stays as it is, except a date a `<time>` takes (ABI 2.9): a plain date ("2026-12-27")
+ * is the widest day (WIDEST_ISO), an instant the widest day at the widest time. Pure: what's stored is never touched.
  */
 
 /**
@@ -33,6 +34,13 @@ export const WIDEST = {
 } as const;
 /** The widest date, as the log and the docs name it. */
 export const WIDEST_DATE = "Wednesday 22nd September";
+/**
+ * The same day as a `<time>` takes it (a Wednesday in September, the 22nd), and as an instant at 22:58 UTC: two-digit
+ * hours and minutes, and "10:58 PM" on a 12-hour clock.
+ */
+export const WIDEST_ISO = { date: "2027-09-22", instant: "2027-09-22T22:58:00Z" } as const;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
 
 const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const SHORT_WEEKDAYS = ["mon", "tue", "tues", "wed", "thu", "thur", "thurs", "fri", "sat", "sun"];
@@ -157,7 +165,7 @@ export function widestDates(data: unknown): { data: unknown; changed: boolean } 
       return w;
     }
     if (typeof v === "string") {
-      const w = widestDateText(v, months);
+      const w = ISO_DATE.test(v) ? WIDEST_ISO.date : ISO_INSTANT.test(v) ? WIDEST_ISO.instant : widestDateText(v, months);
       if (w !== v) changed = true;
       return w;
     }

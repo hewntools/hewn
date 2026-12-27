@@ -1453,6 +1453,12 @@ describe("web client (owner surface)", () => {
       await api(`/schedules/${made.id}`, { method: "DELETE" });
     });
 
+    test("owner settings: the language dates are written in (Dates), a tag in its canonical form", async () => {
+      assert.equal((await api("/settings", { method: "PUT", body: { locale: "sv_se" } })).status, 400);
+      assert.equal((await api("/settings", { method: "PUT", body: { locale: "sv-SE" } })).json.locale, "sv-SE");
+      assert.equal((await api("/settings")).json.locale, "sv-SE");
+    });
+
     test("status says the ABI (and the newest release, null when unknown); backups say whether they share a disk", async () => {
       const st = (await api("/status")).json;
       assert.match(st.abi, /^\d+\.\d+$/);

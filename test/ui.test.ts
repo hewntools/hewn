@@ -101,15 +101,15 @@ describe("UI as a client", () => {
 
   test("a widget's tap opens the UI at a section; anything but a plain name is dropped", async () => {
     const r = await http("hewn.localhost", `/tools/ui-counter/auth?ticket=${t.platform.createUiTicket("ui-counter")}&section=today`);
-    assert.match(r.body, /\/tools\/ui-counter\/~[\w-]+\/#hewn_session=[^"&]+&section=today"/);
+    assert.match(r.body, /\/tools\/ui-counter\/~[\w-]+\/#hewn_session=[^"&]+&section=today&locale=/);
     const bad = await http("hewn.localhost", `/tools/ui-counter/auth?ticket=${t.platform.createUiTicket("ui-counter")}&section=${encodeURIComponent('x"><script>')}`);
     assert.doesNotMatch(bad.body, /section|script/);
   });
 
   test("the web client's light or dark goes on in the fragment, after the section; anything but light or dark is dropped", async () => {
     const auth = (q: string) => http("hewn.localhost", `/tools/ui-counter/auth?ticket=${t.platform.createUiTicket("ui-counter")}&${q}`);
-    assert.match((await auth("theme=light")).body, /\/tools\/ui-counter\/~[\w-]+\/#hewn_session=[^"&]+&theme=light"/);
-    assert.match((await auth("section=today&theme=dark")).body, /#hewn_session=[^"&]+&section=today&theme=dark"/);
+    assert.match((await auth("theme=light")).body, /\/tools\/ui-counter\/~[\w-]+\/#hewn_session=[^"&]+&theme=light&locale=/);
+    assert.match((await auth("section=today&theme=dark")).body, /#hewn_session=[^"&]+&section=today&theme=dark&locale=/);
     for (const q of ["theme=system", "theme=sepia", `theme=${encodeURIComponent('dark"><script>')}`, "theme=Dark"]) {
       const r = await auth(q);
       assert.equal(r.status, 200, q);

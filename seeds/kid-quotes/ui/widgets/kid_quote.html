@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- "Quote", drawn by Kid Quotes itself: the quote in a speech bubble in its kid's colour, who said it and how old
      they were, a tap for another one, and on the large size "Growing up, in their words": a life line per kid with a
-     dot for each quote. Hewn fills a size's template with what widget_kid_quote@1 returns. The top right corner
+     dot for each quote. Hewn fills a size's template with what widget_kid_quote@2 returns. The top right corner
      (36 × 36) stays free for Hewn's icon. -->
 <style>
 .kq { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; color: var(--text); font: 13px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -82,7 +82,7 @@
 <template data-size="medium">
 <div class="kq m">
   {{#quote}}<div class="say s{{slot}} {{size}}"><div class="q">{{text}}</div></div>
-  <div class="foot s{{slot}}"><div class="who"><span class="av">{{initial}}</span><b>{{kid}}</b>{{#age}}<span class="age">{{age}}</span>{{/age}}<span>{{when}}</span></div>
+  <div class="foot s{{slot}}"><div class="who"><span class="av">{{initial}}</span><b>{{kid}}</b>{{#age}}<span class="age">{{age}}</span>{{/age}}<span><time datetime="{{said_on}}" data-format="month-year"></time></span></div>
     {{#more}}<span class="another" data-run="next_widget_quote@1" aria-label="Another quote"><svg viewBox="0 0 20 20"><path d="M16.2 7.5A6.6 6.6 0 0 0 4.3 6"/><path d="M3.8 12.5A6.6 6.6 0 0 0 15.7 14"/><path d="M16.6 3.4v4.3h-4.3"/><path d="M3.4 16.6v-4.3h4.3"/></svg></span>{{/more}}</div>{{/quote}}
   {{^quote}}<div class="none">Add the first quote</div>{{/quote}}
 </div>
@@ -91,7 +91,7 @@
 <template data-size="large">
 <div class="kq l">
   {{#quote}}<div class="say s{{slot}} {{size}}"><div class="q">{{text}}</div></div>
-  <div class="foot s{{slot}}"><div class="who"><span class="av">{{initial}}</span><b>{{kid}}</b>{{#age}}<span class="age">{{age}}</span>{{/age}}<span>{{when}}</span></div>
+  <div class="foot s{{slot}}"><div class="who"><span class="av">{{initial}}</span><b>{{kid}}</b>{{#age}}<span class="age">{{age}}</span>{{/age}}<span><time datetime="{{said_on}}" data-format="month-year"></time></span></div>
     {{#more}}<span class="another" data-run="next_widget_quote@1" aria-label="Another quote"><svg viewBox="0 0 20 20"><path d="M16.2 7.5A6.6 6.6 0 0 0 4.3 6"/><path d="M3.8 12.5A6.6 6.6 0 0 0 15.7 14"/><path d="M16.6 3.4v4.3h-4.3"/><path d="M3.4 16.6v-4.3h4.3"/></svg></span>{{/more}}</div>
   {{#context}}<div class="ctx">{{context}}</div>{{/context}}
   <div class="grown"><div class="cap">{{caption}}</div>

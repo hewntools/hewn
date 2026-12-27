@@ -77,6 +77,8 @@ export function nodePlatform(home: Home, opts: NodePlatformOptions = {}): Platfo
     claudeRunsOn: opts.claudeRunsOn,
     logRetentionDays: opts.logRetentionDays,
     timezone: () => readConfig(home).timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+    // A test's language is the same wherever it runs, unless its config sets one.
+    locale: () => readConfig(home).locale ?? "en-US",
     modelFetch: opts.modelFetch,
     hostModels: opts.hostModels,
     // The owner's model choices, from platform.json (Settings › AI writes them there on this host).
