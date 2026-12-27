@@ -2,9 +2,9 @@
 // Get started's Connect path (#489): a service's connection from Official Tools, its key, then the Official tool made
 // for it, each in Hewn's own sheet over Get started. The key goes into Hewn's sheet only: Get started hears "done" or
 // "not-now", never a value.
-import { api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
+import { andList, api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
 import { go } from "./frame.js";
-import { grantsSheet } from "./grants.js";
+import { grantsSheet, keychainLine, keyLink, pasteStep, secretStepItems } from "./grants.js";
 import { installSheet, toolRef } from "./install.js";
 import { OPEN_WAIT_MS, settled } from "./install-wait.js";
 import { openCapability } from "./tool-actions.js";
@@ -35,7 +35,7 @@ const linkIn = (text) => {
 };
 
 /**
- * A connection's key, in one sheet: where to make it, the field, and what Save allows (the hosts it reaches with it).
+ * A connection's key, in one sheet: how to make it (its steps), and the field, named as the Allow sheet names it.
  * Save keeps it and approves the connection's grants, then asks the service: a key it refuses (health "expired", a
  * 401 or 403 there) says why under the field, which is empty for the next paste. When the service can't be reached
  * (another answer, a 5xx, a timeout, offline), the key stays in the field and saved, and Save asks again. The sheet
@@ -49,7 +49,10 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
   const href = linkIn(secret.description);
   return modal(
     (close) => {
-      const input = h("input", { type: "password", autocomplete: "off", spellcheck: false });
+      // Headed and boxed as the Allow sheet does it: "Todoist secret" (the service's own word is in the steps), "Paste
+      // value" in its box, no label.
+      const label = `${cap.name} secret`;
+      const input = h("input", { type: "password", autocomplete: "off", spellcheck: false, placeholder: "Paste value", "aria-label": label });
       const said = h("div", { class: "small error", role: "alert" });
       const save = h("button", { class: "primary", disabled: true }, "Save");
       input.addEventListener("input", () => ((save.disabled = !input.value.trim()), (said.textContent = "")));
@@ -88,14 +91,16 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
       setTimeout(() => input.focus());
       return [
         steps,
-        sheetHead(appIcon(tile ?? cap, { size: 44 }), `${cap.name}'s ${word}`, ["For the ", capRef(tile ?? cap, cap.id, { size: 16 }), " connection"]),
+        sheetHead(appIcon(tile ?? cap, { size: 44 }), label, ["For the ", capRef(tile ?? cap, cap.id, { size: 16 }), " connection"]),
+        // Its own steps when it has them (ABI 2.9), else its description and the link in it; the paste box is the last step.
         h(
           "ol",
-          { class: "key-steps" },
-          h("li", {}, h("span", {}, secret.description || `Make a ${word} on ${cap.name}.`), href && h("a", { class: "btn link sm self-start", href, target: "_blank", rel: "noopener noreferrer" }, `Open ${href.slice("https://".length)} ↗`)),
-          h("li", {}, h("span", {}, "Paste it here."), h("label", { class: "field flush" }, h("span", { class: "label" }, word === "token" ? "Token" : "Key"), input), said),
+          { class: "numbered-steps" },
+          secret.steps?.length ? secretStepItems(secret.steps) : h("li", {}, h("div", {}, h("span", {}, secret.description || `Make a ${word} on ${cap.name}.`), href && keyLink(href))),
+          h("li", {}, h("div", {}, h("span", {}, pasteStep(secret.name)), input, said, secret.afterSave && h("span", { class: "small faint" }, secret.afterSave))),
         ),
-        h("div", { class: "notice info" }, h("span", { class: "grow" }, "Only the ", capRef(tile ?? cap, cap.id), ` connection can use it, to reach ${hosts.join(", ") || "its service"}. Your apps and your agents never see it.`)),
+        hosts.length > 0 && h("div", { class: "small faint" }, "After Save, the ", capRef(tile ?? cap, cap.id, { size: 14 }), ` connection can reach ${andList(hosts)}.`),
+        keychainLine(),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), save),
       ];
     },

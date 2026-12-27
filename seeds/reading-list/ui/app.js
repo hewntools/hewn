@@ -475,10 +475,13 @@
     const rated = inYear.filter((b) => b.rating);
     const avg = rated.length ? rated.reduce((s, b) => s + b.rating, 0) / rated.length : null;
     const fig = (cls, value, label, extra) => el("div", { class: "fig " + cls }, el("span", { class: "v" }, value, extra || null), el("span", { class: "l", text: label }));
+    // replaceChildren writes a null as the text "null": a figure with nothing to show is left out.
     box.replaceChildren(
-      fig("books", String(inYear.length), inYear.length === 1 ? "book finished" : "books finished"),
-      pages ? fig("pages", num.format(pages), "pages read") : null,
-      avg != null ? fig("avg", avg.toFixed(1), rated.length === 1 ? "rating" : "average rating", stars(Math.round(avg), 12)) : null,
+      ...[
+        fig("books", String(inYear.length), inYear.length === 1 ? "book finished" : "books finished"),
+        pages ? fig("pages", num.format(pages), "pages read") : null,
+        avg != null ? fig("avg", avg.toFixed(1), rated.length === 1 ? "rating" : "average rating", stars(Math.round(avg), 12)) : null,
+      ].filter(Boolean),
     );
     const start = new Date(y, 0, 1);
     const end = y === thisYear ? parseDay(todayIso()) : new Date(y, 11, 31);

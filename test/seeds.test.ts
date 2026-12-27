@@ -355,6 +355,42 @@ describe("seeds", () => {
     assert.deepEqual((await call("habits", "widget_today")).next, { id: read, name: "Read twenty pages daily" });
   });
 
+  test("habits: rename keeps the check-ins; delete takes them with it; uncheck is a write, its @1 deprecated for it; the widget's done tick unchecks (#668)", async () => {
+    await installFrom(t.platform, join(SEEDS, "habits"));
+    const m = JSON.parse(readFileSync(join(SEEDS, "habits", "capability.json"), "utf8"));
+    const op = (name: string, version: number) => m.operations.find((o: { name: string; version: number }) => o.name === name && o.version === version);
+    assert.deepEqual([op("undo_check_in", 2).sideEffect, op("undo_check_in", 1).deprecated.replacement, op("rename_habit", 1).sideEffect, op("delete_habit", 1).sideEffect], ["write", "undo_check_in@2", "write", "destructive"]);
+    const { habitId } = await call("habits", "add_habit", { name: "Stretch" });
+    const { habitId: walk } = await call("habits", "add_habit", { name: "Walk" });
+    for (const date of ["2026-01-10", "2026-01-11", "2026-01-12"]) await call("habits", "check_in", { habitId, date });
+    await call("habits", "check_in", { habitId: walk, date: "2026-01-12" });
+
+    assert.deepEqual(await call("habits", "rename_habit", { habitId, name: "  Stretch ten minutes " }), { habitId, name: "Stretch ten minutes" });
+    const day = (await call("habits", "get_day", { date: "2026-01-12" })).habits;
+    assert.deepEqual(day.map((h: { name: string; streak: number }) => [h.name, h.streak]), [["Stretch ten minutes", 3], ["Walk", 1]]);
+    await assert.rejects(t.platform.invoke(USER, { capabilityId: "habits", operation: "rename_habit", input: { habitId, name: "   " } }), /can't be empty/);
+    assert.equal((await call("habits", "get_history", { to: "2026-01-12", days: 7 })).habits[0].checkIns, 3);
+
+    // Unchecking: @2 by default, @1 still answers the same.
+    assert.deepEqual(await call("habits", "undo_check_in", { habitId, date: "2026-01-12" }), { undone: true });
+    assert.deepEqual((await t.platform.invoke(USER, { capabilityId: "habits", operation: "undo_check_in", operationVersion: 1, input: { habitId, date: "2026-01-11" } })).result, { undone: true });
+    assert.deepEqual((await call("habits", "get_history", { to: "2026-01-12", days: 7 })).habits[0].days, ["2026-01-10"]);
+    // Checked in again, an undone day is back, and counts.
+    await call("habits", "check_in", { habitId, date: "2026-01-12" });
+    assert.deepEqual((await call("habits", "get_history", { to: "2026-01-12", days: 7 })).habits[0].days, ["2026-01-10", "2026-01-12"]);
+    await call("habits", "undo_check_in", { habitId, date: "2026-01-12" });
+
+    assert.deepEqual(await call("habits", "delete_habit", { habitId }), { deleted: true, habitId, name: "Stretch ten minutes", checkIns: 1 });
+    assert.deepEqual((await call("habits", "get_history", { to: "2026-01-12", days: 7 })).habits.map((h: { name: string; days: string[] }) => [h.name, h.days]), [["Walk", ["2026-01-12"]]]);
+    await assert.rejects(t.platform.invoke(USER, { capabilityId: "habits", operation: "delete_habit", input: { habitId } }), /no habit with id/);
+
+    // The widget: an open tick checks in, a done one unchecks, in place (no tick opens the app).
+    const layout = readFileSync(join(SEEDS, "habits", "ui", "widgets", "today.html"), "utf8");
+    const ticks = [...layout.matchAll(/<span class="tick( on)?"([^>]*)>/g)];
+    assert.ok(ticks.length >= 5);
+    for (const [, on, attrs] of ticks) assert.match(attrs, on ? /data-run="undo_check_in@2"/ : /data-run="check_in@1"/);
+  });
+
   test("habits: with more habits than links, the chain lights every link only when all are done, and one when any is", async () => {
     await installFrom(t.platform, join(SEEDS, "habits"));
     const ids: string[] = [];
@@ -486,8 +522,12 @@ describe("seeds", () => {
       };
       try {
         assert.deepEqual(await health(), { status: "needs_setup", detail: "needs GITHUB_TOKEN" });
-        const asked = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["capability.json"])).requires.secrets[0].description;
-        assert.equal(asked, "A fine-grained token with Public repositories and no permissions. Make one at github.com/settings/personal-access-tokens/new.");
+        // Where to make it is in its steps (ABI 2.9), which both setup sheets show above the paste box.
+        const asked = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["capability.json"])).requires.secrets[0].steps as { text: string; link?: string }[];
+        assert.equal(asked[0].link, "https://github.com/settings/personal-access-tokens/new");
+        assert.match(asked.map((x) => x.text).join(" "), /Public repositories\..*Leave every permission off/);
+        const said = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["capability.json"])).requires.secrets[0].description;
+        assert.equal(said, "A fine-grained token with Public repositories and no permissions. Make one at github.com/settings/personal-access-tokens/new.");
         assert.equal(fake.seen.length, 0, "no token: nothing is sent");
         t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
         assert.deepEqual(await health(), { status: "connected", detail: undefined });
@@ -1363,7 +1403,7 @@ describe("seeds", () => {
       };
       try {
         assert.deepEqual(await health(), { status: "needs_setup", detail: "needs TODOIST_TOKEN" });
-        assert.match(manifest().requires.secrets[0].description, /Settings › Integrations › Developer.*app\.todoist\.com\/app\/settings\/integrations\/developer/);
+        assert.equal(manifest().requires.secrets[0].steps[0].link, "https://app.todoist.com/app/settings/integrations/developer");
         assert.equal(fake.seen.length, 0, "no token: nothing is sent");
         t.platform.setSecret(USER, "todoist", "TODOIST_TOKEN", TOKEN);
         assert.deepEqual(await health(), { status: "connected", detail: undefined });
@@ -1822,7 +1862,7 @@ describe("seeds", () => {
       };
       try {
         assert.deepEqual(await health(), { status: "needs_setup", detail: "needs GARMIN_API_KEY" });
-        assert.match(shelfManifest().requires.secrets[0].description, /connect\.garmin\.com\/app\/settings\/personalApiToken/);
+        assert.equal(shelfManifest().requires.secrets[0].steps[0].link, "https://connect.garmin.com/app/settings/personalApiToken");
         assert.equal(fake.seen.length, 0, "no key: nothing is sent");
         t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-old-key-test-only");
         assert.equal((await health()).status, "connected");
@@ -2409,8 +2449,9 @@ describe("seeds", () => {
       };
       try {
         assert.deepEqual(await health(), { status: "needs_setup", detail: "needs NOTION_TOKEN" });
-        const asked = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["capability.json"])).requires.secrets[0].description;
-        assert.match(asked, /^An internal connection token, .*••• › Connections, or a personal access token\. Make one at notion\.so\/profile\/integrations\.$/);
+        const secret = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["capability.json"])).requires.secrets[0];
+        assert.match(secret.description, /^An internal connection token, .*••• › Connections, or a personal access token\. Make one at notion\.so\/profile\/integrations\.$/);
+        assert.match(secret.steps.map((x: { text: string }) => x.text).join(" "), /internal connection.*••• › Connections/);
         assert.equal(fake.seen.length, 0, "no key: nothing is sent");
         t.platform.setSecret(USER, "notion", "NOTION_TOKEN", TOKEN);
         const empty = await health();
