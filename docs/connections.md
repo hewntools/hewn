@@ -38,7 +38,7 @@ Hewn's own GitHub connection reads issues and writes nothing to GitHub:
 - **get_issue:** one issue or pull request with its state, labels, milestone and comments
 - **get_account:** whose token it holds
 
-It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in **Set up** on the connection's page in Connections. A token GitHub refuses (wrong, expired or revoked) shows as **expired** on Connections; where to make a new one is on its page.
+It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in **Set up** on the connection's page in Connections. A token GitHub refuses (wrong, expired or revoked) shows as **refused** on Connections; where to make a new one is on its page.
 
 On a new Hewn, Get started's **Connect something you use** walks through it in Hewn's own sheets: the connection, its token (checked with GitHub before the sheet closes) and Issue Tracker ([Quickstart](quickstart.md)).
 
@@ -88,7 +88,7 @@ Anyone can find a bot by its name and write to it, so only a message with the co
 
 The health check is what finds the code: it reads the bot's messages, and when one carries the code it keeps that chat. It is the one time this check changes anything: it keeps your chat, marks the bot's messages read at Telegram and sends your chat one message saying it sends there. It also makes more than one request then. Once your chat is set it makes one, reads no more messages and changes nothing. Telegram keeps a message for a day, so open the connection's page within a day of pressing **Start**.
 
-If you paste the token of another bot, the connection shows **expired** and names both bots: paste the token of the bot your chat is with, or use **forget_chat** and pair your chat with the new bot.
+If you paste the token of another bot, the connection shows **refused** and names both bots: paste the token of the bot your chat is with, or use **forget_chat** and pair your chat with the new bot.
 
 Install [Daily Brief](#daily-brief), ask for an app that uses it ("Message me on Telegram when a build fails"), or let an agent call it.
 
@@ -113,7 +113,7 @@ Every value has its own name and type, and one Garmin didn't record is null (a n
 
 It asks to reach `personal.connectapi.garmin.com` and for a Personal API key. Make one in Garmin Connect on the web, at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken), and paste it in **Set up** on the connection's page in Connections: Garmin shows it only once. No password is typed into Hewn. The connection trades the key for a short-lived token by itself and makes a new one when it runs out; that token stays in memory and is never stored.
 
-Garmin lets a key last a year at most. When it has run out (or you revoked it), the connection shows as **expired** on Connections; where to make a new one is on its page. Open the connection from Connections and **Replace** its key with the new one: it works again without installing it again.
+Garmin lets a key last a year at most. When it has run out (or you revoked it), the connection shows as **refused** on Connections; where to make a new one is on its page. Open the connection from Connections and press **Replace…** beside its key to paste the new one: it works again without installing it again.
 
 Trading the key for a token is a POST, so with `HEWN_NETWORK=get` ([trying a backup](data.md#trying-a-backup-without-it-acting-for-you)) the connection can't read.
 
@@ -155,7 +155,7 @@ Hewn's own Todoist connection reads your tasks, and changes them only by complet
 - **reopen_task:** reopens a task ticked off; a recurring one stays on its next date
 - **add_task:** adds a task, with a due date in words (`tomorrow`, `every friday`), a project, a priority and labels if you like
 
-It has no operation that edits or deletes a task or a project. It asks to reach `api.todoist.com` and for your API token: in Todoist, **Settings › Integrations › Developer**, then **Copy API token**. Todoist's token can do anything in your account, so the connection's operations are what limit it. Paste it in **Set up** on the connection's page in Connections. A token Todoist refuses later (wrong, or reset) shows as **expired** on Connections; where to find it is on its page. Paste the new one with **Replace** on the connection's page.
+It has no operation that edits or deletes a task or a project. It asks to reach `api.todoist.com` and for your API token: in Todoist, **Settings › Integrations › Developer**, then **Copy API token**. Todoist's token can do anything in your account, so the connection's operations are what limit it. Paste it in **Set up** on the connection's page in Connections. A token Todoist refuses later (wrong, or reset) shows as **refused** on Connections; where to find it is on its page. Paste the new one with **Replace** on the connection's page.
 
 On its own it shows nothing on Home. Install [Todoist Today](#todoist-today), ask for an app that uses it ("Put my Todoist tasks tagged @errands on Home"), or let an agent call it.
 
@@ -186,7 +186,7 @@ It asks to reach `api.notion.com` and for a key, of either kind:
 - **An internal connection token (recommended).** Make an internal connection for your workspace at [notion.so/profile/integrations](https://www.notion.so/profile/integrations) and copy its token. It sees only what you share with it: in Notion, open a database, then **•••** › **Connections**, and add the connection.
 - **A personal access token, the quick way.** Make one in Notion's settings. It sees what you see, with no sharing step, and runs out within a year.
 
-Paste it in **Set up** on the connection's page in Connections. While nothing is shared with an internal connection token, the connection shows as **connected** with how to share, and so does its list of databases: an empty answer isn't a broken connection. A key Notion refuses (wrong, revoked or run out) shows as **expired**; where to make a new one is on its page.
+Paste it in **Set up** on the connection's page in Connections. While nothing is shared with an internal connection token, the connection shows as **connected** with how to share, and so does its list of databases: an empty answer isn't a broken connection. A key Notion refuses (wrong, revoked or run out) shows as **refused**; where to make a new one is on its page.
 
 On its own it shows nothing on Home. Install [Notion Backlog](#notion-backlog), ask for an app that uses it ("Show my open Notion tasks on Home"), or let an agent call it.
 
@@ -203,18 +203,23 @@ It deletes and archives nothing in Notion.
 
 ## Health
 
-Each connection reports its health: **connected**, **expired** (sign in again) or **broken**. The **Connections** page lists each connection on one line: its health only when it needs you, and the apps that use it as their glyphs at the right. Everything else is on the connection's page. When one needs you, it's in the [Inbox](using-hewn.md#the-inbox) too: its row opens **Connections** with that connection marked, or signs you in again for one that uses a sign-in.
+Each connection reports its health: **connected**, **refused** (the service refused its secret: replace it), **expired** (a sign-in that ran out: sign in again) or **broken**. The **Connections** page lists each connection on one line: its health only when it needs you, and the apps that use it as their glyphs at the right. Everything else is on the connection's page. When one needs you, it's in the [Inbox](using-hewn.md#the-inbox) too: its row opens **Connections** with that connection marked, or signs you in again for one that uses a sign-in.
 
-![The Connections page with two connections: Photo Library, expired, and Todo Service, used by Tasks Today](images/connections.png)
+![The Connections page with two connections: Photo Library, refused, and Todo Service, used by Tasks Today](images/connections.png)
 
 ## A connection's page
 
-Click a connection on the **Connections** page:
+Click a connection on the **Connections** page. Its sections are in the order an app's page has them:
 - **Operations:** run any of them from a form. `health` is among them only when its check fails, with when it ran and what it found
+- **Allowed to:** its secret and the sites it reaches
+  - The secret's row says when you set it, never its value. **Replace…** opens the same sheet as **Set up**, where you paste a new one.
+  - A site it asks for and you haven't allowed has **Deny** and **Allow** beside it.
+- **Agents:** which of your agents can use it
+- **Settings**, when it has any: sign in again, and its settings, each saved when you leave the box
 - **Used by:** the apps that call it
-- **Settings**, when it has any: sign in again, and its settings, with one Save
+- **Recent calls:** its last calls, as in Activity
 
-The page's head shows the connection's health and what it still needs (a key, a setting), with **Set up** when you have to approve something or fill in a setting.
+The page's head shows the connection's health, with a link to the service's site under its name when the connection names one. **Set up** is there when you have to approve something or fill in a setting. When the service refuses the secret, the head says **Refused**, the secret's row says who refused it, and **Replace…** is that row's main button.
 
 ![Todo Service's page: connected, its operations (list_tasks, complete_task) and the app that uses it](images/connection-page.png)
 

@@ -240,7 +240,7 @@ try {
   await page.locator(".account-row", { hasText: "Photo Library" }).waitFor();
   // Connected says nothing on its row (#673): the app that uses it, at the right, shows it's drawn.
   await page.locator(".account-row", { hasText: "Todo Service" }).locator(".account-user").first().waitFor();
-  await page.locator(".account-row", { hasText: "Photo Library" }).locator(".pill", { hasText: /expired/i }).waitFor();
+  await page.locator(".account-row", { hasText: "Photo Library" }).locator(".pill", { hasText: /refused/i }).waitFor();
   await page.waitForTimeout(1200);
   await shoot(page, "connections.png");
   await page.setViewportSize({ width: 1280, height: 430 });
