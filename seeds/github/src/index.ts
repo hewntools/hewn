@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// A connection to GitHub that only reads: issues, one issue or pull request with its comments, and whose
-// token it holds. Every request is a GET to api.github.com; nothing here creates, changes or deletes.
+// A connection to GitHub. With its token it only reads: issues, one issue or pull request with its comments, and whose
+// token it holds, each a GET to api.github.com. With the optional secret for posting (GITHUB_POST), signed in for
+// through the Hewn Feedback GitHub App's device sign-in on github.com, create_issue posts an issue on hewntools/hewn:
+// a hitl operation, which runs only when the owner starts or confirms it. Nothing here changes or deletes anything.
 
-type Ctx = { secrets: Record<string, string | undefined> };
+type Ctx = { secrets: Record<string, string | undefined>; updateSecret: (name: string, value: string) => void };
 
 const API = "https://api.github.com";
 
@@ -71,6 +73,102 @@ type Issue = {
 };
 type Comment = { user: User; body?: string | null; created_at: string; html_url: string };
 
+/**
+ * The Hewn Feedback GitHub App, whose device sign-in gives the secret for posting. Its client id is public: the device
+ * sign-in, and renewing what it gives, take no client secret, and none is kept here.
+ */
+const CLIENT_ID = "Iv23liRF15WCc6WT2HEB";
+const WEB = "https://github.com";
+const DEVICE_PAGE = "https://github.com/login/device";
+const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
+const UA = "hewn-github/1 (+https://github.com/hewntools/hewn)";
+/** A secret for posting that runs out within this long is renewed first (post_access). */
+const RENEW_MS = 5 * 60_000;
+const PENDING = "GitHub doesn't have the code yet, so type it there first.";
+const RAN_OUT = "The code ran out, so press Back for a new one.";
+const DENIED = "GitHub didn't let the sign-in through, so press Back for a new code.";
+const SIGN_IN_AGAIN = "GitHub refused the secret for posting, so sign in again on the GitHub connection page.";
+
+/**
+ * The secret for posting, as kept: GitHub's user token and its refresh token, and when each runs out (milliseconds
+ * since 1970, numbers: never a string Hewn would look for in what a call returns). Which account it is comes from
+ * GitHub each time (post_access), so a long login is never a stored value.
+ */
+type Post = { access_token: string; refresh_token: string | null; expires_at: number | null; refresh_expires_at: number | null };
+
+function readPost(ctx: Ctx): Post | null {
+  try {
+    const p = JSON.parse(ctx.secrets.GITHUB_POST ?? "") as Partial<Post>;
+    return typeof p.access_token === "string" && p.access_token ? { access_token: p.access_token, refresh_token: typeof p.refresh_token === "string" ? p.refresh_token : null, expires_at: typeof p.expires_at === "number" ? p.expires_at : null, refresh_expires_at: typeof p.refresh_expires_at === "number" ? p.refresh_expires_at : null } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What GitHub's token answer keeps, its times from now. */
+function postOf(t: Record<string, unknown>, now: number): Post {
+  const at = (s: unknown) => (typeof s === "number" && s > 0 ? now + s * 1000 : null);
+  return { access_token: String(t.access_token), refresh_token: typeof t.refresh_token === "string" ? t.refresh_token : null, expires_at: at(t.expires_in), refresh_expires_at: at(t.refresh_token_expires_in) };
+}
+
+/** A POST to github.com's sign-in endpoints (form in, JSON out). GitHub says what went wrong in the answer's `error`. */
+async function signInPost(path: string, params: Record<string, string>): Promise<Record<string, unknown>> {
+  const r = await fetch(`${WEB}${path}`, { method: "POST", headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded", "user-agent": UA }, body: new URLSearchParams(params) });
+  const said = await r.text().catch(() => "");
+  if (r.status === 403 && said.startsWith("egress denied")) throw new Error(`The request wasn't sent: ${said.slice("egress denied: ".length)}.`);
+  let data: unknown = null;
+  try {
+    data = JSON.parse(said);
+  } catch {
+    // not JSON
+  }
+  if (!r.ok || !data || typeof data !== "object") throw new Error(`GitHub answered ${r.status} to the sign-in, so try again.`);
+  return data as Record<string, unknown>;
+}
+
+/** A sign-in started on GitHub (connect@1's `state`): the device code, the code to type, its page and when it runs out. */
+type Started = { d: string; c: string; l: string; e: number };
+function startedOf(state: string | undefined): Started | null {
+  try {
+    const s = JSON.parse(state ?? "") as Partial<Started>;
+    return typeof s.d === "string" && typeof s.c === "string" && typeof s.l === "string" && typeof s.e === "number" ? (s as Started) : null;
+  } catch {
+    return null;
+  }
+}
+const waiting = (state: string, s: Started, message?: string) => ({ status: "needs_input", ...(message ? { message } : {}), inputSchema: { type: "object", properties: {} }, state, code: s.c, link: s.l });
+/** GitHub's own address for its device page, when it gives one on github.com; else that page. */
+const devicePage = (uri: unknown) => {
+  try {
+    const u = new URL(String(uri));
+    return u.protocol === "https:" && u.hostname === "github.com" ? u.href : DEVICE_PAGE;
+  } catch {
+    return DEVICE_PAGE;
+  }
+};
+
+/** Why GitHub didn't take an issue, in one plain sentence. */
+async function postRefusal(r: Response, repo: string): Promise<string> {
+  const said = await r.text().catch(() => "");
+  if (r.status === 403 && said.startsWith("egress denied")) return `The request wasn't sent: ${said.slice("egress denied: ".length)}.`;
+  if (r.status === 401) return SIGN_IN_AGAIN;
+  if ((r.status === 403 || r.status === 429) && (r.headers.get("x-ratelimit-remaining") === "0" || r.headers.get("retry-after"))) return "GitHub is asking to wait a while before posting again.";
+  if (r.status === 403) return `GitHub didn't let the secret for posting create an issue on ${repo}. Sign in again on the GitHub connection page.`;
+  if (r.status === 404) return `The secret for posting can't reach ${repo} on GitHub.`;
+  if (r.status === 410) return `Issues are turned off on ${repo}.`;
+  if (r.status === 422) {
+    const message = (() => {
+      try {
+        return String((JSON.parse(said) as { message?: unknown }).message ?? "");
+      } catch {
+        return "";
+      }
+    })();
+    return `GitHub didn't take the issue${message ? `: ${message.slice(0, 200)}` : ""}.`;
+  }
+  return `GitHub answered ${r.status} to the post. Try again.`;
+}
+
 const labelNames = (labels: Label[]) => labels.map((l) => (typeof l === "string" ? l : (l.name ?? ""))).filter(Boolean);
 const repoPath = (repo: string) => repo.split("/").map(encodeURIComponent).join("/");
 
@@ -134,5 +232,70 @@ export const operations = {
       closed_at: i.closed_at,
       url: i.html_url,
     };
+  },
+
+  /**
+   * The owner's sign-in for the secret for posting, GitHub's device sign-in: the first call asks github.com for a code
+   * and gives it with GitHub's device page; each next call asks once whether it was used. Not yet, or run out, or
+   * turned down: the code again with a line saying so. Used: the token is kept as GITHUB_POST.
+   */
+  async "connect@1"(input: { state?: string }, ctx: Ctx) {
+    const started = startedOf(input.state);
+    if (!started) {
+      const d = await signInPost("/login/device/code", { client_id: CLIENT_ID });
+      if (typeof d.device_code !== "string" || typeof d.user_code !== "string") throw new Error("GitHub didn't give a code, so try again.");
+      const s: Started = { d: d.device_code, c: d.user_code.slice(0, 32), l: devicePage(d.verification_uri), e: Date.now() + (typeof d.expires_in === "number" ? d.expires_in : 900) * 1000 };
+      return waiting(JSON.stringify(s), s);
+    }
+    if (Date.now() > started.e) return waiting(input.state!, started, RAN_OUT);
+    const t = await signInPost("/login/oauth/access_token", { client_id: CLIENT_ID, device_code: started.d, grant_type: DEVICE_GRANT });
+    if (t.error === "authorization_pending" || t.error === "slow_down") return waiting(input.state!, started, PENDING);
+    if (t.error === "expired_token") return waiting(input.state!, started, RAN_OUT);
+    if (t.error === "access_denied") return waiting(input.state!, started, DENIED);
+    if (typeof t.access_token !== "string" || !t.access_token) throw new Error(`GitHub didn't sign in${typeof t.error === "string" ? ` (${t.error.slice(0, 60)})` : ""}. Press Back and try again.`);
+    ctx.updateSecret("GITHUB_POST", JSON.stringify(postOf(t, Date.now())));
+    return { status: "connected" };
+  },
+
+  /**
+   * Whether the secret for posting works, and which account it posts as. It's renewed first when it runs out within
+   * RENEW_MS, and GitHub's new refresh token is kept (it changes each time, and the old one stops working). A write,
+   * so a secret it renews is kept: once renewed, the call returns whatever happens after, never throws, so the
+   * update isn't lost with it.
+   */
+  async "post_access@1"(_input: unknown, ctx: Ctx) {
+    const none = { ready: false, login: null, expires: null };
+    let post = readPost(ctx);
+    if (!post) return none;
+    if (post.expires_at !== null && post.expires_at - Date.now() < RENEW_MS) {
+      if (!post.refresh_token || (post.refresh_expires_at !== null && post.refresh_expires_at <= Date.now())) return none;
+      const t = await signInPost("/login/oauth/access_token", { client_id: CLIENT_ID, grant_type: "refresh_token", refresh_token: post.refresh_token });
+      if (typeof t.access_token !== "string" || !t.access_token) return none;
+      post = postOf(t, Date.now());
+      ctx.updateSecret("GITHUB_POST", JSON.stringify(post));
+    }
+    const expires = post.expires_at !== null ? new Date(post.expires_at).toISOString() : null;
+    try {
+      const r = await fetch(`${API}/user`, { headers: { accept: "application/vnd.github+json", authorization: `Bearer ${post.access_token}`, "x-github-api-version": "2022-11-28", "user-agent": UA } });
+      if (!r.ok) return { ...none, expires };
+      const u = (await r.json()) as { login?: unknown };
+      return { ready: typeof u?.login === "string", login: typeof u?.login === "string" ? u.login : null, expires };
+    } catch {
+      return { ...none, expires };
+    }
+  },
+
+  /** An issue on hewntools/hewn, posted with the secret for posting. Never renews it: post_access does. */
+  async "create_issue@1"(input: { repo: string; title: string; body?: string }, ctx: Ctx) {
+    const post = readPost(ctx);
+    if (!post) throw new Error("There's no secret for posting yet, so sign in on the GitHub connection page.");
+    const r = await fetch(`${API}/repos/${repoPath(input.repo)}/issues`, {
+      method: "POST",
+      headers: { accept: "application/vnd.github+json", "content-type": "application/json", authorization: `Bearer ${post.access_token}`, "x-github-api-version": "2022-11-28", "user-agent": UA },
+      body: JSON.stringify({ title: input.title, body: input.body ?? "" }),
+    });
+    if (!r.ok) throw new Error(await postRefusal(r, input.repo));
+    const i = (await r.json()) as { number: number; html_url: string; title: string; user?: User; created_at: string };
+    return { number: i.number, url: i.html_url, title: i.title, author: i.user?.login ?? null, created_at: i.created_at };
   },
 };
