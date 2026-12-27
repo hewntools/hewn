@@ -316,6 +316,8 @@ body.app-mode #app { height: 100vh; }
 .info-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: 40px; padding-top: 6px; }
 .info-section .list > li { min-height: 52px; }
 .info-section .list > li > .pill { flex: none; }
+/* Who did it: a schedule's is long ("A schedule (weekly on Wednesday at 7:00 AM)"), so on a narrow page it gives way to the row's words and ends in "…" (#653). */
+.list > li > .pill.who, .info-section .list > li > .pill.who { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* A long word (a host such as services.swpc.noaa.gov) wraps inside its column, not under the row's buttons. */
 .info-section .list > li > .grow { overflow-wrap: break-word; }
 /* A host as one piece: to the next line whole if it fits there, wrapped after a dot (its <wbr>s) only if it doesn't. */

@@ -203,7 +203,7 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
     main: grantText(i, all, { tool }),
     // An optional tool's operation (one it works with but doesn't need) says so, as on its page and in the install sheet.
     sub: i.kind === "capability" ? [opSummary(i), i.optional && "Optional."].filter(Boolean).join(" ") || null : i.kind === "secret" ? i.description : null,
-    mono: i.kind === "capability",
+    mono: false,
     extra: secretName ? keyField(secretName) : null,
     control: sw,
   };

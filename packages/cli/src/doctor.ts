@@ -376,7 +376,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
 function secretFiles(root: string, running?: { folder: string; startError: { message: string } | null }): Check {
   const name = "Secret files";
   const fix = "make that folder yours alone (chmod 700, and no folder above it writable by others), or set HEWN_SECRETS_DIR to a folder of your own; then restart Hewn";
-  if (running?.startError) return { name, state: "fail", detail: "workerd can't start: the folder for its secret files can't be used", raw: running.startError.message, fix };
+  if (running?.startError) return { name, state: "fail", detail: "workerd can't start", raw: running.startError.message, fix };
   const where = (folder: string) => (/^hewn-[0-9a-f]{12}$/.test(basename(folder)) ? `kept in ${dirname(folder)}, not on the data disk` : "in the data folder at each workerd start; HEWN_SECRETS_DIR keeps them off the disk");
   if (running) return { name, state: "ok", detail: where(running.folder) };
   try {

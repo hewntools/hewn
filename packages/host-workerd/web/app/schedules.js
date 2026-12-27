@@ -84,7 +84,7 @@ function scheduleRow(c, x, after, leave = () => {}, { allow } = {}) {
       allow ? h("button", { class: "link sm", type: "button", onclick: () => allow() }, "View") : h("a", { class: "link sm", href: `#/c/${enc(c.id)}`, onclick: () => leave() }, "Open Info ›"),
     );
   // Why the last run failed, and when: the tool's own words, without the call's prefixes.
-  const why = failed && expandable(`Last run ${ago(x.lastRunAt)} failed: ${runFailure(x.lastOutcome, x.operation)}`, "sub danger-text");
+  const why = failed && expandable(`Last run ${ago(x.lastRunAt)} failed.`, "sub danger-text");
   const fix = failed && h("button", { class: "link sm", type: "button", onclick: () => (leave(), askFixLatest(c, (f) => f.caller === `schedule:${x.id}`, { caller: `schedule:${x.id}`, operation: x.operation, error: runFailure(x.lastOutcome, x.operation), input: JSON.stringify(x.input ?? {}) }).catch(fail)) }, "Ask builder to fix this");
   // Try again: one run now, as the schedule runs, to see if it was a passing problem or a fix worked.
   const retry =
@@ -97,7 +97,7 @@ function scheduleRow(c, x, after, leave = () => {}, { allow } = {}) {
         try {
           const r = await api(`/schedules/${enc(x.id)}/run`, { method: "POST" });
           waited(false);
-          toast(r.ok ? `${x.operation.split("@")[0]} ran without an error` : `Failed again: ${runFailure(r.outcome, x.operation)}`, r.ok ? {} : { dot: "danger" });
+          toast(r.ok ? `${x.operation.split("@")[0]} ran without an error` : "It failed again.", r.ok ? {} : { dot: "danger" });
           after();
         } catch (err) {
           waited();

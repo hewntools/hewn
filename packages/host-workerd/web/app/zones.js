@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Time zones in words (no DOM here: the tests read it).
+/** A time as the locale writes one: two-digit hours on a 24-hour clock ("07:05"), as they come on a 12-hour one ("7:05 AM"). */
+export const clockStyle = (locale) => {
+  const cycle = new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle;
+  return { hour: cycle === "h23" || cycle === "h24" ? "2-digit" : "numeric", minute: "2-digit" };
+};
 const DAYS = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
 /** "09:30" as this browser writes a time: "9:30 AM" in the US, "09:30" in Sweden. */
 export const clockWords = (hhmm, locale) => {
   const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm ?? "");
   if (!m) return hhmm ?? "";
-  return new Date(2000, 0, 1, Number(m[1]), Number(m[2])).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
+  return new Date(2000, 0, 1, Number(m[1]), Number(m[2])).toLocaleTimeString(locale, clockStyle(locale));
 };
 /** A schedule's cadence in words: "daily at 9:30 AM", "weekly on Monday at 07:00", "hourly"; a cron one as written. */
 export const cadenceWords = (cadence, locale) => {

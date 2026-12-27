@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, buttonWaits, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast, verChip } from "../kit.js";
+import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, rememberSchedules, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast, verChip } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
@@ -147,7 +147,11 @@ async function infoPage(id) {
   const c = all.get(id) ?? { id, name: cap.name, ui: !!cap.ui?.available, ready: cap.status.ready, kind: cap.kind };
   setWallpaper(await hues([tintOf(c)]));
   if (!here()) return;
-  if (cap.kind === "connection") return connectionPage(c, cap, all, agents, calls.items);
+  // Schedules by their cadence in words, so Recent calls name one that ran (#653).
+  if (cap.kind === "connection") {
+    rememberSchedules(await api("/schedules").catch(() => []), cadenceWords);
+    return here() && connectionPage(c, cap, all, agents, calls.items);
+  }
   const req = cap.requires?.model;
   const [scheds, home, m, instr, data, update] = await Promise.all([
     api("/schedules").catch(() => []),
@@ -157,6 +161,7 @@ async function infoPage(id) {
     api(`/capabilities/${enc(id)}/data`).catch(() => null),
     cap.origin ? updateOf(id) : null,
   ]);
+  rememberSchedules(scheds, cadenceWords);
   if (!here()) return;
   const ops = runnableOps(cap);
   const items = cap.authorization?.items ?? [];
@@ -218,7 +223,7 @@ async function infoPage(id) {
   if (shownPending.length === 1 && oneTap(shownPending[0]) && !missingConfig.length) {
     const i = shownPending[0];
     // One sentence that wraps as a whole, the operation in brackets kept on one line; on a phone, Deny and Authorize go below.
-    notices.push(h("div", { class: `notice ${i.optional ? "info" : "warn"} info-notice info-ask-notice` }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all, { inSentence: true }), i.optional && h("span", { class: "faint" }, " · optional")), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Authorize"))));
+    notices.push(h("div", { class: `notice ${i.optional ? "info" : "warn"} info-notice info-ask-notice` }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all, { inSentence: true }), ".", i.kind === "capability" && opSummary(i) && h("span", { class: "faint" }, ` ${opSummary(i)}`), i.optional && h("span", { class: "faint" }, " Optional.")), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Authorize"))));
   } else if (shownNeeded.length || missingConfig.length) {
     const n = shownNeeded.length + missingConfig.length;
     notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `Needs ${plural(n, "thing")} from you before it can run`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Give it what it needs")));

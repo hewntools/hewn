@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Activity: All · Builds · Calls · Access.
-import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip, verOf, rememberSchedules } from "../kit.js";
+import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip, verOf, rememberSchedules, cadenceWords } from "../kit.js";
 import { scopeSentence } from "./agents.js";
 import { changeLine } from "./brief.js";
 import { askedBy, buildModelWords, chargeWords, kindWord, LIVE_BUILD, milestones, mmss, retryable, unresolvedFailures, waitingPill } from "./build.js";
@@ -142,7 +142,9 @@ function activityRow(g, all, showCap) {
   } else if (g.kind === "lifecycle") {
     // Schedule details read "created <id>: op@1 daily 07:00" / "paused <id> after 3 failures": drop the id.
     const sm = /^(\w+) [\w-]+:? ?(.*)$/.exec(g.detail ?? "");
-    const schedule = sm ? `Schedule ${sm[1]}${sm[2] ? `: ${sm[2].replace(/@\d+/, "")}` : ""}` : "Schedule";
+    // The cadence in words, as the browser writes a time: "fetch_tonight daily at 6:00 PM" (#653).
+    const said = (rest) => rest.replace(/@\d+/, "").replace(/\b((?:daily|weekly) .+)$/, (c) => cadenceWords(c));
+    const schedule = sm ? `Schedule ${sm[1]}${sm[2] ? `: ${said(sm[2])}` : ""}` : "Schedule";
     // A stall's details read "spin@1", or "list_runs@1 — waiting on a fetch": what of the tool was there, and what it was doing.
     const [stallOp, stallState] = (g.detail ?? "").split(" — ");
     const op = h("span", { class: "mono" }, stallOp.split("@")[0]);
@@ -220,7 +222,7 @@ function activityRow(g, all, showCap) {
     { class: href || expand ? "link" : "", tabindex: href || expand ? 0 : undefined, ...(expand ? { "aria-expanded": "false" } : {}) },
     h("span", { class: `dot ${dot}` }),
     h("div", { class: "grow" }, text),
-    h("span", { class: "pill" }, who),
+    h("span", { class: "pill who", title: who }, who),
     h("span", { class: "mono faint small time" }, clock(g.at)),
     expand,
   );
@@ -251,7 +253,7 @@ async function activityPage(q) {
   const agent = q.get("agent") ?? "";
   const viewKey = ACTIVITY_VIEWS.some(([k]) => k === q.get("view")) ? q.get("view") : "all";
   const [all, agents, schedules] = await Promise.all([caps(true), api("/agents").catch(() => []), api("/schedules").catch(() => [])]);
-  rememberSchedules(schedules);
+  rememberSchedules(schedules, cadenceWords);
   if (!here()) return;
   setWallpaper(await hues(capability && all.get(capability) ? [tintOf(all.get(capability))] : []));
   if (!here()) return;

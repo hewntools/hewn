@@ -602,7 +602,7 @@ async function main() {
           s = await ask(true);
         }
         if (s.state === "done") return console.log(`✔ ${CLI_AGENTS[which].label} ${s.version}. Sign it in: ${(await import("./builders/fetch.ts")).DOCKER_SIGN_IN[which]}`);
-        throw new Error(`couldn't download ${CLI_AGENTS[which].label}${s.why ? `: ${s.why}` : ". Try again in a minute."}`);
+        throw new Error(`couldn't download ${CLI_AGENTS[which].label}${s.why ? `: ${s.why}` : ". Try again in a minute."}${!s.why && (s.error || s.status) ? `\n    ${s.error ?? `HTTP ${s.status}`}` : ""}`);
       }
       if (sub === undefined || sub === "status") {
         const s = await claudeSignedIn(home.root);
@@ -685,7 +685,9 @@ async function main() {
       const archived = result.details?.archived;
       if (!res.ok && archived) throw new Error(`${archived.name} (${archived.id}) was deleted and is kept with its data: hewn restore ${archived.id} brings it back, hewn purge ${archived.id} deletes it for good, or install this one under another name (another id in its capability.json)`);
       if (!res.ok) throw new Error(result.message ?? result.error);
-      console.log(result.status === "promoted" ? `✔ ${result.capabilityId} v${result.resultVersion}` : `✖ ${result.failure?.title ?? "The app didn't go live."}`);
+      // Not live: the plain line, then the build's own log under it, which says why (#653).
+      if (result.status === "promoted") console.log(`✔ ${result.capabilityId} v${result.resultVersion}`);
+      else console.log(`✖ ${result.failure?.title ?? "The app didn't go live."}${(result.log ?? []).length ? `\n${result.log.map((l: string) => `    ${l}`).join("\n")}` : ""}`);
       process.exitCode = result.status === "promoted" ? 0 : 1;
       return;
     }
@@ -727,7 +729,7 @@ async function main() {
             return;
           }
           const b = await c.call(action === "approve" ? "approveBuild" : "rejectBuild", id);
-          console.log(b.status === "promoted" ? `✔ ${b.capabilityId}: v${b.resultVersion} is live` : b.status === "cancelled" ? `✔ turned down: ${b.kind === "create" ? `${b.capabilityId} never went live` : `${b.capabilityId} is unchanged`}` : `✖ ${b.failure?.title ?? "The change didn't go live."}`);
+          console.log(b.status === "promoted" ? `✔ ${b.capabilityId}: v${b.resultVersion} is live` : b.status === "cancelled" ? `✔ turned down: ${b.kind === "create" ? `${b.capabilityId} never went live` : `${b.capabilityId} is unchanged`}` : `✖ ${b.failure?.title ?? "The change didn't go live."}${b.log?.length ? `\n    ${b.log.at(-1)}` : ""}`);
           // Live but not ready: what won't work, as the web client says it, and where to fix it.
           if (b.status === "promoted") for (const line of await wontRun(c, b.capabilityId)) console.log(`⚠ ${line}`);
           return;
@@ -1066,7 +1068,7 @@ async function askHidden(rl: ReturnType<typeof createInterface>, prompt: string)
 /** Where the secrets key is, as `hewn doctor` says it. */
 const KEY_WORDS: Record<string, string> = { keychain: "in the macOS Keychain", libsecret: "in the desktop keyring", file: "in a file", given: "handed in at start" };
 const VIA_WORDS: Record<string, string> = { local: "on this computer", tunnel: "through the tunnel" };
-const SCOPE_WORDS: Record<string, string> = { discover: "see your apps", invoke: "use them", create: "make new ones", modify: "change existing ones", inbox: "read your inbox", manage: "manage", delete: "delete" };
+const SCOPE_WORDS: Record<string, string> = { discover: "see your apps", invoke: "use your apps", create: "make new ones", modify: "change existing ones", inbox: "read your inbox", manage: "manage", delete: "delete" };
 
 async function agentsCommand(c: PlatformClient) {
   const [sub, target, extra] = positional();

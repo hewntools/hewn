@@ -36,7 +36,8 @@ test("Info › Schedules: a schedule that waits for approval shows that, with Vi
       // The owner says no to its hosts: it doesn't wait any more, and its last failed run shows, with Try again.
       for (const g of t.platform.readiness("aurora-watch").pendingGrants) t.platform.declineGrant(USER, "aurora-watch", g);
       const declined = await row();
-      assert.match(declined.text, /Last run .* failed: NOAA is unreachable/);
+      assert.match(declined.text, /Last run .* failed\./);
+      assert.doesNotMatch(declined.text, /NOAA is unreachable/, "the raw error stays out of the row (#653)");
       assert.ok(declined.buttons.includes("Try again"), JSON.stringify(declined.buttons));
     } finally {
       await b.close();
