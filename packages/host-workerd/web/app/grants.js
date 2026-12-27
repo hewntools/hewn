@@ -473,7 +473,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         cap.status.missingDependencies?.length > 0 && h("div", { class: "notice danger" }, h("span", {}, "Depends on operations that no longer exist. ", h("a", { href: changeHref(c) }, "Change it"))),
         cap.status.unsupportedAbi && h("div", { class: "notice danger" }, h("span", {}, `This version ${cap.status.unsupportedAbi}. Upgrade Hewn, or roll it back.`)),
         rows,
-        allOptional && h("div", { class: "small faint" }, capRef(c, c.id), ` runs without ${toolRows.length === 1 ? "this" : "these"}.`),
+        allOptional && h("div", { class: "small faint" }, capRef(c, c.id, { size: 14 }), ` runs without ${toolRows.length === 1 ? "this" : "these"}.`),
         keyBlock,
         signIn
           ? h("div", { class: "small faint" }, "Next, you sign in to the service here.")
