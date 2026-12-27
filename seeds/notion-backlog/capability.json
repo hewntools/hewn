@@ -1268,7 +1268,7 @@
       "name": "add",
       "version": 1,
       "sideEffect": "write",
-      "description": "Add an item to the database in Notion, with its title, then read the open items again.",
+      "description": "Add an item with a title to the database in Notion, then read the open items again.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

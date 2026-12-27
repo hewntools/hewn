@@ -94,7 +94,7 @@ const message = (e: unknown) => {
   const m = String((e as { message?: unknown })?.message ?? e).slice(0, 300);
   console.log(`Notion couldn't be read: ${m}`);
   // The Notion connection's words for a secret it won't take (401): "Notion refused the secret…".
-  if (/refused the secret/i.test(m)) return "Notion refused the secret. Replace it in Connections.";
+  if (/refused the secret/i.test(m)) return "Notion refused the secret, so replace it in Connections.";
   return "Notion couldn't be read.";
 };
 const sameId = (a: string, b: string) => a.replace(/-/g, "").toLowerCase() === b.replace(/-/g, "").toLowerCase();

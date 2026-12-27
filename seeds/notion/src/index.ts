@@ -8,9 +8,8 @@ type Ctx = { secrets: Record<string, string | undefined> };
 
 const API = "https://api.notion.com/v1";
 const VERSION = "2022-06-28";
-const NEW_KEY = "Make an internal connection at notion.so/profile/integrations and paste its token under Connections, or paste a personal access token from Notion's settings.";
 const SHARE =
-  "To share a database with an internal connection token, open the database in Notion, then ••• › Connections, and add the connection. A personal access token needs no sharing.";
+  "To share a database, open it in Notion, then ••• › Connections, and add the connection.";
 
 /** What went wrong with a request, with what to do about it. */
 class NotionError extends Error {
@@ -24,7 +23,7 @@ class NotionError extends Error {
 /** A request to Notion's API with the key; the JSON answer when it's 2xx, else a NotionError that says what to do. */
 async function request<T>(ctx: Ctx, method: "GET" | "POST" | "PATCH", path: string, what: string, body?: unknown): Promise<T> {
   const token = ctx.secrets.NOTION_TOKEN;
-  if (!token) throw new NotionError(0, `No Notion secret yet. ${NEW_KEY}`);
+  if (!token) throw new NotionError(0, "No Notion secret yet.");
   const r = await fetch(`${API}${path}`, {
     method,
     headers: { authorization: `Bearer ${token}`, "notion-version": VERSION, ...(body === undefined ? {} : { "content-type": "application/json" }) },
@@ -41,7 +40,7 @@ async function request<T>(ctx: Ctx, method: "GET" | "POST" | "PATCH", path: stri
   })();
   // Hewn's own refusal (a host not approved, the network off) isn't Notion's answer.
   if (r.status === 403 && said.startsWith("egress denied")) throw new NotionError(403, `The request wasn't sent: ${said.slice("egress denied: ".length)}.`);
-  if (r.status === 401) throw new NotionError(401, `Notion refused the secret. It's wrong, revoked or has run out (a personal access token lasts at most a year). ${NEW_KEY}`);
+  if (r.status === 401) throw new NotionError(401, "Notion refused the secret, so replace it in Connections.");
   if (r.status === 429) {
     const after = Number(r.headers.get("retry-after"));
     throw new NotionError(429, `Notion asks to slow down${Number.isFinite(after) && after > 0 ? `: try again in ${after} seconds` : ""}.`);
@@ -137,7 +136,7 @@ function doneProperty(schema: Schema, named: string | undefined): { chosen?: Sch
   const doneable = [...of("status"), ...of("checkbox")].map((s) => s.name);
   if (named !== undefined) {
     const chosen = Object.hasOwn(schema, named) ? schema[named] : undefined;
-    if (!chosen || (chosen.type !== "status" && chosen.type !== "checkbox")) throw new Error(`${named} isn't a status or checkbox property of its database${doneable.length ? `: it has ${doneable.join(", ")}` : ""}.`);
+    if (!chosen || (chosen.type !== "status" && chosen.type !== "checkbox")) throw new Error(`${named} isn't a status or checkbox property of the database${doneable.length ? `: it has ${doneable.join(", ")}` : ""}.`);
     return { chosen, doneable };
   }
   return { chosen: of("status").length === 1 ? of("status")[0] : of("status").length === 0 && of("checkbox").length === 1 ? of("checkbox")[0] : undefined, doneable };
@@ -215,7 +214,7 @@ function toNotion(name: string, s: Pick<Schema[string], "type" | "select" | "mul
 
 export const operations = {
   async "health@1"(_input: unknown, ctx: Ctx) {
-    if (!ctx.secrets.NOTION_TOKEN) return { status: "broken", detail: `No secret yet. ${NEW_KEY}` };
+    if (!ctx.secrets.NOTION_TOKEN) return { status: "broken", detail: "No secret yet." };
     try {
       const seen = await searchDatabases(ctx, 1);
       // A status line only when it needs you: a token that sees no database yet.
@@ -267,7 +266,7 @@ export const operations = {
     if (isDone(page, chosen)) return { id: page.id, property: chosen.name, value: chosen.type === "status" ? (now?.status as Option).name : true };
     if (chosen.type === "status") {
       const option = chosen.status?.options.find((o) => o.id === completeIds(chosen)[0]);
-      if (!option) throw new Error(`${chosen.name} has no option in its Complete group.`);
+      if (!option) throw new Error(`${chosen.name} has no option in the Complete group.`);
       set = option.name;
     }
     // Only this one property is sent: Notion leaves every other one as it is.
@@ -297,7 +296,7 @@ export const operations = {
       const back = input.to === undefined ? undefined : chosen.status?.options.find((o) => o.name === input.to && !completeIds(chosen).includes(o.id));
       const todo = chosen.status?.groups.find((g) => g.name === "To-do")?.option_ids[0];
       const option = back ?? chosen.status?.options.find((o) => o.id === todo);
-      if (!option) throw new Error(`${chosen.name} has no option in its To-do group.`);
+      if (!option) throw new Error(`${chosen.name} has no option in the To-do group.`);
       set = option.name;
     }
     // Only this one property is sent: Notion leaves every other one as it is.

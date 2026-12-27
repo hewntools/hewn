@@ -85,7 +85,7 @@ const message = (e: unknown) => {
   console.log(`Garmin couldn't be read: ${m}`);
   // The Garmin connection's words for a secret it won't take: "Garmin refused the secret…", "Garmin refused the token
   // it gave for the secret…", "No Garmin secret yet…".
-  if (/refused the (secret|token)|no garmin secret/i.test(m)) return "Garmin refused the secret. Replace it in Connections.";
+  if (/refused the (secret|token)|no garmin secret/i.test(m)) return "Garmin refused the secret, so replace it in Connections.";
   return "Garmin couldn't be read.";
 };
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);

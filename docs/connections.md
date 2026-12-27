@@ -36,7 +36,7 @@ Hewn hides a key where a connection hands it out in a result, an error or a log 
 Hewn's own GitHub connection reads issues and writes nothing to GitHub:
 - `list_issues`: a repository's issues, open, closed or all of them, and only those one person opened if you name them (pull requests are left out)
 - `get_issue`: one issue or pull request with its state, labels, milestone and comments
-- `get_account`: whose token it holds
+- `get_account`: which account the secret belongs to
 
 It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in **Set up** on the connection's page in Connections. A token GitHub refuses (wrong, expired or revoked) shows as **refused** on Connections; where to make a new one is on its page.
 
@@ -67,7 +67,7 @@ It writes nothing to GitHub.
 Hewn Feedback, in Official Apps, is for feedback on Hewn itself: you write it, post it as an issue on hewntools/hewn on GitHub, and follow it. It works with this connection but doesn't need it. Without it, the app says that following needs the GitHub connection, with a link to add it. A fresh install starts empty.
 - **Write:** a **Subject** and a **Body**, as on GitHub. What you type is kept as a draft until you post it, and a draft opens again into the boxes. An agent can write one for you (`add_draft`).
 - **Post:** **Post on GitHub** opens GitHub's own page for a new issue in a new tab, with the subject and body filled in, and you press **Submit** there. Issues on GitHub are public: anyone can read what you post. A text too long to fill in on that page goes on your clipboard when you press the button, and the page asks you to paste it.
-- **Follow:** the app reads which GitHub account the connection's token belongs to, then the issues that account opened on hewntools/hewn: open or closed, labels, milestone, and who wrote the last new comment. A draft you posted becomes its issue. It's matched by its title to an issue opened after it was written, wherever you posted it from. If you changed the title on GitHub, match it by hand. It reads GitHub when you open it, at most every 15 minutes, and each time you come back in the half hour after you post. **Refresh** reads it at any time. Its page in Official Apps suggests an hourly schedule for `refresh`, so its widget shows what changed.
+- **Follow:** the app reads which GitHub account the GitHub secret belongs to, then the issues that account opened on hewntools/hewn: open or closed, labels, milestone, and who wrote the last new comment. A draft you posted becomes its issue. It's matched by its title to an issue opened after it was written, wherever you posted it from. If you changed the title on GitHub, match it by hand. It reads GitHub when you open it, at most every 15 minutes, and each time you come back in the half hour after you post. **Refresh** reads it at any time. Its page in Official Apps suggests an hourly schedule for `refresh`, so its widget shows what changed.
 - **Since you last looked:** each issue says what changed, and the widget shows how many of your issues are open and what changed last. The tick on a row, or opening the issue, clears it. **Mark all as seen** clears all. Closed issues are folded under one line, "3 closed": click it to see them.
 
 It posts nothing to GitHub: no agent can post through it.
@@ -89,7 +89,7 @@ Anyone can find a bot by its name and write to it, so only a message with the co
 
 The health check is what finds the code: it reads the bot's messages, and when one carries the code it keeps that chat. It is the one time this check changes anything: it keeps your chat, marks the bot's messages read at Telegram and sends your chat one message saying it sends there. It also makes more than one request then. Once your chat is set it makes one, reads no more messages and changes nothing. Telegram keeps a message for a day, so open the connection's page within a day of pressing **Start**.
 
-If you paste the token of another bot, the connection shows **refused** and names both bots: paste the token of the bot your chat is with, or use `forget_chat` and pair your chat with the new bot.
+If you paste the secret of another bot, the connection shows **refused** and names both bots: paste the secret of the bot your chat is with, or forget the chat (`forget_chat`, in Info) and pair your chat with the new bot.
 
 Install [Daily Brief](#daily-brief), ask for an app that uses it ("Message me on Telegram when a build fails"), or let an agent call it.
 
@@ -216,7 +216,7 @@ It asks for two things:
 - **Your site address,** as a setting, such as https://example.ghost.io. That host is the one host it reaches.
 - **An Admin API key.** In Ghost Admin, open **Settings** › **Integrations**, choose **Add custom integration**, name it Hewn, and copy the **Admin API key**.
 
-Paste both in **Set up** on the connection page in Connections. A key Ghost refuses (wrong, or the integration deleted) shows as **expired**, with where to make a new one.
+Paste both in **Set up** on the connection page in Connections. A secret Ghost refuses (wrong, or the integration deleted) shows as **expired**, and **Replace…** on the connection page has the steps for a new one.
 
 An Admin API key from Ghost can do more than this connection does: it could publish and delete. The connection has no operation for that. If you stop using it, delete the integration in Ghost.
 

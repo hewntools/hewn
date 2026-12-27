@@ -95,11 +95,11 @@ function message(e: unknown): string {
   const m = String((e as { message?: unknown })?.message ?? e).slice(0, 300);
   console.log(`Todoist couldn't be read: ${m}`);
   // The Todoist connection's words for a secret it won't take (401): "Todoist refused the secret…".
-  if (/refused the secret/i.test(m)) return "Todoist refused the secret. Replace it in Connections.";
+  if (/refused the secret/i.test(m)) return "Todoist refused the secret, so replace it in Connections.";
   return "Todoist couldn't be read.";
 }
 /** The plain lines `message` keeps. A line kept before 0.5.0 (#653) may be the connection's raw words: it shows as the last. */
-const PLAIN = ["Set up Todoist in Connections.", "Todoist refused the secret. Replace it in Connections.", "Todoist couldn't be read."];
+const PLAIN = ["Set up Todoist in Connections.", "Todoist refused the secret, so replace it in Connections.", "Todoist couldn't be read."];
 const plainLine = (kept: string | null): string | null => (kept === null ? null : PLAIN.includes(kept) ? kept : PLAIN[2]);
 /** A real calendar day, YYYY-MM-DD (2025-13-01 and 2025-02-30 aren't), with a real time after it if there is one. */
 function realDate(date: string): boolean {
@@ -259,7 +259,7 @@ const ops = {
     const before = kept(ctx.db);
     const was = before.done.find((d) => d.id === input.id);
     if (!was) throw new Error("That task wasn't ticked off today.");
-    if (was.row?.recurring) throw new Error("A repeating task moves on to its next date when it's ticked off. Change its date in Todoist.");
+    if (was.row?.recurring) throw new Error("A repeating task moves on to the next date when it's ticked off, so change the date in Todoist.");
     if (!before.saved) await ctx.call(TODOIST, "reopen_task@1", { id: input.id });
     const k = kept(ctx.db);
     const rows = k.rows.filter((r) => r.id !== input.id).concat(was.row ? [was.row] : []);
