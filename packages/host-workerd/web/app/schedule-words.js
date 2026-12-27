@@ -16,6 +16,6 @@ export const opWords = (op = "") => {
 export const scheduleDetail = (n, locale) => {
   if (n.kind !== "schedule" || !n.operation) return n.detail;
   const when = n.cadence === "hourly" ? "every hour" : /^(daily|weekly) /.test(n.cadence ?? "") ? cadenceWords(n.cadence, locale) : `on “${n.cadence}”`;
-  if (n.failures) return `${opWords(n.operation)} stopped running ${when} after ${n.failures === 1 ? "a failure" : `${n.failures} failures in a row`}`;
-  return `${n.by} wants to run ${opWords(n.operation)} ${when}`;
+  if (n.stopped) return `${opWords(n.operation)} stopped running ${when}${n.failures > 1 ? ` after ${n.failures} failures in a row` : n.failures === 1 ? " after a failure" : ""}`;
+  return `${n.by ?? "An agent"} wants to run ${opWords(n.operation)} ${when}`;
 };

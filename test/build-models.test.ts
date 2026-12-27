@@ -554,6 +554,7 @@ describe("web: models for building", () => {
     assert.match(need.operation, /^list_runs(@\d+)?$/);
     assert.equal(need.cadence, "daily 12:30");
     assert.equal(need.failures, 3);
+    assert.equal(need.stopped, true);
     platform.schedules.update(sch.id, { failures: 0, pausedReason: null });
     assert.ok(!(await api("/inbox")).json.needs.some((n: { id: string }) => n.id === sch.id), "paused by the owner: not news");
   });

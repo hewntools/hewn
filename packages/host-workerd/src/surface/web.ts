@@ -1425,11 +1425,13 @@ export interface InboxItem {
   id: string;
   capabilityId?: string;
   agentId?: string;
-  /** "schedule": what it runs and when, for the Inbox to say in words ("Fetch tonight", "daily at 6:00 PM"); `by`: who asks; `failures`: how many in a row stopped it. */
+  /** "schedule": what it runs and when, for the Inbox to say in words ("Fetch tonight", "daily at 6:00 PM"); `by`: who asks; `failures`: how many in a row stopped it (`stopped`). */
   operation?: string;
   cadence?: string;
   by?: string;
   failures?: number;
+  /** "schedule": it stopped itself after failing (else an agent proposes it). */
+  stopped?: true;
   /** "key-lock": the agent's name, for the dialog. */
   agentName?: string;
   buildId?: string;
@@ -1759,7 +1761,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     needs.push({ kind: "schedule", id: x.id, capabilityId: x.capabilityId, agentId: x.createdBy, title: nameOf(x.capabilityId), detail: `${who(x.createdBy)} wants to run ${x.operation.split("@")[0]} ${x.cadence}`, by: who(x.createdBy), operation: x.operation, cadence: x.cadence, severity: "warn", action: "Review", at: x.createdAt });
   // A schedule that stopped itself after failing in a row: whatever it keeps fresh goes stale quietly otherwise.
   for (const x of platform.listSchedules(owner).filter((s) => s.status === "paused" && s.pausedReason))
-    needs.push({ kind: "schedule", id: x.id, capabilityId: x.capabilityId, title: nameOf(x.capabilityId), detail: `${x.operation.split("@")[0]} stopped running ${x.cadence}: it failed ${x.failures} times in a row`, operation: x.operation, cadence: x.cadence, failures: x.failures, severity: "danger", action: "Resume…", at: x.lastRunAt ?? x.createdAt });
+    needs.push({ kind: "schedule", id: x.id, capabilityId: x.capabilityId, title: nameOf(x.capabilityId), detail: `${x.operation.split("@")[0]} stopped running ${x.cadence}: it failed ${x.failures} times in a row`, operation: x.operation, cadence: x.cadence, stopped: true, failures: x.failures, severity: "danger", action: "Resume…", at: x.lastRunAt ?? x.createdAt });
 
   // Tools (and connections) that can't run until the owner does something.
   let modelUsers = false;

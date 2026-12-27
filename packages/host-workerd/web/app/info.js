@@ -834,7 +834,7 @@ async function connectionPage(c, cap, all, agents, calls) {
       if (!ok && hl.status !== "needs_setup") {
         put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, `Checked ${ago(hl.checkedAt)}${hl.detail ? `, ${hl.detail}` : ""}`)), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
         healthRow.hidden = false;
-      }
+      } else healthRow.hidden = true;
     })
     .catch((e) => put(healthLine, h("span", { class: "dot danger" }), e.message));
 }
