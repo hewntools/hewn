@@ -5,9 +5,17 @@
   const $ = (id) => document.getElementById(id);
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
-  const fmtShort = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
-  const fmtWeekday = new Intl.DateTimeFormat(undefined, { weekday: "long" });
-  const fmtTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+  /**
+   * The language and time zone dates are written and counted in: the seam for the owner's own (Settings › General),
+   * as the widget's are. Until the page is given them, the browser's (undefined).
+   */
+  const DATES = { locale: undefined, timeZone: undefined };
+  const fmt = (opts) => new Intl.DateTimeFormat(DATES.locale, { timeZone: DATES.timeZone, ...opts });
+  const fmtShort = fmt({ day: "numeric", month: "short" });
+  const fmtWeekday = fmt({ weekday: "long" });
+  const fmtTime = fmt({ hour: "numeric", minute: "2-digit" });
+  // Counting days needs Western digits whatever the language: en-CA, in the same zone.
+  const fmtDay = new Intl.DateTimeFormat("en-CA", { timeZone: DATES.timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
   // Ghost named with its glyph and hue (its icon.svg and manifest), as Hewn names a connection: on each draft's link.
   const GHOST = { glyph: ".###./#####/#.#.#/#####/#.#.#", hue: 0, saturation: 0 };
   const ghostRef = () => (window.hewnCapRef ? window.hewnCapRef("Ghost", GHOST) : "Ghost");
@@ -36,8 +44,12 @@
   }
 
   const DAY = 86_400_000;
-  const startOf = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  /** Whole days from today to a moment, counted in this browser's zone: -1 is yesterday. */
+  /** The day a moment falls on in DATES.timeZone, as a UTC midnight to count whole days with. */
+  const startOf = (d) => {
+    const p = Object.fromEntries(fmtDay.formatToParts(d).map((x) => [x.type, x.value]));
+    return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day));
+  };
+  /** Whole days from today to a moment, counted in DATES.timeZone: -1 is yesterday. */
   const daysFrom = (iso) => Math.round((startOf(new Date(iso)) - startOf(new Date())) / DAY);
   const valid = (iso) => !!iso && !Number.isNaN(new Date(iso).getTime());
   /** When a draft was last changed, in words. */
