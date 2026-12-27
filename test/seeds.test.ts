@@ -3148,6 +3148,9 @@ describe("seeds", () => {
     assert.deepEqual(await call("kid-quotes", "remove_sample_data"), { removed: 7, quotes: 5, kids: 2 });
     assert.deepEqual(await call("kid-quotes", "list_kids"), []);
     assert.equal((await copies()).length, Math.min(had + 1, 3), "a call of remove_sample_data keeps a copy first, as Info's Remove does (#776)");
+    const kept = await copies();
+    assert.deepEqual(await call("kid-quotes", "remove_sample_data"), { removed: 0, quotes: 0, kids: 0 });
+    assert.deepEqual(await copies(), kept, "nothing left to remove: no copy, so none that holds some is pushed out");
     // Info › Data: the count Remove sample data shows by, the action itself, and its entry in Activity.
     await t.platform.startOver(USER, "kid-quotes", { confirm: "kid-quotes", sample: true });
     const logged = () => t.platform.registry.capabilityLogHeaders("kid-quotes", 500).filter((h: string) => / sample_rows(@1)? /.test(h)).length;
@@ -3157,8 +3160,8 @@ describe("seeds", () => {
     const removed = await t.platform.removeSample(USER, "kid-quotes");
     assert.equal(removed.removed, 7);
     // A copy of the data from before, as Start over keeps one (#776): the newest three.
-    assert.match(removed.backup, /^backup:remove-sample-\d+$/);
-    assert.ok((await copies()).includes(removed.backup));
+    assert.match(removed.backup!, /^backup:remove-sample-\d+$/);
+    assert.ok((await copies()).includes(removed.backup!));
     assert.ok((await copies()).length <= 3);
     assert.equal((await t.platform.dataSummary(USER, "kid-quotes")).sampleRows, 0);
     assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "kid-quotes" && e.action === "sample" && e.detail === "Sample data removed: 7 rows, a backup kept"));
