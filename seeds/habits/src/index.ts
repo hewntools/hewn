@@ -40,7 +40,7 @@ function habit(db: DatabaseSync, habitId: string): HabitRow {
   return row;
 }
 
-const done = (db: DatabaseSync, habitId: string, date: string) => !!db.prepare("SELECT 1 FROM check_ins WHERE habit_id = ? AND date = ?").get(habitId, date);
+const done = (db: DatabaseSync, habitId: string, date: string) => !!db.prepare("SELECT 1 FROM check_ins WHERE habit_id = ? AND date = ? AND undone = 0").get(habitId, date);
 
 /** Days in a row up to `date`. A day not checked in yet doesn't break the streak until it's over. */
 function streak(db: DatabaseSync, habitId: string, date: string): number {
@@ -65,13 +65,39 @@ export const operations = {
   "check_in@1"(input: { habitId: string; date?: string }, { db, timeZone }: Ctx) {
     const h = habit(db, input.habitId);
     const date = input.date ?? today(timeZone);
-    db.prepare("INSERT OR IGNORE INTO check_ins (habit_id, date) VALUES (?, ?)").run(h.id, date);
+    db.prepare("INSERT INTO check_ins (habit_id, date) VALUES (?, ?) ON CONFLICT (habit_id, date) DO UPDATE SET undone = 0").run(h.id, date);
     return { habitId: h.id, date, streak: streak(db, h.id, date) };
   },
 
   "undo_check_in@1"(input: { habitId: string; date?: string }, { db, timeZone }: Ctx) {
-    const r = db.prepare("DELETE FROM check_ins WHERE habit_id = ? AND date = ?").run(input.habitId, input.date ?? today(timeZone));
+    const date = input.date ?? today(timeZone);
+    const was = done(db, input.habitId, date);
+    db.prepare("DELETE FROM check_ins WHERE habit_id = ? AND date = ?").run(input.habitId, date);
+    return { undone: was };
+  },
+
+  // As @1, but the check-in stays, marked undone, and checking in again puts it back: a write, so the widget's tick
+  // unchecks at once.
+  "undo_check_in@2"(input: { habitId: string; date?: string }, { db, timeZone }: Ctx) {
+    const r = db.prepare("UPDATE check_ins SET undone = 1 WHERE habit_id = ? AND date = ? AND undone = 0").run(input.habitId, input.date ?? today(timeZone));
     return { undone: Number(r.changes) > 0 };
+  },
+
+  "rename_habit@1"(input: { habitId: string; name: string }, { db }: Ctx) {
+    const h = habit(db, input.habitId);
+    const name = input.name.trim();
+    if (!name) throw new Error("a habit's name can't be empty");
+    db.prepare("UPDATE habits SET name = ? WHERE id = ?").run(name, h.id);
+    return { habitId: h.id, name };
+  },
+
+  // A habit and every check-in it has: they go together.
+  "delete_habit@1"(input: { habitId: string }, { db }: Ctx) {
+    const h = habit(db, input.habitId);
+    const { n } = db.prepare("SELECT COUNT(*) AS n FROM check_ins WHERE habit_id = ? AND undone = 0").get(h.id) as { n: number };
+    db.prepare("DELETE FROM check_ins WHERE habit_id = ?").run(h.id);
+    db.prepare("DELETE FROM habits WHERE id = ?").run(h.id);
+    return { deleted: true, habitId: h.id, name: h.name, checkIns: Number(n) };
   },
 
   "get_day@1"(input: { date?: string }, { db, timeZone }: Ctx) {
@@ -84,7 +110,7 @@ export const operations = {
     if (!isRealDate(to)) throw new Error(`${to} is not a calendar date`);
     const from = addDays(to, -((input.days ?? 35) - 1));
     const habits = db.prepare("SELECT id, name, created_at FROM habits ORDER BY created_at, rowid").all() as (HabitRow & { created_at: string })[];
-    const all = db.prepare("SELECT habit_id, date FROM check_ins ORDER BY habit_id, date").all() as { habit_id: string; date: string }[];
+    const all = db.prepare("SELECT habit_id, date FROM check_ins WHERE undone = 0 ORDER BY habit_id, date").all() as { habit_id: string; date: string }[];
     const byHabit = new Map<string, string[]>();
     for (const c of all) {
       const list = byHabit.get(c.habit_id);
@@ -105,6 +131,7 @@ export const operations = {
           days: dates.filter((d) => d >= from && d <= to),
           streak: streak(db, h.id, to),
           best: longestRun(dates),
+          checkIns: dates.length,
         };
       }),
     };
@@ -115,7 +142,7 @@ export const operations = {
     const date = today(timeZone);
     const yesterday = addDays(date, -1);
     // Only habits kept yesterday: added before today, or checked in on a day before it.
-    const since = new Map((db.prepare("SELECT h.id, h.created_at, MIN(c.date) AS first FROM habits h LEFT JOIN check_ins c ON c.habit_id = h.id GROUP BY h.id").all() as { id: string; created_at: string; first: string | null }[]).map((r) => [r.id, r.first && r.first < iso(new Date(r.created_at)) ? r.first : iso(new Date(r.created_at))]));
+    const since = new Map((db.prepare("SELECT h.id, h.created_at, MIN(c.date) AS first FROM habits h LEFT JOIN check_ins c ON c.habit_id = h.id AND c.undone = 0 GROUP BY h.id").all() as { id: string; created_at: string; first: string | null }[]).map((r) => [r.id, r.first && r.first < iso(new Date(r.created_at)) ? r.first : iso(new Date(r.created_at))]));
     const habits = day(db, yesterday).filter((h) => (since.get(h.habitId) ?? date) <= yesterday);
     const missed = habits.filter((h) => !h.done);
     const count = habits.length - missed.length;
@@ -138,7 +165,7 @@ export const operations = {
   },
 
   // The widget Habits draws itself (ui/widgets/today.html): this returns what fills it, and its plain words. Widgets
-  // get a read-only database; a tick on it runs check_in@1, a normal (writing) call.
+  // get a read-only database; an open tick on it runs check_in@1 and a done one undo_check_in@2, both writes.
   "widget_today@1"(_input: Record<string, never>, { db, timeZone }: Ctx) {
     const date = today(timeZone);
     const { week, ...view } = todayView(db, date);
@@ -173,7 +200,7 @@ function todayView(db: DatabaseSync, date: string) {
   const added = new Map((db.prepare("SELECT id, created_at FROM habits").all() as { id: string; created_at: string }[]).map((r) => [r.id, iso(new Date(r.created_at))]));
   const rows = habits.map((h) => {
     const on = week.map((d) => done(db, h.habitId, d));
-    const first = db.prepare("SELECT MIN(date) AS d FROM check_ins WHERE habit_id = ?").get(h.habitId) as { d: string | null };
+    const first = db.prepare("SELECT MIN(date) AS d FROM check_ins WHERE habit_id = ? AND undone = 0").get(h.habitId) as { d: string | null };
     const since = first.d && first.d < (added.get(h.habitId) ?? date) ? first.d : (added.get(h.habitId) ?? date);
     // The live run is the streak's days: up to today when it's done, else up to yesterday.
     const liveFrom = addDays(h.done ? date : addDays(date, -1), -(h.streak - 1));

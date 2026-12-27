@@ -203,12 +203,60 @@ describe("seeds", () => {
     const { runId } = await call("running-log", "record_run", { distanceKm: 5, durationSeconds: 1680, date: "2026-10-01" });
     await call("running-log", "record_run", { distanceKm: 10, durationSeconds: 3300, date: "2026-10-03" });
     assert.equal((await call("running-log", "get_summary")).runCount, 2);
-    assert.deepEqual(await call("running-log", "delete_run", { runId }), { deleted: true, runId });
+    const deleted = await call("running-log", "delete_run", { runId });
+    assert.deepEqual([deleted.deleted, deleted.runId, deleted.run.runId, deleted.run.distanceKm, deleted.run.date, "garminId" in deleted.run], [true, runId, runId, 5, "2026-10-01", false]);
     const summary = await call("running-log", "get_summary");
     assert.equal(summary.runCount, 1);
     assert.equal(summary.totalDistanceKm, 10);
     assert.deepEqual((await call("running-log", "list_runs")).runs.map((r: { runId: string; distanceKm: number }) => r.distanceKm), [10]);
     await assert.rejects(call("running-log", "delete_run", { runId }), "a run deleted once can't be deleted again");
+    // Undo puts it back as it was, with its id.
+    assert.deepEqual(await call("running-log", "restore_run", { run: deleted.run }), { runId });
+    assert.deepEqual((await call("running-log", "list_runs")).runs.map((r: { runId: string }) => r.runId)[0], runId);
+    await assert.rejects(call("running-log", "restore_run", { run: deleted.run }), / failed: That run is already in the log\.$/);
+  });
+
+  test("running log without Garmin: it works as before, and runs can't come in from Garmin until it's connected", async () => {
+    await installFrom(t.platform, join(SEEDS, "running-log"));
+    const r = await call("running-log", "import_runs");
+    assert.deepEqual([r.added, r.matched, r.problem], [0, 0, "Connect Garmin to bring in your runs."]);
+    assert.deepEqual(await t.platform.recentFailures(USER, "running-log"), [], "the owner's to fix, not the app's: no failure, no Ask builder to fix");
+    assert.deepEqual(await call("running-log", "garmin_status"), { connected: false, lastImportAt: null });
+    await call("running-log", "record_run", { distanceKm: 5, durationSeconds: 1680, date: "2026-10-01" });
+    assert.deepEqual((await call("running-log", "list_runs")).runs.map((r: object) => "fromGarmin" in r), [false]);
+  });
+
+  describe("running log's week on Home", () => {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const now = new Date();
+    const todayIndex = (now.getDay() + 6) % 7;
+    const monday = iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - todayIndex));
+    const lastSunday = iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - todayIndex - 1));
+
+    test("an empty week: no runs this week, seven empty days, today marked, and no last run", async () => {
+      await installFrom(t.platform, join(SEEDS, "running-log"));
+      const w = await call("running-log", "widget_week");
+      assert.deepEqual([w.count, w.km, w.text, w.last], [0, "0.0", "No runs this week.", null]);
+      assert.deepEqual(w.days.map((d: { letter: string }) => d.letter).join(""), "MTWTFSS");
+      assert.deepEqual(w.days.map((d: { run: boolean; h: number }) => [d.run, d.h]), Array(7).fill([false, 0]));
+      assert.deepEqual(w.days.map((d: { today: boolean }) => d.today), Array.from({ length: 7 }, (_, i) => i === todayIndex));
+    });
+
+    test("a week with runs: its km and runs, a bar a day in proportion to the longest day, and the last run's distance and pace", async () => {
+      await installFrom(t.platform, join(SEEDS, "running-log"));
+      await call("running-log", "record_run", { distanceKm: 10, durationSeconds: 3000, date: lastSunday });
+      await call("running-log", "record_run", { distanceKm: 4, durationSeconds: 1400, date: monday });
+      await call("running-log", "record_run", { distanceKm: 7.3, durationSeconds: 2365 });
+      const w = await call("running-log", "widget_week");
+      assert.deepEqual([w.count, w.km, w.runs], [2, "11.3", "2 runs"], "last week's run isn't this week's");
+      assert.deepEqual(w.last, { km: "7.3", pace: "5:24" });
+      assert.equal(w.text, "This week: 11.3 km in 2 runs. Last run 7.3 km today.");
+      const h = w.days.map((d: { h: number }) => d.h);
+      if (todayIndex === 0) assert.deepEqual(h, [100, 0, 0, 0, 0, 0, 0]);
+      else assert.deepEqual([h[0], h[todayIndex], h.filter((x: number) => x === 0).length], [55, 100, 5]);
+      assert.equal(w.days[todayIndex].today, true);
+    });
   });
 
   test("aurora watch: no place of its own; the owner's place sets the nights, their time zone and the Kp it takes", async () => {
@@ -305,6 +353,42 @@ describe("seeds", () => {
     const { habitId: read } = await call("habits", "add_habit", { name: "Read twenty pages daily" });
     await call("habits", "add_habit", { name: "Meditationwithoutanyspaces" });
     assert.deepEqual((await call("habits", "widget_today")).next, { id: read, name: "Read twenty pages daily" });
+  });
+
+  test("habits: rename keeps the check-ins; delete takes them with it; uncheck is a write, its @1 deprecated for it; the widget's done tick unchecks (#668)", async () => {
+    await installFrom(t.platform, join(SEEDS, "habits"));
+    const m = JSON.parse(readFileSync(join(SEEDS, "habits", "capability.json"), "utf8"));
+    const op = (name: string, version: number) => m.operations.find((o: { name: string; version: number }) => o.name === name && o.version === version);
+    assert.deepEqual([op("undo_check_in", 2).sideEffect, op("undo_check_in", 1).deprecated.replacement, op("rename_habit", 1).sideEffect, op("delete_habit", 1).sideEffect], ["write", "undo_check_in@2", "write", "destructive"]);
+    const { habitId } = await call("habits", "add_habit", { name: "Stretch" });
+    const { habitId: walk } = await call("habits", "add_habit", { name: "Walk" });
+    for (const date of ["2026-01-10", "2026-01-11", "2026-01-12"]) await call("habits", "check_in", { habitId, date });
+    await call("habits", "check_in", { habitId: walk, date: "2026-01-12" });
+
+    assert.deepEqual(await call("habits", "rename_habit", { habitId, name: "  Stretch ten minutes " }), { habitId, name: "Stretch ten minutes" });
+    const day = (await call("habits", "get_day", { date: "2026-01-12" })).habits;
+    assert.deepEqual(day.map((h: { name: string; streak: number }) => [h.name, h.streak]), [["Stretch ten minutes", 3], ["Walk", 1]]);
+    await assert.rejects(t.platform.invoke(USER, { capabilityId: "habits", operation: "rename_habit", input: { habitId, name: "   " } }), /can't be empty/);
+    assert.equal((await call("habits", "get_history", { to: "2026-01-12", days: 7 })).habits[0].checkIns, 3);
+
+    // Unchecking: @2 by default, @1 still answers the same.
+    assert.deepEqual(await call("habits", "undo_check_in", { habitId, date: "2026-01-12" }), { undone: true });
+    assert.deepEqual((await t.platform.invoke(USER, { capabilityId: "habits", operation: "undo_check_in", operationVersion: 1, input: { habitId, date: "2026-01-11" } })).result, { undone: true });
+    assert.deepEqual((await call("habits", "get_history", { to: "2026-01-12", days: 7 })).habits[0].days, ["2026-01-10"]);
+    // Checked in again, an undone day is back, and counts.
+    await call("habits", "check_in", { habitId, date: "2026-01-12" });
+    assert.deepEqual((await call("habits", "get_history", { to: "2026-01-12", days: 7 })).habits[0].days, ["2026-01-10", "2026-01-12"]);
+    await call("habits", "undo_check_in", { habitId, date: "2026-01-12" });
+
+    assert.deepEqual(await call("habits", "delete_habit", { habitId }), { deleted: true, habitId, name: "Stretch ten minutes", checkIns: 1 });
+    assert.deepEqual((await call("habits", "get_history", { to: "2026-01-12", days: 7 })).habits.map((h: { name: string; days: string[] }) => [h.name, h.days]), [["Walk", ["2026-01-12"]]]);
+    await assert.rejects(t.platform.invoke(USER, { capabilityId: "habits", operation: "delete_habit", input: { habitId } }), /no habit with id/);
+
+    // The widget: an open tick checks in, a done one unchecks, in place (no tick opens the app).
+    const layout = readFileSync(join(SEEDS, "habits", "ui", "widgets", "today.html"), "utf8");
+    const ticks = [...layout.matchAll(/<span class="tick( on)?"([^>]*)>/g)];
+    assert.ok(ticks.length >= 5);
+    for (const [, on, attrs] of ticks) assert.match(attrs, on ? /data-run="undo_check_in@2"/ : /data-run="check_in@1"/);
   });
 
   test("habits: with more habits than links, the chain lights every link only when all are done, and one when any is", async () => {
@@ -1972,6 +2056,167 @@ describe("seeds", () => {
         assert.equal(r.days.filter((d: { hrv_ms: number | null }) => d.hrv_ms !== null).length, 28);
         assert.deepEqual([r.measures[0].direction, r.measures[2].direction], ["up", "down"]);
         assert.equal(r.last_night.date, day(0));
+      });
+    });
+
+    describe("Running Log, with runs from the Garmin connection", () => {
+      const day = (n: number) => {
+        const d = new Date();
+        d.setDate(d.getDate() + n);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      };
+      const ACTIVITIES = "/activitylist-service/activities/search/activities";
+      const act = (id: number, type: string, date: string, distance: number | null, duration: number | null, name = "Running") => ({ activityId: id, activityName: name, activityType: { typeKey: type }, startTimeLocal: `${date} 07:00:00`, duration, distance });
+      /** Garmin with these activities, `limit` at a time from `start` (the offset), as the Personal API pages them; or a status for every request. */
+      const garmin = (acts: () => object[], status = 200) =>
+        fakeGarmin((url) => {
+          if (status !== 200) return new Response("", { status });
+          if (url.pathname === TOKEN_PATH) return new Response(jwt(1), { headers: { "content-type": "text/plain" } });
+          if (url.pathname !== ACTIVITIES) return Response.json({ message: "Not Found" }, { status: 404 });
+          const start = Number(url.searchParams.get("start") ?? 0);
+          return Response.json(acts().slice(start, start + Number(url.searchParams.get("limit") ?? 20)));
+        });
+      const asked = (fake: { seen: Seen[] }) => fake.seen.filter((s) => s.url.pathname === ACTIVITIES).map((s) => [s.url.searchParams.get("startDate"), s.url.searchParams.get("endDate"), s.url.searchParams.get("start")]);
+      const log = async () => {
+        await installFrom(t.platform, join(SEEDS, "garmin"));
+        t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", KEY);
+        t.platform.approveGrants(USER, "garmin");
+        await installFrom(t.platform, join(SEEDS, "running-log"));
+        t.platform.approveGrants(USER, "running-log");
+      };
+      type Listed = { runId: string; date: string; distanceKm: number; durationSeconds: number; notes?: string; fromGarmin?: boolean };
+      const runs = async () => (await call("running-log", "list_runs")).runs as Listed[];
+
+      test("runs come in: only runs (no ride), km and seconds converted, Garmin's name as the note, page after page; a second import adds nothing", async () => {
+        await log();
+        // 120 activities: a page of 100, then 20. A run on the second page comes in too.
+        const acts = [
+          act(1, "running", day(-1), 5012.4, 1500.6, "Easy run"),
+          act(2, "cycling", day(-1), 30000, 3600, "Ride"),
+          act(3, "trail_running", day(-2), 8000, 2900),
+          act(4, "treadmill_running", day(-3), 6000, 1800),
+          act(5, "track_running", day(-4), 4000, 1000),
+          act(6, "running", day(-5), null, 1200),
+          act(7, "running", day(-5), 3000, null),
+          ...Array.from({ length: 103 }, (_, i) => act(100 + i, "walking", day(-6), 2000, 1500)),
+          act(9, "running", day(-6), 10000, 3300, "Long one"),
+          ...Array.from({ length: 9 }, (_, i) => act(300 + i, "strength_training", day(-7), 0, 1800)),
+        ];
+        assert.equal(acts.length, 120);
+        const fake = garmin(() => acts);
+        try {
+          assert.deepEqual(await call("running-log", "garmin_status"), { connected: true, lastImportAt: null }, "the button shows before the first import");
+          const r = await call("running-log", "import_runs");
+          assert.deepEqual(r, { added: 5, matched: 0, from: day(-29), to: day(1) }, "no problem");
+          assert.deepEqual(asked(fake).slice(-2), [[day(-29), day(1), "0"], [day(-29), day(1), "100"]], "the last 30 days, a page at a time");
+          const listed = await runs();
+          assert.deepEqual(listed.map((x) => [x.date, x.distanceKm, x.durationSeconds, x.notes ?? null, x.fromGarmin]), [
+            [day(-6), 10, 3300, "Long one", true],
+            [day(-4), 4, 1000, null, true],
+            [day(-3), 6, 1800, null, true],
+            [day(-2), 8, 2900, null, true],
+            [day(-1), 5.01, 1501, "Easy run", true],
+          ]);
+          const before = fake.seen.length;
+          assert.deepEqual(await call("running-log", "import_runs"), { added: 0, matched: 0, from: day(-2), to: day(1) }, "from 2 days before the last import's end");
+          assert.deepEqual(asked({ seen: fake.seen.slice(before) }), [[day(-2), day(1), "0"], [day(-2), day(1), "100"]]);
+          assert.equal((await runs()).length, 5);
+          assert.equal((await call("running-log", "garmin_status")).connected, true);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a run typed by hand on the same day and within 10% is matched, not counted twice; one further off isn't", async () => {
+        await log();
+        await call("running-log", "record_run", { distanceKm: 10, durationSeconds: 3000, date: day(-1) });
+        await call("running-log", "record_run", { distanceKm: 10, durationSeconds: 3000, date: day(-3) });
+        const fake = garmin(() => [act(1, "running", day(-1), 10500, 3100), act(2, "running", day(-3), 14000, 4200)]);
+        try {
+          const r = await call("running-log", "import_runs");
+          assert.deepEqual([r.added, r.matched], [1, 1]);
+          assert.deepEqual((await runs()).map((x) => [x.date, x.distanceKm, !!x.fromGarmin]), [[day(-3), 10, false], [day(-3), 14, true], [day(-1), 10, true]], "the hand-typed run keeps its numbers");
+          assert.equal((await call("running-log", "get_summary", { from: day(-1), to: day(-1) })).totalDistanceKm, 10);
+          assert.deepEqual(await call("running-log", "import_runs").then((x) => [x.added, x.matched]), [0, 0]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("Garmin's name is a run's note only when someone wrote it: its default names (place and kind) are left out", async () => {
+        await log();
+        const names = ["Stockholm Running", "running", "Treadmill Running", "Trail Running", "TRACK RUNNING", "Long run with Maja", "Easy run", "Intervals at the track"];
+        const fake = garmin(() => names.map((name, i) => act(i + 1, "running", day(-1 - i), 5000 + i * 1000, 1500, name)));
+        try {
+          await call("running-log", "import_runs");
+          assert.deepEqual((await runs()).map((x) => x.notes ?? null).filter(Boolean).sort(), ["Easy run", "Intervals at the track", "Long run with Maja"]);
+          assert.equal((await runs()).length, names.length);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a hand-typed run goes to the closest Garmin run of its day, not the first Garmin lists", async () => {
+        await log();
+        await call("running-log", "record_run", { distanceKm: 10, durationSeconds: 3000, date: day(-1), notes: "By hand" });
+        // Newest first, as Garmin lists them: the 9.5 km comes before the 10.0 km, and both are within 10%.
+        const fake = garmin(() => [act(2, "running", day(-1), 9500, 2900, "Later"), act(1, "running", day(-1), 10000, 3050, "Morning")]);
+        try {
+          assert.deepEqual(await call("running-log", "import_runs").then((x) => [x.added, x.matched]), [1, 1]);
+          assert.deepEqual((await runs()).map((x) => [x.distanceKm, x.notes, !!x.fromGarmin]).sort(), [[10, "By hand", true], [9.5, "Later", true]].sort());
+          assert.equal((await call("running-log", "delete_run", { runId: (await runs()).find((x) => x.notes === "By hand")!.runId })).run.garminId, 1, "the 10.0 km is the one matched");
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a run from Garmin that's deleted stays deleted at the next import; put back, it's Garmin's again and still isn't doubled", async () => {
+        await log();
+        const fake = garmin(() => [act(1, "running", day(-1), 5000, 1500)]);
+        try {
+          await call("running-log", "import_runs");
+          const [run] = await runs();
+          const deleted = await call("running-log", "delete_run", { runId: run.runId });
+          assert.equal(deleted.run.garminId, 1);
+          assert.equal((await call("running-log", "import_runs")).added, 0);
+          assert.deepEqual(await runs(), []);
+          assert.deepEqual(await call("running-log", "restore_run", { run: deleted.run }), { runId: run.runId });
+          assert.deepEqual(await runs(), [run], "the same id, from Garmin");
+          assert.deepEqual(await call("running-log", "import_runs").then((x) => [x.added, x.matched]), [0, 0]);
+          await assert.rejects(call("running-log", "restore_run", { run: deleted.run }), / failed: That run is already in the log\.$/);
+          // Deleted again: skipped again.
+          await call("running-log", "delete_run", { runId: run.runId });
+          assert.equal((await call("running-log", "import_runs")).added, 0);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("Garmin refusing the secret, or failing, says so in one plain line, as the owner's to fix and not a failure; nothing comes in", async () => {
+        await log();
+        const quiet = mock.method(console, "log", () => {});
+        let fake = garmin(() => [], 401);
+        try {
+          assert.deepEqual(await call("running-log", "import_runs").then((x) => [x.added, x.problem]), [0, "Garmin refused the secret. Replace it in Connections."]);
+          fake.restore();
+          fake = garmin(() => [], 503);
+          assert.deepEqual(await call("running-log", "import_runs").then((x) => [x.added, x.problem]), [0, "Garmin couldn't be read. Try again in a while."]);
+          assert.deepEqual(await runs(), []);
+          assert.deepEqual(await t.platform.recentFailures(USER, "running-log"), [], "no failure kept for Running Log");
+          assert.equal((await call("running-log", "garmin_status")).connected, true, "there, but failing: the button stays and says why when pressed");
+        } finally {
+          fake.restore();
+          quiet.mock.restore();
+        }
+      });
+
+      test("the Garmin connection without its secret: Connect Garmin", async () => {
+        await installFrom(t.platform, join(SEEDS, "garmin"));
+        t.platform.approveGrants(USER, "garmin");
+        await installFrom(t.platform, join(SEEDS, "running-log"));
+        t.platform.approveGrants(USER, "running-log");
+        assert.equal((await call("running-log", "import_runs")).problem, "Connect Garmin to bring in your runs.");
+        assert.deepEqual(await call("running-log", "garmin_status"), { connected: false, lastImportAt: null });
       });
     });
   });
