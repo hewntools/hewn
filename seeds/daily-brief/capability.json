@@ -62,7 +62,7 @@
   "operations": [
     {
       "name": "preview",
-      "description": "The brief as it would be sent now: its text, and every line the Official Apps give for it today, each marked on or off. An app you don't have, haven't allowed the brief to read, or have from before Hewn 0.5, gives no lines. Sends nothing.",
+      "description": "The brief as it would be sent now, with the text and every line the Official Apps give for it today, each marked on or off. An app you don't have, haven't allowed the brief to read, or have from before Hewn 0.5, gives no lines. Sends nothing.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -203,7 +203,7 @@
     },
     {
       "name": "set_line",
-      "description": "Turn one line of the brief on or off, by the app that gives it and the line's id there (as preview lists them). Off, it is left out of every brief until it is turned on again.",
+      "description": "Turn one line of the brief on or off, by the app that gives it and the line name there (as preview lists them). Off, it is left out of every brief until it is turned on again.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -337,7 +337,7 @@
     },
     {
       "name": "widget_brief",
-      "description": "What the Brief widget shows: the last brief, when it went and its lines, or why it didn't go. Before the first one, the widget says how to send it. Reads what was stored and returns what its layout (ui/widgets/brief.html) is filled with, and its plain words as text.",
+      "description": "What the Brief widget shows: the last brief, when it went and the lines in it, or why it didn't go. Before the first one, the widget says how to send it. Reads what was stored and returns what its layout (ui/widgets/brief.html) is filled with, and its plain words as text.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {

@@ -6,7 +6,7 @@ An app you made can travel as a file or a link: you share it, someone installs i
 
 A shared app is one file, `<tool>.hewn.zip` (a link serves the same file), with one [version](building-tools.md#versions)'s files as they are: its manifest (`capability.json`), code (`src/`), tests, database migrations, pages (`ui/`) and **sample data** (`sample/calls.json`). Hewn adds one small file that says which app and version it is, and the [license](#license) you pick: its name in the manifest and a `LICENSE` file.
 
-**Hewn never puts in it** your data, keys, settings, conversations with the builder, logs, or anything that says whose Hewn it came from. The code is what your builder wrote, though, and a value can end up in it (a key pasted into a request, an address in a test), so Share… checks it first.
+**Hewn never puts in it** your data, secrets, settings, conversations with the builder, logs, or anything that says whose Hewn it came from. The code is what your builder wrote, though, and a value can end up in it (a secret pasted into a request, an address in a test), so Share… checks it first.
 
 <a id="sharing-a-tool"></a>
 
@@ -14,7 +14,7 @@ A shared app is one file, `<tool>.hewn.zip` (a link serves the same file), with 
 
 **Share…** on an app (in the top bar of Info and of the open app, or the app's menu) shows what the file would hold before you download it or make a link to it:
 
-- **Contents:** anything that looks personal (an email address, coordinates), a long random string a key might be, or a match for one of your settings, with file and line, partly hidden (**Show** reveals it). These are warnings: test data often trips them, so read them and decide.
+- **Contents:** anything that looks personal (an email address, coordinates), a long random string a secret might be, or a match for one of your settings, with file and line, partly hidden (**Show** reveals it). These are warnings: test data often trips them, so read them and decide.
 - **Sample data:** how many calls it holds. Sharing needs it (below).
 - **License:** what others may do with it ([below](#license)).
 - **Download:** the file. Pick any version, not only the live one.
@@ -22,7 +22,7 @@ A shared app is one file, `<tool>.hewn.zip` (a link serves the same file), with 
 
 Two things stop a share (a file and a link alike):
 
-- **One of your own keys is in the code, or anything shaped like a key:** a key you gave any of your apps, a model provider's key, or something like `sk-…`, a GitHub, Slack or AWS token, a JWT or a private key (no Hewn would install it). Share… lists each by file and line, and **Change…** asks the builder to take them all out. Share again once the new version is live.
+- **One of your own secrets is in the code, or anything shaped like one:** a secret you gave any of your apps, a model provider's secret, or something like `sk-…`, a GitHub, Slack or AWS token, a JWT or a private key (no Hewn would install it). Share… lists each by file and line, and **Change…** asks the builder to take them all out. Share again once the new version is live.
 - **No sample data.** **Ask builder** adds it, or **Write it yourself**. A [connection](connections.md) shares without it; its sign-in never travels.
 
 From the terminal: `hewn share <id> [--version N] [--out file]` prints the same findings and writes the file unless something stops it.
@@ -70,19 +70,19 @@ Builders write it with a new app and keep it working through changes. For an old
 
 First, [your builder](concepts.md#hewns-two-jobs) reads the code, usually in under a minute, and says:
 
-- **What it does:** the app in a sentence. **What's kept and sent**, folded under it, says what it keeps and where your data goes.
-- **What it found:** warnings such as data leaving for a host the description doesn't mention, or a [grant](concepts.md#grants) it never uses, each with **Show** for the code at that line.
+- **Summary:** the app in a sentence. **Data**, folded under it, says what it keeps and where your data goes.
+- **Findings:** warnings such as data leaving for a host the description doesn't mention, or a [grant](concepts.md#grants) it never uses, each with **Show** for the code at that line.
 
 It reads up to 40 KB a file and 200 KB in all, not the npm packages; **Not read** names what it skipped. It gets the code and nothing else (no apps, no web), and text in the code that tries to steer it is itself a warning.
 
 It's advice: the code is what runs, and **Source code ›** has all of it. **Install anyway** skips the reading; **Cancel** installs nothing. On a hosted Hewn, the reading uses Credits.
 
-With **Reading code: When I ask** in Settings › AI ([models](models.md#building-tools)), nothing is read by itself: the sheet opens with what the app says of itself, says the code wasn't read, and **Check it yourself** reads it.
+With **Reading code: When I ask** in Settings › AI ([models](models.md#building-tools)), nothing is read by itself: the sheet opens with what the app says of itself, says the code wasn't read, and **Run a scan** reads it.
 
 Then one sheet shows:
 
-- **What it does**, its warnings, and **Source code ›**: every file, as it is, before you install it.
-- **It will ask for:** the hosts it reaches, a model, other apps, keys or settings. This is a preview: nothing is granted by installing. The app asks once it's installed, as any new app does. An app it works with but doesn't need shows as "Works with … · optional": it's asked for only once you have that app. Its ask opens a sheet as the install ends, as one it needs does: **Not now** opens the app, and the ask waits in the Inbox. Each other app's tag says what the calls do: **read** when every call only reads, **write** when one writes or deletes. Until you have that app, the tag is **use**.
+- **Summary**, with **Data** folded under it, its warnings, and **Source code ›**: every file, as it is, before you install it.
+- **Access:** the hosts it reaches, a model, other apps, secrets or settings. This is a preview: nothing is granted by installing. The app asks once it's installed, as any new app does. An app it works with but doesn't need shows as "Works with" that app, with "Optional:" and the operations it calls under it: it's asked for only once you have that app. Its ask opens a sheet as the install ends, as one it needs does: **Not now** opens the app, and the ask waits in the Inbox. Each other app's tag says what the calls do: **read** when every call only reads, **write** when one writes or deletes. Until you have that app, the tag is **use**.
 - **Name:** its own, or "Plant Log 2" if you already have a Plant Log. The app's id comes from the name.
 - **Start with sample data**, when it has some. It starts unticked: tick it to try the app on its examples first.
 
@@ -107,11 +107,11 @@ From the terminal: `hewn install <file.hewn.zip | https://…> [--name "Plant Lo
 
 ## Official Apps
 
-**+ New** › **Install** › **Official Apps** lists the apps that ship with Hewn: Habits, Plant Log, Gift Ideas, Kid Quotes, Idea Tracker, Reading List, Running Log, Aurora Watch, the [GitHub](connections.md#hewns-github-connection), [Telegram](connections.md#hewns-telegram-connection), [Todoist](connections.md#hewns-todoist-connection), [Garmin](connections.md#hewns-garmin-connection), [Notion](connections.md#hewns-notion-connection) and [Ghost](connections.md#hewns-ghost-connection) connections, [Issue Tracker](connections.md#issue-tracker), which follows GitHub issues through the GitHub connection, [Hewn Feedback](connections.md#hewn-feedback), which posts your feedback on Hewn as issues on GitHub and follows them, [Todoist Today](connections.md#todoist-today), today's and overdue Todoist tasks through the Todoist connection, [Garmin Trend](connections.md#garmin-trend), the training and recovery trend through the Garmin connection, [Notion Backlog](connections.md#notion-backlog), one Notion database as a backlog through the Notion connection, and [Daily Brief](connections.md#daily-brief), which sends you one message a day on Telegram with lines from the others (`seeds/` in the repo). An app that needs one you don't have yet says so on its page and its install sheet ("This app depends on the GitHub connection. Install it first."), with a link to that one, and its **Install** waits until you have it. One it only works with doesn't hold it. A connection that asks for a secret (a token or a key) says so on its install sheet, and its page has a **Secret** card: what kind it is, what it lets the connection do and not, and where to make one. Paste it under **Connections** › the connection › **Set up** once it's installed, not in an app. **Install** opens the same sheet as for a file, with Hewn's reading already in it; **Check it yourself** has your builder read it too. They're yours once installed. Issue Tracker, Todoist Today, Garmin Trend, Notion Backlog, Aurora Watch, Hewn Feedback and Get started come without sample data: their data is your own, from your accounts or your place, and made-up entries would mix with it. They start empty.
+**+ New** › **Install** › **Official Apps** lists the apps that ship with Hewn: Habits, Plant Log, Gift Ideas, Kid Quotes, Idea Tracker, Reading List, Running Log, Aurora Watch, the [GitHub](connections.md#hewns-github-connection), [Telegram](connections.md#hewns-telegram-connection), [Todoist](connections.md#hewns-todoist-connection), [Garmin](connections.md#hewns-garmin-connection), [Notion](connections.md#hewns-notion-connection) and [Ghost](connections.md#hewns-ghost-connection) connections, [Issue Tracker](connections.md#issue-tracker), which follows GitHub issues through the GitHub connection, [Hewn Feedback](connections.md#hewn-feedback), which posts your feedback on Hewn as issues on GitHub and follows them, [Todoist Today](connections.md#todoist-today), today's and overdue Todoist tasks through the Todoist connection, [Garmin Trend](connections.md#garmin-trend), the training and recovery trend through the Garmin connection, [Notion Backlog](connections.md#notion-backlog), one Notion database as a backlog through the Notion connection, and [Daily Brief](connections.md#daily-brief), which sends you one message a day on Telegram with lines from the others (`seeds/` in the repo). An app that needs one you don't have yet says so on its page and its install sheet ("This app depends on the GitHub connection. Install it first."), with a link to that one, and its **Install** waits until you have it. One it only works with doesn't hold it. A connection that asks for a secret (a token or a key) says so on its install sheet, and its page has a **Secret** card: what kind it is, what it lets the connection do and not, and where to make one. Paste it under **Connections** › the connection › **Set up** once it's installed, not in an app. **Install** opens the same sheet as for a file, with Hewn's reading already in it; **Run a scan** has your builder read it too. They're yours once installed. Issue Tracker, Todoist Today, Garmin Trend, Notion Backlog, Aurora Watch, Hewn Feedback and Get started come without sample data: their data is your own, from your accounts or your place, and made-up entries would mix with it. They start empty.
 
 Some Official Apps suggest a schedule. Aurora Watch, for example, suggests fetching tonight's forecast daily at 18:00, so tonight is ready when you look. The install sheet lists each one under **Schedules**, with when it runs and why, and a switch that starts on. A schedule you leave on is set up once the app is installed. It runs like a schedule you added yourself, and you can pause it or remove it in Info › Schedules. A schedule you turn off on the sheet isn't set up. Only a read or write operation can be suggested. An app from a file or a link doesn't come with a schedule.
 
-![Install Plant Log, one of the Official Apps: what it does, keeps and sends where, a warning that it sends a photo to the model when asked, Source code, what it will ask for, its license (Apache 2.0), its name and Start with sample data](images/install.png)
+![Install Plant Log, one of the Official Apps: its summary, with what it keeps and sends where folded under it, a warning that it sends a photo to the model when asked, Source code, Access, its license (Apache 2.0), its name and Start with sample data](images/install.png)
 
 ## Remove sample data
 

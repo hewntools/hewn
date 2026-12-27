@@ -234,7 +234,7 @@ Every Change… opens the tool with `.with-drawer > .drawer-main + .drawer` (400
 **The drawer is the tool's thread** (#482, topic 5 A of the 0.5.0 design pass, the maintainer's pick 2026-12-22). One thread per tool, kept in Hewn, the same from any tab on any day. It scrolls back through every turn, its box at its foot:
 - A day starts with `.thr-day` ("Today", "Yesterday", "Mon 14 Dec").
 - The owner's turns and the intake's replies are bubbles, as in any chat. What led to an earlier version shows as it was, its proposal read-only.
-- Each build started from the thread is its panel while it runs, then "vN is ready" with Reload and Undo in its place. Opened later, it is one `.thr-ver` line: its version (`.ver`, green on the live one), what it changed, Details, and its time (`.thr-time`). A build that is held, failed or stopped says so on its line, with View.
+- Each build started from the thread is its panel while it runs, then "vN is ready" with Reload and Undo in its place. Opened later, it is one `.thr-ver` line: its version (`.ver`, green on the live one), what it changed, Details, and its time (`.thr-time`). A build that is held, failed or stopped says so on its line, with View. On a forked Official App the version is the fork's own number (see A version, below).
 - Schedules set from the thread end its conversation with a `.thr-note`.
 - A build asked for another way (hewn #494) has a `.thr-turn` above it: a `.thr-turn-head` (the agent's tile, or the fix glyph; "**Claude Code** asked", "**Ask builder to fix** · you sent", or "**Polish** · you sent" for one made before Polish was removed in 0.5.0; its time) and what was asked as a `.quote`. A fix's conversation in its panel shows above it, as the thread's own does. A new pattern: the maintainer OK'd it on #568.
 - The box stays at the foot while a build runs. A message sent then is a change after it (the worker's call for the owner's look, not a ruling).
@@ -358,9 +358,14 @@ One component, the same everywhere: the top bar, Info, Versions, one version's p
 - The live version is `--ok` (`.ver.live`, with `.pill.with-dot`'s dot): its outline is `--ok` at 60 % and it has a 6 px square dot before the number. No "· live". `.ver-said` says "live" to a screen reader alone.
 - It sits inline after a word, with no dot separator: "Source code" plus the chip, "Official App" plus the chip, "back on" plus the chip.
 - Versions lists the newest version first.
-- An app from Official Apps shows the Official number everywhere: the top bar, Info (after the Official pill), Versions, one version's page, the drawer, toasts, the Official Apps page and "v4 is available".
-  - A change the owner makes counts on from it: v3.1, v3.2, until the next version from Official Apps. Info drops the Official pill for it.
-  - Versions says it in words too: "Installed from Official Apps, version 3", "changed from Official App version 3". Restore works on the app's own numbers behind the chips.
+- An app from Official Apps shows the Official number everywhere until it is forked: the top bar, Info (after the Official pill), Versions, one version's page, the drawer, toasts, the Official Apps page and "v4 is available".
+- A changed Official App is a fork. It gets a "Forked" tag and a version number of its own, v1, v2 and on, never v4.1 (owner, 2026-12-27: "Official number plus Changed tag", then after #784: "should say forked instead, and the fork should have its own version number").
+  - "Forked" is a plain `.pill`, not a `.ver`. It sits right after the chip on the top bar ("Habits" [v1] Forked), and on Info in place of the Official pill, followed by "Forked from Official App" plus the Official chip.
+  - An app installed from a file or a link forks the same way (owner, 2026-12-27: "forked should work the same for a tool you installed from someone else"). Until then it shows the number it came with, the same as an app from Official Apps. The owner's first change makes it v1 with "Forked", and Info shows "Forked" plus the source in the words Hewn uses elsewhere (`sourceWords`) and the chip of the version installed: "Forked from a file" [v3], or "Forked from example.com" [v3] for a link. The sender's name isn't shown, because the file can't prove it.
+  - Versions lists the fork's versions with their own chips, newest first. Under them is "Installed from Official Apps" plus the Official chip.
+  - The thread and toasts say "v2 is ready" as for any app, with the fork's own number.
+  - A fork gets no offer of a newer version from Official Apps, so no "[v5] is available" shows for it. Carrying the changes onto a new Official version is future work.
+  - The Share sheet shows the chip and "Forked". A shared app from Official Apps, forked or not, installs on the other side as an app from a file, because the file carries no proof of where it came from.
 
 ### Colours and glyphs of the Official Apps (#678)
 - **Spread over the wheel, by subject.** No two apps sit in one colour family when another hue fits their subject. The hues, as picked:
