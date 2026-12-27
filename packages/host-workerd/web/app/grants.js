@@ -9,7 +9,7 @@ import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, keyName, kindPill, setUpText, perCall, providerKeyBlock, reachText, settingRow, signInDialog, tierModel, TIERS, wontRun };
+export { signInNames, botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, keyName, kindPill, setUpText, perCall, providerKeyBlock, reachText, settingRow, signInDialog, tierModel, TIERS, wontRun };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
@@ -45,8 +45,14 @@ const stepText = (s) => {
  * A secret's own setup steps (ABI 2.9), as `.numbered-steps` items: each sentence with its link on its own words, and
  * the value it offers to copy there (`suggest`). Both sheets that ask for a key put them above the paste box.
  */
-const secretStepItems = (steps) =>
-  steps.map((s) => h("li", {}, h("div", {}, stepText(s), s.suggest === "bot_username" && commandBlock(botUsername(), "Bot username"))));
+const secretStepItems = (steps, { code, link } = {}) => {
+  // A sign-in's own page (ABI 2.9, needs_input `link`) in place of the first step's link, and its code at the step that
+  // shows it (`sign_in_code`).
+  const first = link ? steps.findIndex((s) => s.link) : -1;
+  return steps.map((s, k) =>
+    h("li", {}, h("div", {}, stepText(k === first ? { ...s, link } : s), s.suggest === "bot_username" && commandBlock(botUsername(), "Bot username"), s.suggest === "sign_in_code" && code && commandBlock(code, "Code"))),
+  );
+};
 
 const ACRONYMS = new Set(["API", "ID", "URL", "SSH", "AWS", "IMAP", "SMTP", "HTTP", "HTTPS", "PAT", "OAUTH"]);
 /**
@@ -121,8 +127,11 @@ function wontRun(name, { wants = [], unset = [], model = false, change = false }
   ].filter(Boolean);
 }
 // A row's kind tag, in sentence case: Site, Secret, Read, Write, Model, Setting.
+// A hitl operation (ABI 2.9, it acts in the owner's name outside Hewn) is tagged so wherever it's asked for.
 const kindPill = (i) =>
-  i.kind === "capability"
+  i.kind === "capability" && i.sideEffect === "hitl"
+    ? kindTag("hitl", "warn")
+    : i.kind === "capability"
     ? kindTag(i.sideEffect === "read" ? "Read" : i.sideEffect === "missing" ? "Missing" : "Write", i.sideEffect === "read" ? "" : i.sideEffect === "missing" ? "danger" : "accent")
     : kindTag(i.kind === "host" ? "Site" : i.kind === "secret" ? "Secret" : i.kind[0].toUpperCase() + i.kind.slice(1), i.kind === "model" ? "accent" : "");
 
@@ -266,9 +275,11 @@ async function grantsSheet(capId, { here = () => true } = {}) {
   const [cap, all] = await Promise.all([api(`/capabilities/${id}`), caps()]);
   const c = all.get(capId) ?? { id: capId, name: cap.name };
   const items = cap.authorization?.items ?? [];
-  // A connection with a sign-in step gets its secrets by signing in (after authorizing), not by pasting.
-  const signIn = cap.kind === "connection" && cap.operations.some((o) => o.name === "connect");
-  const missingSecrets = new Set(signIn ? [] : cap.status.missingSecrets);
+  // A secret its sign-in step fills comes by signing in (after authorizing), not by pasting; the rest are pasted here.
+  // An optional one (ABI 2.9) is nothing to set up: it's added on the connection's page.
+  const fills = signInNames(cap);
+  const signIn = cap.status.missingSecrets.some((n) => fills.has(n));
+  const missingSecrets = new Set(cap.status.missingSecrets.filter((n) => !fills.has(n)));
   // What readiness counts as missing: unset, or a host setting whose value isn't a host.
   const missingConfig = (cap.authorization?.config ?? []).filter((x) => cap.status.missingConfig.includes(x.name));
   const modelReq = cap.requires?.model;
@@ -277,15 +288,16 @@ async function grantsSheet(capId, { here = () => true } = {}) {
   // No usable provider: the key block, even when the grant itself is approved.
   // Hosted: the host runs tools' model calls; no key to give.
   const needsKey = !!modelReq && !!m && !m.host && (!m.provider || !m.providers.find((p) => p.id === m.provider)?.keySet);
-  const pending = items.filter((i) => !i.approved || (i.kind === "secret" && missingSecrets.has(i.grant.slice(7))) || (i.kind === "model" && needsKey));
+  const pending = items.filter((i) => !(i.kind === "secret" && (i.optional || fills.has(i.grant.slice(7)))) && (!i.approved || (i.kind === "secret" && missingSecrets.has(i.grant.slice(7))) || (i.kind === "model" && needsKey)));
   // Its sign-in runs its connect operation, which needs its settings: until they're set, the toast names them instead.
   const thenSignIn = async (ready) => {
     if (!signIn || ready) return ready;
     const { status } = await api(`/capabilities/${id}`);
-    return status.missingSecrets.length && !status.missingConfig.length ? signInDialog(capId) : ready;
+    const left = status.missingSecrets.filter((n) => fills.has(n));
+    return left.length && !status.missingConfig.length ? signInDialog(capId, left[0]) : ready;
   };
 
-  if (!pending.length && !missingConfig.length && signIn && cap.status.missingSecrets.length) return signInDialog(capId);
+  if (!pending.length && !missingConfig.length && signIn) return signInDialog(capId, cap.status.missingSecrets.find((n) => fills.has(n)));
   const requests = cap.authorization?.requests ?? [];
   const requestedBy = requests[0]?.requestedBy ?? cap.versions?.[0]?.requestedBy;
 
@@ -367,7 +379,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
       // Its box is named for its app ("Telegram secret"), or by its own name when it has two.
       const secretCount = items.filter((i) => i.kind === "secret").length;
       const keyField = (name) => {
-        if (signIn) return null;
+        if (fills.has(name)) return null;
         const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Set · paste to replace", "aria-label": secretCount > 1 ? keyName(name, c.name) : `${c.name} secret`, oninput: check });
         secrets.set(name, input);
         return input;
@@ -452,16 +464,27 @@ function approvedSheet(capId, c, cap, items, all, close) {
   return [sheetHead(appIcon(c, { size: 48 }), `${c.name} is allowed to`), list, sheetActions(h("button", { class: "primary", onclick: () => close(true) }, "Done"))];
 }
 
+/** The secrets a connection's sign-in step fills: those marked `signIn` (ABI 2.9), or with none marked, all of them. */
+function signInNames(cap) {
+  if (cap.kind !== "connection" || !cap.operations.some((o) => o.name === "connect")) return new Set();
+  const secrets = cap.requires?.secrets ?? [];
+  const marked = secrets.filter((s) => s.signIn);
+  return new Set((marked.length ? marked : secrets).map((s) => s.name));
+}
+
 /**
  * I4 Sign in to a connection's service: a stepped Form (the connection's own steps: account, then
  * a code…), one step per screen, ending on a check mark and its health. Nothing typed here is
  * stored by the browser.
  */
-async function signInDialog(capId) {
+async function signInDialog(capId, secretName) {
   const [cap, all] = await Promise.all([api(`/capabilities/${enc(capId)}`), caps()]);
   const c = all.get(capId) ?? { id: capId, name: cap.name };
   const op = cap.operations.filter((o) => o.name === "connect").sort((a, b) => b.version - a.version)[0];
   if (!op) return false;
+  // One secret its sign-in fills, marked (ABI 2.9): its own dialog, in its own words.
+  const secret = (cap.requires?.secrets ?? []).find((s) => s.signIn && (!secretName || s.name === secretName));
+  if (secret) return secretSignIn(capId, c, op, secret);
   return modal(
     (close) => {
       const sub = h("div", { class: "small faint" });
@@ -513,7 +536,7 @@ async function signInDialog(capId) {
           sheetSteps(labels, at),
           message && h("div", { class: "notice" }, h("span", {}, message)),
           fields.map((f) => f.el),
-          h("div", { class: "small faint" }, `Your password goes only to ${c.name}; Hewn keeps the token.`),
+          h("div", { class: "small faint" }, `Your password goes only to ${c.name}. Hewn keeps the secret.`),
           sheetActions(at > 0 ? h("button", { type: "button", onclick: () => ((labels.length = 1), step(op.inputSchema, undefined, undefined, 0)) }, "Back") : h("button", { type: "button", onclick: () => close(false) }, "Cancel"), submit),
         );
         put(body, form);
@@ -521,6 +544,82 @@ async function signInDialog(capId) {
       };
       step(op.inputSchema, undefined, undefined, 0);
       return [h("div", { class: "row sheet-head" }, appIcon(c, { size: 44 }), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, `Sign in to ${c.name}`), sub)), body];
+    },
+    { width: 440 },
+  ).then(Boolean);
+}
+
+/**
+ * Sign in for one secret (ABI 2.9 `signIn`), in three steps. First what it's for (its description), and Continue
+ * starts the connection's sign-in step. Then, for a device sign-in, the secret's own steps numbered, with the service's
+ * page (`link`) and the code to type there (`code`, with Copy), and Continue asks again, with the step's line when it
+ * asks once more (the code not used yet, or run out: Back gets a new one). Last, a check mark and what it brings
+ * (`afterSave`). Nothing typed here is stored by the browser.
+ */
+function secretSignIn(capId, c, op, secret) {
+  return modal(
+    (close) => {
+      const body = h("div", { class: "stack-md" });
+      const head = h("div", { class: "row sheet-head" }, appIcon(c, { size: 44 }), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, `Sign in to ${c.name}`)));
+      const keeps = h("div", { class: "small faint" }, "Hewn keeps the secret.");
+      const fieldsOf = (schema) =>
+        Object.entries(schema?.properties ?? {})
+          .filter(([name]) => name !== "state")
+          .map(([name, sch]) => {
+            const hidden = sch.format === "password" || sch.writeOnly || /pass|token|secret|key/i.test(name);
+            const input = h("input", { type: hidden ? "password" : "text", autocomplete: hidden ? "current-password" : "off", spellcheck: "false" });
+            return { name, sch, input, el: h("label", { class: "field" }, h("span", { class: "label" }, sch.title ?? name), input) };
+          });
+      const send = async (button, input) => {
+        const waited = buttonWaits(button);
+        try {
+          const r = await api(`/capabilities/${enc(capId)}/connect`, { method: "POST", body: { input } });
+          waited(false);
+          if (r.status === "needs_input") return code(r);
+          invalidateCaps();
+          done();
+        } catch (err) {
+          waited();
+          fail(err);
+        }
+      };
+      const read = (fields, input) => {
+        for (const f of fields) if (f.input.value !== "") input[f.name] = f.sch.type === "integer" || f.sch.type === "number" ? Number(f.input.value) : f.input.value;
+        return input;
+      };
+      const start = () => {
+        const fields = fieldsOf(op.inputSchema);
+        const go = h("button", { class: "primary", type: "submit" }, "Continue");
+        put(body, h("form", { class: "stack-md", onsubmit: (e) => (e.preventDefault(), send(go, read(fields, {}))) }, h("p", {}, secret.description), fields.map((f) => f.el), keeps, sheetActions(h("button", { type: "button", onclick: () => close(false) }, "Not now"), go)));
+        (fields[0]?.input ?? go).focus();
+      };
+      const code = (r) => {
+        const fields = fieldsOf(r.inputSchema);
+        const go = h("button", { class: "primary", type: "submit" }, "Continue");
+        const steps = secret.steps?.length ? secret.steps : [];
+        put(
+          body,
+          h(
+            "form",
+            { class: "stack-md", onsubmit: (e) => (e.preventDefault(), send(go, read(fields, r.state ? { state: r.state } : {}))) },
+            steps.length > 0 && h("ol", { class: "numbered-steps" }, secretStepItems(steps, { code: r.code, link: r.link })),
+            !steps.length && r.code && commandBlock(r.code, "Code"),
+            r.message && h("div", { class: "notice", role: "status" }, h("span", {}, r.message)),
+            fields.map((f) => f.el),
+            keeps,
+            sheetActions(h("button", { type: "button", onclick: start }, "Back"), go),
+          ),
+        );
+        go.focus();
+      };
+      const done = () =>
+        put(
+          body,
+          h("div", { class: "signed-in" }, h("span", { class: "check-mark", "aria-hidden": "true" }, "✓"), h("div", { class: "col" }, h("span", { class: "strong" }, `Signed in to ${c.name}`), secret.afterSave && h("span", { class: "small muted" }, secret.afterSave))),
+          sheetActions(h("button", { class: "primary", onclick: () => close(true) }, "Done")),
+        );
+      start();
+      return [head, body];
     },
     { width: 440 },
   ).then(Boolean);

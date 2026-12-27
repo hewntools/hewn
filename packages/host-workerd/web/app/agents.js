@@ -563,7 +563,9 @@ async function confirmationSheet(c) {
   const [all, waiting] = await Promise.all([caps().catch(() => new Map()), api("/confirmations").catch(() => [])]);
   const alike = waiting.filter((x) => x.id !== c.id && x.agentId === c.agentId && x.capabilityId === c.capabilityId && x.operation === c.operation);
   const cap = all.get(c.capabilityId) ?? { id: c.capabilityId, name: c.capabilityId };
-  const who = actorLabel(c.agentId, all);
+  // A page's hitl call (ABI 2.9) is named by its page, never "You": the owner hasn't said yes to it yet.
+  const who = c.agentId.startsWith("ui:") ? `The ${all.get(c.agentId.slice(3))?.name ?? c.agentId.slice(3)} page` : actorLabel(c.agentId, all);
+  const hitl = c.sideEffect === "hitl";
   const [op] = c.operation.split("@");
   const ids = inputWords(c.input);
   const words = op.replace(/_/g, " ");
@@ -587,14 +589,14 @@ async function confirmationSheet(c) {
     icon: agentTile(c.agentId, who, 48),
     title: `${who} wants to ${words}`,
     sub: timer,
-    rows: [{ pill: kindTag("destructive", "danger"), main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
+    rows: [{ pill: hitl ? kindTag("hitl", "warn") : kindTag("destructive", "danger"), main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
     extra: alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting:`, alike.map((x) => h("div", { class: "mono" }, inputWords(x.input) || "no input"))),
     quote: c.note,
     decline: "Stop",
     accept: "Allow once",
     alsoAccept: alike.length > 0 && `Allow all ${alike.length + 1}`,
     onAlsoAccept: allowAll,
-    danger: true,
+    danger: !hitl,
     onAccept: decide(true),
     onDecline: decide(false),
   }).finally(() => clearInterval(t));

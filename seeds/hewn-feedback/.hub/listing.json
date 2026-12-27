@@ -1,5 +1,5 @@
 {
-  "line": "Write feedback on Hewn, post it as an issue on GitHub and follow what happens to it.",
+  "line": "Write feedback on Hewn and follow your issues on GitHub.",
   "tags": [
     "Hewn",
     "Code"
@@ -18,16 +18,14 @@
     }
   ],
   "summary": {
-    "message": "Write feedback on Hewn, post it as an issue on GitHub and follow what happens to it.",
+    "message": "Write feedback on Hewn and follow your issues on GitHub. Post makes the issue from Hewn once you sign in for posting on the GitHub connection page, or opens GitHub's New issue page with your words filled in.",
     "keeps": "What you write, until it's posted, and your issues on hewntools/hewn.",
     "reaches": "",
     "findings": [
       {
         "kind": "ok",
-        "title": "Nothing is posted to GitHub",
-        "detail": "Posting is a link to GitHub's New issue page, with the title and text filled in, that you open and submit yourself. Your issues are read through the GitHub connection.",
-        "file": "capability.json",
-        "line": 17
+        "title": "Nothing is posted without your yes",
+        "detail": "Post is hitl: Hewn asks you on its own sheet over the page, and only then posts through the GitHub connection. An agent's post waits for you each time. Without the secret for posting, Post opens GitHub's New issue page for you to submit there."
       },
       {
         "kind": "warn",

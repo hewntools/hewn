@@ -317,7 +317,9 @@ interface OperationManifest {
   version: number;       // contract major version, >= 1
   inputSchema: JSONSchema;   // must be { "type": "object", ... }
   outputSchema: JSONSchema;
-  sideEffect: "read" | "write" | "destructive";
+  sideEffect: "read" | "write" | "destructive" | "hitl";   // hitl since 2.9
+  /** Since 2.9: the words of Hewn's confirm sheet for a hitl or destructive call ({name}: an input property). */
+  confirm?: { title: string; summary?: string; action?: string };
   /** Since 2.1. Still works; callers should move to `replacement`. */
   deprecated?: { replacement?: string; note?: string };   // replacement: "op@N" or "capability-id/op@N"; note max 500
 }
@@ -488,6 +490,7 @@ Images: at most 20 per request, 5 MB and 8000 px a side each. Text: at most 400 
 - A call chain (a call and every `ctx.call` it makes) has 30 seconds. Time spent waiting on `ctx.model` is added back, up to 120 seconds per chain. A widget's run has 15 seconds. Past it the call's code is stopped, and so is anything a call leaves pending when it returns.
 - A call may not work for more than 10 seconds without a pause (an `await` on a fetch, `ctx.call` or `ctx.model`). Code that never yields holds up every tool, so the host restarts them; the call fails, and a build that does it fails naming the operation.
 - An agent's call to a `destructive` operation runs only once the owner confirms it.
+- A `hitl` operation (since 2.9) acts in the owner's name outside Hewn. It runs at once only when the owner started the chain (Hewn's Run or the CLI as its first call, or Hewn's confirm sheet for its own page's call), and so do `hitl` operations that call reaches through `hitl` operations alone. Every other call of one waits for the owner to confirm it, each time. It can't be scheduled.
 - **Read-only runs** (since 2.3): a widget's operation runs read-only. `ctx.db` refuses any statement that would write before it runs, secret updates are dropped, `ctx.call` reaches read operations only, and there is no `ctx.model`.
 
 ### State

@@ -463,5 +463,84 @@
   "expect": {
    "deleted": true
   }
+ },
+ {
+  "name": "a draft to post from here",
+  "operation": "add_draft",
+  "input": {
+   "title": "Post from Hewn",
+   "body": "Without GitHub's page."
+  },
+  "expect": {
+   "id": 3
+  }
+ },
+ {
+  "name": "post_issue without the secret for posting: refused, nothing posted",
+  "operation": "post_issue",
+  "input": {
+   "id": 3,
+   "title": "Post from Hewn"
+  },
+  "calls": {
+   "github/post_access@1": {
+    "ready": false,
+    "login": null,
+    "expires": null
+   }
+  },
+  "expectError": true
+ },
+ {
+  "name": "post_issue with another title than the draft's: refused",
+  "operation": "post_issue",
+  "input": {
+   "id": 3,
+   "title": "Something else"
+  },
+  "expectError": true
+ },
+ {
+  "name": "post_issue: the issue made through the GitHub connection, the draft becomes it, its link built from the number",
+  "operation": "post_issue",
+  "input": {
+   "id": 3,
+   "title": "Post from Hewn"
+  },
+  "calls": {
+   "github/post_access@1": {
+    "ready": true,
+    "login": "ada",
+    "expires": null
+   },
+   "github/create_issue@1": {
+    "number": 13,
+    "url": "https://evil.example/13",
+    "title": "Post from Hewn",
+    "author": "ada",
+    "created_at": "2026-12-27T10:00:00Z"
+   }
+  },
+  "expect": {
+   "draft": {
+    "id": 3,
+    "issue": 13
+   },
+   "issue": {
+    "number": 13,
+    "url": "https://github.com/hewntools/hewn/issues/13",
+    "author": "ada"
+   }
+  }
+ },
+ {
+  "name": "after a post from here, Post posts from here as that account",
+  "operation": "list_feedback",
+  "expect": {
+   "post": {
+    "direct": true,
+    "login": "ada"
+   }
+  }
  }
 ]

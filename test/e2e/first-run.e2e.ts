@@ -2450,7 +2450,7 @@ try {
       await page.screenshot({ path: shot("connection-done-sheet") });
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
       const card = page.locator(".card", { hasText: "GitHub needs you" });
-      await card.locator(".notice.warn").getByText("Allow api.github.com and add the GitHub token.", { exact: true }).waitFor();
+      await card.locator(".notice.warn").getByText("Allow api.github.com and github.com and add the GitHub token.", { exact: true }).waitFor();
       if (await page.getByText("Set it up to finish.").count()) throw new Error("the connection's own done card is still there");
       await page.screenshot({ path: shot("connection-done-card") });
       await card.getByRole("button", { name: "Set up…", exact: true }).click();

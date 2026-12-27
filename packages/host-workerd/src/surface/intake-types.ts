@@ -98,7 +98,7 @@ export interface IntakeMemory {
  * works from `requirements` / `request`; the platform enforces what the built manifest declares.
  */
 export interface DraftSpec {
-  operations: { name: string; sideEffect: "read" | "write" | "destructive" }[];
+  operations: { name: string; sideEffect: "read" | "write" | "destructive" | "hitl" }[];
   /** Titles of the widgets it adds or changes. */
   widgets?: string[];
   /** The model tier it asks Hewn to run (requires.model), if any. */

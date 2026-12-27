@@ -1,8 +1,8 @@
 {
   "id": "hewn-feedback",
   "name": "Hewn Feedback",
-  "purpose": "Write feedback on Hewn, post it as an issue on GitHub and follow what happens to it.",
-  "description": "What you write is kept as a draft until you post it; an agent can write one for you with add_draft. Posting opens GitHub's New issue page for hewntools/hewn in a new tab with the title and text filled in, and you press Submit there: nothing is posted from here, so no agent can post. post_link gives that address for a draft; a text too long for an address goes on the clipboard instead, from the app. Following needs the GitHub connection: refresh reads which account its token belongs to, then the issues that account opened on hewntools/hewn, and get_issue where new comments came in. A posted draft is matched to its issue by title, or linked by hand.",
+  "purpose": "Write feedback on Hewn and follow your issues on GitHub.",
+  "description": "What you write is kept as a draft until you post it, and an agent can write one for you with add_draft. Post goes one of two ways. With the GitHub connection's secret for posting, post_issue makes the issue on hewntools/hewn from Hewn: it is hitl, so Hewn asks you on its own sheet first, and an agent's call waits for you each time. Without it, Post opens GitHub's New issue page for hewntools/hewn with the title and text filled in, for you to submit there. post_link gives that address, and a text too long for one goes on the clipboard from the app. list_feedback says which way (post). Following needs the GitHub connection: refresh reads which account its token belongs to, the issues that account opened on hewntools/hewn, get_issue where new comments came in, and post_access for the secret for posting. A posted draft is matched to its issue by title, or linked by hand.",
   "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 130,
@@ -21,7 +21,9 @@
         "operations": [
           "get_account@1",
           "list_issues@1",
-          "get_issue@1"
+          "get_issue@1",
+          "post_access@1",
+          "create_issue@1"
         ],
         "optional": true
       }
@@ -440,6 +442,118 @@
       }
     },
     {
+      "name": "post_issue",
+      "version": 1,
+      "description": "Post a draft as an issue on hewntools/hewn from Hewn, through the GitHub connection's secret for posting (post_access, then create_issue). It is hitl: Hewn asks you on its own sheet first, and an agent's call waits for you each time. title must be the draft's title as it is now, so what you confirm is what posts. The draft becomes its issue, as link_issue does, and the issue is followed. Without the secret for posting it fails: use post_link then.",
+      "sideEffect": "hitl",
+      "confirm": {
+        "title": "Post issue on hewntools/hewn?",
+        "summary": "“{title}”",
+        "action": "Post"
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "The draft's title as it is now."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "draft",
+          "issue"
+        ],
+        "properties": {
+          "draft": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "body",
+              "created_at",
+              "updated_at",
+              "opened_at",
+              "issue"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "title": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "updated_at": {
+                "type": "string"
+              },
+              "opened_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "issue": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          },
+          "issue": {
+            "type": "object",
+            "required": [
+              "number",
+              "title",
+              "url",
+              "author",
+              "created_at"
+            ],
+            "properties": {
+              "number": {
+                "type": "integer"
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string",
+                "description": "https://github.com/hewntools/hewn/issues/N, built from the number."
+              },
+              "author": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "refresh",
       "version": 1,
       "description": "Read your issues on GitHub again. It reads through the GitHub connection: which account its token belongs to, the issues that account opened on hewntools/hewn (open and closed, newest first, up to 300), and who commented where new comments came in. A draft is matched to an issue with its title opened after it was written. Without the connection it says what is missing.",
@@ -553,9 +667,30 @@
           "drafts",
           "issues",
           "counts",
-          "github"
+          "github",
+          "post"
         ],
         "properties": {
+          "post": {
+            "type": "object",
+            "required": [
+              "direct",
+              "login"
+            ],
+            "properties": {
+              "direct": {
+                "type": "boolean",
+                "description": "Whether Post makes the issue from Hewn (post_issue), with the GitHub connection's secret for posting, as the last refresh or post found. False: Post opens GitHub's New issue page."
+              },
+              "login": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The GitHub account it posts as."
+              }
+            }
+          },
           "drafts": {
             "type": "array",
             "items": {

@@ -62,6 +62,7 @@ button.quiet:hover { background: var(--surface-2); color: var(--text); }
 .btn.post { background: var(--ink); color: var(--on-ink); border-color: transparent; font-weight: 650; text-decoration: none; }
 .btn.post:hover { background: var(--ink); color: var(--on-ink); filter: brightness(1.08); }
 .after { margin: 0; font-size: var(--fs-sm); color: var(--text); }
+.posts-as { margin: 0; text-align: end; font-size: var(--fs-xs); color: var(--text-2); }
 .match { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--text-2); }
 .match select { max-width: 100%; }
 

@@ -43,6 +43,12 @@ export const ABI_HISTORY: { version: string; added: string[] }[] = [
       "`requires.secrets[]` `steps`: how to get a connection's secret, as numbered steps the setup sheets show above the paste box, each with an optional `link` and `suggest` (`bot_username`)",
       "`requires.secrets[]` `afterSave`: one sentence under the paste box, for what's left once the secret is saved",
       "`link`: the service's own site (an https address), shown under a connection's name on its page",
+      "`requires.secrets[]` `optional`: a secret the connection is ready without, which nothing asks for until the owner adds it",
+      "`requires.secrets[]` `operations`: the only operations of the connection (with its sign-in step) that are given the secret and may update it",
+      "`requires.secrets[]` `signIn`: a secret the connection's sign-in step fills, through the sign-in dialog, never pasted; `label`: its name on the connection's page",
+      "`suggest` `sign_in_code` on a secret's step: the code the sign-in step returned; and the sign-in step's `needs_input` `code` and `link`",
+      'the side effect `"hitl"`: an operation that acts in the owner\'s name outside Hewn (publishing, posting, messaging other people). It runs at once only when the owner started it (their own call, or a tool\'s page calling its own tool, and the hitl calls inside such a call); any other call waits for the owner\'s yes, each time',
+      "an operation's `confirm`: the title, summary line and button word of Hewn's confirm sheet for a hitl call from a tool's page, with `{name}` for an input property",
     ],
   },
 ];

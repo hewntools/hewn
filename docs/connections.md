@@ -33,14 +33,21 @@ Hewn hides a key where a connection hands it out in a result, an error or a log 
 
 ## Hewn's GitHub connection
 
-Hewn's own GitHub connection reads issues and writes nothing to GitHub:
+Hewn's own GitHub connection reads issues with its token. It creates one thing on GitHub, an issue on hewntools/hewn, and only with a second secret you add yourself:
 - **list_issues:** a repository's issues, open, closed or all of them, and only those one person opened if you name them (pull requests are left out)
 - **get_issue:** one issue or pull request with its state, labels, milestone and comments
 - **get_account:** whose token it holds
+- **create_issue:** posts an issue on hewntools/hewn with the secret for posting. It's a `hitl` operation: it runs at once only when you start it, and any other call waits for you to confirm it ([agents](agents.md#what-agents-can-do)).
+- **post_access:** whether the secret for posting works, and which account it posts as
 
-It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in **Set up** on the connection's page in Connections. A token GitHub refuses (wrong, expired or revoked) shows as **refused** on Connections; where to make a new one is on its page.
+It asks to reach `api.github.com` and `github.com`, and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in **Set up** on the connection's page in Connections. A token GitHub refuses (wrong, expired or revoked) shows as **refused** on Connections; where to make a new one is on its page.
 
 On a new Hewn, Get started's **Connect something you use** walks through it in Hewn's own sheets: the connection, its token (checked with GitHub before the sheet closes) and Issue Tracker ([Quickstart](quickstart.md)).
+
+**Secret for posting** is optional: GitHub works without it. It's what lets [Hewn Feedback](#hewn-feedback) post your issues from Hewn. On the connection's page in Connections, press **Sign in…** on its row:
+- A code shows, with a link to GitHub's device page. Sign in to GitHub there, type the code, and allow the Hewn Feedback GitHub App.
+- Back in Hewn, press **Continue**. The secret is kept like the token, and renews itself.
+- Only `create_issue` and `post_access` are given it. The token stays as you pasted it, and still only reads.
 
 On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), ask for an app that uses it ("Show the open issues of hewntools/hewn on Home"), or let an agent call it.
 
@@ -65,11 +72,13 @@ It writes nothing to GitHub.
 
 Hewn Feedback, in Official Apps, is for feedback on Hewn itself: you write it, post it as an issue on hewntools/hewn on GitHub, and follow it. It works with this connection but doesn't need it. Without it, the app says that following needs the GitHub connection, with a link to add it. A fresh install starts empty.
 - **Write:** a **Subject** and a **Body**, as on GitHub. What you type is kept as a draft until you post it, and a draft opens again into the boxes. An agent can write one for you (`add_draft`).
-- **Post:** **Post on GitHub** opens GitHub's own page for a new issue in a new tab, with the subject and body filled in, and you press **Submit** there. Issues on GitHub are public: anyone can read what you post. A text too long to fill in on that page goes on your clipboard when you press the button, and the page asks you to paste it.
+- **Post:** two ways, by whether the GitHub connection has its [secret for posting](#hewns-github-connection). Issues on GitHub are public: anyone can read what you post.
+  - With it, **Post** posts the issue from Hewn, and the line under it says which account posts. You confirm it first on a sheet in Hewn that shows the title, and **Post** there posts it. The box clears, and the new issue heads the list.
+  - Without it, **Post on GitHub** opens GitHub's own page for a new issue in a new tab, with the subject and body filled in, and you press **Submit** there. A text too long to fill in on that page goes on your clipboard when you press the button, and the page asks you to paste it.
 - **Follow:** the app reads which GitHub account the connection's token belongs to, then the issues that account opened on hewntools/hewn: open or closed, labels, milestone, and who wrote the last new comment. A draft you posted becomes its issue. It's matched by its title to an issue opened after it was written, wherever you posted it from. If you changed the title on GitHub, match it by hand. It reads GitHub when you open it, at most every 15 minutes, and each time you come back in the half hour after you post. **Refresh** reads it at any time. Its page in Official Apps suggests an hourly schedule for `refresh`, so its widget shows what changed.
 - **Since you last looked:** each issue says what changed, and the widget shows how many of your issues are open and what changed last. The tick on a row, or opening the issue, clears it. **Mark all as seen** clears all. Closed issues are folded under one line, "3 closed": click it to see them.
 
-It posts nothing to GitHub: no agent can post through it.
+An agent can post a draft too (`post_issue`), but each post waits for you to confirm it, in the Inbox. Without the secret for posting, nothing is posted from Hewn.
 
 ## Hewn's Telegram connection
 

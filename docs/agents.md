@@ -127,6 +127,8 @@ Whatever their scopes, agents can't approve [grants](concepts.md#grants) or secr
 
 When an agent calls an operation marked **destructive**, it waits until you allow it (once) in Hewn: a banner shows on every page until you answer. The agent waits for you up to about 25 seconds. If you haven't answered by then, it's told to ask you and call again with the same input once you've allowed it.
 
+An operation marked **hitl** acts in your name outside Hewn, such as posting an issue on GitHub. It runs at once only when you start it yourself: **Run** on its page in Hewn, or the CLI. Every other call to it waits for you the same way, each time: an agent's, a schedule's, another app's, and the app's own page too. For a page, a small sheet of Hewn opens over the page and shows what will be posted, and the button on it posts it. A hitl operation can't be scheduled.
+
 <a id="what-agents-see"></a>
 
 ## MCP tools

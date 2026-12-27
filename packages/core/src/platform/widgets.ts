@@ -397,6 +397,8 @@ export class Widgets extends Domain {
     const [name, v] = button.operation.split("@");
     const op = this.activeManifest(entry.id).operations.find((o) => o.name === name && o.version === Number(v));
     if (!op) throw new PlatformError("not_found", `${entry.id} has no ${button.operation}`);
+    // A hitl operation runs at once only when the owner starts it in Hewn (Run, the CLI, the confirm sheet): never from a widget.
+    if (op.sideEffect === "hitl") throw new PlatformError("forbidden", `${button.operation} acts in the owner's name (hitl): open ${entry.title ?? entry.widget} to run it`);
     if (op.sideEffect === "destructive" && !confirmed) return { confirm: true };
     await this.platform.invoke(owner, { capabilityId: entry.id, operation: name, operationVersion: Number(v), input: button.input ?? {} });
     return this.refreshHomeWidget(owner, key);

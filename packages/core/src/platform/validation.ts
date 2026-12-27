@@ -10,7 +10,7 @@ import { agentHand, byOwner } from "./hands.ts";
 import { deadlineOf } from "../deadline.ts";
 import { fuzz } from "../fuzz.ts";
 import { bytes, contentHash, encodeVersion, text, versionFiles } from "../files.ts";
-import { abiAtLeast, type CapabilityManifest, compileSchema, connectOperation, contractBreaks, isConnection, type JSONSchema, type OperationManifest, opKey, schemaErrors, sourceWords, stampSource, type ToolSource, validateManifest, widgetOf } from "../manifest.ts";
+import { abiAtLeast, type CapabilityManifest, compileSchema, contractBreaks, isConnection, type JSONSchema, type OperationManifest, opKey, schemaErrors, secretFor, signInSecrets, sourceWords, stampSource, type ToolSource, validateManifest, widgetOf } from "../manifest.ts";
 import { type Layout, markupFromData, type OwnWidgetOutput, ownViews, readLayouts, tapsPast, viewErrors, widgetsBuildProblems } from "../widgets.ts";
 import { inspectRequest, type ModelHandler, structured } from "../models.ts";
 import { migrationProblems, migrationsOf } from "../migrations.ts";
@@ -369,7 +369,11 @@ export class Validation extends Domain {
         try {
           const op = caseOperation(manifest, c);
           const before = await this.runtime.countState(testState, code);
-          const { result, inserted } = await this.runCase(manifest, { capabilityId: id, code, state: testState, secrets: c.secrets, config: c.config, watch, onRefusedHosts: triedBy(opOf(c), c.config) }, c, layouts);
+          // A case's operation is given the secrets it would be live (ABI 2.9 `operations`), and no others.
+          const given = (manifest.requires?.secrets ?? []).filter((s) => !secretFor(manifest, s, op)).map((s) => s.name);
+          const caseSecrets = c.secrets && given.length ? Object.fromEntries(Object.entries(c.secrets).filter(([name]) => !given.includes(name))) : c.secrets;
+          const caseWatch = given.length ? { ...watch, secrets: watch.secrets.filter((name) => !given.includes(name)) } : watch;
+          const { result, inserted } = await this.runCase(manifest, { capabilityId: id, code, state: testState, secrets: caseSecrets, config: c.config, watch: caseWatch, onRefusedHosts: triedBy(opOf(c), c.config) }, c, layouts);
           // A case that passed (one that expects an error is about the error, not what the call left behind).
           if (op && !c.expectError) undeclaredDelete(op, { before, after: await this.runtime.countState(testState, code), inserted }, `test '${c.name}'`);
           if (op && !c.expectError && !views.has(opKey(op.name, op.version))) views.set(opKey(op.name, op.version), result);
@@ -1315,8 +1319,9 @@ const allowOf = (m: CapabilityManifest, grants: string[]): NonNullable<BuildRevi
   grants,
   ...(grants.some((g) => optionalGrants(m).has(g)) ? { optional: grants.filter((g) => optionalGrants(m).has(g)) } : {}),
   settings: (m.config ?? []).map((c) => ({ name: c.name, description: c.description, ...(c.suggested !== undefined ? { suggested: c.suggested } : {}) })),
-  keys: connectOperation(m) ? [] : (m.requires?.secrets ?? []).map((s) => ({ name: s.name, description: s.description })),
-  ...(connectOperation(m) ? { signIn: true as const } : {}),
+  // An optional key is added later, when the owner chooses; one the sign-in step fills comes by signing in.
+  keys: (m.requires?.secrets ?? []).filter((s) => !s.optional && !signInSecrets(m).has(s.name)).map((s) => ({ name: s.name, description: s.description })),
+  ...((m.requires?.secrets ?? []).some((s) => !s.optional && signInSecrets(m).has(s.name)) ? { signIn: true as const } : {}),
   ...(m.requires?.model ? { model: m.requires.model } : {}),
 });
 
@@ -1336,7 +1341,9 @@ function asksOf(live: CapabilityManifest | undefined, candidate: CapabilityManif
   const hadKeys = new Map((live?.requires?.secrets ?? []).map((s) => [s.name, s]));
   const settings = [
     ...(candidate.config ?? []).filter((c) => !hadSettings.has(c.name) || !same(hadSettings.get(c.name), c)).map((c) => c.name),
-    ...(candidate.requires?.secrets ?? []).filter((s) => hadKeys.has(s.name) && !same(hadKeys.get(s.name), s)).map((s) => s.name),
+    // A key whose words changed, or which operations it's given, or whether it's optional (ABI 2.9); and a new optional
+    // key, which asks for no grant of its own.
+    ...(candidate.requires?.secrets ?? []).filter((s) => (hadKeys.has(s.name) ? !same(hadKeys.get(s.name), s) : !!s.optional)).map((s) => s.name),
   ];
   return grants.length || settings.length ? { grants, settings } : undefined;
 }

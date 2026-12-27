@@ -1188,7 +1188,7 @@ describe("web client (owner surface)", () => {
       const login = accounts.connections.find((c: any) => c.id === "login-connection");
       assert.equal(login.health.status, "needs_setup");
       assert.equal(login.signIn.operation, "connect@1");
-      assert.deepEqual(login.secrets, [{ name: "TOKENS", description: "Session tokens, stored by signing in", set: false }]);
+      assert.deepEqual(login.secrets, [{ name: "TOKENS", description: "Session tokens, stored by signing in", set: false, signIn: true }]);
       assert.equal(accounts.legacy, undefined, "no 0.1 list");
 
       assert.equal((await api("/capabilities/site-connection/config/SITE_URL", { method: "PUT", body: { value: "nope" } })).status, 400);
@@ -1204,15 +1204,19 @@ describe("web client (owner surface)", () => {
 
     for (const [id, name, host, key] of [["github", "GitHub", "api.github.com", "GITHUB_TOKEN"], ["telegram", "Telegram", "api.telegram.org", "TELEGRAM_BOT_TOKEN"], ["todoist", "Todoist", "api.todoist.com", "TODOIST_TOKEN"], ["garmin", "Garmin", "personal.connectapi.garmin.com", "GARMIN_API_KEY"]]) {
       test(`Official Tools: the ${name} connection installs from + New under Connections and asks for its host and its key, nothing granted by the file`, async () => {
+        // GitHub's sign-in for its optional posting secret goes to github.com too.
+        const hosts = id === "github" ? [host, "github.com"] : [host];
+        // ...and the install sheet lists that secret too, though nothing waits on it (optional, filled by signing in).
+        const keys = id === "github" ? [key, "GITHUB_POST"] : [key];
         const card = (await api("/hub")).json.tools.find((t: any) => t.id === id);
-        assert.deepEqual([card.official, card.needs.hosts, card.images], [true, [host], []], "no screen: its card shows its icon");
+        assert.deepEqual([card.official, card.needs.hosts, card.images], [true, hosts, []], "no screen: its card shows its icon");
         const preview = (await api(`/hub/${id}/stage`, { method: "POST" })).json;
-        assert.deepEqual([preview.kind, preview.asks.hosts, preview.asks.secrets, preview.sample], ["connection", [host], [key], null], "no sample data to offer");
+        assert.deepEqual([preview.kind, preview.asks.hosts, preview.asks.secrets, preview.sample], ["connection", hosts, keys, null], "no sample data to offer");
         const done = await platform.settle((await api(`/bundles/${preview.token}/install`, { method: "POST", body: { name } })).json.buildId);
         assert.equal(done.status, "promoted", done.log.join("\n"));
         const connection = async () => (await api("/accounts")).json.connections.find((c: any) => c.id === id);
         assert.deepEqual((await connection()).health.detail, "waiting for your approval");
-        assert.deepEqual((await connection()).status.pendingGrants.sort(), [`host:${host}`, `secret:${key}`]);
+        assert.deepEqual((await connection()).status.pendingGrants.sort(), [...hosts.map((h) => `host:${h}`), `secret:${key}`].sort());
         await api(`/capabilities/${id}/grants/approve`, { method: "POST" });
         assert.deepEqual((await connection()).health.detail, `needs ${key}`, "approved: the key is still the owner's to paste");
         assert.equal((await connection()).secrets[0].set, false);

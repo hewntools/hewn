@@ -11,7 +11,8 @@ export const RUNTIME_PROFILES = ["isolate"] as const;
 export type RuntimeProfile = "isolate";
 
 export type JSONSchema = Record<string, any>;
-export const SIDE_EFFECTS = ["read", "write", "destructive"] as const;
+/** `hitl` (ABI 2.9): acts in the owner's name outside Hewn; it waits for the owner unless they started the call. */
+export const SIDE_EFFECTS = ["read", "write", "destructive", "hitl"] as const;
 export type SideEffect = (typeof SIDE_EFFECTS)[number];
 
 export interface OperationManifest {
@@ -28,6 +29,12 @@ export interface OperationManifest {
    * the platform knows of (capabilities, schedules) uses it.
    */
   deprecated?: { replacement?: string; note?: string };
+  /**
+   * The words of Hewn's confirm sheet for a hitl call a tool's page makes (ABI 2.9): a `title` ("Post issue on
+   * {repo}?"), an optional `summary` line and the `action` on the button ("Post"). A `{name}` is the call's input
+   * property of that name, on one line, cut short when long. Without it: the operation's name as a question, and Run.
+   */
+  confirm?: { title: string; summary?: string; action?: string };
 }
 
 /** Where an installed tool came from (ABI 2.5). */
@@ -51,10 +58,31 @@ export interface SecretStep {
   text: string;
   /** An https address the step opens. */
   link?: string;
-  /** What the sheet offers to copy at this step. */
+  /**
+   * What the sheet offers to copy at this step: `bot_username`, a fresh, likely-free Telegram bot username;
+   * `sign_in_code` (ABI 2.9), the code a sign-in step returned (`needs_input`'s `code`).
+   */
   suggest?: SecretSuggestion;
 }
-export const SECRET_SUGGESTIONS = ["bot_username"] as const;
+export const SECRET_SUGGESTIONS = ["bot_username", "sign_in_code"] as const;
+
+/** A connection's secret (ABI 2.1; `steps`, `afterSave`, `label`, `optional`, `operations` and `signIn` since 2.9). */
+export interface SecretRequirement {
+  name: string;
+  description: string;
+  /** How to get it, as short numbered steps the sheets show. */
+  steps?: SecretStep[];
+  /** One sentence under the paste box (or the sign-in's last step), for what's left once it's saved. */
+  afterSave?: string;
+  /** Its name on the connection's page ("Secret for posting"), for one of several. */
+  label?: string;
+  /** The connection is ready without it: nothing asks for it, and it's added when the owner chooses. */
+  optional?: boolean;
+  /** Only these operations of the connection ("name@N"), and its sign-in step, are given it and may update it. */
+  operations?: string[];
+  /** Filled by the connection's sign-in step (`connect@N`) through the sign-in dialog, never pasted. */
+  signIn?: boolean;
+}
 export type SecretSuggestion = (typeof SECRET_SUGGESTIONS)[number];
 
 export interface CapabilityManifest {
@@ -107,9 +135,10 @@ export interface CapabilityManifest {
      * the paste box, each a sentence with an optional `link` (https). A step's `suggest` makes the sheet offer a value
      * to copy at that step: `bot_username`, a fresh, likely-free Telegram bot username such as `hewn_family_k7q2m_bot`.
      * `afterSave` (ABI 2.9): one sentence under the paste box, for what's left to do once it's saved ("Once it's saved,
-     * open its page to pair your chat.").
+     * open its page to pair your chat."). `label`, `optional`, `operations` and `signIn` (ABI 2.9): a second secret the
+     * connection works without, given only to some of its operations, and filled by its sign-in step (SecretRequirement).
      */
-    secrets?: { name: string; description: string; steps?: SecretStep[]; afterSave?: string }[];
+    secrets?: SecretRequirement[];
     /** Hostnames reachable over HTTPS (443) or HTTP; "*.example.com" allowed; "config:NAME" = the host in that config value. */
     hosts?: string[];
     /**
@@ -177,7 +206,9 @@ export const HEALTH_STATUSES = ["connected", "expired", "broken"] as const;
 /**
  * A connection's optional `connect` operation: the owner's sign-in step (e.g. email + password,
  * then a code), run only by the owner in Hewn. It stores what it obtains with ctx.updateSecret.
- * "needs_input" asks for another step: `message`, `inputSchema` (the next fields), `state` (sent back).
+ * "needs_input" asks for another step: `message`, `inputSchema` (the next fields), `state` (sent back), and since ABI
+ * 2.9 `code` (a code the owner types on the service's page, shown with Copy) and `link` (an https address for that
+ * page, shown with its host).
  */
 export const CONNECT_OUTPUT: JSONSchema = { type: "object", required: ["status"], properties: { status: { type: "string", enum: ["connected", "needs_input"] } } };
 export const HEALTH_OUTPUT: JSONSchema = { type: "object", required: ["status"], properties: { status: { type: "string", enum: [...HEALTH_STATUSES] } } };

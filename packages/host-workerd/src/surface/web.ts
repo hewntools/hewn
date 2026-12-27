@@ -1721,9 +1721,11 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   const agents = new Map(platform.agents(owner).map((a) => [a.id, a.name]));
   const who = (id: string) => (id === "web" || id === "user" || id.startsWith("ui:") ? "You" : agents.get(id) ?? id);
 
-  // An agent's destructive call blocks that agent: the most urgent.
+  // An agent's destructive call blocks that agent: the most urgent. A hitl call (ABI 2.9) a page made waits here too,
+  // for when its page closed before Hewn's sheet there was answered: named by the page, not as "You".
+  const caller = (id: string) => (id.startsWith("ui:") ? `The ${nameOf(id.slice(3))} page` : who(id));
   for (const c of platform.confirmations(owner))
-    needs.push({ kind: "confirmation", id: c.id, capabilityId: c.capabilityId, agentId: c.agentId, title: nameOf(c.capabilityId), detail: `${who(c.agentId)} wants to run ${c.operation.split("@")[0]}`, severity: "danger", action: "Review", at: c.createdAt });
+    needs.push({ kind: "confirmation", id: c.id, capabilityId: c.capabilityId, agentId: c.agentId, title: nameOf(c.capabilityId), detail: `${caller(c.agentId)} wants to run ${c.operation.split("@")[0]}`, severity: "danger", action: "Review", at: c.createdAt });
   // An agent whose work held one of your stored keys builds nothing until you look, connected or not (a lock stays
   // with its id). Which keys: yours to change, since a hit confirms a guess.
   for (const [agentId, l] of Object.entries(platform.keyLocks(owner)))
@@ -1798,7 +1800,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     // Still to set up (its key not given): its Grant sheet. Else what its health check says (broken, expired): the row
     // opens Connections, at its row; a sign-in, the sign-in.
     const setup = x.health.status === "needs_setup";
-    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? x.health.status, severity: x.health.status === "broken" ? "danger" : "warn", action: x.signIn ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
+    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? x.health.status, severity: x.health.status === "broken" ? "danger" : "warn", action: x.signIn && x.secrets.some((k) => k.signIn && !k.optional && !k.set) ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
   }
 
   // A model key the owner said stops working: a week before, and once it has.

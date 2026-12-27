@@ -9,6 +9,10 @@
   const LOOK_EVERY_MS = 15 * 60_000;
   /** How long after a draft's GitHub page was opened from here the page looks for its issue each time it's looked at again. */
   const POSTED_MS = 30 * 60_000;
+  /** Without the secret for posting, the page looks again this often whether it's there (signed in on the GitHub page). */
+  const LOOK_FOR_POSTING_MS = 60_000;
+  /** How many times a post waiting for the owner's yes on Hewn's sheet is asked again (each waits about half a minute). */
+  const POST_WAITS = 8;
   /** What's typed is kept as a draft this long after the last key. */
   const KEEP_MS = 700;
   /** Where posting goes, and the same address rule as the app's post_link: never a link from anywhere else. */
@@ -44,6 +48,7 @@
     timer: 0,
     dirty: false, // typed since the last keep
     busy: false,
+    posting: false,
   };
 
   /** One plain line for each action that failed. */
@@ -56,6 +61,7 @@
     refresh: "GitHub couldn't be read. Try again.",
     mark_seen: "That didn't work. Try again.",
     list_feedback: "Your feedback couldn't be loaded. Try again.",
+    post_issue: "The issue couldn't be posted. Try again.",
   };
 
   async function call(operation, input) {
@@ -127,9 +133,16 @@
   function drawBox() {
     const parts = typed();
     const link = postLink(parts);
-    $("too-long").hidden = link.fits || !parts.title;
+    // With the GitHub connection's secret for posting, Post makes the issue from here; else GitHub's page opens.
+    const direct = state.data?.post?.direct === true;
+    $("too-long").hidden = direct || link.fits || !parts.title;
+    $("post").hidden = direct;
     $("post").href = link.url;
     $("post").setAttribute("aria-disabled", parts.title ? "false" : "true");
+    $("post-direct").hidden = !direct;
+    $("post-direct").setAttribute("aria-disabled", parts.title && !state.posting ? "false" : "true");
+    $("posts-as").hidden = !direct;
+    $("posts-as").textContent = direct && state.data.post.login ? `Posts as @${state.data.post.login} on hewntools/hewn.` : "Posts on hewntools/hewn.";
     $("new").hidden = boxDraft() === null && empty();
   }
 
@@ -193,6 +206,55 @@
     })();
   }
 
+  /**
+   * Post from here (post_issue), with the GitHub connection's secret for posting. Hewn shows its own sheet over the page
+   * for the owner's yes; the call waits for it, and is asked again while the sheet is still open. Posted: the box
+   * clears, and the issue heads the list.
+   */
+  async function postDirect() {
+    const { title } = typed();
+    if (!title) {
+      $("subject-field").classList.add("failed");
+      $("subject-error").hidden = false;
+      $("subject").focus();
+      return;
+    }
+    if (state.posting) return;
+    state.posting = true;
+    $("post-direct").textContent = "Posting…";
+    drawBox();
+    const box = state.box;
+    let out = null;
+    try {
+      await keep();
+      const id = state.ids[box] ?? null;
+      const kept = state.data?.drafts.find((d) => d.id === id);
+      if (id === null || !kept) return void toast("The draft couldn't be kept. Try again.");
+      for (let ask = 0; ask < POST_WAITS; ask++) {
+        out = await hewn.call("post_issue", { id, title: kept.title }).catch(() => null);
+        if (out?.error !== "awaiting_confirmation") break;
+      }
+    } finally {
+      state.posting = false;
+      $("post-direct").textContent = "Post";
+      drawBox();
+    }
+    if (!out) return void toast("Couldn't connect. Try again in a moment.");
+    if (out.error) {
+      console.warn("post_issue", out.message);
+      // Cancel on Hewn's sheet: nothing posted, nothing to say but that.
+      if (out.error === "forbidden" && /rejected/.test(out.message ?? "")) return void toast("Not posted.");
+      if (out.error === "awaiting_confirmation") return void toast("Not posted yet. Press Post again to answer.");
+      // This app's own line, after the platform's words.
+      const said = /\bfailed: (.+)$/s.exec(out.message ?? "")?.[1];
+      return void toast(out.error === "operation_failed" && said ? said.slice(0, 300) : SAID.post_issue);
+    }
+    const issue = out.result.issue;
+    if (state.box === box && !state.dirty) newDraft();
+    toast(`Posted as #${issue.number}.`, { label: "Open", run: () => window.open(issue.url, "_blank", "noopener,noreferrer") });
+    await load();
+  }
+
   // ---------- Loading ----------
   async function load() {
     const r = await call("list_feedback", {});
@@ -223,7 +285,9 @@
     if (!g || g.status === "missing") return false;
     const last = g.checked_at ? Date.parse(g.checked_at) : 0;
     const posted = (state.data.drafts ?? []).some((d) => d.opened_at && Date.now() - Date.parse(d.opened_at) < POSTED_MS);
-    return (posted && Date.now() - last > 5_000) || Date.now() - last > LOOK_EVERY_MS;
+    // Signed in for posting on the GitHub page since: Post can make the issue from here.
+    const posting = g.status === "ok" && !state.data.post?.direct && Date.now() - last > LOOK_FOR_POSTING_MS;
+    return (posted && Date.now() - last > 5_000) || posting || Date.now() - last > LOOK_EVERY_MS;
   }
 
   async function refresh(quiet) {
@@ -400,6 +464,7 @@
   $("subject").addEventListener("keydown", (e) => e.key === "Enter" && !e.isComposing && (e.preventDefault(), $("body").focus()));
   $("box").addEventListener("submit", (e) => e.preventDefault());
   $("post").addEventListener("click", post);
+  $("post-direct").addEventListener("click", postDirect);
   $("new").addEventListener("click", () => {
     if (state.dirty) keep();
     newDraft();

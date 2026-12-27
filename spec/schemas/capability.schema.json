@@ -169,7 +169,8 @@
                     },
                     "suggest": {
                       "enum": [
-                        "bot_username"
+                        "bot_username",
+                        "sign_in_code"
                       ]
                     }
                   }
@@ -179,6 +180,26 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 300
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "optional": {
+                "type": "boolean"
+              },
+              "operations": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*@[0-9]+$"
+                }
+              },
+              "signIn": {
+                "type": "boolean"
               }
             }
           }
@@ -375,7 +396,8 @@
             "enum": [
               "read",
               "write",
-              "destructive"
+              "destructive",
+              "hitl"
             ]
           },
           "deprecated": {
@@ -389,6 +411,30 @@
               "note": {
                 "type": "string",
                 "maxLength": 500
+              }
+            }
+          },
+          "confirm": {
+            "type": "object",
+            "required": [
+              "title"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "summary": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "action": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20
               }
             }
           }

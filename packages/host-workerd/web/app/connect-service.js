@@ -4,7 +4,7 @@
 // "not-now", never a value.
 import { andList, api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
 import { go } from "./frame.js";
-import { grantsSheet, keychainLine, keyLink, pasteStep, secretStepItems } from "./grants.js";
+import { grantsSheet, keychainLine, keyLink, pasteStep, secretStepItems, signInNames } from "./grants.js";
 import { installSheet, toolRef } from "./install.js";
 import { installOnItsWay, OPEN_WAIT_MS, settled } from "./install-wait.js";
 import { openCapability } from "./tool-actions.js";
@@ -113,7 +113,9 @@ async function setUp(capId, steps) {
   const health = await api(`/capabilities/${enc(capId)}/health`).catch(() => null);
   if (health?.status === "connected") return true;
   const cap = await api(`/capabilities/${enc(capId)}`);
-  const signIn = cap.operations.some((o) => o.name === "connect");
+  // A secret it needs that its sign-in fills (an optional one, ABI 2.9, isn't needed): Hewn's usual sheet, then Sign in.
+  const fills = signInNames(cap);
+  const signIn = cap.status.missingSecrets.some((n) => fills.has(n));
   const keyOnly = !signIn && !cap.status.missingConfig.length && (cap.requires?.secrets?.length ?? 0) > 0 && !cap.requires?.model;
   return keyOnly ? keySheet(cap, { steps, tile: (await caps(true)).get(capId) }) : grantsSheet(capId);
 }

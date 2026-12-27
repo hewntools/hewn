@@ -11,7 +11,7 @@ export { changeList, reviewAllow, reviewAsks, reviewChanges, reviewOp, reviewRea
 
 // ---------- review of agents' changes ----------
 
-const EFFECT = { read: ["Reads", "read", "accent"], write: ["Changes", "change", "warn"], destructive: ["Deletes", "delete", "danger"] };
+const EFFECT = { read: ["Reads", "read", "accent"], write: ["Changes", "change", "warn"], destructive: ["Deletes", "delete", "danger"], hitl: ["hitl", "ask you to run", "warn"] };
 /** "export_all@1" → "export all"; later versions say so. */
 const opLabel = (key) => {
   const [name, v] = key.split("@");
