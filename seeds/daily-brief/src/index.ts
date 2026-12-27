@@ -218,7 +218,7 @@ export const operations = {
   "widget_brief@1"(_input: Record<string, never>, { db }: Ctx) {
     const last = db.prepare("SELECT id, at, text, lines, by, to_name, error FROM sent ORDER BY id DESC LIMIT 1").get() as SentRow | undefined;
     const lastSent = db.prepare("SELECT id, at, text, lines, by, to_name, error FROM sent WHERE error IS NULL ORDER BY id DESC LIMIT 1").get() as SentRow | undefined;
-    if (!last) return { none: true, failed: false, ok: false, text: "No brief sent yet. Send one from Daily Brief, or add a schedule in Info › Schedules." };
+    if (!last) return { none: true, failed: false, ok: false, text: "No brief sent yet. Send one from Daily Brief, or schedule Send brief in Info › Schedules." };
     const when = dayWord;
     // The brief's own lines: the bullets, without the heading.
     const bullets = (lastSent?.text ?? "").split("\n").filter((l) => l.startsWith("• ")).map((l) => ({ t: l.slice(2) }));

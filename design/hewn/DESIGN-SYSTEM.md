@@ -51,7 +51,7 @@ What a change to anything built on `ui.css` is judged by. The design system stew
   - Possessive included, on every screen: not "Hewn's GitHub" or "Its data", but "the Official Todoist connection" ("Hewn's Todoist Connection, one of the official tools" -> The Official Todoist connection, 2026-12-22).
 - **One name for one thing:**
   - **Official Apps**, everywhere ("Official Tools everywhere", 2026-12-22; apps since #649, "app: OK page").
-  - **App**, not tool or capability; an app's own UI is its **page** (#649).
+  - **App**, not tool or capability; the UI of an app is a **page** (#649).
   - **Connections**, not Accounts (#511).
   - **Anonymous usage counts**, by that name everywhere, said to help guide development, with a link to [What Hewn sends](../../docs/what-hewn-sends.md) for the rest. No list of what is never sent: "It says anonymous, they can click the link if they want to know more" (2026-12-22).
 - A hosted Hewn never shows "this Mac" or the Keychain, on any screen.
@@ -82,8 +82,9 @@ Ruled after the owner's 0.5.0 smoke test ("Copy Rules OK, go."). Where one of th
   - Dates and times follow your locale and your time zone ("Birthday format should be based on users location"). No UTC and no ISO dates. A birthday is MM/DD in the US and DD/MM in Europe.
 - **Words.**
   - Tools are **apps** in every word the owner reads ("It's what people naturally will call them"): "Official Apps", "New app", "This app depends on …". Code identifiers, the ABI, MCP operation names and URL paths keep "tool" and "capability".
-  - "Screen" is gone ("i don't like the word 'screen' as used today"). A tool's own UI is **the app**: "Open the app", not "its screen". Where it is one of the app's parts, it is its **page**: "an app with its own page", "No page", "A page" ("app: OK page").
+  - "Screen" is gone ("i don't like the word 'screen' as used today"). A tool's own UI is **the app**: "Open the app", not "its screen". Where it is one of the parts of an app, it is a **page**: "an app with a page", "No page", "A page" ("app: OK page").
   - **Secret**, everywhere ("Secrets everywhere", 2026-12-26). Every pill, tag, label and field says Secret, a model provider's too: not "Key", "Token" or "New key". A service's own term shows only inside a step that points at the service's page: "Copy the Admin API key".
+  - **No possessives on things** (the owner, 2026-12-27). Not "its X", not "Xs' Y", and no 's on a thing: "Open its page", "Your apps' lines", "the bot's secret", "your site's address". Write "of" or "from", or name the thing: "Open the page of the app", "Lines from your apps", "Telegram secret", "the address of your site". A product or service name used naturally is fine ("Ghost's guide"), and so is a time phrase ("Today's brief"). People keep theirs ("the owner's note").
 
 ## Tool screens (Official Tools and Hewn's own)
 Check a screen against this list before its pictures go to the design steward. The copy rules are in [Content fundamentals](#content-fundamentals).
@@ -109,8 +110,8 @@ Check a screen against this list before its pictures go to the design steward. T
   - No semicolons and no dot separators: layout separates.
   - Words, never ids, nulls or raw errors, and an operation's first sentence in Info.
   - One plain noun per section title, and dates in the owner's locale and time zone.
-  - The app, or its page where it is one of the app's parts, never "screen", and apps, never "tools", in what the owner reads.
-  - `test/copy-rules.test.ts` fails a dot separator, a semicolon, "Authorize", "Hewn's", "screen", "only.", "nothing else", a shown null, an id (sch-…) and UTC in the web client's and the Official Apps' strings and pages. Where the pattern is right (code, a prompt to a model, mono text), a `// copy-ok: <why>` comment on the line or the one above says so (in a page, `<!-- copy-ok: <why> -->`).
+  - The app, or a page where it is one of the parts of the app, never "screen", and apps, never "tools", in what the owner reads.
+  - `test/copy-rules.test.ts` fails a dot separator, a semicolon, "Authorize", "Hewn's", "screen", "only.", "nothing else", a shown null, an id (sch-…), UTC and a possessive on a thing in the web client's and the Official Apps' strings and pages. Where the pattern is right (code, a prompt to a model, mono text), a `// copy-ok: <why>` comment on the line or the one above says so (in a page, `<!-- copy-ok: <why> -->`).
 
 ## Visual foundations
 - **Colour.** Ink background (`--bg` oklch 0.17, cool). Surfaces are translucent white over it (glass), with three text levels. A single accent, leaf green `--accent`, used as a **fill** (primary button, live dot, progress). Accent-coloured text uses `--accent-ink`, which darkens in light mode. Status: ok/warn/danger/info, each with a `-soft` fill. Charts: `--c1…--c8`, ordered for stacking, with leaf green first.

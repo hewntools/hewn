@@ -294,18 +294,22 @@
     for (let d = D; d > upto; d--) if (cur[d] !== cur[d - 1]) { upto = d; break; }
 
     // One comparison: against last month at the same day, the fair one mid-month.
-    let line1;
+    // The chart's spoken label says the same line in words.
+    let line1, said;
     if (lkm > 0) {
       const same = Math.min(t.getDate(), LD);
       const diff = cur[t.getDate()] - prev[same];
-      if (Math.abs(diff) < 0.05) line1 = `Level with ${esc(lastName)} at this point`;
-      else line1 = `<strong>${esc(fmtKm(Math.abs(diff)))} km</strong> ${diff > 0 ? "ahead of" : "behind"} ${esc(lastName)} at this point`;
+      if (Math.abs(diff) < 0.05) line1 = said = `Level with ${lastName} at this point`;
+      else {
+        const rest = `${diff > 0 ? "ahead of" : "behind"} ${lastName} at this point`;
+        line1 = `<strong>${esc(fmtKm(Math.abs(diff)))} km</strong> ${esc(rest)}`;
+        said = `${fmtKm(Math.abs(diff))} km ${rest}`;
+      }
     } else {
-      line1 = `No runs logged in ${esc(lastName)}`;
+      line1 = said = `No runs logged in ${lastName}`;
     }
-    const aria = lkm > 0
-      ? `${fmtKm(km)} km so far this month, against ${fmtKm(lkm)} km in all of ${lastName}`
-      : `${fmtKm(km)} km so far this month`;
+    if (line1 === said) line1 = esc(said);
+    const aria = `${fmtKm(km)} km so far this month. ${said}`;
     el.innerHTML = `
       <div class="p-head"><h2>${esc(cap(dfMonth.format(t)))}</h2><span class="p-range">so far this month</span></div>
       <div class="p-total"><span class="big">${esc(fmtKm(km))}</span><span class="u">km</span></div>
