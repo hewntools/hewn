@@ -30,10 +30,10 @@
   --border-strong: oklch(0.2 0.02 260 / 0.18);
   --text: oklch(0.2 0.015 260);
   --text-2: oklch(0.45 0.015 260);
-  --text-3: oklch(0.5 0.012 260);
+  --text-3: oklch(0.475 0.012 260);
   --accent: oklch(0.8 0.17 130);
   --accent-text: oklch(0.2 0.04 130);
-  --accent-ink: oklch(0.465 0.13 136);
+  --accent-ink: oklch(0.464 0.13 136);
   --accent-soft: oklch(0.8 0.17 130 / 0.22);
   /* The brand tile (the mark, .app-icon.brand): light at the top left, deeper at the bottom right. */
   --accent-grad: linear-gradient(135deg, oklch(0.86 0.16 122), oklch(0.79 0.17 131), oklch(0.71 0.16 142));
