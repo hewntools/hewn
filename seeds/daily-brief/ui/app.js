@@ -136,7 +136,12 @@
   function noLinesGroup(tools) {
     const box = el("div", "group");
     const head = el("h3", "group-name");
-    tools.forEach((tool, i) => head.append(...(i === 0 ? [] : [i === tools.length - 1 ? " and " : ", "]), nameOf(tool)));
+    // Each name with the comma after it, so a line breaks between names and never before a comma.
+    tools.forEach((tool, i) => {
+      const one = el("span", "group-name-one");
+      one.append(nameOf(tool), i < tools.length - 2 ? "," : "");
+      head.append(...(i === 0 ? [] : [i === tools.length - 1 ? " and " : " "]), one);
+    });
     const one = tools.length === 1;
     const old = tools.some((t) => BEFORE_05.has(t.id));
     const p = el("p", "group-none");
