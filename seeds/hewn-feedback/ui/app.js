@@ -48,14 +48,14 @@
 
   /** One plain line for each action that failed. */
   const SAID = {
-    add_draft: "The draft couldn't be kept. Try again.",
-    update_draft: "The draft couldn't be kept. Try again.",
-    delete_draft: "The draft couldn't be deleted. Try again.",
-    mark_opened: "That didn't work. Try again.",
-    link_issue: "The draft couldn't be matched. Check the issue and try again.",
-    refresh: "GitHub couldn't be read. Try again.",
-    mark_seen: "That didn't work. Try again.",
-    list_feedback: "Your feedback couldn't be loaded. Try again.",
+    add_draft: "The draft couldn't be kept.",
+    update_draft: "The draft couldn't be kept.",
+    delete_draft: "The draft couldn't be deleted.",
+    mark_opened: "That didn't work.",
+    link_issue: "The draft couldn't be matched, so check the issue and try again.",
+    refresh: "GitHub couldn't be read.",
+    mark_seen: "That didn't work.",
+    list_feedback: "Your feedback couldn't be loaded.",
   };
 
   async function call(operation, input) {
@@ -64,11 +64,11 @@
       if (!out || out.error) {
         // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
         console.warn(operation, out && out.message);
-        return { error: SAID[operation] ?? "That didn't work. Try again." };
+        return { error: SAID[operation] ?? "That didn't work." };
       }
       return { result: out.result };
     } catch {
-      return { error: "Couldn't connect. Try again in a moment." };
+      return { error: "Couldn't connect." };
     }
   }
 

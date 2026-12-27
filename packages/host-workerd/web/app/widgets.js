@@ -242,6 +242,12 @@ function widgetTile(e, c, hooks) {
     e.size === "strip"
       ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, "Can't be drawn."))
       : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title), h("div", { class: "jw-empty" }, "This widget can't be drawn."), h("div", { class: "jw-buttons" }, fixButton((ev) => (ev.stopPropagation(), askFix()), "jw-button")));
+  // An app that waits for the owner to allow what it needs draws nothing yet: the card says so, with the way to Info
+  // (the schedule row's words, #653). A strip has room for the words only.
+  const waits = () =>
+    e.size === "strip"
+      ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, "Waits for your approval."))
+      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title ?? c.name), h("div", { class: "jw-empty" }, "Waits for your approval."), h("div", { class: "jw-buttons" }, h("button", { type: "button", class: "jw-button", onclick: (ev) => (ev.stopPropagation(), (location.hash = `#/c/${enc(c.id)}`)) }, "Set it up")));
   // A placed widget its tool no longer has. A strip holds one line, as when it can't be drawn.
   const gone = () =>
     e.size === "strip"
@@ -250,6 +256,7 @@ function widgetTile(e, c, hooks) {
   const draw = async () => {
     cant = false;
     if (e.missing) return (own = null), put(slot, gone());
+    if (!c.ready && !c.saidNo && !e.view) return (own = null), (cant = true), put(slot, waits());
     const view = e.view ? (await ui()).viewFor(e.view, e.size) : null;
     if (isOwn(view) || (!view && e.own)) {
       if (!view && e.error) return (own = null), (cant = true), put(slot, cantDraw());
@@ -521,7 +528,8 @@ function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
       viewModel = (await api("/home/preview", { method: "POST", body: { id: capabilityId, widget: w.name, input: inp } })).view;
       problem = null;
     } catch (err) {
-      problem = "The widget couldn't be shown.";
+      // Not ready: the app waits for the owner to allow what it needs (Info says what), as on Home (#653).
+      problem = err.data?.error === "not_ready" ? "Waits for your approval." : "The widget couldn't be shown.";
     }
     draw();
   };
@@ -582,7 +590,8 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
       viewModel = (await api("/home/preview", { method: "POST", body: { id: capabilityId, widget: w.name, input: inp } })).view;
       problem = null;
     } catch (err) {
-      problem = "The widget couldn't be shown.";
+      // Not ready: the app waits for the owner to allow what it needs (Info says what), as on Home (#653).
+      problem = err.data?.error === "not_ready" ? "Waits for your approval." : "The widget couldn't be shown.";
     }
     draw();
   };

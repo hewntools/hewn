@@ -20,7 +20,7 @@
   const ticking = new Set();
 
   /** The lines a failed read is kept with that say what to do. */
-  const ACT = ["Set up Notion in Connections.", "Notion refused the secret. Replace it in Connections."];
+  const ACT = ["Set up Notion in Connections.", "Notion refused the secret, so replace it in Connections."];
 
   /** One plain line for each action that failed. */
   const SAID = {

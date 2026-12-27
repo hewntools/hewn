@@ -119,7 +119,7 @@
     const tried = state.sent[0];
     $("last-failed").hidden = !(tried && tried.error);
     // The kept reason is one plain line that says what to do (#653).
-    if (tried && tried.error) sayNamed($("last-failed-text"), `The brief of ${fmtWhen.format(new Date(tried.at))} wasn't sent. ${tried.error}`);
+    if (tried && tried.error) sayNamed($("last-failed-text"), `The brief of ${fmtWhen.format(new Date(tried.at))} wasn't sent${tried.because}`);
     const last = state.sent.find((s) => !s.error);
     $("where").textContent = last && last.to ? `To ${last.to} on Telegram` : "To your own chat on Telegram";
     $("send").disabled = state.busy;

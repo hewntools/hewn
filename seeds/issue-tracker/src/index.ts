@@ -226,7 +226,7 @@ const why = (e: unknown) => {
   // The GitHub connection's words: "GitHub refused the secret…" (401), "…rate limit for this secret is used up…",
   // "… isn't there, or this secret can't read it." (404), "GitHub answered 403 for …", "The request wasn't sent: …".
   // A status is matched only in those words: an issue's own number (#401 in o/r) is in the message too.
-  if (/refused the secret|bad credentials/i.test(m)) return "GitHub refused the secret. Replace it in Connections.";
+  if (/refused the secret|bad credentials/i.test(m)) return "GitHub refused the secret, so replace it in Connections.";
   if (/rate limit/i.test(m)) return "GitHub is asking to wait a while before it's read again.";
   if (/isn't there/i.test(m)) return "It isn't on GitHub, or the secret can't read it.";
   if (/GitHub answered 403\b|can't read it/i.test(m)) return "GitHub didn't let the secret read it. Check it in Connections.";

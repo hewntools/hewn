@@ -2801,6 +2801,38 @@ try {
     await ready.waitFor();
   });
 
+  await step("A widget whose app waits for your approval says so on Home, with Set it up to Info, and in Info's preview; once allowed, it draws (#653)", async () => {
+    // Habits, asking to reach a host: installed, it waits until the owner allows that.
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-waits-"));
+    cpSync(resolve(import.meta.dirname, "../../seeds/habits"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "waiting-habits", name: "Waiting Habits", requires: { ...(m.requires ?? {}), hosts: ["api.example.com"] } }));
+    const installed = await sv.admin("install", { name: "Waiting Habits", purpose: "Habits that wait for a host", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    try {
+      await okJson("add widget", ownerApi("/home/widgets", "POST", { id: "waiting-habits", widget: "today", size: "medium" }));
+      await page.goto(`${web}/#/`);
+      const tile = page.locator(".tile-widget", { hasText: "Waits for your approval." });
+      await tile.waitFor();
+      await page.screenshot({ path: shot("widget-waits") });
+      await tile.getByRole("button", { name: "Set it up", exact: true }).click();
+      await page.waitForURL(/#\/c\/waiting-habits$/);
+      // Info's preview of the widget says the same, not that it couldn't be shown.
+      await page.locator(".widget-preview, .size-pick").getByText("Waits for your approval.", { exact: true }).first().waitFor();
+      if (await page.getByText("The widget couldn't be shown.").count()) throw new Error("Info's preview says it couldn't be shown");
+      // Allowed: Home draws it.
+      await page.locator(".info-notice", { hasText: "Wants to reach api.example.com" }).getByRole("button", { name: "Allow", exact: true }).click();
+      await page.locator(".pill.ok", { hasText: /^ready$/ }).waitFor();
+      await page.goto(`${web}/#/`);
+      await page.locator('.tile-widget[data-key] iframe, .tile-widget[data-key] .jw').first().waitFor();
+      for (let i = 0; i < 40 && (await page.locator(".tile-widget", { hasText: "Waits for your approval." }).count()); i++) await page.waitForTimeout(250);
+      if (await page.locator(".tile-widget", { hasText: "Waits for your approval." }).count()) throw new Error("the widget still waits once allowed");
+    } finally {
+      // Gone again, so later steps' Home and lists are as they were.
+      await ownerApi("/capabilities/waiting-habits", "DELETE", { confirm: "waiting-habits" }).catch(() => {});
+    }
+  });
+
   await step("Info's Allowed to on a phone (390 px): a long host wraps after a dot inside its column, clear of the row's buttons; a short one that fits its line isn't split", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-long-host-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });

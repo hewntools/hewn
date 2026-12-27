@@ -199,7 +199,7 @@ function failure(e: unknown): { status: "missing" | "not_ready" | "failed"; erro
   // "GitHub answered 403 for …" (the secret may not read the repository). A status is matched only in those words: an
   // issue's own number (#401 in hewntools/hewn) is in the message too.
   const said = /refused the secret|bad credentials/i.test(message)
-    ? "GitHub refused the secret. Replace it in Connections."
+    ? "GitHub refused the secret, so replace it in Connections."
     : /rate limit/i.test(message)
       ? "GitHub is asking to wait a while before it's read again."
       : /GitHub answered 403\b|can't read it/i.test(message)

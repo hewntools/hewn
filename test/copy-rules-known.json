@@ -94,7 +94,6 @@
   ["packages/host-workerd/web/app/review.js","the reading of its code"],
   ["packages/host-workerd/web/app/review.js","It passed its checks"],
   ["packages/host-workerd/web/app/schedules.js","Allow what it needs, and it runs at its time."],
-  ["packages/host-workerd/web/app/settings.js","Confines app code and its network access"],
   ["packages/host-workerd/web/app/settings.js","Use this browser's ("],
   ["packages/host-workerd/web/app/settings.js","Your builder says what an agent's app, or one from a file or a link, does with your data before you "],
   ["packages/host-workerd/web/app/settings.js","A critique of a new app's design against what you asked for, then a pass on its details. Each is ano"],

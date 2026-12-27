@@ -205,15 +205,21 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       const shown = () => until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); return e && !e.hidden ? document.querySelector("#fetch-error-text").textContent : ""; })()`));
       await page.goto(site.url, 800);
       assert.equal(await shown(), "Garmin couldn't be read.", "a line kept before #653, in the connection's words, isn't shown");
-      error = "Garmin refused the secret. Replace it in Connections.";
+      error = "Garmin refused the secret, so replace it in Connections.";
       await page.goto(site.url, 800);
-      assert.equal(await shown(), "Garmin refused the secret. Replace it in Connections.");
+      assert.equal(await shown(), "Garmin refused the secret, so replace it in Connections.");
       // Garmin drawn with its glyph in place of the notice's square, and Connections a link to the connection's page.
       const drawn = await page.eval<string>(`(() => { const n = document.querySelector("#fetch-error"); return [n.classList.contains("named"), !!n.querySelector(".cap-ref .app-icon svg"), n.querySelector("a")?.getAttribute("href"), getComputedStyle(n, "::before").display].join(" "); })()`);
       assert.equal(drawn, "true true /#/c/garmin none", "the notice names Garmin with its glyph, without the square, and links Connections");
       // Hidden: the headline, and every section but last night's.
       const hidden = () => page.eval<string>(`[document.querySelector("#headline").hidden, [...document.querySelectorAll("main section:not(#night)")].every((s) => s.hidden)].join(" ")`);
       assert.equal(await hidden(), "false false", "days were read (a part failed, or a read before): they show, with the notice");
+      // Part of Garmin read: the line names the part that wasn't, Garmin with its glyph, a block below the heading.
+      error = "Heart rate variability and Body Battery couldn't be read from Garmin.";
+      await page.goto(site.url, 800);
+      assert.equal(await shown(), "Heart rate variability and Body Battery couldn't be read from Garmin.");
+      const gap = await page.eval<string>(`String(document.querySelector("#fetch-error").getBoundingClientRect().top - document.querySelector(".hero").getBoundingClientRect().bottom >= 20)`);
+      assert.equal(gap, "true", "the notice sits a block apart from the heading");
       read = null;
       await page.goto(site.url, 800);
       await shown();
