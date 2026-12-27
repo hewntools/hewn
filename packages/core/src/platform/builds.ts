@@ -2886,11 +2886,12 @@ export const CARRIED = "↳ ";
  * A line as lines of at most `max` characters: split at a space, the further ones after `indent`;
  * with no space in the second half, cut anywhere, the rest carrying on with nothing added. Never
  * inside a JSON string that fits on a line, when there's a space outside it to split at: the string
- * stays on one line (a maker's is cut short first, `makers`, so its line stays under `max`). A string
- * longer than a line splits, nothing of it lost, and each line that carries it on starts with `indent`
- * and `CARRIED`: what's in a string never starts a line.
+ * stays on one line (a maker's is cut short first, `makers`, so its line stays under `max`). `carry` (the
+ * files that hold makers' strings): a string longer than a line splits, nothing of it lost, and each line
+ * that carries it on starts with `indent` and `CARRIED`, then exactly what follows (a space it split at
+ * included): what's in a string never starts a line.
  */
-function wrapped(line: string, max: number, indent = ""): string[] {
+function wrapped(line: string, max: number, indent = "", carry = false): string[] {
   const lines: string[] = [];
   let rest = line;
   let next = "";
@@ -2906,11 +2907,15 @@ function wrapped(line: string, max: number, indent = ""): string[] {
     while (space > 0 && inside(space)) space = rest.lastIndexOf(" ", space - 1);
     let at = cutAt(rest, width).length;
     if (space > width / 2 || (space > 0 && inside(at))) at = space;
-    // Not between a \ and what it escapes.
-    else while (at > 1 && inside(at, all) && /(?:^|[^\\])(?:\\\\)*\\$/.test(rest.slice(Math.max(0, at - 64), at))) at--;
+    else if (carry && inside(at, all)) {
+      // Not between a \ and what it escapes: an odd run of them before the cut.
+      let run = at;
+      while (run > 0 && rest[run - 1] === "\\") run--;
+      if ((at - run) % 2 && at > 1) at--;
+    }
     lines.push(next + rest.slice(0, at));
-    open = inside(at, all);
-    rest = rest.slice(at === space ? at + 1 : at);
+    open = carry && inside(at, all);
+    rest = rest.slice(at === space && !open ? at + 1 : at);
     next = open ? `${indent}${CARRIED}` : at === space ? indent : "";
   }
   return [...lines, next + rest];
@@ -2918,13 +2923,14 @@ function wrapped(line: string, max: number, indent = ""): string[] {
 
 /**
  * `text` with each line longer than `LINE_CHARS` wrapped, its further lines indented as its text is (a
- * list item's under its text; none past half a line).
+ * list item's under its text; none past half a line). `carry`: for the files that hold makers' strings (the
+ * contracts, OTHER_TOOLS.md), a string longer than a line carries on over lines marked `CARRIED` (`wrapped`).
  */
-export function shortLines(text: string): string {
+export function shortLines(text: string, { carry = false } = {}): string {
   const indent = (line: string) => " ".repeat(/^\s*(?:[-*] )?/.exec(line)![0].length);
   return text
     .split("\n")
-    .flatMap((line) => (line.length > LINE_CHARS ? wrapped(line, LINE_CHARS, indent(line).length < LINE_CHARS / 2 ? indent(line) : "") : [line]))
+    .flatMap((line) => (line.length > LINE_CHARS ? wrapped(line, LINE_CHARS, indent(line).length < LINE_CHARS / 2 ? indent(line) : "", carry) : [line]))
     .join("\n");
 }
 
@@ -3216,7 +3222,7 @@ export function looksNote(tools: ToolLook[], kind: BuildKind = "create"): string
   const hues = [...new Set(tools.flatMap((t) => (t.hue === null ? [] : [t.hue])))].sort((a, b) => a - b);
   const gap = widestGap(hues);
   const free = gap ? ` The widest gap: ${gap.from} to ${gap.to} (${gap.size}°), its middle ${gap.middle}.` : "";
-  return shortLines(`# The owner's other tools' looks\n\nOn the owner's Home already, each with its icon's hue and the look its builder recorded in \`ui/look.json\` (cut short when long). ${MAKERS_NOTE} ${rule}\n\n${lines.join("\n")}\n${hues.length ? `\nHues on Home (0–359, round a circle): ${hues.join(", ")}.${free}\n` : ""}`);
+  return shortLines(`# The owner's other tools' looks\n\nOn the owner's Home already, each with its icon's hue and the look its builder recorded in \`ui/look.json\` (cut short when long). ${MAKERS_NOTE} ${rule}\n\n${lines.join("\n")}\n${hues.length ? `\nHues on Home (0–359, round a circle): ${hues.join(", ")}.${free}\n` : ""}`, { carry: true });
 }
 
 /**
@@ -3266,7 +3272,7 @@ export function contractsIndex(callees: Callee[]): string {
     });
     return `- ${makers(m.name)} (\`${id}\`): ${makers(oneLine(m.purpose, INDEX_PURPOSE_CHARS))}\n  ${bySideEffect.join(" · ") || "nothing to call"}`;
   };
-  return shortLines(`# The owner's other capabilities (public contracts you may call)\n\nYou can compose with these via ctx.call (see "Calling other capabilities" in \`BRIEF.md\`). Each is listed with the operations you may call (the newest version of each), by side effect. Its full contract, with each operation's description and its input and output schemas, is in \`${CONTRACTS_DIR}/<id>.md\`: read it before you call one. ${MAKERS_NOTE}\n\n${callees.map(entry).join("\n")}\n`);
+  return shortLines(`# The owner's other capabilities (public contracts you may call)\n\nYou can compose with these via ctx.call (see "Calling other capabilities" in \`BRIEF.md\`). Each is listed with the operations you may call (the newest version of each), by side effect. Its full contract, with each operation's description and its input and output schemas, is in \`${CONTRACTS_DIR}/<id>.md\`: read it before you call one. ${MAKERS_NOTE}\n\n${callees.map(entry).join("\n")}\n`, { carry: true });
 }
 
 /** .hewn-contracts/<id>.md: one capability's contract in full, the operations `callableOperations` gives. */
@@ -3284,7 +3290,7 @@ export function contractText({ id, manifest: m, calls }: Callee): string {
     return `## \`${key}\` (${notes.join("; ")})\n\ndescription: ${makers(o.description)}\n\ninput: ${schemaText(o.inputSchema)}\noutput: ${schemaText(o.outputSchema)}`;
   };
   const ops = callableOperations(m, calls);
-  return shortLines(`# \`${id}\`\n\n${MAKERS_NOTE}\n\nname: ${makers(m.name)}\npurpose: ${makers(m.purpose)}\n\nThe operations you may call: the newest version of each${calls.length ? ", and the ones this tool calls today" : ""}. Call one with \`ctx.call("${id}", "<name>@<version>", input)\`, declared in \`requires.capabilities\` (see "Calling other capabilities" in \`BRIEF.md\`).\n\n${ops.length ? ops.map(op).join("\n\n") : "Nothing to call."}\n`);
+  return shortLines(`# \`${id}\`\n\n${MAKERS_NOTE}\n\nname: ${makers(m.name)}\npurpose: ${makers(m.purpose)}\n\nThe operations you may call: the newest version of each${calls.length ? ", and the ones this tool calls today" : ""}. Call one with \`ctx.call("${id}", "<name>@<version>", input)\`, declared in \`requires.capabilities\` (see "Calling other capabilities" in \`BRIEF.md\`).\n\n${ops.length ? ops.map(op).join("\n\n") : "Nothing to call."}\n`, { carry: true });
 }
 
 /** A schema as a contract file shows it: on one line when it fits after "output: " (the longer label), else over several. */

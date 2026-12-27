@@ -163,8 +163,8 @@ describe("the owner's other capabilities' contracts", () => {
     // A string longer than a line goes on over lines that each start with ↳: nothing of it starts a line, and nothing is lost.
     const carried = contract.split("\n").filter((l) => /^ *↳ /.test(l));
     assert.ok(carried.length >= 6, `${carried.length} lines carry it on`);
-    assert.deepEqual(carried.filter((l) => !/^ ↳ word\d/.test(l)), [], "each carries on with the next word");
-    assert.equal(contract.match(/^ "description": "(word0 [^\n]*(?:\n ↳ [^\n]*)*)"/m)?.[1].replace(/\n ↳ /g, " "), Array.from({ length: 800 }, (_, i) => `word${i}`).join(" "), "every word, in order");
+    assert.deepEqual(carried.filter((l) => !/^ ↳  word\d/.test(l)), [], "each carries on with the space and the next word");
+    assert.equal(contract.match(/^ "description": "(word0 [^\n]*(?:\n ↳ [^\n]*)*)"/m)?.[1].replace(/\n ↳ /g, ""), Array.from({ length: 800 }, (_, i) => `word${i}`).join(" "), "every word and space, in order");
     assert.ok(contract.split("\n").every((l) => !/^\s*word\d/.test(l)), "no line starts with the description's words");
     assert.match(contract, /^## `extra_0@1` \(read\)\n\ndescription: "Extra 0\."\n\ninput: \{\n "type": "object",\n "properties": \{\n {2}"field_0": \{/m);
     assert.match(contract, /^output: \{"type":"object"\}$/m, "a short one stays on one");

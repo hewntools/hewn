@@ -134,17 +134,22 @@ test("a recorded look cut short is still JSON: what fits of it, in order, its la
 });
 
 test("a JSON string longer than a line goes on over lines that start with ↳, nothing of it lost, never between a \\ and what it escapes", () => {
-  for (const text of [`${"word ".repeat(700)}end`, `${'ab\\"'.repeat(800)}`, "x".repeat(3000)]) {
+  for (const text of [`${"word ".repeat(700)}end`, `${'ab\\"'.repeat(800)}`, "x".repeat(3000), `${"a".repeat(916)}${"\\".repeat(33)}"${" more".repeat(400)}`, "\\".repeat(1500)]) {
     const line = ` "description": ${JSON.stringify(text)},`;
-    const lines = shortLines(line).split("\n");
-    assert.ok(lines.length > 2);
+    const lines = shortLines(line, { carry: true }).split("\n");
+    assert.ok(lines.length > 1);
     assert.ok(lines.slice(1).every((l) => l.startsWith(` ${CARRIED}`)), lines.map((l) => l.slice(0, 12)).join(" | "));
     assert.ok(lines.every((l) => l.length <= LINE_CHARS));
-    // Put back together, it's the line again, but for the space each split at a space drops.
-    const back = lines[0] + lines.slice(1).map((l) => l.slice(1 + CARRIED.length)).join("");
-    assert.equal(back.replace(/ /g, ""), line.replace(/ /g, ""), "every character kept");
-    for (const l of lines.slice(0, -1)) assert.doesNotMatch(l, /(?:^|[^\\])(?:\\\\)*\\$/, "no line ends inside an escape");
+    // Put back together, it's the line again, character for character.
+    assert.equal(lines[0] + lines.slice(1).map((l) => l.slice(1 + CARRIED.length)).join(""), line);
+    for (const l of lines.slice(0, -1)) {
+      const run = /\\*$/.exec(l)![0].length;
+      assert.equal(run % 2, 0, "no line ends inside an escape");
+    }
   }
+  // Only where it's asked for (a contract, OTHER_TOOLS.md): the owner's words with a stray quote wrap as they did.
+  const words = `- I want a log for my 5'10" kid's growth and ${"notes ".repeat(300)}`;
+  assert.ok(shortLines(words).split("\n").slice(1).every((l) => l.startsWith("  ") && !l.includes(CARRIED)));
   // A line with no string in it wraps as it did.
-  assert.deepEqual(shortLines(`- ${"plain ".repeat(300)}`).split("\n").slice(1).map((l) => l.slice(0, 2)), ["  "]);
+  assert.deepEqual(shortLines(`- ${"plain ".repeat(300)}`, { carry: true }).split("\n").slice(1).map((l) => l.slice(0, 2)), ["  "]);
 });
