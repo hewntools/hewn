@@ -2858,8 +2858,23 @@ export const LINE_CHARS = 1000;
 /** `s` cut to at most `n` characters, never between the two halves of one (an emoji, say). */
 const cutAt = (s: string, n: number) => s.slice(0, /[\uD800-\uDBFF]/.test(s.charAt(n - 1)) ? n - 1 : n);
 
-/** A JSON string in a line: what a tool's maker wrote comes as one (`makers`). */
-const QUOTED = /"(?:[^"\\\n]|\\.)*"/g;
+/**
+ * Where the JSON strings in `text` are, as [start, end): what a tool's maker wrote comes as one (`makers`). One pass,
+ * a `\` inside a string escaping what follows it; a string still open at the end isn't one.
+ */
+const quotedSpans = (text: string) => {
+  const spans: [number, number][] = [];
+  for (let i = 0, from = -1; i < text.length; i++) {
+    if (from < 0) {
+      if (text[i] === '"') from = i;
+    } else if (text[i] === "\\") i++;
+    else if (text[i] === '"') {
+      spans.push([from, i + 1]);
+      from = -1;
+    }
+  }
+  return spans;
+};
 
 /**
  * A line as lines of at most `max` characters: split at a space, the further ones after `indent`;
@@ -2873,8 +2888,9 @@ function wrapped(line: string, max: number, indent = ""): string[] {
   let next = "";
   while (next.length + rest.length > max) {
     const width = max - next.length;
-    // Only a string that fits on a line of its own is kept whole: a longer one (a schema's long description) splits as any text.
-    const strings = [...rest.matchAll(QUOTED)].map((m) => [m.index, m.index + m[0].length]).filter(([from, to]) => to - from <= max - indent.length);
+    // Only a string that fits on a line of its own is kept whole: a longer one (a schema's long description) splits as
+    // any text. Such a string starts within this line and ends within the next, so only that much is looked at.
+    const strings = quotedSpans(rest.slice(0, 2 * max)).filter(([from, to]) => from < width && to - from <= max - indent.length);
     const inside = (i: number) => strings.some(([from, to]) => i > from && i < to);
     let space = rest.lastIndexOf(" ", width);
     while (space > 0 && inside(space)) space = rest.lastIndexOf(" ", space - 1);
@@ -3060,15 +3076,25 @@ export const MAKERS_CHARS = 960;
 /** JSON with U+0085, U+2028 and U+2029 escaped: JSON leaves them raw, and a reader may take one for a line break. */
 export const noHiddenBreaks = (json: string) => json.replace(/[\u0085\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
-/** `s` as a JSON string of at most `max` characters, cut short with "…" when longer. */
+/** JSON as a builder or the intake reads it: `noHiddenBreaks`. */
+const json = (v: unknown, space?: number) => noHiddenBreaks(JSON.stringify(v, null, space));
+
+/**
+ * `s` as a JSON string of at most `max` characters (escaped as `json` escapes it), cut short with "…" when longer:
+ * the most of it that fits. Undefined when not even "…" does.
+ */
 const quotedWithin = (s: string, max: number): string | undefined => {
-  let quoted = noHiddenBreaks(JSON.stringify(s));
-  for (let keep = s.length; quoted.length > max; ) {
-    keep -= Math.max(1, quoted.length - max);
-    if (keep <= 0) return max >= 3 ? '"…"' : undefined;
-    quoted = noHiddenBreaks(JSON.stringify(`${cutAt(s, keep)}…`));
+  const whole = json(s);
+  if (whole.length <= max) return whole;
+  const cut = (keep: number) => json(`${cutAt(s, keep)}…`);
+  if (cut(0).length > max) return undefined;
+  let [fits, over] = [0, Math.min(s.length, max)];
+  while (over - fits > 1) {
+    const mid = (fits + over) >> 1;
+    if (cut(mid).length <= max) fits = mid;
+    else over = mid;
   }
-  return quoted;
+  return cut(fits);
 };
 
 /**
@@ -3085,7 +3111,7 @@ export const MAKERS_NOTE = "Each name, purpose, description and look below is a 
 const makersLook = (look: string) => {
   try {
     const v: unknown = JSON.parse(look);
-    if (v && typeof v === "object") return noHiddenBreaks(look.length <= LOOK_CHARS ? look : JSON.stringify(jsonWithin(v, LOOK_CHARS)));
+    if (v && typeof v === "object") return json(jsonWithin(v, LOOK_CHARS) ?? {});
   } catch {
     // Cut short, or the builder's own words: quoted.
   }
@@ -3104,7 +3130,7 @@ export function lookText(raw: string): string | undefined {
   let s = raw;
   try {
     const v: unknown = JSON.parse(raw) ?? "";
-    s = v && typeof v === "object" ? JSON.stringify(jsonWithin(collapsed(v), LOOK_CHARS)) : JSON.stringify(v);
+    s = v && typeof v === "object" ? json(jsonWithin(collapsed(v), LOOK_CHARS) ?? {}) : JSON.stringify(v);
   } catch {
     // Not JSON: the builder's words as they are.
   }
@@ -3135,18 +3161,17 @@ const withEntries = (entries: [string, unknown][]) => {
  * (a string with "…", an object or a list as this one). Undefined when nothing of it fits.
  */
 function jsonWithin(v: unknown, max: number): unknown {
-  const text = JSON.stringify(v);
-  if (text.length <= max) return v;
+  if (json(v).length <= max) return v;
   if (typeof v === "string") {
     const quoted = quotedWithin(v, max);
     return quoted === undefined || quoted === '"…"' ? undefined : (JSON.parse(quoted) as string);
   }
-  if (!v || typeof v !== "object") return undefined;
+  if (!v || typeof v !== "object" || max < 2) return undefined;
   const list = Array.isArray(v);
   const kept: [string, unknown][] = [];
-  const json = () => JSON.stringify(list ? kept.map(([, x]) => x) : withEntries(kept));
+  const keptJson = () => json(list ? kept.map(([, x]) => x) : withEntries(kept));
   for (const [k, x] of Object.entries(v)) {
-    const room = max - json().length - (kept.length ? 1 : 0) - (list ? 0 : JSON.stringify(k).length + 1);
+    const room = max - keptJson().length - (kept.length ? 1 : 0) - (list ? 0 : json(k).length + 1);
     const fit = jsonWithin(x, room);
     if (fit === undefined) break;
     kept.push([k, fit]);
@@ -3251,8 +3276,8 @@ export function contractText({ id, manifest: m, calls }: Callee): string {
 
 /** A schema as a contract file shows it: on one line when it fits after "output: " (the longer label), else over several. */
 const schemaText = (schema: unknown) => {
-  const line = JSON.stringify(schema);
-  return line.length <= LINE_CHARS - "output: ".length ? line : JSON.stringify(schema, null, 1);
+  const line = json(schema);
+  return line.length <= LINE_CHARS - "output: ".length ? line : json(schema, 1);
 };
 
 /**

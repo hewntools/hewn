@@ -80,6 +80,19 @@ test("a builder's files: a long name, purpose or description stays on its own li
   assert.match(contractText(callee), /^description: "Runs, newest first\. word .*…"$/m, "cut short, with …");
   assert.equal(makers(long("x")).length, MAKERS_CHARS);
   assert.equal(makers("short"), '"short"', "a short one whole");
+  // Cut to the most that fits, however much of it JSON escapes.
+  for (const heavy of ['say "x" '.repeat(400), `${"a".repeat(500)}${"\n".repeat(1000)}`, "\u2028".repeat(400)]) {
+    const cut = makers(heavy);
+    assert.ok(cut.length <= MAKERS_CHARS && cut.length > MAKERS_CHARS - 8, `${cut.length}`);
+    assert.ok(cut.endsWith('…"'));
+  }
+});
+
+test("a long line with many quotes is wrapped in time", () => {
+  const started = performance.now();
+  const out = shortLines(`x " ${'\\" '.repeat(70_000)}`);
+  assert.ok(performance.now() - started < 1000, `${Math.round(performance.now() - started)} ms`);
+  assert.ok(out.split("\n").every((l) => l.length <= LINE_CHARS));
 });
 
 test("shortLines splits a long line at a space outside its JSON strings", () => {
@@ -98,6 +111,15 @@ test("what JSON leaves raw and a reader may take for a line break is escaped in 
   assert.match(looks, /"calm\\u2028next"/);
   const p = intakePrompt({ mode: "create", messages: [{ role: "user", content: "a log" }], catalog: [{ id: "habits", name: "Habits\u2028", purpose: "p\u2029", operations: [] }] });
   assert.doesNotMatch(p, /[\u2028\u2029]/);
+  // A look full of them stays on its lines, measured as it is written; and a contract's schema has them escaped.
+  const look = lookText(JSON.stringify({ mood: "calm \u0085".repeat(100) }))!;
+  assert.ok(look.length <= 700 && JSON.parse(look).mood.startsWith("calm"), `${look.length}`);
+  for (const line of looksNote([{ id: "running-log", name: long("Running Log"), hue: 25, saturation: null, look }]).split("\n")) {
+    assert.doesNotMatch(line, /^\s*(?:calm|\\u0085)/, "a line starts inside the look's string");
+    assert.ok(line.length <= LINE_CHARS, `a line of ${line.length}`);
+  }
+  const schema = contractText({ id: "running-log", manifest: { ...tool, operations: [{ ...op("list_runs", "Runs."), inputSchema: { type: "object", description: "a\u2028b" } }] } as CapabilityManifest, calls: [] });
+  assert.doesNotMatch(schema, /[\u0085\u2028\u2029]/);
 });
 
 test("a recorded look cut short is still JSON: what fits of it, in order, its last string cut with …", () => {
