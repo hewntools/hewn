@@ -17,6 +17,28 @@
   // Counting days needs Western digits whatever the language: en-CA, in the same zone.
   const fmtDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: globalThis.hewn?.timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
   const NE = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2H2.5v7.5H10V7M7 2h3v3M10 2 5.5 6.5"/></svg>';
+  /** The lines a failed read is kept with that say what to do: word for word as src/index.ts keeps them (message). */
+  const ACT = ["Set up Ghost in Connections.", "Ghost refused the secret, so replace it in Connections."];
+  /** The connection, named with its glyph as Hewn names it. */
+  const GHOST = { glyph: ".###./#####/#.#.#/#####/#.#.#", hue: 0, saturation: 0 };
+  /**
+   * A notice's line in `el`: "Ghost" drawn with its glyph, which takes the place of the notice's own square, and
+   * "Connections" a link to the Ghost connection's page in Hewn. It takes the page's own plain lines only.
+   */
+  function sayNamed(el, line) {
+    const named = line.includes("Ghost") && !!window.hewnCapRef;
+    el.closest(".notice")?.classList.toggle("named", named);
+    el.replaceChildren(
+      ...line.split(/(Ghost|Connections)/).map((part) => {
+        if (part === "Ghost" && named) return window.hewnCapRef("Ghost", GHOST);
+        if (part !== "Connections") return part;
+        const a = document.createElement("a");
+        a.href = "/#/c/ghost";
+        a.textContent = "Connections";
+        return a;
+      }),
+    );
+  }
   /** Read Ghost again when the page opens on a read older than this. */
   const STALE_MS = 2 * 60 * 1000;
   let data = null;
@@ -118,9 +140,8 @@
     // Only a line that needs you: posts saved here, or a read three hours or more ago (a refresh runs hourly).
     $("fetched").textContent = data.saved ? "These are made-up posts." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 3 * 3600000 ? `Ghost read ${ago(data.refreshed_at)}.` : "";
     $("fetch-error").hidden = !data.error;
-    // One sentence: the reason is the first sentence of what the connection said, after a colon.
-    const why = data.error ? data.error.split(/(?<=\.)\s/)[0].replace(/\.$/, "") : "";
-    $("fetch-error-text").textContent = why ? `Ghost couldn't be read: ${/^[A-Z][a-z]/.test(why) ? why.charAt(0).toLowerCase() + why.slice(1) : why}.` : "";
+    // The stored line is a plain one: one that says what to do shows as it is, any other as the line below.
+    sayNamed($("fetch-error-text"), !data.error ? "" : ACT.includes(data.error) ? data.error : "Ghost couldn't be read.");
   }
 
   async function refresh(quiet) {
