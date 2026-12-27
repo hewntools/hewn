@@ -138,9 +138,9 @@
     const head = el("h3", "group-name");
     // Each name with the comma after it, so a line breaks between names and never before a comma.
     tools.forEach((tool, i) => {
-      const one = el("span", "group-name-one");
-      one.append(nameOf(tool), i < tools.length - 2 ? "," : "");
-      head.append(...(i === 0 ? [] : [i === tools.length - 1 ? " and " : " "]), one);
+      const name = el("span", "group-name-one");
+      name.append(nameOf(tool), i < tools.length - 2 ? "," : "");
+      head.append(...(i === 0 ? [] : [i === tools.length - 1 ? " and " : " "]), name);
     });
     const one = tools.length === 1;
     const old = tools.some((t) => BEFORE_05.has(t.id));

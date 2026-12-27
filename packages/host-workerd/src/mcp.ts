@@ -48,7 +48,7 @@ const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" 
  * What goes with a result that shows a widget its tool draws, kept out of the result itself: its whole plain words
  * (for the model; the result's card holds them cut) and its drawing (for the widget page alone, in `_meta`).
  */
-const ownShown = new WeakMap<object, { words: string; drawn: { html: string; css: string; taps: OwnTap[] } }>();
+const ownShown = new WeakMap<object, { words: string; drawn: { html: string; css: string; taps: OwnTap[]; timeZone?: string; locale?: string } }>();
 /** A name on one line, cut to size. */
 const nameText = (s: string) => cut(s.replace(/\s+/g, " ").trim(), AGENT_TEXT.name);
 
