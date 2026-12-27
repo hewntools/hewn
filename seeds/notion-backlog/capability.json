@@ -374,7 +374,7 @@
           "timezone": {
             "type": "string",
             "maxLength": 64,
-            "description": "The owner's time zone (an IANA name, such as Europe/Stockholm), from their browser: kept, and what was done today is counted in it. Without one: UTC."
+            "description": "No longer used, as today is counted in the time zone set in Settings."
           }
         }
       },
@@ -598,7 +598,7 @@
           "timezone": {
             "type": "string",
             "maxLength": 64,
-            "description": "The owner's time zone (an IANA name, such as Europe/Stockholm), from their browser: kept, and what was done today is counted in it. Without one: UTC."
+            "description": "No longer used, as today is counted in the time zone set in Settings."
           }
         }
       },

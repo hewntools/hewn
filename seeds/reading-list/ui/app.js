@@ -30,11 +30,15 @@
   const dayMonth = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short" });
   const dayMonthYear = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", year: "numeric" });
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const todayIso = () => iso(new Date());
+  // Today in the owner's zone (Settings › General), else the browser's, as the operations count it.
+  const todayIso = () => {
+    const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: globalThis.hewn?.timeZone }).formatToParts(new Date());
+    return ["year", "month", "day"].map((t) => parts.find((p) => p.type === t).value).join("-");
+  };
   const parseDay = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
   function dateLabel(s) {
     const d = parseDay(s);
-    return d.getFullYear() === new Date().getFullYear() ? dayMonth.format(d) : dayMonthYear.format(d);
+    return d.getFullYear() === Number(todayIso().slice(0, 4)) ? dayMonth.format(d) : dayMonthYear.format(d);
   }
   function relDay(s) {
     const days = Math.round((parseDay(todayIso()) - parseDay(s)) / 86400000);
@@ -429,7 +433,7 @@
   let shelfYear = null;
 
   function renderYear(done) {
-    const now = new Date();
+    const now = parseDay(todayIso());
     const thisYear = now.getFullYear();
     const years = [...new Set(done.filter((b) => b.finishedOn).map((b) => Number(b.finishedOn.slice(0, 4))))].sort((a, b) => b - a);
     if (shelfYear == null || !years.includes(shelfYear)) shelfYear = !years.length || years.includes(thisYear) ? thisYear : years[0];

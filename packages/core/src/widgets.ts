@@ -176,9 +176,11 @@ export interface OwnWidgetView {
   taps?: OwnTap[];
   /**
    * The owner's time zone, when the markup has a `<time>` (ABI 2.9): where the view is drawn, an instant is written
-   * again in this zone (Home: in the language set under Dates; a chat: in the browser's).
+   * again in this zone, in `locale`.
    */
   timeZone?: string;
+  /** The owner's language (the one set under Dates), with `timeZone`: a chat writes the dates in it, as Home does. */
+  locale?: string;
 }
 /**
  * A tap a view declares (hewn #266): run one of the tool's own operations with the input its layout wrote, open the
@@ -797,7 +799,7 @@ export function ownViews(layout: Layout, data: unknown, offered: readonly string
     }
     if (html.length > OWN_MAX) throw new Error(`filled at ${s}, its markup is over ${OWN_MAX / 1000} KB`);
     const dated = /<time\b/i.test(html);
-    out[s] = { template: "own", html, css: layout.css, ...(typeof t === "string" ? { text: t } : {}), ...(filled.taps.length ? { taps: filled.taps } : {}), ...(dated ? { timeZone: local.timeZone } : {}) };
+    out[s] = { template: "own", html, css: layout.css, ...(typeof t === "string" ? { text: t } : {}), ...(filled.taps.length ? { taps: filled.taps } : {}), ...(dated ? { timeZone: local.timeZone, locale: local.locale } : {}) };
   }
   return out;
 }

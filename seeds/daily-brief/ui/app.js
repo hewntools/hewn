@@ -129,16 +129,27 @@
   // Tools that were in Hewn before 0.5, when brief_lines@1 came: one of those may be too old to give lines.
   const BEFORE_05 = new Set(["habits"]);
   /**
-   * A tool that gave no lines: not installed, not allowed yet, too old (from before Hewn 0.5), or its brief_lines@1
-   * failed. Daily Brief can't tell which; the line names what the owner can do about the likely ones.
+   * The tools that gave no lines, as one group with one line: each is not installed, not allowed yet, too old (from
+   * before Hewn 0.5), or its brief_lines@1 failed. Daily Brief can't tell which; the line names what the owner can do
+   * about the likely ones, once for all of them.
    */
-  function noLines(tool) {
+  function noLinesGroup(tools) {
+    const box = el("div", "group");
+    const head = el("h3", "group-name");
+    // Each name with the comma after it, so a line breaks between names and never before a comma.
+    tools.forEach((tool, i) => {
+      const name = el("span", "group-name-one");
+      name.append(nameOf(tool), i < tools.length - 2 ? "," : "");
+      head.append(...(i === 0 ? [] : [i === tools.length - 1 ? " and " : " "]), name);
+    });
+    const one = tools.length === 1;
+    const old = tools.some((t) => BEFORE_05.has(t.id));
     const p = el("p", "group-none");
-    const old = BEFORE_05.has(tool.id);
-    // Allowed to is in this app's Info (••• › Info), not on this page: "here" says whose, under another app's name.
+    // Allowed to is in this app's Info (••• › Info), not on this page: "here" says whose, under the other apps' names.
     // One way on, in order: have a version that gives lines (install it, or update one from before 0.5), then allow it.
-    p.append(old ? "No lines yet. Install or update it from Official Apps, then allow it here in " : "No lines yet. Install it from Official Apps, then allow it here in ", el("b", "", "Info › Allowed to"), ".");
-    return p;
+    p.append(`No lines yet, so ${old ? "install or update" : "install"} ${one ? "it" : "them"} from Official Apps, then allow ${one ? "it" : "each"} here in `, el("b", "", "Info › Allowed to"), ".");
+    box.append(head, p);
+    return box;
   }
   // The apps that give lines, each named with its own glyph and hue (its icon.svg and manifest), as Hewn names one.
   const HABITS = { glyph: "....#/...##/#.##./###../.#...", hue: 296 };
@@ -177,16 +188,18 @@
   function renderGroups() {
     const g = $("groups");
     g.replaceChildren();
+    const none = [];
     for (const tool of state.preview.tools) {
       const lines = state.preview.lines.filter((l) => l.tool === tool.id);
+      if (!lines.length && !tool.answered) {
+        none.push(tool);
+        continue;
+      }
       const box = el("div", "group");
       const head = el("h3", "group-name");
       head.append(nameOf(tool));
       box.append(head);
-      if (!lines.length) {
-        if (tool.answered) box.append(el("p", "group-none", "Nothing today."));
-        else box.append(noLines(tool));
-      }
+      if (!lines.length) box.append(el("p", "group-none", "Nothing today."));
       for (const l of lines) {
         const row = el("label", `line${l.on ? "" : " off"}`);
         const txt = el("span", "line-txt");
@@ -202,6 +215,7 @@
       }
       g.append(box);
     }
+    if (none.length) g.append(noLinesGroup(none));
   }
 
   async function setLine(line, on, sw) {
