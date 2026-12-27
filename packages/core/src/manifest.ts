@@ -34,6 +34,7 @@ export const ABI_FEATURES: AbiFeature[] = [
   { name: 'a widget\'s "layout"', since: "2.8", used: (m) => (m.widgets ?? []).some((w) => w.layout !== undefined) },
   { name: 'the widget size "strip"', since: "2.8", used: (m) => (m.widgets ?? []).some((w) => w.sizes.includes("strip")) },
   { name: '"optional" in requires.capabilities', since: "2.9", used: (m) => (m.requires?.capabilities ?? []).some((c) => c.optional !== undefined) },
+  { name: '"link"', since: "2.9", used: (m) => m.link !== undefined },
 ];
 
 /** ctx members added after 2.0, each exposed only to code whose manifest declares at least `since`. */

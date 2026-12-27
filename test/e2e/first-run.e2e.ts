@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Real-browser E2E on a fresh workerd host (not part of npm test): Get started, an agent's
 // approval (from the Inbox), choosing who builds, a first build, Official Tools under + New, schedules, Info's own
-// actions (Run, a rule, Deny then Authorize, Restore… cancelled), a version's Files, a destructive
+// actions (Run, a rule, Deny then Allow, Restore… cancelled), a version's Files, a destructive
 // call confirmed from the banner, Share… on a tool installed from a file (a file, a link served on the
 // public listener, Revoke), and the authority trail on
 // Activity. The builder is scripted (copies the Running Log seed; a change adds a line);
@@ -2594,7 +2594,7 @@ try {
     await rule.waitFor({ state: "detached" });
   });
 
-  await step("Info: Deny a host a tool asks for, it says you said no, then Authorize it", async () => {
+  await step("Info: Deny a host a tool asks for, it says you said no, then Allow it", async () => {
     // A counter that asks to reach a host, installed by the owner.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-host-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
@@ -2608,7 +2608,7 @@ try {
     await saidNo.waitFor();
     await page.locator(".pill", { hasText: "you said no" }).waitFor();
     await page.screenshot({ path: shot("said-no") });
-    await saidNo.getByRole("button", { name: "Authorize" }).click();
+    await saidNo.getByRole("button", { name: "Allow", exact: true }).click();
     await saidNo.waitFor({ state: "detached" });
     const ready = page.locator(".pill.ok", { hasText: /^ready$/ });
     await ready.waitFor();
@@ -2633,7 +2633,7 @@ try {
       const p = await ctx.newPage();
       await p.goto(`${web}/#/c/long-host-counter`);
       for (const host of ["services.swpc.noaa.gov", "api.met.no"]) {
-        // Not allowed yet: its row under Allowed to has Deny and Authorize beside the words.
+        // Not allowed yet: its row under Allowed to has Deny and Allow beside the words.
         const row = p.locator(".info-section .list > li", { hasText: `Reach ${host}` });
         await row.getByRole("button").first().waitFor();
         // Where the words are drawn (the text itself, not its box, which a long word overflows), and on how many lines the host.
