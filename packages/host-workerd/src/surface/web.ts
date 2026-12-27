@@ -1946,7 +1946,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   for (const k of platform.keyExpiries(owner).filter((x) => x.daysLeft <= 7)) {
     const when = new Date(`${k.expiresOn}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
     const days = k.daysLeft;
-    needs.push({ kind: "model-key", id: k.provider, title: `${k.label} secret`, detail: days < 0 ? `expired on ${when}: apps that use it can't think` : days === 0 ? "expires today" : `expires on ${when}, in ${days} day${days === 1 ? "" : "s"}`, severity: days <= 0 ? "danger" : "warn", action: "Replace…" });
+    needs.push({ kind: "model-key", id: k.provider, title: `${k.label} secret`, detail: days < 0 ? `The ${k.label} secret expired on ${when}, so apps that use it can't think until you replace it.` : days === 0 ? `The ${k.label} secret expires today, so replace it to keep apps thinking.` : `The ${k.label} secret expires on ${when}, in ${days} day${days === 1 ? "" : "s"}.`, severity: days <= 0 ? "danger" : "warn", action: "Replace…" });
   }
 
   // Model spend: 80% of the month's cap, and caps that refuse calls now.
@@ -1954,17 +1954,17 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     const m = platform.models(owner);
     const { totalUsd, capUsd, rows } = m.spend;
     if (capUsd > 0 && totalUsd >= capUsd)
-      needs.push({ kind: "spend", id: "all", title: "Models", detail: `${usdText(totalUsd)} of ${usdText(capUsd)}: calls are refused until you raise the cap`, severity: "danger", action: "Raise cap…" });
-    else if (capUsd > 0 && totalUsd >= 0.8 * capUsd) needs.push({ kind: "spend", id: "all", title: "Models", detail: `${Math.round((totalUsd / capUsd) * 100)}% of this month's ${usdText(capUsd)}`, severity: "warn", action: "Open" });
+      needs.push({ kind: "spend", id: "all", title: "Models", detail: `Calls to models are refused until you raise the cap, with ${usdText(totalUsd)} of ${usdText(capUsd)} used.`, severity: "danger", action: "Raise cap…" });
+    else if (capUsd > 0 && totalUsd >= 0.8 * capUsd) needs.push({ kind: "spend", id: "all", title: "Models", detail: `${Math.round((totalUsd / capUsd) * 100)}% of the ${usdText(capUsd)} for this month is used.`, severity: "warn", action: "Open" });
     // Hosted: a tool over its own cap (in the host's unit).
     for (const [id, cap] of Object.entries(m.host ? m.capabilityCapsHost : {})) {
       const { spent, unit } = m.hostCapUse[id] ?? { spent: 0, unit: "Credits" };
       // As for the USD caps: 0 is "none for this tool", not something to flag.
-      if (cap > 0 && spent >= cap && caps.some((c) => c.id === id)) needs.push({ kind: "spend", id, capabilityId: id, title: nameOf(id), detail: `calls refused: over its cap of ${cap} ${unit}`, severity: "danger", action: "Raise cap…" });
+      if (cap > 0 && spent >= cap && caps.some((c) => c.id === id)) needs.push({ kind: "spend", id, capabilityId: id, title: nameOf(id), detail: `Calls to ${nameOf(id)} are refused because ${nameOf(id)} is over the cap of ${cap} ${unit}.`, severity: "danger", action: "Raise cap…" });
     }
     for (const [id, cap] of Object.entries(m.capabilityCapsUsd)) {
       const spent = rows.filter((r) => r.capabilityId === id).reduce((n, r) => n + r.costUsd, 0);
-      if (cap > 0 && spent >= cap && caps.some((c) => c.id === id)) needs.push({ kind: "spend", id, capabilityId: id, title: nameOf(id), detail: `calls refused: over its ${usdText(cap)} cap`, severity: "danger", action: "Raise cap…" });
+      if (cap > 0 && spent >= cap && caps.some((c) => c.id === id)) needs.push({ kind: "spend", id, capabilityId: id, title: nameOf(id), detail: `Calls to ${nameOf(id)} are refused because ${nameOf(id)} is over the ${usdText(cap)} cap.`, severity: "danger", action: "Raise cap…" });
     }
   }
   needs.push(...(await modelNotices(host)));
@@ -2023,7 +2023,7 @@ async function signInNotices(platform: Platform, host: SurfaceHost): Promise<Inb
   if (s.builder !== "claude" && s.intake !== "claude") return [];
   const claude = (await host.tools().catch(() => [])).find((t) => t.name === "claude");
   if (!claude?.found || claude.loggedIn !== false) return [];
-  return [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: "isn't signed in on this Hewn: its builds stop until it is. Sign it in once, in a terminal on the machine that runs Hewn:", severity: "danger", action: "Open", ...(claude.command ? { command: claude.command } : {}) }];
+  return [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: claude.command ? "Claude Code isn't signed in on this Hewn, so builds stop until you run this in a terminal on the machine that runs Hewn." : "Claude Code isn't signed in on this Hewn, so builds stop until you sign it in.", severity: "danger", action: "Open", ...(claude.command ? { command: claude.command } : {}) }];
 }
 
 export interface ActivityItem {

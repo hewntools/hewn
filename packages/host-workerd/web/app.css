@@ -313,7 +313,8 @@ body.app-mode #app { height: 100vh; }
 /* A connection's Allowed to: its tags in a column of their own, so the names line up (as a held change's rows). */
 .allowed-rows > li > .tag-col { flex: none; width: 72px; display: flex; }
 .allowed-rows > li > .dot.slot { visibility: hidden; }
-/* A site in Allowed to wraps where it must (a phone), never cut: the whole address is what is allowed. */
+/* A site in Allowed to wraps after a dot (info.js puts a <wbr> there), never cut. overflow-wrap is the fallback for one
+   name too long for the line alone. */
 .site-wrap { overflow-wrap: anywhere; min-width: 0; }
 /* With a Why under its line, the dot stays with the line; Resume stays centred. */
 .info-notice:has(.fail-fold) { align-items: flex-start; }
