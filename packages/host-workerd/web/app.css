@@ -302,6 +302,12 @@ body.app-mode #app { height: 100vh; }
 .info-notice { align-items: center; }
 /* Info's one-tap ask: one sentence (its "Read <tool>" inline, the operation unbroken); its actions wrap below when narrow. */
 .info-ask-notice { flex-wrap: wrap; }
+/* A row's two buttons (Deny and Authorize): beside the text, and on a phone on their own line under it, at the right. */
+.list > li > .row-buttons { display: flex; flex: none; align-items: center; gap: var(--s2); }
+@media (max-width: 640px) {
+  .list > li:has(> .row-buttons) { flex-wrap: wrap; }
+  .list > li > .row-buttons { flex-basis: 100%; justify-content: flex-end; }
+}
 .info-ask { flex: 1 1 16rem; min-width: 0; }
 .info-ask > .row { display: inline; }
 .info-ask .mono { white-space: nowrap; }

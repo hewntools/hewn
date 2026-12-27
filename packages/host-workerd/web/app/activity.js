@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Activity: All · Builds · Calls · Access.
-import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip, verOf, rememberSchedules, cadenceWords } from "../kit.js";
+import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip, verOf, rememberSchedules, cadenceWords, opWords } from "../kit.js";
 import { scopeSentence } from "./agents.js";
 import { changeLine } from "./brief.js";
 import { askedBy, buildModelWords, chargeWords, kindWord, LIVE_BUILD, milestones, mmss, retryable, unresolvedFailures, waitingPill } from "./build.js";
@@ -142,8 +142,11 @@ function activityRow(g, all, showCap) {
   } else if (g.kind === "lifecycle") {
     // Schedule details read "created <id>: op@1 daily 07:00" / "paused <id> after 3 failures": drop the id.
     const sm = /^(\w+) [\w-]+:? ?(.*)$/.exec(g.detail ?? "");
-    // The cadence in words, as the browser writes a time: "fetch_tonight daily at 6:00 PM" (#653).
-    const said = (rest) => rest.replace(/@\d+/, "").replace(/\b((?:daily|weekly) .+)$/, (c) => cadenceWords(c));
+    // The operation and the cadence in words, as the browser writes a time: "Fetch tonight, daily at 6:00 PM" (#653).
+    const said = (rest) => {
+      const m = /^([\w-]+)(?:@\d+)? ?(.*)$/.exec(rest);
+      return m ? [opWords(m[1]), m[2] && cadenceWords(m[2])].filter(Boolean).join(", ") : rest;
+    };
     const schedule = sm ? `Schedule ${sm[1]}${sm[2] ? `: ${said(sm[2])}` : ""}` : "Schedule";
     // A stall's details read "spin@1", or "list_runs@1 — waiting on a fetch": what of the tool was there, and what it was doing.
     const [stallOp, stallState] = (g.detail ?? "").split(" — ");
@@ -198,11 +201,16 @@ function activityRow(g, all, showCap) {
     const gWhat = gRest.join(":");
     const grant =
       gKind === "capability"
-        ? [capRef(all.get(gWhat.split("/")[0]), gWhat.split("/")[0])]
+        ? // The other app, then which of its operations: "◇ GitHub: List repo issues" (#653).
+          [gWhat.split("/")[1]
+            ? // In one span, so the row's gap doesn't come before the colon.
+              h("span", {}, capRef(all.get(gWhat.split("/")[0]), gWhat.split("/")[0]), `: ${opWords(gWhat.split("/")[1])}`)
+            : capRef(all.get(gWhat.split("/")[0]), gWhat.split("/")[0])]
         : gKind === "model"
           ? [TIER_NAMES.includes(gWhat) ? `the ${gWhat} model` : modelName(gWhat)]
           : gKind === "secret"
-            ? ["the secret", h("span", { class: "mono" }, gWhat)]
+            ? // Its secret, not the secret's id: "allowed ◇ GitHub to use its secret" (#653).
+              [ref ? "its secret" : "the app's secret"]
             : gKind === "host"
               ? [h("span", { class: "mono" }, gWhat)]
               : [g.grant];
