@@ -149,16 +149,16 @@ const tierModel = (m, tier) => {
 function providerKeyBlock(m, onReady) {
   let chosen = m.providers.find((p) => !p.keySet)?.id ?? "anthropic";
   const select = h("select", { class: "provider-select", "aria-label": "Provider" }, m.providers.map((p) => h("option", { value: p.id, selected: p.id === chosen }, PROVIDERS[p.id].label)));
-  const key = h("input", { type: "password", autocomplete: "off", placeholder: "Paste API key", "aria-label": "API key" });
+  const key = h("input", { type: "password", autocomplete: "off", placeholder: "Paste the secret", "aria-label": "Secret" });
   const status = h("div", { class: "small faint" });
   let timer;
   const check = async () => {
     if (!key.value.trim()) return onReady(false);
-    status.textContent = "Checking the key…";
+    status.textContent = "Checking the secret…";
     try {
       let next = await api(`/models/keys/${chosen}`, { method: "PUT", body: { key: key.value.trim() } });
       if (next.provider !== chosen) next = await api("/models", { method: "PUT", body: { provider: chosen } });
-      put(status, h("span", { class: "dot ok" }), ` ${PROVIDERS[chosen].label} key works`);
+      put(status, h("span", { class: "dot ok" }), ` ${PROVIDERS[chosen].label} secret works`);
       onReady(true, next);
     } catch (e) {
       status.textContent = e.message;
@@ -172,10 +172,10 @@ function providerKeyBlock(m, onReady) {
   const el = h(
     "div",
     { class: "inset-block stack-sm" },
-    h("div", { class: "small" }, "Apps call a model directly with an API key, not through an agent, so your Claude Code or Codex login doesn't cover it."),
+    h("div", { class: "small" }, "Apps call a model directly, not through an agent, so your Claude Code or Codex login doesn't cover them. They need a secret from one of these providers."),
     h("div", { class: "row tight nowrap" }, select, key),
     status,
-    !m.provider && h("div", { class: "row tight nowrap budget-row" }, h("div", { class: "grow col" }, h("span", { class: "small" }, "Monthly budget"), h("span", { class: "small faint" }, "For all apps. Calls stop once it's spent.")), h("span", { class: "small faint" }, "$"), budget),
+    !m.provider && h("div", { class: "row tight nowrap budget-row" }, h("div", { class: "grow col" }, h("span", { class: "small" }, "Monthly budget"), h("span", { class: "small faint" }, "It covers every app, and calls stop once it's spent.")), h("span", { class: "small faint" }, "$"), budget),
   );
   el.saveBudget = async () => {
     if (m.provider || Number(budget.value) === m.monthlyCapUsd || budget.value === "") return;
@@ -218,7 +218,7 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
   return {
     pill: kindPill(i),
     main: grantText(i, all, { tool }),
-    // An optional tool's operation (one it works with but doesn't need) says so, as on its page and in the install sheet.
+    // An optional tool's operation (one it works with but doesn't need) says so, as the install sheet does.
     // A secret with its own steps says nothing more above them: the steps are how to make it. They show while it's
     // missing and has a field (one stored, or a sign-in, has its description instead).
     sub: i.kind === "capability" ? `${i.optional ? "Optional: " : ""}${opWords(i.grant.split("/").at(-1))}` : i.kind === "secret" && !withSteps ? i.description : null,
@@ -386,7 +386,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         rows,
         keyBlock,
         signIn
-          ? h("div", { class: "small faint" }, "Next, you sign in to the service here in Hewn. Agents never see your password or tokens.")
+          ? h("div", { class: "small faint" }, "Next, you sign in to the service here.")
           : pending.some((i) => i.kind === "secret") && keychainLine(),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), authorize),
         unsetNote,
@@ -410,7 +410,7 @@ function approvedSheet(capId, c, cap, items, all, close) {
         const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: c.name }), isSecret && i.description && h("span", { class: "sub" }, i.description), i.kind === "model" && h("span", { class: "sub" }, i.label)), action);
         action?.addEventListener("click", async () => {
           if (isSecret) {
-            const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste new value" });
+            const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste a new value" });
             const save = h("button", { class: "sm primary" }, "Save");
             save.addEventListener("click", async () => {
               if (!input.value) return input.focus();
@@ -512,7 +512,7 @@ async function signInDialog(capId) {
           sheetSteps(labels, at),
           message && h("div", { class: "notice" }, h("span", {}, message)),
           fields.map((f) => f.el),
-          h("div", { class: "small faint" }, `Your password goes only to ${c.name}, and only the secret it sends back is kept.`),
+          h("div", { class: "small faint" }, `Your password goes to ${c.name}, and the secret it sends back is kept.`),
           sheetActions(at > 0 ? h("button", { type: "button", onclick: () => ((labels.length = 1), step(op.inputSchema, undefined, undefined, 0)) }, "Back") : h("button", { type: "button", onclick: () => close(false) }, "Cancel"), submit),
         );
         put(body, form);
