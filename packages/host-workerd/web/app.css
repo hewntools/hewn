@@ -303,6 +303,11 @@ body.app-mode #app { height: 100vh; }
   .hub-page > .info-head > .col > .hub-pills { order: 1; }
 }
 .info-notice { align-items: center; }
+/* With a Why under its line, the dot stays with the line; Resume stays centred. */
+.info-notice:has(.fail-fold) { align-items: flex-start; }
+.info-notice:has(.fail-fold) > button { align-self: center; }
+.toast:has(.fail-fold) { align-items: flex-start; }
+.toast:has(.fail-fold) > .dot { margin-top: calc((1lh - 8px) / 2); }
 /* Info's one-tap ask: one sentence (its "Read <tool>" inline, the operation unbroken); its actions wrap below when narrow. */
 .info-ask-notice { flex-wrap: wrap; }
 /* A row's two buttons (Deny and Authorize): beside the text, and on a phone on their own line under it, at the right. */
@@ -336,7 +341,9 @@ body.app-mode #app { height: 100vh; }
 .info-widget-foot .size-shapes { flex: none; }
 .list > li.list-more { min-height: 40px; }
 .model-cap-row .model-cap { width: 84px; }
-.schedule-fixes { gap: var(--s3); flex-wrap: wrap; }
+.schedule-fixes { gap: var(--s4); flex-wrap: wrap; }
+/* Try again and Ask builder start at the edge of "Last run … failed." above them. */
+.schedule-fixes > button.link { padding: 0; }
 .info-widget { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .info-widget .widget-preview-stage { min-height: 0; padding: 0; background: none; }
 .info-rule { padding: 6px 0 4px; }
