@@ -33,7 +33,7 @@ const POSSESSIVE = new RegExp(
 );
 
 /** A sentence's end followed by another sentence. */
-const TWO_SENTENCES = /(?<!\b(?:e\.g|i\.e|etc|vs|incl|approx|Mr|Mrs|Ms|Dr|St|No|a\.m|p\.m)|\b\d+|\.\.)[.!?]["”’)]*\s+["“‘(]*\p{Lu}/u;
+const TWO_SENTENCES = /(?<!\b(?:e\.g|i\.e|etc|vs|incl|approx|Mr|Mrs|Ms|Dr|St|No|a\.m|p\.m)|^\s*\d+|\.\.)[.!?]["”’)]*\s+["“‘(]*\p{Lu}/u;
 
 export const RULES: { name: string; re: RegExp }[] = [
   { name: "a dot separator (layout separates)", re: /·/ },
@@ -53,9 +53,10 @@ export const RULES: { name: string; re: RegExp }[] = [
   // that's), and neither is a time phrase (today's brief, two weeks' time). Not caught: a thing in capitals at the start
   // of a label ("Bot's secret"), and a plural cut off by an interpolation (`apps' ${n}`).
   { name: "a possessive on a thing (of or from, or name it)", re: POSSESSIVE },
-  // Every line is one sentence (the owner, 2026-12-27, #776): a description, a row's second line, a hint, a notice, a
-  // confirm's text, a toast. A sentence ends at . ! or ? before a capital; an abbreviation (e.g., i.e., etc.), a number
-  // ("Step 1. Open") and an ellipsis don't end one.
+  // Every line is one sentence (the owner, 2026-12-27): a description, a row's second line, a hint, a notice, a
+  // confirm's text, a toast. A sentence ends at . ! or ? before a capital. An abbreviation (e.g., i.e., etc.), a list
+  // number at the start ("1. Open") and an ellipsis don't end one. Text across elements in an HTML template string is
+  // read as one line (a line and its button), so such a pair takes copy-ok.
   { name: "two sentences (one per line, details behind a fold or cut)", re: TWO_SENTENCES },
 ];
 
@@ -113,7 +114,8 @@ const broken = (file: string, code: string) => brokenRules(file, code).map((b) =
 
 /**
  * What the web client said when the check came in, before the rest of its copy pass (#650), and what the web client
- * and the Official Apps said when the rules of no possessive on a thing and one sentence per line came in: each a file and a string, once for each
+ * and the Official Apps said when the rules of no possessive on a thing and one sentence per line came
+ * in: each a file and a string, once for each
  * rule it breaks. A string fixed can come off the list (until it does, the check notes it), and a new one never goes on
  * it. The web client's copy pass (#650) and the Official Apps' sweep empty it, and then #654 is done.
  */
@@ -168,6 +170,8 @@ test("the check catches each rule in a string or a page, and lets code, markup a
     [`h("p", {}, "Delete it? It can't be undone.")`, "two sentences"],
     [`h("p", {}, "Saved! It runs tomorrow.")`, "two sentences"],
     ['h("p", {}, `${n} apps. Open one`)', "two sentences"],
+    [`h("p", {}, "Upgrade to 0.5.0. Then restart")`, "two sentences"],
+    [`h("p", {}, "Open “Settings.” Then go")`, "two sentences"],
   ] as const) assert.match(caught(code).join("\n"), new RegExp(`^${rule}`), code);
   // Words that only look like CSS, escapes, entities and a "<" that isn't markup are still read.
   assert.match(caught(`toast("Size: up to 5 MB; an app's file")`).join(), /^a semicolon/);
@@ -178,6 +182,8 @@ test("the check catches each rule in a string or a page, and lets code, markup a
   assert.match(caught(`h("p", {}, "Needs your authorization.")`).join(), /^Authorize/);
   assert.match(caught(`<p>Done&middot;2</p>`, "x.html").join(), /^a dot separator/);
   assert.match(caught(`<p>Done today · 2</p>`, "x.html").join(), /^a dot separator/);
+  assert.match(caught(`<p>Done. Next</p>`, "x.html").join(), /^two sentences/);
+  assert.match(caught(`<button title="Saved. Open it">OK</button>`, "x.html").join(), /^two sentences/);
   assert.match(caught(`<button aria-label="Authorize it">OK</button>`, "x.html").join(), /^Authorize/);
   assert.match(caught(`<script>el.textContent = "Open the screen";</script>`, "x.html").join(), /^screen/);
   // Code: compared, one-word strings handed to code, markup, entities, CSS, data URLs, a page's own script and style.
@@ -195,12 +201,13 @@ test("the check catches each rule in a string or a page, and lets code, markup a
     'h("div", { style: `height: ${h}px; width: ${w}px` })',
     `h("p", {}, "Add it to your Home Screen, and a screen reader reads it.")`,
     `h("p", {}, "Face ID or the screen lock")`,
-    `h("p", {}, "Follow Ghost's guide, and Today's brief is sent, and it's done, and that's all.")`,
+    `h("p", {}, "Follow Ghost's guide, so today's brief is sent and it's done, and that's all.")`,
     `h("p", {}, "The owner's note, and someone else's work, kept since yesterday's run")`,
     `h("p", {}, "It’s here, so let’s see what's there and here's why: Claude Code's guide, the iPhone's lock, users' notes, in two weeks' time.")`,
     `h("p", {}, "Open 'Settings' and then Apps")`,
     `h("p", {}, "Pick a style, e.g. Brief, or i.e. Plain, etc. Then more")`,
-    `h("p", {}, "Step 1. Open it and press Version 2. Done")`,
+    `h("p", {}, "1. Open it, then press Done")`,
+    `h("p", {}, "Saving… Done, so ask Dr. Lee at 9 a.m. Then go")`,
     `h("p", {}, "Saving... Done")`,
     `h("p", {}, "No brief sent yet, so send one from Daily Brief.")`,
     `// copy-ok: an example of the old words\nh("p", {}, "Open its screen")`,

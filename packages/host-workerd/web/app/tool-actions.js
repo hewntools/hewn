@@ -57,6 +57,7 @@ async function openCapability(c, { guide } = {}) {
 const suspendedText = (reason) => `Suspended: ${reason}. Calls, schedules and widgets are refused until you resume it.`;
 
 /** Ask builder to fix: a Change with what happened in the box. */
+// copy-ok: a message to the builder, put in the Change box
 const fixSuspended = (c) => openChange(c, { m: "It worked for more than 10 seconds without a pause, 3 times within an hour, so it was suspended. Find the code that runs that long without a pause (an endless loop?) and split the work across calls." });
 
 /** Resume: it runs again. Resolves whether it did. */

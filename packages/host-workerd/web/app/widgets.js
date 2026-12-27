@@ -232,6 +232,7 @@ function widgetTile(e, c, hooks) {
   let label = `${e.title ?? e.widget}, ${c.name} widget`;
   const el = h("div", { class: `tile-widget w-${e.size}`, "data-key": e.key }, slot, staleNote, tileMark);
   // The design pass's words (#273), the widget and the tool named; the owner can change them before Send.
+  // copy-ok: a message to the builder, put in the Change box
   const redrawOwn = () => openChange(c, { widget: e.widget, m: `Redraw the "${e.title ?? e.widget}" widget in ${c.name}'s own look: the app draws it itself, in place of Hewn's card. Keep what it shows, what its buttons do and the sizes it comes in.` });
   const askFix = () => askFixLatest(c, (f) => f.caller === `widget:${c.id}/${e.widget}`, { caller: `widget:${c.id}/${e.widget}`, operation: e.widget, error: e.error, input: JSON.stringify(e.input ?? {}) }).catch(fail);
   // The tool's drawing, once this widget has one: kept between draws, so a redraw posts to the frame that's there.

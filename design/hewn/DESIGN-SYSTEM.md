@@ -42,7 +42,7 @@ What a change to anything built on `ui.css` is judged by. The design system stew
 
 ## Content fundamentals
 - **Say less.** One line beats a paragraph. No onboarding prose, no "Welcome to…". The owner hates bloated AI interfaces.
-  - Every line is one sentence: a description, the second line of a row, a hint, a notice, the text of a confirm, a toast. Details go behind a fold or a tooltip, or are cut ("fold them", 2026-12-23, and the owner's ruling of 2026-12-27 on #776).
+  - Every line is one sentence: a description, the second line of a row, a hint, a notice, the text of a confirm, a toast. Details go behind a fold or a tooltip, or are cut ("fold them", 2026-12-23, and the owner, 2026-12-27).
   - No line says what the title, the line above or a link already says ("Just say Read your inbox with no subtitle", 2026-12-22; "remove 'open its page to install it', its a […] link, and the line right above says to install it").
 - **The fact first, then what to do:** "Depends on ◎ GitHub connection, install it first." (2026-12-22: "this reads backwards").
 - Sentence case everywhere. Buttons are plain verbs: *Allow*, *Build it*, *Try again*, *Not now*, *View* (not "Give it what it needs", 2026-12-23). The word is Allow, never Authorize (2026-12-10).
@@ -91,7 +91,7 @@ Check a screen against this list before its pictures go to the design steward. T
 - **A sketch is the look to port**, with its CSS, not only a layout.
 - **Neutral page and surfaces.** Colour only in the tool's accents, its glyph and its state marks. No tinted cards or form boxes.
 - **One big visual over forms:** a big number, a row of marks, a chart.
-- **Less text.** Every line is one sentence: a description, the second line of a row, a hint, a notice, the text of a confirm, a toast. Details go behind a fold or a tooltip, or are cut (#776).
+- **Less text.** Every line is one sentence: a description, the second line of a row, a hint, a notice, the text of a confirm, a toast. Details go behind a fold or a tooltip, or are cut (the owner, 2026-12-27).
 - **No half-empty cards.** Use a one-line row where a row will do.
 - **One flow where two steps could be one.** For example, one box that keeps a draft by itself and one Post button, not Save draft and then a separate Post card.
 - **No Hewn, tool or page as actor or owner**, possessive included: not "Hewn's GitHub".
