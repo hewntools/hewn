@@ -33,9 +33,12 @@ function richText(text, all, self) {
   const others = [...all.values()].filter((c) => c.id !== self && c.name.length > 2).sort((a, b) => b.name.length - a.name.length);
   if (!others.length || !text) return [text];
   const re = new RegExp(`(${others.map((c) => c.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "g");
-  return text.split(re).map((part) => {
+  // A name and the punctuation mark right after it stay on one line: no line starts with a comma.
+  const parts = text.split(re);
+  return parts.map((part, i) => {
     const c = others.find((x) => x.name === part);
-    return c ? capRef(c) : part;
+    if (!c) return i > 0 && others.some((x) => x.name === parts[i - 1]) ? part.replace(/^[.,;:!?)”’…]+/, "") : part;
+    return capRef(c, c.id, { after: /^[.,;:!?)”’…]+/.exec(parts[i + 1] ?? "")?.[0] ?? "" });
   });
 }
 
