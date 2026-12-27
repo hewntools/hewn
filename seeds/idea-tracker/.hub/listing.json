@@ -24,12 +24,12 @@
   ],
   "summary": {
     "message": "Capture ideas quickly, each with a pitch, a status and a rating, and see the best ones first.",
-    "keeps": "Your ideas, with their pitch, link, tags, status, rating and notes, are kept in the tool.",
+    "keeps": "Your ideas, with their pitch, link, tags, status, rating and notes, are kept in the app.",
     "reaches": "",
     "findings": [
       {
         "kind": "ok",
-        "title": "No requests go out from the tool itself",
+        "title": "No requests go out from the app itself",
         "detail": "Your agents read your ideas and notes through its operations."
       },
       {

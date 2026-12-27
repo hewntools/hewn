@@ -16,7 +16,8 @@ type Item = { id: string; title: string; url: string | null; tag: string | null;
  * it keeps its card and place there, marked done. (A done_on kept by an earlier version is no longer read; a tick kept
  * before 0.5.0 has no item or place, and goes to the end.)
  */
-type Done = { id: string; title: string; done_at: string; item?: Item; place?: number };
+/** An item ticked off today. `was`: the status it had before in Notion, set back by an untick (#722). */
+type Done = { id: string; title: string; done_at: string; item?: Item; place?: number; was?: string };
 type Row = {
   database_id: string | null;
   database_title: string | null;
@@ -253,7 +254,7 @@ export const operations = {
       }
     }
     // An item of the sample's backlog isn't Notion's: ticked off here only.
-    if (r.database_id !== SAMPLE) await ctx.call(NOTION, "mark_done@1", { item_id: input.id, property: r.done_property });
+    const marked = r.database_id !== SAMPLE ? ((await ctx.call(NOTION, "mark_done@1", { item_id: input.id, property: r.done_property })) as { was?: string | null }) : {};
     // Read again: another tick or a refresh may have kept a list while Notion answered.
     const k = row(ctx.db);
     if (k.database_id !== r.database_id) return view(ctx.db);
@@ -262,7 +263,7 @@ export const operations = {
     const before = doneToday(ctx.db, JSON.parse(k.done) as Done[]).filter((d) => !sameId(d.id, input.id));
     // Its place: where it is in the list as shown now, today's done ones in theirs.
     const place = inPlace(items, before).findIndex((i) => sameId(i.id, input.id));
-    const done = [...before, { id: input.id, title: it?.title ?? "An item", done_at: now(), ...(it ? { item: { ...it, url: null } } : {}), ...(place >= 0 ? { place } : {}) }];
+    const done = [...before, { id: input.id, title: it?.title ?? "An item", done_at: now(), ...(it ? { item: { ...it, url: null } } : {}), ...(place >= 0 ? { place } : {}), ...(typeof marked.was === "string" ? { was: marked.was } : {}) }];
     ctx.db.prepare("UPDATE backlog SET items = ?, done = ? WHERE one = 1").run(JSON.stringify(items.filter((i) => !sameId(i.id, input.id))), JSON.stringify(done));
     return view(ctx.db);
   },
@@ -273,7 +274,7 @@ export const operations = {
     const was = doneToday(ctx.db, JSON.parse(r.done) as Done[]).find((d) => sameId(d.id, input.id));
     if (!was) throw new Error("That item wasn't ticked off today.");
     // An item of the sample's backlog isn't Notion's: put back here only.
-    if (r.database_id !== SAMPLE) await ctx.call(NOTION, "mark_undone@1", { item_id: input.id, property: r.done_property });
+    if (r.database_id !== SAMPLE) await ctx.call(NOTION, "mark_undone@1", { item_id: input.id, property: r.done_property, ...(was.was ? { to: was.was } : {}) });
     // Read again: another tick or a refresh may have kept a list while Notion answered.
     const k = row(ctx.db);
     if (k.database_id !== r.database_id) return view(ctx.db);

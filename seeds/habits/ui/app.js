@@ -295,7 +295,7 @@
     if (rename) return startRename(rename.dataset.rename);
     const del = e.target.closest("[data-delete]");
     if (del) return deleteHabit(del.dataset.delete);
-    if (e.target.closest("[data-retry-rename]")) return saveRename($("rename-input"));
+    if (e.target.closest("[data-retry-rename]")) return saveRename($("rename-input"), true);
     const btn = e.target.closest("button.habit");
     if (btn) toggle(btn.dataset.id);
   });
@@ -359,7 +359,7 @@
   }
   // A save in flight answers a second leave (Enter, then the blur it causes).
   let renaming = null;
-  function saveRename(input) {
+  function saveRename(input, toTile = false) {
     if (!input || renaming) return renaming;
     const id = input.dataset.id;
     // Escape already put it back (its box goes, and leaving it then isn't a save).
@@ -382,14 +382,14 @@
             state.renameFailed = null;
             state.renameDraft = null;
           }
-          toast(`Couldn't rename "${h.name}": it was deleted.`);
+          toast(`Couldn't rename “${h.name}”: it was deleted.`);
           return load();
         }
         if (mine) {
           state.renameFailed = { value };
           state.renameDraft = null;
           renderToday();
-        } else toast(`Couldn't rename "${h.name}".`);
+        } else toast(`Couldn't rename “${h.name}”.`);
         return;
       }
       h.name = res.result.name;
@@ -399,15 +399,32 @@
       state.renaming = null;
       state.renameFailed = null;
       state.renameDraft = null;
+      // Enter (or Try again) puts focus back on the tile. A box left by Tab or a click keeps focus where it went, drawn again.
+      const went = document.activeElement;
       render();
-      const tile = $("habits").querySelector(`button.habit[data-id="${CSS.escape(id)}"]`);
-      if (tile) tile.focus();
+      // The owner moved on while it saved (a click outside the list): focus stays there.
+      const away = went && went !== document.body && !$("habits").contains(went) && went.isConnected;
+      if (toTile && !away) {
+        const tile = $("habits").querySelector(`button.habit[data-id="${CSS.escape(id)}"]`);
+        if (tile) tile.focus();
+      } else refocus(went);
     })();
     return renaming;
   }
+  /** Focus on the redrawn copy of an element in the list that a redraw replaced. One outside the list keeps it. */
+  function refocus(el) {
+    if (!el || el.isConnected || !el.dataset) return;
+    const sel = el.dataset.more
+      ? `[data-more="${CSS.escape(el.dataset.more)}"]`
+      : el.dataset.id
+        ? `${el.tagName.toLowerCase()}[data-id="${CSS.escape(el.dataset.id)}"]`
+        : null;
+    const again = sel && $("habits").querySelector(sel);
+    if (again) again.focus();
+  }
   $("habits").addEventListener("keydown", (e) => {
     if (e.target.id !== "rename-input") return;
-    if (e.key === "Enter") (e.preventDefault(), saveRename(e.target));
+    if (e.key === "Enter") (e.preventDefault(), saveRename(e.target, true));
     else if (e.key === "Escape") (e.preventDefault(), endRename(e.target.dataset.id));
   });
   $("habits").addEventListener("focusout", (e) => {
@@ -430,9 +447,12 @@
       return;
     }
     const res = await call("delete_habit", { habitId: id });
-    if (res.error) return toast(`Couldn't delete "${h.name}". ${res.error}`);
     const at = state.day.habits.findIndex((x) => x.habitId === id);
-    toast(`Deleted ${h.name}`);
+    if (res.error) {
+      // Gone meanwhile (deleted by an agent, or on another page): what the owner asked for is done.
+      if (!/no habit with id/.test(res.error)) return toast(`Couldn't delete “${h.name}”. Try again.`);
+      toast(`“${h.name}” was deleted already.`);
+    } else toast(`Deleted ${h.name}`);
     await load();
     // Focus goes on to the habit after it (or before it, at the end), or to Add a habit when none are left.
     const tiles = $("habits").querySelectorAll("button.habit");

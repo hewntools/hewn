@@ -700,6 +700,10 @@
                 "issues": {
                   "type": "integer",
                   "description": "Open issues kept for it."
+                },
+                "unread": {
+                  "type": "boolean",
+                  "description": "True when its mentions and replies weren't checked, because the GitHub account couldn't be read. Its error says what to do."
                 }
               }
             }
