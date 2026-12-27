@@ -451,6 +451,35 @@ export class Validation extends Domain {
               );
               if (typeof removed === "string") softFail(`${manifest.sampleData.remove} fails after the sample data: ${removed}`);
               else if (removed !== counted) softFail(`${manifest.sampleData.remove} removed ${removed} rows after the sample data, but ${manifest.sampleData.count} counted ${counted}: the count is what the removal deletes`);
+              else {
+                // What the owner added stays (#776): on a fresh copy, the first sample call that adds rows runs again as
+                // the owner's own call (no ctx.sample), and the removal must leave the rows it added, on top of what it
+                // leaves of the sample data alone (`kept`: rows its migrations wrote, say).
+                const kept = await this.runtime.countState(copy, code);
+                let checked = false;
+                await this.runtime.dropState(copy);
+                await this.runtime.copyState(sampleState, copy);
+                for (const c of sample) {
+                  const before = await this.runtime.countState(copy, code);
+                  const ok = await this.replayCall(manifest, { ...sampleTarget, state: copy }, c, "as the owner's own").then(() => true, () => false);
+                  if (!ok) continue;
+                  const after = await this.runtime.countState(copy, code);
+                  const own = Object.fromEntries(Object.entries(after).filter(([t, n]) => n > (before[t] ?? 0)).map(([t, n]) => [t, n - (before[t] ?? 0)]));
+                  if (!Object.keys(own).length) continue;
+                  const removedOwn = await this.replayCall(manifest, { ...sampleTarget, state: copy }, { operation: rName, version: Number(rVersion) }, "to remove its sample data").then(
+                    async () => {
+                      const left = await this.runtime.countState(copy, code);
+                      return Object.entries(own).filter(([t, n]) => (left[t] ?? 0) < (kept[t] ?? 0) + n).map(([t, n]) => `${t} (${n} added, ${Math.max(0, (left[t] ?? 0) - (kept[t] ?? 0))} left)`);
+                    },
+                    (e: unknown) => (e as Error).message,
+                  );
+                  if (typeof removedOwn === "string") softFail(`${manifest.sampleData.remove} fails after a row of the owner's was added: ${removedOwn}`);
+                  else if (removedOwn.length) softFail(`${manifest.sampleData.remove} deleted rows the owner added: after ${c.operation} ran without ctx.sample, ${removedOwn.join(", ")}: it may delete only rows written with ctx.sample`);
+                  checked = true;
+                  break;
+                }
+                if (!checked) step(`${manifest.sampleData.remove}: no sample call adds rows when run again as the owner's own, so what the owner adds wasn't tried`);
+              }
             } finally {
               await this.runtime.dropState(copy).catch(() => {});
             }

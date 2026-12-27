@@ -122,6 +122,17 @@ describe("a version with sample data", () => {
     assert.equal(b.status, "failed");
     assert.match(b.log.join("\n"), /remove_sample_data@1 removed \d+ rows after the sample data, but sample_rows@1 counted 7: the count is what the removal deletes/);
   });
+  test("a removal that deletes the owner's own rows too fails, though it counts right on the sample alone (#776)", async () => {
+    const src = join(dir, "src/index.ts");
+    const code = readFileSync(src, "utf8");
+    const marked = 'db.prepare("DELETE FROM quotes WHERE sample = 1").run();';
+    assert.ok(code.includes(marked));
+    // The owner's quotes of a sample kid go too: the app's own cases have no sample kid, so only this check sees it.
+    writeFileSync(src, code.replace(marked, 'db.prepare("DELETE FROM quotes WHERE sample = 1 OR kid_id IN (SELECT id FROM kids WHERE sample = 1)").run();'));
+    const b = await submit();
+    assert.equal(b.status, "failed");
+    assert.match(b.log.join("\n"), /remove_sample_data@1 deleted rows the owner added: after add_quote ran without ctx\.sample, quotes \(1 added, 0 left\): it may delete only rows written with ctx\.sample/);
+  });
 });
 
 test("on the workerd host too: validation counts and removes on a copy, and Start over with sample data marks the rows", async () => {

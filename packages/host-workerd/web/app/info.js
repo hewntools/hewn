@@ -464,7 +464,8 @@ async function infoPage(id) {
   const removeSample = async (btn) => {
     const ok = await confirmDialog({
       title: "Remove sample data?",
-      body: `Only the ${plural(sampleRows, "sample row")} ${sampleRows === 1 ? "is" : "are"} deleted.`,
+      // The steward on #807: a copy is kept first (removeSample), and the line says so plainly, not "Only…".
+      body: `The ${plural(sampleRows, "sample row")} ${sampleRows === 1 ? "is" : "are"} deleted, with a backup kept.`,
       confirm: "Remove",
       danger: true,
     });
