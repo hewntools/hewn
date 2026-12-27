@@ -30,6 +30,9 @@ body > .wallpaper { position: fixed; }
    wraps like the words around it; its icon stays with the name's first word (no break between them). */
 .notice > span .cap-ref, .toast > span .cap-ref { display: inline; }
 .notice > span .cap-ref > span:last-child { white-space: normal; }
+/* A widget card's line that names an app wraps inside the name, as a notice does: a small tile is narrow (#653). */
+.jw:not(.jw-strip) > .jw-empty .cap-ref { display: inline; }
+.jw:not(.jw-strip) > .jw-empty .cap-ref > span:last-child { white-space: normal; }
 /* A tool in a sheet's step pill: the pill's own mono weight, the glyph small. */
 .pill .cap-ref { font-weight: inherit; }
 /* A name and the comma or full stop right after it: never split, so no line starts with the punctuation. */
