@@ -144,7 +144,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
   let modelSub = null;
   const keyField = (key) => {
     if (a.signIn || !a.keys.some((k) => k.name === key)) return null;
-    const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste value", "aria-label": secretLabel(key, name, keyNames), oninput: change });
+    const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste value", "aria-label": secretLabel(key, name, allSecrets), oninput: change });
     fields.set(key, { input, key: true });
     return input;
   };
@@ -175,7 +175,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     if (k && !a.signIn) keyFill.push(grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: k.description }, ctx));
     else {
       const parts = grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: a.signIn ? "You sign in to the service after Allow, and the secret it sends back is kept." : "Already stored" }, ctx);
-      parts.main = h("span", {}, `Use the ${secretLabel(key, name, keyNames)}`);
+      parts.main = h("span", {}, `Use the ${secretLabel(key, name, allSecrets)}`);
       keyUse.push(parts);
     }
   }
