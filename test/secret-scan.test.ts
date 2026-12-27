@@ -492,7 +492,7 @@ describe("the owner's stored keys", () => {
       await t.platform.settle((await t.platform.submitFiles(t.claude, { files: files("token: a-fake-api-token-for-the-test-9\npassword: tr0ub4dor-and-3-more-words"), capabilityId: "running-log", request: "a fixture again" })).buildId);
       const both = await lockItem();
       assert.match(both.detail, /^Your Secret Lookup secret \((API token|Password)\) and Secret Lookup secret \((API token|Password)\) turned up in work by claude-code, so change them, and claude-code waits until you look$/);
-      assert.ok(both.secrets!.includes("(Password)") && both.secrets!.includes("(API token)"), both.secrets);
+      assert.ok(both.secrets!.includes("(Password)") && both.secrets!.includes("(API token)"), String(both.secrets));
       assert.equal(both.secretCount, 2);
     } finally {
       await new Promise((r) => server.close(r));

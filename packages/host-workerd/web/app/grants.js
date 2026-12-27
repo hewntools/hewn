@@ -18,7 +18,7 @@ export { botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRo
 export const opSummary = (i) => (i.description && i.description !== "(not available)" ? summaryOf(i.description).replaceAll("`", "") : "");
 
 /** Capability-ref text for an authorization item: "Write to <Running Log>", "Reach host", "SECRET". */
-function grantText(i, all, { inSentence = false, tool = "" } = {}) {
+function grantText(i, all, { inSentence = false, tool = "", secrets = [] } = {}) {
   // Inside a sentence ("Wants to read …") the verb starts lower case; on its own row it starts the line.
   const w = (s) => (inSentence ? s[0].toLowerCase() + s.slice(1) : s);
   if (i.kind === "capability") {
@@ -29,9 +29,8 @@ function grantText(i, all, { inSentence = false, tool = "" } = {}) {
   if (i.kind === "host" && i.grant.startsWith("host:config:")) return h("span", {}, `${w("Reach")} ${siteWords(i.description, i.grant.slice(12), tool)}`, i.host && [" (", hostName(hostWords(i.host)), ")"]);
   if (i.kind === "host") return h("span", {}, `${w("Reach")} `, hostName(reachText(i.grant.slice(5), i.host)));
   if (i.kind === "model") return h("span", {}, w("Use a model"));
-  return h("span", {}, secretLabel(i.grant.slice(7), tool));
+  return h("span", {}, secretLabel(i.grant.slice(7), tool, secrets));
 }
-
 
 /** Where a key is made, as a link button: "Open t.me/BotFather ↗". */
 const keyLink = (href) => h("a", { class: "link self-start", href, target: "_blank", rel: "noopener noreferrer" }, `Open ${href.replace(/^https:\/\//, "").replace(/\/$/, "")} ↗`);
@@ -55,18 +54,18 @@ const stepText = (s) => {
 const secretStepItems = (steps) =>
   steps.map((s) => h("li", {}, h("div", {}, stepText(s), s.suggest === "bot_username" && commandBlock(botUsername(), "Bot username"))));
 
-
 /**
  * What a tool or connection that doesn't run yet needs, as one instruction: "Allow api.github.com and add the GitHub
  * token." `wants`: what it needs allowed (hosts, other tools, a model); `secrets` and `settings`: what's unset;
  * `model`: no model is set up.
  */
-function setUpText(name, { wants = [], secrets = [], settings = [], model = false }, all) {
+function setUpText(name, { wants = [], secrets = [], allSecrets = [], settings = [], model = false }, all) {
   const hosts = wants.filter((i) => i.kind === "host").map((i) => i.host ?? (i.grant.startsWith("host:config:") ? siteWords(i.description, i.grant.slice(12), name) : reachText(i.grant.slice(5))));
   const others = wants.filter((i) => i.kind !== "host").map((i) => (i.kind === "capability" ? `${i.sideEffect === "read" ? "reading" : "writing to"} ${all.get(i.target)?.name ?? i.target}` : i.kind === "model" ? "using a model" : null)).filter(Boolean);
   const parts = [
     (hosts.length || others.length) && `allow ${andList([...hosts, ...others])}`,
-    secrets.length && `add the ${andList(secrets.map((s) => secretLabel(s, name, secrets)))}`,
+    // A missing one of two or more says which, among all of them (`allSecrets`), as its row on the page does.
+    secrets.length && `add the ${andList(secrets.map((s) => secretLabel(s, name, allSecrets.length ? allSecrets : secrets)))}`,
     settings.length && `fill in ${andList(settings)}`,
     model && "set up a model in Settings › AI › Models",
   ].filter(Boolean);
@@ -261,11 +260,11 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
   }
   return {
     pill: kindPill(i),
-    main: grantText(i, all, { tool }),
+    main: grantText(i, all, { tool, secrets }),
     // An optional tool's operation (one it works with but doesn't need) says so, as the install sheet does.
     // A secret with its own steps says nothing more above them: the steps are how to make it. They show while it's
     // missing and has a field (one stored, or a sign-in, has its description instead).
-    sub: i.kind === "capability" ? `${i.optional ? "Optional: " : ""}${opWords(i.grant.split("/").at(-1))}` : i.kind === "secret" && !withSteps ? i.description || (tool && secrets.length > 1 ? keyName(secretName, tool) : null) : null,
+    sub: i.kind === "capability" ? `${i.optional ? "Optional: " : ""}${opWords(i.grant.split("/").at(-1))}` : i.kind === "secret" && !withSteps ? i.description : null,
     extra: secretName ? (withSteps ? keyStepsAnd(i.steps, field, secretName, i.afterSave) : field && i.afterSave && keyMissing(secretName) ? h("div", { class: "col" }, field, h("span", { class: "small faint" }, i.afterSave)) : field) : null,
     control: sw,
   };

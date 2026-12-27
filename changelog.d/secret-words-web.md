@@ -1,9 +1,9 @@
 ### Changes
 
-- **Every secret is called a secret.** Settings › AI › Models says "Secret saved" or "No secret", and its box is named for the provider ("Anthropic secret"). A provider that refuses one says "refused that secret, so the one you had stays". A service's own word (token, API key) stays in the steps. See [Setup](docs/models.md#setup).
+- **Every secret is called a secret.** Settings › AI › Models says "Secret saved" or "No secret", and its box is named for the provider ("Anthropic secret"). A provider that refuses a new one says why, and that the one you had stays. A service's own word (token, API key) stays in the steps. See [Setup](docs/models.md#setup).
 - **Share… names your secrets.** A secret found in an app reads "your Tally secret", and one of an app's two or more says which, as in "your Tally secret (Webhook token)". See [Sharing an app](docs/sharing.md#sharing-an-app).
 - **A secret that turns up in an agent's work.** The Inbox says which secret it was and which agent, by the name the agent had if you've since disconnected it. **Look…** says in one sentence to change it where you got it, or to disconnect the agent on Agents. See [Apps an agent writes itself](docs/building-tools.md#submission-limits).
-- **A change waiting for a secret.** Its review says "Allow waits until the Tally secret is filled in", and `hewn review` says the same. The box to fill in is headed "Tally secret", with what it's for under it. Two lines that explained secrets and access go from the review. See [Your approval](docs/building-tools.md#your-approval).
+- **A change waiting for a secret.** Its review says "Allow waits until the Tally secret is filled in", and `hewn review` says it in one sentence too. The box to fill in is headed "Tally secret", with what it's for under it. Two lines that explained secrets and access go from the review. See [Your approval](docs/building-tools.md#your-approval).
 
 ### Fixes
 

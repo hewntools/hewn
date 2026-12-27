@@ -7,7 +7,7 @@ import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
 import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { keySheet } from "./connect-service.js";
-import { grantsSheet, grantText, kindPill, opSummary, settingExample, settingLabel, signInDialog, TIERS } from "./grants.js";
+import { grantsSheet, grantText, kindPill, opSummary, secretLabel, settingExample, settingLabel, signInDialog, TIERS } from "./grants.js";
 import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
 import { firstNotice, toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
@@ -648,9 +648,9 @@ async function connectionPage(c, cap, all, agents, calls) {
   const replace = (s) => keySheet(cap, { secret: s, tile: c }).then(refresh);
   const keyRows = new Map();
   // Its name, as every secret is named (the owner's ruling, "Secrets everywhere"): "Telegram secret". The service's own
-  // word for it ("bot token") is only in the sheet's steps. Numbered when it has more than one.
+  // word for it ("bot token") is only in the sheet's steps. One of two or more says which ("Tally secret (Webhook token)").
   const secretNames = items.filter((i) => i.kind === "secret").map((i) => i.grant);
-  const secretName = (i) => `${cap.name} secret${secretNames.length > 1 ? ` ${secretNames.indexOf(i.grant) + 1}` : ""}`;
+  const secretName = (i) => secretLabel(i.grant.slice(7), cap.name, secretNames.map((g) => g.slice(7)));
   const secretRow = (i) => {
     const s = i.grant.slice(7);
     const missing = missingSecrets.has(s);

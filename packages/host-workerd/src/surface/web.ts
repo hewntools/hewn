@@ -1737,7 +1737,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   // ("Tally secret (Webhook token) and Tally secret (API token)"). A label of another shape, or none, makes no name
   // ("one of your secrets").
   const secretsWords = (labels: string[] = []) => {
-    const parts = labels.map((l) => /^your (.+?) secret(?: \((.+)\))?$/.exec(l));
+    const parts = labels.map((l) => /^your (.+?) secret(?: \d+)?(?: \((.+)\))?$/.exec(l));
     if (!labels.length || parts.some((p) => !p)) return null;
     const ms = parts as RegExpExecArray[];
     if (ms.every((m) => !m[2])) return `${andList([...new Set(ms.map((m) => m[1]))])} ${labels.length > 1 ? "secrets" : "secret"}`;
