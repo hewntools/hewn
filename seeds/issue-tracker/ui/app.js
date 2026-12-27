@@ -314,9 +314,10 @@
     b.textContent = "Refresh";
     b.disabled = false;
     if (r.error) return toast(r.error);
-    const failed = r.result.follows.filter((f) => f.error);
-    if (failed.length) toast(`${plural(failed.length, "follow")} couldn't be fetched: see Following.`);
     await load();
+    // As the page counts them: a follow whose mentions weren't checked isn't one that couldn't be fetched.
+    const failed = state.follows.filter((x) => x.error && !x.unread).length;
+    if (failed) toast(`${plural(failed, "follow")} couldn't be fetched: see Following.`);
   }
 
   async function unfollow(repo, number) {

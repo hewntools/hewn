@@ -429,7 +429,7 @@
     if (!h) return;
     const lane = state.hist ? state.hist.habits.find((x) => x.habitId === id) : null;
     const n = lane && typeof lane.checkIns === "number" ? lane.checkIns : 0;
-    const text = n ? `Its ${n} ${plural(n, "check-in", "check-ins")} ${n === 1 ? "is" : "are"} deleted too.` : "";
+    const text = n ? (n === 1 ? "The one check-in for it is deleted too." : `All ${n} check-ins for it are deleted too.`) : "";
     if (!(await confirmDelete(`Delete “${h.name}”?`, text))) {
       const again = $("habits").querySelector(`[data-more="${CSS.escape(id)}"]`);
       if (again) again.focus();

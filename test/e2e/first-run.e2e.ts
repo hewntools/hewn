@@ -2634,7 +2634,7 @@ try {
       await ask.getByText("Delete “Read”?", { exact: true }).waitFor();
       // The sheet is named by its question, for a screen reader too.
       await app.getByRole("alertdialog", { name: "Delete “Read”?" }).waitFor();
-      await ask.getByText("Its 3 check-ins are deleted too.", { exact: true }).waitFor();
+      await ask.getByText("All 3 check-ins for it are deleted too.", { exact: true }).waitFor();
       await ask.getByRole("button", { name: "Cancel" }).click();
       await ask.waitFor({ state: "detached" });
       await app.getByRole("button", { name: "More for Read" }).click();

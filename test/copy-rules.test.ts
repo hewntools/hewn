@@ -27,7 +27,7 @@ const NOT_A_THING = "it|that|what|there|here|who|let|he|she|where|how|one|someon
 /** Plurals whose s' isn't a thing's: people, and time. */
 const NOT_THINGS = "users|owners|others|people|friends|kids|children|authors|maintainers|days|weeks|months|years|hours|minutes";
 const POSSESSIVE = new RegExp(
-  `\\b[Ii]ts\\s+\\p{L}` +
+  `\\b[Ii]ts(?:\\s+[\\p{L}\\p{N}]|\\s+$)` +
     `|(?<![‘'])\\b(?!(?:${NOT_THINGS})['’])\\p{L}+s['’](?=\\s+\\p{L})` +
     `|(?<!\\p{L})(?!(?:${NOT_A_THING})['’]s\\b)\\p{Ll}[\\p{Ll}-]*['’]s\\b`,
   "u",
@@ -182,6 +182,8 @@ test("the check catches each rule in a string or a page, and lets code, markup a
     [`h("p", {}, "Runs at 09:30 UTC")`, "UTC"],
     [`h("p", {}, "Open its page")`, "a possessive"],
     [`h("p", {}, "Its data is kept.")`, "a possessive"],
+    [`h("p", {}, "Its 3 notes are kept.")`, "a possessive"],
+    ['h("p", {}, `Its ${n} notes are kept.`)', "a possessive"],
     [`h("p", {}, "Your apps' lines")`, "a possessive"],
     [`h("p", {}, "Paste the bot's secret")`, "a possessive"],
     [`h("p", {}, "Your site’s address")`, "a possessive"],
