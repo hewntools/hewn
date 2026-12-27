@@ -20,7 +20,7 @@
       {
         "kind": "ok",
         "title": "Nothing is written to Ghost",
-        "detail": "Posts are only listed, through the Ghost connection. Each draft opens in the Ghost editor to be finished there.",
+        "detail": "Posts are only listed, through the Ghost connection, and each draft opens in the Ghost editor to be finished there.",
         "file": "capability.json",
         "line": 22
       },
