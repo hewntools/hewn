@@ -22,10 +22,11 @@ export const installOnItsWay = (builds, id) => builds.find((b) => b.kind === "cr
 
 /**
  * A build's end (promoted, or any other end), or null once `ms` have gone by with it still on its way. `look` reads
- * the build; a look that fails counts as not read, and the next one tries again.
+ * the build; a look that fails counts as not read, and the next one tries again. `going`: looked at before each look,
+ * and null at once when it says no (the owner left the page that waits).
  */
-export async function settled(look, ms, { now = Date.now, sleep = (t) => new Promise((r) => setTimeout(r, t)), every = 400 } = {}) {
-  for (const until = now() + ms; now() < until; await sleep(every)) {
+export async function settled(look, ms, { now = Date.now, sleep = (t) => new Promise((r) => setTimeout(r, t)), every = 400, going = () => true } = {}) {
+  for (const until = now() + ms; now() < until && going(); await sleep(every)) {
     const b = await Promise.resolve()
       .then(look)
       .catch(() => null);

@@ -184,13 +184,15 @@ export function replaceConflict(current: { homeRoot: string; port: number } | un
 /**
  * Why the service can't start beside what runs now, or undefined when it can: a Hewn running in a terminal (`hewn
  * serve`), not as the service, holds the port, and the service would start a second one there, which can't start.
- * `pid`: this home's Hewn, when its process is there. `answers`: whether something answers on the port. `again`: the
- * command to run once it's stopped (`hewn service install`, `hewn setup`).
+ * `pid`: this home's Hewn, when its process is there. `answers`: whether something answers on the port. `leftover`:
+ * this home's workerd from a stopped run, which answers too and which the service's start stops: not in the way.
+ * `busLost`: the service's state can't be read (systemd's user bus gone), so whether it runs isn't known: nothing is
+ * said. `again`: the command to run once it's stopped (`hewn service install`, `hewn setup`).
  */
-export function runningBeside(o: { serviceRunning: boolean; homeRoot: string; port: number; pid?: number; answers: boolean; again: string }): string | undefined {
-  if (o.serviceRunning) return undefined;
+export function runningBeside(o: { serviceRunning: boolean; busLost?: boolean; homeRoot: string; port: number; pid?: number; leftover?: number; answers: boolean; again: string }): string | undefined {
+  if (o.serviceRunning || o.busLost) return undefined;
   if (o.pid) return `Hewn is running for ${o.homeRoot} (pid ${o.pid}), but not as a service. Stop it first (Ctrl-C in its terminal), then run ${o.again} again.`;
-  if (o.answers) return `Something answers on port ${o.port}, but not as the Hewn service: another Hewn or another program. Stop it first, or choose another port (HEWN_PORT), then run ${o.again} again.`;
+  if (o.answers && o.leftover === undefined) return `Something answers on port ${o.port}, but not as the Hewn service: another Hewn or another program. Stop it first, or choose another port (HEWN_PORT), then run ${o.again} again.`;
   return undefined;
 }
 

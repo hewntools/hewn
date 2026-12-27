@@ -329,8 +329,10 @@ const guideStrip = (gs) =>
  * Get started (#679, 679-return), and Open there opens it as from Home; else its build's page. `stay`: Install waits the same, and the sheet resolves with the live build in place of
  * going anywhere (Get started's Connect path goes on to the next sheet); one that doesn't go live goes to its build's
  * page, and resolves null. `steps`: the path's steps over the sheet, this one marked (Get started's Connect path).
+ * `guide`: opened from Get started (`stay`'s callers there): a build's page it goes to leads back to Get started, as
+ * `open`'s does.
  */
-async function installSheet(p, { from, open = false, stay = false, steps = null }) {
+async function installSheet(p, { from, open = false, stay = false, steps = null, guide = false }) {
   const names = await toolNames(p.asks.tools.map((x) => x.id));
   let installed = false;
   let checking = false;
@@ -378,7 +380,7 @@ async function installSheet(p, { from, open = false, stay = false, steps = null 
           // Connect's path: the live build, for its next sheet.
           if (stay && next === "tool") return close(done);
           if (sheetOpen) close(null);
-          if (next) go(`#/b/${enc(b.buildId)}${open ? `?guide=${GET_STARTED}` : ""}`);
+          if (next) go(`#/b/${enc(b.buildId)}${open || guide ? `?guide=${GET_STARTED}` : ""}`);
         } catch (e) {
           put(status, e.message);
           waited();

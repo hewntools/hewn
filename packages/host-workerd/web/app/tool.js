@@ -371,11 +371,22 @@ const STEP_SHEETS = {
     },
   ],
 };
-/**
- * One of Hewn's sheets open at Get started's ask, or an install it waits for (its ask's name): a second ask meanwhile is
- * refused, but for Open while an app installs.
- */
+/** One of Hewn's sheets open at Get started's ask (its ask's name): a second ask meanwhile is refused. */
 let sheetOpen = null;
+
+/**
+ * One of Hewn's sheets an install from Get started opens (its install sheet, or the Allow sheet once it's live): open
+ * only when no other is, and held meanwhile. What `open` resolves with, or undefined when another sheet is open.
+ */
+const installSheetOpen = async (open) => {
+  if (sheetOpen) return undefined;
+  sheetOpen = "install";
+  try {
+    return await open();
+  } finally {
+    sheetOpen = null;
+  }
+};
 
 /**
  * One of Hewn's own sheets over a tool's screen, at its ask (session.js `hewn.ask`, since Hewn 0.5.0): "builder" (who builds
@@ -384,7 +395,7 @@ let sheetOpen = null;
  * owner's click in its frame; anything else is refused. The tool hears "done" or "not-now", never a value: what's set
  * is set in Hewn's sheet, by the owner.
  */
-async function answerAsk(m, frame, shipped, drawerApi) {
+async function answerAsk(m, frame, shipped, drawerApi, here) {
   const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "answer", id: m.id, result }, "*");
   if (document.activeElement !== frame || navigator.userActivation?.isActive === false || !(await shipped())) return answer("refused");
   // A hosted Hewn's builder is its own: nothing to choose.
@@ -404,21 +415,17 @@ async function answerAsk(m, frame, shipped, drawerApi) {
       sheetOpen = null;
     }
   }
-  // One of the Official Apps opened (#679): `app` names it on the shelf. It opens no sheet, so another app installing
-  // meanwhile doesn't stop it (its Allow sheet, when it opens, is over the screen, which can't be pressed then).
+  // One of the Official Apps opened (#679): `app` names it on the shelf. It opens no sheet. An app installing meanwhile
+  // holds no sheet while it's waited for, so it doesn't stop this, nor Set it up or Connect.
   if (m.sheet === "open" && typeof m.app === "string") {
-    if (sheetOpen && sheetOpen !== "install") return answer("refused");
+    if (sheetOpen) return answer("refused");
     return answer(await openReady(m.app).catch((e) => (fail(e), "not-now")));
   }
-  // One of the Official Apps, installed in place (#679).
+  // One of the Official Apps, installed in place (#679). Its sheets, when it opens one, are held as the others are; the
+  // wait for it is only while the owner is on this page.
   if (m.sheet === "install" && typeof m.app === "string") {
     if (sheetOpen) return answer("refused");
-    sheetOpen = "install";
-    try {
-      return answer(await installReady(m.app).catch((e) => (fail(e), "not-now")));
-    } finally {
-      sheetOpen = null;
-    }
+    return answer(await installReady(m.app, { sheet: installSheetOpen, here }).catch((e) => (fail(e), "not-now")));
   }
   const sheet = Object.hasOwn(STEP_SHEETS, m.sheet) ? STEP_SHEETS[m.sheet] : null;
   if (!sheet || sheetOpen) return answer("refused");
@@ -599,7 +606,7 @@ async function appPage(id, q) {
     // A link in the tool to one of Hewn's own pages (session.js): opened here, where the session cookie goes with it.
     if (m.type === "open") openFromTool(m, frame);
     // Get started asks Hewn to open one of its own sheets over it (session.js hewn.ask).
-    if (m.type === "ask") answerAsk(m, frame, shipped, drawerApi);
+    if (m.type === "ask") answerAsk(m, frame, shipped, drawerApi, here);
     // Get started reads how far Hewn is set up (session.js hewn.setup).
     if (m.type === "setup") answerSetup(m, frame, () => shipped({ settled: true }));
     // Get started asks Hewn to change some of its settings: Hewn's own confirm, and only its Allow sets them (session.js hewn.allow).

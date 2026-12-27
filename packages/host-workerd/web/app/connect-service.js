@@ -23,7 +23,7 @@ async function fromShelf(id, steps = null) {
   const t = await api(`/hub/${enc(id)}`);
   if (t.installedAs) return t.installedAs;
   const p = await api(`/hub/${enc(id)}/stage`, { method: "POST" });
-  const live = await installSheet(p, { from: "From Official Apps", stay: true, steps });
+  const live = await installSheet(p, { from: "From Official Apps", stay: true, steps, guide: true });
   invalidateCaps();
   return live?.capabilityId ?? null;
 }
@@ -153,33 +153,48 @@ const readyApp = async (id) => {
 /** How long Get started's install waits on at most, once it has said the app is still installing. */
 const INSTALL_WAIT_MS = 30 * 60_000;
 
+/** Get started's installs being waited for, by app: a second ask for one waits for the same and starts nothing. */
+const installing = new Map();
+
 /**
  * Get started's ask "install" (tool.js, #679): one of the Official apps, installed in place with the install sheet's
  * defaults (its name, no sample data, its suggested schedules on). Only the Allow sheet opens over Get started, when the
  * app asks for something. When the defaults can't do it (an app it needs isn't there, its name is taken), the install
  * sheet opens as from the shelf. An install of it already on its way is waited for, never started again. "done" once
- * it's installed; "not-now" when it isn't (a build that didn't go live says why on its page); "refused" for anything
- * that isn't an Official app.
+ * it's installed; "not-now" when it isn't (a build that didn't go live says why on its page), or when the owner left
+ * Get started while it installed; "refused" for anything that isn't an Official app.
+ * - `sheet(open)`: opens one of Hewn's sheets through tool.js, which holds Get started's other asks only while it's
+ *   open. Undefined when another sheet is open.
+ * - `here()`: whether the owner is still on Get started. Once they've left, the wait stops and no sheet opens.
  */
-async function installReady(id) {
+function installReady(id, { sheet = (open) => open(), here = () => true } = {}) {
+  const now = installing.get(id);
+  if (now) return now;
+  const p = installOne(id, sheet, here).finally(() => installing.delete(id));
+  installing.set(id, p);
+  return p;
+}
+
+async function installOne(id, sheet, here) {
   const t = await readyApp(id);
   if (!t) return "refused";
   let capId = t.installedAs;
   if (!capId) {
+    // On its way already (started before a reload, or from its page): waited for, not started again.
     const going = installOnItsWay(await api("/builds?n=50&brief=1").catch(() => []), id);
     const p = going ? null : await api(`/hub/${enc(id)}/stage`, { method: "POST" });
     const needs = p?.asks.tools.some((x) => !x.installed && !x.optional);
     const b = going ?? (needs ? null : await api(`/bundles/${enc(p.token)}/install`, { method: "POST", body: { name: p.suggestedName, sample: false, schedules: (p.schedules ?? []).map((x) => x.operation) } }).catch((e) => (e.status === 409 ? null : Promise.reject(e))));
     if (!b) {
-      capId = (await installSheet(p, { from: "From Official Apps", stay: true }))?.capabilityId ?? null;
+      capId = (await sheet(() => installSheet(p, { from: "From Official Apps", stay: true, guide: true })))?.capabilityId ?? null;
     } else {
       const { buildId } = b;
       const look = () => api(`/builds/${enc(buildId)}`);
-      let done = await settled(look, OPEN_WAIT_MS);
+      let done = await settled(look, OPEN_WAIT_MS, { going: here });
       // Still going after the wait: it may yet go live, so it isn't called a failure, and Get started waits on (#679).
-      if (!done) {
+      if (!done && here()) {
         toast([toolRef(id, { shelf: [t] }), " is still installing"], { dot: "warn", action: ["See it", () => go(`#/b/${enc(buildId)}`)] });
-        done = await settled(look, INSTALL_WAIT_MS, { every: 2000 });
+        done = await settled(look, INSTALL_WAIT_MS, { every: 2000, going: here });
       }
       if (done && done.status !== "promoted") toast([toolRef(id, { shelf: [t] }), " wasn't installed"], { dot: "warn", ms: Infinity, dismiss: true, action: ["See why", () => go(`#/b/${enc(buildId)}`)] });
       capId = done?.status === "promoted" ? done.capabilityId : null;
@@ -187,9 +202,9 @@ async function installReady(id) {
   }
   invalidateCaps();
   if (!capId) return "not-now";
-  // What it asks for, allowed or not now: it's installed either way, and opening it asks again.
+  // What it asks for, allowed or not now: it's installed either way, and opening it asks again. Not over another page.
   const cap = await api(`/capabilities/${enc(capId)}`);
-  if (!cap.status.ready && cap.status.pendingGrants?.length) await grantsSheet(capId);
+  if (!cap.status.ready && cap.status.pendingGrants?.length && here()) await sheet(() => grantsSheet(capId));
   return "done";
 }
 

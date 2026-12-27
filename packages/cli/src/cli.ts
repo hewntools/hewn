@@ -202,7 +202,7 @@ async function hewnAnswers(ms = 0): Promise<boolean> {
  * supervisor's pid, the one that wrote supervisor.json) or any other on this port. `again`: the command to run after.
  */
 async function runningBeside(again: string): Promise<string | undefined> {
-  if (service.status().running) return undefined;
+  const st = service.status();
   const info = supervisorInfo(home);
   // `kill 0` sends nothing: it only asks whether the pid is there. A pid used again since isn't that Hewn.
   const alive = !!info?.pid && (() => {
@@ -212,8 +212,10 @@ async function runningBeside(again: string): Promise<string | undefined> {
       return false;
     }
   })();
-  const answers = !alive && (await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false));
-  return service.runningBeside({ serviceRunning: false, homeRoot: home.root, port, pid: alive ? info!.pid : undefined, answers, again });
+  // This home's workerd left from a stopped run answers too: the service's start stops it (doctor says the same).
+  const leftover = alive ? undefined : leftoverWorkerd(home.root);
+  const answers = !alive && leftover === undefined && (await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false));
+  return service.runningBeside({ serviceRunning: st.running, busLost: st.busLost === true, homeRoot: home.root, port, pid: alive ? info!.pid : undefined, leftover, answers, again });
 }
 
 /** `hewn setup` with nothing named: Hewn in the background, the agents here, the builder's sign-in, then Get started. */
@@ -226,10 +228,9 @@ async function firstSetup() {
     background: {
       // This Hewn's service: one installed for another home (HEWN_HOME) doesn't count.
       done: () => docker || (service.installed()?.homeRoot === home.root && service.status().running),
+      // A Hewn running in a terminal holds the port: the service's Hewn couldn't start beside it.
+      blocked: () => runningBeside("hewn setup"),
       run: async () => {
-        // A Hewn running in a terminal holds the port: the service's Hewn couldn't start beside it.
-        const beside = await runningBeside("hewn setup");
-        if (beside) return console.log(`✖ ${beside}`), false;
         try {
           service.install(service.defaultSpec(home.root, port));
           console.log(`✔ Hewn runs in the background: starts at login, restarts if it stops\n  log: ${service.logFile(home.root)}`);

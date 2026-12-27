@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 type Build = { status: string; capabilityId?: string };
-type Clock = { now: () => number; sleep: (ms: number) => Promise<void>; every?: number };
+type Clock = { now: () => number; sleep: (ms: number) => Promise<void>; every?: number; going?: () => boolean };
 type Listed = { buildId: string; kind: string; status: string; request?: { source?: { from: string; id: string } } };
 const { afterWait, installOnItsWay, settled, OPEN_WAIT_MS } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/install-wait.js"))) as {
   afterWait: (done: Build | null, at: { sheetOpen: boolean; stillHere: boolean }) => "tool" | "build" | null;
@@ -86,4 +86,11 @@ test("Get started's Install while that app's install is still on its way waits f
   for (const status of ["waiting", "open", "building", "validating"]) assert.equal(installOnItsWay([...builds, { buildId: "b-now", kind: "create", status, request: hub("habits") }], "habits")?.buildId, "b-now", status);
   assert.equal(installOnItsWay(builds, "plant-log")?.buildId, "b-other");
   assert.equal(installOnItsWay([], "habits"), null);
+});
+
+test("Get started's wait stops once the owner leaves it: no more looks, and null", async () => {
+  const r = run(["building"]);
+  const going = () => r.at() < 2000;
+  assert.equal(await settled(r.look, OPEN_WAIT_MS, { ...r.clock, going }), null);
+  assert.equal(r.looks(), 5);
 });

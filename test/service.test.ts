@@ -54,6 +54,8 @@ describe("service and doctor", () => {
     assert.equal(runningBeside(at), undefined, "nothing runs: the service installs");
     assert.equal(runningBeside({ ...at, serviceRunning: true, pid: 42, answers: true }), undefined, "the service itself runs: it's replaced as before");
     assert.equal(runningBeside({ ...at, pid: 42, answers: true }), "Hewn is running for /home/me/.hewn (pid 42), but not as a service. Stop it first (Ctrl-C in its terminal), then run hewn setup again.");
+    assert.equal(runningBeside({ ...at, pid: 42, busLost: true }), undefined, "the service's state can't be read: nothing said");
+    assert.equal(runningBeside({ ...at, answers: true, leftover: 77 }), undefined, "this home's workerd left from a stopped run: the service's start stops it");
     assert.equal(runningBeside({ ...at, answers: true, again: "hewn service install" }), "Something answers on port 7717, but not as the Hewn service: another Hewn or another program. Stop it first, or choose another port (HEWN_PORT), then run hewn service install again.");
   });
 
