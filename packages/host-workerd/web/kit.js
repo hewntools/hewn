@@ -215,6 +215,9 @@ export const withCommand = (text) => {
   });
   return el;
 };
+/** Text that ends a sentence, with one full stop: an error that brings its own isn't given a second ("No intake in this step."). */
+export const oneStop = (text) => (/[.!?…]$/.test(String(text).trim()) ? String(text).trim() : `${String(text).trim()}.`);
+
 /** "operation_failed: fetch_tonight@1 failed: NOAA is unreachable" → "NOAA is unreachable": the tool's own words, without the call's prefixes. */
 export const runFailure = (outcome, operation = "") => {
   const said = String(outcome ?? "").replace(/^\w+: /, "");

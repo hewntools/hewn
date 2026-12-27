@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Review of an agent's change: what's new, and what else changes.
-import { actorLabel, ago, andList, api, builderLabel, capRef, h, pixelGlyph, requestRows, restOf, rowCells, summaryOf, withCode } from "../kit.js";
+import { actorLabel, ago, andList, api, builderLabel, capRef, h, oneStop, pixelGlyph, requestRows, restOf, rowCells, summaryOf, withCode } from "../kit.js";
 import { put } from "./frame.js";
 import { grantRow, grantText, hostOf, inSentence, perCall, providerKeyBlock, secretLabel, settingLabel, settingRow, tierModel, wontRun } from "./grants.js";
 import { privateHost } from "./hosts.js";
@@ -95,10 +95,15 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
   const modelSlot = h("div", {});
   const fromSettings = [];
   let modelReady = !a.modelProblem;
-  // What's still empty, by the words the rows use: a setting by its label, a key by its name.
+  // Every secret it asks for, set or not: one of two or more is named so the owner can tell them apart.
+  const keyNames = [...new Set([...a.grants.filter((g) => g.startsWith("secret:")).map((g) => g.slice(7)), ...a.keys.map((k) => k.name)])];
+  // Two or more among all the version declares (`secretNames`), so a second one asked for alone is still named in words.
+  const allSecrets = a.secretNames ?? keyNames;
+  // What's still empty, by the words the rows use: a setting by its label, a secret as Hewn names it ("the Tally
+  // secret"; one of two or more says which, "the Tally secret (Webhook token)").
   const words = (n) => {
     const s = a.settings.find((x) => x.name === n);
-    return s ? inSentence(settingLabel(s.description, n), name) : n;
+    return s ? inSentence(settingLabel(s.description, n), name) : `the ${secretLabel(n, name, allSecrets)}`;
   };
   const unset = () => [...fields].filter(([, { input }]) => !input.value.trim()).map(([n]) => words(n));
   const refresh = () => {
@@ -119,17 +124,12 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     const stops = wontRun(name, { wants: off.filter((g) => !optional.has(g)).map(item), model: !modelSlot.hidden && !!a.model && !modelReady, change: isChange }, all);
     const lines = [
       ...stops,
-      // Allow waits for a value it can't run without: the warning says why the button is off. A change waits, and the
-      // version live now keeps working meanwhile.
+      // Allow waits for a value it can't run without: the warning says why the button is off, in one sentence.
       ...(empty.length
         ? [
             isChange
-              ? // The version live now keeps working while it waits, unless what's switched off stops it once it's live.
-                [
-                  `This change goes live once ${andList(empty)} ${empty.length === 1 ? "is" : "are"} filled in, so Allow waits until ${empty.length === 1 ? "it is" : "they are"}.`,
-                  ...(stops.length ? [] : [" ", capRef(all?.get(b.capabilityId) ?? { id: b.capabilityId, name }, b.capabilityId), " keeps working as it is."]),
-                ]
-              : `${wontRun(name, { unset: empty }, all)[0]} Allow waits until ${empty.length === 1 ? "it is" : "they are"}.`,
+              ? `Allow waits until ${andList(empty)} ${empty.length === 1 ? "is" : "are"} filled in.`
+              : `${wontRun(name, { unset: empty }, all)[0].replace(/\.$/, "")}, so Allow waits until ${empty.length === 1 ? "it is" : "they are"}.`,
           ]
         : []),
     ];
@@ -146,13 +146,11 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
   let modelSub = null;
   const keyField = (key) => {
     if (a.signIn || !a.keys.some((k) => k.name === key)) return null;
-    const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste value", "aria-label": secretLabel(key, name, keyNames), oninput: change });
+    const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste value", "aria-label": secretLabel(key, name, allSecrets), oninput: change });
     fields.set(key, { input, key: true });
     return input;
   };
-  // Its secrets, each named as its app names it ("GitHub secret", numbered when there are more).
-  const keyNames = [...new Set([...a.grants.filter((g) => g.startsWith("secret:")).map((g) => g.slice(7)), ...a.keys.map((k) => k.name)])];
-  const ctx = { all, picks, onChange: change, keyField, model: a.model, m, modelSwitch: true, tool: name, secrets: keyNames };
+  const ctx = { all, picks, onChange: change, keyField, model: a.model, m, modelSwitch: true, tool: name, secrets: allSecrets };
   const grantRows = a.grants
     .filter((g) => !g.startsWith("secret:"))
     .map((g) => {
@@ -179,7 +177,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     if (k && !a.signIn) keyFill.push(grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: k.description }, ctx));
     else {
       const parts = grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: a.signIn ? "You sign in to the service after Allow, and the secret it sends back is kept." : "Already stored" }, ctx);
-      parts.main = h("span", {}, `Use the ${secretLabel(key, name, keyNames)}`);
+      parts.main = h("span", {}, `Use the ${secretLabel(key, name, allSecrets)}`);
       keyUse.push(parts);
     }
   }
@@ -213,8 +211,6 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
       fillRows.length > 0 && [h("div", { class: "eyebrow" }, "Fill in"), requestRows(fillRows)],
       wantRows.length > 0 && [h("div", { class: "eyebrow" }, "It wants to"), requestRows(wantRows)],
       modelSlot,
-      keyFill.length > 0 && h("div", { class: "small faint" }, "Secrets are kept encrypted, and agents never see them."),
-      h("div", { class: "small faint" }, picks.size ? "Allow gives it what's switched on, and you can take access back on the Info page of the app." : "You can take access back on the Info page of the app."),
     ),
     warning,
     values: () => {
@@ -274,8 +270,8 @@ const unreadWords = (why) =>
   why === NO_READER
     ? { text: ["The code can't be read because no builder is set up to read it, so choose one in ", h("a", { href: "#/settings/ai" }, "Settings › AI"), "."], again: "Run a scan" }
     : why.startsWith(DIDNT_FINISH)
-      ? { text: [`The read didn't finish: ${why.slice(DIDNT_FINISH.length)}.`], again: "Read it again" }
-      : { text: [`The code wasn't read: ${why}.`], again: "Run a scan" };
+      ? { text: ["The read didn't finish."], again: "Read it again" }
+      : { text: [oneStop(`The code wasn't read: ${why}`)], again: "Run a scan" };
 /**
  * What your builder read in a submission's code, a section of its own on the card (as the screen's is): its head
  * says what it found (warnings, all clear, or read in part: files left out, never all clear) and who read it when,

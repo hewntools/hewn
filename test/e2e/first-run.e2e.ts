@@ -1029,7 +1029,7 @@ try {
       await install.getByText("Reach api.github.com").waitFor();
       await install.getByText("GITHUB_TOKEN").first().waitFor();
       await install.getByRole("button", { name: "Cancel" }).click();
-      await getStarted().getByText("Stopped there. What's done stays done").waitFor();
+      await getStarted().getByText("Stopped here.", { exact: true }).waitFor();
       const has = (id: string) => page.evaluate((x: string) => fetch(`/api/capabilities/${x}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.status), id);
       if ((await has("github")) !== 404) throw new Error("GitHub was installed after Cancel");
       // Installed: its token sheet, Hewn's own, with where to make one and no field in Get started's screen.
@@ -1051,7 +1051,7 @@ try {
       if (await getStarted().locator("input").count()) throw new Error("Get started's screen has a field");
       await page.screenshot({ path: shot("get-started-connect-key") });
       await key.getByRole("button", { name: "Not now" }).click();
-      await getStarted().getByText("Stopped there. What's done stays done").waitFor();
+      await getStarted().getByText("Stopped here.", { exact: true }).waitFor();
       // Again: the connection is there, so the token sheet comes next, with no install sheet.
       await getStarted().getByRole("button", { name: "Connect GitHub…" }).click();
       await key.waitFor();
@@ -1070,7 +1070,7 @@ try {
         try {
           await field.fill("github_pat_e2e");
           await key.getByRole("button", { name: "Save" }).click();
-          await said.filter({ hasText: refused ? "GitHub refused the secret." : "GitHub couldn't be reached to check the token. It's saved: press Save to check again." }).waitFor();
+          await said.filter({ hasText: refused ? "GitHub refused the secret." : "GitHub couldn't be reached, so the secret is saved without a check, and Save tries the check again." }).waitFor();
           if ((await field.inputValue()) !== (refused ? "" : "github_pat_e2e")) throw new Error(`after ${refused ? "a refusal" : "no reach"}, the field holds "${await field.inputValue()}"`);
           if (!(await key.isVisible())) throw new Error("the token sheet closed");
         } finally {
@@ -1360,7 +1360,7 @@ try {
 
     // A model key: the provider, then its key sheet. A key typed and cancelled: not now, no key kept.
     await setUp("A model secret, for apps that think").click();
-    await dialog("A model secret").getByText("Anthropic").click();
+    await dialog("Model secret").getByText("Anthropic").click();
     const key = dialog("Anthropic secret");
     await key.getByRole("textbox", { name: "Secret" }).or(key.locator("input[type=password]")).first().fill("sk-ant-e2e-partial");
     await page.screenshot({ path: shot("get-started-sheet-key") });
@@ -11294,17 +11294,15 @@ export const operations = {
     const yes = card.getByRole("button", { name: "Allow", exact: true });
     if (!(await yes.isDisabled())) throw new Error("Allow is on with CITY empty");
     // Why Allow is off, in the warning beside it.
-    // A change: it waits for CITY, and the version live now keeps working.
-    const warning = card.locator(".notice.warn", { hasText: "once your city is filled in" });
-    // The tool is named with its glyph (an icon with no pixel glyph has its letters: the pattern lets them be).
-    await warning.getByText(/^This change goes live once your city is filled in, so Allow waits until it is\. (UC)?UI Counter keeps working as it is\.$/).waitFor();
-    await warning.locator(".cap-ref", { hasText: /^(UC)?UI Counter$/ }).waitFor();
+    // A change: it waits for CITY, in one sentence.
+    const warning = card.locator(".notice.warn", { hasText: "until your city is filled in" });
+    await warning.getByText("Allow waits until your city is filled in.", { exact: true }).waitFor();
     // Switched off, the warning names what won't work (and the row says so); back on, neither does.
     await hostRow.locator("input.switch").uncheck();
     // A change to a tool that works now: switched off, the whole tool stops (a tool not ready takes no calls).
     await card.locator(".notice.warn").getByText(/Once it's live, (UC)?UI Counter stops working until you allow it to reach api\.example\.com, on the Info page\./).waitFor();
     // CITY is still empty: the change waits for it, and "keeps working" isn't said beside "stops working".
-    await card.locator(".notice.warn").getByText("This change goes live once your city is filled in, so Allow waits until it is.", { exact: true }).waitFor();
+    await card.locator(".notice.warn").getByText("Allow waits until your city is filled in.", { exact: true }).waitFor();
     await hostRow.getByText(/Switched off: (UC)?UI Counter stops working without it\./).waitFor();
     await hostRow.locator("input.switch").check();
     if (await card.getByText("allow it to reach api.example.com").count()) throw new Error("the switched-off warning stays after switching it back on");
