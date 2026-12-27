@@ -254,6 +254,9 @@
   $("change").addEventListener("click", showPick);
   $("pick-cancel").addEventListener("click", showList);
 
+  // The eyebrow names Notion with its glyph, as Hewn names a connection.
+  if (window.hewnCapRef) $("from").replaceChildren("From ", window.hewnCapRef("Notion", { ...NOTION, size: 16 }));
+
   (async () => {
     const r = await call("backlog", {});
     if (r.error) return toast(r.error);

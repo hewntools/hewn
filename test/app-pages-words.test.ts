@@ -206,6 +206,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       const seen = () => until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); if (!e || e.hidden) return ""; const f = document.querySelector("#fetch-share"); return JSON.stringify([document.querySelector("#fetch-error-text").textContent, f.hidden, f.querySelector("summary").textContent, f.querySelector("p").textContent, f.querySelectorAll("a, .cap-ref").length]); })()`));
       await page.goto(site.url, 800);
       assert.deepEqual(JSON.parse(await seen()), [NOT_SHARED, false, "How to share the database", "In Notion, open the database, then ••• › Connections, and add the connection.", 0]);
+      assert.equal(await page.eval<string>(`[document.querySelector("#from").textContent, !!document.querySelector("#from .cap-ref .app-icon svg")].join(" ")`), "From Notion true", "the eyebrow names Notion with its glyph");
       error = "Notion couldn't be read.";
       await page.goto(site.url, 800);
       assert.deepEqual(JSON.parse(await seen()).slice(0, 2), ["Notion couldn't be read.", true], "the step only for a database not shared");

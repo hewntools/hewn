@@ -93,5 +93,16 @@
 .said { min-width: 0; }
 .said > p { margin: 0; }
 .share-fold { margin: 4px 0 0; font-size: var(--fs-sm); }
-.share-fold > summary { cursor: pointer; font-weight: 600; width: fit-content; }
+/* Quiet, as the Why and Full description folds in Hewn. */
+.share-fold > summary { cursor: pointer; color: var(--text-2); width: fit-content; }
 .share-fold > p { margin: 4px 0 0; }
+@media (max-width: 480px) {
+  /* On a phone the fold takes the width under the line, and Try again stays beside the first line. */
+  .notice:has(.share-fold:not([hidden])) { display: grid; grid-template-columns: [dot] auto [text] 1fr [act] auto; align-items: start; }
+  .notice.named:has(.share-fold:not([hidden])) { grid-template-columns: [text] 1fr [act] auto; }
+  .notice:has(.share-fold:not([hidden]))::before { grid-column: dot; grid-row: 1; }
+  .notice:has(.share-fold:not([hidden])) .said { display: contents; }
+  .notice:has(.share-fold:not([hidden])) .said > p { grid-column: text; grid-row: 1; min-width: 0; }
+  .notice:has(.share-fold:not([hidden])) > button { grid-column: act; grid-row: 1; }
+  .notice:has(.share-fold:not([hidden])) .share-fold { grid-column: text / -1; grid-row: 2; }
+}
