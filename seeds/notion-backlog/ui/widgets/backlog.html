@@ -69,7 +69,7 @@
     {{#unpicked}}<p class="hint">Open the app to pick a Notion database as your backlog.</p>{{/unpicked}}
     {{#unread}}<p class="hint">Open the app to read Notion.</p>{{/unread}}
     {{#none}}<p class="calm">Nothing open</p>{{#doneWord}}<p class="hint">{{doneWord}}</p>{{/doneWord}}{{/none}}
-    {{#failed}}<p class="warn">Notion couldn't be read. Open the app.</p>{{/failed}}
+    {{#failed}}<p class="warn">Notion couldn't be read, so open the app to see why.</p>{{/failed}}
     <div class="rows">
       {{#m}}<div class="row"><span class="box" data-run="tick@1" data-input='{"id": {{id}}}' aria-label="Tick off {{title}}"></span><p class="title">{{title}}</p><span class="tag">{{tag}}</span></div>{{/m}}
     </div>
@@ -82,7 +82,7 @@
     {{#unpicked}}<p class="lead">No database yet</p><p class="hint">Open the app to pick a Notion database.</p>{{/unpicked}}
     {{#unread}}<p class="lead">Not read yet</p><p class="hint">Open the app to read Notion.</p>{{/unread}}
     {{#none}}<p class="calm">Nothing open</p>{{#doneWord}}<p class="hint">{{doneWord}}</p>{{/doneWord}}{{/none}}
-    {{#failed}}<p class="warn">Notion couldn't be read. Open the app.</p>{{/failed}}
+    {{#failed}}<p class="warn">Notion couldn't be read, so open the app to see why.</p>{{/failed}}
     {{#count}}<div class="rows">
       {{#l}}<div class="row"><span class="box" data-run="tick@1" data-input='{"id": {{id}}}' aria-label="Tick off {{title}}"></span><p class="title">{{title}}</p><span class="tag">{{tag}}</span></div>{{/l}}
     </div>{{/count}}

@@ -12,9 +12,9 @@ const VERSIONS = { add_idea: 3, update_idea: 3, add_note: 3, delete_note: 1, get
 // that can't be reached; none of them touches real data.
 const preview = new URLSearchParams(location.search).get("preview");
 const PREVIEW_NOTICE = {
-  demo: "Preview with sample ideas. Nothing here is saved.",
-  empty: "Preview of an empty tracker. Nothing here is saved.",
-  error: "Preview of a tracker that can't be reached. Nothing here is saved.",
+  demo: "Preview with sample ideas, where nothing is saved.",
+  empty: "Preview of an empty tracker, where nothing is saved.",
+  error: "Preview of a tracker that can't be reached, where nothing is saved.",
 };
 const fake = preview in PREVIEW_NOTICE ? createFakeBackend(preview) : null;
 
@@ -361,7 +361,7 @@ function renderBoard() {
     boardWrap.replaceChildren(h("div", { class: "first-run" },
       bulbGlyph(),
       h("strong", {}, "No ideas yet"),
-      h("p", {}, "Type one in the box above and press Enter. A title is enough. It starts in Raw."),
+      h("p", {}, "A title is enough, and new ideas start in Raw."),
       h("button", { type: "button", class: "primary", onclick: () => qTitle.focus() }, "Add an idea"),
     ));
     return;
@@ -393,7 +393,7 @@ function lane(s, off = false) {
   return h("section", { class: `lane st-${s}${off ? " off-lane" : ""}`, "data-drop": s, "aria-label": LABEL[s] },
     h("h2", {}, h("i", { "aria-hidden": "true" }), LABEL[s], h("span", { class: "n" }, String(ideas.length))),
     h("div", { class: "cards" }, ...ideas.map(card)),
-    off && !ideas.length ? h("p", { class: "lane-empty" }, `Nothing is ${LABEL[s].toLowerCase()}. Drop a card here to move it.`) : "",
+    off && !ideas.length ? h("p", { class: "lane-empty" }, `Nothing is ${LABEL[s].toLowerCase()}, and a card dropped here moves to ${LABEL[s]}.`) : "",
   );
 }
 
@@ -406,7 +406,7 @@ function card(idea) {
     ...idea.tags.slice(0, MAX_CARD_TAGS).map((t) => h("span", { class: "tg" }, t)),
     idea.tags.length > MAX_CARD_TAGS ? h("span", { class: "tg" }, `+${idea.tags.length - MAX_CARD_TAGS}`) : null,
   ].filter(Boolean);
-  const el = h("button", { type: "button", class: "icard", "data-id": idea.id, "aria-label": `${idea.title}, ${LABEL[idea.status]}. Opens the idea.` },
+  const el = h("button", { type: "button", class: "icard", "data-id": idea.id, "aria-label": `Open ${idea.title}, ${LABEL[idea.status]}` },
     h("span", { class: "it" }, idea.title),
     meta.length ? h("span", { class: "im" }, ...meta) : null,
   );
@@ -734,10 +734,10 @@ function renderDetail(d) {
       h("div", { class: "d-sub" },
         at < 0 ? statusPill(cur) : "",
         h("span", {
-          // copy-ok: a tooltip, where details go
+          // copy-ok-sentences: a tooltip, where details go
           title: `Since ${fullDate(detail.data.status_changed_at)}. Added ${fullDate(detail.data.created_at)}.`,
         },
-          `${LABEL[cur]} since ${ago(detail.data.status_changed_at)}. Added ${ago(detail.data.created_at)}.`),
+          `${LABEL[cur]} since ${ago(detail.data.status_changed_at)}, added ${ago(detail.data.created_at)}.`),
       ),
     );
   };

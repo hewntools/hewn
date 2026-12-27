@@ -353,7 +353,7 @@ const KEY_KEPT = {
 
 /** After Allow: what happens now, and where it changes later. */
 function setSentence() {
-  return ["These are set. Change them later in ", el("a", { href: "/#/settings/ai" }, "Settings › AI"), ", and each agent in ", el("a", { href: "/#/agents" }, "Agents"), "."];
+  return ["These are set, and you change them in ", el("a", { href: "/#/settings/ai" }, "Settings › AI"), " and each agent in ", el("a", { href: "/#/agents" }, "Agents"), "."];
 }
 
 const SCREENS = {
@@ -529,7 +529,7 @@ const SCREENS = {
 
   builder: () => {
     const chosen = progress.done.includes("builder");
-    const said = el("p", { class: "said", role: "status" }, chosen ? "Your builder is chosen. Change it here, or later in Settings." : "");
+    const said = el("p", { class: "said", role: "status" }, chosen ? "Your builder is chosen, and you can change it here or later in Settings." : "");
     const choose = el("button", { class: chosen ? "" : "primary" }, chosen ? "Choose another…" : "Choose who builds…");
     choose.addEventListener("click", async () => {
       const answer = await window.hewn.ask("builder");
@@ -693,7 +693,7 @@ const SCREENS = {
         "details",
         { class: "fine" },
         el("summary", {}, "What the stops mean"),
-        // copy-ok: a fold body, where details go
+        // copy-ok-sentences: a fold body, where details go
         el("p", { class: "small muted" }, "Say you ask Claude Code to ", el("q", {}, "add a weekly chart to my issue tracker"), ". Claude Code writes the change, then it's checked: the tests must pass and none of your data may be lost."),
         el("ul", { class: "small muted" }, ...STYLES.map((s) => meaning(s.name, s.line))),
         el("ul", { class: "small muted" }, meaning("Code read", "Your builder reads the change and says what it does with your data."), meaning("Second look", "For a new app, the page gets a critique, then the details.")),
