@@ -879,6 +879,14 @@ textarea.instructions { width: 100%; min-height: 160px; resize: vertical; }
 body:has(dialog[open]) .feedback-strip { visibility: hidden; }
 .fix-slot { padding: 0 var(--s6) var(--s2); } /* "Ask builder to fix this", under a tool's bar */
 .fix-bar { align-items: center; }
+/* On a phone the line and its Why take the width, and the ask sits under them on the right. */
+@media (max-width: 640px) {
+  .fix-bar { display: grid; grid-template-columns: auto 1fr auto; align-items: start; column-gap: var(--s3); row-gap: var(--s2); }
+  .fix-bar::before { grid-column: 1; grid-row: 1; }
+  .fix-bar > .grow { grid-column: 2; grid-row: 1; min-width: 0; }
+  .fix-bar > .icon-only { grid-column: 3; grid-row: 1; }
+  .fix-bar > :not(.grow):not(.icon-only) { grid-column: 2 / 4; grid-row: 2; justify-self: end; }
+}
 
 /* A page on its way (the one before stays until it's ready): a thin bar along the top. */
 body.routing::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent) no-repeat; background-size: 40% 100%; animation: route-bar 1.1s var(--ease) infinite; pointer-events: none; }
