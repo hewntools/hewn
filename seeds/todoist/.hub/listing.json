@@ -13,7 +13,7 @@
     },
     {
       "version": 2,
-      "line": "Reopen a task ticked off",
+      "line": "Reopen a task ticked off, and setup steps for its secret",
       "date": "2026-12-26"
     }
   ],

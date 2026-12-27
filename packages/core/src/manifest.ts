@@ -2,10 +2,10 @@
 import { Validator } from "@cfworker/json-schema";
 
 // The contract's types and constants live in the spec (Apache-2.0); the checks below are the host's.
-import { RUNTIME_PROFILES, WIDGET_SIZES, MODEL_TIERS, MODEL_PROVIDERS, HEALTH_STATUSES, CONNECT_OUTPUT, HEALTH_OUTPUT, SAMPLE_COUNT_OUTPUT, SAMPLE_REMOVE_OUTPUT, SIDE_EFFECTS } from "@hewntools/spec/manifest.ts";
-import type { RuntimeProfile, JSONSchema, SideEffect, OperationManifest, CapabilityManifest, WidgetSize, WidgetManifest, ModelTier, ModelProvider, ModelRequirement, ToolSource } from "@hewntools/spec/manifest.ts";
-export { RUNTIME_PROFILES, WIDGET_SIZES, MODEL_TIERS, MODEL_PROVIDERS, HEALTH_STATUSES, CONNECT_OUTPUT, HEALTH_OUTPUT, SIDE_EFFECTS };
-export type { RuntimeProfile, JSONSchema, SideEffect, OperationManifest, CapabilityManifest, WidgetSize, WidgetManifest, ModelTier, ModelProvider, ModelRequirement, ToolSource };
+import { RUNTIME_PROFILES, WIDGET_SIZES, MODEL_TIERS, MODEL_PROVIDERS, HEALTH_STATUSES, CONNECT_OUTPUT, HEALTH_OUTPUT, SAMPLE_COUNT_OUTPUT, SAMPLE_REMOVE_OUTPUT, SIDE_EFFECTS, SECRET_SUGGESTIONS } from "@hewntools/spec/manifest.ts";
+import type { RuntimeProfile, JSONSchema, SideEffect, OperationManifest, CapabilityManifest, WidgetSize, WidgetManifest, ModelTier, ModelProvider, ModelRequirement, ToolSource, SecretStep, SecretSuggestion } from "@hewntools/spec/manifest.ts";
+export { RUNTIME_PROFILES, WIDGET_SIZES, MODEL_TIERS, MODEL_PROVIDERS, HEALTH_STATUSES, CONNECT_OUTPUT, HEALTH_OUTPUT, SIDE_EFFECTS, SECRET_SUGGESTIONS };
+export type { RuntimeProfile, JSONSchema, SideEffect, OperationManifest, CapabilityManifest, WidgetSize, WidgetManifest, ModelTier, ModelProvider, ModelRequirement, ToolSource, SecretStep, SecretSuggestion };
 
 /** The grant a model requirement becomes: "model:standard" or "model:anthropic/claude-sonnet-5-5". */
 export const modelGrant = (r: ModelRequirement) => `model:${r.model ?? r.tier}`;
@@ -34,6 +34,8 @@ export const ABI_FEATURES: AbiFeature[] = [
   { name: 'a widget\'s "layout"', since: "2.8", used: (m) => (m.widgets ?? []).some((w) => w.layout !== undefined) },
   { name: 'the widget size "strip"', since: "2.8", used: (m) => (m.widgets ?? []).some((w) => w.sizes.includes("strip")) },
   { name: '"optional" in requires.capabilities', since: "2.9", used: (m) => (m.requires?.capabilities ?? []).some((c) => c.optional !== undefined) },
+  { name: '"steps" in requires.secrets', since: "2.9", used: (m) => (m.requires?.secrets ?? []).some((s) => s.steps !== undefined) },
+  { name: '"afterSave" in requires.secrets', since: "2.9", used: (m) => (m.requires?.secrets ?? []).some((s) => s.afterSave !== undefined) },
   { name: '"link"', since: "2.9", used: (m) => m.link !== undefined },
   { name: '"sampleData"', since: "2.9", used: (m) => m.sampleData !== undefined },
 ];

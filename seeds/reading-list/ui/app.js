@@ -111,7 +111,7 @@
     for (const b of books.filter((x) => x.cover === "not_fetched" && !asked.has(x.bookId))) {
       asked.add(b.bookId);
       const r = await api("fetch_cover", { bookId: b.bookId });
-      if (!r.result) continue; // Open Library unreachable: the drawn cover stays, and the next visit asks again
+      if (!r.result || r.result.unavailable) continue; // Open Library unreachable: the drawn cover stays, and the next visit asks again
       b.cover = r.result.cover ? "found" : "missing";
       if (r.result.cover) coverSrc.set(b.bookId, srcOf(r.result.cover));
       paintCovers();
@@ -475,10 +475,13 @@
     const rated = inYear.filter((b) => b.rating);
     const avg = rated.length ? rated.reduce((s, b) => s + b.rating, 0) / rated.length : null;
     const fig = (cls, value, label, extra) => el("div", { class: "fig " + cls }, el("span", { class: "v" }, value, extra || null), el("span", { class: "l", text: label }));
+    // replaceChildren writes a null as the text "null": a figure with nothing to show is left out.
     box.replaceChildren(
-      fig("books", String(inYear.length), inYear.length === 1 ? "book finished" : "books finished"),
-      pages ? fig("pages", num.format(pages), "pages read") : null,
-      avg != null ? fig("avg", avg.toFixed(1), rated.length === 1 ? "rating" : "average rating", stars(Math.round(avg), 12)) : null,
+      ...[
+        fig("books", String(inYear.length), inYear.length === 1 ? "book finished" : "books finished"),
+        pages ? fig("pages", num.format(pages), "pages read") : null,
+        avg != null ? fig("avg", avg.toFixed(1), rated.length === 1 ? "rating" : "average rating", stars(Math.round(avg), 12)) : null,
+      ].filter(Boolean),
     );
     const start = new Date(y, 0, 1);
     const end = y === thisYear ? parseDay(todayIso()) : new Date(y, 11, 31);

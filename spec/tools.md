@@ -74,7 +74,7 @@ The `abi` field says which version of the contract the tool is written against. 
 | 2.6 | `config[].suggested` |
 | 2.7 | `license` (the host's to write, when the owner shares the tool) |
 | 2.8 | A widget's `layout` (a [widget the tool draws](#a-widget-the-tool-draws-since-28)), and the widget size `strip` |
-| 2.9 | `requires.capabilities[]` `optional`: [another tool it works with but doesn't need](#a-tool-it-can-do-without-since-29); `sampleData` and `ctx.sample`: [sample data the owner can remove](#removing-sample-data-since-29) |
+| 2.9 | `requires.capabilities[]` `optional`: [another tool it works with but doesn't need](#a-tool-it-can-do-without-since-29); `requires.secrets[]` `steps` and `afterSave`: [how to get the secret](#a-secrets-setup-steps-since-29); `sampleData` and `ctx.sample`: [sample data the owner can remove](#removing-sample-data-since-29) |
 
 Declare the lowest version whose features you use. The history is also in [`src/abi.ts`](src/abi.ts) (`ABI_HISTORY`).
 
@@ -334,6 +334,28 @@ A connection:
 - has no UI and no widgets.
 
 Keep connections generic (`list_issues`, `create_issue`); use-case logic belongs in the tools that call them.
+
+### A secret's setup steps (since 2.9)
+
+A secret can say how to get it, as `steps`: one to eight short sentences, each with an optional `link` (`https://`). Put the words the link goes on in square brackets, as in `"Open [BotFather], and press Start."`: the sheet shows them as the link, with ↗ and the link's host after them (`BotFather ↗ t.me`), so every link shows where it goes. The sheets that ask for the secret show the steps numbered, with "Paste the token here." (or "the key") as the last, and no description above them. Keep `description` to what the secret is, for agents and for a sheet without steps.
+
+A step can carry `suggest`, a value the sheet offers to copy at that step. `bot_username` is a fresh Telegram bot username that's likely free, such as `hewn_family_k7q2m_bot`.
+
+`afterSave` is one sentence the sheets show under the paste box, for what's left to do once the secret is saved.
+
+```json
+"secrets": [{
+  "name": "BOT_TOKEN",
+  "description": "Your bot's token, from Telegram's BotFather",
+  "steps": [
+    { "text": "Open [BotFather], Telegram's own bot for making bots, and press Start.", "link": "https://t.me/BotFather" },
+    { "text": "Send it /newbot, then give your bot a name." },
+    { "text": "Give it a username that ends in bot. This one is likely free:", "suggest": "bot_username" },
+    { "text": "BotFather answers with your bot's token. Copy it." }
+  ],
+  "afterSave": "Once it's saved, open its page to pair your chat."
+}]
+```
 
 ## Config (since 2.1)
 
@@ -630,8 +652,8 @@ else render(out.result);                 // { capabilityId, operation, result }
 - `"passkey"`: a passkey for this device
 - `"backupFolder"`: the backup folder
 - `"connect"` with `{ service }`: one of the Official connections, its key, then the Official tool made for it
-- `"install"` with `{ app }`: one of the Official Apps (not a connection), installed with its install sheet's defaults: its name, no sample data, its suggested schedules on. Only the sheet where the owner allows what it asks for opens. When the defaults can't install it (a tool it needs is missing, or its name is taken), its install sheet opens.
-- `"open"` with `{ app }`: one of the Official Apps that's installed, opened as from Home. `"refused"` when it isn't installed.
+- `"install"` with `{ app }`: one of the Official Apps (not a connection), installed with its install sheet's defaults: its name, no sample data, its suggested schedules on. Only the sheet where the owner allows what it asks for opens. When the defaults can't install it (a tool it needs is missing, or its name is taken), its install sheet opens. While an install of that app is already on its way, the ask waits for it and starts no other.
+- `"open"` with `{ app }`: one of the Official Apps that's installed, opened as from Home, also while another app installs. `"refused"` when it isn't installed.
 - `"usage-counts"`: the usage counts' question, which a hosted Hewn answers `"done"` without asking
 
 These are the sheets Settings, Agents, Models and Connections open. It resolves to `"done"` once the owner chose, sent or finished the step, and `"not-now"` when they closed the sheet or the step isn't done (a key that didn't pass, an address not set yet). The screen hears nothing of what they chose or wrote: no address, key or folder. The usage counts' question resolves to `"done"` once it's asked, whatever the answer, and to `"refused"` when a yes couldn't be saved. A sheet is drawn over the screen, which can't reach or press it, and one is open at a time: an ask while one is open, or one without a click, is `"refused"`. A step with nothing to do on this Hewn (on a hosted one: the address, backups and models) is `"refused"` too. A `service` whose connection isn't one of the Official Tools is `"refused"`.

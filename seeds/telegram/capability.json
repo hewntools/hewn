@@ -20,7 +20,15 @@
     "secrets": [
       {
         "name": "TELEGRAM_BOT_TOKEN",
-        "description": "Your bot's token. In Telegram, write /newbot to @BotFather, pick a name and a username for the bot, and paste the token it gives you (it looks like 123456789:AA…). The connection's health then shows a link with a pairing code: open it and press Start, and your chat is the one it sends to."
+        "description": "Your bot's token, from Telegram's BotFather. Once it's saved, the connection's page shows a link with a pairing code: open it and press Start, and your chat is the one it sends to.",
+        "steps": [
+          {"text": "[Get Telegram] on your phone or computer, and sign up with your phone number.", "link": "https://telegram.org/apps"},
+          {"text": "Open [BotFather], Telegram's own bot for making bots, and press Start.", "link": "https://t.me/BotFather"},
+          {"text": "Send it /newbot, then give your bot a name, such as Hewn."},
+          {"text": "Give it a username that ends in bot. This one is likely free:", "suggest": "bot_username"},
+          {"text": "BotFather answers with your bot's token, a long line with a colon in it. Copy it."}
+        ],
+        "afterSave": "Once it's saved, open its page to pair your chat."
       }
     ]
   },
@@ -57,7 +65,7 @@
     },
     {
       "name": "send_message",
-      "description": "Send a message to your own chat with the bot, as plain text (no formatting, no link previews). There is no destination to give: messages only reach your chat. `silent` sends it without a sound.",
+      "description": "Send a message to your own chat with the bot, with no link previews. There is no destination to give: messages only reach your chat. `silent` sends it without a sound. `html` sends `text` with Telegram's HTML formatting: <b>, <i>, <blockquote>, and <a href=\"…\"> only to an http:// or https:// address that is also the link's words (<a href=\"https://example.com\">https://example.com</a>). A link any other way fails the call, and any other tag shows as written. With `html`, write & < > in the words as &amp; &lt; &gt;. Without it the text goes as plain text. A message holds 4096 characters as Telegram shows them: tags don't count, and an entity counts as the character it stands for.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -70,10 +78,15 @@
           "text": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 4096
+            "maxLength": 65536,
+            "description": "At most 4096 characters as Telegram shows them. With `html` the text itself may be longer, up to 65536, since tags and entities don't count."
           },
           "silent": {
             "type": "boolean"
+          },
+          "html": {
+            "type": "boolean",
+            "description": "Read `text` as Telegram's HTML: <b>, <i>, <blockquote>, and <a href=\"…\"> to an http:// or https:// address written out as its words. A link any other way fails the call, and any other tag shows as written. Write & < > in the words as &amp; &lt; &gt;, and \" inside href as &quot;. Without it the text goes as it is."
           }
         }
       },

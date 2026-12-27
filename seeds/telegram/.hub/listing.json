@@ -8,7 +8,7 @@
   "versions": [
     {
       "version": 1,
-      "line": "Sends to your own chat",
+      "line": "Sends to your own chat, with setup steps for its secret",
       "date": "2026-12-22"
     }
   ],
@@ -45,7 +45,7 @@
     ]
   },
   "secret": {
-    "title": "Your bot's token",
+    "title": "Telegram secret",
     "kind": "From @BotFather · you make the bot in Telegram",
     "can": [
       {

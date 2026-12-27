@@ -225,6 +225,32 @@ export const dayLabel = (iso) => {
   return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 };
 export const enc = encodeURIComponent;
+/** A sentence's end: . ! or ? before a space or the end, but not the dot of e.g., i.e., etc., vs. or cf. */
+const FIRST_SENTENCE = /^[\s\S]+?(?<!\b(?:e\.g|i\.e|etc|vs|cf))[.!?](?=\s|$)/i;
+/** A description's first sentence (cut at 200 characters), and the rest. */
+export const summaryOf = (d) => {
+  const t = (d ?? "").trim();
+  const first = FIRST_SENTENCE.exec(t)?.[0] ?? t;
+  return first.length > 200 ? `${first.slice(0, 199).replace(/\s+\S*$/, "")}…` : first;
+};
+export const restOf = (d) => {
+  const t = (d ?? "").trim();
+  const first = FIRST_SENTENCE.exec(t)?.[0] ?? t;
+  return first.length > 200 ? t : t.slice(first.length).trim();
+};
+/**
+ * An operation's description where the owner reads it (Info, a connection's page, Official Apps): written for
+ * agents too, so it can run long (defaults, units, paging). Its first sentence, and the rest behind a fold. `attrs`
+ * go on both texts (Official Apps marks them data-bare-name: a maker's words may name an app). `name`, the operation's,
+ * tells a screen reader whose description each fold opens.
+ */
+export const opDescription = (d, name, attrs = {}) =>
+  (d ?? "").trim() && [
+    h("span", { class: "sub op-first", ...attrs }, withCode(summaryOf(d))),
+    restOf(d) && h("details", { class: "small op-more" }, h("summary", { "aria-label": `Full description of ${name}` }, "Full description"), h("p", { class: "muted pre-line", ...attrs }, withCode(restOf(d)))),
+  ];
+/** A description's `name` in backticks drawn as code, as agents read it: the text in between as written. */
+export const withCode = (text) => text.split(/`([^`\n]+)`/).map((part, i) => (i % 2 ? h("code", {}, part) : part));
 /** ["A", "B", "C"] → "A, B and C". */
 export const andList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 /** An operation in words, for the owner: "fetch_tonight@1" → "Fetch tonight". */
@@ -670,9 +696,20 @@ export function formSheet({ icon, title, sub, build, width = 440 }) {
   return modal((close) => [sheetHead(icon, title, sub), build(close)].flat(Infinity), { width });
 }
 
-/** A command or address to copy: mono text on the log surface, with Copy. */
+/**
+ * A command or a value to copy: mono text on the log surface, with Copy. A command breaks at its spaces, a value with
+ * none after "_" (a bot name such as hewn_orchard_a9pyt_bot), each piece kept whole. Only a piece wider than the block
+ * on its own (a long address) wraps anywhere in it.
+ */
 export const commandBlock = (text, what = "Command") =>
-  h("div", { class: "command-block" }, h("span", {}, text), h("button", { class: "sm", onclick: () => navigator.clipboard.writeText(text).then(() => toast(`${what} copied`), fail) }, "Copy"));
+  h(
+    "div",
+    { class: "command-block" },
+    // A command breaks only at its spaces, each word kept whole (a hyphen or a slash doesn't break it). A value with no
+    // space, such as a bot name, may break after "_" too (a <wbr>).
+    h("span", {}, text.split(/(\s+)/).flatMap((t) => (/^\s*$/.test(t) ? [t] : /\s/.test(text) ? [h("span", {}, t)] : t.split(/(?<=_)/).flatMap((part, n) => (n ? [h("wbr"), h("span", {}, part)] : [h("span", {}, part)]))))),
+    h("button", { class: "sm", onclick: () => navigator.clipboard.writeText(text).then(() => toast(`${what} copied`), fail) }, "Copy"),
+  );
 
 /** Confirmation dialog. Resolves true when confirmed. */
 export function confirmDialog({ title, body, confirm = "OK", danger = false, cancel = "Cancel" }) {

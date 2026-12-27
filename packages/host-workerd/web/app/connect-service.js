@@ -2,11 +2,11 @@
 // Get started's Connect path (#489): a service's connection from Official Tools, its key, then the Official tool made
 // for it, each in Hewn's own sheet over Get started. The key goes into Hewn's sheet only: Get started hears "done" or
 // "not-now", never a value.
-import { api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
+import { andList, api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
 import { go } from "./frame.js";
-import { grantsSheet } from "./grants.js";
+import { grantsSheet, keychainLine, keyLink, pasteStep, secretStepItems } from "./grants.js";
 import { installSheet, toolRef } from "./install.js";
-import { OPEN_WAIT_MS, settled } from "./install-wait.js";
+import { installOnItsWay, OPEN_WAIT_MS, settled } from "./install-wait.js";
 import { openCapability } from "./tool-actions.js";
 
 export { connectService, installReady, keySheet, openReady, readyMadeFor };
@@ -23,7 +23,7 @@ async function fromShelf(id, steps = null) {
   const t = await api(`/hub/${enc(id)}`);
   if (t.installedAs) return t.installedAs;
   const p = await api(`/hub/${enc(id)}/stage`, { method: "POST" });
-  const live = await installSheet(p, { from: "From Official Apps", stay: true, steps });
+  const live = await installSheet(p, { from: "From Official Apps", stay: true, steps, guide: true });
   invalidateCaps();
   return live?.capabilityId ?? null;
 }
@@ -35,7 +35,7 @@ const linkIn = (text) => {
 };
 
 /**
- * A connection's key, in one sheet: where to make it, the field, and what Save allows (the hosts it reaches with it).
+ * A connection's key, in one sheet: how to make it (its steps), and the field, named as the Allow sheet names it.
  * Save keeps it and approves the connection's grants, then asks the service: a key it refuses (health "expired", a
  * 401 or 403 there) says why under the field, which is empty for the next paste. When the service can't be reached
  * (another answer, a 5xx, a timeout, offline), the key stays in the field and saved, and Save asks again. The sheet
@@ -49,7 +49,10 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
   const href = linkIn(secret.description);
   return modal(
     (close) => {
-      const input = h("input", { type: "password", autocomplete: "off", spellcheck: false });
+      // Headed and boxed as the Allow sheet does it: "Todoist secret" (the service's own word is in the steps), "Paste
+      // value" in its box, no label.
+      const label = `${cap.name} secret`;
+      const input = h("input", { type: "password", autocomplete: "off", spellcheck: false, placeholder: "Paste value", "aria-label": label });
       const said = h("div", { class: "small error", role: "alert" });
       const save = h("button", { class: "primary", disabled: true }, "Save");
       input.addEventListener("input", () => ((save.disabled = !input.value.trim()), (said.textContent = "")));
@@ -88,14 +91,16 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
       setTimeout(() => input.focus());
       return [
         steps,
-        sheetHead(appIcon(tile ?? cap, { size: 44 }), `${cap.name}'s ${word}`, ["For the ", capRef(tile ?? cap, cap.id, { size: 16 }), " connection"]),
+        sheetHead(appIcon(tile ?? cap, { size: 44 }), label, ["For the ", capRef(tile ?? cap, cap.id, { size: 16 }), " connection"]),
+        // Its own steps when it has them (ABI 2.9), else its description and the link in it; the paste box is the last step.
         h(
           "ol",
-          { class: "key-steps" },
-          h("li", {}, h("span", {}, secret.description || `Make a ${word} on ${cap.name}.`), href && h("a", { class: "btn link sm self-start", href, target: "_blank", rel: "noopener noreferrer" }, `Open ${href.slice("https://".length)} ↗`)),
-          h("li", {}, h("span", {}, "Paste it here."), h("label", { class: "field flush" }, h("span", { class: "label" }, word === "token" ? "Token" : "Key"), input), said),
+          { class: "numbered-steps" },
+          secret.steps?.length ? secretStepItems(secret.steps) : h("li", {}, h("div", {}, h("span", {}, secret.description || `Make a ${word} on ${cap.name}.`), href && keyLink(href))),
+          h("li", {}, h("div", {}, h("span", {}, pasteStep(secret.name)), input, said, secret.afterSave && h("span", { class: "small faint" }, secret.afterSave))),
         ),
-        h("div", { class: "notice info" }, h("span", { class: "grow" }, "Only the ", capRef(tile ?? cap, cap.id), ` connection can use it, to reach ${hosts.join(", ") || "its service"}. Your apps and your agents never see it.`)),
+        hosts.length > 0 && h("div", { class: "small faint" }, "After Save, the ", capRef(tile ?? cap, cap.id, { size: 14 }), ` connection can reach ${andList(hosts)}.`),
+        keychainLine(),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), save),
       ];
     },
@@ -145,36 +150,61 @@ const readyApp = async (id) => {
   return t && t.kind !== "connection" ? t : null;
 };
 
+/** How long Get started's install waits on at most, once it has said the app is still installing. */
+const INSTALL_WAIT_MS = 30 * 60_000;
+
+/** Get started's installs being waited for, by app: a second ask for one waits for the same and starts nothing. */
+const installing = new Map();
+
 /**
  * Get started's ask "install" (tool.js, #679): one of the Official apps, installed in place with the install sheet's
  * defaults (its name, no sample data, its suggested schedules on). Only the Allow sheet opens over Get started, when the
  * app asks for something. When the defaults can't do it (an app it needs isn't there, its name is taken), the install
- * sheet opens as from the shelf. "done" once it's installed; "not-now" when it isn't (a build that didn't go live says
- * why on its page); "refused" for anything that isn't an Official app.
+ * sheet opens as from the shelf. An install of it already on its way is waited for, never started again. "done" once
+ * it's installed; "not-now" when it isn't (a build that didn't go live says why on its page), or when the owner left
+ * Get started while it installed; "refused" for anything that isn't an Official app.
+ * - `sheet(open)`: opens one of Hewn's sheets through tool.js, which holds Get started's other asks only while it's
+ *   open. Undefined when another sheet is open.
+ * - `here()`: whether the owner is still on Get started. Once they've left, the wait stops and no sheet opens.
  */
-async function installReady(id) {
+function installReady(id, { sheet = (open) => open(), here = () => true } = {}) {
+  const now = installing.get(id);
+  if (now) return now;
+  const p = installOne(id, sheet, here).finally(() => installing.delete(id));
+  installing.set(id, p);
+  return p;
+}
+
+async function installOne(id, sheet, here) {
   const t = await readyApp(id);
   if (!t) return "refused";
   let capId = t.installedAs;
   if (!capId) {
-    const p = await api(`/hub/${enc(id)}/stage`, { method: "POST" });
-    const needs = p.asks.tools.some((x) => !x.installed && !x.optional);
-    const b = needs ? null : await api(`/bundles/${enc(p.token)}/install`, { method: "POST", body: { name: p.suggestedName, sample: false, schedules: (p.schedules ?? []).map((x) => x.operation) } }).catch((e) => (e.status === 409 ? null : Promise.reject(e)));
+    // On its way already (started before a reload, or from its page): waited for, not started again.
+    const going = installOnItsWay(await api("/builds?n=50&brief=1").catch(() => []), id);
+    const p = going ? null : await api(`/hub/${enc(id)}/stage`, { method: "POST" });
+    const needs = p?.asks.tools.some((x) => !x.installed && !x.optional);
+    const b = going ?? (needs ? null : await api(`/bundles/${enc(p.token)}/install`, { method: "POST", body: { name: p.suggestedName, sample: false, schedules: (p.schedules ?? []).map((x) => x.operation) } }).catch((e) => (e.status === 409 ? null : Promise.reject(e))));
     if (!b) {
-      capId = (await installSheet(p, { from: "From Official Apps", stay: true }))?.capabilityId ?? null;
+      capId = (await sheet(() => installSheet(p, { from: "From Official Apps", stay: true, guide: true })))?.capabilityId ?? null;
     } else {
-      const done = await settled(() => api(`/builds/${enc(b.buildId)}`), OPEN_WAIT_MS);
-      // Still going after the wait: it may yet go live, so it isn't called a failure (#679).
-      if (!done) toast([toolRef(id, { shelf: [t] }), " is still installing"], { dot: "warn", action: ["See it", () => go(`#/b/${enc(b.buildId)}`)] });
-      else if (done.status !== "promoted") toast([toolRef(id, { shelf: [t] }), " wasn't installed"], { dot: "warn", ms: Infinity, action: ["See why", () => go(`#/b/${enc(b.buildId)}`)] });
+      const { buildId } = b;
+      const look = () => api(`/builds/${enc(buildId)}`);
+      let done = await settled(look, OPEN_WAIT_MS, { going: here });
+      // Still going after the wait: it may yet go live, so it isn't called a failure, and Get started waits on (#679).
+      if (!done && here()) {
+        toast([toolRef(id, { shelf: [t] }), " is still installing"], { dot: "warn", action: ["See it", () => go(`#/b/${enc(buildId)}`)] });
+        done = await settled(look, INSTALL_WAIT_MS, { every: 2000, going: here });
+      }
+      if (done && done.status !== "promoted") toast([toolRef(id, { shelf: [t] }), " wasn't installed"], { dot: "warn", ms: Infinity, dismiss: true, action: ["See why", () => go(`#/b/${enc(buildId)}`)] });
       capId = done?.status === "promoted" ? done.capabilityId : null;
     }
   }
   invalidateCaps();
   if (!capId) return "not-now";
-  // What it asks for, allowed or not now: it's installed either way, and opening it asks again.
+  // What it asks for, allowed or not now: it's installed either way, and opening it asks again. Not over another page.
   const cap = await api(`/capabilities/${enc(capId)}`);
-  if (!cap.status.ready && cap.status.pendingGrants?.length) await grantsSheet(capId);
+  if (!cap.status.ready && cap.status.pendingGrants?.length && here()) await sheet(() => grantsSheet(capId));
   return "done";
 }
 
