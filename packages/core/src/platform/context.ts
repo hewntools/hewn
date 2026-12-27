@@ -149,7 +149,6 @@ export function versionLabels(registry: Registry, capabilityId: string): Map<num
   return labels.size ? labels : null;
 }
 
-/** #731 The number a change of version `live` would get: the next of its fork. Null when it has none (not installed). */
 /**
  * #784 A version's number as the owner sees it: the number it came with or the fork's (its label), else Hewn's own.
  * A shared file carries it, and Activity's lines name it, so the number is the same wherever the owner reads it.
@@ -159,6 +158,7 @@ export function shownNumber(labels: Map<number, VersionLabel> | null, version: n
   return Number.isInteger(n) && n >= 1 ? n : version;
 }
 
+/** #731 The number a change of version `live` would get: the next of its fork. Null when it has none (not installed). */
 export function nextLabel(labels: Map<number, VersionLabel> | null, live: number | null | undefined): string | null {
   const base = live ? labels?.get(live)?.base : undefined;
   if (!base) return null;
