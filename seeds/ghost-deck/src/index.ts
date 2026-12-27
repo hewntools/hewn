@@ -4,14 +4,15 @@
 // draws from it) and the owner's time zone. Nothing is written to Ghost: a draft opens in Ghost's editor.
 import type { DatabaseSync } from "node:sqlite";
 
-type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown> };
+/** What an operation gets: its database, calls to the connection, and the owner's time zone and language (ABI 2.9). */
+type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown>; timeZone?: string; locale?: string };
 
 /** A post as the Ghost connection's list_posts gives it. */
 type GhostPost = { id: string; title: string; status: string; url: string | null; edit_url: string; excerpt: string | null; tags: string[]; updated_at: string | null; published_at: string | null };
 type Listed = { posts: GhostPost[]; page: number; pages: number; total: number };
 /** A post as this app keeps it. */
 type Post = { id: string; title: string; url: string | null; edit_url: string | null; excerpt: string | null; tags: string[]; updated_at: string | null; published_at: string | null };
-type Row = { drafts: string; drafts_total: number; scheduled: string; scheduled_total: number; last_post: string | null; refreshed_at: string | null; error: string | null; saved: number; zone: string | null };
+type Row = { drafts: string; drafts_total: number; scheduled: string; scheduled_total: number; last_post: string | null; refreshed_at: string | null; error: string | null; saved: number };
 
 const GHOST = "ghost";
 /** At most this many pages of 50 drafts are read: a site with more shows its 100 most recently changed. */
@@ -48,10 +49,6 @@ const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T
 function row(db: DatabaseSync): Row {
   return db.prepare("SELECT * FROM deck WHERE one = 1").get() as Row;
 }
-function keepZone(db: DatabaseSync, input: unknown) {
-  const zone = knownZone((input as { timezone?: unknown } | null)?.timezone);
-  if (zone) db.prepare("UPDATE deck SET zone = ? WHERE one = 1").run(zone);
-}
 /** A link in Ghost the connection made, kept only when it's a web address (a saved list can carry anything). */
 const web = (u: unknown) => (typeof u === "string" && /^https?:\/\//i.test(u) ? u : null);
 const keepPost = (p: GhostPost): Post => ({
@@ -70,16 +67,14 @@ const time = (s: string | null) => (s ? Date.parse(s) : NaN);
  * What the page, the widget and an agent get. `saved`: posts saved here (save_posts, the listing's pictures), not read
  * from Ghost: refreshed_at stays null, and its drafts have no editor to open.
  */
-function view(db: DatabaseSync) {
+function view(db: DatabaseSync, zone: string | undefined) {
   const r = row(db);
-  const zone = knownZone(r.zone);
   const last = r.last_post ? (JSON.parse(r.last_post) as Post) : null;
   const today = dayIn(zone, new Date());
   const lastDay = last?.published_at && !Number.isNaN(time(last.published_at)) ? dayIn(zone, new Date(last.published_at)) : null;
   const scheduled = JSON.parse(r.scheduled) as Post[];
   return {
     today,
-    zone: zone ?? null,
     refreshed_at: r.refreshed_at,
     saved: !!r.saved,
     error: r.error,
@@ -140,22 +135,22 @@ async function refresh(ctx: Ctx) {
   }
 }
 
+/** The owner's time zone (ctx.timeZone, ABI 2.9), when this runtime knows it: "today" is counted in it. */
+const zoneOf = (ctx: Ctx) => knownZone(ctx.timeZone);
+
 type Saved = { id: string; title: string; status: "draft" | "scheduled" | "published"; excerpt?: string; tags?: string[]; days?: number; hours?: number };
 /** A saved post's time: `days` (and `hours`) from now, negative for the past. */
 const at = (p: Saved) => new Date(Date.now() + ((p.days ?? 0) * 24 + (p.hours ?? 0)) * 3_600_000).toISOString();
 
 /** "12 days" / "1 day". */
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-/** When a post goes out, in words, counted in the kept zone: "today 9:00", "tomorrow", "Fri 14 Mar". */
-function when(iso: string | null, zone: string | undefined, today: string): string {
-  if (!iso || Number.isNaN(time(iso))) return "";
-  const d = new Date(iso);
-  const days = daysBetween(today, dayIn(zone, d));
-  const clock = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit" }).format(d);
-  if (days === 0) return `today ${clock}`;
-  if (days === 1) return `tomorrow ${clock}`;
-  if (days > 1 && days < 7) return new Intl.DateTimeFormat("en-GB", { timeZone: zone, weekday: "long" }).format(d);
-  return new Intl.DateTimeFormat("en-GB", { timeZone: zone, day: "numeric", month: "short" }).format(d);
+/** When a post goes out, in the owner's language and zone, for the widget's text (what an agent and a screen reader get). */
+function when(iso: string, ctx: Ctx): string {
+  try {
+    return new Intl.DateTimeFormat(ctx.locale || "en-US", { timeZone: zoneOf(ctx), weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
 }
 /** How long ago a draft was changed, in words. */
 function ago(iso: string | null, zone: string | undefined, today: string): string {
@@ -165,31 +160,34 @@ function ago(iso: string | null, zone: string | undefined, today: string): strin
 }
 
 export const operations = {
-  "refresh@1": async (input: { timezone?: string }, ctx: Ctx) => {
-    keepZone(ctx.db, input);
+  "refresh@1": async (_input: Record<string, never>, ctx: Ctx) => {
     // Posts saved here stay until Ghost is read: then Ghost's take their place.
     await refresh(ctx);
-    return view(ctx.db);
+    return view(ctx.db, zoneOf(ctx));
   },
-  "get_deck@1": async (input: { timezone?: string }, ctx: Ctx) => {
-    keepZone(ctx.db, input);
-    return view(ctx.db);
-  },
+  "get_deck@1": async (_input: Record<string, never>, ctx: Ctx) => view(ctx.db, zoneOf(ctx)),
   "save_posts@1": async (input: { posts: Saved[] }, ctx: Ctx) => {
     const kept = (p: Saved): Post => ({ id: p.id, title: p.title.trim() || "Untitled", url: null, edit_url: null, excerpt: p.excerpt?.trim() || null, tags: p.tags ?? [], updated_at: p.status === "draft" ? at(p) : null, published_at: p.status === "draft" ? null : at(p) });
     const drafts = input.posts.filter((p) => p.status === "draft").map(kept);
     const scheduled = input.posts.filter((p) => p.status === "scheduled").map(kept);
     const last = input.posts.filter((p) => p.status === "published").map(kept).sort((a, b) => time(b.published_at) - time(a.published_at))[0] ?? null;
     keep(ctx.db, { drafts, draftsTotal: drafts.length, scheduled, scheduledTotal: scheduled.length, last }, true);
-    return view(ctx.db);
+    return view(ctx.db, zoneOf(ctx));
   },
   "widget_deck@1": async (_input: Record<string, never>, ctx: Ctx) => {
-    const v = view(ctx.db);
-    const zone = v.zone ?? undefined;
+    const zone = zoneOf(ctx);
+    const v = view(ctx.db, zone);
     const unread = v.refreshed_at === null && !v.saved;
-    const since =
-      v.days_since_last_post === null ? (unread ? "" : "No post out yet") : v.days_since_last_post === 0 ? "A post went out today" : `${plural(v.days_since_last_post, "day")} since the last post`;
-    const next = v.next_scheduled ? { title: v.next_scheduled.title, when: when(v.next_scheduled.published_at, zone, v.today) } : null;
+    const d = v.days_since_last_post;
+    const since = d === null ? (unread ? "" : "No post yet") : d === 0 ? "Last post today" : d === 1 ? "Last post yesterday" : `Last post ${d} days ago`;
+    // The time it goes out is the widget's <time> (Hewn writes it in the reader's language), its words picked by how
+    // far off the day is (counted in the owner's zone); `when` is for the text.
+    const at = v.next_scheduled?.published_at;
+    const next = (() => {
+      if (!v.next_scheduled || !at || Number.isNaN(time(at))) return null;
+      const days = daysBetween(v.today, dayIn(zone, new Date(at)));
+      return { title: v.next_scheduled.title, at: new Date(at).toISOString(), when: when(at, ctx), today: days <= 0, tomorrow: days === 1, week: days > 1 && days < 7, later: days >= 7 };
+    })();
     const top = v.drafts.slice(0, 3).map((d) => ({ title: d.title, ago: ago(d.updated_at, zone, v.today) }));
     return {
       unread,
@@ -200,7 +198,7 @@ export const operations = {
       since,
       next,
       top,
-      text: unread ? "Ghost not read yet" : `${plural(v.drafts_total, "draft")} waiting. ${since}.${next ? ` Next: ${next.title}, ${next.when}.` : ""}`,
+      text: unread ? "Ghost not read yet" : `${plural(v.drafts_total, "draft")} waiting. ${since}.${next ? ` Next: “${next.title}” on ${next.when}.` : ""}`,
     };
   },
 };

@@ -41,7 +41,7 @@
     <div class="foot">
       {{#failed}}<p class="warn">Ghost couldn't be read.</p>{{/failed}}
       <p class="since">{{since}}</p>
-      {{#next}}<p class="next">Next <span class="when">{{when}}</span></p>{{/next}}
+      {{#next}}<p class="next">Next <span class="when">{{#today}}today at <time datetime="{{at}}" data-format="time"></time>{{/today}}{{#tomorrow}}tomorrow at <time datetime="{{at}}" data-format="time"></time>{{/tomorrow}}{{#week}}on <time datetime="{{at}}" data-format="weekday"></time> at <time datetime="{{at}}" data-format="time"></time>{{/week}}{{#later}}on <time datetime="{{at}}" data-format="day-month"></time>{{/later}}</span></p>{{/next}}
     </div>
     {{/unread}}
   </div>
@@ -55,7 +55,7 @@
     <div class="facts">
       {{#failed}}<p class="warn">Ghost couldn't be read. Open the app to see why.</p>{{/failed}}
       <p class="since">{{since}}</p>
-      {{#next}}<p class="next">Next: {{title}}, <span class="when">{{when}}</span></p>{{/next}}
+      {{#next}}<p class="next">Next: “{{title}}” <span class="when">{{#today}}today at <time datetime="{{at}}" data-format="time"></time>{{/today}}{{#tomorrow}}tomorrow at <time datetime="{{at}}" data-format="time"></time>{{/tomorrow}}{{#week}}on <time datetime="{{at}}" data-format="weekday"></time> at <time datetime="{{at}}" data-format="time"></time>{{/week}}{{#later}}on <time datetime="{{at}}" data-format="day-month"></time>{{/later}}</span></p>{{/next}}
     </div>
     <div class="rows">
       {{#top}}<div class="row"><p class="title">{{title}}</p><span class="ago">{{ago}}</span></div>{{/top}}

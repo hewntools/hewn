@@ -8,11 +8,12 @@
   const fmtShort = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
   const fmtWeekday = new Intl.DateTimeFormat(undefined, { weekday: "long" });
   const fmtTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+  // Ghost named with its glyph and hue (its icon.svg and manifest), as Hewn names a connection: on each draft's link.
+  const GHOST = { glyph: ".###./#####/#.#.#/#####/#.#.#", hue: 0, saturation: 0 };
+  const ghostRef = () => (window.hewnCapRef ? window.hewnCapRef("Ghost", GHOST) : "Ghost");
   const NE = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2H2.5v7.5H10V7M7 2h3v3M10 2 5.5 6.5"/></svg>';
   /** Read Ghost again when the page opens on a read older than this. */
   const STALE_MS = 2 * 60 * 1000;
-  /** The owner's time zone, from this browser: days are counted in it. */
-  const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
   let data = null;
 
   async function call(operation, input) {
@@ -50,9 +51,9 @@
     if (!valid(iso)) return "";
     const d = daysFrom(iso);
     const at = fmtTime.format(new Date(iso));
-    if (d === 0) return `today at ${at}`;
+    if (d <= 0) return `today at ${at}`;
     if (d === 1) return `tomorrow at ${at}`;
-    if (d > 1 && d < 7) return `${fmtWeekday.format(new Date(iso))} at ${at}`;
+    if (d > 1 && d < 7) return `on ${fmtWeekday.format(new Date(iso))} at ${at}`;
     return `on ${fmtShort.format(new Date(iso))}`;
   }
   /** How long ago Ghost was read, in words. */
@@ -79,7 +80,7 @@
   function row(d) {
     const title = d.title && d.title !== "Untitled" ? `<p class="d-title">${esc(d.title)}</p>` : '<p class="d-title untitled">Untitled</p>';
     const meta = [changed(d.updated_at), ...d.tags.map((t) => `<span class="tag">${esc(t)}</span>`)].filter(Boolean);
-    const link = d.edit_url && /^https?:\/\//.test(d.edit_url) ? `<a class="out" href="${esc(d.edit_url)}" target="_blank" rel="noopener" aria-label="Open ${esc(d.title)} in Ghost">Open in Ghost ${NE}</a>` : "";
+    const link = d.edit_url && /^https?:\/\//.test(d.edit_url) ? `<a class="out" href="${esc(d.edit_url)}" target="_blank" rel="noopener" aria-label="Open ${esc(d.title)} in Ghost">Open in <span class="ghost-ref"></span> ${NE}</a>` : "";
     return `<li class="draft">
       <div class="d-body">${title}${d.excerpt ? `<p class="d-excerpt">${esc(d.excerpt)}</p>` : ""}${meta.length ? `<p class="d-meta">${meta.map((m) => (m.startsWith("<") ? m : `<span>${esc(m)}</span>`)).join("")}</p>` : ""}</div>
       ${link}
@@ -94,11 +95,12 @@
     $("count").textContent = unread ? "–" : String(n);
     $("count-word").textContent = n === 1 ? "draft waiting" : "drafts waiting";
     const days = data.days_since_last_post;
-    $("since").textContent = unread ? "" : days === null ? "No post has gone out yet." : days === 0 ? "A post went out today." : days === 1 ? "The last post went out yesterday." : `The last post went out ${days} days ago.`;
+    $("since").textContent = unread ? "" : days === null ? "No post yet." : days === 0 ? "Last post today." : days === 1 ? "Last post yesterday." : `Last post ${days} days ago.`;
     const next = data.next_scheduled;
     $("next").hidden = !next;
-    if (next) $("next").innerHTML = `Next: ${esc(next.title)}, <span class="when">${esc(goesOut(next.published_at))}</span>.`;
+    if (next) $("next").innerHTML = `Next: “${esc(next.title)}” <span class="when">${esc(goesOut(next.published_at))}</span>.`;
     $("drafts").innerHTML = data.drafts.map(row).join("");
+    for (const s of $("drafts").querySelectorAll(".ghost-ref")) s.replaceWith(ghostRef());
     $("unread").hidden = !unread;
     $("calm").hidden = unread || data.drafts.length > 0;
     const rest = n - data.drafts.length;
@@ -112,7 +114,7 @@
 
   async function refresh(quiet) {
     $("refresh").disabled = true;
-    const r = await call("refresh", { timezone: ZONE });
+    const r = await call("refresh", {});
     $("refresh").disabled = false;
     if (r.error) return quiet || toast(r.error);
     data = r.result;
@@ -123,7 +125,7 @@
   $("retry").addEventListener("click", () => refresh(false));
 
   (async () => {
-    const r = await call("get_deck", { timezone: ZONE });
+    const r = await call("get_deck", {});
     if (r.error) return toast(r.error);
     data = r.result;
     draw();

@@ -33,19 +33,12 @@
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {
-          "timezone": {
-            "type": "string",
-            "maxLength": 64,
-            "description": "The owner's time zone (an IANA name, such as Europe/Stockholm), from their browser: kept, and days are counted in it. Without one: the one kept before, else the host's."
-          }
-        }
+        "properties": {}
       },
       "outputSchema": {
         "type": "object",
         "required": [
           "today",
-          "zone",
           "refreshed_at",
           "saved",
           "error",
@@ -60,14 +53,7 @@
         "properties": {
           "today": {
             "type": "string",
-            "description": "Today, YYYY-MM-DD, in the kept time zone."
-          },
-          "zone": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The time zone days are counted in; null for the host's."
+            "description": "Today, YYYY-MM-DD, in the owner's time zone."
           },
           "refreshed_at": {
             "type": [
@@ -230,7 +216,7 @@
               "integer",
               "null"
             ],
-            "description": "Whole days since it went out, counted in the kept zone: 0 is today."
+            "description": "Whole days since it went out, counted in the owner's time zone: 0 is today."
           },
           "next_scheduled": {
             "anyOf": [
@@ -380,19 +366,12 @@
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {
-          "timezone": {
-            "type": "string",
-            "maxLength": 64,
-            "description": "The owner's time zone (an IANA name, such as Europe/Stockholm), from their browser: kept, and days are counted in it. Without one: the one kept before, else the host's."
-          }
-        }
+        "properties": {}
       },
       "outputSchema": {
         "type": "object",
         "required": [
           "today",
-          "zone",
           "refreshed_at",
           "saved",
           "error",
@@ -407,14 +386,7 @@
         "properties": {
           "today": {
             "type": "string",
-            "description": "Today, YYYY-MM-DD, in the kept time zone."
-          },
-          "zone": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The time zone days are counted in; null for the host's."
+            "description": "Today, YYYY-MM-DD, in the owner's time zone."
           },
           "refreshed_at": {
             "type": [
@@ -577,7 +549,7 @@
               "integer",
               "null"
             ],
-            "description": "Whole days since it went out, counted in the kept zone: 0 is today."
+            "description": "Whole days since it went out, counted in the owner's time zone: 0 is today."
           },
           "next_scheduled": {
             "anyOf": [
@@ -792,7 +764,6 @@
         "type": "object",
         "required": [
           "today",
-          "zone",
           "refreshed_at",
           "saved",
           "error",
@@ -807,14 +778,7 @@
         "properties": {
           "today": {
             "type": "string",
-            "description": "Today, YYYY-MM-DD, in the kept time zone."
-          },
-          "zone": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The time zone days are counted in; null for the host's."
+            "description": "Today, YYYY-MM-DD, in the owner's time zone."
           },
           "refreshed_at": {
             "type": [
@@ -977,7 +941,7 @@
               "integer",
               "null"
             ],
-            "description": "Whole days since it went out, counted in the kept zone: 0 is today."
+            "description": "Whole days since it went out, counted in the owner's time zone: 0 is today."
           },
           "next_scheduled": {
             "anyOf": [
@@ -1162,7 +1126,7 @@
           },
           "since": {
             "type": "string",
-            "description": "Days since the last post, in words."
+            "description": "When the last post went out, in words."
           },
           "next": {
             "anyOf": [
@@ -1170,14 +1134,40 @@
                 "type": "object",
                 "required": [
                   "title",
-                  "when"
+                  "at",
+                  "when",
+                  "today",
+                  "tomorrow",
+                  "week",
+                  "later"
                 ],
                 "properties": {
                   "title": {
                     "type": "string"
                   },
+                  "at": {
+                    "type": "string",
+                    "description": "When it goes out (ISO): the widget's <time>."
+                  },
                   "when": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "The same, written out for the widget's text."
+                  },
+                  "today": {
+                    "type": "boolean",
+                    "description": "It goes out today."
+                  },
+                  "tomorrow": {
+                    "type": "boolean",
+                    "description": "It goes out tomorrow."
+                  },
+                  "week": {
+                    "type": "boolean",
+                    "description": "It goes out in the next week, after tomorrow."
+                  },
+                  "later": {
+                    "type": "boolean",
+                    "description": "It goes out a week or more from now."
                   }
                 }
               },
