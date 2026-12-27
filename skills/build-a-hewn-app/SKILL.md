@@ -120,7 +120,7 @@ export const operations = {
 - `ctx.timeZone`, `ctx.locale` (ABI 2.9): the owner's zone and language. Count "today" in the zone (`Intl.DateTimeFormat("en-CA", { timeZone })` writes `YYYY-MM-DD`), as a hosted clock is UTC.
 - Handlers may be `async` (for `fetch` or `ctx.call`) and return plain JSON. Input is validated against `inputSchema` before they run, output against `outputSchema` after.
 - Available: standard web APIs (`fetch`, `crypto`, `URL`, `TextEncoder`, `Date`, …) and host-free Node built-ins (`node:crypto`, `node:buffer`, `node:util`, …). **Not available:** a filesystem (`node:fs` sees an empty throwaway disk), child processes, raw sockets, environment variables. Keep everything in the database.
-- npm packages: list them in `package.json` `dependencies` and import normally. Pick browser/Worker-safe packages (no native addons or `fs`-heavy tooling); don't commit `node_modules`. Registry versions only (`"^1.2.0"`): a git, `file:`, `link:` or URL dependency, or an `.npmrc`, fails the build. The registry's advisories are checked too (what `npm audit` reads, `dependencies` only): a known vulnerability at high or critical fails the build, naming the package; pick a version without it. One below high is a warning the owner sees.
+- npm packages: list them in `package.json` `dependencies` and import normally. Pick Worker-safe packages (no native addons or `fs`-heavy tooling); don't commit `node_modules`. Registry versions only (`"^1.2.0"`): a git, `file:`, `link:` or URL dependency, or an `.npmrc`, fails the build. Advisories are checked too (what `npm audit` reads, `dependencies` only): a known high or critical vulnerability fails the build, naming the package; pick a version without it. One below high is a warning.
 - `console.log`/`console.error` are the capability's logs, which the owner sees.
 
 ### Network and credentials (`requires`)
@@ -422,7 +422,7 @@ Before you stop, answer these in a message (from your screenshots, when you have
 - A migration ends with its last statement's `;`: a comment or a second `;` after it fails ("SQL code did not contain a statement").
 - Before promotion, migrations dry-run on a copy of live state, and live state is backed up before they apply.
 - No row goes missing: around your migrations Hewn checks every table keeps each row's primary key (its `rowid` without one) and that no rows go in all, and that each `read` with no required input still returns every record (`id`) it did. Rebuild a table by copying every row with its key; a dedupe or a purge is a `destructive` operation, never a migration.
-- Any input your schema accepts may come: Hewn calls each operation on its sample data with the edges of its `inputSchema` (`null` where allowed, `""`, the shortest and longest strings, a 10 KB string, unicode, 0, −1, the minimum and maximum, empty lists) and fails a crash (an uncaught `TypeError` and the like), an output that breaks `outputSchema`, a call past its deadline, and a `read` that adds or removes rows when called again. Refuse what you can't handle with `throw new Error("…")`, or narrow the schema (`minLength`, `minimum`, no `null`).
+- Any input your schema accepts may come: Hewn calls each operation on its sample data with the edges of its `inputSchema` (`null` where allowed, `""`, the shortest and longest strings, a 10 KB string, unicode, 0, −1, the minimum and maximum, empty lists) and fails a crash (an uncaught `TypeError`), an output that breaks `outputSchema`, a call past its deadline, and a `read` that adds or removes rows when called again. Refuse what you can't handle with `throw new Error("…")`, or narrow the schema (`minLength`, `minimum`, no `null`).
 
 ### tests/cases.json
 
@@ -452,7 +452,9 @@ Sample data shows the app in use: on install, on Start over, when shared and in 
 ]
 ```
 
-Between 1 and 200 calls, in order; aim for 5–20 writes that fill the UI and widgets. `version` defaults to the highest, `input` to `{}`. They replay on a fresh database before promotion and when the owner installs or starts over, with no secrets, config values, network, other apps or model; a call that fails fails validation. Inside it, `ctx.call` to another app fails with `code` `"not_allowed"`: catch that one and keep what it would fetch as not there yet ("Not fetched yet"), not as an error or as nothing at all. Use made-up data that looks real, never the owner's data or conversation. An app with no data of its own (it reads other apps or the network) can use a local read that returns an honest empty or unavailable result; don't add storage or fake behaviour just for screenshots. This file needs no `"abi"` change.
+Between 1 and 200 calls, in order; aim for 5–20 writes that fill the UI and widgets. `version` defaults to the highest, `input` to `{}`. They replay on a fresh database before promotion and when the owner installs or starts over, with no secrets, config values, network, other apps or model; a call that fails fails validation. There `ctx.call` to another app fails with `code` `"not_allowed"`: catch it and show what it would fetch as not there yet ("Not fetched yet"), not as an error or nothing. Use made-up data that looks real, never the owner's data or conversation. An app with no data of its own (it reads other apps or the network) can use a local read that returns an honest empty or unavailable result; don't add storage or fake behaviour just for screenshots.
+
+**Removable sample data (ABI 2.9):** calls that add rows need `"abi": "2.9"`, `"sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" }` and a `sample` column set from `ctx.sample` ("Removing sample data", `@hewntools/spec/tools.md`).
 
 ### Check your work: `capabilities_check`
 

@@ -40,5 +40,7 @@
     "expectError": true },
   { "name": "a run today", "operation": "record_run", "input": { "distanceKm": 5, "durationSeconds": 1500 }, "expect": { "runId": "$any" } },
   { "name": "this week on Home", "operation": "widget_week", "input": {},
-    "expect": { "count": 1, "km": "5.0", "runs": "1 run", "last": { "km": "5.0", "pace": "5:00" } } }
+    "expect": { "count": 1, "km": "5.0", "runs": "1 run", "last": { "km": "5.0", "pace": "5:00" } } },
+  { "name": "nothing added here came from the sample data", "operation": "sample_rows", "version": 1, "input": {}, "expect": { "rows": 0 } },
+  { "name": "removing the sample data leaves what you added", "operation": "remove_sample_data", "version": 1, "input": {}, "expect": { "removed": 0, "runs": 0 } }
 ]

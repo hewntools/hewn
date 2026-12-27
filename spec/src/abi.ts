@@ -43,6 +43,8 @@ export const ABI_HISTORY: { version: string; added: string[] }[] = [
       "`requires.secrets[]` `steps`: how to get a connection's secret, as numbered steps the setup sheets show above the paste box, each with an optional `link` and `suggest` (`bot_username`)",
       "`requires.secrets[]` `afterSave`: one sentence under the paste box, for what's left once the secret is saved",
       "`link`: the service's own site (an https address), shown under a connection's name on its page",
+      "`sampleData`: the operations that count (`{ rows }`, a read) and remove (`{ removed }`, destructive) the rows its sample data wrote, for Remove sample data on its Info",
+      "`ctx.sample`: true on the calls a sample replay makes, so the tool marks what they write",
       "`ctx.timeZone` and `ctx.locale`: the owner's time zone and language, on every call",
       'a `<time datetime="…" data-format="…">` in a widget\'s layout: a date or a time the host writes out, in the owner\'s language and zone, then in the reader\'s language where the widget is drawn',
     ],

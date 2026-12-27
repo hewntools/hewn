@@ -478,6 +478,9 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         const b = await readJson(req);
         return platform.startOver(owner, id, { confirm: String(b.confirm ?? ""), sample: !!b.sample });
       }
+      // Info › Data › Remove sample data (ABI 2.9): the rows its sample data wrote, and only those.
+      case "POST remove-sample":
+        return platform.removeSample(owner, id);
       // Write it yourself: sample/calls.json as a new version.
       case "POST sample":
         return platform.setSample(owner, id, String((await readJson(req)).text ?? ""));

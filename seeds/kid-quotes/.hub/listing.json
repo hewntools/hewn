@@ -18,7 +18,7 @@
     },
     {
       "version": 3,
-      "line": "Delete a quote with its ✕ and undo it, edits save as you go, and dates follow your locale. A kid can be deleted, with their quotes",
+      "line": "Delete a quote with its ✕ and undo it, edits save as you go, and dates follow your locale. A kid can be deleted, with their quotes, and the sample data removed in one step",
       "date": "2026-12-26"
     }
   ],

@@ -74,7 +74,7 @@ The `abi` field says which version of the contract the tool is written against. 
 | 2.6 | `config[].suggested` |
 | 2.7 | `license` (the host's to write, when the owner shares the tool) |
 | 2.8 | A widget's `layout` (a [widget the tool draws](#a-widget-the-tool-draws-since-28)), and the widget size `strip` |
-| 2.9 | `requires.capabilities[]` `optional`: [another tool it works with but doesn't need](#a-tool-it-can-do-without-since-29); `requires.secrets[]` `steps` and `afterSave`: [how to get the secret](#a-secrets-setup-steps-since-29); `ctx.timeZone` and `ctx.locale`: [the owner's time zone and language](#ctx); a widget's `<time datetime data-format>`: [dates in a widget](#dates-in-a-widget-since-29) |
+| 2.9 | `requires.capabilities[]` `optional`: [another tool it works with but doesn't need](#a-tool-it-can-do-without-since-29); `requires.secrets[]` `steps` and `afterSave`: [how to get the secret](#a-secrets-setup-steps-since-29); `ctx.timeZone` and `ctx.locale`: [the owner's time zone and language](#ctx); a widget's `<time datetime data-format>`: [dates in a widget](#dates-in-a-widget-since-29); `sampleData` and `ctx.sample`: [sample data the owner can remove](#removing-sample-data-since-29) |
 
 Declare the lowest version whose features you use. The history is also in [`src/abi.ts`](src/abi.ts) (`ABI_HISTORY`).
 
@@ -162,6 +162,7 @@ Each handler gets `(input, ctx)`. The types are [`src/ctx.ts`](src/ctx.ts); `CTX
 - **`secrets`:** only names the manifest declares, only once the owner has granted them and given values. A missing value is simply absent.
 - **`updateSecret(name, value)`:** for a refreshed token or similar. Updates are kept only if the call succeeds, only for declared names, and are dropped in a widget's run.
 - **`call(toolId, "op@N", input)`:** returns the callee's output. The operation must be listed in `requires.capabilities` and granted by the owner; otherwise the call fails with `forbidden` (with `not_allowed` for one marked `optional`, see [A tool it can do without](#a-tool-it-can-do-without-since-29), and in [sample data](#sample-data-since-25)). The callee validates the input as for any caller. Calls nest at most 3 tools deep, and a cycle (a tool reached twice on one path) is refused.
+- **`sample` (since 2.9):** `true` on the calls a sample replay makes, and absent on every other call. Only the host sets it. See [Removing sample data](#removing-sample-data-since-29).
 - **`caller`:** `{ kind, id }`, for example `{ kind: "agent", id: "claude-code" }`, `{ kind: "capability", id: "weekly-review" }`, `{ kind: "ui", id: "ui:running-log" }`. Use it for provenance (a `source` column), not for authorization: the host has already authorized the call.
 - **`config`:** always present; empty when the manifest declares no config.
 - **`model`:** present only when the manifest declares ABI 2.2 or later and `requires.model`, the owner has granted it, and the call isn't a widget's. See [Using a model](#using-a-model-since-22).
@@ -202,6 +203,22 @@ The database schema is `migrations/NNN_name.sql` (`001_init.sql`, `002_add_notes
 ```
 
 Each entry has `operation`, an optional `version` (default the highest) and `input` (default `{}`). Between 1 and 200 calls. They run through the contract before anything is granted: no secrets, config values, network, other tools or model. A call to another tool fails with `code` `"not_allowed"`, whether the manifest marks that tool `optional` or not, so the tool can keep what it would fetch as not there yet rather than as an error. Prefer local writes with made-up names and places, never the owner's own. A tool with no data of its own (it reads other tools or the network) can use a local read returning an honest empty or unavailable result, without duplicating their data for a preview. A version whose sample data doesn't replay without errors isn't promoted.
+
+### Removing sample data (since 2.9)
+
+An owner who installed a tool with sample data can take it away again in one step, on the tool's Info, and keep everything they added since. A tool that declares 2.9 or later and whose `sample/calls.json` adds rows does this (one whose sample data only reads, or only changes rows its migrations wrote, needs nothing): it marks the rows its sample data writes, and names two operations in its manifest:
+
+```json
+"abi": "2.9",
+"sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" }
+```
+
+- **Marking.** On every call a sample replay makes (an install with sample data, Start over with it, and validation's replay), `ctx.sample` is `true`. Write it with each row those calls add, such as a `sample INTEGER NOT NULL DEFAULT 0` column set to `ctx.sample ? 1 : 0`. Only the host sets it, so an agent's or the owner's call never writes a marked row.
+- **`count`:** a `read` with no required input, returning `{ "rows": <integer> }`: how many rows `remove` would delete now, so not a marked row it would keep. Info shows **Remove sample data** while it is above 0, and its confirm names the number.
+- **`remove`:** a `destructive` operation with no required input, returning `{ "removed": <integer> }`. It deletes the marked rows, and only those, with what hangs on them alone (a widget's memory of a sample row). A marked row that the owner's own rows now hang on (a sample person they added a gift to) stays, unmarked, so nothing of theirs goes. So does one the owner edited: it is theirs from then on. Agents call it as any destructive operation, which waits for the owner's OK.
+- **Once.** Hewn replays sample data only into an empty tool: an install, or Start over, which empties it first. So marked rows are never added twice.
+
+Validation refuses a manifest whose `sampleData` names an operation it doesn't declare, a `count` that isn't a read or whose output lacks `rows`, or a `remove` that isn't destructive or whose output lacks `removed`. After the sample data replays, `count` must find rows, and `remove`, tried on a copy, must delete as many as `count` said. From 2.9, a tool whose sample data adds rows needs `sampleData`.
 
 ## Tests and promotion
 

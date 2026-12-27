@@ -39,6 +39,9 @@ test("ctx: the spec lists exactly what the host hands an operation", async () =>
   const mod = { operations: { "probe@1": (_: unknown, ctx: object) => void (seen = Object.keys(ctx).sort()) } };
   const db = { exec() {}, prepare: () => ({ run: () => ({ changes: 0, lastInsertRowid: 0 }), all: () => [], get: () => undefined }), transaction: <T>(fn: () => T) => fn() };
   await runOperation(mod, "probe@1", {}, { db, call: async () => null, caller: { kind: "agent", id: "a" }, model: async () => ({ text: "", usage: { inputTokens: 0, outputTokens: 0 }, cost: 0, model: "x/y" }) });
+  assert.deepEqual(seen, CTX_MEMBERS.filter((m) => !m.when).map((m) => m.name).sort());
+  // A sample replay's call has ctx.sample too, and only it.
+  await runOperation(mod, "probe@1", {}, { db, call: async () => null, caller: { kind: "test", id: "sample", sample: true }, model: async () => ({ text: "", usage: { inputTokens: 0, outputTokens: 0 }, cost: 0, model: "x/y" }) });
   assert.deepEqual(seen, CTX_MEMBERS.map((m) => m.name).sort());
   for (const c of ABI_CTX) assert.equal(CTX_MEMBERS.find((m) => m.name === c.name)?.since, c.since, `ctx.${c.name}`);
 });

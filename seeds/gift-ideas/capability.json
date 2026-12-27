@@ -7,6 +7,7 @@
   "hue": 340,
   "tags": ["gifts", "birthdays", "family", "christmas"],
   "ui": { "available": true },
+  "sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" },
   "requires": { "model": { "tier": "standard" } },
   "widgets": [
     {
@@ -265,6 +266,32 @@
             "description": "The occasion as it was, to add it back with add_occasion",
             "properties": { "id": { "type": "integer" }, "person_id": { "type": ["integer", "null"] }, "name": { "type": "string" }, "date": { "type": "string" } }
           }
+        }
+      }
+    },
+    {
+      "name": "sample_rows",
+      "version": 1,
+      "description": "How many people, gifts, occasions and notes remove_sample_data would delete: those from the sample data, but not one you edited, nor a person with something of yours.",
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "outputSchema": { "type": "object", "required": ["rows"], "properties": { "rows": { "type": "integer", "minimum": 0, "description": "Sample people, gifts, occasions and notes left" } } }
+    },
+    {
+      "name": "remove_sample_data",
+      "version": 1,
+      "description": "Delete the people, gifts, occasions and notes the sample data added, and nothing you added. A sample person you've added your own gift, occasion or note to stays.",
+      "sideEffect": "destructive",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "outputSchema": {
+        "type": "object",
+        "required": ["removed", "people", "gifts", "occasions", "notes"],
+        "properties": {
+          "removed": { "type": "integer", "minimum": 0, "description": "Rows deleted, all kinds together" },
+          "people": { "type": "integer", "minimum": 0 },
+          "gifts": { "type": "integer", "minimum": 0 },
+          "occasions": { "type": "integer", "minimum": 0 },
+          "notes": { "type": "integer", "minimum": 0 }
         }
       }
     },
