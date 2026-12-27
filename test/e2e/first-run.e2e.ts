@@ -2652,6 +2652,17 @@ try {
       await ask.getByRole("button", { name: "Delete", exact: true }).click();
       await app.getByText("“Stretch” was deleted already.", { exact: true }).waitFor();
       await tile("Stretch").waitFor({ state: "detached" });
+      // Deleted by an agent while its name is being changed: leaving the box says it's gone, in words, and the tile goes.
+      const nap = (await run("add_habit", { name: "Nap" })).result.habitId;
+      await page.reload();
+      await tile("Nap").waitFor();
+      await app.getByRole("button", { name: "More for Nap" }).click();
+      await app.getByRole("menuitem", { name: "Rename" }).click();
+      await box.fill("Short nap");
+      await run("delete_habit", { habitId: nap });
+      await box.press("Enter");
+      await app.getByText("Couldn't rename “Nap”: it was deleted.", { exact: true }).waitFor();
+      await tile("Nap").waitFor({ state: "detached" });
 
       // The widget on Home: a done tick unchecks it there, without opening the app.
       await okJson("add widget", ownerApi("/home/widgets", "POST", { id: "habits", widget: "today", size: "medium" }));

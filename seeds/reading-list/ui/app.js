@@ -51,13 +51,28 @@
   const cloth = (b) => `var(--cloth-${(hash(b.bookId) % 6) + 1})`;
 
   // ---------- api ----------
+  /** One plain line for each action that failed. */
+  const SAID = {
+    list_books: "Your books couldn't be loaded.",
+    set_progress: "Your page number couldn't be saved.",
+    set_isbn: "The ISBN couldn't be saved.",
+    add_book: "The book couldn't be added.",
+    finish_book: "The book couldn't be marked as finished.",
+    remove_book: "The book couldn't be removed.",
+    restore_book: "The book couldn't be put back.",
+  };
+
   async function api(op, input) {
     try {
       const out = await hewn.call(op, input);
-      if (!out || out.error) return { error: (out && out.message) || "That didn't work. Try again." };
+      if (!out || out.error) {
+        // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+        console.warn(op, out && out.message);
+        return { error: SAID[op] ?? "That didn't work." };
+      }
       return { result: out.result };
     } catch {
-      return { error: "Couldn't reach your reading list. Check the connection and try again." };
+      return { error: "Couldn't reach your reading list." };
     }
   }
 
@@ -394,7 +409,7 @@
     if (r.error) {
       btn.disabled = false;
       btn.textContent = "Start";
-      showErr($("#pageError"), `Couldn't start ${b.title}: ${r.error}`);
+      showErr($("#pageError"), `${b.title} couldn't be started.`);
       return;
     }
     showErr($("#pageError"), "");

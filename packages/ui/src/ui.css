@@ -201,6 +201,8 @@ small, .muted { color: var(--text-2); }
 .notice.ok { background: var(--ok-soft); } .notice.ok::before { background: var(--ok); }
 .notice.danger { background: var(--danger-soft); } .notice.danger::before { background: var(--danger); }
 .notice.info { background: var(--info-soft); } .notice.info::before { background: var(--info); }
+/* A notice whose line names a tool with its glyph: the glyph stands in for the notice's square. */
+.notice.named::before { display: none; }
 .notice > :last-child { margin-bottom: 0; }
 .error { color: var(--danger); }
 
