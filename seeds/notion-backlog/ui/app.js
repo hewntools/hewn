@@ -176,7 +176,10 @@
     $("count").textContent = String(data.count);
     // One list (#682): the open items, each ticked off today in its place.
     $("items").innerHTML = (data.list ?? data.items).map(card).join("");
-    $("calm").hidden = (data.refreshed_at === null && !data.saved) || data.count > 0;
+    // A failed read with nothing to show: the notice only, no "0 open" or "Nothing open." it never read.
+    const blank = !!data.error && data.count === 0;
+    $("count").parentElement.hidden = blank;
+    $("calm").hidden = blank || (data.refreshed_at === null && !data.saved) || data.count > 0;
     // Only a line that needs you: a sample list, or one read a day or more ago.
     $("fetched").textContent = data.saved ? "These are sample items." : data.refreshed_at && Date.now() - new Date(data.refreshed_at).getTime() > 86400000 ? `Notion read ${ago(data.refreshed_at)}.` : "";
     $("fetch-error").hidden = !data.error;
