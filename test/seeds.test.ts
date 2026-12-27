@@ -2590,6 +2590,49 @@ describe("seeds", () => {
     assert.deepEqual(await call("kid-quotes", "list_kids"), []);
   });
 
+  test("gift ideas: Remove sample data takes the sample's people, gifts, notes and occasion and keeps yours (#667)", async () => {
+    // Ready: a model set up and its grant allowed (its suggestions use one; nothing here calls it).
+    await t.platform.setModelKey(USER, "anthropic", "sk-ant-test-key");
+    t.platform.setModelSettings(USER, { provider: "anthropic" });
+    await installFrom(t.platform, join(SEEDS, "gift-ideas"));
+    t.platform.approveGrants(USER, "gift-ideas");
+    await t.platform.startOver(USER, "gift-ideas", { confirm: "gift-ideas", sample: true });
+    assert.deepEqual(await call("gift-ideas", "sample_rows"), { rows: 9 }, "3 people, 4 gifts, a note and an occasion");
+    await t.platform.startOver(USER, "gift-ideas", { confirm: "gift-ideas", sample: true });
+    assert.deepEqual(await call("gift-ideas", "sample_rows"), { rows: 9 }, "Start over with it again: emptied first, not doubled");
+    // Yours: a person of your own, a gift of your own for sample Ada, and sample Ben's gift you marked bought.
+    const mia = await call("gift-ideas", "add_person", { name: "Mia" });
+    await call("gift-ideas", "add_gift", { person_id: 1, idea: "A telescope", status: "idea" });
+    const pad = (await call("gift-ideas", "get_person", { id: 2 })).ideas.find((g: { idea: string }) => g.idea === "Kneeling pad and gloves");
+    await call("gift-ideas", "update_gift", { id: pad.id, status: "bought" });
+    assert.deepEqual(await call("gift-ideas", "remove_sample_data"), { removed: 6, people: 1, gifts: 3, occasions: 1, notes: 1 });
+    // Ada has your gift and Ben the one you bought: both stay, as yours. Maya had nothing of yours and goes.
+    const list = await call("gift-ideas", "list_people", {});
+    assert.deepEqual(list.people.map((p: { name: string }) => p.name).sort(), ["Ada", "Ben", "Mia"]);
+    assert.deepEqual(list.occasions, [], "the sample's anniversary is gone");
+    const ada = await call("gift-ideas", "get_person", { id: 1 });
+    assert.deepEqual([...ada.ideas, ...ada.bought].map((g: { idea: string }) => g.idea), ["A telescope"]);
+    assert.equal((await call("gift-ideas", "get_person", { id: mia.id })).person.name, "Mia");
+    assert.deepEqual(await call("gift-ideas", "sample_rows"), { rows: 0 });
+  });
+
+  test("idea tracker: Remove sample data takes the sample's ideas and notes and keeps yours (#667)", async () => {
+    await installFrom(t.platform, join(SEEDS, "idea-tracker"));
+    await t.platform.startOver(USER, "idea-tracker", { confirm: "idea-tracker", sample: true });
+    assert.deepEqual(await call("idea-tracker", "sample_rows"), { rows: 8 }, "6 ideas and 2 notes");
+    await t.platform.startOver(USER, "idea-tracker", { confirm: "idea-tracker", sample: true });
+    assert.deepEqual(await call("idea-tracker", "sample_rows"), { rows: 8 }, "Start over with it again: emptied first, not doubled");
+    // Yours: an idea of your own, a note of your own on sample bike-swap, and sample recipe-cards you moved on.
+    await call("idea-tracker", "add_idea", { id: "mine", title: "My own idea" });
+    await call("idea-tracker", "add_note", { id: "bike-swap", body: "Booked the school hall." });
+    await call("idea-tracker", "update_idea", { id: "recipe-cards", status: "exploring" });
+    assert.deepEqual(await call("idea-tracker", "remove_sample_data"), { removed: 6, ideas: 4, notes: 2 });
+    const ideas = (await call("idea-tracker", "list_ideas", { limit: 50 })).ideas.map((i: { id: string }) => i.id).sort();
+    assert.deepEqual(ideas, ["bike-swap", "mine", "recipe-cards"]);
+    assert.deepEqual((await call("idea-tracker", "get_idea", { id: "bike-swap" })).notes.map((n: { body: string }) => n.body), ["Booked the school hall."], "the sample's note went, yours stayed");
+    assert.deepEqual(await call("idea-tracker", "sample_rows"), { rows: 0 });
+  });
+
   test("kid quotes: the widget's avatar is the name's first grapheme; Another only when another quote fits", async () => {
     await installFrom(t.platform, join(SEEDS, "kid-quotes"));
     await call("kid-quotes", "add_kid", { name: "🦊 Fox" });

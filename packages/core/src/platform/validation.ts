@@ -392,8 +392,6 @@ export class Validation extends Domain {
       // its builder writes sample data. An install brings what it has.
       const installing = build.builder === "bundle" || !!build.builder?.startsWith("copy:");
       if (sample === null && build.kind === "create" && manifest.ui?.available && !installing) softFail(`${SAMPLE_FILE} is missing: a new tool with a screen needs sample data that fills it (see "sample/calls.json" in BRIEF.md)`);
-      // From 2.9 the owner can remove what sample data wrote (spec/tools.md, Removing sample data): a built tool marks it.
-      if (sample?.length && abiAtLeast(manifest, "2.9") && !manifest.sampleData && !installing) softFail(`${SAMPLE_FILE} without "sampleData": from ABI 2.9 a tool with sample data marks the rows it writes (ctx.sample) and names the operations that count and remove them (see "sample/calls.json" in BRIEF.md)`);
       if (sample) {
         await this.runtime.dropState(sampleState);
         await this.runtime.migrate(sampleState, migrations, code);
@@ -419,6 +417,10 @@ export class Validation extends Domain {
             break;
           }
         }
+        // From 2.9 the owner can remove what sample data wrote (spec/tools.md, Removing sample data): a built tool whose
+        // sample data writes rows marks them. One whose sample data only reads needs nothing.
+        if (replayed && !manifest.sampleData && abiAtLeast(manifest, "2.9") && !installing && Object.values(await this.runtime.countState(sampleState, code)).some((n) => n > 0))
+          softFail(`${SAMPLE_FILE} writes rows, without "sampleData": from ABI 2.9 a tool marks the rows its sample data writes (ctx.sample) and names the operations that count and remove them (see "sample/calls.json" in BRIEF.md)`);
         // Its marks: what the replay wrote is counted as sample data, or Remove sample data would never show.
         if (replayed && manifest.sampleData) {
           const [name, version] = manifest.sampleData.count.split("@");

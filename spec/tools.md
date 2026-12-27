@@ -203,7 +203,7 @@ Each entry has `operation`, an optional `version` (default the highest) and `inp
 
 ### Removing sample data (since 2.9)
 
-An owner who installed a tool with sample data can take it away again in one step, on the tool's Info, and keep everything they added since. A tool with `sample/calls.json` that declares 2.9 or later does this: it marks the rows its sample data writes, and names two operations in its manifest:
+An owner who installed a tool with sample data can take it away again in one step, on the tool's Info, and keep everything they added since. A tool that declares 2.9 or later and whose `sample/calls.json` writes rows does this (one whose sample data only reads needs nothing): it marks the rows its sample data writes, and names two operations in its manifest:
 
 ```json
 "abi": "2.9",

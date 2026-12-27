@@ -113,5 +113,7 @@
   {"name":"blank dated note rejected","operation":"add_note","version":1,"input":{"person_id":3,"text":"   "},"expectError":true},
   {"name":"impossible note date rejected","operation":"add_note","version":1,"input":{"person_id":3,"text":"A wish","date":"2026-02-30"},"expectError":true},
   {"name":"note defaults to today","operation":"add_note","version":1,"input":{"person_id":4,"text":"A cooking class"},"expect":{"date":"$any","text":"A cooking class"}},
-  {"name":"preparation model failure is retryable","operation":"prepare_upcoming","version":1,"input":{"today":"2099-01-01"},"model":[{"error":"over budget"}],"expect":{"checked":1,"prepared":[],"skipped":1}}
+  {"name":"preparation model failure is retryable","operation":"prepare_upcoming","version":1,"input":{"today":"2099-01-01"},"model":[{"error":"over budget"}],"expect":{"checked":1,"prepared":[],"skipped":1}},
+  {"name":"nothing added here came from the sample data","operation":"sample_rows","version":1,"input":{},"expect":{"rows":0}},
+  {"name":"removing the sample data leaves what you added","operation":"remove_sample_data","version":1,"input":{},"expect":{"removed":0,"people":0,"gifts":0,"occasions":0,"notes":0}}
 ]
