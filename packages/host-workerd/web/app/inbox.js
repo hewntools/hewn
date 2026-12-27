@@ -127,7 +127,7 @@ async function openNeed(n) {
           h(
             "details",
             { class: "small review-more" },
-            h("summary", {}, "Why, and what waits"),
+            h("summary", {}, "Why"),
             // copy-ok: a fold body, where details go
             h("p", {}, "The log of that failed build says where it turned up. A secret turning up there can be how an agent confirms a guess. Until you let it build again, it can't build or hand over an app, and your changes to its work wait too. If you didn't expect this, disconnect it on Agents."),
           ),
