@@ -1,4 +1,4 @@
 ### Fixes
 
-- **A failed save, load or read in an Official App reads as one plain line**, such as "The run couldn't be saved. Try again.", in place of an operation's name and a connection's raw error. A line that says what to do shows in full: "Todoist refused the secret. Replace it in Connections.", "Open the bot in Telegram and press Start." or a photo that's too large.
+- **A failed save, load or read in an Official App reads as one plain line**, such as "The run couldn't be saved. Try again.", in place of an operation's name and a connection's raw error. A line that says what to do shows in full: "Todoist refused the secret. Replace it in Connections.", "The bot is blocked. Open it in Telegram and press Start." or a photo that's too large.
 - **Aurora Watch's times are 12 or 24 hours**, as your browser writes them. The Daily Brief widget names the day a brief went, not its time.
