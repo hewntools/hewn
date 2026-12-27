@@ -527,10 +527,20 @@ export function appIcon(cap, { size = 64, badge, more, progress, waiting = false
 /** What a tool waits for that it can't run without: its pending asks, less another tool's operations it only works with (optional, ABI 2.9). */
 export const requiredGrants = (status) => (status?.pendingGrants ?? []).filter((g) => !(status.optionalGrants ?? []).includes(g));
 /** Capability references always render as icon + name (inline in text, rows, titles and Activity). */
-export function capRef(cap, fallbackId, { size = 20 } = {}) {
+export function capRef(cap, fallbackId, { size = 20, after = "" } = {}) {
   const c = cap ?? { id: fallbackId, name: fallbackId };
-  return h("span", { class: "cap-ref" }, appIcon(c, { size }), h("span", {}, c.name));
+  const ref = h("span", { class: "cap-ref" }, appIcon(c, { size }), h("span", {}, c.name));
+  // The punctuation right after a name stays on its line: no line starts with a comma. A list goes through refList.
+  return after ? keepWith(ref, after) : ref;
 }
+/** A name and the punctuation right after it, on one line. */
+export const keepWith = (el, after) => h("span", { class: "cap-ref-with" }, el, after);
+/** Names in a sentence ("◎ A, ◎ B and ◎ C" and `end`), each comma and the end kept on the line of the name before it. */
+export const refList = (refs, end = "") =>
+  refs.flatMap((r, i) => {
+    const after = i < refs.length - 2 ? "," : i === refs.length - 1 ? end : "";
+    return [i === 0 ? null : i === refs.length - 1 ? " and " : " ", after ? keepWith(r, after) : r];
+  }).filter((x) => x !== null);
 /** A tool as a chip (filters, "used by"): icon + name, a link or a button. */
 export const chip = (cap, label, props = {}) => h(props.href ? "a" : "button", { class: "chip", ...props }, appIcon(cap, { size: 24 }), label ?? cap.name);
 

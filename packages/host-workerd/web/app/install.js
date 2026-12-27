@@ -5,7 +5,7 @@
 // ask for (a preview: grants still happen after install), the schedules one of the Official Tools suggests (a switch
 // each), Name, Start with sample data; R4 the
 // build page; R7 one reason and one way forward when it can't be installed.
-import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, opWords, pixelGlyph, postStream, satOf, sheetActions, sheetHead, verChip } from "../kit.js";
+import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, opWords, pixelGlyph, postStream, refList, satOf, sheetActions, sheetHead, verChip } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
 import { browserZone, go, goAfter, put, routeAgain, settings, zoneWords } from "./frame.js";
 import { codeBrowser } from "./files.js";
@@ -218,7 +218,7 @@ function refusal(e) {
     (close) => [
       sheetHead(null, newer ? "This app needs a newer Hewn" : "This file can't be installed"),
       h("p", { class: "muted" }, e.message),
-      newer && (settings?.hosted ? h("p", { class: "small muted" }, "Upgrades come by themselves. Try again after the next one.") : [h("div", { class: "small muted" }, "Upgrade, then install it again:"), commandBlock("hewn upgrade")]),
+      newer && (settings?.hosted ? h("p", { class: "small muted" }, "Upgrades come by themselves, so try again after the next one.") : [h("div", { class: "small muted" }, "Upgrade, then install it again:"), commandBlock("hewn upgrade")]),
       sheetActions(h("button", { class: "primary", onclick: () => close() }, "OK")),
     ],
     { width: 440 },
@@ -227,7 +227,9 @@ function refusal(e) {
 
 /** What it will ask for, as the grants sheet will show it after install. */
 function asksRows(a, names) {
-  const row = (tag, main, sub) => h("li", {}, kindTag(tag, tag === "model" ? "accent" : ""), h("div", { class: "grow" }, h("span", {}, main), sub && h("span", { class: "sub" }, sub)));
+  // Tagged as Info and the Allow sheet tag them, in sentence case: a host is a Site.
+  const tagWord = (tag) => (tag === "host" ? "Site" : tag[0].toUpperCase() + tag.slice(1));
+  const row = (tag, main, sub) => h("li", {}, kindTag(tagWord(tag), tag === "model" ? "accent" : ""), h("div", { class: "grow" }, h("span", {}, main), sub && h("span", { class: "sub" }, sub)));
   const rows = [
     ...a.hosts.map((x) => row("host", `Reach ${reachText(x)}`)),
     a.model && row("model", "Use a model", [a.model.tier ? `${titleCase(a.model.tier)} tier` : a.model.model, a.model.images && "with images", "asked on first use"].filter(Boolean).join(", ")),
@@ -289,14 +291,12 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
       return h("span", {}, ...words);
     };
     const one = ids.length === 1;
-    const list = ids.map((id) => named(id, !one)).flatMap((w, i) => (i === 0 ? [w] : [i === ids.length - 1 ? " and " : ", ", w]));
     if (!subject) {
       // As the shelf card says it: "Depends on ◎ GitHub connection, install it first.", each tool the link.
       const linked = ids.map((id) => (on(id) ? link(id, [toolRef(id, { shelf: cards }), on(id).kind === "connection" ? " connection" : ""]) : h("span", { class: "mono" }, id)));
-      const words = linked.flatMap((w, i) => (i === 0 ? [w] : [i === ids.length - 1 ? " and " : ", ", w]));
-      return put(box, h("span", { class: "grow" }, "Depends on ", words, `, install ${one ? "it" : "them"} first.`));
+      return put(box, h("span", { class: "grow" }, "Depends on ", refList(linked, ","), ` install ${one ? "it" : "them"} first.`));
     }
-    put(box, h("span", { class: "grow" }, subject, " depends on ", list, ". ", one ? link(ids[0], "Install it first") : "Install them first", "."));
+    put(box, h("span", { class: "grow" }, subject, " depends on ", refList(ids.map((id) => named(id, !one)), ","), " so ", one ? link(ids[0], "install it first") : "install them first", "."));
   };
   said([]);
   api("/hub").then((r) => said(r.tools ?? []), () => {});
@@ -340,12 +340,13 @@ async function installSheet(p, { from, open = false, stay = false, steps = null,
       // Unticked until the owner ticks it: a tool starts with their own data (hewn #664).
       const sample = h("input", { type: "checkbox", checked: false });
       // The schedules one of the Official Tools suggests: a switch each, on until the owner turns it off.
-      // Each runs in Hewn's time zone, named on its row as the Add schedule form names it.
+      // Each runs in Hewn's time zone, named on its row by its city ("Daily at 6:00 PM (Stockholm time)"); an hourly
+      // one runs in every zone alike.
       const zone = settings?.timeZone ?? browserZone();
+      const city = zone && zone.includes("/") && !zone.startsWith("Etc/") ? zone.split("/").at(-1).replaceAll("_", " ") : "";
+      // A zone with no city (UTC) by its name in words, never its id.
+      const inZone = (cadence) => (!zone || /^hourly/.test(cadence) ? "" : city ? ` (${city} time)` : ` (${zoneWords(zone)})`);
       const suggested = (p.schedules ?? []).map((x) => ({ ...x, on: h("input", { type: "checkbox", class: "switch", checked: true, "aria-label": `${opWords(x.operation)}, ${cadenceText(x.cadence)}` }) }));
-      // What happens to them follows the switches: said while one is on, gone once all are off (then nothing runs).
-      const willRun = h("div", { class: "small faint" }, "Schedules that are on run at their time once the app is installed. Change them later in Info › Schedules.");
-      for (const x of suggested) x.on.addEventListener("change", () => (willRun.hidden = !suggested.some((y) => y.on.checked)));
       const status = h("div", { class: "small error" });
       // A tool it calls that you don't have: installed first, so Install waits.
       // Only a tool it needs holds Install; one it works with (optional) doesn't.
@@ -393,7 +394,7 @@ async function installSheet(p, { from, open = false, stay = false, steps = null,
       return [
         steps,
         installHead(p, from),
-        h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, "Summary"), check), whatItDoes(p, p.summary), !p.summary && p.summaryBy !== "hewn" && settings?.codeReading === "asked" && h("div", { class: "small muted" }, "The code wasn't read: code is read only when you ask (Settings › AI). The text above came with the app.")),
+        h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, "Summary"), check), whatItDoes(p, p.summary), !p.summary && p.summaryBy !== "hewn" && settings?.codeReading === "asked" && h("div", { class: "small muted" }, "The code wasn't read, since code is read only when you ask (Settings › AI), so the text above came with the app.")),
         flags.map((f) => h("div", { class: "notice warn" }, h("span", { class: "grow" }, f.title, f.file && [" at ", h("span", { class: "mono faint" }, findingAt(f))]))),
         p.summaryBy === "yours" && unreadNote(p.unread),
         sourceLink(p),
@@ -404,8 +405,7 @@ async function installSheet(p, { from, open = false, stay = false, steps = null,
             "div",
             { class: "install-schedules" },
             h("div", { class: "eyebrow share-eyebrow" }, "Schedules"),
-            h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", {}, opWords(x.operation)), h("span", { class: "sub" }, `${cadenceText(x.cadence)}${zone ? ` in ${zoneWords(zone)}` : ""}, ${x.why}`)), x.on))),
-            willRun,
+            h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", {}, opWords(x.operation)), h("span", { class: "sub" }, `${cadenceText(x.cadence)}${inZone(x.cadence)}, ${x.why}`)), x.on))),
           ),
         // The license it comes with (its LICENSE file says the rest).
         h("div", { class: "small faint" }, p.license ? `License: ${licenseWords(p.license)}` : "No license: all rights reserved by its authors"),
