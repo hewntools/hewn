@@ -3,7 +3,8 @@ import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
-type Ctx = { db: DatabaseSync };
+/** What an operation gets: its database, and the owner's time zone and language (ABI 2.9). */
+type Ctx = { db: DatabaseSync; timeZone?: string; locale?: string };
 type Status = "want" | "reading" | "finished";
 type BookRow = {
   id: string;
@@ -17,9 +18,9 @@ type BookRow = {
   isbn: string | null;
 };
 
-function today(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** Today in the owner's zone (ctx.timeZone): the runtime's own needn't be theirs. */
+function today(timeZone?: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
 function book(db: DatabaseSync, bookId: string): BookRow {
@@ -130,9 +131,9 @@ export const operations = {
     return { bookId: b.id, page, percent: percent({ page, pages: b.pages }) };
   },
 
-  "finish_book@1"(input: { bookId: string; rating?: number; date?: string }, { db }: Ctx) {
+  "finish_book@1"(input: { bookId: string; rating?: number; date?: string }, { db, timeZone }: Ctx) {
     const b = book(db, input.bookId);
-    const finishedOn = input.date ?? today();
+    const finishedOn = input.date ?? today(timeZone);
     db.prepare("UPDATE books SET status = 'finished', page = COALESCE(pages, page), rating = ?, finished_on = ? WHERE id = ?").run(
       input.rating ?? null,
       finishedOn,

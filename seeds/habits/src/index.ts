@@ -8,7 +8,8 @@ type HabitRow = { id: string; name: string };
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 /** Today in the owner's zone (ctx.timeZone): the runtime's own needn't be theirs. */
-const today = (timeZone?: string) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+const dayOf = (at: Date, timeZone?: string) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
+const today = (timeZone?: string) => dayOf(new Date(), timeZone);
 /** `date` (YYYY-MM-DD) moved by `n` calendar days, counted at noon so DST changes don't matter. */
 const addDays = (date: string, n: number) => {
   const d = new Date(`${date}T12:00:00`);
@@ -122,7 +123,7 @@ export const operations = {
       to,
       habits: habits.map((h) => {
         const dates = byHabit.get(h.id) ?? [];
-        const added = iso(new Date(h.created_at));
+        const added = dayOf(new Date(h.created_at), timeZone);
         const since = dates.length && dates[0] < added ? dates[0] : added;
         return {
           habitId: h.id,
@@ -142,7 +143,7 @@ export const operations = {
     const date = today(timeZone);
     const yesterday = addDays(date, -1);
     // Only habits kept yesterday: added before today, or checked in on a day before it.
-    const since = new Map((db.prepare("SELECT h.id, h.created_at, MIN(c.date) AS first FROM habits h LEFT JOIN check_ins c ON c.habit_id = h.id AND c.undone = 0 GROUP BY h.id").all() as { id: string; created_at: string; first: string | null }[]).map((r) => [r.id, r.first && r.first < iso(new Date(r.created_at)) ? r.first : iso(new Date(r.created_at))]));
+    const since = new Map((db.prepare("SELECT h.id, h.created_at, MIN(c.date) AS first FROM habits h LEFT JOIN check_ins c ON c.habit_id = h.id AND c.undone = 0 GROUP BY h.id").all() as { id: string; created_at: string; first: string | null }[]).map((r) => [r.id, r.first && r.first < dayOf(new Date(r.created_at), timeZone) ? r.first : dayOf(new Date(r.created_at), timeZone)]));
     const habits = day(db, yesterday).filter((h) => (since.get(h.habitId) ?? date) <= yesterday);
     const missed = habits.filter((h) => !h.done);
     const count = habits.length - missed.length;
@@ -168,7 +169,7 @@ export const operations = {
   // get a read-only database; an open tick on it runs check_in@1 and a done one undo_check_in@2, both writes.
   "widget_today@1"(_input: Record<string, never>, { db, timeZone }: Ctx) {
     const date = today(timeZone);
-    const { week, ...view } = todayView(db, date);
+    const { week, ...view } = todayView(db, date, timeZone);
     const weekday = new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", { weekday: "long" });
     return {
       ...view,
@@ -185,19 +186,19 @@ export const operations = {
   // Its plain words are in the owner's (ctx.locale).
   "widget_today@2"(_input: Record<string, never>, { db, timeZone, locale }: Ctx) {
     const date = today(timeZone);
-    const { week, ...view } = todayView(db, date);
+    const { week, ...view } = todayView(db, date, timeZone);
     const weekday = new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
     return { ...view, text: view.total ? `${weekday}: ${view.text}` : view.text, date, axis: week.map((d) => ({ day: d, today: d === date })) };
   },
 };
 
 /** What today's widget shows on `date`, in either version: the habits, their week, the chain. Its dates are the versions' own. */
-function todayView(db: DatabaseSync, date: string) {
+function todayView(db: DatabaseSync, date: string, timeZone: string | undefined) {
   const habits = day(db, date);
   const count = habits.filter((h) => h.done).length;
   const total = habits.length;
   const week = Array.from({ length: 7 }, (_, i) => addDays(date, i - 6));
-  const added = new Map((db.prepare("SELECT id, created_at FROM habits").all() as { id: string; created_at: string }[]).map((r) => [r.id, iso(new Date(r.created_at))]));
+  const added = new Map((db.prepare("SELECT id, created_at FROM habits").all() as { id: string; created_at: string }[]).map((r) => [r.id, dayOf(new Date(r.created_at), timeZone)]));
   const rows = habits.map((h) => {
     const on = week.map((d) => done(db, h.habitId, d));
     const first = db.prepare("SELECT MIN(date) AS d FROM check_ins WHERE habit_id = ? AND undone = 0").get(h.habitId) as { d: string | null };

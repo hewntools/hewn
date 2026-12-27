@@ -3,7 +3,7 @@
   "name": "Reading List",
   "purpose": "Keep the books you want to read, are reading and have finished.",
   "description": "Books with a status (want, reading, finished), page progress and a 1–5 rating when finished. A book with an ISBN gets its cover from Open Library. The nightstand widget shows what's being read.",
-  "abi": "2.8",
+  "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 20,
   "tags": ["books", "reading"],
