@@ -602,7 +602,7 @@ test("sharing refuses a key shape, naming its file and line, as it refuses the o
     const check = await t.platform.shareCheck(USER, "running-log", 2);
     assert.deepEqual(check.blocked, { kind: "key", file: "tests/notes.txt", line: 2, label: "Looks like a GitHub token" });
     assert.ok(check.findings.find((f) => f.file === "tests/notes.txt")?.blocks);
-    await assert.rejects(t.platform.shareBundle(USER, "running-log", 2), /tests\/notes\.txt:2 looks like a GitHub token, so remove it and share again \(an app with a key in it doesn't install anywhere\)/);
+    await assert.rejects(t.platform.shareBundle(USER, "running-log", 2), /tests\/notes\.txt:2 looks like a GitHub token, so remove it and share again \(an app with a secret in it doesn't install anywhere\)/);
     await assert.rejects(t.platform.createShareLink(USER, "running-log", { version: 2 }), /looks like a GitHub token/);
   } finally {
     t.cleanup();
@@ -642,7 +642,7 @@ test("hewn share on a key shape: the finding marked ✖, the reason said, nothin
     );
     assert.equal(run.code, 1, run.err);
     assert.match(run.out, /✖ tests\/notes\.txt:2 {2}Looks like a GitHub token: ghp_••••/);
-    assert.match(run.err, /✖ keys are in it \(✖ above: tests\/notes\.txt:2\)\. Remove them, then share again\./);
+    assert.match(run.err, /✖ secrets are in it \(✖ above: tests\/notes\.txt:2\)\. Remove them, then share again\./);
     assert.ok(!existsSync(join(home, "x.zip")));
   } finally {
     server.close();

@@ -42,8 +42,8 @@ function reviewOp(o, { full }) {
     h("div", { class: "row tight wrap" }, h("span", { class: `pill ${tone}` }, pill), h("span", { class: "strong" }, `Agents can then ${verb}: `, h("span", { class: "muted" }, withCode(summaryOf(o.description))))),
     // Descriptions are written for agents, often a long paragraph: the first sentence above, the rest folded.
     restOf(o.description) && h("details", { class: "small review-more" }, h("summary", {}, "Full description"), h("p", { class: "muted pre-line" }, withCode(restOf(o.description)))),
-    h("div", { class: "small faint mono" }, [o.key, takes].filter(Boolean).join(" · ")),
-    full && (o.example ? [h("div", { class: "eyebrow" }, "What it returned in its tests"), h("pre", { class: "small review-example" }, o.example)] : o.inputs && h("div", { class: "small muted" }, "No test shows what it returns.")),
+    h("div", { class: "small faint" }, h("span", { class: "mono" }, o.key), takes && `, ${takes}`),
+    full && (o.example ? [h("div", { class: "eyebrow" }, "What it returned in the tests"), h("pre", { class: "small review-example" }, o.example)] : o.inputs && h("div", { class: "small muted" }, "No test shows what it returns.")),
   );
 }
 
@@ -107,7 +107,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
       r.parts.main.replaceWith(main);
       r.parts.main = main;
       // A name, not an address: where it points is looked up only when the tool calls it.
-      r.note.textContent = it.host && !privateHost(it.host) && !/^\d+\.\d+\.\d+\.\d+$/.test(it.host) ? "Hewn doesn't look up where a name points: it may lead to your own network too." : "";
+      r.note.textContent = it.host && !privateHost(it.host) && !/^\d+\.\d+\.\d+\.\d+$/.test(it.host) ? "Where a name points isn't looked up, so it may lead to your own network too." : "";
     }
     const off = [...picks].filter(([, sw]) => !sw.checked).map(([g]) => g);
     for (const [g, line] of offLines) line.hidden = !off.includes(g);
@@ -245,11 +245,11 @@ const reviewWarnings = (ws = [], { openAt } = {}) =>
       ws.map((w) => {
         const where = w.file && `${w.file}${w.line ? `:${w.line}` : ""}`;
         const at = where && openAt ? h("button", { class: "link mono review-warning-at", type: "button", title: `Open ${w.file}${w.line ? ` at line ${w.line}` : ""}`, onclick: () => openAt(w) }, where) : where;
-        return h("div", { class: "notice warn review-warning" }, h("span", { class: "stack-sm" }, h("span", {}, w.message), h("span", { class: "small faint mono" }, w.check, at && [" · ", at])));
+        return h("div", { class: "notice warn review-warning" }, h("span", { class: "stack-sm" }, h("span", {}, w.message), h("span", { class: "small faint mono" }, w.check, at && [" at ", at])));
       }),
     ),
   ];
-/** The read panel's glyph inside a button ("Read the code"). */
+/** The read panel's glyph inside a button ("Run a scan"). */
 const readGlyph = () => {
   const g = pixelGlyph(rowCells(PALETTE_GLYPHS.read));
   g.classList.add("btn-glyph");
@@ -262,10 +262,10 @@ const DIDNT_FINISH = "the read didn't finish: ";
 /** Why the code wasn't read, as the read panel says it, and its button's words. */
 const unreadWords = (why) =>
   why === NO_READER
-    ? { text: ["The code can't be read: no builder is set up to read it. Choose one in ", h("a", { href: "#/settings/ai" }, "Settings › AI"), "."], again: "Read the code" }
+    ? { text: ["The code can't be read because no builder is set up to read it, so choose one in ", h("a", { href: "#/settings/ai" }, "Settings › AI"), "."], again: "Run a scan" }
     : why.startsWith(DIDNT_FINISH)
       ? { text: ["The read didn't finish."], again: "Read it again" }
-      : { text: [oneStop(`The code wasn't read: ${why}`)], again: "Read the code" };
+      : { text: [oneStop(`The code wasn't read: ${why}`)], again: "Run a scan" };
 /**
  * What your builder read in a submission's code, a section of its own on the card (as the screen's is): its head
  * says what it found (warnings, all clear, or read in part: files left out, never all clear) and who read it when,
@@ -285,7 +285,7 @@ const reviewReading = (reading, { openAt, read, busy = false, onBusy, who = null
   // Files it left out or cut short: never All clear then, and the head says how many (folded, it's all there is).
   const cut = (s && reading.cut?.length) || 0;
   const status = s && (warns.length ? h("span", { class: "pill warn with-dot" }, warns.length === 1 ? "1 warning" : `${warns.length} warnings`) : cut ? h("span", { class: "pill info with-dot" }, "Read in part") : h("span", { class: "pill ok with-dot" }, "All clear"));
-  const byline = s ? `Read by your builder${by ? `, ${by}` : ""} · ${ago(reading.at)}${cut ? ` · ${cut === 1 ? "1 file" : `${cut} files`} not read` : ""}` : busy ? `${who ?? "Your builder"} is reading it…` : asked ? "Not read yet: code is read when you ask" : "Not read";
+  const byline = s ? `Read by your builder${by ? `, ${by},` : ""} ${ago(reading.at)}${cut ? `, with ${cut === 1 ? "1 file" : `${cut} files`} not read` : ""}` : busy ? `${who ?? "Your builder"} is reading it…` : asked ? "Not read yet: code is read when you ask" : "Not read";
   const button = (words) => read && h("button", { type: "button", disabled: busy, onclick: () => read() }, readGlyph(), h("span", {}, words));
   const reads = busy && button("Reading the code…");
   if (reads) onBusy?.(reads);
@@ -295,12 +295,12 @@ const reviewReading = (reading, { openAt, read, busy = false, onBusy, who = null
         s.keeps && h("div", { class: "small muted" }, s.keeps),
         s.reaches && h("div", { class: "small muted" }, s.reaches),
         // What the reading left out or cut short, as the install sheet says it.
-        reading.cut?.length > 0 && h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `Not read: ${reading.cut.slice(0, 5).join(", ")}${reading.cut.length > 5 ? ` and ${reading.cut.length - 5} more` : ""}. The reading covers the rest; open the files for these.`)),
-        tried.length > 0 && h("div", { class: "small muted" }, `Its checks saw it try ${tried.join(", ")}, which it doesn't declare.`),
+        reading.cut?.length > 0 && h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `Not read: ${reading.cut.slice(0, 5).join(", ")}${reading.cut.length > 5 ? ` and ${reading.cut.length - 5} more` : ""}, so open the files for these.`)),
+        tried.length > 0 && h("div", { class: "small muted" }, `During the checks it tried to reach ${andList(tried)}, which it doesn't declare.`),
         warns.map((f) => {
           const where = f.file && `${f.file}${f.line ? `:${f.line}` : ""}`;
           const at = where && openAt ? h("button", { class: "link mono review-warning-at", type: "button", title: `Open ${f.file}${f.line ? ` at line ${f.line}` : ""}`, onclick: () => openAt(f) }, where) : where && h("span", { class: "mono faint" }, where);
-          return h("div", { class: "notice warn" }, h("span", { class: "grow stack-sm" }, h("span", {}, h("span", { class: "finding-title" }, f.title), at && [h("span", { class: "faint" }, " · "), at]), f.detail && h("span", { class: "small" }, f.detail)));
+          return h("div", { class: "notice warn" }, h("span", { class: "grow stack-sm" }, h("span", {}, h("span", { class: "finding-title" }, f.title), at && [h("span", { class: "faint" }, " at "), at]), f.detail && h("span", { class: "small" }, f.detail)));
         }),
         warns.length > 0 && fix && h("div", { class: "row tight" }, fix),
         // Read, and nothing to warn of: said, so a quiet card isn't mistaken for one nobody read.
@@ -309,7 +309,7 @@ const reviewReading = (reading, { openAt, read, busy = false, onBusy, who = null
     : busy
       ? [h("div", { class: "row tight wrap" }, reads), h("span", { class: "skeleton", style: { width: "92%" } }), h("span", { class: "skeleton", style: { width: "70%" } })]
       : asked
-        ? h("div", { class: "row tight wrap" }, button("Read the code"), h("span", { class: "small muted" }, `Your builder${who ? `, ${who},` : ""} reads it and tells you what it does with your data.`))
+        ? h("div", { class: "row tight wrap" }, button("Run a scan"), h("span", { class: "small muted" }, `Your builder${who ? `, ${who},` : ""} reads it and tells you what it does with your data.`))
         : (() => {
             const u = unreadWords(why);
             return [h("div", { class: "small muted" }, ...u.text), read && h("div", { class: "row tight wrap" }, button(u.again))];
@@ -330,13 +330,13 @@ const reviewReading = (reading, { openAt, read, busy = false, onBusy, who = null
  */
 const warningsAsk = (b, all, findings = []) => {
   const checks = b.review.warnings ?? [];
-  const what = [checks.length > 0 && "Hewn's checks", findings.length > 0 && "the reading of its code"].filter(Boolean).join(" and ");
+  const what = [checks.length > 0 && "the checks", findings.length > 0 && "the reading of the code"].filter(Boolean).join(" and ");
   const at = (x) => (x.file ? ` (${x.file}${x.line ? `:${x.line}` : ""})` : "");
   const lines = [...checks.map((w) => `- ${w.message}${at(w)}`), ...findings.map((f) => `- ${f.title}${f.detail ? `: ${f.detail}` : ""}${at(f)}`)];
-  return `Fix what ${what} warned about in ${b.request?.fixOf ? "this" : `${actorLabel(b.requestedBy, all)}'s`} ${b.kind === "create" ? "new app" : "change"}, and change nothing else:\n${lines.join("\n")}`;
+  return `Fix what ${what} warned about in ${b.request?.fixOf ? "this" : `${actorLabel(b.requestedBy, all)}'s`} ${b.kind === "create" ? "new app" : "change"}, and leave the rest as it is:\n${lines.join("\n")}`;
 };
-/** The card's line under its title: "It passed its checks" (with 2 warnings). */
-const warnedWords = (ws = []) => `It passed its checks${ws.length ? ` with ${ws.length === 1 ? "a warning" : `${ws.length} warnings`}` : ""} and goes live only if you allow it.`;
+/** The card's line under its title: "It passed the checks" (with 2 warnings). */
+const warnedWords = (ws = []) => `It passed the checks${ws.length ? ` with ${ws.length === 1 ? "a warning" : `${ws.length} warnings`}` : ""} and goes live only if you allow it.`;
 const changeList = (items) => h("ul", { class: "small stack-sm change-list" }, items.map(([ok, text]) => h("li", { class: ok ? "muted" : "strong" }, `${ok ? "✓" : "•"} ${text}`)));
 
 /** The agent's own words, folded: written for the builder, so not the first thing to read. */

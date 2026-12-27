@@ -2138,12 +2138,12 @@ try {
       if (await one.getByRole("button", { name: "Turn off updates for this app" }).count()) throw new Error("the sheet from the tool's page offers turning updates off");
       await one.getByRole("button", { name: "Close" }).click();
       await one.waitFor({ state: "detached" });
-      // One that needs a tool the owner doesn't have: the band names it, with Install it first, and has no Update.
+      // One that needs a tool the owner doesn't have: the band names it, with install it first, and has no Update.
       offered = { ...offer, missing: ["running-log"] };
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/c/kid-quotes`);
       await band.getByText("v3 depends on", { exact: false }).waitFor();
-      await band.getByRole("link", { name: "Install it first" }).waitFor();
+      await band.getByRole("link", { name: "install it first" }).waitFor();
       if (await band.getByRole("button", { name: "Update", exact: true }).count()) throw new Error("Update offered while v3 needs a tool the owner doesn't have");
       offered = offer;
       await page.goto(`${web}/#/`);
@@ -2177,17 +2177,18 @@ try {
     }
   });
 
-  await step("Aurora Watch from Official Tools: its install sheet offers its evening fetch as a switch, on, with what happens and how to turn it off; installed, it's under Info › Schedules with its switch (#471)", async () => {
+  await step("Aurora Watch from Official Tools: its install sheet offers its evening fetch as a switch, on, with its time in Hewn's zone; installed, it's under Info › Schedules with its switch (#471)", async () => {
     const open = async (p: any) => {
       await p.goto(`${web}/#/new/tools/aurora-watch`);
       await p.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
       const sheet = p.locator("dialog[open]", { hasText: "Install Aurora Watch" });
       const row = sheet.locator(".install-schedules li", { hasText: "Fetch tonight" });
-      // In Hewn's time zone, in words, and the time as the browser writes it.
-      await row.getByText(new RegExp(`^Daily at (18:00|6:00\\sPM) in .+, so tonight is ready when you look$`)).waitFor();
+      // In Hewn's time zone, by its city, and the time as the browser writes it.
+      // The zone by its city ("(Stockholm time)"), or by its name where it has none: CI runs in UTC ("(UTC)").
+      await row.getByText(new RegExp(`^Daily at (18:00|6:00\\sPM) \\([^()]+\\), so tonight is ready when you look$`)).waitFor();
       return { sheet, row };
     };
-    // Pictures for the owner's look: a phone and a desktop, light and dark, the section and its line in view.
+    // Pictures for the owner's look: a phone and a desktop, light and dark, the section in view.
     for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const) {
       for (const scheme of ["light", "dark"] as const) {
         const ctx = await browser.newContext({ viewport, isMobile: form === "phone", hasTouch: form === "phone", deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: "reduce" });
@@ -2195,7 +2196,7 @@ try {
           await ctx.addCookies(await page.context().cookies());
           const p = await ctx.newPage();
           const { sheet } = await open(p);
-          await sheet.locator(".install-schedules > .small").evaluate((e: Element) => e.scrollIntoView({ block: "center" }));
+          await sheet.locator(".install-schedules").evaluate((e: Element) => e.scrollIntoView({ block: "center" }));
           await p.screenshot({ path: shot(`install-schedules-${form}-${scheme}`) });
         } finally {
           await ctx.close();
@@ -2206,13 +2207,6 @@ try {
     if ((await row.getByRole("checkbox").count()) !== 1 || !(await row.getByRole("checkbox").isChecked())) throw new Error("the suggested schedule isn't a switch that's on");
     // Its label names what it is, for a screen reader: the operation and when it runs.
     await row.getByRole("checkbox", { name: /^Fetch tonight, Daily at (18:00|6:00\sPM)$/ }).waitFor();
-    const willRun = sheet.getByText("Schedules that are on run at their time once the app is installed. Change them later in Info › Schedules.", { exact: true });
-    await willRun.waitFor();
-    // The line follows the switch: turned off, nothing will run and it isn't said; on again, it is.
-    await row.getByRole("checkbox").uncheck();
-    await willRun.waitFor({ state: "hidden" });
-    await row.getByRole("checkbox").check();
-    await willRun.waitFor();
     // The build page's looks at the tool once it's live are held until the owner has gone on to its Info: the Allow sheet
     // they would open doesn't open over Info (#657).
     const toolUrl = /\/api\/capabilities\/aurora-watch(\?|$)/;
@@ -3892,7 +3886,7 @@ export const operations = {
     page.on("request", count);
     try {
       await page.goto(`${web}/#/b/${held.buildId}`);
-      const card = page.locator(".card", { hasText: "It passed its checks with a warning and goes live only if you allow it." });
+      const card = page.locator(".card", { hasText: "It passed the checks with a warning and goes live only if you allow it." });
       await card.waitFor();
       // The reading starts folded: its row says what it found; Hewn's own warning stays in view, Ask builder to fix under it.
       const look = card.locator("section.look", { hasText: "What the code does" });
@@ -3949,7 +3943,7 @@ export const operations = {
       shown = { ...shown, cut: ["ui/index.html"] };
       await page.reload();
       await look.locator(".pill", { hasText: /^Read in part$/ }).waitFor();
-      await look.getByText(/ · 1 file not read$/).waitFor();
+      await look.getByText(/, with 1 file not read$/).waitFor();
       if (await look.getByText("All clear").count()) throw new Error("a reading in part says All clear");
       shown = reading;
       await page.reload();
