@@ -438,8 +438,12 @@ describe("seeds", () => {
       };
       try {
         assert.deepEqual(await health(), { status: "needs_setup", detail: "needs GITHUB_TOKEN" });
-        const asked = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["capability.json"])).requires.secrets[0].description;
-        assert.equal(asked, "A fine-grained token with Public repositories and no permissions. Make one at github.com/settings/personal-access-tokens/new.");
+        // Where to make it is in its steps (ABI 2.9), which both setup sheets show above the paste box.
+        const asked = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["capability.json"])).requires.secrets[0].steps as { text: string; link?: string }[];
+        assert.equal(asked[0].link, "https://github.com/settings/personal-access-tokens/new");
+        assert.match(asked.map((x) => x.text).join(" "), /Public repositories\..*Leave every permission off/);
+        const said = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["capability.json"])).requires.secrets[0].description;
+        assert.equal(said, "A fine-grained token with Public repositories and no permissions. Make one at github.com/settings/personal-access-tokens/new.");
         assert.equal(fake.seen.length, 0, "no token: nothing is sent");
         t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
         assert.deepEqual(await health(), { status: "connected", detail: undefined });
@@ -1315,7 +1319,7 @@ describe("seeds", () => {
       };
       try {
         assert.deepEqual(await health(), { status: "needs_setup", detail: "needs TODOIST_TOKEN" });
-        assert.match(manifest().requires.secrets[0].description, /Settings › Integrations › Developer.*app\.todoist\.com\/app\/settings\/integrations\/developer/);
+        assert.equal(manifest().requires.secrets[0].steps[0].link, "https://app.todoist.com/app/settings/integrations/developer");
         assert.equal(fake.seen.length, 0, "no token: nothing is sent");
         t.platform.setSecret(USER, "todoist", "TODOIST_TOKEN", TOKEN);
         assert.deepEqual(await health(), { status: "connected", detail: undefined });
@@ -1774,7 +1778,7 @@ describe("seeds", () => {
       };
       try {
         assert.deepEqual(await health(), { status: "needs_setup", detail: "needs GARMIN_API_KEY" });
-        assert.match(shelfManifest().requires.secrets[0].description, /connect\.garmin\.com\/app\/settings\/personalApiToken/);
+        assert.equal(shelfManifest().requires.secrets[0].steps[0].link, "https://connect.garmin.com/app/settings/personalApiToken");
         assert.equal(fake.seen.length, 0, "no key: nothing is sent");
         t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-old-key-test-only");
         assert.equal((await health()).status, "connected");
@@ -2200,8 +2204,9 @@ describe("seeds", () => {
       };
       try {
         assert.deepEqual(await health(), { status: "needs_setup", detail: "needs NOTION_TOKEN" });
-        const asked = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["capability.json"])).requires.secrets[0].description;
-        assert.match(asked, /^An internal connection token, .*••• › Connections, or a personal access token\. Make one at notion\.so\/profile\/integrations\.$/);
+        const secret = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["capability.json"])).requires.secrets[0];
+        assert.match(secret.description, /^An internal connection token, .*••• › Connections, or a personal access token\. Make one at notion\.so\/profile\/integrations\.$/);
+        assert.match(secret.steps.map((x: { text: string }) => x.text).join(" "), /internal connection.*••• › Connections/);
         assert.equal(fake.seen.length, 0, "no key: nothing is sent");
         t.platform.setSecret(USER, "notion", "NOTION_TOKEN", TOKEN);
         const empty = await health();

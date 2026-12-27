@@ -3,8 +3,9 @@
   "name": "Notion",
   "purpose": "Read your Notion databases, tick items off and add new ones.",
   "description": "A connection to Notion's API with an internal connection token, which sees only the pages and databases shared with it, or a personal access token, which sees what you see. It reads databases and their items, ticks an item off or back on (its checkbox or its status) and adds items. It has no operation that deletes, archives or changes an item's other properties.",
-  "abi": "2.8",
+  "abi": "2.9",
   "license": "Apache-2.0",
+  "link": "https://www.notion.so",
   "kind": "connection",
   "hue": 30,
   "saturation": 0,
@@ -20,7 +21,12 @@
     "secrets": [
       {
         "name": "NOTION_TOKEN",
-        "description": "An internal connection token, with each database shared with it in Notion under ••• › Connections, or a personal access token. Make one at notion.so/profile/integrations."
+        "description": "An internal connection token, with each database shared with it in Notion under ••• › Connections, or a personal access token. Make one at notion.so/profile/integrations.",
+        "steps": [
+          {"text": "Open [Notion's page for connections], and make a new internal connection for your workspace.", "link": "https://www.notion.so/profile/integrations"},
+          {"text": "Name it Hewn, save it, and copy its token."},
+          {"text": "In Notion, open each database it should see, then ••• › Connections, and add Hewn."}
+        ]
       }
     ]
   },

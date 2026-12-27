@@ -245,3 +245,9 @@ dialog { background: var(--surface-solid); }
 }
 /* A long title in a toast ("… removed") takes two lines at most. */
 .toast > span:first-child { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* iOS Safari draws a date box at its own width, past width: 100% and off a phone's edge (#663), unless its native look is reset. */
+@supports (-webkit-touch-callout: none) {
+  input[type=date] { -webkit-appearance: none; appearance: none; min-width: 0; }
+  input[type=date]::-webkit-date-and-time-value { text-align: left; }
+}
