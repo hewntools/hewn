@@ -187,7 +187,7 @@ Everything that happened, newest first: builds, calls, and access changes (agent
 
 ![Activity: today's calls, builds and access changes, newest first, each with who did it and when](images/activity.png)
 
-Builds show their milestones (spec, code, tests, and for a new app the design review and fixing details) as they happen. Open one for its steps and its log ([Builds](#builds)).
+A call reads as its operation in words ("Record run on Running Log"), here, in the Inbox and on an app's Info. Builds show their milestones (spec, code, tests, and for a new app the design review and fixing details) as they happen. Open one for its steps and its log ([Builds](#builds)).
 
 Click a call to open it: its operation, its error if it failed, how long it took, and the lines the app's code printed during it (`| ` for a log line, `! ` for a warning or an error). An agent reading an app's log shows here too, as "read the call log": one row while it keeps reading, with how many times.
 

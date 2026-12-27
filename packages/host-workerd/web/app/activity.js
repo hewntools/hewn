@@ -106,7 +106,7 @@ function activityRow(g, all, showCap) {
     if (g.items.length === 1) {
       const c = g.items[0];
       dot = c.outcome === "ok" ? "ok" : "danger";
-      text = on(h("span", { class: "mono" }, c.operation.split("@")[0]), c.outcome === "ok" ? "" : /timed? ?out/i.test(c.outcome) ? "timed out" : "failed", c.lineCount ? h("span", { class: "faint" }, `${c.lineCount} ${c.lineCount === 1 ? "line" : "lines"}`) : "", modelNote, ref && ["on", ref]);
+      text = on(opWords(c.operation), c.outcome === "ok" ? "" : /timed? ?out/i.test(c.outcome) ? "timed out" : "failed", c.lineCount ? h("span", { class: "faint" }, `${c.lineCount} ${c.lineCount === 1 ? "line" : "lines"}`) : "", modelNote, ref && ["on", ref]);
     } else {
       dot = errors.length === g.items.length ? "danger" : errors.length ? "warn" : "ok";
       text = on(`${who} made ${g.items.length} calls`, ref && ["to", ref], errors.length ? h("span", { class: "faint" }, `${errors.length} failed`) : "", modelNote);
@@ -154,7 +154,7 @@ function activityRow(g, all, showCap) {
     const schedule = sm ? `Schedule ${sm[1]}${sm[2] ? `: ${said(sm[2])}` : ""}` : "Schedule";
     // A stall's details read "spin@1", or "list_runs@1 — waiting on a fetch": what of the tool was there, and what it was doing.
     const [stallOp, stallState] = (g.detail ?? "").split(" — ");
-    const op = h("span", { class: "mono" }, stallOp.split("@")[0]);
+    const op = opWords(stallOp);
     // Sample data that stopped part way: "Sample data stopped after 2 of 5 calls", why behind the fold.
     const [sampleWords, ...sampleWhy] = (g.detail ?? "").split("\n");
     if (g.outcome === "sample" && sampleWhy.length) expand = rowDetail(sampleWhy.map((t) => h("div", { class: "row-detail-item" }, t)));
@@ -182,8 +182,8 @@ function activityRow(g, all, showCap) {
       build_approved: () => ((dot = "ok"), on(`Approved ${subject}'s change`, ref && ["to", ref])),
       build_rejected: () => on(`Declined ${subject}'s change`, ref && ["to", ref]),
       signed_in: () => ((dot = "ok"), on("Signed in", ref && ["to", ref])),
-      destructive_confirmed: () => ((dot = "warn"), on(`Let ${subject} run`, h("span", { class: "mono" }, (g.detail ?? "").split("@")[0]), ref && ["on", ref])),
-      destructive_rejected: () => on(`Stopped ${subject} running`, h("span", { class: "mono" }, (g.detail ?? "").split("@")[0]), ref && ["on", ref]),
+      destructive_confirmed: () => ((dot = "warn"), on(`Let ${subject} run`, opWords(g.detail ?? ""), ref && ["on", ref])),
+      destructive_rejected: () => on(`Stopped ${subject} running`, opWords(g.detail ?? ""), ref && ["on", ref]),
       models_set: () => {
         const [first, ...tiers] = (g.detail ?? "").split("\n");
         if (tiers.length) expand = rowDetail(tiers.map((t) => h("div", { class: "row-detail-item" }, t)));
