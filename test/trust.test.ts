@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
 import { backupLocation, backupNow, listBackups, restoreBackup, retained } from "@hewntools/cli/backup.ts";
 import { openHome } from "@hewntools/cli/home.ts";
-import { rollbackProblems } from "@hewntools/core/migrations.ts";
+import { rollbackProblems, rollbackReasons } from "@hewntools/core/migrations.ts";
 import { nodePlatform } from "@hewntools/test-host/index.ts";
 import { readZip } from "@hewntools/cli/zip.ts";
-import { editJson, installSeed, setup } from "./helpers.ts";
+import { editJson, FIXTURES, installFrom, installSeed, setup } from "./helpers.ts";
 
 /** A second version of Running Log, requested by the owner, with an extra migration. */
 async function modifySeed(t: ReturnType<typeof setup>, migration?: string) {
@@ -46,10 +46,44 @@ describe("trust: rollback, export, purge", () => {
 
   test("rollback is refused when newer migrations aren't safe for older code", async () => {
     await modifySeed(t, "CREATE UNIQUE INDEX runs_id_unique ON runs(id);");
-    await assert.rejects(t.platform.rollback(USER, "running-log"), /unique index/);
+    // The reasons apart in `details` too, for the web client's words (#784): the migration's, no tool missing an operation.
+    await assert.rejects(t.platform.rollback(USER, "running-log"), (e: any) => /unique index/.test(e.message) && e.details.migrations.length === 1 && /unique index/.test(e.details.migrations[0]) && e.details.missing.length === 0);
+    // Each reason once, for the web client's words: two unique indexes, one reason.
+    assert.deepEqual(rollbackReasons([{ name: "002_x.sql", sql: "CREATE UNIQUE INDEX a ON runs(id); CREATE UNIQUE INDEX b ON runs(date)" }, { name: "003_x.sql", sql: "ALTER TABLE runs RENAME TO jogs" }]), ["unique", "rename"]);
     assert.equal(rollbackProblems([{ name: "002_x.sql", sql: "ALTER TABLE runs ADD COLUMN shoe TEXT NOT NULL" }]).length, 1);
     assert.deepEqual(rollbackProblems([{ name: "002_x.sql", sql: "ALTER TABLE runs ADD COLUMN shoe TEXT NOT NULL DEFAULT ''" }]), []);
     assert.equal(rollbackProblems([{ name: "003_x.sql", sql: "ALTER TABLE runs RENAME TO jogs" }]).length, 1);
+  });
+
+  test("rollback is refused, with the reasons apart, when another tool uses an operation that version doesn't have (#784)", async () => {
+    // v2 adds get_summary@2; Run Feeder, installed then, calls it.
+    const done = await t.build(
+      () => t.platform.modify(USER, { capabilityId: "running-log", request: "v2" }),
+      (ws) => {
+        editJson(join(ws, "capability.json"), (m) => {
+          const op = m.operations.find((o: { name: string; version: number }) => o.name === "get_summary" && o.version === 1);
+          m.operations.push({ ...op, version: 2 });
+        });
+        const src = join(ws, "src/index.ts");
+        writeFileSync(src, readFileSync(src, "utf8").replace("export const operations = {", 'export const operations = {\n  "get_summary@2"(input: Range, ctx: Ctx) {\n    return operations["get_summary@1"](input, ctx);\n  },'));
+      },
+    );
+    assert.equal(done.status, "promoted", done.log.join("\n"));
+    const feeder = mkdtempSync(join(tmpdir(), "hewn-run-feeder-"));
+    try {
+      cpSync(join(FIXTURES, "run-feeder"), feeder, { recursive: true });
+      editJson(join(feeder, "capability.json"), (m) => (m.requires.capabilities = [{ id: "running-log", operations: ["record_run@1", "list_runs@1", "get_summary@2"] }]));
+      await installFrom(t.platform, feeder);
+    } finally {
+      rmSync(feeder, { recursive: true, force: true });
+    }
+    await assert.rejects(t.platform.rollback(USER, "running-log"), (e: any) => {
+      assert.deepEqual(e.details.reasons, []);
+      assert.deepEqual(e.details.missing, [{ capabilityId: "run-feeder", name: "Run Feeder", operations: ["get_summary@2"] }]);
+      assert.match(e.message, /Run Feeder calls get_summary@2, which v1 doesn't have/);
+      return true;
+    });
+    assert.equal(t.platform.registry.getCapability("running-log")!.activeVersion, 2, "still on v2");
   });
 
   test("export: a dump of the capability's state when it has no export operation", async () => {

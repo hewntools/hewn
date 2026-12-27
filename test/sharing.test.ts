@@ -389,6 +389,11 @@ describe("sharing: a tool as a file", () => {
     );
     assert.equal(b.status, "promoted", b.log.join("\n"));
     assert.deepEqual(other.platform.activeManifest("running-log").source, source);
+    // #731 The install shows the number it came with (the file's v2); the owner's change makes a fork, its v1, forked
+    // from a file at v2, as an Official App's does; the next change would be the fork's v2.
+    const base = { own: 1, version: 2, from: "file" };
+    assert.deepEqual([...other.platform.versionLabels("running-log")!], [[1, { number: "2", forked: false, base }], [2, { number: "1", forked: true, base }]]);
+    assert.equal(other.platform.nextLabel("running-log"), "2");
   });
 
   test("a zip made by another tool installs when its entries are stored (directory entries, extra fields, data descriptors)", async () => {

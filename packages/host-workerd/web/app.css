@@ -362,14 +362,6 @@ body.app-mode #app { height: 100vh; }
 .version-head { align-items: flex-start; }
 .version-what { margin: 0; font-size: var(--fs-lg); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; text-wrap: pretty; }
 .version-what.clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.back-ref { display: inline-flex; align-items: center; gap: 6px; }
-.back-ref .cap-ref { font-weight: 600; }
-/* A version page's way back, the tool's name, ends in … inside the side list: in its column on a desktop, rather than
-   running into the page beside it, and in its row on a phone, rather than scrolling in it. The whole name is its title. */
-.side-list > .side-back { min-width: 0; max-width: 100%; }
-/* Its name cut with an ellipsis: a flex row of its own here, which centres the icon itself (no lift). */
-.side-list > .side-back .cap-ref { min-width: 0; display: flex; align-items: center; --cap-lift: 0px; }
-.side-list > .side-back .cap-ref > span:last-child { display: block; overflow: hidden; text-overflow: ellipsis; }
 .version-actions { flex: none; }
 .card.version-panel { margin: 0; padding: 20px; }
 /* Loading the next part: its text fades only if it takes a while; the panel's ground never changes (that flashed). */
@@ -469,6 +461,15 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
   .topbar-center { justify-self: start; overflow: hidden; max-width: 100%; }
   .app-title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .app-title > .pill { flex: none; }
+  /* A bar with nothing in its middle (Versions, a version's page): the back link gets the room the actions leave, and a
+     long app name in it ends in … instead of running under them (#731). */
+  .topbar:has(> .topbar-center:empty) { grid-template-columns: minmax(0, 1fr) auto; }
+  .topbar:has(> .topbar-center:empty) > .topbar-center { display: none; }
+  .topbar:has(> .topbar-center:empty) > .topbar-left { max-width: 100%; }
+  .topbar-left > .glass-bar, .glass-bar > a:has(.cap-ref) { min-width: 0; max-width: 100%; }
+  .glass-bar > a .cap-ref { display: inline-flex; align-items: center; min-width: 0; }
+  .glass-bar > a .cap-ref > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .glass-bar > a .cap-ref > .app-icon { flex: none; }
   .app-subtitle { display: none; }
   .glass-bar > a, .glass-bar > button { padding: 0 10px; }
   /* An opened tool's bar keeps ••• alone, which holds Change… and Share… too: the tool's name gets the room. */

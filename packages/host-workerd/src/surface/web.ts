@@ -11,6 +11,7 @@ import { ABI, sourceWords, type ToolSource } from "@hewntools/core/manifest.ts";
 import { fromBase64 } from "@hewntools/core/files.ts";
 import { cellsFromRows, cellsFromSvg } from "@hewntools/core/glyph.ts";
 import type { CallLogEntry, Platform } from "@hewntools/core/platform.ts";
+import { nextLabel } from "@hewntools/core/platform/context.ts";
 import type { HubCard } from "@hewntools/core/platform/sharing.ts";
 import type { Schedule } from "@hewntools/core/schedules.ts";
 import { failureOf, MAX_TURN_CHARS } from "@hewntools/core/platform/builds.ts";
@@ -300,17 +301,23 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     switch (`${method} ${sub ?? ""}`) {
       case "GET ": {
         const m = platform.get(owner, id);
-        // #672 The numbers the owner sees, for an app from Official Apps: theirs, and changes since counted on from it.
+        // #672, #731 The numbers the owner sees, for an installed app: the number it came with, a fork's own after a change.
         const labels = platform.versionLabels(id);
         const active = platform.registry.getCapability(id)?.activeVersion;
+        const live = active ? labels?.get(active) : undefined;
         return {
           ...m,
           // Where it came from, when it was installed from outside, in Hewn's words (Info's pill).
           origin: m.source ? sourceWords(m.source, true) : null,
-          // An app from Official Apps: the number Info shows for its live version, Official Apps' ("3"), or a change since
-          // counted on from it ("3.1"), #672. Null for any other.
-          official: (active && labels?.get(active)) ?? null,
-          versions: platform.registry.versions(id).map((v) => ({ ...v, label: labels?.get(v.version) ?? null })),
+          // An installed app: the number Info shows for its live version ("4", or a fork's "1"), #672. `official`: that
+          // number while it's Official Apps' own (Info's Official pill). `forkedFrom`: once the owner changed it, the
+          // installed version the fork started from, where from and the number it came with ("Forked from Official App
+          // [v4]", #731). Null for any other.
+          shown: live?.number ?? null,
+          official: live && !live.forked && live.base.from === "hub" ? live.number : null,
+          forked: live?.forked ?? false,
+          forkedFrom: live?.forked ? { from: live.base.from, version: live.base.version, ...(live.base.host ? { host: live.base.host } : {}) } : null,
+          versions: platform.registry.versions(id).map((v) => ({ ...v, label: labels?.get(v.version)?.number ?? null, forked: labels?.get(v.version)?.forked ?? false })),
           grants: [...platform.granted(id)],
           authorization: platform.authorization(id),
           // Sites it tried and Hewn blocked (Info, under Allowed to, with Allow and Ignore).
@@ -1318,10 +1325,14 @@ async function capabilityList(platform: Platform, owner: Agent) {
       // Get started as shipped with Hewn (unchanged since Official Tools made it): its screen may ask Hewn to open a sheet.
       getStarted: shippedGetStarted(platform, c.id),
       version: row?.activeVersion ?? null,
-      // An app from Official Apps: the number its top bar shows ("3", or "3.1" for a change since), and its versions'
-      // (verOf counts on from them for one still to come), #672. Null for any other.
-      official: (row?.activeVersion && labels?.get(row.activeVersion)) ?? null,
-      labels: labels ? Object.fromEntries(labels) : null,
+      // An installed app: the number its top bar shows ("4", or a fork's "1"), `forked` once the owner changed it (its
+      // Forked pill, #731), its versions' numbers, which of them are the fork's, and the number the next change gets
+      // (verOf, forkOf), #672. Null for any other.
+      shown: (row?.activeVersion && labels?.get(row.activeVersion)?.number) ?? null,
+      forked: (row?.activeVersion && labels?.get(row.activeVersion)?.forked) ?? false,
+      labels: labels ? Object.fromEntries([...labels].map(([n, l]) => [n, l.number])) : null,
+      forks: labels ? [...labels].filter(([, l]) => l.forked).map(([n]) => n) : null,
+      next: nextLabel(labels, row?.activeVersion),
       requests: platform.registry.accessRequests(c.id).length,
       // Not ready only because the owner said no (Deny) to what it asks: nothing to nag about.
       saidNo: !c.ready && !!platform.readiness(c.id).onlySaidNo,
