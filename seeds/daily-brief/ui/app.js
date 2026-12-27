@@ -5,6 +5,8 @@
   const $ = (id) => document.getElementById(id);
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   const BY = { you: "you", schedule: "a schedule", agent: "an agent", tool: "another app" };
+  /** What started a brief that wasn't sent, as a quiet word before "Not sent". One you sent needs none. */
+  const TRIGGER = { schedule: "Scheduled", agent: "From an agent", tool: "From another app" };
   // A time as the browser writes one: "00:31" on a 24-hour clock, "12:31 AM" on a 12-hour one.
   const H24 = /^h2[34]$/.test(new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hourCycle ?? "");
   const fmtWhen = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", hour: H24 ? "2-digit" : "numeric", minute: "2-digit" });
@@ -166,7 +168,10 @@
       const d = el("details");
       const sum = el("summary");
       sum.append(el("span", "sent-when", fmtWhen.format(new Date(s.at))));
-      sum.append(el("span", "sent-meta", s.error ? `Not sent, by ${BY[s.by] || s.by}` : `${plural(s.lines, "line")}, by ${BY[s.by] || s.by}`));
+      // Not sent: what started it as a quiet word, then "Not sent" in red (#653).
+      const meta = el("span", "sent-meta", s.error ? (TRIGGER[s.by] ? `${TRIGGER[s.by]} ` : "") : `${plural(s.lines, "line")}, by ${BY[s.by] || s.by}`);
+      if (s.error) meta.append(el("span", "sent-not", "Not sent"));
+      sum.append(meta);
       d.append(sum);
       if (s.error) d.append(el("p", "sent-why", s.error));
       else if (s.to) d.append(el("p", "sent-to", `To ${s.to}`));

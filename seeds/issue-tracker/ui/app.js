@@ -72,6 +72,9 @@
     const [n, a, f] = await Promise.all([call("needs_attention", {}), call("list_issues", { state: "all" }), call("list_follows", {})]);
     const err = n.error || a.error || f.error;
     $("load-error").hidden = !err;
+    // A load that failed (#653): the notice and the Follow box, no count and no rows still loading.
+    $("hero").hidden = !!err;
+    $("lists").hidden = !!err;
     if (err) {
       $("load-error-text").textContent = err;
       return;

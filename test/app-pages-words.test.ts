@@ -203,7 +203,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       const page = await b.page(DESK);
       const shown = () => until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); return e && !e.hidden ? document.querySelector("#fetch-error-text").textContent : ""; })()`));
       await page.goto(site.url, 800);
-      assert.equal(await shown(), "Garmin couldn't be read. Try again in a moment.", "a line kept before #653, in the connection's words, isn't shown");
+      assert.equal(await shown(), "Garmin couldn't be read.", "a line kept before #653, in the connection's words, isn't shown");
       error = "Garmin refused the secret. Replace it in Connections.";
       await page.goto(site.url, 800);
       assert.equal(await shown(), "Garmin refused the secret. Replace it in Connections.");

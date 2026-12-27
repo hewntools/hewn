@@ -24,7 +24,7 @@
 
   /** One plain line for each action that failed. */
   const SAID = {
-    databases: "Notion couldn't be read. Set up Notion in Connections, or try again in a moment.",
+    databases: "Notion couldn't be read.",
     choose: "The database couldn't be chosen. Try again.",
     refresh: "Notion couldn't be read. Try again in a moment.",
     tick: "The item couldn't be ticked off. Try again.",
@@ -39,7 +39,7 @@
       if (!out || out.error) {
         // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
         console.warn(operation, out && out.message);
-        return { error: SAID[operation] ?? "That didn't work. Try again." };
+        return { error: SAID[operation] ?? "That didn't work. Try again.", raw: String(out?.message ?? "") };
       }
       return { result: out.result };
     } catch {
@@ -70,6 +70,18 @@
   /** A date property's value ("2026-12-30") in words; anything else as it is. */
   const tagWords = (tag, type) => (type === "date" && /^\d{4}-\d{2}-\d{2}/.test(tag) ? fmtShort.format(new Date(`${tag.slice(0, 10)}T12:00:00`)) : tag);
 
+  /** Of a failed read's raw words, the line that says what to do, if there is one: no secret yet, or one Notion refused. */
+  const actOn = (raw = "") => (/not_ready|no secret/i.test(raw) ? ACT[0] : /\b401\b|refused|unauthori[sz]ed|paste it under Connections/i.test(raw) ? ACT[1] : null);
+  /** A line in `el`, its "Connections" a link to the Notion connection's page in Hewn. */
+  function sayWithLink(el, line) {
+    const at = line.lastIndexOf("Connections");
+    if (at < 0) return void (el.textContent = line);
+    const a = document.createElement("a");
+    a.href = "/#/c/notion";
+    a.textContent = "Connections";
+    el.replaceChildren(line.slice(0, at), a, line.slice(at + "Connections".length));
+  }
+
   // --- Picking a database ---
 
   async function showPick() {
@@ -79,11 +91,15 @@
     $("dbs").innerHTML = "";
     $("pick-loading").hidden = false;
     $("pick-hint").hidden = true;
+    $("pick-error").hidden = true;
+    $("pick-title").hidden = false;
     const r = await call("databases");
     $("pick-loading").hidden = true;
     if (r.error) {
-      $("pick-hint").hidden = false;
-      $("pick-hint").textContent = r.error;
+      // A notice and its Try again, as on the other apps' pages, with no picker headline above it (#653).
+      $("pick-title").hidden = true;
+      $("pick-error").hidden = false;
+      sayWithLink($("pick-error-text"), actOn(r.raw) ?? r.error);
       return;
     }
     const { databases, hint } = r.result;
@@ -154,7 +170,7 @@
     $("fetched").textContent = data.saved ? "These are sample items." : data.refreshed_at && Date.now() - new Date(data.refreshed_at).getTime() > 86400000 ? `Notion read ${ago(data.refreshed_at)}.` : "";
     $("fetch-error").hidden = !data.error;
     // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
-    $("fetch-error-text").textContent = !data.error ? "" : ACT.includes(data.error) ? data.error : "Notion couldn't be read. Try again in a moment.";
+    sayWithLink($("fetch-error-text"), !data.error ? "" : ACT.includes(data.error) ? data.error : "Notion couldn't be read.");
   }
 
   async function refresh(quiet) {
@@ -221,6 +237,7 @@
   $("add").addEventListener("submit", add);
   $("refresh").addEventListener("click", () => refresh(false));
   $("retry").addEventListener("click", () => refresh(false));
+  $("pick-retry").addEventListener("click", () => showPick());
   $("change").addEventListener("click", showPick);
   $("pick-cancel").addEventListener("click", showList);
 

@@ -157,11 +157,15 @@
   function draw() {
     if (!data) return;
     const unread = data.refreshed_at === null && !data.saved;
+    // While the read fails (#653): the notice and the date range only, no headline, no empty rows or charts.
+    const failing = !!data.error && !data.saved;
+    $("headline").hidden = failing;
+    for (const sec of document.querySelectorAll("main section:not(#night)")) sec.hidden = failing;
     $("headline").textContent = unread ? "Training and recovery" : data.headline;
     $("range-dates").textContent = span(data.weeks[0].start, data.today);
     $("unread").hidden = !unread;
     const n = data.last_night;
-    $("night").hidden = !n;
+    $("night").hidden = !n || failing;
     if (n) {
       $("n-hrv").textContent = n.hrv_ms === null ? "–" : String(Math.round(n.hrv_ms));
       const tone = n.hrv_status === null ? "" : /^balanced$/i.test(n.hrv_status) ? "good" : "low";
@@ -179,7 +183,7 @@
     $("fetched").textContent = data.saved ? "These days were saved here, not read from Garmin." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 30 * 3600000 ? `Garmin read ${ago(data.refreshed_at)}.` : "";
     $("fetch-error").hidden = !data.error;
     // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
-    $("fetch-error-text").textContent = !data.error ? "" : ACT.includes(data.error) ? data.error : "Garmin couldn't be read. Try again in a moment.";
+    $("fetch-error-text").textContent = !data.error ? "" : ACT.includes(data.error) ? data.error : "Garmin couldn't be read.";
   }
 
   async function refresh(quiet) {

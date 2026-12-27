@@ -126,7 +126,7 @@
     $("fetched").textContent = data.saved ? "These are sample tasks." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 3 * 3600000 ? `Todoist read ${ago(data.refreshed_at)}.` : "";
     $("fetch-error").hidden = !data.error;
     // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
-    $("fetch-error-text").textContent = !data.error ? "" : ACT.includes(data.error) ? data.error : "Todoist couldn't be read. Try again in a moment.";
+    $("fetch-error-text").textContent = !data.error ? "" : ACT.includes(data.error) ? data.error : "Todoist couldn't be read.";
   }
 
   async function refresh(quiet) {
