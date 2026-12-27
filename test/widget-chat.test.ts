@@ -73,6 +73,7 @@ describe("a tool's own widget in an agent's chat", () => {
     const drawn = r._meta[WIDGET_META];
     assert.match(drawn.html, /<time datetime="\d{4}-\d{2}-\d{2}"/);
     assert.equal(drawn.timeZone, "Pacific/Kiritimati");
+    assert.equal(drawn.locale, "en-GB", "the chat writes its dates in the language set under Dates, as Home does");
     // One without a date has none (the list above: html, css and taps).
     assert.equal((await show({ size: "large" }))._meta[WIDGET_META].timeZone, undefined);
   });

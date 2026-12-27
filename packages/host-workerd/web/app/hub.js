@@ -351,7 +351,7 @@ async function updateTool(u, button) {
 }
 
 /**
- * The Inbox's "Updates · N" row opens this: each tool with v1 → v2 and what it brings, an Update for each, and one
+ * The Inbox's "N updates" row opens this: each tool with v1 → v2 and what it brings, an Update for each, and one
  * button for all of them. Each keeps its data; the owner's press starts it.
  */
 async function updatesSheet(only) {

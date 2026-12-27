@@ -209,6 +209,20 @@ export const withCommand = (text) => {
 /** Text that ends a sentence, with one full stop: an error that brings its own isn't given a second ("No intake in this step."). */
 export const oneStop = (text) => (/[.!?…]$/.test(String(text).trim()) ? String(text).trim() : `${String(text).trim()}.`);
 
+/** "operation_failed: fetch_tonight@1 failed: NOAA is unreachable" → "NOAA is unreachable": the tool's own words, without the call's prefixes. */
+export const runFailure = (outcome, operation = "") => {
+  const said = String(outcome ?? "").replace(/^\w+: /, "");
+  // Any call's prefix too: a widget's error names its operation (widget_notes@1), not the widget.
+  return (operation ? said.replace(new RegExp(`^${operation.split("@")[0]}(@\\d+)? failed: `), "") : said).replace(/^[\w-]+@\d+ failed: /, "");
+};
+
+/**
+ * A failure line as it is, with why under it behind a quiet fold, as an operation's description folds (the owner's
+ * "yes folded", 2026-12-27). No why, the line alone.
+ */
+export const failFold = (line, why, cls = "") =>
+  h("div", { class: "fail-fold" }, h("span", { class: cls }, line), why && h("details", { class: "small op-more" }, h("summary", {}, "Why"), h("p", { class: "muted" }, why)));
+
 export const errorBox = (e) => h("div", { class: "notice danger" }, withCommand(e.message || String(e)));
 export const ago = (iso) => {
   const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));

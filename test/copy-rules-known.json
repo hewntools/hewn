@@ -28,7 +28,6 @@
   ["packages/host-workerd/web/app/intake.js","drawn in the app's own look"],
   ["packages/host-workerd/web/app/settings.js","Confines app code and its network access"],
   ["packages/host-workerd/web/app/settings.js","Use this browser's ("],
-  ["packages/host-workerd/web/app/settings.js","Your builder says what an agent's app, or one from a file or a link, does with your data before you "],
   ["packages/host-workerd/web/app/settings.js","A critique of a new app's design against what you asked for, then a pass on its details. Each is ano"],
   ["packages/host-workerd/web/app/settings.js","An app someone shared with you, as a .hewn.zip or its link"],
   ["packages/host-workerd/web/app/setup-sheets.js","url prints its exact address). Caddy:"],
