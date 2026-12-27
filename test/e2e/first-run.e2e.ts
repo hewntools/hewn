@@ -2999,8 +2999,8 @@ try {
     cpSync(resolve(import.meta.dirname, "../../seeds/habits"), join(root, "streaks"), { recursive: true });
     editJson(join(root, "streaks", "capability.json"), (m) => Object.assign(m, { id: "telegram-streaks", name: "Telegram Streaks", requires: { ...(m.requires ?? {}), capabilities: [{ id: "e2e-telegram", operations: ["send_message@1"] }] } }));
     try {
-      for (const [dir, name] of [["tg", "Spare Telegram"], ["streaks", "Telegram Streaks"]]) {
-        const r = await sv.admin("install", { name, purpose: "Needs a connection", dir: join(root, dir), wait: true });
+      for (const [dir, id, name] of [["tg", "e2e-telegram", "Spare Telegram"], ["streaks", "telegram-streaks", "Telegram Streaks"]]) {
+        const r = await sv.admin("install", { name, id, purpose: "Needs a connection", dir: join(root, dir), wait: true });
         if (r.status !== "promoted") throw new Error(r.log?.join("\n"));
       }
       await sv.admin("call", { method: "archive", args: ["e2e-telegram"] });
