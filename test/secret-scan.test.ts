@@ -489,7 +489,7 @@ describe("the owner's stored keys", () => {
       assert.equal(one.numbered, true);
       assert.equal(one.secretCount, undefined, "one secret: Look… says it");
       // The Recent row names it the same way.
-      const lockEvent = () => t.platform.registry.lifecycleEvents(50).find((e) => e.action === "key-lock")!;
+      const lockEvent = () => t.platform.registry.lifecycleEvents(50).find((e) => e.action === "key-lock" && e.capabilityId === "running-log")!;
       assert.equal(lockEvent().detail, "Your Secret Lookup secret 2 turned up in work by claude-code, so claude-code waits until you look");
       assert.equal((await http("/api/agents/claude-code/key-lock", "DELETE")).status, 200);
       // Both: "secrets 1 and 2", and Look… says them.
