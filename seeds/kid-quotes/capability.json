@@ -163,7 +163,7 @@
     {
       "name": "sample_rows",
       "version": 1,
-      "description": "How many kids and quotes from the sample data are left. A sample quote you edited is yours, and isn't counted.",
+      "description": "How many kids and quotes remove_sample_data would delete: those from the sample data, but not a quote you edited, nor a kid with a quote of yours.",
       "sideEffect": "read",
       "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
       "outputSchema": {

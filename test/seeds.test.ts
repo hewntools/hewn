@@ -2986,7 +2986,7 @@ describe("seeds", () => {
     await call("kid-quotes", "add_quote", { kid: "Juno", text: "Rain is the sky's bath.", said_on: "2025-04-01" });
     const moon = (await call("kid-quotes", "list_quotes", { q: "moon" })).quotes[0];
     await call("kid-quotes", "update_quote", { id: moon.id, context: "In the car, at night" });
-    assert.deepEqual(await call("kid-quotes", "sample_rows"), { rows: 6 }, "an edited sample quote is yours");
+    assert.deepEqual(await call("kid-quotes", "sample_rows"), { rows: 4 }, "what goes: not an edited sample quote, nor a sample kid with a quote of yours");
     assert.deepEqual(await call("kid-quotes", "remove_sample_data"), { removed: 4, quotes: 4, kids: 0 });
     // Juno has your quote and Theo your edited one: both stay, as yours.
     const kids = await call("kid-quotes", "list_kids");
@@ -3031,6 +3031,7 @@ describe("seeds", () => {
     await call("gift-ideas", "add_gift", { person_id: 1, idea: "A telescope", status: "idea" });
     const pad = (await call("gift-ideas", "get_person", { id: 2 })).ideas.find((g: { idea: string }) => g.idea === "Kneeling pad and gloves");
     await call("gift-ideas", "update_gift", { id: pad.id, status: "bought" });
+    assert.deepEqual(await call("gift-ideas", "sample_rows"), { rows: 6 }, "the count is what goes");
     assert.deepEqual(await call("gift-ideas", "remove_sample_data"), { removed: 6, people: 1, gifts: 3, occasions: 1, notes: 1 });
     // Ada has your gift and Ben the one you bought: both stay, as yours. Maya had nothing of yours and goes.
     const list = await call("gift-ideas", "list_people", {});
@@ -3052,11 +3053,30 @@ describe("seeds", () => {
     await call("idea-tracker", "add_idea", { id: "mine", title: "My own idea" });
     await call("idea-tracker", "add_note", { id: "bike-swap", body: "Booked the school hall." });
     await call("idea-tracker", "update_idea", { id: "recipe-cards", status: "exploring" });
+    assert.deepEqual(await call("idea-tracker", "sample_rows"), { rows: 6 }, "the count is what goes");
     assert.deepEqual(await call("idea-tracker", "remove_sample_data"), { removed: 6, ideas: 4, notes: 2 });
     const ideas = (await call("idea-tracker", "list_ideas", { limit: 50 })).ideas.map((i: { id: string }) => i.id).sort();
     assert.deepEqual(ideas, ["bike-swap", "mine", "recipe-cards"]);
     assert.deepEqual((await call("idea-tracker", "get_idea", { id: "bike-swap" })).notes.map((n: { body: string }) => n.body), ["Booked the school hall."], "the sample's note went, yours stayed");
     assert.deepEqual(await call("idea-tracker", "sample_rows"), { rows: 0 });
+  });
+
+  test("habits: Remove sample data takes the sample's habits and keeps yours (#667)", async () => {
+    await installFrom(t.platform, join(SEEDS, "habits"));
+    await t.platform.startOver(USER, "habits", { confirm: "habits", sample: true });
+    assert.deepEqual(await call("habits", "sample_rows"), { rows: 4 });
+    await t.platform.startOver(USER, "habits", { confirm: "habits", sample: true });
+    assert.deepEqual(await call("habits", "sample_rows"), { rows: 4 }, "Start over with it again: emptied first, not doubled");
+    // Yours: a habit of your own, one sample habit renamed and another checked in.
+    const day = (await call("habits", "get_day")).habits as { habitId: string; name: string }[];
+    const mine = (await call("habits", "add_habit", { name: "Walk" })).habitId;
+    await call("habits", "rename_habit", { habitId: day[0].habitId, name: "Stretch for five minutes" });
+    await call("habits", "check_in", { habitId: day[1].habitId });
+    assert.deepEqual(await call("habits", "sample_rows"), { rows: 2 }, "the count is what goes");
+    assert.deepEqual(await call("habits", "remove_sample_data"), { removed: 2, habits: 2 });
+    const left = ((await call("habits", "get_day")).habits as { habitId: string }[]).map((h) => h.habitId).sort();
+    assert.deepEqual(left, [mine, day[0].habitId, day[1].habitId].sort());
+    assert.deepEqual(await call("habits", "sample_rows"), { rows: 0 });
   });
 
   test("plant log: Remove sample data takes the sample's plants and history and keeps yours (#667)", async () => {
@@ -3075,6 +3095,7 @@ describe("seeds", () => {
     await call("plant-log", "update_plant", { id: 2, location: "Hallway" });
     await call("plant-log", "log_event", { plant_id: 4, type: "note", text: "Pinched the tops" });
     await call("plant-log", "water", { plant_ids: [1] });
+    assert.deepEqual(await call("plant-log", "sample_rows"), { rows: 6 }, "the count is what goes");
     assert.deepEqual(await call("plant-log", "remove_sample_data"), { removed: 6, plants: 2, events: 4 });
     const plants = (await call("plant-log", "list_plants", {})).plants.map((p: { name: string }) => p.name).sort();
     assert.deepEqual(plants, ["Basil", "Fern", "Monstera"]);
@@ -3091,6 +3112,7 @@ describe("seeds", () => {
     // Yours: a book of your own, and sample Piranesi you started reading.
     const mine = (await call("reading-list", "add_book", { title: "My Book" })).bookId;
     await call("reading-list", "set_progress", { bookId: "piranesi", page: 20 });
+    assert.deepEqual(await call("reading-list", "sample_rows"), { rows: 11 }, "the count is what goes");
     assert.deepEqual(await call("reading-list", "remove_sample_data"), { removed: 11, books: 11 });
     const books = (await call("reading-list", "list_books", {})).books.map((b: { bookId: string }) => b.bookId).sort();
     assert.deepEqual(books, [mine, "piranesi"].sort());

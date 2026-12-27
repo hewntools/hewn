@@ -720,7 +720,7 @@
       "name": "sample_rows",
       "version": 1,
       "sideEffect": "read",
-      "description": "How many ideas and notes from the sample data are left. An idea you changed is yours, and isn't counted.",
+      "description": "How many ideas and notes remove_sample_data would delete: those from the sample data, but not an idea you changed or added a note to.",
       "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
       "outputSchema": { "type": "object", "properties": { "rows": { "type": "integer", "minimum": 0, "description": "Sample ideas and notes left" } }, "required": ["rows"] }
     },

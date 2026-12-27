@@ -264,7 +264,7 @@
     {
       "name": "sample_rows",
       "version": 1,
-      "description": "How many plants and history entries from the sample data are left. A plant you edited is yours, and isn't counted.",
+      "description": "How many plants and history entries remove_sample_data would delete: those from the sample data, but not a plant you edited or logged something for.",
       "sideEffect": "read",
       "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
       "outputSchema": { "type": "object", "required": ["rows"], "properties": { "rows": { "type": "integer", "minimum": 0, "description": "Sample plants and history entries left" } } }

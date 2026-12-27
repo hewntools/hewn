@@ -271,7 +271,7 @@
     {
       "name": "sample_rows",
       "version": 1,
-      "description": "How many people, gifts, occasions and notes from the sample data are left. One you edited is yours, and isn't counted.",
+      "description": "How many people, gifts, occasions and notes remove_sample_data would delete: those from the sample data, but not one you edited, nor a person with something of yours.",
       "sideEffect": "read",
       "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
       "outputSchema": { "type": "object", "required": ["rows"], "properties": { "rows": { "type": "integer", "minimum": 0, "description": "Sample people, gifts, occasions and notes left" } } }

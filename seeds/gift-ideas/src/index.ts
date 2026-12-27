@@ -669,8 +669,11 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
   },
 
   "sample_rows@1": (_input: {}, ctx: Ctx) => {
-    const n = (t: string) => (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE sample = 1`).get() as { n: number }).n;
-    return { rows: n("people") + n("gifts") + n("occasions") + n("notes_log") };
+    // What remove_sample_data deletes, so the count the owner is asked about is the one that goes: not a sample person
+    // something of the owner's hangs on (they stay).
+    const n = (sql: string) => Number((ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${sql}`).get() as { n: number }).n);
+    const theirs = "SELECT person_id FROM gifts WHERE sample = 0 UNION SELECT person_id FROM occasions WHERE sample = 0 AND person_id IS NOT NULL UNION SELECT person_id FROM notes_log WHERE sample = 0";
+    return { rows: n("gifts WHERE sample = 1") + n("occasions WHERE sample = 1") + n("notes_log WHERE sample = 1") + n(`people WHERE sample = 1 AND id NOT IN (${theirs})`) };
   },
 
   "remove_sample_data@1": (_input: {}, ctx: Ctx) =>

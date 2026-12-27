@@ -489,8 +489,10 @@ function deleteIdea(input: { id: string }, ctx: Ctx) {
 }
 
 function sampleRows(_input: {}, ctx: Ctx) {
-  const n = (t: string) => (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE sample = 1`).get() as { n: number }).n;
-  return { rows: n("ideas") + n("notes") };
+  // What removeSampleData deletes, so the count the owner is asked about is the one that goes: not a sample idea with
+  // a note of the owner's (it stays).
+  const n = (sql: string) => Number((ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${sql}`).get() as { n: number }).n);
+  return { rows: n("notes WHERE sample = 1") + n("ideas WHERE sample = 1 AND id NOT IN (SELECT idea_id FROM notes WHERE sample = 0)") };
 }
 
 function removeSampleData(_input: {}, ctx: Ctx) {

@@ -3,11 +3,12 @@
   "name": "Habits",
   "purpose": "Check off a few daily habits and keep your streaks going.",
   "description": "A short list of daily habits with one check-in per day each, streaks, and a widget for today that checks habits off with a tap. Dates are local calendar dates, YYYY-MM-DD.",
-  "abi": "2.8",
+  "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 296,
   "tags": ["habits", "daily", "streaks"],
   "ui": { "available": true },
+  "sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" },
   "operations": [
     {
       "name": "add_habit",
@@ -105,6 +106,26 @@
         "type": "object",
         "required": ["habitId", "name"],
         "properties": { "habitId": { "type": "string" }, "name": { "type": "string" } }
+      }
+    },
+    {
+      "name": "sample_rows",
+      "description": "How many habits remove_sample_data would delete: those from the sample data, but not one you renamed or checked in.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": { "type": "object", "required": ["rows"], "properties": { "rows": { "type": "integer", "minimum": 0, "description": "Sample habits left" } } }
+    },
+    {
+      "name": "remove_sample_data",
+      "description": "Delete the habits the sample data added, and nothing you added. A sample habit you renamed or checked in stays.",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "required": ["removed", "habits"],
+        "properties": { "removed": { "type": "integer", "minimum": 0, "description": "Habits deleted" }, "habits": { "type": "integer", "minimum": 0 } }
       }
     },
     {

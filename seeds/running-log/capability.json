@@ -131,7 +131,7 @@
     },
     {
       "name": "sample_rows",
-      "description": "How many runs from the sample data are left.",
+      "description": "How many runs remove_sample_data would delete: those from the sample data.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },

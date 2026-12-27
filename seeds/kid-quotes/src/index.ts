@@ -279,8 +279,10 @@ export const operations = {
   },
 
   "sample_rows@1": (_input: {}, ctx: Ctx) => {
-    const n = (t: string) => (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE sample = 1`).get() as { n: number }).n;
-    return { rows: n("kids") + n("quotes") };
+    // What remove_sample_data deletes, so the count the owner is asked about is the one that goes: not a sample kid
+    // with a quote of the owner's (they stay).
+    const n = (sql: string) => Number((ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${sql}`).get() as { n: number }).n);
+    return { rows: n("quotes WHERE sample = 1") + n("kids WHERE sample = 1 AND id NOT IN (SELECT kid_id FROM quotes WHERE sample = 0)") };
   },
 
   "remove_sample_data@1": (_input: {}, ctx: Ctx) => {

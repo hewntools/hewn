@@ -113,6 +113,14 @@ Some Official Apps suggest a schedule. Aurora Watch, for example, suggests fetch
 
 ![Install Plant Log, one of the Official Apps: what it does, keeps and sends where, a warning that it sends a photo to the model when asked, Source code, what it will ask for, its license (Apache 2.0), its name and Start with sample data](images/install.png)
 
+## Remove sample data
+
+Info › Data › **Remove sample data** deletes the sample entries an app started with, and nothing you added. It shows while some are left, with how many, and asks first.
+
+- An entry you changed is yours from then on, and stays. So does a sample entry that holds one of yours, such as a sample kid with a quote you added.
+- Agents can do the same through the `remove_sample_data` operation of the app. Activity says how many entries went.
+- The Official Apps with sample data have it: Habits, Plant Log, Gift Ideas, Kid Quotes, Idea Tracker, Reading List and Running Log. An app you build gets it from its builder, with [the sample data](../spec/tools.md#removing-sample-data-since-29).
+
 ## Start over
 
 Info › Data › **Start over** empties an app's data and keeps the app: after trying it with sample data, or any time you want it empty. You type the app's id to confirm, and can tick **And replay the sample data** (when it has some). A copy of its data is kept aside first (the newest three). From the terminal: `hewn data reset <id> [--sample]`.

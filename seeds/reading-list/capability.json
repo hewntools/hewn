@@ -157,7 +157,7 @@
     },
     {
       "name": "sample_rows",
-      "description": "How many books from the sample data are left. One you read on, finished or gave an ISBN is yours, and isn't counted.",
+      "description": "How many books remove_sample_data would delete: those from the sample data, but not one you read on, finished or gave an ISBN.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
