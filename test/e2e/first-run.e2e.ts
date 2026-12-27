@@ -2244,7 +2244,7 @@ try {
     if (await ready()) throw new Error("Aurora Watch is ready right after its install: its hosts were to wait for approval");
     {
       await info.getByText(/^Daily at (18:00|6:00\sPM), waits for your approval$/).waitFor();
-      await info.getByText("Allow what it needs, and it runs at its time.", { exact: true }).waitFor();
+      await info.getByText("Allow what this app needs, and the schedule starts running.", { exact: true }).waitFor();
       for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const)
         for (const scheme of ["light", "dark"] as const) {
           const ctx = await browser.newContext({ viewport, isMobile: form === "phone", hasTouch: form === "phone", deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: "reduce" });

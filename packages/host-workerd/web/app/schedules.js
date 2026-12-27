@@ -73,7 +73,7 @@ function scheduleRow(c, x, after, leave = () => {}, { allow } = {}) {
   const waiting = x.status === "active" && x.waitsForApproval;
   // While it waits, an earlier failed run isn't shown, nor Try again (refused while it waits): the row says what's next.
   const failed = !waiting && x.lastRunAt && x.lastOutcome && x.lastOutcome !== "ok";
-  const waits = waiting && h("span", { class: "sub" }, "Allow what it needs, and it runs at its time.");
+  const waits = waiting && h("span", { class: "sub" }, "Allow what this app needs, and the schedule starts running.");
   const waitsFix =
     waiting &&
     h(
