@@ -96,7 +96,7 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
             said.textContent = health.detail ?? `${cap.name} didn't take it.`;
             input.value = "";
             save.disabled = true;
-          } else said.textContent = `${cap.name} couldn't be reached to check the ${word}. It's saved: press Save to check again.${health.detail ? ` ${health.detail}` : ""}`;
+          } else said.textContent = `${cap.name} couldn't be reached, so the secret is saved without a check, and Save tries the check again.${health.detail ? ` ${health.detail}` : ""}`;
           input.focus();
         } catch (e) {
           waited();
