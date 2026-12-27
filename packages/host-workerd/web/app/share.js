@@ -119,8 +119,9 @@ async function shareSheet(c, { version } = {}) {
         );
       };
       const draw = () => {
-        // The number each shows elsewhere (#672): the one an installed app came with, or its fork's (#731), alone.
-        put(pick, check.versions.map((v) => h("option", { value: v, selected: v === check.version }, `v${verOf(c, v)}`)));
+        // The number each shows elsewhere (#672): the one an installed app came with, or its fork's (#731); one installed or
+        // updated from somewhere says from where, as Restore does, since a fork's v1 can sit beside an install's v1 (#791).
+        put(pick, check.versions.map((v) => h("option", { value: v, selected: v === check.version }, check.words?.[v] ?? `v${verOf(c, v)}`)));
         const keys = check.findings.filter(blocks);
         const warnings = check.findings.filter((f) => !blocks(f));
         const where = [...new Set(keys.map((f) => `${f.file}:${f.line}`))];
