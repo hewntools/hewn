@@ -9,6 +9,7 @@ export const BRAND = "Hewn";
 export { CHANGELOG_URL, changelogAt } from "./app/links.js";
 export const CLI = "hewn";
 export { cadenceWords, clockWords, zoneWords } from "./app/zones.js";
+export { opWords, scheduleDetail } from "./app/schedule-words.js";
 
 /**
  * The server's web-client fingerprint (x-hewn-web). If it changes while this page is open, Hewn was
@@ -280,11 +281,6 @@ export const opDescription = (d, name, attrs = {}) =>
 export const withCode = (text) => text.split(/`([^`\n]+)`/).map((part, i) => (i % 2 ? h("code", {}, part) : part));
 /** ["A", "B", "C"] → "A, B and C". */
 export const andList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
-/** An operation in words, for the owner: "fetch_tonight@1" → "Fetch tonight". */
-export const opWords = (op = "") => {
-  const w = String(op).split("@")[0].replace(/_/g, " ");
-  return w.charAt(0).toUpperCase() + w.slice(1);
-};
 /** A field's value in words: a list's items, an object as JSON. */
 const valueWords = (v) => (Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? JSON.stringify(x) : x)).join(", ") : v && typeof v === "object" ? JSON.stringify(v) : v);
 /** An operation's input in words: "place: Kiruna, days: 3". Empty fields are left out ("" for none). */
@@ -589,7 +585,7 @@ export function setWallpaper(hues, { dim = true } = {}) {
 
 /**
  * A toast at the bottom; with `undo`, an Undo button for `ms` (6 s by default); `action`: [label, fn]; `dismiss`: a ×
- * to close it (for one that stays: `ms: Infinity`).
+ * to close it (for one that stays: `ms: Infinity`). Without either, 4 s at most, unless it folds a Why (failFold).
  */
 export function toast(text, { undo, action, dot = "ok", ms = 6000, dismiss = false } = {}) {
   let region = document.querySelector(".toast-region");
@@ -615,7 +611,9 @@ export function toast(text, { undo, action, dot = "ok", ms = 6000, dismiss = fal
     dismiss && h("button", { class: "ghost sm icon-only", "aria-label": "Dismiss", onclick: () => el.remove() }, "×"),
   );
   region.append(el);
-  if (Number.isFinite(ms)) setTimeout(() => el.remove(), undo || action ? ms : Math.min(ms, 4000));
+  // A plain line goes after 4 s at most; one with something to press, or a Why to open, stays as long as its caller asks.
+  const opens = typeof text === "object" && !!text?.querySelector?.("details");
+  if (Number.isFinite(ms)) setTimeout(() => el.remove(), undo || action || opens ? ms : Math.min(ms, 4000));
   return el;
 }
 /** An error as a toast: its words when the page put them (`words`, a sentence with a tool's glyph in it), else its message. */
