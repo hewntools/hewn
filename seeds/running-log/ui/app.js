@@ -9,6 +9,10 @@
     garmin: null, // garmin_status: whether runs can come in from Garmin (null until known)
   };
   const LIST_LIMIT = 8;
+  // Garmin named with its glyph and hue (its icon.svg and manifest), as Hewn names a connection: on the button, the
+  // Connect line, a run's chip and the toasts.
+  const GARMIN = { glyph: ".###./#####/#.#.#/#####/.###.", hue: 245 };
+  const garminRef = (size) => (window.hewnCapRef ? window.hewnCapRef("Garmin", { ...GARMIN, size }) : "Garmin");
 
   /* ---------- dates and numbers ---------- */
   const pad = (n) => String(n).padStart(2, "0");
@@ -602,7 +606,7 @@
       const tags = [];
       if (isLong) tags.push(`<span class="tag">${STAR}Longest run</span>`);
       if (isFast) tags.push(`<span class="tag">${STAR}Fastest pace</span>`);
-      if (r.fromGarmin) tags.push('<span class="from-garmin">Garmin</span>');
+      if (r.fromGarmin) { const g = garminRef(14); tags.push(`<span class="from-garmin">${typeof g === "string" ? g : g.outerHTML}</span>`); }
       const pace = fmtPace(r.durationSeconds / r.distanceKm);
       html.push(`<li class="run${r.runId === state.fresh ? " fresh" : ""}" data-id="${esc(r.runId)}">
         <div class="r-date${r.date === today ? " today" : ""}" title="${esc(dfFull.format(d))}">
@@ -730,7 +734,7 @@
       t.appendChild(d);
     }
     const words = document.createElement("span");
-    words.textContent = msg;
+    words.append(...[].concat(msg)); // words, or words with a name drawn by capRef
     t.appendChild(words);
     if (action) {
       const b = document.createElement("button");
@@ -776,9 +780,6 @@
   });
 
   /* ---------- runs from Garmin: a button when the Garmin connection is there, else a line with a link to Connections ---------- */
-  // Garmin named with its glyph and hue (its icon.svg and manifest), as Hewn names a connection.
-  const GARMIN = { glyph: ".###./#####/#.#.#/#####/.###.", hue: 245 };
-  const garminRef = () => (window.hewnCapRef ? window.hewnCapRef("Garmin", GARMIN) : "Garmin");
   function renderGarmin() {
     const box = $("#garmin");
     box.hidden = !state.garmin;
@@ -810,7 +811,7 @@
       const n = res ? res.added : 0;
       // Garmin not connected, its secret refused or out of reach: the owner's to fix, said in its own line.
       if (res && res.problem) toast(res.problem, null, "warn");
-      else toast(n ? `${n} ${n === 1 ? "run" : "runs"} from Garmin` : "No new runs from Garmin");
+      else toast([n ? `${n} ${n === 1 ? "run" : "runs"} from ` : "No new runs from ", garminRef()]);
     } catch (err) {
       toast(err.message, null, "warn");
     }
