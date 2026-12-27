@@ -16,13 +16,26 @@
 
   let data = null;
 
+  /** The lines a failed read is kept with that say what to do. */
+  const ACT = ["Set up Garmin in Connections.", "Garmin refused the secret. Replace it in Connections."];
+
+  /** One plain line for each action that failed. */
+  const SAID = {
+    refresh: "Garmin couldn't be read.",
+    trend: "Your trend couldn't be loaded.",
+  };
+
   async function call(operation, input) {
     try {
       const out = await hewn.call(operation, input ?? {});
-      if (!out || out.error) return { error: (out && out.message) || "Something went wrong. Try again." };
+      if (!out || out.error) {
+        // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+        console.warn(operation, out && out.message);
+        return { error: SAID[operation] ?? "That didn't work." };
+      }
       return { result: out.result };
     } catch {
-      return { error: "Couldn't connect. Try again in a moment." };
+      return { error: "Couldn't connect." };
     }
   }
 
@@ -144,11 +157,16 @@
   function draw() {
     if (!data) return;
     const unread = data.refreshed_at === null && !data.saved;
+    // Nothing read yet and the read fails (#653): the notice and the date range only, no headline, no empty rows or
+    // charts. With days read (a part that failed, a read before), they show, with the notice.
+    const failing = !!data.error && unread;
+    $("headline").hidden = failing;
+    for (const sec of document.querySelectorAll("main section:not(#night)")) sec.hidden = failing;
     $("headline").textContent = unread ? "Training and recovery" : data.headline;
     $("range-dates").textContent = span(data.weeks[0].start, data.today);
     $("unread").hidden = !unread;
     const n = data.last_night;
-    $("night").hidden = !n;
+    $("night").hidden = !n || failing;
     if (n) {
       $("n-hrv").textContent = n.hrv_ms === null ? "–" : String(Math.round(n.hrv_ms));
       const tone = n.hrv_status === null ? "" : /^balanced$/i.test(n.hrv_status) ? "good" : "low";
@@ -165,7 +183,30 @@
     // Only a line that needs you: days saved here, or days read more than a day and a bit ago (a refresh runs daily).
     $("fetched").textContent = data.saved ? "These days were saved here, not read from Garmin." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 30 * 3600000 ? `Garmin read ${ago(data.refreshed_at)}.` : "";
     $("fetch-error").hidden = !data.error;
-    $("fetch-error-text").textContent = data.error ? `Garmin couldn't be read. ${data.error.charAt(0).toUpperCase()}${data.error.slice(1)}` : "";
+    // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
+    sayNamed($("fetch-error-text"), !data.error ? "" : ACT.includes(data.error) ? data.error : "Garmin couldn't be read.");
+  }
+
+  /** The connection, named with its glyph as Hewn names it (#653). */
+  const GARMIN = { glyph: ".###./#####/#.#.#/#####/.###.", hue: 245 };
+  /**
+   * A notice's line in `el`: "Garmin" drawn with its glyph, which takes the place of the notice's own square, and
+   * "Connections" a link to the Garmin connection's page in Hewn. It takes the page's own plain lines only (ACT and
+   * the one below), so no other "Garmin" or "Connections" gets drawn or linked.
+   */
+  function sayNamed(el, line) {
+    const named = line.includes("Garmin") && !!window.hewnCapRef;
+    el.closest(".notice")?.classList.toggle("named", named);
+    el.replaceChildren(
+      ...line.split(/(Garmin|Connections)/).map((part) => {
+        if (part === "Garmin" && named) return window.hewnCapRef("Garmin", GARMIN);
+        if (part !== "Connections") return part;
+        const a = document.createElement("a");
+        a.href = "/#/c/garmin";
+        a.textContent = "Connections";
+        return a;
+      }),
+    );
   }
 
   async function refresh(quiet) {

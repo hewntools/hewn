@@ -14,6 +14,10 @@
     <section id="pick" hidden aria-labelledby="pick-title">
       <h1 id="pick-title" class="title">Pick a database as your backlog</h1>
       <p class="hint" id="pick-hint" hidden></p>
+      <div class="notice danger" id="pick-error" role="alert" hidden>
+        <p id="pick-error-text"></p>
+        <button type="button" class="sm" id="pick-retry">Try again</button>
+      </div>
       <ul class="dbs" id="dbs"></ul>
       <p class="loading" id="pick-loading">Reading your Notion databases…</p>
       <button type="button" class="sm ghost" id="pick-cancel" hidden>Back to the backlog</button>
@@ -50,6 +54,7 @@
     </section>
     <div class="toasts" id="toasts" aria-live="polite"></div>
   </main>
+  <script src="/_platform/cap-ref.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

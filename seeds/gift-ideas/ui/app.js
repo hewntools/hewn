@@ -9,6 +9,29 @@ const DAY = 86400000;
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
+/** One plain line for each action that failed. */
+const SAID = {
+  list_people: "Your people couldn't be loaded.",
+  upcoming: "Your people couldn't be loaded.",
+  get_prepared: "Your people couldn't be loaded.",
+  get_person: "This person couldn't be loaded.",
+  add_person: "The person couldn't be added.",
+  update_person: "The change couldn't be saved.",
+  delete_person: "The person couldn't be deleted.",
+  add_gift: "The idea couldn't be saved.",
+  update_gift: "The idea couldn't be changed.",
+  delete_gift: "The idea couldn't be deleted.",
+  add_note: "The note couldn't be saved.",
+  delete_note: "The note couldn't be deleted.",
+  save_suggestion: "The idea couldn't be saved.",
+  suggest_gifts: "Suggestions couldn't be made.",
+};
+/**
+ * modelTrouble's lines in src/index.ts that say where to fix it, or that a preview has no model: they show as they
+ * are. Any other failed call, "Suggestions need a model, and none is available here." included, says SAID's line.
+ */
+const MODEL_LINE = /^(Suggestions need a model(\. Add| that's set up)|This month's model budget is spent|Suggestions aren't available in a preview)/;
+
 async function call(operation, input = {}, operationVersion = 1) {
   let res;
   try {
@@ -19,9 +42,14 @@ async function call(operation, input = {}, operationVersion = 1) {
     });
     res = await r.json();
   } catch {
-    throw new Error("Couldn't connect. Try again.");
+    throw new Error("Couldn't connect.");
   }
-  if (res && res.error) throw new Error(res.message || res.error);
+  if (res && res.error) {
+    // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+    console.warn(operation, res.message);
+    const said = String(res.message ?? "").replace(/^[\w-]+(?:\/[\w-]+)?@\d+ failed: /, "");
+    throw new Error(operation === "suggest_gifts" && MODEL_LINE.test(said) ? said : SAID[operation] ?? "That didn't work.");
+  }
   return res.result;
 }
 
@@ -809,7 +837,7 @@ function saveOnLeave(field, { read, save }) {
   line.setAttribute("aria-live", "polite");
   const clear = () => { field.classList.remove("failed"); markBirthday(field, []); line.remove(); };
   const fail = (message, retry, fields) => {
-    if ((!field.isConnected || !field.closest("dialog[open]"))) { toast("A change didn't save. Open it again and try again."); return; }
+    if ((!field.isConnected || !field.closest("dialog[open]"))) { toast("A change didn't save, so open the person and try again."); return; }
     // A birthday error names its boxes: only those turn red, not the whole field.
     if (fields?.length) markBirthday(field, fields);
     else field.classList.add("failed");
