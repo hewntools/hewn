@@ -1406,6 +1406,20 @@ describe("seeds", () => {
         assert.equal((sent[0] as { text: string }).text, p.html);
       });
 
+      test("its page's Schedule section shows until a schedule has sent a brief, then hides", () => {
+        const app = readFileSync(join(SEEDS, "daily-brief/ui/app.js"), "utf8");
+        const page = readFileSync(join(SEEDS, "daily-brief/ui/index.html"), "utf8");
+        const fn = /^  function scheduledOnce\([^)]*\) \{\n[\s\S]*?\n  \}$/m.exec(app)?.[0];
+        assert.ok(fn, "app.js has scheduledOnce()");
+        assert.match(app, /\$\("morning"\)\.hidden = scheduledOnce\(state\.sent\);/, "the Sent list's drawing sets the section's hidden from it");
+        assert.match(page, /<section class="block" id="morning"/);
+        const scheduledOnce = new Function(`${fn}\nreturn scheduledOnce;`)() as (sent: { by: string; error: string | null }[]) => boolean;
+        assert.equal(scheduledOnce([]), false, "nothing sent: it shows");
+        assert.equal(scheduledOnce([{ by: "you", error: null }, { by: "agent", error: null }]), false, "sent by you or an agent: it shows");
+        assert.equal(scheduledOnce([{ by: "you", error: null }, { by: "schedule", error: null }]), true, "a schedule sent one: it hides");
+        assert.equal(scheduledOnce([{ by: "schedule", error: "It didn't reach Telegram." }]), true, "a schedule tried: it hides too");
+      });
+
       test("its page's preview makes again only bold, italics and web links: a javascript: link is just its words, and an <img> is no element", () => {
         // The page's own formatted() and el(), run on a small stand-in for the browser's DOM: no DOM runs in these tests.
         const app = readFileSync(join(SEEDS, "daily-brief/ui/app.js"), "utf8");
