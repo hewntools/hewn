@@ -325,7 +325,7 @@ async function infoPage(id) {
       if (!input.value) return input.focus();
       try {
         await api(`/capabilities/${enc(id)}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
-        toast(`${secretLabel(i.grant.slice(7), cap.name, (cap.requires?.secrets ?? []).map((s) => s.name))} replaced`);
+        toast(`${i.secretLabel ?? secretLabel(i.grant.slice(7), cap.name, (cap.requires?.secrets ?? []).filter((s) => !s.label).map((s) => s.name))} replaced`);
         refresh();
       } catch (e) {
         fail(e);

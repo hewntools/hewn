@@ -514,7 +514,7 @@ function approvedSheet(capId, c, cap, items, all, close) {
               if (!input.value) return input.focus();
               try {
                 await api(`/capabilities/${id}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
-                toast(`${secretLabel(i.grant.slice(7), c.name, current.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)))} replaced`);
+                toast(`${i.secretLabel ?? secretLabel(i.grant.slice(7), c.name, current.filter((x) => x.kind === "secret" && !x.secretLabel).map((x) => x.grant.slice(7)))} replaced`);
                 render(current);
               } catch (e) {
                 fail(e);
