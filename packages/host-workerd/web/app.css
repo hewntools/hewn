@@ -307,7 +307,7 @@ body.app-mode #app { height: 100vh; }
 .info-ask-notice { flex-wrap: wrap; }
 .info-ask { flex: 1 1 16rem; min-width: 0; }
 .info-ask > .row { display: inline; }
-.info-ask .mono { white-space: nowrap; }
+.info-ask .info-ask-op { white-space: nowrap; }
 .info-ask-actions { flex: none; margin-left: auto; }
 .info-sections { display: flex; flex-direction: column; gap: var(--s4); }
 .info-col { display: contents; }
@@ -595,6 +595,8 @@ dialog .sheet-steps { flex-wrap: wrap; }
 .ready-widgets { border-top: 1px solid var(--border); padding-top: var(--s4); }
 /* Its On Home pill in the UI's font, as a state in words (not a mono tag). */
 .ready-widgets .pill { font-family: var(--font); letter-spacing: normal; }
+/* Official Apps' Installed pill in the UI's font too: a state in words, not a mono tag. */
+.pill.hub-installed { font-family: var(--font); letter-spacing: normal; }
 .size-stage > .scroll-bar { margin: 0 var(--s4) var(--s2); }
 /* A folder, open (#271): its tools on Home's own tiles, up to four in a row (three on a phone), centred in the panel. */
 /* Its tools stand at Home's spacing (its d- class, #675), four to a row. */

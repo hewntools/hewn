@@ -41,15 +41,17 @@ addEventListener("hewn:theme", themedImages);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themedImages);
 
 /**
- * What a tool needs, in words, for its card: nothing shown when it needs nothing; a model, in amber with "set up
- * after install" when no model is set up (plain on hosted); the tools it uses, then those it works with but doesn't
- * need (optional), by name with their glyphs (`names`: see toolRef). The hosts it reaches and a connection's secret
- * are on its install sheet and its page, not on the card (#675).
+ * What a tool needs, in words, for its card, as sentences: nothing shown when it needs nothing; "Uses a model" and the
+ * tools it uses, then those it works with but doesn't need (optional), by name with their glyphs (`names`: see
+ * toolRef); in amber with "You set up the model after install." when no model is set up (plain on hosted). The hosts
+ * it reaches and a connection's secret are on its install sheet and its page, not on the card (#675).
  */
 function needsLine(c, modelReady, names) {
-  const tools = (verb, ids) => ids?.length && [`${verb} `, ids.flatMap((id, i) => [i > 0 && ", ", toolRef(id, names)])];
-  const parts = [c.needs.model && (modelReady ? "uses a model" : "uses a model · set up after install"), tools("uses", c.needs.tools), tools("works with", c.worksWith)].filter(Boolean);
-  return h("div", { class: `small hub-needs ${c.needs.model && !modelReady ? "warn-text" : ""}` }, parts.flatMap((x, i) => [i > 0 && " · ", x]));
+  const list = (xs) => xs.flatMap((x, i) => [i > 0 && (i === xs.length - 1 ? " and " : ", "), x]);
+  const uses = [c.needs.model && "a model", ...(c.needs.tools ?? []).map((id) => toolRef(id, names))].filter(Boolean);
+  const works = (c.worksWith ?? []).map((id) => toolRef(id, names));
+  const parts = [uses.length > 0 && ["Uses ", list(uses), "."], works.length > 0 && ["Works with ", list(works), "."], c.needs.model && !modelReady && "You set up the model after install."].filter(Boolean);
+  return h("div", { class: `small hub-needs ${c.needs.model && !modelReady ? "warn-text" : ""}` }, parts.flatMap((x, i) => [i > 0 && " ", x]));
 }
 
 /** A secret's tile: amber, with a key's 5×5 glyph (the page's card's, at 40 px). */
@@ -152,7 +154,7 @@ function hubCard(c, { modelReady = true, names, guide = false } = {}) {
     h(
       "div",
       { class: "hub-card-body" },
-      h("div", { class: "row tight" }, bundleTile(c, 28), h("a", { class: "strong grow clip-1 hub-card-link", href: `${HEWNS_TOOLS}/${enc(c.id)}${guide ? `?${GUIDE}` : ""}` }, c.name), c.installed && h("span", { class: "pill ok" }, "Installed")),
+      h("div", { class: "row tight" }, bundleTile(c, 28), h("a", { class: "strong grow clip-1 hub-card-link", href: `${HEWNS_TOOLS}/${enc(c.id)}${guide ? `?${GUIDE}` : ""}` }, c.name), c.installed && h("span", { class: "pill ok hub-installed" }, "Installed")),
       h("div", { class: "small muted" }, c.line),
       needsLine(c, modelReady, names),
       h("div", { class: "grow" }),
@@ -266,12 +268,12 @@ async function hubToolPage(id, q) {
     ...t.needs.hosts.map((x) => h("li", {}, kindTag("Site"), h("div", { class: "grow" }, h("span", {}, x)))),
     // A host the owner sets (a Ghost site's address): named in a sentence by its setting's description, without its example.
     ...(t.needs.settingHosts ?? []).map((x) => h("li", {}, kindTag("Site"), h("div", { class: "grow" }, h("span", {}, `${settingLabel(x.description, x.name)}, which you set after install.`)))),
-    t.needs.model && h("li", {}, kindTag("Model", "accent"), h("div", { class: "grow" }, h("span", {}, "Use a model"), h("span", { class: "sub" }, `${titleCase(t.needs.model)} tier · asked on first use`))),
+    t.needs.model && h("li", {}, kindTag("Model", "accent"), h("div", { class: "grow" }, h("span", {}, "Use a model"), h("span", { class: "sub" }, `${titleCase(t.needs.model)} tier, asked on first use`))),
     ...t.needs.tools.map((x) => h("li", {}, kindTag("App", "accent"), h("div", { class: "grow" }, h("span", {}, "Uses ", toolRef(x, names))))),
     ...(t.worksWith ?? []).map((x) => h("li", {}, kindTag("App"), h("div", { class: "grow" }, h("span", {}, "Works with ", toolRef(x, names)), h("span", { class: "sub" }, "Optional")))),
   ].filter(Boolean);
   const shot = (n) => {
-    const alt = `${t.name}: ${n === "screen" ? "its page" : "its widget"}`;
+    const alt = `${t.name}: ${n === "screen" ? "the page" : "the widget"}`;
     return h("button", { class: `hub-shot-btn ${n}`, "aria-label": `${alt}, larger`, onclick: () => enlarge(t, n, alt) }, shotImg(t, n, { alt }));
   };
   view(
@@ -284,7 +286,7 @@ async function hubToolPage(id, q) {
         "div",
         { class: "info-head" },
         bundleTile(t, 64),
-        h("div", { class: "grow col" }, h("h1", { class: "title-xl" }, t.name), h("div", { class: "row tight wrap hub-pills" }, h("span", { class: "pill accent" }, "Official"), verChip(t.version), mine && h("span", { class: "pill ok" }, "Installed"))),
+        h("div", { class: "grow col" }, h("h1", { class: "title-xl" }, t.name), h("div", { class: "row tight wrap hub-pills" }, h("span", { class: "pill accent" }, "Official"), verChip(t.version), mine && h("span", { class: "pill ok hub-installed" }, "Installed"))),
         mine ? h("span", { class: "row tight" }, installButton({ onclick: install }, "Install a copy"), h("button", { class: "primary lg", onclick: () => openCapability(mine).catch(fail) }, "Open")) : installButton({ class: "primary lg", onclick: install, disabled: t.missing.length > 0 }),
       ),
       // A tool it calls that you don't have: installed first, so Install waits.
@@ -295,8 +297,8 @@ async function hubToolPage(id, q) {
         h(
           "div",
           { class: "stack-md" },
-          h("div", { class: "card info-section hub-what" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "What it does")), h("div", { class: "pretty" }, t.summary.message), keptAndSent(t.summary), h("button", { class: "link self-start install-source", onclick: source }, btnGlyph("code"), h("span", {}, "Source code ›"))),
-          h("div", { class: "card info-section" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, `Operations · ${t.operations.length}`)), h("ul", { class: "list" }, t.operations.map((o) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, o.name), opDescription(o.description, o.name, { "data-bare-name": "" })), h("span", { class: `pill ${o.sideEffect === "read" ? "" : o.sideEffect === "destructive" ? "danger" : "accent"}` }, o.sideEffect))))),
+          h("div", { class: "card info-section hub-what" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "Summary")), h("div", { class: "pretty" }, t.summary.message), keptAndSent(t.summary), h("button", { class: "link self-start install-source", onclick: source }, btnGlyph("code"), h("span", {}, "Source code ›"))),
+          h("div", { class: "card info-section" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "Operations ", h("span", { class: "faint" }, String(t.operations.length)))), h("ul", { class: "list" }, t.operations.map((o) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, o.name), opDescription(o.description, o.name, { "data-bare-name": "" })), h("span", { class: `pill ${o.sideEffect === "read" ? "" : o.sideEffect === "destructive" ? "danger" : "accent"}` }, o.sideEffect))))),
         ),
         h(
           "div",
@@ -380,7 +382,7 @@ async function updatesSheet(only) {
         }
         updates = updates.filter((x) => x !== u);
         pollInbox();
-        toast(`Updates for ${u.name} are off. Turn them on again on its page.`);
+        toast(`Updates for ${u.name} are off. Turn them on again in Info.`);
         draw();
       };
       const row = (u) => {

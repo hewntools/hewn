@@ -435,12 +435,12 @@ export class Sharing extends Domain {
       const m = this.registry.getVersion(c.id, c.activeVersion!)?.manifest;
       for (const s of m?.requires?.secrets ?? []) {
         const value = this.secrets.get(c.id, s.name);
-        if (value) out.push({ value, label: `your ${name} key (${s.name})`, kind: "secret" });
+        if (value) out.push({ value, label: `your ${name} secret (${s.name})`, kind: "secret" });
       }
     }
     for (const p of MODEL_PROVIDERS) {
       const value = this.secrets.get(MODEL_KEYS, p);
-      if (value) out.push({ value, label: `your ${p === "openai" ? "OpenAI" : p === "openrouter" ? "OpenRouter" : "Anthropic"} API key`, kind: "secret" });
+      if (value) out.push({ value, label: `your ${p === "openai" ? "OpenAI" : p === "openrouter" ? "OpenRouter" : "Anthropic"} secret`, kind: "secret" });
     }
     return out;
   }
@@ -901,7 +901,7 @@ function refuseBlocked(check: ShareCheck): ShareCheck {
   if (check.blocked?.kind === "secret" || check.blocked?.kind === "key") {
     const keys = check.findings.filter((f) => f.blocks);
     const what = (f: Finding) => (f.kind === "secret" ? `is ${f.label}` : `${f.label[0].toLowerCase()}${f.label.slice(1)}`);
-    throw new PlatformError("conflict", `${keys.map((f) => `${f.file}:${f.line} ${what(f)}`).join("; ")}. Remove ${keys.length > 1 ? "them" : "it"}, then share again${keys.some((f) => f.kind !== "secret") ? " (an app with a key in it doesn't install anywhere)" : ""}.`, { blocked: check.blocked });
+    throw new PlatformError("conflict", `${keys.map((f) => `${f.file}:${f.line} ${what(f)}`).join("; ")}. Remove ${keys.length > 1 ? "them" : "it"}, then share again${keys.some((f) => f.kind !== "secret") ? " (an app with a secret in it doesn't install anywhere)" : ""}.`, { blocked: check.blocked });
   }
   if (check.blocked?.kind === "no-sample") throw new PlatformError("conflict", `${check.id} has no sample data (${SAMPLE_FILE}), and an app needs it to be shared. Ask the builder to add some, or write it yourself.`, { blocked: check.blocked });
   return check;

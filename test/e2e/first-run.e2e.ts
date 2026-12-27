@@ -3882,7 +3882,7 @@ export const operations = {
     page.on("request", count);
     try {
       await page.goto(`${web}/#/b/${held.buildId}`);
-      const card = page.locator(".card", { hasText: "It passed its checks with a warning." });
+      const card = page.locator(".card", { hasText: "It passed the checks with a warning." });
       await card.waitFor();
       // The reading starts folded: its row says what it found; Hewn's own warning stays in view, Ask builder to fix under it.
       const look = card.locator("section.look", { hasText: "What the code does" });
@@ -3939,7 +3939,7 @@ export const operations = {
       shown = { ...shown, cut: ["ui/index.html"] };
       await page.reload();
       await look.locator(".pill", { hasText: /^Read in part$/ }).waitFor();
-      await look.getByText(/ · 1 file not read$/).waitFor();
+      await look.getByText(/\. 1 file not read\.$/).waitFor();
       if (await look.getByText("All clear").count()) throw new Error("a reading in part says All clear");
       shown = reading;
       await page.reload();

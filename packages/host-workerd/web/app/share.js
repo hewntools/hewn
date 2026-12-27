@@ -28,8 +28,8 @@ const shareIcon = () =>
 const shareButton = (c, { version } = {}) => h("button", { class: "with-icon", onclick: () => shareSheet(c, { version }).catch(fail) }, shareIcon(), "Share…");
 
 /** What Ask builder asks for: sample data, written the way the brief says. */
-const ASK_SAMPLE = "Add sample data: sample/calls.json with made-up entries that show what the app does (it fills an empty app when someone installs it, and its screenshots).";
-/** A finding that stops the share: one of your own keys, or anything shaped like a key (no Hewn would install it). */
+const ASK_SAMPLE = "Add sample data: sample/calls.json with made-up entries that show what the app does. It fills an empty app when someone installs it, and the screenshots.";
+/** A finding that stops the share: one of your own secrets, or anything shaped like one (no Hewn would install it). */
 const blocks = (f) => !!f.blocks;
 
 async function shareSheet(c, { version } = {}) {
@@ -142,8 +142,8 @@ async function shareSheet(c, { version } = {}) {
             h(
               "div",
               { class: "notice danger info-notice" },
-              h("span", { class: "grow" }, keys.length === 1 ? [h("span", { class: "mono" }, where[0]), keys[0].kind === "secret" ? ` is ${keys[0].label}. Remove it, then share again.` : ` ${keys[0].label[0].toLowerCase()}${keys[0].label.slice(1)}. Remove it, then share again.`] : `${keys.length} ${keys.every((f) => f.kind === "secret") ? "of your own keys are" : "keys are"} in it (below). Remove them, then share again.`),
-              h("button", { class: "sm", onclick: () => (close(), openChange(c, { m: `Remove the ${where.length > 1 ? "values" : "value"} hard-coded in ${where.join(", ")}. ${where.length > 1 ? "They" : "It"} must not be in the code. Read ${where.length > 1 ? "them" : "it"} from a setting or a key the app asks for instead.` })) }, "Change…"),
+              h("span", { class: "grow" }, keys.length === 1 ? [h("span", { class: "mono" }, where[0]), keys[0].kind === "secret" ? ` is ${keys[0].label}. Remove it, then share again.` : ` ${keys[0].label[0].toLowerCase()}${keys[0].label.slice(1)}. Remove it, then share again.`] : `${keys.length} ${keys.every((f) => f.kind === "secret") ? "of your own secrets are" : "secrets are"} in it (below). Remove them, then share again.`),
+              h("button", { class: "sm", onclick: () => (close(), openChange(c, { m: `Remove the ${where.length > 1 ? "values" : "value"} hard-coded in ${where.join(", ")}. ${where.length > 1 ? "They" : "It"} must not be in the code. Read ${where.length > 1 ? "them" : "it"} from a setting or a secret the app asks for instead.` })) }, "Change…"),
             ),
           h(
             "div",
@@ -326,10 +326,10 @@ async function samplePage(id) {
       h(
         "div",
         { class: "small muted" },
-        "Calls to its operations, in order, for an install with sample data and for its screenshots. ",
+        "Calls to the operations, in order, for an install with sample data and for the screenshots. ",
         h("button", { class: "link sm", onclick: () => openChange(c, { m: ASK_SAMPLE }) }, "Ask builder instead ›"),
       ),
-      h("details", { class: "small muted" }, h("summary", {}, "What a call may do"), h("p", {}, "Local writes with made-up entries, or a local read for an app with no data of its own. No secrets, settings, network, other apps or model.")),
+      h("details", { class: "small muted" }, h("summary", {}, "What a call may do"), h("p", {}, "Local writes with made-up entries, or a local read for an app that keeps no data. No secrets, settings, network, other apps or model.")),
       h(
         "div",
         { class: "sample-cols" },
