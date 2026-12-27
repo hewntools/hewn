@@ -247,8 +247,8 @@ function widgetTile(e, c, hooks) {
   const waitWords = () => (c.saidNo ? "You said no to what it asks for, so it can't run." : c.needsModel ? "Needs a model." : "Waits for your approval.");
   const waits = () =>
     e.size === "strip"
-      ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, waitWords()))
-      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title ?? c.name), h("div", { class: "jw-empty" }, waitWords()), h("div", { class: "jw-buttons" }, h("button", { type: "button", class: "jw-button", onclick: (ev) => (ev.stopPropagation(), (location.hash = `#/c/${enc(c.id)}`)) }, "Set it up")));
+      ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, waitLine(waitWords())))
+      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title ?? c.name), h("div", { class: "jw-empty" }, waitLine(waitWords())), h("div", { class: "jw-buttons" }, h("button", { type: "button", class: "jw-button", onclick: (ev) => (ev.stopPropagation(), (location.hash = `#/c/${enc(c.id)}`)) }, "Set it up")));
   // A placed widget its tool no longer has. A strip holds one line, as when it can't be drawn.
   const gone = () =>
     e.size === "strip"
@@ -515,6 +515,9 @@ const previewProblem = (err) => {
   return d.missingModel && !requiredGrants(d).length ? "Needs a model." : "Waits for your approval.";
 };
 
+/** A widget's line when it has nothing to draw: one that waits for the owner leads with the amber dot, as a Needs you row does. */
+const waitLine = (words) => (words === "Waits for your approval." || words === "Needs a model." ? [h("span", { class: "dot warn" }), " ", words] : words);
+
 /** A widget's live preview at a size (Home's cell sizes), on its own stage. */
 function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
   const slot = h("div", { class: "widget-slot" });
@@ -525,7 +528,7 @@ function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
   const draw = async (s = size) => {
     size = s;
     preview.className = `widget-preview w-${size}`;
-    if (problem) return (own = null), put(slot, h("div", { class: `jw jw-${size}` }, h("div", { class: "jw-title" }, w.title), h("div", { class: "jw-empty" }, problem)));
+    if (problem) return (own = null), put(slot, h("div", { class: `jw jw-${size}` }, h("div", { class: "jw-title" }, w.title), h("div", { class: "jw-empty" }, waitLine(problem))));
     const view = viewModel ? (await ui()).viewFor(viewModel, size) : null;
     // A widget its tool draws (it has a layout): the same frame as on Home.
     if (isOwn(view) || (!view && w.layout)) {
@@ -583,7 +586,7 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
       const { s, preview } = p;
       if (problem) {
         p.own = null;
-        put(preview, h("div", { class: `jw jw-${s}` }, h("div", { class: "jw-title" }, w.title), h("div", { class: "jw-empty" }, problem)));
+        put(preview, h("div", { class: `jw jw-${s}` }, h("div", { class: "jw-title" }, w.title), h("div", { class: "jw-empty" }, waitLine(problem))));
         continue;
       }
       const view = viewModel ? (await ui()).viewFor(viewModel, s) : null;
