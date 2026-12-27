@@ -9,6 +9,7 @@ import { brandTile, go, goAfter, put, routeAgain } from "./frame.js";
 import { bundleTile } from "./install.js";
 import { BELL } from "./glyphs.js";
 import { grantsSheet, signInDialog } from "./grants.js";
+import { lookBody } from "./secret-words.js";
 import { usageAsk } from "./settings.js";
 import { updatesNotNow, updatesSheet } from "./hub.js";
 import { buildingLabel } from "./home.js";
@@ -122,7 +123,7 @@ async function openNeed(n) {
       const who = n.agentName ?? n.agentId;
       const ok = await confirmDialog({
         title: `Let ${who} build again?`,
-        body: `One of your stored secrets turned up in the files of work it had a hand in, on ${n.title}, and that failed build's log says where. Change that secret where you got it, since a secret turning up there can be how an agent confirms a guess. Until you let it build again, it can't build or hand over an app, and your changes to its work wait too. If you didn't expect this, disconnect it on Agents.`,
+        body: lookBody(n, who),
         confirm: "Let it build again",
         cancel: "Not now",
       });

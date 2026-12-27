@@ -2,6 +2,7 @@
 // The grants sheet (what a tool may do, to authorize or revoke), and signing in to a connection.
 import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, enc, fail, h, invalidateCaps, kindTag, modal, opWords, requestRows, sheetActions, sheetHead, sheetSteps, summaryOf, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
+import { keyName, secretLabel } from "./secret-words.js";
 import { put, settings } from "./frame.js";
 import { hostOf, privateHost } from "./hosts.js";
 import { botUsername, pasteStep, stepParts } from "./secret-steps.js";
@@ -16,11 +17,8 @@ export { signInNames, botUsername, keychainLine, keyLink, pasteStep, secretStepI
 /** What an operation an app asks for does, in its own words (its first sentence), not its name (#653). */
 export const opSummary = (i) => (i.description && i.description !== "(not available)" ? summaryOf(i.description).replaceAll("`", "") : "");
 
-/**
- * Capability-ref text for an authorization item: "Write to <Running Log>", "Reach host", a secret as its app names it
- * ("GitHub secret", numbered among `secrets`, its app's secret names; by its own name when the app isn't given).
- */
-function grantText(i, all, { inSentence = false, tool = "", secrets } = {}) {
+/** Capability-ref text for an authorization item: "Write to <Running Log>", "Reach host", "SECRET". */
+function grantText(i, all, { inSentence = false, tool = "", secrets = [] } = {}) {
   // Inside a sentence ("Wants to read …") the verb starts lower case; on its own row it starts the line.
   const w = (s) => (inSentence ? s[0].toLowerCase() + s.slice(1) : s);
   if (i.kind === "capability") {
@@ -31,17 +29,9 @@ function grantText(i, all, { inSentence = false, tool = "", secrets } = {}) {
   if (i.kind === "host" && i.grant.startsWith("host:config:")) return h("span", {}, `${w("Reach")} ${siteWords(i.description, i.grant.slice(12), tool)}`, i.host && [" (", hostName(hostWords(i.host)), ")"]);
   if (i.kind === "host") return h("span", {}, `${w("Reach")} `, hostName(reachText(i.grant.slice(5), i.host)));
   if (i.kind === "model") return h("span", {}, w("Use a model"));
-  // One with a name of its own (ABI 2.9 `label`, "Secret for posting") is called that, and isn't numbered.
+  // One with a name of its own (ABI 2.9 `label`, "Secret for posting") is called that, and isn't counted among the others.
   return h("span", {}, i.secretLabel ?? secretLabel(i.grant.slice(7), tool, secrets));
 }
-
-/**
- * A connection's secret as Hewn names it: "Ghost secret", whatever the service calls it (the owner's ruling: secrets
- * everywhere). The service's own words ("Admin API key") are for the steps. Without the app's name, its name in words.
- * Numbered in the order of `names` (its app's secrets) when there are two or more: "Notion secret 2", as its box, its
- * row and its toast all say.
- */
-const secretLabel = (name, tool = "", names = [name]) => (tool ? `${tool} secret${names.length > 1 ? ` ${names.indexOf(name) + 1}` : ""}` : keyName(name));
 
 /** Where a key is made, as a link button: "Open t.me/BotFather ↗". */
 const keyLink = (href) => h("a", { class: "link self-start", href, target: "_blank", rel: "noopener noreferrer" }, `Open ${href.replace(/^https:\/\//, "").replace(/\/$/, "")} ↗`);
@@ -80,38 +70,18 @@ const secretStepItems = (steps, { code, link } = {}) => {
   );
 };
 
-const ACRONYMS = new Set(["API", "ID", "URL", "SSH", "AWS", "IMAP", "SMTP", "HTTP", "HTTPS", "PAT", "OAUTH"]);
-/**
- * A key by the person's words, not its variable's: GITHUB_TOKEN of GitHub is "GitHub token", API_TOKEN "API token".
- * A word that is the tool's name (`tool`) is written as the tool writes it; an acronym stays upper case.
- */
-function keyName(name, tool = "") {
-  const own = new Map(tool.split(/\s+/).filter(Boolean).map((w) => [w.toUpperCase(), w]));
-  const whole = tool.replace(/\s+/g, "").toUpperCase();
-  const words = name.split(/[_\s]+/).filter(Boolean);
-  const said = [];
-  for (let k = 0; k < words.length; k++) {
-    const w = words[k].toUpperCase();
-    if (whole && k === 0 && w === whole) said.push(tool);
-    else if (own.has(w)) said.push(own.get(w));
-    else if (ACRONYMS.has(w)) said.push(w === "OAUTH" ? "OAuth" : w);
-    else said.push(k === 0 ? w[0] + w.slice(1).toLowerCase() : w.toLowerCase());
-  }
-  return said.join(" ") || name;
-}
-
-
 /**
  * What a tool or connection that doesn't run yet needs, as one instruction: "Allow api.github.com and add the GitHub
  * token." `wants`: what it needs allowed (hosts, other tools, a model); `secrets` and `settings`: what's unset;
  * `model`: no model is set up.
  */
-function setUpText(name, { wants = [], secrets = [], settings = [], model = false }, all) {
+function setUpText(name, { wants = [], secrets = [], allSecrets = [], settings = [], model = false }, all) {
   const hosts = wants.filter((i) => i.kind === "host").map((i) => i.host ?? (i.grant.startsWith("host:config:") ? siteWords(i.description, i.grant.slice(12), name) : reachText(i.grant.slice(5))));
   const others = wants.filter((i) => i.kind !== "host").map((i) => (i.kind === "capability" ? `${i.sideEffect === "read" ? "reading" : "writing to"} ${all.get(i.target)?.name ?? i.target}` : i.kind === "model" ? "using a model" : null)).filter(Boolean);
   const parts = [
     (hosts.length || others.length) && `allow ${andList([...hosts, ...others])}`,
-    secrets.length && `add the ${andList(secrets.map((s) => secretLabel(s, name, secrets)))}`,
+    // A missing one of two or more says which, among all of them (`allSecrets`), as its row on the page does.
+    secrets.length && `add the ${andList(secrets.map((s) => secretLabel(s, name, allSecrets.length ? allSecrets : secrets)))}`,
     settings.length && `fill in ${andList(settings)}`,
     model && "set up a model in Settings › AI › Models",
   ].filter(Boolean);
@@ -241,7 +211,8 @@ const tierModel = (m, tier) => {
 function providerKeyBlock(m, onReady) {
   let chosen = m.providers.find((p) => !p.keySet)?.id ?? "anthropic";
   const select = h("select", { class: "provider-select", "aria-label": "Provider" }, m.providers.map((p) => h("option", { value: p.id, selected: p.id === chosen }, PROVIDERS[p.id].label)));
-  const key = h("input", { type: "password", autocomplete: "off", placeholder: "Paste value", "aria-label": "Secret" });
+  // Its box is named for the provider picked ("Anthropic secret"), as every secret is.
+  const key = h("input", { type: "password", autocomplete: "off", placeholder: "Paste value", "aria-label": `${PROVIDERS[chosen].label} secret` });
   const status = h("div", { class: "small faint" });
   let timer;
   const check = async () => {
@@ -257,14 +228,13 @@ function providerKeyBlock(m, onReady) {
       onReady(false);
     }
   };
-  select.addEventListener("change", () => ((chosen = select.value), key.value && check()));
+  select.addEventListener("change", () => ((chosen = select.value), key.setAttribute("aria-label", `${PROVIDERS[chosen].label} secret`), key.value && check()));
   key.addEventListener("input", () => (clearTimeout(timer), onReady(false), (timer = setTimeout(check, 700))));
   // The first provider: also the monthly budget every tool's model calls are checked against.
   const budget = h("input", { type: "number", min: 0, step: 1, value: m.monthlyCapUsd, class: "model-cap", "aria-label": "Monthly budget in USD" });
   const el = h(
     "div",
     { class: "inset-block stack-sm" },
-    h("div", { class: "small" }, "Apps call a model directly, not through an agent, so your Claude Code or Codex login doesn't cover them. They need a secret from one of these providers."),
     h("div", { class: "row tight nowrap" }, select, key),
     status,
     !m.provider && h("div", { class: "row tight nowrap budget-row" }, h("div", { class: "grow col" }, h("span", { class: "small" }, "Monthly budget"), h("span", { class: "small faint" }, "It covers every app, and calls stop once it's spent.")), h("span", { class: "small faint" }, "$"), budget),
@@ -295,7 +265,7 @@ function settingRow(x, onInput) {
  * for, with `m` (/models) its tier's cost; `tierSelect`: the model row's control instead of a switch. `allOptional`:
  * every other app's operation on the sheet is optional, which one line under the rows says instead of each row.
  */
-function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, keyMissing = () => true, model = null, m = null, tierSelect = null, modelSwitch = false, tool = "", secrets, allOptional = false, signIn = false }) {
+function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, keyMissing = () => true, model = null, m = null, tierSelect = null, modelSwitch = false, tool = "", secrets = [], allOptional = false, signIn = false }) {
   const secretName = i.kind === "secret" ? i.grant.slice(7) : null;
   const field = secretName ? keyField(secretName) : null;
   const withSteps = !!(field && i.steps?.length && keyMissing(secretName));
@@ -458,7 +428,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         config.set(x.name, input);
         return row;
       };
-      // Its box is named for its app ("Telegram secret"), numbered when it has two or more.
+      // Its box is named for its app ("Telegram secret"), with which one in words when it has two or more.
       const secretNames = items.filter((i) => i.kind === "secret" && !i.secretLabel).map((i) => i.grant.slice(7));
       const keyField = (name) => {
         if (fills.has(name)) return null;
@@ -505,7 +475,7 @@ function approvedSheet(capId, c, cap, items, all, close) {
       ...current.map((i) => {
         const isSecret = i.kind === "secret";
         const action = i.kind === "model" ? null : h("button", { class: "link sm" }, isSecret ? "Replace" : "Revoke");
-        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: c.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)) }), isSecret && i.description && h("span", { class: "sub" }, i.description), i.kind === "model" && h("span", { class: "sub" }, i.label)), action);
+        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: c.name, secrets: items.filter((x) => x.kind === "secret" && !x.secretLabel).map((x) => x.grant.slice(7)) }), isSecret && i.description && h("span", { class: "sub" }, i.description), i.kind === "model" && h("span", { class: "sub" }, i.label)), action);
         action?.addEventListener("click", async () => {
           if (isSecret) {
             const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste a new value" });

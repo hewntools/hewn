@@ -315,9 +315,9 @@ describe("sharing: a tool as a file", () => {
     const check = await t.platform.shareCheck(USER, "running-log");
     const keys = check.findings.filter((f) => f.kind === "secret");
     assert.deepEqual(keys.map((f) => `${f.file}:${f.line}`), ["blob.bin:1", "notes.md:2"], "a binary file is searched for them too");
-    assert.ok(keys.every((f) => f.label === "your Site Connection secret (API_KEY)" && f.text === f.masked && !f.text.includes("123456")));
-    assert.deepEqual(check.blocked, { kind: "secret", file: "blob.bin", line: 1, label: "your Site Connection secret (API_KEY)" });
-    await assert.rejects(t.platform.shareBundle(USER, "running-log"), /blob\.bin:1 is your Site Connection secret \(API_KEY\), notes\.md:2 is your Site Connection secret \(API_KEY\), so remove them/);
+    assert.ok(keys.every((f) => f.label === "your Site Connection secret" && f.text === f.masked && !f.text.includes("123456")));
+    assert.deepEqual(check.blocked, { kind: "secret", file: "blob.bin", line: 1, label: "your Site Connection secret" });
+    await assert.rejects(t.platform.shareBundle(USER, "running-log"), /blob\.bin:1 is your Site Connection secret, notes\.md:2 is your Site Connection secret, so remove them/);
     const setting = check.findings.find((f) => f.kind === "setting")!;
     assert.equal(setting.file, "capability.json");
     assert.equal(setting.label, "your Running Log setting CITY");

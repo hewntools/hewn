@@ -105,7 +105,7 @@ describe("the secret scan", () => {
 
 /** One of the owner's stored keys: nothing shaped like a key, as a password or an account's own token may be. */
 const STORED = "correct-horse-battery-staple-42";
-const LABEL = "your Site Connection secret (API_KEY)";
+const LABEL = "your Site Connection secret";
 
 describe("the owner's stored keys", () => {
   let t: ReturnType<typeof setup>;
@@ -433,16 +433,67 @@ describe("the owner's stored keys", () => {
       const item = needs.find((n) => n.kind === "key-lock")!;
       assert.equal(item.title, "Running Log");
       assert.equal(item.agentName, "claude-code");
-      assert.match(item.detail, /^one of your stored secrets \(your Site Connection secret \(API_KEY\)\) turned up in work claude-code had a hand in: change it\. claude-code can't build, and your own changes to its work wait, until you look$/);
+      assert.match(item.detail, /^Your Site Connection secret turned up in work by claude-code, so change it, and claude-code waits until you look$/);
+      assert.equal((item as { secrets?: string }).secrets, "Site Connection secret");
       assert.equal((await http("/api/agents/claude-code/key-lock", "DELETE")).status, 200);
       assert.deepEqual(t.platform.keyLocks(USER), {});
       // Locked again, then disconnected: the lock stays with its id, and the Inbox still says so, and which key.
       await t.platform.settle((await t.platform.submitFiles(t.claude, { files: holding().map((f) => (f.path === "tests/notes.txt" ? { ...f, content: f.content + "again\n" } : f)), capabilityId: "running-log", request: "a fixture" })).buildId);
       assert.ok(Object.keys(t.platform.keyLocks(USER)).includes("claude-code"));
       t.platform.updateAgent(USER, "claude-code", "revoke");
-      const after = JSON.parse((await http("/api/inbox")).body).needs as { kind: string; detail: string }[];
+      const after = JSON.parse((await http("/api/inbox")).body).needs as { kind: string; detail: string; agentName: string; disconnected?: boolean }[];
       const still = after.find((n) => n.kind === "key-lock")!;
-      assert.match(still.detail, /turned up in work claude-code \(disconnected\) had a hand in: change it/);
+      // By the name it had when it was locked out (kept on the lock), not its id, and said to be disconnected.
+      assert.match(still.detail, /^Your Site Connection secret turned up in work by claude-code \(disconnected\), so change it, and claude-code waits until you look$/);
+      assert.equal(still.agentName, "claude-code");
+      assert.equal(still.disconnected, true);
+      // A lock from before names were kept, with no name for it: "an agent", never its id.
+      const locks = t.platform.registry.getKv<Record<string, Record<string, unknown>>>("keylocks")!;
+      delete locks["claude-code"].agentName;
+      t.platform.registry.setKv("keylocks", locks);
+      const old = (JSON.parse((await http("/api/inbox")).body).needs as { kind: string; detail: string }[]).find((n) => n.kind === "key-lock")!;
+      assert.match(old.detail, /^Your Site Connection secret turned up in work by an agent \(disconnected\), so change it, and an agent waits until you look$/);
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
+  });
+
+  test("an app with two secrets: the one that turned up is named so the owner can tell it from the other, in its label, the Inbox and Look…", async () => {
+    await installFrom(t.platform, fixture("secret-lookup"));
+    await t.platform.setSecret(USER, "secret-lookup", "PASSWORD", "tr0ub4dor-and-3-more-words");
+    await t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", "a-fake-api-token-for-the-test-9");
+    const files = (extra: string) => plus("tests/notes.txt", "a fixture", extra);
+    const server = await serve(t.platform, t.home);
+    const port = (server.address() as AddressInfo).port;
+    let cookie = "";
+    const http = (path: string, method = "GET") =>
+      new Promise<{ status: number; body: string }>((res, rej) => {
+        const r = request({ host: "127.0.0.1", port, path, method, headers: { host: `hewn.localhost:${port}`, ...(cookie ? { cookie } : {}), "x-hewn-ui": "1" } }, (m) => {
+          let body = "";
+          m.on("data", (d) => (body += d));
+          m.on("end", () => res({ status: m.statusCode!, body }));
+        });
+        r.on("error", rej);
+        r.end();
+      });
+    type Need = { kind: string; detail: string; secrets?: string; secretCount?: number };
+    const lockItem = async () => (JSON.parse((await http("/api/inbox")).body).needs as Need[]).find((n) => n.kind === "key-lock")!;
+    try {
+      cookie = String((await new Promise<{ headers: Record<string, unknown> }>((res) => request({ host: "127.0.0.1", port, path: `/auth?ticket=${t.platform.createWebTicket(USER)}`, headers: { host: `hewn.localhost:${port}` } }, (m) => (m.resume(), res({ headers: m.headers }))).end())).headers["set-cookie"]).split(";")[0];
+      // One of the two: its label says which ("API token"), and the Inbox carries it through.
+      await t.platform.settle((await t.platform.submitFiles(t.claude, { files: files("token: a-fake-api-token-for-the-test-9"), capabilityId: "running-log", request: "a fixture" })).buildId);
+      assert.deepEqual(t.platform.keyLocks(USER)["claude-code"].keys, ["your Secret Lookup secret (API token)"]);
+      const one = await lockItem();
+      assert.equal(one.detail, "Your Secret Lookup secret (API token) turned up in work by claude-code, so change it, and claude-code waits until you look");
+      assert.equal(one.secrets, "Secret Lookup secret (API token)");
+      assert.equal(one.secretCount, undefined, "one secret: Look… says it");
+      assert.equal((await http("/api/agents/claude-code/key-lock", "DELETE")).status, 200);
+      // Both: each named in full, and Look… says them.
+      await t.platform.settle((await t.platform.submitFiles(t.claude, { files: files("token: a-fake-api-token-for-the-test-9\npassword: tr0ub4dor-and-3-more-words"), capabilityId: "running-log", request: "a fixture again" })).buildId);
+      const both = await lockItem();
+      assert.match(both.detail, /^Your Secret Lookup secret \((API token|Password)\) and Secret Lookup secret \((API token|Password)\) turned up in work by claude-code, so change them, and claude-code waits until you look$/);
+      assert.ok(both.secrets!.includes("(Password)") && both.secrets!.includes("(API token)"), String(both.secrets));
+      assert.equal(both.secretCount, 2);
     } finally {
       await new Promise((r) => server.close(r));
     }
