@@ -571,7 +571,7 @@
   function renderLedger() {
     const list = $("#ledger");
     const runs = state.runs.slice().reverse();
-    $("#runs-count").textContent = runs.length ? `${runs.length} ${runs.length === 1 ? "run" : "runs"}` : "";
+    $("#runs-count").textContent = runs.length ? String(runs.length) : "";
     // No runs: the trend above says so, and the list shows nothing.
     $("#runs").hidden = !runs.length;
     if (!runs.length) {
