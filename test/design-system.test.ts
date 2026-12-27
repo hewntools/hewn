@@ -611,7 +611,7 @@ test("the contrast sum gives what a browser measures: the faint text of #383 at 
   assert.equal(contrast([1, 1, 1], [0, 0, 0]).toFixed(2), "21.00");
 });
 
-test("the way into Edit Home rests under 3:1 by ruling, and the page gives the ratios its rule and the tokens make", () => {
+test("the way into Edit Home rests under 3:1 over the wallpaper by ruling, and the page gives the ratios its rule and the tokens make", () => {
   const part = read(PARTS_CSS);
   assert.equal(declared(part, ".home-edit", "color"), "var(--text-3)");
   const opacity = declared(part, ".home-edit", "opacity");
@@ -632,8 +632,9 @@ test("the way into Edit Home rests under 3:1 by ruling, and the page gives the r
   assert.ok(line, "the page has the way in's rest strength");
   assert.ok(line.includes(`\`opacity: ${opacity}\``), `the page names the rule's opacity, ${opacity}`);
   assert.ok(line.includes(`${light}:1 on the light ground and ${dark}:1 on the dark`), `the page gives ${light}:1 light and ${dark}:1 dark`);
-  // Before rounding: on the light ground it is a hair under 3:1.
-  assert.ok(ratios[0] < 3 && line.includes("an exception to the 3:1"), "under 3:1, the page calls it the exception it is");
+  // On the plain ground it meets 3:1 since the faint colour darkened (0.5.0); over the wallpaper's soft spot it does not,
+  // and the page keeps the exception for that.
+  assert.ok(ratios[0] >= 3 && line.includes("an exception to the 3:1") && line.includes("Over the soft spot"), "3:1 on the plain ground, and the page keeps the exception over the wallpaper's soft spot");
 });
 
 // ---------- The glass (#375) ----------
@@ -763,7 +764,7 @@ test("a menu's text reads at 4.5:1 whatever lies behind the glass: a black page 
   assert.ok(line.includes("`.jw-own`") && !line.includes("whatever the tool paints never comes into it"), "the page records a tool-drawn widget under the panel on Home");
 });
 
-test("a dark panel on the page fades under an open sheet, so the sheet's quiet text reads over Hewn's own ground as over the page", () => {
+test("a dark panel on the page fades under an open sheet, and a sheet's quiet text reads at 4.5:1 over Hewn's own ground, the faded panel too", () => {
   const ui = read(UI_CSS);
   const app = read(LAYOUT_FILES[0]);
   // A dark panel (--log-bg: a log, code, a command; dark in both themes) is no ground of Hewn's for a sheet's quiet text.
@@ -792,18 +793,33 @@ test("a dark panel on the page fades under an open sheet, so the sheet's quiet t
   const quiet = ["--text-2", "--text-3", "--accent-ink"];
   const worst = (theme: string, ground: number[]) => Math.min(...quiet.map((t) => contrast(srgb(declared(ui, theme, t)), glass(theme, ground))));
   const opacity = Number(declared(app, fade, "opacity"));
-  const figures: string[] = [];
-  for (const theme of [light, darkTheme]) {
+  // Home's wallpaper is Hewn's ground too: soft spots in the tools' hues, each at its strongest a full-strength stop of
+  // oklch(--wp-l, --wp-c × the tile's saturation, hue) at --wp-a. The worst is where two spots of one hue overlap at their
+  // strongest, at the highest saturation an owner can set (two hues apart are never worse: checked over every pair).
+  assert.ok(declared(ui, ".wallpaper i", "background").startsWith("radial-gradient(closest-side, oklch(var(--k)) 9%,"), "a spot's strongest stop is its full colour");
+  assert.equal(declared(ui, ".wallpaper i", "opacity"), "var(--wp-a)");
+  const maxSat = Number(/MAX_SATURATION = (\d+);/.exec(read("packages/core/src/platform/presentation.ts"))![1]) / 100;
+  const spots = (theme: string, page: number[]) => {
+    const [l, c, a] = ["--wp-l", "--wp-c", "--wp-a"].map((t) => Number(declared(ui, theme, t)));
+    return Array.from({ length: 360 }, (_, h) => [0, 1, maxSat].map((s) => {
+      const spot = { rgb: srgb(`oklch(${l} ${c * s} ${h})`), alpha: a };
+      return over(spot, over(spot, page));
+    })).flat();
+  };
+  // The grounds: the page, the faded panel (the page under 10 % of the panel's dark) and two spots overlapping. On every
+  // one each quiet colour reads at 4.5:1; the page gives the worst figure for each theme.
+  const worstOf = (theme: string) => {
     const page = srgb(declared(ui, theme, "--bg"));
-    const panel = srgb(declared(ui, theme, "--log-bg"));
-    const onPage = worst(theme, page);
-    const onFaded = worst(theme, over({ rgb: panel, alpha: opacity }, page));
-    const onPanel = worst(theme, panel);
-    figures.push(`${theme}: page ${onPage.toFixed(2)}, faded panel ${onFaded.toFixed(2)}, panel ${onPanel.toFixed(2)}`);
-    // Faded, the panel is the page's ground to within a tenth of the page's figure; unfaded, far from it in light mode.
-    assert.ok(onFaded >= onPage * 0.9, `${theme}: over the faded panel ${onFaded.toFixed(2)}:1, over the page ${onPage.toFixed(2)}:1`);
-  }
-  assert.ok(worst(light, srgb(declared(ui, light, "--log-bg"))) < worst(light, srgb(declared(ui, light, "--bg"))) * 0.8, `unfaded, a dark panel is no ground for a light sheet's quiet text: ${figures.join("; ")}`);
+    const grounds = [page, over({ rgb: srgb(declared(ui, theme, "--log-bg")), alpha: opacity }, page), ...spots(theme, page)];
+    return Math.min(...grounds.map((g) => worst(theme, g)));
+  };
+  const [lightWorst, darkWorst] = [worstOf(light), worstOf(darkTheme)];
+  assert.ok(lightWorst >= 4.5 && darkWorst >= 4.5, `quiet text on a sheet at ${lightWorst.toFixed(2)}:1 light and ${darkWorst.toFixed(2)}:1 dark`);
+  const glassLine = read(DOC).split("\n").find((l) => l.includes("*Text on glass.*"))!;
+  const fig = `at worst ${lightWorst.toFixed(1)}:1 in light mode (a sheet, under its scrim, where two of the wallpaper's spots overlap) and ${darkWorst.toFixed(1)}:1 in dark`;
+  assert.ok(glassLine.includes(`They read at 4.5:1 on every glass surface over Hewn's own ground (its pages, and Home's wallpaper and cards), light and dark, ${fig}`), `the page gives the quiet text ${fig}`);
+  // Unfaded, a dark panel is no ground for a light sheet's quiet text: why it fades.
+  assert.ok(worst(light, srgb(declared(ui, light, "--log-bg"))) < 4.5, "unfaded, a dark panel is under 4.5:1 for a light sheet's quiet text");
   // The page says so, under Glass.
   assert.ok(read(DOC).includes("Under an open sheet a dark panel on the page (a log, code) fades to 10 %, so the sheet stays glass over Hewn's own ground."), "the Glass entry says the panels fade");
 });

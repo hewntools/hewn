@@ -410,6 +410,10 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .list.activity .row.tight.wrap > .cap-ref { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; --cap-lift: 0px; }
 .list.activity .row.tight.wrap > .cap-ref > .app-icon { flex: none; }
 .list.activity .row.tight.wrap > .cap-ref > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+/* ": Record run" after the app's name, with no gap before the colon, and whole. */
+.row.tight > .cap-ref + .app-op { margin-left: calc(-1 * var(--s2)); flex: none; }
+/* In the Inbox's Recent, a row that names an app and its operation gives way at the app's name, not at its end. */
+.inbox-recent > li .row.wrap:has(> .app-op) > :not(.cap-ref) { flex-shrink: 0; }
 /* A grant's row is one sentence: its words wrap as text, the app's glyph and name together among them (#653). */
 .list.activity .row.tight.wrap.says { display: block; }
 .list.activity .row.tight.wrap.says > .cap-ref { vertical-align: bottom; }

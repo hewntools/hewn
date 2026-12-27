@@ -33,21 +33,5 @@
   ["packages/host-workerd/web/app/settings.js","A critique of a new app's design against what you asked for, then a pass on its details. Each is ano"],
   ["packages/host-workerd/web/app/settings.js","An app someone shared with you, as a .hewn.zip or its link"],
   ["packages/host-workerd/web/app/setup-sheets.js","url prints its exact address). Caddy:"],
-  ["packages/host-workerd/web/app/widgets.js","'s own look: the app draws it itself, in place of Hewn's card. Keep what it shows, what its buttons "],
-  ["seeds/get-started/ui/app.js","the next occasion and its ideas"],
-  ["seeds/get-started/ui/app.js",", kept in this computer's keyring."],
-  ["seeds/get-started/ui/app.js","Its tests, your data, the code"],
-  ["seeds/get-started/ui/app.js","The app shows up on Home when its build is done, in a few minutes."],
-  ["seeds/get-started/ui/app.js","The app shows up on Home when its build is done."],
-  ["seeds/get-started/ui/app.js",". Claude Code writes the change, then it's checked: its tests must pass and none of your data may be"],
-  ["seeds/get-started/ui/app.js","For a new app, its page gets a critique, then the details."],
-  ["seeds/get-started/ui/app.js","Set each agent on its own"],
-  ["seeds/get-started/ui/app.js","Each agent follows the style you set here, unless you give it its own in"],
-  ["seeds/get-started/ui/app.js","When the first agent connects, its approval sheet starts from this style."],
-  ["seeds/get-started/ui/app.js","Your apps' data"],
-  ["seeds/hewn-feedback/ui/app.js","its issue"],
-  ["seeds/issue-tracker/ui/app.js","Its issues go from this page."],
-  ["seeds/plant-log/ui/app.js","its one history entry"],
-  ["seeds/plant-log/ui/app.js","its photo"],
-  ["seeds/reading-list/ui/app.js","That ISBN doesn't look right. Check its digits."]
+  ["packages/host-workerd/web/app/widgets.js","'s own look: the app draws it itself, in place of Hewn's card. Keep what it shows, what its buttons "]
 ]
