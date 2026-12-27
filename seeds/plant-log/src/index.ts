@@ -69,7 +69,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** Days since 1970-01-01 for a YYYY-MM-DD date; throws on anything that isn't a real date. */
 export function dayNumber(date: string): number {
   if (typeof date !== "string" || !DATE_RE.test(date)) {
-    throw new Error(`"${date}" is not a date. Use YYYY-MM-DD.`);
+    throw new Error(`"${date}" is not a date in the form YYYY-MM-DD.`);
   }
   const [y, m, d] = date.split("-").map(Number);
   const t = Date.UTC(y, m - 1, d);
@@ -391,18 +391,18 @@ function readImage(image: unknown, mediaType: MediaType, maxBytes = MAX_IMAGE_BY
   }
   if (!b64) throw new Error("Choose a photo to identify.");
   if (b64.length % 4 === 1 || !/^[A-Za-z0-9+/]*={0,2}$/.test(b64)) {
-    throw new Error("That image couldn't be read. Try a JPEG, PNG or WebP photo.");
+    throw new Error("That image couldn't be read, so try a JPEG, PNG or WebP photo.");
   }
   const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
   const padding = padded.endsWith("==") ? 2 : padded.endsWith("=") ? 1 : 0;
   const size = (padded.length / 4) * 3 - padding;
   if (size > maxBytes) {
-    throw new Error(`That photo is too large (over ${maxBytes / (1024 * 1024)} MB). Try a smaller one.`);
+    throw new Error(`That photo is over ${maxBytes / (1024 * 1024)} MB, so try a smaller one.`);
   }
   const actual = imageMime(decodeHead(padded, 12));
   if (actual && actual !== mediaType) {
     const label = actual === "image/jpeg" ? "JPEG" : actual === "image/png" ? "PNG" : "WebP";
-    throw new Error(`That photo is a ${label} file, not the format it was labelled with. Try uploading it again.`);
+    throw new Error(`That photo is a ${label} file, not the format it was labelled with.`);
   }
   return padded;
 }
@@ -413,7 +413,7 @@ type PhotoInput = { image: string; media_type: MediaType };
 
 function keepPhoto(db: Db, plantId: number, photo: PhotoInput) {
   const data = readImage(photo.image, photo.media_type, MAX_PHOTO_BYTES);
-  if (!imageMime(decodeHead(data, 12))) throw new Error("That image couldn't be read. Try a JPEG, PNG or WebP photo.");
+  if (!imageMime(decodeHead(data, 12))) throw new Error("That image couldn't be read, so try a JPEG, PNG or WebP photo.");
   db.prepare(
     "INSERT INTO photos (plant_id, media_type, data, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (plant_id) DO UPDATE SET media_type = excluded.media_type, data = excluded.data, created_at = excluded.created_at",
   ).run(plantId, photo.media_type, data, new Date().toISOString());
@@ -672,12 +672,12 @@ const ops = {
         throw new Error("The answer from the plant recognizer was cut off.");
       }
       if (/image|media|decode|encode|format|unsupported/.test(message)) {
-        throw new Error("That image couldn't be read. Try a JPEG, PNG or WebP photo.");
+        throw new Error("That image couldn't be read, so try a JPEG, PNG or WebP photo.");
       }
-      throw new Error("Couldn't identify the plant right now. Try again in a moment.");
+      throw new Error("Couldn't identify the plant right now.");
     }
     if (!reply || !reply.json || typeof reply.json !== "object") {
-      throw new Error("The plant recognizer didn't return an answer. Try again.");
+      throw new Error("The plant recognizer didn't return an answer.");
     }
     return normalizeIdentification(reply.json);
   },

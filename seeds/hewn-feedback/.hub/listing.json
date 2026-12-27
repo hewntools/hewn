@@ -25,12 +25,12 @@
       {
         "kind": "ok",
         "title": "Nothing is posted without your yes",
-        "detail": "Post is hitl. Once you sign in for posting on the GitHub connection page, Post makes the issue from Hewn. You confirm each post on a sheet in Hewn first, and only then is it posted through the GitHub connection. A post that an agent asks for waits for you each time. Without the secret for posting, Post opens GitHub's New issue page with your words filled in, for you to submit there."
+        "detail": "Once you sign in for posting on the GitHub connection page, Post makes the issue from Hewn after you confirm it on a sheet in Hewn, a post an agent asks for waits for you each time, and without that sign-in Post opens the New issue page on GitHub with your words filled in, for you to submit there."
       },
       {
         "kind": "warn",
         "title": "Issues on GitHub are public",
-        "detail": "What you post can be read by anyone. A line beside the Post on GitHub button says so."
+        "detail": "What you post can be read by anyone, as a line beside the Post on GitHub button says."
       },
       {
         "kind": "warn",
@@ -45,7 +45,7 @@
       {
         "kind": "ok",
         "title": "Deleting a draft is marked destructive",
-        "detail": "An agent asks you first. An issue the draft was posted as stays on GitHub."
+        "detail": "An issue the draft was posted as stays on GitHub, and an agent asks you first."
       }
     ]
   },

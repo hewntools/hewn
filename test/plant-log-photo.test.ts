@@ -47,7 +47,7 @@ describe("Plant Log: a plant's picture (#687)", () => {
   test("a photo that isn't the image it says, or is too large to keep, is refused and nothing is added", async () => {
     await assert.rejects(call("add_plant", { name: "Ivy", photo: { image: PNG, media_type: "image/jpeg" } }), /not the format it was labelled with/);
     const big = "/9j/" + "A".repeat(Math.ceil((1.1 * 1024 * 1024 * 4) / 3));
-    await assert.rejects(call("add_plant", { name: "Ivy", photo: { image: big, media_type: "image/jpeg" } }), /too large \(over 1 MB\)/);
+    await assert.rejects(call("add_plant", { name: "Ivy", photo: { image: big, media_type: "image/jpeg" } }), /That photo is over 1 MB, so try a smaller one\./);
     assert.equal((await call("list_plants", {})).plants.some((p: any) => p.name === "Ivy"), false);
   });
 
