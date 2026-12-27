@@ -38,6 +38,7 @@
     { "person_name": null, "kind": "other", "name": "Wedding anniversary", "date": "2026-11-10", "days_until": 21, "ready": "none" }
   ] } },
   { "name": "upcoming wider window adds Christmas Eve per person", "operation": "upcoming", "version": 1, "input": { "today": "2026-10-20", "days": 70 }, "expect": { "count": 7 } },
+  { "name": "list_people lists the occasion that isn't anyone's", "operation": "list_people", "version": 1, "input": { "today": "2026-10-20" }, "expect": { "occasions": [{ "id": 1, "person_id": null, "name": "Wedding anniversary", "date": "11-10" }] } },
   { "name": "upcoming rejects too long window", "operation": "upcoming", "version": 1, "input": { "days": 1000 }, "expectError": true },
 
   { "name": "list_people sorts by next occasion", "operation": "list_people", "version": 1, "input": { "today": "2026-10-20" }, "expect": { "people": [
@@ -86,7 +87,8 @@
 
   { "name": "deletes a gift", "operation": "delete_gift", "version": 1, "input": { "id": 1 }, "expect": { "deleted": true, "id": 1 } },
   { "name": "deleting it again fails", "operation": "delete_gift", "version": 1, "input": { "id": 1 }, "expectError": true },
-  { "name": "deletes the custom occasion", "operation": "delete_occasion", "version": 1, "input": { "id": 1 }, "expect": { "deleted": true, "id": 1 } },
+  { "name": "deletes the custom occasion", "operation": "delete_occasion", "version": 1, "input": { "id": 1 },
+    "expect": { "deleted": true, "id": 1, "occasion": { "id": 1, "person_id": null, "name": "Wedding anniversary", "date": "11-10" } } },
   { "name": "delete_person removes their gifts too", "operation": "delete_person", "version": 1, "input": { "id": 1 }, "expect": { "deleted": true, "id": 1, "gifts_deleted": 2 } },
   { "name": "deleted person is gone", "operation": "get_person", "version": 1, "input": { "id": 1 }, "expectError": true },
   { "name": "their gifts are gone", "operation": "update_gift", "version": 1, "input": { "id": 2, "status": "given" }, "expectError": true },

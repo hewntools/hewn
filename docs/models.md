@@ -44,7 +44,7 @@ Your choice is kept for each agent. The box where you describe an app shows the 
 **Reading code** (Settings › AI): before you allow an app an agent wrote itself, or install one from a file or a link, the agent that builds your apps reads its code and says what it does with your data ([sharing](sharing.md#installing-a-tool-someone-shared), [an agent's own app](building-tools.md#what-the-code-does)). Each read is a model call: on a hosted Hewn it uses Credits, as a turn with the intake does.
 
 - **Every time** (the default) reads each one by itself, once. An agent's checks while it works are never read, only what it hands over. The same files are read once however often they're handed over, and an agent gets at most 10 reads an hour (past that, the card says the code wasn't read).
-- **When I ask** reads nothing by itself: the card or the install sheet says the code wasn't read, and **Read the code** (on the install sheet, **Check it yourself**) reads it then.
+- **When I ask** reads nothing by itself: the card or the install sheet says the code wasn't read, and **Read the code** (on the install sheet, **Run a scan**) reads it then.
 
 **Second look for new apps** (Settings › AI): once a new app with a page passes its checks, the agent that builds your apps looks at its page again ([the second look](building-tools.md#the-build)). Each pass is another run of it: both together add about as much again as the build, in time and builder usage (on a hosted Hewn, Credits).
 

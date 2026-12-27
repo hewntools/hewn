@@ -114,5 +114,16 @@
       { "id": 1, "name": "Ada", "birthdate": "2020-08-15", "quote_count": 5 },
       { "id": 2, "name": "Max", "birthdate": null, "quote_count": 1 },
       { "id": 3, "name": "Nora", "birthdate": "2016-02-29", "quote_count": 3 }
+    ] },
+
+  { "name": "deletes a kid with their quotes", "operation": "delete_kid", "version": 1, "input": { "kid": "max" },
+    "expect": { "deleted": true, "id": 2, "name": "Max", "quotes": 1 } },
+  { "name": "the widget no longer shows the deleted kid's quote", "operation": "widget_kid_quote", "version": 1, "input": { "date": "2026-01-02" },
+    "expect": { "caption": "8 quotes saved" } },
+  { "name": "deleting an unknown kid is an error", "operation": "delete_kid", "version": 1, "input": { "kid": "Max" }, "expectError": true },
+  { "name": "the kid and their quotes are gone", "operation": "list_kids", "version": 1, "input": {},
+    "expect": [
+      { "id": 1, "name": "Ada", "quote_count": 5 },
+      { "id": 3, "name": "Nora", "quote_count": 3 }
     ] }
 ]
