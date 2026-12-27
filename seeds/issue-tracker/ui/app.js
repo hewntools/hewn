@@ -169,7 +169,7 @@
       html += state.needs.length
         ? `<ul class="list">${state.needs.map((i) => row({ ...find(i.key), ...i }, { needs: true })).join("")}</ul>`
         : unchecked()
-          ? '<ul class="list"><li><p class="empty-line">Mentions and replies couldn\'t be checked. Open Following to see why.</p></li></ul>'
+          ? `<ul class="list"><li><p class="empty-line needs-why">${esc(state.follows.find((x) => x.unread).error)}</p></li></ul>`
           : '<ul class="list"><li><p class="empty-line">Nothing needs you. A mention, or a reply after your last comment, shows here.</p></li></ul>';
       html += `<h2 class="sec">Open <span>${open.length}</span></h2>`;
       html += open.length ? `<ul class="list">${open.map((i) => row(i)).join("")}</ul>` : '<ul class="list"><li><p class="empty-line">No other open issues.</p></li></ul>';
@@ -182,7 +182,8 @@
       html += `<div class="panel" id="panel">${state.panel === "closed" ? closedList(closed) : state.panel === "following" ? followList() : ""}</div>`;
     }
     $("lists").innerHTML = html;
-    for (const bad of $("lists").querySelectorAll(".follows .state.bad")) sayNamed(bad, bad.textContent);
+    // A follow's reason, and why mentions weren't checked: "GitHub" with its glyph, "Connections" a link.
+    for (const bad of $("lists").querySelectorAll(".follows .state.bad, .needs-why")) sayNamed(bad, bad.textContent);
     if (state.opened !== null) wireNote(state.opened);
   }
 
@@ -194,9 +195,10 @@
    */
   function sayNamed(el, line) {
     if (!window.hewnCapRef) return;
+    let drawn = false; // the glyph once, on the first "GitHub"
     el.replaceChildren(
       ...line.split(/(GitHub|Connections)/).map((part) => {
-        if (part === "GitHub") return window.hewnCapRef("GitHub", GITHUB);
+        if (part === "GitHub" && !drawn) return (drawn = true), window.hewnCapRef("GitHub", GITHUB);
         if (part !== "Connections") return part;
         const a = document.createElement("a");
         a.href = "/#/c/github";
@@ -284,7 +286,7 @@
       const what = number ? `${repo}#${number}` : repo;
       const ok = await askConfirm({
         title: `Unfollow ${what}?`,
-        text: number ? "It goes from this page." : "Its issues go from this page.",
+        text: number ? "It goes from this page." : "The issues go from this page.",
       });
       if (ok) await unfollow(repo, number);
       return;
@@ -356,9 +358,10 @@
     b.textContent = "Refresh";
     b.disabled = false;
     if (r.error) return toast(r.error);
-    const failed = r.result.follows.filter((f) => f.error);
-    if (failed.length) toast(`${plural(failed.length, "follow")} couldn't be fetched: see Following.`);
     await load();
+    // As the page counts them: a follow whose mentions weren't checked isn't one that couldn't be fetched.
+    const failed = state.follows.filter((x) => x.error && !x.unread).length;
+    if (failed) toast(`${plural(failed, "follow")} couldn't be fetched: see Following.`);
   }
 
   async function unfollow(repo, number) {
