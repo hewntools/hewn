@@ -206,7 +206,7 @@ Each entry has `operation`, an optional `version` (default the highest) and `inp
 
 ### Removing sample data (since 2.9)
 
-An owner who installed a tool with sample data can take it away again in one step, on the tool's Info, and keep everything they added since. A tool that declares 2.9 or later and whose `sample/calls.json` writes rows does this (one whose sample data only reads needs nothing): it marks the rows its sample data writes, and names two operations in its manifest:
+An owner who installed a tool with sample data can take it away again in one step, on the tool's Info, and keep everything they added since. A tool that declares 2.9 or later and whose `sample/calls.json` adds rows does this (one whose sample data only reads, or only changes rows its migrations wrote, needs nothing): it marks the rows its sample data writes, and names two operations in its manifest:
 
 ```json
 "abi": "2.9",
@@ -218,7 +218,7 @@ An owner who installed a tool with sample data can take it away again in one ste
 - **`remove`:** a `destructive` operation with no required input, returning `{ "removed": <integer> }`. It deletes the marked rows, and only those, with what hangs on them alone (a widget's memory of a sample row). A marked row that the owner's own rows now hang on (a sample person they added a gift to) stays, unmarked, so nothing of theirs goes. So does one the owner edited: it is theirs from then on. Agents call it as any destructive operation, which waits for the owner's OK.
 - **Once.** Hewn replays sample data only into an empty tool: an install, or Start over, which empties it first. So marked rows are never added twice.
 
-Validation refuses a manifest whose `sampleData` names an operation it doesn't declare, a `count` that isn't a read or whose output lacks `rows`, or a `remove` that isn't destructive or whose output lacks `removed`. After the sample data replays, `count` must find rows, and `remove`, tried on a copy, must delete as many as `count` said. From 2.9, a tool whose sample data writes rows needs `sampleData`.
+Validation refuses a manifest whose `sampleData` names an operation it doesn't declare, a `count` that isn't a read or whose output lacks `rows`, or a `remove` that isn't destructive or whose output lacks `removed`. After the sample data replays, `count` must find rows, and `remove`, tried on a copy, must delete as many as `count` said. From 2.9, a tool whose sample data adds rows needs `sampleData`.
 
 ## Tests and promotion
 

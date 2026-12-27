@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
 import { bytes } from "@hewntools/core/files.ts";
 import { type CapabilityManifest, validateManifest } from "@hewntools/core/manifest.ts";
-import { editJson, setup } from "./helpers.ts";
+import { editJson, FIXTURES, setup } from "./helpers.ts";
 import { startTestHost } from "./workerd-helpers.ts";
 
 const KID_QUOTES = resolve(import.meta.dirname, "../seeds/kid-quotes");
@@ -82,13 +82,25 @@ describe("a version with sample data", () => {
     assert.equal(b.status, "promoted", b.log.join("\n"));
   });
 
-  test("from ABI 2.9, sample data that writes rows needs sampleData", async () => {
+  test("from ABI 2.9, sample data that adds rows needs sampleData", async () => {
     editJson(join(dir, "capability.json"), (m) => {
       delete m.sampleData;
     });
     const b = await submit();
     assert.equal(b.status, "failed");
-    assert.match(b.log.join("\n"), /sample\/calls\.json writes rows, without "sampleData": from ABI 2\.9 a tool marks the rows its sample data writes/);
+    assert.match(b.log.join("\n"), /sample\/calls\.json adds rows, without "sampleData": from ABI 2\.9 a tool marks the rows its sample data adds/);
+  });
+
+  test("from ABI 2.9, sample data that only changes the rows its migrations wrote needs no sampleData", async () => {
+    // UI Counter's migration writes its one row; its sample data adds three to it, and no row.
+    const counter = mkdtempSync(join(tmpdir(), "hewn-sample-counter-"));
+    cpSync(join(FIXTURES, "ui-counter"), counter, { recursive: true });
+    editJson(join(counter, "capability.json"), (m) => {
+      m.abi = "2.9";
+    });
+    const b = await t.platform.settle((await t.platform.submit(USER, { files: filesOf(counter), builder: "submitted", request: "UI Counter" })).buildId);
+    rmSync(counter, { recursive: true, force: true });
+    assert.equal(b.status, "promoted", b.log.join("\n"));
   });
 
   test("a count that finds none of the sample's rows fails: the rows weren't marked", async () => {

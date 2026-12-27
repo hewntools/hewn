@@ -3767,9 +3767,8 @@ export const operations = {
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
     const parse = (r: any) => JSON.parse(r.content[0].text);
     const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "ui-counter" } }));
-    // At 2.9 sample data that writes rows needs sampleData (#667): this change leaves the sample data out, as it isn't about it.
     const files = pack.files
-      .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/|sample\/)/.test(f.path))
+      .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
       .map((f: { path: string; content: string }) => {
         if (f.path !== "capability.json") return f;
         const m = JSON.parse(f.content);

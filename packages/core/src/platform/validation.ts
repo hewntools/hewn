@@ -395,6 +395,8 @@ export class Validation extends Domain {
       if (sample) {
         await this.runtime.dropState(sampleState);
         await this.runtime.migrate(sampleState, migrations, code);
+        // What the migrations wrote (a counter's one row) isn't sample data: only the rows the sample calls add are.
+        const migrated = await this.runtime.countState(sampleState, code);
         let replayed = true;
         for (const [i, c] of sample.entries()) {
           await breathe();
@@ -418,11 +420,12 @@ export class Validation extends Domain {
           }
         }
         // From 2.9 the owner can remove what sample data wrote (spec/tools.md, Removing sample data): a built tool whose
-        // sample data writes rows marks them. One whose sample data only reads needs nothing. The rule is the code's:
+        // sample data adds rows marks them. One whose sample data only reads, or only changes rows its migrations
+        // wrote, needs nothing. The rule is the code's:
         // an install brings what it has, and a quick change of the owner's (builder "keep": sample data of their own,
         // a widget taken off) keeps the code it changes as it is.
-        if (replayed && !manifest.sampleData && abiAtLeast(manifest, "2.9") && !installing && build.builder !== "keep" && Object.values(await this.runtime.countState(sampleState, code)).some((n) => n > 0))
-          softFail(`${SAMPLE_FILE} writes rows, without "sampleData": from ABI 2.9 a tool marks the rows its sample data writes (ctx.sample) and names the operations that count and remove them (see "sample/calls.json" in BRIEF.md)`);
+        if (replayed && !manifest.sampleData && abiAtLeast(manifest, "2.9") && !installing && build.builder !== "keep" && Object.entries(await this.runtime.countState(sampleState, code)).some(([table, n]) => n > (migrated[table] ?? 0)))
+          softFail(`${SAMPLE_FILE} adds rows, without "sampleData": from ABI 2.9 a tool marks the rows its sample data adds (ctx.sample) and names the operations that count and remove them (see "sample/calls.json" in BRIEF.md)`);
         // Its marks: what the replay wrote is counted as sample data, or Remove sample data would never show.
         if (replayed && manifest.sampleData) {
           const [name, version] = manifest.sampleData.count.split("@");

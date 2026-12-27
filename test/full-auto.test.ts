@@ -581,7 +581,7 @@ describe("Full auto decides on the live version as it is when the checks pass", 
   test("an optional tool (ABI 2.9): one that isn't installed doesn't hold a change; an installed one is new access, marked optional on Allow", async () => {
     const { t, mode, active, modify } = h;
     mode(t.claude, "live");
-    // At 2.9 sample data that writes rows needs sampleData (#667): this change has none, as it isn't about sample data.
+    // At 2.9 sample data that adds rows needs sampleData (#667): this change has none, as it isn't about sample data.
     const optional = (...tools: [string, string][]) => (ws: string) => {
       rmSync(join(ws, "sample"), { recursive: true, force: true });
       editJson(join(ws, "capability.json"), (m) => ((m.abi = "2.9"), (m.requires ??= {}), (m.requires.capabilities = tools.map(([id, op]) => ({ id, operations: [op], optional: true })))));
