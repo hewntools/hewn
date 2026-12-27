@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, failFold, h, invalidateCaps, kindTag, modal, opDescription, opWords, rememberSchedules, requiredGrants, runFailure, setWallpaper, sheetActions, sheetHead, skeleton, summaryOf, tintOf, toast, verChip } from "../kit.js";
+import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, failFold, h, invalidateCaps, kindTag, modal, notReadyLine, opDescription, opWords, rememberSchedules, requiredGrants, runFailure, setWallpaper, sheetActions, sheetHead, skeleton, summaryOf, tintOf, toast, verChip } from "../kit.js";
 import { healthWords } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
@@ -257,7 +257,15 @@ async function infoPage(id) {
     notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "The last change didn't build, and the live version is unchanged."), h("a", { class: "btn sm", href: `#/b/${enc(c.lastBuild.buildId)}` }, "Details"), retryable(c.lastBuild) && h("button", { class: "sm primary", onclick: () => { const goOn = goAfter(); api(`/builds/${enc(c.lastBuild.buildId)}/retry`, { method: "POST" }).then((b) => goOn(`#/b/${enc(b.buildId ?? c.lastBuild.buildId)}`), fail); } }, "Retry"), h("button", { class: "sm", onclick: () => api(`/builds/${enc(c.lastBuild.buildId)}/discard`, { method: "POST" }).then(() => (toast("Discarded: it stays in Activity"), again()), fail) }, "Discard")));
   if (cap.status.retiredModel) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `${cap.status.retiredModel.model} is no longer available.`), h("button", { class: "sm primary", onclick: () => toolModelSheet(c, { replace: true }).then((ok) => ok || again()) }, "Replace…")));
   else if (cap.status.missingModel && !pending.some((i) => !i.optional)) notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, cap.status.missingModel), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set a model")));
-  if (cap.status.missingDependencies?.length > 0) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "Depends on operations that no longer exist."), h("a", { class: "btn sm", href: changeHref(c) }, "Change it")));
+  // Another app it needs that isn't installed: installed from Official Apps, not changed (#653). Else an installed app no
+  // longer has what it calls, and a change fixes it.
+  const notInstalled = cap.status.notInstalled ?? [];
+  const broken = (cap.status.missingDependencies ?? []).filter((d) => !notInstalled.some((t) => t.id === d.split("/")[0]));
+  if (broken.length) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "Depends on operations that no longer exist."), h("a", { class: "btn sm", href: changeHref(c) }, "Change it")));
+  else if (notInstalled.length) {
+    const line = notReadyLine({ notInstalled }, cap);
+    notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, line.words), h("a", { class: "btn sm primary", href: `#/new/tools/${enc(line.id)}` }, "Install it")));
+  }
   if (cap.status.unsupportedAbi) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `This version ${cap.status.unsupportedAbi}. Upgrade Hewn, or roll it back.`)));
   for (const x of mine.filter((s) => s.status === "paused" && s.pausedReason))
     notices.push(h("div", { class: "notice danger info-notice" }, h("div", { class: "grow" }, failFold(`The schedule for ${opWords(x.operation)} paused after ${x.failures} failures in a row.`, x.lastOutcome && runFailure(x.lastOutcome, x.operation))), h("button", { class: "sm primary", onclick: () => api(`/schedules/${enc(x.id)}`, { method: "PUT", body: { status: "active" } }).then(() => (toast("Resumed"), again()), fail) }, "Resume")));

@@ -386,7 +386,7 @@ export const operations = {
   "widget_kid_quote@1": (input: { date?: string }, ctx: Ctx) => kidQuoteWidget(input, ctx, "en-US", false),
 
   // The same widget with the quote's date as a date (`said_on`, ABI 2.9): its layout's <time> writes the month out in
-  // the reader's language. Its plain words are in the owner's (ctx.locale).
+  // the language set under Dates. Its plain words are in the owner's (ctx.locale).
   "widget_kid_quote@2": (input: { date?: string }, ctx: Ctx) => kidQuoteWidget(input, ctx, ctx.locale, true),
 };
 

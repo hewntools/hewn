@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, opWords, requiredGrants, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
+import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, notReadyLine, opWords, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
@@ -857,10 +857,12 @@ function runForm(id, cap, op) {
     const again = routeAgain({ once: true });
     grantsSheet(id).then((ok) => ok && again());
   };
+  // Why it can't run yet, one line for each reason (#653), and what helps: Review where the owner gives what it needs.
+  const line = notReadyLine(cap.status, cap);
   return [
     cap.status.suspended
       ? h("div", { class: "notice danger" }, h("span", { class: "grow" }, `Suspended: ${cap.status.suspended.reason}.`), h("a", { class: "btn sm", href: `#/c/${enc(id)}` }, "Show"))
-      : !cap.status.ready && h("div", { class: "notice" }, h("span", { class: "grow" }, cap.status.onlySaidNo ? "You said no to what it asks for, so it can't run." : cap.status.missingModel && !requiredGrants(cap.status).length ? "Needs a model." : "Waits for your approval."), h("button", { class: "sm", onclick: review }, "Review")),
+      : !cap.status.ready && h("div", { class: "notice" }, h("span", { class: "grow" }, line.words), line.act === "setup" ? h("button", { class: "sm", onclick: review }, "Review") : h("a", { class: "btn sm", href: line.act === "install" ? `#/new/tools/${enc(line.id)}` : `#/c/${enc(id)}` }, line.act === "install" ? "Install it" : "Show")),
     h("form", { class: "card run-form", onsubmit: run }, h("div", { class: "muted small" }, op.description), fields.length ? h("div", { class: "fields" }, fields.map(([, f]) => f.el)) : null, h("div", { class: "actions flush" }, runBtn)),
     result,
   ];

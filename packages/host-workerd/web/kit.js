@@ -546,6 +546,32 @@ export function appIcon(cap, { size = 64, badge, more, progress, waiting = false
 
 /** What a tool waits for that it can't run without: its pending asks, less another tool's operations it only works with (optional, ABI 2.9). */
 export const requiredGrants = (status) => (status?.pendingGrants ?? []).filter((g) => !(status.optionalGrants ?? []).includes(g));
+/**
+ * Why an app that isn't ready can't run, as one line (#653): `words` (a string, or parts with an app's icon and name),
+ * `waits` when it waits on the owner (the amber dot, as a Needs you row), and what helps: `setup` (Info), `install`
+ * (another app, `id`, from Official Apps), `show` (Info, where a newer Hewn or a roll back is the way) or `fix` (it calls
+ * an operation an installed app no longer has, `broken`: a change fixes it, and a widget can't be drawn). `cap`: the app,
+ * for a connection that signs in. Suspended is said elsewhere.
+ */
+export const notReadyLine = (status = {}, cap = {}) => {
+  const st = status ?? {};
+  const missing = st.notInstalled ?? [];
+  const broken = (st.missingDependencies ?? []).filter((d) => !missing.some((t) => t.id === d.split("/")[0]));
+  const asks = requiredGrants(st).filter((g) => !(st.declinedGrants ?? []).includes(g));
+  const signIn = cap.kind === "connection" && (cap.operations ?? []).some((o) => (typeof o === "string" ? o.split("@")[0] : o?.name) === "connect");
+  if (st.unsupportedAbi) return { words: "Needs a newer Hewn.", act: "show" };
+  if (broken.length) return { words: "Depends on operations that no longer exist.", act: "fix", broken };
+  if (missing.length) {
+    const t = missing[0];
+    return { words: t.name ? ["Needs ", capRef({ id: t.id, name: t.name }, t.id, { size: 16 }), ", so install it from Official Apps."] : "Needs another app, so install it from Official Apps.", waits: true, act: "install", id: t.id };
+  }
+  if (st.onlySaidNo) return { words: "You said no to what it asks for, so it can't run.", act: "setup" };
+  if (asks.length) return { words: "Waits for your approval.", waits: true, act: "setup" };
+  if (st.missingSecrets?.length) return { words: signIn ? "Not signed in." : "Needs a secret.", waits: true, act: "setup" };
+  if (st.missingConfig?.length) return { words: st.missingConfig.length > 1 ? "Needs settings." : "Needs a setting.", waits: true, act: "setup" };
+  if (st.missingModel) return { words: "Needs a model.", waits: true, act: "setup" };
+  return { words: "Needs setting up.", waits: true, act: "setup" };
+};
 /** Capability references always render as icon + name (inline in text, rows, titles and Activity). */
 export function capRef(cap, fallbackId, { size = 20, after = "" } = {}) {
   const c = cap ?? { id: fallbackId, name: fallbackId };

@@ -294,13 +294,14 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       return b;
     }
     if (url.searchParams.get("archived") === "1") return platform.archived(owner);
-    return withEtag(req, await capabilityList(platform, owner));
+    return withEtag(req, await capabilityList(platform, owner, host));
   }
 
   if (resource === "capabilities" && id) {
     switch (`${method} ${sub ?? ""}`) {
       case "GET ": {
         const m = platform.get(owner, id);
+        await nameNotInstalled(platform, owner, host, [m.status]);
         // #672, #731 The numbers the owner sees, for an installed app: the number it came with, a fork's own after a change.
         const labels = platform.versionLabels(id);
         const active = platform.registry.getCapability(id)?.activeVersion;
@@ -856,7 +857,19 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   // A widget's current view without placing it (the Widgets dialog's preview).
   if (resource === "home" && id === "preview" && method === "POST") {
     const b = await readJson(req);
-    return platform.widget(owner, String(b.id ?? ""), String(b.widget ?? ""), b.input && typeof b.input === "object" ? b.input : {});
+    const capId = String(b.id ?? "");
+    try {
+      return await platform.widget(owner, capId, String(b.widget ?? ""), b.input && typeof b.input === "object" ? b.input : {});
+    } catch (e) {
+      // Why it isn't ready as the owner sees it (#653): the widget's own run is told nothing of other apps, so another app
+      // it needs that isn't installed would go unsaid.
+      const st = e instanceof PlatformError && e.code === "not_ready" ? notReadyOf(platform.readiness(capId)) : null;
+      if (st && !st.ready && !st.suspended) {
+        await nameNotInstalled(platform, owner, host, [st]);
+        throw new PlatformError("not_ready", (e as Error).message, st);
+      }
+      throw e;
+    }
   }
   // Show on Home, from a tool's menu: one icon shown or hidden, the rest of the layout as it is (not read whole here).
   if (resource === "home" && id === "icons" && sub && !arg && method === "PUT") {
@@ -1294,7 +1307,22 @@ function streamBuild(platform: Platform, owner: Agent, buildId: string, clientSi
 const pick = (o: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.filter((k) => k in (o ?? {})).map((k) => [k, o[k]]));
 
 /** Home: active capabilities plus capabilities whose first build is still in flight. */
-async function capabilityList(platform: Platform, owner: Agent) {
+/** What a widget needs to say why its app isn't ready: the readiness, without the words for agents. */
+const notReadyOf = ({ userAction: _, ...r }: ReturnType<Platform["readiness"]>) => r;
+
+/**
+ * A needed app that isn't installed and that Hewn never had gets its name from Official Apps, where it's installed
+ * from (#653): "Needs Telegram". Official Apps are read only when one has no name.
+ */
+async function nameNotInstalled(platform: Platform, owner: Agent, host: Pick<SurfaceHost, "shelf">, statuses: ({ notInstalled?: { id: string; name: string | null }[] } | null | undefined)[]) {
+  const unnamed = statuses.flatMap((s) => s?.notInstalled ?? []).filter((t) => t.name === null);
+  if (!unnamed.length || !host.shelf) return;
+  const shelf = (await host.shelf.tools().catch(() => ({ tools: [] }))).tools;
+  const names = new Map(platform.hubCards(owner, shelf).map((c) => [c.id, c.name]));
+  for (const t of unnamed) t.name = names.get(t.id) ?? null;
+}
+
+async function capabilityList(platform: Platform, owner: Agent, host: Pick<SurfaceHost, "shelf">) {
   const active = platform.activeBuilds();
   const latest = platform.registry.latestBuilds();
   const building = (capId: string) => {
@@ -1339,8 +1367,8 @@ async function capabilityList(platform: Platform, owner: Agent) {
       requests: platform.registry.accessRequests(c.id).length,
       // Not ready only because the owner said no (Deny) to what it asks: nothing to nag about.
       saidNo: !c.ready && !!platform.readiness(c.id).onlySaidNo,
-      // Not ready only for want of a model (no grant it needs is pending): its widget says so, as Info does.
-      needsModel: !c.ready && ((r) => !!r.missingModel && (r.pendingGrants ?? []).every((g) => (r.optionalGrants ?? []).includes(g)))(platform.readiness(c.id)),
+      // Not ready: what holds it back, for its widget to say (an approval, a secret, a model, an app to install …).
+      notReady: c.ready ? null : notReadyOf(platform.readiness(c.id)),
       // A failed build the owner discarded isn't shown on the tool (Home's badge, Info's notice): it's put aside.
       lastBuild: last && !last.discardedAt ? { buildId: last.id, status: last.status, builder: last.builder, ...(last.status === "failed" && failureOf(last.id, () => platform.registry.getBuild(last.id)?.log ?? []).paused ? { paused: true } : {}) } : null,
       building: building(c.id),
@@ -1382,6 +1410,7 @@ async function capabilityList(platform: Platform, owner: Agent) {
     // The glyph its build drew stays on its tile while it waits (from the frozen candidate: its workspace is gone).
     pending.push(unbuilt({ id: b.capabilityId, name, purpose: req.purpose ?? "", buildId: b.id, status: "review", glyph: await platform.buildGlyph(b.id, b.contentHash ?? undefined), connection: b.connection || req.kind === "connection" }));
   }
+  await nameNotInstalled(platform, owner, host, caps.map((c) => c.notReady));
   return [...caps, ...pending];
 }
 

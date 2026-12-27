@@ -193,7 +193,7 @@ export const operations = {
     const unread = v.refreshed_at === null && !v.saved;
     const d = v.days_since_last_post;
     const since = d === null ? (unread ? "" : "No post yet") : d === 0 ? "Last post today" : d === 1 ? "Last post yesterday" : `Last post ${d} days ago`;
-    // The time it goes out is the widget's <time> (Hewn writes it in the reader's language), its words picked by how
+    // The time it goes out is the widget's <time> (Hewn writes it in the language set under Dates), its words picked by how
     // far off the day is (counted in the owner's zone); `when` is for the text.
     const at = v.next_scheduled?.published_at;
     const next = (() => {

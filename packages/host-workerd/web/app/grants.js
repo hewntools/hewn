@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The grants sheet (what a tool may do, to authorize or revoke), and signing in to a connection.
-import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, enc, fail, h, invalidateCaps, kindTag, modal, opWords, requestRows, sheetActions, sheetHead, sheetSteps, summaryOf, toast } from "../kit.js";
+import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, enc, fail, h, invalidateCaps, kindTag, modal, notReadyLine, opWords, requestRows, sheetActions, sheetHead, sheetSteps, summaryOf, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { put, settings } from "./frame.js";
 import { hostOf, privateHost } from "./hosts.js";
@@ -450,7 +450,11 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         // Who asked, when it wasn't the owner: an agent, or another tool.
         sheetHead(appIcon(c, { size: 48 }), `Allow ${c.name}`, requestedBy && actorLabel(requestedBy, all) !== "You" && `Requested by ${actorLabel(requestedBy, all)}`),
         requests[0]?.note && h("div", { class: "small quote" }, `“${requests[0].note}”`),
-        cap.status.missingDependencies?.length > 0 && h("div", { class: "notice danger" }, h("span", {}, "Depends on operations that no longer exist. ", h("a", { href: changeHref(c) }, "Change it"))),
+        // Another app it needs that isn't installed is installed from Official Apps (#653); one that lost what it calls is changed.
+        cap.status.missingDependencies?.length > 0 &&
+          (notReadyLine({ missingDependencies: cap.status.missingDependencies, notInstalled: cap.status.notInstalled }, cap).act === "install"
+            ? h("div", { class: "notice warn" }, h("span", {}, notReadyLine({ notInstalled: cap.status.notInstalled }, cap).words, " ", h("a", { href: `#/new/tools/${enc(cap.status.notInstalled[0].id)}` }, "Install it")))
+            : h("div", { class: "notice danger" }, h("span", {}, "Depends on operations that no longer exist. ", h("a", { href: changeHref(c) }, "Change it")))),
         cap.status.unsupportedAbi && h("div", { class: "notice danger" }, h("span", {}, `This version ${cap.status.unsupportedAbi}. Upgrade Hewn, or roll it back.`)),
         rows,
         keyBlock,

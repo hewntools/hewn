@@ -8932,7 +8932,8 @@ export const operations = {
           const r = t?.getBoundingClientRect();
           const cs = t && getComputedStyle(t);
           return {
-            tip: t?.matches('.tip[role="tooltip"]') && t.id === m.getAttribute("aria-describedby") ? t.textContent : null,
+            // Each line on its own: the line, then why under it.
+            tip: t?.matches('.tip[role="tooltip"]') && t.id === m.getAttribute("aria-describedby") ? [...t.childNodes].map((n) => n.textContent).join("\n") : null,
             title: m.getAttribute("title"),
             description: m.getAttribute("aria-description"),
             shows: cs?.visibility === "visible" && cs.opacity === "1",
@@ -8942,11 +8943,15 @@ export const operations = {
         const before = await told();
         const why = before.tip;
         // The line, then why on its own line, in words: no error code or operation name (the owner's "yes folded").
-        if (!/^The widget couldn't refresh\../.test(why ?? "") || /\w+_\w+: |@\d/.test(why ?? "") || before.title !== null || before.description !== null || before.shows) throw new Error(`the mark's words: ${JSON.stringify(before)}`);
+        if (!/^The widget couldn't refresh\.\n\S/.test(why ?? "") || /\w+_\w+: |@\d/.test(why ?? "") || before.title !== null || before.description !== null || before.shows) throw new Error(`the mark's words: ${JSON.stringify(before)}`);
         await mark.tap();
         const menu = p.locator('.menu.context[role="menu"]');
         await menu.waitFor();
-        const said = await menu.evaluate((m: Element) => ({ described: document.getElementById(m.getAttribute("aria-describedby") ?? "")?.textContent, first: m.querySelector(":scope > :not(.menu-title)")?.textContent, items: [...m.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent) }));
+        // The note's lines as the tooltip's, each on its own (a phone's menu once ran them together, "refresh.the").
+        const said = await menu.evaluate((m: Element) => {
+          const parts = (el: Element | null) => (el ? [...el.childNodes].map((n) => n.textContent).join("\n") : null);
+          return { described: parts(document.getElementById(m.getAttribute("aria-describedby") ?? "")), first: parts(m.querySelector(":scope > :not(.menu-title)")), items: [...m.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent) };
+        });
         if (said.described !== why || said.first !== why) throw new Error(`the mark's menu doesn't lead with why: ${JSON.stringify(said)}`);
         // "Move earlier" and "Move later" (#272) depend on where the widget stands: the touch step checks them.
         const lines = said.items.filter((line: string | null) => !/^(← Earlier|Later →)$/.test(line ?? ""));

@@ -1273,9 +1273,36 @@ describe("web client (owner surface)", () => {
       assert.equal(st.ready, false);
       assert.deepEqual(st.declinedGrants, pendingGrants);
       assert.equal(await asks(), false);
-      assert.equal((await api("/capabilities")).json.find((c: any) => c.id === "run-feeder").saidNo, true, "Home doesn't badge it");
+      const home = (await api("/capabilities")).json.find((c: any) => c.id === "run-feeder");
+      assert.equal(home.saidNo, true, "Home doesn't badge it");
+      // Its widget says why from what holds it back, without the words for agents (#653).
+      assert.equal(home.notReady.onlySaidNo, true);
+      assert.equal(home.notReady.userAction, undefined);
       assert.equal((await api("/capabilities/run-feeder/grants/decline", { method: "POST", body: { grant: "host:elsewhere.example" } })).status, 400);
       assert.equal((await api("/capabilities/run-feeder/grants/decline", { method: "POST", body: { grant: pendingGrants[0] }, cookie: "" })).status, 401, "owner only");
+    });
+
+    test("an app it needs, deleted: Home and the widget's preview name it, from Official Apps once removed for good (#653)", async () => {
+      const seeds = resolve(import.meta.dirname, "../seeds");
+      await installFrom(platform, join(seeds, "telegram"));
+      await installFrom(platform, join(seeds, "daily-brief"));
+      try {
+        platform.archive(USER, "telegram");
+        const home = async () => (await api("/capabilities")).json.find((c: any) => c.id === "daily-brief").notReady;
+        assert.deepEqual((await home()).notInstalled, [{ id: "telegram", name: "Telegram" }]);
+        await platform.purge(USER, "telegram", "telegram");
+        assert.deepEqual((await home()).notInstalled, [{ id: "telegram", name: "Telegram" }], "named from Official Apps");
+        assert.deepEqual((await api("/capabilities/daily-brief")).json.status.notInstalled, [{ id: "telegram", name: "Telegram" }]);
+        // The widget's own run is told nothing of other apps: the preview says why as the owner sees it.
+        const preview = await api("/home/preview", { method: "POST", body: { id: "daily-brief", widget: "brief", input: {} } });
+        assert.equal(preview.status, 409, JSON.stringify(preview.json));
+        assert.deepEqual(preview.json.details?.notInstalled, [{ id: "telegram", name: "Telegram" }], JSON.stringify(preview.json));
+        assert.equal(preview.json.details?.userAction, undefined);
+      } finally {
+        // Gone again, so later tests' lists are as they were.
+        platform.archive(USER, "daily-brief");
+        await platform.purge(USER, "daily-brief", "daily-brief");
+      }
     });
 
     test("an optional tool (ABI 2.9): the Inbox headlines an ask it needs before one it only works with, and marks an optional one", async () => {

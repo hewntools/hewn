@@ -174,7 +174,9 @@ describe("capability ↔ capability interop", () => {
     t.platform.archive(USER, "running-log");
     const st = t.platform.readiness("run-feeder");
     assert.deepEqual(st.missingDependencies, ["running-log/record_run@1", "running-log/list_runs@1"]);
-    assert.match(st.userAction!, /no longer exist/);
+    // Gone from the owner's apps, not changed: it's installed again, by the name Hewn still has (#653).
+    assert.deepEqual(st.notInstalled, [{ id: "running-log", name: t.platform.registry.getCapability("running-log")!.name }]);
+    assert.match(st.userAction!, /needs .+ installed: the owner installs it from Official Apps/);
     t.platform.restore(USER, "running-log");
     assert.equal(t.platform.readiness("run-feeder").ready, true);
     assert.deepEqual(t.platform.usedBy("running-log").map((u) => u.id), ["run-feeder"]);

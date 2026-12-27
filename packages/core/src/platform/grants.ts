@@ -36,6 +36,12 @@ export interface Readiness {
   onlySaidNo?: boolean;
   /** Declared callee operations that don't exist (callee missing, archived, or lacks that op@version); an optional one isn't listed. */
   missingDependencies: string[];
+  /**
+   * The tools among missingDependencies that aren't installed (never were, or were deleted), as against one installed
+   * without the operation: the owner installs them. Each with its name while Hewn still has it (null once it never had
+   * it). Missing when there are none.
+   */
+  notInstalled?: { id: string; name: string | null }[];
   /** Set when the active version needs a newer Hewn ABI than this Hewn has (e.g. after a downgrade). */
   unsupportedAbi?: string;
   /** Set when requires.model can't run yet (no model for the tier, no key, no known price …). */
@@ -84,6 +90,12 @@ export class Grants extends Domain {
     const shownDeclined = declinedGrants.filter(shownGrant);
     const shownSaidNo = requiredDeclined.filter(shownGrant);
     const shownMissing = missingDependencies.filter((d) => sees(d.split("/")[0]));
+    const notInstalled = [...new Set(shownMissing.map((d) => d.split("/")[0]))].flatMap((id) => {
+      const row = this.registry.getCapability(this.answerFor(capabilityId, id));
+      if (row?.activeVersion && !row.archivedAt) return [];
+      const had = this.registry.getCapability(id);
+      return [{ id, name: had?.displayName ?? had?.name ?? null }];
+    });
     return {
       ready,
       missingSecrets,
@@ -93,6 +105,7 @@ export class Grants extends Domain {
       ...(shownDeclined.length ? { declinedGrants: shownDeclined } : {}),
       ...(onlySaidNo ? { onlySaidNo } : {}),
       missingDependencies: shownMissing,
+      ...(notInstalled.length ? { notInstalled } : {}),
       ...(unsupportedAbi ? { unsupportedAbi } : {}),
       ...(missingModel ? { missingModel } : {}),
       ...(req.model?.model && this.platform.retiredModel(req.model.model) ? { retiredModel: { model: req.model.model, ...this.platform.retiredModel(req.model.model) } } : {}),
@@ -106,6 +119,8 @@ export class Grants extends Domain {
               ? `It ${unsupportedAbi}: upgrade Hewn, or roll it back to a version this Hewn can run.`
               : missingModel && !required.length
               ? `It needs a model: ${missingModel}. The owner sets that up under Settings › AI › Models in the Hewn web client.`
+              : missingDependencies.length && notInstalled.length && shownMissing.length === missingDependencies.length && shownMissing.every((d) => notInstalled.some((t) => t.id === d.split("/")[0]))
+              ? `It needs ${notInstalled.map((t) => t.name ?? t.id).join(", ")} installed: the owner installs it from Official Apps in the Hewn web client.`
               : missingDependencies.length
               ? `It depends on operations that no longer exist${shownMissing.length ? ` (${shownMissing.join(", ")})` : ""}; it needs a change.`
               : connectOperation(manifest) && !required.length && !missingConfig.length

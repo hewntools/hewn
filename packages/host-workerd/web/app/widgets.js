@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Widgets on Home: a placed widget, Add a widget, a widget's options, and a tool's widgets.
-import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, runFailure, fail, h, hueOf, iconUrl, LOADER_AFTER_MS, loaderAfter, menuFrom, modal, pickerSheet, requiredGrants, sheetActions, sheetHead, svg, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
+import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, runFailure, fail, h, hueOf, iconUrl, LOADER_AFTER_MS, loaderAfter, menuFrom, modal, notReadyLine, pickerSheet, sheetActions, sheetHead, svg, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
 import { isDark } from "./appearance.js";
 import { go, goAfter, put, routeAgain, settings } from "./frame.js";
 import { storedEntry } from "./home.js";
@@ -233,22 +233,30 @@ function widgetTile(e, c, hooks) {
   const el = h("div", { class: `tile-widget w-${e.size}`, "data-key": e.key }, slot, staleNote, tileMark);
   // The design pass's words (#273), the widget and the tool named; the owner can change them before Send.
   const redrawOwn = () => openChange(c, { widget: e.widget, m: `Redraw the "${e.title ?? e.widget}" widget in ${c.name}'s own look: the app draws it itself, in place of Hewn's card. Keep what it shows, what its buttons do and the sizes it comes in.` });
-  const askFix = () => askFixLatest(c, (f) => f.caller === `widget:${c.id}/${e.widget}`, { caller: `widget:${c.id}/${e.widget}`, operation: e.widget, error: e.error, input: JSON.stringify(e.input ?? {}) }).catch(fail);
+  const askFix = (error = e.error) => askFixLatest(c, (f) => f.caller === `widget:${c.id}/${e.widget}`, { caller: `widget:${c.id}/${e.widget}`, operation: e.widget, error, input: JSON.stringify(e.input ?? {}) }).catch(fail);
   // The tool's drawing, once this widget has one: kept between draws, so a redraw posts to the frame that's there.
   let own = null;
   // Nothing to show and no way to get it: Hewn's own card says so, with a way to act (a strip has room for the words only).
   let cant = false;
-  const cantDraw = () =>
+  const cantDraw = (error) =>
     e.size === "strip"
       ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, "Can't be drawn."))
-      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title), h("div", { class: "jw-empty" }, "This widget can't be drawn."), h("div", { class: "jw-buttons" }, fixButton((ev) => (ev.stopPropagation(), askFix()), "jw-button")));
-  // An app that waits for the owner to allow what it needs draws nothing yet: the card says so, with the way to Info
-  // (the schedule row's words, #653). A strip has room for the words only.
-  const waitWords = () => (c.saidNo ? "You said no to what it asks for, so it can't run." : c.needsModel ? "Needs a model." : "Waits for your approval.");
-  const waits = () =>
-    e.size === "strip"
-      ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, waitLine(waitWords())))
-      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title ?? c.name), h("div", { class: "jw-empty" }, waitLine(waitWords())), h("div", { class: "jw-buttons" }, h("button", { type: "button", class: "jw-button", onclick: (ev) => (ev.stopPropagation(), (location.hash = `#/c/${enc(c.id)}`)) }, "Set it up")));
+      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title), h("div", { class: "jw-empty" }, "This widget can't be drawn."), h("div", { class: "jw-buttons" }, fixButton((ev) => (ev.stopPropagation(), askFix(error)), "jw-button")));
+  // An app that isn't ready draws nothing yet: the card says why, in a line of its own for each reason (#653), with
+  // what helps. One that calls an operation an installed app no longer has can't be drawn, as a failure can't, and the
+  // builder can fix it. A strip has room for the words only.
+  const waits = () => {
+    const line = notReadyLine(c.notReady, c);
+    if (line.act === "fix") return cantDraw(`It depends on operations that no longer exist (${line.broken.join(", ")}).`);
+    const to = (href) => (ev) => (ev.stopPropagation(), (location.hash = href));
+    const button =
+      line.act === "install"
+        ? h("button", { type: "button", class: "jw-button", onclick: to(`#/new/tools/${enc(line.id)}`) }, "Install it")
+        : h("button", { type: "button", class: "jw-button", onclick: to(`#/c/${enc(c.id)}`) }, line.act === "show" ? "Show" : "Set it up");
+    return e.size === "strip"
+      ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, waitLine(line)))
+      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title ?? c.name), h("div", { class: "jw-empty" }, waitLine(line)), h("div", { class: "jw-buttons" }, button));
+  };
   // A placed widget its tool no longer has. A strip holds one line, as when it can't be drawn.
   const gone = () =>
     e.size === "strip"
@@ -257,7 +265,8 @@ function widgetTile(e, c, hooks) {
   const draw = async () => {
     cant = false;
     if (e.missing) return (own = null), put(slot, gone());
-    // Not ready (an ask waits, a model is missing, or you said no), and nothing drawn yet: what it waits for, with Set it up.
+    // Not ready (an ask waits, a secret, a setting or a model is missing, another app isn't installed, you said no …), and
+    // nothing drawn yet: why, with what helps.
     // A suspended app says so on its own tile and in Info: not this.
     if (!c.ready && !c.suspended && !e.view) return (own = null), (cant = true), put(slot, waits());
     const view = e.view ? (await ui()).viewFor(e.view, e.size) : null;
@@ -462,7 +471,8 @@ function widgetTile(e, c, hooks) {
   withContextMenu(el, menu, { title });
   // The mark under a tool's drawing opens the widget's menu with why it couldn't refresh on top: a phone has no
   // pointer to hold over it.
-  tileMark.addEventListener("click", (ev) => (ev.stopPropagation(), menuFrom(tileMark, [{ note: markTip.textContent }, ...menu()], { title: title() })));
+  // The note is the tooltip's two lines as they are, not their text run together.
+  tileMark.addEventListener("click", (ev) => (ev.stopPropagation(), menuFrom(tileMark, [{ note: [...markTip.childNodes].map((n) => n.cloneNode(true)) }, ...menu()], { title: title() })));
   draw().then(mark);
   /**
    * Home drawn again (a layout saved, Done, a build ended): the same tile stays, where it stands, with what Home has now
@@ -507,18 +517,18 @@ function segmented(options, value, on, { label = "" } = {}) {
 }
 
 /**
- * Why a preview has nothing to draw, in the words Info's run form uses (tool.js): an app that isn't ready waits for
- * the owner's approval (#653), unless the owner said no or it only needs a model. Anything else couldn't be shown.
+ * Why a preview has nothing to draw, in the words Info's run form uses (tool.js): an app that isn't ready says why
+ * (notReadyLine, #653). Anything else couldn't be shown.
  */
-const previewProblem = (err) => {
+const previewProblem = (err, cap) => {
   const d = err.data?.error === "not_ready" ? (err.data.details ?? {}) : null;
-  if (!d || d.suspended) return "The widget couldn't be shown.";
-  if (d.onlySaidNo) return "You said no to what it asks for, so it can't run.";
-  return d.missingModel && !requiredGrants(d).length ? "Needs a model." : "Waits for your approval.";
+  if (!d || d.suspended) return { words: "The widget couldn't be shown." };
+  const line = notReadyLine(d, cap);
+  return line.act === "fix" ? { words: "This widget can't be drawn." } : line;
 };
 
 /** A widget's line when it has nothing to draw: one that waits for the owner leads with the amber dot, as a Needs you row does. */
-const waitLine = (words) => (words === "Waits for your approval." || words === "Needs a model." ? [h("span", { class: "dot warn" }), " ", words] : words);
+const waitLine = (line) => (line.waits ? [h("span", { class: "dot warn" }), " ", line.words] : line.words);
 
 /** A widget's live preview at a size (Home's cell sizes), on its own stage. */
 function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
@@ -548,7 +558,7 @@ function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
       viewModel = (await api("/home/preview", { method: "POST", body: { id: capabilityId, widget: w.name, input: inp } })).view;
       problem = null;
     } catch (err) {
-      problem = previewProblem(err);
+      problem = previewProblem(err, cap);
     }
     draw();
   };
@@ -609,7 +619,7 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
       viewModel = (await api("/home/preview", { method: "POST", body: { id: capabilityId, widget: w.name, input: inp } })).view;
       problem = null;
     } catch (err) {
-      problem = previewProblem(err);
+      problem = previewProblem(err, cap);
     }
     draw();
   };
