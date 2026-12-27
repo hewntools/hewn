@@ -534,7 +534,10 @@ async function infoPage(id) {
           "div",
           { class: "grow col" },
           h("h1", { class: "title-xl" }, name),
-          h("div", { class: "muted row tight wrap" }, richText(cap.purpose, all, id), connected.length > 0 && [h("span", { class: "faint" }, "·"), uses.length ? "uses" : "used by", connected.map((x) => capRef(all.get(x), x))], worksWith.length > 0 && [h("span", { class: "faint" }, "·"), "works with", worksWith.map((x) => toolRef(x, shelfNames))]),
+          h("div", { class: "muted row tight wrap" }, richText(cap.purpose, all, id)),
+          // The apps it's joined to, each on a line of its own under the purpose (no dot between, #653).
+          connected.length > 0 && h("div", { class: "muted row tight wrap" }, uses.length ? "Uses" : "Used by", connected.map((x) => capRef(all.get(x), x))),
+          worksWith.length > 0 && h("div", { class: "muted row tight wrap" }, "Works with", worksWith.map((x) => toolRef(x, shelfNames))),
         ),
         h("button", { class: "lg", onclick: () => openCapability(c).catch(fail) }, "Open"),
       ),
