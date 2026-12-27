@@ -1084,6 +1084,8 @@ try {
         await key.getByRole("button", { name: "Save" }).click();
         await key.locator(".small.muted", { hasText: "GitHub secret saved. The GitHub page in Connections shows what's left." }).waitFor();
         if ((await said.textContent())?.trim()) throw new Error(`said as an alert: ${await said.textContent()}`);
+        // Saved: what Save allows is said no more.
+        if (await key.getByText(/After Save, the/).count()) throw new Error("the saved sheet still says what Save allows");
       } finally {
         await page.unroute("**/api/capabilities/github/health");
       }

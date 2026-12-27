@@ -58,6 +58,8 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
       const said = h("div", { class: "small error", role: "alert" });
       // Saved, nothing wrong: said quietly, not as an alert.
       const saved = h("div", { class: "small muted" });
+      // What Save allows, on a first set-up only (Replace… allows the secret alone); gone once the secret is saved.
+      const reach = !named && hosts.length > 0 ? h("div", { class: "small faint" }, "After Save, the ", capRef(tile ?? cap, cap.id, { size: 14 }), ` connection can reach ${andList(hosts)}.`) : null;
       const save = h("button", { class: "primary", disabled: true }, "Save");
       input.addEventListener("input", () => ((save.disabled = !input.value.trim()), (said.textContent = ""), (saved.textContent = "")));
       const id = enc(cap.id);
@@ -87,7 +89,7 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
             return close(true);
           }
           waited();
-          if (health.status === "needs_setup") saved.textContent = `${label} saved. The ${cap.name} page in Connections shows what's left.`;
+          if (health.status === "needs_setup") (saved.textContent = `${label} saved. The ${cap.name} page in Connections shows what's left.`), reach?.remove();
           else if (health.status === "expired") {
             // Refused: what the service said, and the field ready for the next paste.
             said.textContent = health.detail ?? `${cap.name} didn't take it.`;
@@ -112,7 +114,7 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
           h("li", {}, h("div", {}, h("span", {}, pasteStep(secret.name)), input, said, saved, secret.afterSave && h("span", { class: "small faint" }, secret.afterSave))),
         ),
         // On a first set-up, where Save approves what the connection asks for: Replace… approves the secret only (#743).
-        !named && hosts.length > 0 && h("div", { class: "small faint" }, "After Save, the ", capRef(tile ?? cap, cap.id, { size: 14 }), ` connection can reach ${andList(hosts)}.`),
+        reach,
         keychainLine(),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), save),
       ];
