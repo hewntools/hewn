@@ -1425,8 +1425,7 @@ export interface InboxItem {
   id: string;
   capabilityId?: string;
   agentId?: string;
-  /** "schedule": what it runs and when, for the Inbox to say in words ("Fetch tonight", "daily at 6:00 PM"); `by`: who asks; `failures`: how many in a row stopped it (`stopped`). */
-  operation?: string;
+  /** "schedule": when it runs (and `operation`, what), for the Inbox to say in words ("Fetch tonight", "daily at 6:00 PM"); `by`: who asks; `failures`: how many in a row stopped it (`stopped`). */
   cadence?: string;
   by?: string;
   failures?: number;
@@ -1445,7 +1444,7 @@ export interface InboxItem {
   at?: string;
   /** "builder-sign-in": the command that signs it in, in a terminal on the machine that runs Hewn (shown to copy). */
   command?: string;
-  /** "confirmation": the operation that waits, and the schedule that made the call (its app and cadence), if one did. */
+  /** "confirmation": the operation that waits, and the schedule that made the call (its app and cadence), if one did. "schedule": the operation it runs. */
   operation?: string;
   schedule?: { capabilityId: string; cadence: string };
   /** "updates": the tools that have one, for the row's icons. */
