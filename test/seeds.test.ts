@@ -3137,7 +3137,7 @@ describe("seeds", () => {
     const kids = await call("kid-quotes", "list_kids");
     assert.deepEqual(kids.map((k: { name: string; quote_count: number }) => [k.name, k.quote_count]), [["Juno", 1], ["Mia", 1], ["Theo", 1]]);
     // The delete confirm said 2 of Juno's quotes, but there's 1 now: nothing goes (it has no Undo).
-    await assert.rejects(call("kid-quotes", "delete_kid", { kid: "Juno", quotes: 2 }), /Juno has 1 quote now, so Juno wasn't deleted\./);
+    await assert.rejects(call("kid-quotes", "delete_kid", { kid: "Juno", quotes: 2 }), /Juno has 1 quote, so Juno stays until that quote is deleted\.$/);
     assert.equal((await call("kid-quotes", "list_kids")).length, 3);
     assert.deepEqual(await call("kid-quotes", "sample_rows"), { rows: 0 });
     assert.deepEqual(await call("kid-quotes", "remove_sample_data"), { removed: 0, quotes: 0, kids: 0 }, "again, nothing");

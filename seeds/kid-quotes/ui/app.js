@@ -342,7 +342,7 @@ async function deleteKid(k, more) {
     await Promise.all([loadKids(), refreshQuotes()]);
     // Why, when the guard stopped it: a quote added (or deleted) since the owner was asked.
     const now = state.kids.find((x) => x.id === k.id)?.quote_count;
-    toast(now !== undefined && now !== n ? `${name} has ${now === 1 ? "1 quote" : `${now} quotes`} now, so ${name} wasn't deleted.` : `Couldn't delete ${name}.`);
+    toast(now !== undefined && now !== n ? `${name} has ${now === 1 ? `1 quote, so ${name} stays until that quote is deleted.` : `${now} quotes, so ${name} stays until those quotes are deleted.`}` : `Couldn't delete ${name}.`);
     return renderAll(state.kids.length > 0);
   }
   if (state.filterKid === k.id) state.filterKid = null;
