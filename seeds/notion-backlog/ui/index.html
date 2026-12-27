@@ -15,7 +15,8 @@
       <h1 id="pick-title" class="title">Pick a database as your backlog</h1>
       <p class="hint" id="pick-hint" hidden></p>
       <div class="notice danger" id="pick-error" role="alert" hidden>
-        <p id="pick-error-text"></p>
+        <div class="said"><p id="pick-error-text"></p>
+        <details class="share-fold" id="pick-share" hidden><summary>How to share it</summary><p>In Notion, open the database, then ••• › Connections, and add the connection.</p></details></div>
         <button type="button" class="sm" id="pick-retry">Try again</button>
       </div>
       <ul class="dbs" id="dbs"></ul>
@@ -32,7 +33,8 @@
       </header>
 
       <div class="notice danger" id="fetch-error" role="alert" hidden>
-        <p id="fetch-error-text"></p>
+        <div class="said"><p id="fetch-error-text"></p>
+        <details class="share-fold" id="fetch-share" hidden><summary>How to share it</summary><p>In Notion, open the database, then ••• › Connections, and add the connection.</p></details></div>
         <button type="button" class="sm" id="retry">Try again</button>
       </div>
 

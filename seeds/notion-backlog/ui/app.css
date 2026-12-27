@@ -88,3 +88,10 @@
   .hero h1 { font-size: 28px; }
   .db .fields { grid-template-columns: 1fr; }
 }
+
+/* The step in Notion for a database not shared with the connection, folded under the notice's line. */
+.said { min-width: 0; }
+.said > p { margin: 0; }
+.share-fold { margin: 4px 0 0; font-size: var(--fs-sm); }
+.share-fold > summary { cursor: pointer; font-weight: 600; width: fit-content; }
+.share-fold > p { margin: 4px 0 0; }

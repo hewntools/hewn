@@ -2858,6 +2858,28 @@ describe("seeds", () => {
         }
       });
 
+      test("a database Notion no longer shows to the connection (404, not shared) reads as one line that says so, not the connection's words (follow-up to #761)", async () => {
+        await connect();
+        await backlogTool();
+        let shared = true;
+        const fake = fakeNotion((method, url) => {
+          if (!shared && url.pathname.startsWith(`/v1/databases/${DB}`)) return Response.json({ object: "error", status: 404, code: "object_not_found", message: "Could not find database" }, { status: 404 });
+          if (method === "POST" && url.pathname === "/v1/search") return Response.json({ object: "list", results: [database({ Name: NAME, Status: STATUS, Shelf: SHELF })], has_more: false, next_cursor: null });
+          if (method === "GET" && url.pathname === `/v1/databases/${DB}`) return Response.json(database({ Name: NAME, Status: STATUS, Shelf: SHELF }));
+          if (method === "POST" && url.pathname === `/v1/databases/${DB}/query`) return Response.json({ object: "list", results: [item(ITEM, "Milk")], has_more: false, next_cursor: null });
+          return Response.json({ object: "error", status: 404, code: "object_not_found", message: "Could not find it" }, { status: 404 });
+        });
+        try {
+          await call("notion-backlog", "choose", { database_id: DB, done_property: "Status" });
+          shared = false;
+          const r = await call("notion-backlog", "refresh");
+          assert.equal(r.error, "The database isn't shared with the Notion connection, or is gone.");
+          assert.deepEqual(r.items.map((i: { title: string }) => i.title), ["Milk"], "the items read before stay");
+        } finally {
+          fake.restore();
+        }
+      });
+
       test("an untick sets back the status the item had before: In progress stays In progress, not Not started (#722)", async () => {
         await connect();
         await backlogTool();

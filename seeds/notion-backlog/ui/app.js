@@ -18,7 +18,7 @@
   const ticking = new Set();
 
   /** The lines a failed read is kept with that say what to do. */
-  const ACT = ["Set up Notion in Connections.", "Notion refused the secret. Replace it in Connections."];
+  const ACT = ["Set up Notion in Connections.", "Notion refused the secret. Replace it in Connections.", "The database isn't shared with the Notion connection, or is gone."];
 
   /** One plain line for each action that failed. */
   const SAID = {
@@ -69,7 +69,7 @@
   const tagWords = (tag, type) => (type === "date" && /^\d{4}-\d{2}-\d{2}/.test(tag) ? fmtShort.format(new Date(`${tag.slice(0, 10)}T12:00:00`)) : tag);
 
   /** Of a failed read's raw words, the line that says what to do, if there is one: no secret yet, or one Notion refused. */
-  const actOn = (raw = "") => (/not_ready|no secret/i.test(raw) ? ACT[0] : /\b401\b|refused|unauthori[sz]ed|paste it under Connections/i.test(raw) ? ACT[1] : null);
+  const actOn = (raw = "") => (/not_ready|no secret/i.test(raw) ? ACT[0] : /\b401\b|refused|unauthori[sz]ed|paste it under Connections/i.test(raw) ? ACT[1] : /isn't shared/i.test(raw) ? ACT[2] : null);
   /** The connection, named with its glyph as Hewn names it (#653). */
   const NOTION = { glyph: "#...#/##..#/#.#.#/#..##/#...#", hue: 30, saturation: 0 };
   /**
@@ -110,6 +110,7 @@
       $("pick-title").hidden = true;
       $("pick-error").hidden = false;
       sayWithLink($("pick-error-text"), actOn(r.raw) ?? r.error);
+      $("pick-share").hidden = actOn(r.raw) !== ACT[2];
       return;
     }
     const { databases, hint } = r.result;
@@ -181,6 +182,8 @@
     $("fetch-error").hidden = !data.error;
     // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
     sayWithLink($("fetch-error-text"), !data.error ? "" : ACT.includes(data.error) ? data.error : "Notion couldn't be read.");
+    // Not shared: the step in Notion, folded under the line.
+    $("fetch-share").hidden = data.error !== ACT[2];
   }
 
   async function refresh(quiet) {
