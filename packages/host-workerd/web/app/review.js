@@ -2,7 +2,7 @@
 // Review of an agent's change: what's new, and what else changes.
 import { actorLabel, ago, andList, api, builderLabel, capRef, h, pixelGlyph, requestRows, restOf, rowCells, summaryOf, withCode } from "../kit.js";
 import { put } from "./frame.js";
-import { grantRow, grantText, hostOf, perCall, providerKeyBlock, settingRow, tierModel, wontRun } from "./grants.js";
+import { grantRow, grantText, hostOf, inSentence, perCall, providerKeyBlock, settingLabel, settingRow, tierModel, wontRun } from "./grants.js";
 import { privateHost } from "./hosts.js";
 import { titleCase, usd } from "./models.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -81,7 +81,8 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
   const item = (g) => {
     const [kind, ...rest] = g.split(":");
     const x = rest.join(":");
-    if (kind === "host") return { grant: g, kind, host: x.startsWith("config:") ? hostIn(x.slice(7)) : x };
+    // A host from a setting carries the setting's description: its row says "Reach your Ghost site", not the variable.
+    if (kind === "host") return { grant: g, kind, host: x.startsWith("config:") ? hostIn(x.slice(7)) : x, ...(x.startsWith("config:") ? { description: a.settings.find((s) => s.name === x.slice(7))?.description ?? null } : {}) };
     if (kind === "capability") return { grant: g, kind, sideEffect: a.ops?.[g] ?? "missing", target: x.split("/")[0], ...(optional.has(g) ? { optional: true } : {}) };
     return { grant: g, kind };
   };
@@ -92,7 +93,12 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
   const modelSlot = h("div", {});
   const fromSettings = [];
   let modelReady = !a.modelProblem;
-  const unset = () => [...fields].filter(([, { input }]) => !input.value.trim()).map(([n]) => n);
+  // What's still empty, by the words the rows use: a setting by its label, a key by its name.
+  const words = (n) => {
+    const s = a.settings.find((x) => x.name === n);
+    return s ? inSentence(settingLabel(s.description, n), name) : n;
+  };
+  const unset = () => [...fields].filter(([, { input }]) => !input.value.trim()).map(([n]) => words(n));
   const refresh = () => {
     // The host a setting gives, as it's typed: its row says it (an address on the owner's own network says so).
     for (const r of fromSettings) {
