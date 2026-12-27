@@ -323,7 +323,8 @@ CREATE TABLE IF NOT EXISTS lifecycle_events (
   action        TEXT NOT NULL,
   detail        TEXT NOT NULL,
   actor         TEXT NOT NULL,
-  at            TEXT NOT NULL
+  at            TEXT NOT NULL,
+  data          TEXT
 );
 CREATE TABLE IF NOT EXISTS authority_events (
   at            TEXT NOT NULL,
@@ -611,6 +612,16 @@ const ADDED_COLUMNS: [string, string, string][] = [
   ["grants", "answered_by", "TEXT"],
   ["lifecycle_events", "data", "TEXT"],
 ];
+
+/** A lifecycle line's `data`: one that won't read is left out, never in the way of the rest of Activity. */
+function parseData(raw: string): Record<string, number | string> | undefined {
+  try {
+    const v = JSON.parse(raw);
+    return v && typeof v === "object" && !Array.isArray(v) ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Platform metadata store. Capability state lives elsewhere (one DB per capability). */
 export class Registry {
@@ -1639,7 +1650,7 @@ export class Registry {
       .map((r) => {
         const x = r as Row;
         // `data`: what the line says in words, for Hewn to read rather than the words (a rollback's own from and to, #791).
-        return { capabilityId: x.capability_id as string, action: x.action as string, detail: x.detail as string, actor: x.actor as string, at: x.at as string, ...(x.data ? { data: JSON.parse(x.data as string) as Record<string, number | string> } : {}) };
+        return { capabilityId: x.capability_id as string, action: x.action as string, detail: x.detail as string, actor: x.actor as string, at: x.at as string, ...(x.data ? { data: parseData(x.data as string) } : {}) };
       });
   }
 
