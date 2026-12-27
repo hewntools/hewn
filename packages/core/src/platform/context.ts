@@ -6,7 +6,7 @@ import type { AgentStore } from "../agents.ts";
 import { type Agent, canSee } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
 import { contentHash, decodeVersion } from "../files.ts";
-import type { CapabilityManifest, ToolSource } from "../manifest.ts";
+import { type CapabilityManifest, sourceWords, type ToolSource } from "../manifest.ts";
 import type { Blobs, CapabilityRuntime, CodeRef, Files, SecretStore, Workbench } from "../ports.ts";
 import type { BuildRow, Registry, VersionRow } from "../registry.ts";
 import type { ScheduleStore } from "../schedules.ts";
@@ -147,6 +147,26 @@ export function versionLabels(registry: Registry, capabilityId: string): Map<num
     labels.set(v.version, { number: String(fork), forked: true, base: from.base });
   }
   return labels.size ? labels : null;
+}
+
+/**
+ * #784 A version's number as the owner sees it: the number it came with or the fork's (its label), else Hewn's own.
+ * A shared file carries it, and Activity's lines name it, so the number is the same wherever the owner reads it.
+ */
+export function shownNumber(labels: Map<number, VersionLabel> | null, version: number): number {
+  const n = Number(labels?.get(version)?.number);
+  return Number.isInteger(n) && n >= 1 ? n : version;
+}
+
+/**
+ * #791 A version as Activity names it: a fork's by its own number ("v1"), one installed or updated from somewhere by
+ * the number it came with and from where ("v1 from Official Apps", as the Restore dialog says it), since a fork's v1
+ * can sit beside an install's v1. Hewn's own number for a tool that wasn't installed.
+ */
+export function shownWords(labels: Map<number, VersionLabel> | null, version: number): string {
+  const l = labels?.get(version);
+  if (!l) return `v${version}`;
+  return l.forked ? `v${l.number}` : `v${l.number} ${sourceWords({ id: "", version: l.base.version, hash: "", from: l.base.from, ...(l.base.host ? { host: l.base.host } : {}) })}`;
 }
 
 /** #731 The number a change of version `live` would get: the next of its fork. Null when it has none (not installed). */

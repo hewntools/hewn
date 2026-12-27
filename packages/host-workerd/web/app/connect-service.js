@@ -4,7 +4,7 @@
 // "not-now", never a value.
 import { andList, api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
 import { go } from "./frame.js";
-import { grantsSheet, keychainLine, keyLink, pasteStep, secretStepItems } from "./grants.js";
+import { grantsSheet, keychainLine, keyLink, pasteStep, secretLabel, secretStepItems, signInNames } from "./grants.js";
 import { installSheet, toolRef } from "./install.js";
 import { installOnItsWay, OPEN_WAIT_MS, settled } from "./install-wait.js";
 import { openCapability } from "./tool-actions.js";
@@ -39,7 +39,9 @@ const linkIn = (text) => {
  * Save keeps it and approves the connection's grants, then asks the service: a key it refuses (health "expired", a
  * 401 or 403 there) says why under the field, which is empty for the next paste. When the service can't be reached
  * (another answer, a 5xx, a timeout, offline), the key stays in the field and saved, and Save asks again. The sheet
- * stays either way. True once the service takes it. `steps`: the path's steps over the sheet, this one marked.
+ * stays either way. When something else waits first (health "needs_setup": a site to allow, another secret), the
+ * service isn't asked: a replaced secret's sheet closes, saved, and a first set-up's says so. True once the service
+ * takes it, or a replaced secret is saved. `steps`: the path's steps over the sheet, this one marked.
  * `secret`: the one to set by its name (a connection's page, Replace…, #674); else the first missing, or the first.
  */
 function keySheet(cap, { steps, tile, secret: named } = {}) {
@@ -51,11 +53,16 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
     (close) => {
       // Headed and boxed as the Allow sheet does it: "Todoist secret" (the service's own word is in the steps), "Paste
       // value" in its box, no label.
-      const label = `${cap.name} secret`;
+      // One with a name of its own (ABI 2.9 `label`) is called that, and the others are named without it.
+      const label = secret.label ?? secretLabel(secret.name, cap.name, (cap.requires?.secrets ?? []).filter((s) => !s.label).map((s) => s.name));
       const input = h("input", { type: "password", autocomplete: "off", spellcheck: false, placeholder: "Paste value", "aria-label": label });
       const said = h("div", { class: "small error", role: "alert" });
+      // Saved, nothing wrong: said quietly, not as an alert.
+      const saved = h("div", { class: "small muted" });
+      // What Save allows, on a first set-up only (Replace… allows the secret alone); gone once the secret is saved.
+      const reach = !named && hosts.length > 0 ? h("div", { class: "small faint" }, "After Save, the ", capRef(tile ?? cap, cap.id, { size: 14 }), ` connection can reach ${andList(hosts)}.`) : null;
       const save = h("button", { class: "primary", disabled: true }, "Save");
-      input.addEventListener("input", () => ((save.disabled = !input.value.trim()), (said.textContent = "")));
+      input.addEventListener("input", () => ((save.disabled = !input.value.trim()), (said.textContent = ""), (saved.textContent = "")));
       const id = enc(cap.id);
       save.addEventListener("click", async () => {
         const waited = buttonWaits(save, "Checking…");
@@ -75,13 +82,21 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
             toast([capRef(tile ?? cap, cap.id), " is connected"], { dot: "ok" });
             return close(true);
           }
+          // Saved, but not asked: something else waits first (a site to allow, another secret), which its page shows. A
+          // replaced secret's sheet is done; a first set-up's says so and stays.
+          if (health.status === "needs_setup" && named) {
+            waited(false);
+            toast(`${label} saved`, { dot: "" });
+            return close(true);
+          }
           waited();
-          if (health.status === "expired") {
+          if (health.status === "needs_setup") (saved.textContent = `${label} saved, and the ${cap.name} page in Connections shows what's left.`), reach?.remove();
+          else if (health.status === "expired") {
             // Refused: what the service said, and the field ready for the next paste.
             said.textContent = health.detail ?? `${cap.name} didn't take it.`;
             input.value = "";
             save.disabled = true;
-          } else said.textContent = `${cap.name} couldn't be reached to check the secret. It's saved: press Save to check again.${health.detail ? ` ${health.detail}` : ""}`;
+          } else said.textContent = `${cap.name} couldn't be reached, so the secret is saved unchecked until you press Save again.${health.detail ? ` ${health.detail}` : ""}`;
           input.focus();
         } catch (e) {
           waited();
@@ -97,9 +112,10 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
           "ol",
           { class: "numbered-steps" },
           secret.steps?.length ? secretStepItems(secret.steps) : h("li", {}, h("div", {}, h("span", {}, secret.description || `Make a ${word} on ${cap.name}.`), href && keyLink(href))),
-          h("li", {}, h("div", {}, h("span", {}, pasteStep(secret.name)), input, said, secret.afterSave && h("span", { class: "small faint" }, secret.afterSave))),
+          h("li", {}, h("div", {}, h("span", {}, pasteStep(secret.name)), input, said, saved, secret.afterSave && h("span", { class: "small faint" }, secret.afterSave))),
         ),
-        hosts.length > 0 && h("div", { class: "small faint" }, "After Save, the ", capRef(tile ?? cap, cap.id, { size: 14 }), ` connection can reach ${andList(hosts)}.`),
+        // On a first set-up, where Save approves what the connection asks for: Replace… approves the secret only (#743).
+        reach,
         keychainLine(),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), save),
       ];
@@ -113,7 +129,9 @@ async function setUp(capId, steps) {
   const health = await api(`/capabilities/${enc(capId)}/health`).catch(() => null);
   if (health?.status === "connected") return true;
   const cap = await api(`/capabilities/${enc(capId)}`);
-  const signIn = cap.operations.some((o) => o.name === "connect");
+  // A secret it needs that its sign-in fills (an optional one, ABI 2.9, isn't needed): Hewn's usual sheet, then Sign in.
+  const fills = signInNames(cap);
+  const signIn = cap.status.missingSecrets.some((n) => fills.has(n));
   const keyOnly = !signIn && !cap.status.missingConfig.length && (cap.requires?.secrets?.length ?? 0) > 0 && !cap.requires?.model;
   return keyOnly ? keySheet(cap, { steps, tile: (await caps(true)).get(capId) }) : grantsSheet(capId);
 }

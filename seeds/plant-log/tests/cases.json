@@ -294,5 +294,7 @@
   },
   { "name": "a plant added with the photo it was identified from has a picture", "operation": "add_plant", "input": { "name": "Calathea", "photo": { "image": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "media_type": "image/png" } }, "expect": { "id": 8, "has_photo": true } },
   { "name": "its picture reads back", "operation": "get_photo", "input": { "id": 8 }, "expect": { "photo": { "media_type": "image/png", "image": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" } } },
-  { "name": "a photo that isn't the image it says is refused", "operation": "update_plant", "input": { "id": 8, "photo": { "image": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "media_type": "image/jpeg" } }, "expectError": true }
+  { "name": "a photo that isn't the image it says is refused", "operation": "update_plant", "input": { "id": 8, "photo": { "image": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "media_type": "image/jpeg" } }, "expectError": true },
+  { "name": "nothing added here came from the sample data", "operation": "sample_rows", "version": 1, "input": {}, "expect": { "rows": 0 } },
+  { "name": "removing the sample data leaves what you added", "operation": "remove_sample_data", "version": 1, "input": {}, "expect": { "removed": 0, "plants": 0, "events": 0 } }
 ]

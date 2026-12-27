@@ -8,6 +8,7 @@
   "hue": 20,
   "tags": ["books", "reading"],
   "ui": { "available": true },
+  "sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" },
   "requires": { "hosts": ["covers.openlibrary.org", "archive.org", "*.archive.org"] },
   "operations": [
     {
@@ -152,6 +153,26 @@
             }
           }
         }
+      }
+    },
+    {
+      "name": "sample_rows",
+      "description": "How many books remove_sample_data would delete: those from the sample data, but not one you read on, finished or gave an ISBN.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": { "type": "object", "required": ["rows"], "properties": { "rows": { "type": "integer", "minimum": 0, "description": "Sample books left" } } }
+    },
+    {
+      "name": "remove_sample_data",
+      "description": "Remove the books the sample data added, and nothing you added. A sample book you read on, finished or gave an ISBN stays.",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "required": ["removed", "books"],
+        "properties": { "removed": { "type": "integer", "minimum": 0, "description": "Books removed" }, "books": { "type": "integer", "minimum": 0 } }
       }
     },
     {

@@ -50,7 +50,7 @@
 
 <template data-size="small">
   <div class="db s"><i class="sun"></i>
-    {{#none}}<p class="title">Brief</p><p class="hint">No brief sent yet, so send one from Daily Brief or schedule Send brief in Info › Schedules.</p>{{/none}}
+    {{#none}}<p class="title">Brief</p><p class="hint">No brief sent yet.</p>{{/none}}
     {{#sent}}
     <div class="head"><p class="when">{{when}}</p>{{#failed}}<p class="bad">Last one not sent</p>{{/failed}}</div>
     <div class="msg"><ul>{{#s}}<li>{{t}}</li>{{/s}}{{#empty}}<li class="quiet">Nothing from your apps</li>{{/empty}}</ul></div>
@@ -61,7 +61,7 @@
 
 <template data-size="medium">
   <div class="db m"><i class="sun"></i>
-    {{#none}}<p class="title">Brief</p><p class="hint">No brief sent yet, so send one from Daily Brief or schedule Send brief in Info › Schedules.</p>{{/none}}
+    {{#none}}<p class="title">Brief</p><p class="hint">No brief sent yet, so send one from the app or schedule Send brief in Info › Schedules.</p>{{/none}}
     {{#sent}}
     <div class="head"><p class="when">{{when}}</p><p class="to">{{to}}</p></div>
     {{#failed}}<p class="bad">{{notSent}}</p>{{/failed}}
@@ -73,7 +73,7 @@
 
 <template data-size="large">
   <div class="db l"><i class="sun"></i>
-    {{#none}}<p class="title">Brief</p><p class="hint">No brief sent yet, so send one from Daily Brief or schedule Send brief in Info › Schedules.</p>{{/none}}
+    {{#none}}<p class="title">Brief</p><p class="hint">No brief sent yet, so send one from the app or schedule Send brief in Info › Schedules.</p>{{/none}}
     {{#sent}}
     <div class="head"><p class="when">{{when}}</p><p class="to">{{to}}</p></div>
     {{#failed}}<p class="bad">{{notSent}}</p>{{/failed}}

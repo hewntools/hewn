@@ -190,9 +190,9 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.eval(press(rowWith("Two Sites secret"), "Replace…"));
       await page.eval(until(`document.querySelector("dialog[open] input[type=password]")`));
       await page.eval(`(() => { const i = document.querySelector("dialog[open] input[type=password]"); i.value = "good-key-2"; i.dispatchEvent(new Event("input")); [...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Save").click(); })()`);
-      // Not ready while a site it asks for is refused, so its health can't check the key: the sheet says the key is saved.
-      await page.eval(until(`document.querySelector("dialog[open] [role=alert]")?.textContent.includes("It's saved")`));
-      await page.eval(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Not now").click()`);
+      // Not ready while a site it asks for is refused, so its health can't check the secret: it's saved, the toast says
+      // so, and the sheet closes.
+      await page.eval(until(`[...document.querySelectorAll(".toast")].some((x) => x.textContent.includes("Two Sites secret saved"))`));
       await page.eval(until(`!document.querySelector("dialog[open]")`));
       assert.equal(t.platform.readiness("two-sites").pendingGrants.join(), "host:api.example.net");
       await page.eval(until(`${site}?.textContent.includes("You said no")`));
@@ -221,5 +221,20 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
     } finally {
       await b.close();
     }
+  });
+});
+
+describe("Connections' word for a connection the service refused", () => {
+  test("Refused when a pasted secret is there, though the connection signs in for another (GitHub's secret for posting); Expired only when it signs in for every secret", async () => {
+    Object.assign(globalThis, { document: globalThis.document ?? { addEventListener() {}, hidden: false }, window: globalThis.window ?? { addEventListener() {} } });
+    const { signsIn } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/kit.js"))) as { signsIn: (s?: { signIn?: boolean }[]) => boolean };
+    // GitHub: the pasted GITHUB_TOKEN, and the optional secret for posting its sign-in fills.
+    assert.equal(signsIn([{}, { signIn: true }]), false);
+    // A connection whose sign-in fills its one secret (or all of them).
+    assert.equal(signsIn([{ signIn: true }]), true);
+    assert.equal(signsIn([{ signIn: true }, { signIn: true }]), true);
+    // No secret, or none signed in for.
+    assert.equal(signsIn([]), false);
+    assert.equal(signsIn([{}]), false);
   });
 });

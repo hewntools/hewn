@@ -7,7 +7,7 @@ import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
 import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { keySheet } from "./connect-service.js";
-import { grantsSheet, grantText, kindPill, opSummary, secretLabel, settingExample, settingLabel, signInDialog, TIERS } from "./grants.js";
+import { grantsSheet, grantText, kindPill, opSummary, secretLabel, settingExample, settingLabel, signInDialog, signInNames, TIERS } from "./grants.js";
 import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
 import { firstNotice, toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
@@ -216,6 +216,7 @@ async function infoPage(id) {
   };
   const deny = (i) =>
     api(`/capabilities/${enc(id)}/grants/decline`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Said no, so it won't ask again for this version."), refresh()), fail);
+  // copy-ok: a message to the builder, put in the Change box
   const withoutIt = (list) => openChange(c, { m: `Make it work without ${list.map((i) => `being allowed to ${i.label}`).join(", or ")}. I said no to ${list.length > 1 ? "those" : "that"}.` });
   const giveWhatItNeeds = () => grantsSheet(id).then(refresh);
 
@@ -302,7 +303,7 @@ async function infoPage(id) {
     const base = isPending && i.optional ? (what ? `Optional: ${what}` : "Optional") : what;
     const sub = isPending && denied(i) ? (base ? `${base}, and you said no` : "You said no") : base || null;
     // An optional ask holds nothing back: its dot tells (as the notice above does), it doesn't warn.
-    return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all), sub && h("span", { class: "sub" }, sub)), actions);
+    return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name, secrets: items.filter((x) => x.kind === "secret" && !x.secretLabel).map((x) => x.grant.slice(7)) }), sub && h("span", { class: "sub" }, sub)), actions);
   };
   const revoke = async (i) => {
     try {
@@ -325,7 +326,7 @@ async function infoPage(id) {
       if (!input.value) return input.focus();
       try {
         await api(`/capabilities/${enc(id)}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
-        toast(`Replaced ${i.grant.slice(7)}`);
+        toast(`${i.secretLabel ?? secretLabel(i.grant.slice(7), cap.name, (cap.requires?.secrets ?? []).filter((s) => !s.label).map((s) => s.name))} replaced`);
         refresh();
       } catch (e) {
         fail(e);
@@ -458,6 +459,28 @@ async function infoPage(id) {
   const lastWrite = (d) =>
     !d ? "Couldn't count it right now" : d.lastWriteAt ? `Last write ${ago(d.lastWriteAt)}` : !d.rows ? null : d.callsChecked ? `No writes in the last ${d.callsChecked === 1 ? "call" : `${d.callsChecked} calls`}` : "No recent writes";
   const hasSample = !!data?.sample;
+  // Remove sample data (#667, ABI 2.9): while rows the sample data wrote are left, one action takes them, and only them.
+  const sampleRows = data?.sampleRows ?? 0;
+  const removeSample = async (btn) => {
+    const ok = await confirmDialog({
+      title: "Remove sample data?",
+      // The steward on #807: a copy is kept first (removeSample), and the line says so plainly, not "Only…".
+      body: `The ${plural(sampleRows, "sample row")} ${sampleRows === 1 ? "is" : "are"} deleted, with a backup kept.`,
+      confirm: "Remove",
+      danger: true,
+    });
+    if (!ok) return;
+    const waited = buttonWaits(btn, "Removing…");
+    try {
+      await api(`/capabilities/${enc(id)}/remove-sample`, { method: "POST" });
+      waited(false);
+      toast("Sample data removed");
+      again();
+    } catch (e) {
+      waited();
+      fail(e);
+    }
+  };
   const dataSection = section(
     "Data",
     h(
@@ -469,6 +492,13 @@ async function infoPage(id) {
         h("div", { class: "grow" }, h("span", {}, data ? `${plural(data.rows, "row")} in ${plural(tableCount, "table")}` : "The data"), lastWrite(data) && h("span", { class: "sub" }, lastWrite(data))),
         h("button", { class: "sm", onclick: () => download(`/api/capabilities/${enc(id)}/export`) }, "Export"),
       ),
+      sampleRows > 0 &&
+        h(
+          "li",
+          {},
+          h("div", { class: "grow" }, h("span", {}, "Remove sample data"), h("span", { class: "sub" }, plural(sampleRows, "sample row"))),
+          h("button", { class: "sm danger", onclick: (e) => removeSample(e.currentTarget) }, "Remove…"),
+        ),
       h(
         "li",
         {},
@@ -479,7 +509,7 @@ async function infoPage(id) {
     { order: 7 },
   );
 
-  const runnable = ops.filter((o) => o.sideEffect !== "destructive");
+  const runnable = ops.filter((o) => o.sideEffect !== "destructive" && !o.hitl);
   const addSchedule = () => addScheduleSheet(c, ops).then((added) => added && again());
   const schedules = section(
     "Schedules",
@@ -639,7 +669,10 @@ async function connectionPage(c, cap, all, agents, calls) {
   const id = c.id;
   const name = h("span", {}, cap.name);
   const ops = runnableOps(cap);
-  const signIn = cap.operations.some((o) => o.name === "connect");
+  // The secrets its sign-in step fills (ABI 2.9 `signIn`, one by one), and whether it signs in for all of them, as a
+  // connection did before (none marked): then its sign-in is one row under Settings.
+  const fills = signInNames(cap);
+  const signIn = fills.size > 0 && !(cap.requires?.secrets ?? []).some((s) => s.signIn);
   const refresh = () => (invalidateCaps(), again());
   const healthLine = h("div", { class: "muted row tight" }, skeleton("40%"));
   // Its health check among the operations only when it fails: connected, the line under its name says it all (#673).
@@ -649,7 +682,7 @@ async function connectionPage(c, cap, all, agents, calls) {
   const declined = new Set(cap.status.declinedGrants ?? []);
   // A boolean: a count of 0 would be drawn as the text "0" (h() skips only false, null, undefined and "").
   // A key it needs and hasn't got (removed, or a version rolled back to) is set up here too, unless a sign-in brings it.
-  const needsSetup = !cap.status.ready && (requiredGrants(cap.status).length > 0 || cap.status.missingConfig.length > 0 || (!signIn && cap.status.missingSecrets.length > 0));
+  const needsSetup = !cap.status.ready && (requiredGrants(cap.status).length > 0 || cap.status.missingConfig.length > 0 || cap.status.missingSecrets.some((n) => !fills.has(n)));
 
   // Allowed to, as an app's: its key, when it was set and never its value, with Replace… (Hewn's own key sheet); then
   // each site it reaches. A site still to allow has Allow, as on an app's page.
@@ -658,15 +691,29 @@ async function connectionPage(c, cap, all, agents, calls) {
   const keyRows = new Map();
   // Its name, as every secret is named (the owner's ruling, "Secrets everywhere"): "Telegram secret". The service's own
   // word for it ("bot token") is only in the sheet's steps. One of two or more says which ("Tally secret (Webhook token)").
-  const secretNames = items.filter((i) => i.kind === "secret").map((i) => i.grant);
-  const secretName = (i) => secretLabel(i.grant.slice(7), cap.name, secretNames.map((g) => g.slice(7)));
+  // One with a name of its own (ABI 2.9 `label`, "Secret for posting") is called that, and isn't counted among them.
+  const secretNames = items.filter((i) => i.kind === "secret" && !i.secretLabel).map((i) => i.grant.slice(7));
+  const secretName = (i) => i.secretLabel ?? secretLabel(i.grant.slice(7), cap.name, secretNames);
+  // The tags in one column, as a held change's rows have them: a row that waits has its dot before the tag, and when
+  // one does, every row keeps that dot's room, so the tags and the names line up.
+  const anyWaits = items.some((i) => i.kind !== "secret" && !i.approved);
+  const dotSlot = (waiting) => anyWaits && h("span", { class: `dot ${waiting ? "warn" : "slot"}` });
+  const tagCol = (i) => h("span", { class: "tag-col" }, kindPill(i));
   const secretRow = (i) => {
     const s = i.grant.slice(7);
-    const missing = missingSecrets.has(s);
-    const sub = h("span", { class: "sub" }, missing ? "Not set yet" : signIn ? "From the sign-in" : i.setAt ? `Set ${dayWords(i.setAt)}` : "Set");
-    const btn = signIn ? null : h("button", { class: missing ? "sm primary" : "sm ghost", onclick: () => replace(s) }, missing ? "Set…" : "Replace…");
-    keyRows.set(s, { sub, btn });
-    return h("li", {}, kindPill(i), h("div", { class: "grow" }, h("span", {}, secretName(i)), sub), btn);
+    // An optional one isn't missing: it's not added yet.
+    const missing = missingSecrets.has(s) || (i.optional && !i.set);
+    // One its own sign-in fills (ABI 2.9) has Sign in… on its row.
+    const own = fills.has(s) && !signIn;
+    const sub = h("span", { class: "sub" }, own ? (missing ? "Not signed in" : "Signed in") : missing ? "Not set yet" : signIn ? "From the sign-in" : i.setAt ? `Set ${dayWords(i.setAt)}` : "Set");
+    const btn = own
+      ? h("button", { class: missing ? "sm primary" : "sm ghost", onclick: () => signInDialog(id, s).then((ok) => ok && refresh()) }, missing ? "Sign in…" : "Sign in again…")
+      : signIn
+        ? null
+        : h("button", { class: missing ? "sm primary" : "sm ghost", onclick: () => replace(s) }, missing ? "Set…" : "Replace…");
+    // The service refusing a secret (health) is about a pasted one: a secret signed in for has its own Sign in again.
+    if (!own) keyRows.set(s, { sub, btn });
+    return h("li", {}, dotSlot(false), tagCol(i), h("div", { class: "grow" }, h("span", {}, secretName(i)), sub), btn);
   };
   const allow = (i) => api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Allowed"), refresh()), fail);
   const deny = (i) => api(`/capabilities/${enc(id)}/grants/decline`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Said no, so it won't ask again for this version."), refresh()), fail);
@@ -675,10 +722,10 @@ async function connectionPage(c, cap, all, agents, calls) {
     const waiting = !i.approved;
     const text = i.kind === "host" ? (i.host ? h("span", { class: "mono clip-1" }, i.host) : grantText(i, all)) : grantText(i, all);
     const actions = waiting && (i.kind === "host" || i.kind === "capability") ? [!declined.has(i.grant) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => allow(i) }, "Allow")] : waiting && h("button", { class: "sm primary", onclick: () => grantsSheet(id).then(refresh) }, "Allow…");
-    return h("li", {}, waiting && h("span", { class: "dot warn" }), kindPill(i), h("div", { class: "grow" }, text, waiting && h("span", { class: "sub" }, declined.has(i.grant) ? "You said no" : "Asked for, not allowed yet")), actions);
+    return h("li", {}, dotSlot(waiting), tagCol(i), h("div", { class: "grow" }, text, waiting && h("span", { class: "sub" }, declined.has(i.grant) ? "You said no" : "Asked for, not allowed yet")), actions);
   };
   const ordered = [...items.filter((i) => i.kind === "secret"), ...items.filter((i) => i.kind !== "secret")];
-  const allowed = section("Allowed to", h("ul", { class: "list" }, ordered.length ? ordered.map(grantRow) : h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself"))), { order: 2 });
+  const allowed = section("Allowed to", h("ul", { class: "list allowed-rows" }, ordered.length ? ordered.map(grantRow) : h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself"))), { order: 2 });
 
   // Settings: #666's boxes, each saved when the owner leaves it; one that couldn't save turns red, with Try again.
   const config = cap.authorization?.config ?? [];
@@ -756,7 +803,7 @@ async function connectionPage(c, cap, all, agents, calls) {
             h(
               "ul",
               { class: "list" },
-              ops.filter((o) => o.name !== "health").map((op) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, op.name), opDescription(op.description, op.name)), sidePill(op.sideEffect), h("button", { class: "sm", onclick: () => go(`#/run/${enc(id)}?op=${enc(op.name)}`) }, "Run"))),
+              ops.filter((o) => o.name !== "health").map((op) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, op.name), opDescription(op.description, op.name)), sidePill(op.sideEffect, op.hitl), h("button", { class: "sm", onclick: () => go(`#/run/${enc(id)}?op=${enc(op.name)}`) }, "Run"))),
               healthRow,
             ),
             { order: 1 },
@@ -792,7 +839,10 @@ async function connectionPage(c, cap, all, agents, calls) {
           row.sub.textContent = `Refused by ${cap.name}`;
           row.btn.className = "sm primary";
         }
-      } else put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.status === "needs_setup" ? titleCase(hl.detail) : hl.detail));
+      } else if (hl.status === "needs_setup") {
+        // Needs setup is worked out now, not checked: one status, what it waits on after it.
+        put(healthLine, h("span", { class: `dot ${dot}` }), hl.detail ? `${word}, ${hl.detail}` : word);
+      } else put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
       if (!ok) {
         put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, `Checked ${ago(hl.checkedAt)}${hl.detail ? `, ${hl.detail}` : ""}`)), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
         healthRow.hidden = false;

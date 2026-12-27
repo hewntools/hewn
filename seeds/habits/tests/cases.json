@@ -23,5 +23,8 @@
   { "name": "rejects a bad date", "operation": "get_day", "input": { "date": "1 October" }, "expectError": true },
   { "name": "rejects an empty name", "operation": "add_habit", "input": { "name": "" }, "expectError": true },
   { "name": "the daily brief's lines: none for habits added today, with no check-ins before it", "operation": "brief_lines", "input": {}, "expect": { "lines": [] } },
-  { "name": "undo of nothing", "operation": "undo_check_in", "input": { "habitId": "nope" }, "expect": { "undone": false } }
+  { "name": "undo of nothing", "operation": "undo_check_in", "input": { "habitId": "nope" }, "expect": { "undone": false } },
+  { "name": "deleting an unknown habit fails", "operation": "delete_habit", "version": 1, "input": { "habitId": "nope" }, "expectError": true },
+  { "name": "nothing added here came from the sample data", "operation": "sample_rows", "version": 1, "input": {}, "expect": { "rows": 0 } },
+  { "name": "removing the sample data leaves what you added", "operation": "remove_sample_data", "version": 1, "input": {}, "expect": { "removed": 0, "habits": 0 } }
 ]

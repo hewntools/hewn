@@ -93,13 +93,15 @@ A failed call is an MCP tool result with `isError: true` and JSON text `{ error,
 | `not_found` | No such tool, or not visible to this agent; or no such operation (`details.available` lists the operations). |
 | `invalid_input` | The input doesn't match `inputSchema`; `details` lists the schema errors. |
 | `not_ready` | The tool needs the owner first (a grant, a secret, config, a model, or to resume it after Hewn suspended it); `details` is its readiness, with `userAction` saying what to ask the owner. `capabilities_request_access` files a visible request. |
-| `awaiting_confirmation` | A destructive call is waiting for the owner (below). |
-| `forbidden` | Not allowed: a missing scope, the owner rejected a destructive call, or a sign-in step. |
+| `awaiting_confirmation` | A destructive or hitl call is waiting for the owner (below). |
+| `forbidden` | Not allowed: a missing scope, the owner rejected a destructive or hitl call, or a sign-in step. |
 | `operation_failed` | The tool's code threw, or the call ran out of time. |
 | `invalid_output` | The tool returned output its own schema doesn't allow. |
 | `invalid_request`, `conflict`, `unauthenticated`, `internal` | Bad requests to the MCP tools themselves, state conflicts (a build already running), and the rest. |
 
 **Destructive operations.** When an agent calls an operation whose `sideEffect` is `destructive`, the host holds the call and asks the owner to confirm exactly that call: the same agent, operation and input. It waits up to about a minute. If the owner confirms in time, the call runs and returns normally. If not, it returns `awaiting_confirmation` and stays on the owner's list; the agent tells the owner, and calls again with the same input once they have confirmed. A rejection is reported once, as `forbidden`. Only agents' calls are held: the owner's own calls aren't (Hewn's web client asks before running a destructive one), and neither are one tool's calls to another, which the owner granted.
+
+**Hitl operations** (since ABI 2.9) act in the owner's name outside Hewn: publishing, posting, messaging other people. They are held the same way, every time, whoever reaches them, unless the owner started the chain themselves. An agent's call of one waits as a destructive call does; once the owner confirms it, the hitl operations it calls through hitl operations alone run on that yes.
 
 **A tool's log.** `capabilities_logs` takes `{ capabilityId, n?, operation? }` (scope `invoke`, `create` or `modify`) and returns `{ capabilityId, entries }`: the tool's last `n` calls (default 20, at most 100), newest first, only `operation`'s when given (`"name"`, or `"name@2"` for the calls that asked for version 2). Each entry has `at`, `caller` (who started the call), `via` (the tools it went through to this one), `operation`, `outcome` (`"ok"`, or `"ERROR <code>: <message>"`), `ms`, and `lines`: what the tool's code printed during the call, each starting `"| "` (`console.log`, `info`, `debug`) or `"! "` (`warn`, `error`), at most 200 of 500 characters. The host keeps them as long as the owner keeps call logs (two weeks by default). Stored secrets are never in it, and a connection's sign-in step keeps no lines. A tool the agent can't see is `not_found`. Reads are recorded for the owner (Hewn shows one row per agent and tool while it keeps reading, with how many): reading the log is reading the tool.
 

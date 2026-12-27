@@ -313,8 +313,9 @@ async function wontRun(c: { call: (method: string, ...args: unknown[]) => Promis
   const words = (r.pendingGrants as string[]).filter((g) => !optional.has(g)).map(does).filter((x): x is string => !!x);
   // A connection that signs in gets its keys by signing in, not by filling them in.
   const detail = await c.call("get", id).catch(() => null);
-  const signIn = detail?.kind === "connection" && (detail.operations ?? []).some((o: { name: string }) => o.name === "connect");
-  const unset = [...r.missingConfig, ...(signIn ? [] : r.missingSecrets)] as string[];
+  const fills = signInFills(detail);
+  const signIn = (r.missingSecrets as string[]).some((n) => fills.has(n));
+  const unset = [...r.missingConfig, ...(r.missingSecrets as string[]).filter((n) => !fills.has(n))] as string[];
   return [
     r.suspended ? `${id} is suspended: ${r.suspended.reason}. It runs again once you resume it (hewn resume ${id}).` : "",
     r.unsupportedAbi ? `${id}: this version ${r.unsupportedAbi}. Upgrade Hewn, or roll it back.` : "",
@@ -801,8 +802,10 @@ async function main() {
     case "rollback":
       await owner(async (c) => {
         const [id, v] = positional();
-        const { from, to } = await c.call("rollback", id ?? "", v ? Number(v.replace(/^v/, "")) : undefined);
-        console.log(`✔ ${id}: v${from} → v${to}`);
+        const { from, to, words } = await c.call("rollback", id ?? "", v ? Number(v.replace(/^v/, "")) : undefined);
+        // The versions as Hewn shows them (#791), then the numbers this command takes, where they differ.
+        const own = `v${from} → v${to}`;
+        console.log(`✔ ${id}: ${words ?? own}${words && words !== own ? ` (to undo: hewn rollback ${id} ${from})` : ""}`);
       });
       return;
 
@@ -824,7 +827,9 @@ async function main() {
       const out = (await res.json()) as any;
       if (!res.ok) throw new Error(out.message ?? out.error);
       const { check } = out;
-      console.log(`${check.name} v${check.version}: ${check.files} files${check.sample ? `, sample data (${check.sample.calls} calls)` : ""}`);
+      // The number Hewn shows and the file carries (#784), then the one --version takes, where they differ.
+      const shown = check.shown ?? check.version;
+      console.log(`${check.name} v${shown}${shown !== check.version ? ` (--version ${check.version})` : ""}: ${check.files} files${check.sample ? `, sample data (${check.sample.calls} calls)` : ""}`);
       for (const f of check.findings) console.log(`  ${f.blocks ? "✖" : "!"} ${f.file}:${f.line}  ${f.label}: ${f.masked}`);
       if (!check.findings.length) console.log("  nothing personal or shaped like a secret found");
       console.log("  never in it: your data, secrets, settings, conversations, logs");
@@ -1409,21 +1414,21 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
   if (!id) throw new Error("usage: hewn connect <app> [--from <path>]");
   await show(id);
   const m = await c.call("get", id);
-  // A connection with a sign-in step gets its secrets by signing in, not by pasting them.
+  // A connection with a sign-in step gets the secrets it fills by signing in (those marked signIn, ABI 2.9, or all of
+  // them), not by pasting them; the rest are pasted.
   const signIn = m.kind === "connection" ? m.operations.filter((o: any) => o.name === "connect").sort((a: any, b: any) => b.version - a.version)[0] : undefined;
+  const fills = signInFills(m);
   for (const name of (await c.call("readiness", id)).missingConfig ?? []) {
     console.log();
     await setConfig(id, name);
   }
-  if (!signIn) {
-    for (const name of (await c.call("readiness", id)).missingSecrets) {
-      console.log();
-      await setOne(id, name);
-    }
+  for (const name of ((await c.call("readiness", id)).missingSecrets as string[]).filter((n) => !fills.has(n))) {
+    console.log();
+    await setOne(id, name);
   }
   console.log();
   await approve(id);
-  if (signIn && ((await c.call("readiness", id)).missingSecrets.length || flag("again"))) {
+  if (signIn && (((await c.call("readiness", id)).missingSecrets as string[]).some((n) => fills.has(n)) || flag("again"))) {
     console.log(`\nSign in to ${m.name} (your answers go to ${m.name}'s sign-in step only, never to an agent or a log):`);
     let schema = signIn.inputSchema;
     let state: string | undefined;
@@ -1442,13 +1447,25 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
       const r = await c.call("connect", id, input);
       if (r.status !== "needs_input") break;
       if (r.message) console.log(`  ${r.message}`);
+      // A device sign-in (ABI 2.9): the code to type on the service's page, then Enter once it's done there.
+      if (r.link) console.log(`  Open ${r.link}`);
+      if (r.code) console.log(`  Type this code there: ${r.code}`);
       schema = r.inputSchema ?? { type: "object", properties: {} };
       state = r.state;
+      if (!Object.keys(schema.properties ?? {}).some((n) => n !== "state")) await rl.question("  Press Enter once it's done there: ");
     }
     console.log("✔ signed in");
   }
   console.log();
   await show(id);
+}
+
+/** The secrets a connection's sign-in step fills: those marked signIn (ABI 2.9), or with none marked, all of them. */
+function signInFills(m: any): Set<string> {
+  if (m?.kind !== "connection" || !(m.operations ?? []).some((o: { name: string }) => o.name === "connect")) return new Set();
+  const secrets = (m.requires?.secrets ?? []) as { name: string; signIn?: boolean }[];
+  const marked = secrets.filter((s) => s.signIn);
+  return new Set((marked.length ? marked : secrets).map((s) => s.name));
 }
 
 async function schedules(c: PlatformClient) {

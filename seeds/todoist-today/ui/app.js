@@ -117,8 +117,12 @@
     $("today").innerHTML = shown.map(row).join("");
     $("today-n").textContent = doneN ? `${doneN} of ${shown.length} done` : today.length ? String(today.length) : "";
     const unread = data.refreshed_at === null && !data.saved;
-    $("unread").hidden = !unread;
-    $("calm").hidden = unread || today.length + overdue.length > 0;
+    // A failed read with nothing to show: the notice only, no ring of 0 left, empty Today or "Nothing left for today."
+    const blank = !!data.error && today.length + overdue.length + data.done_today.length === 0;
+    $("ring").hidden = blank;
+    $("today-group").hidden = blank;
+    $("unread").hidden = !unread || !!data.error;
+    $("calm").hidden = blank || unread || today.length + overdue.length > 0;
     drawRing(overdue.length + today.length, data.done_today.length);
     // Only a line that needs you: a sample list, or one read three hours or more ago (a refresh runs hourly).
     $("fetched").textContent = data.saved ? "These are sample tasks." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 3 * 3600000 ? `Todoist read ${ago(data.refreshed_at)}.` : "";

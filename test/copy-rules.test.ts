@@ -33,6 +33,9 @@ const POSSESSIVE = new RegExp(
   "u",
 );
 
+/** A sentence's end followed by another sentence. */
+const TWO_SENTENCES = /(?<!\b(?:e\.g|i\.e|etc|vs|incl|approx|Mr|Mrs|Ms|Dr|St|No|a\.m|p\.m)|^\s*\d+|\.\.)[.!?]["”’)]*\s+["“‘(]*\p{Lu}/u;
+
 export const RULES: { name: string; re: RegExp }[] = [
   { name: "a dot separator (layout separates)", re: /·/ },
   // A semicolon in a sentence: followed by a space and a word, or ending a string ("…; " joins).
@@ -51,6 +54,12 @@ export const RULES: { name: string; re: RegExp }[] = [
   // that's), and neither is a time phrase (today's brief, two weeks' time). Not caught: a thing in capitals at the start
   // of a label ("Bot's secret"), and a plural cut off by an interpolation (`apps' ${n}`).
   { name: "a possessive on a thing (of or from, or name it)", re: POSSESSIVE },
+  // Every line is one sentence (the owner, 2026-12-27): a description, a row's second line, a hint, a notice, a
+  // confirm's text, a toast. A sentence ends at . ! or ? before a capital. An abbreviation (e.g., i.e., etc.), a list
+  // number at the start ("1. Open") and an ellipsis don't end one. Text across elements in an HTML template string is
+  // read as one line (a line and its button), so such a pair takes copy-ok. A fold body and a tooltip are where details
+  // go, so they take copy-ok too.
+  { name: "two sentences (one per line, details behind a fold or cut)", re: TWO_SENTENCES },
 ];
 
 /** Calls and keys whose one-word string is shown: an element's text, a toast, a label. */
@@ -126,7 +135,8 @@ export function seedInfoStrings(root: string): Hit[] {
       };
       if (m.purpose) out.push({ file, line: 0, text: m.purpose });
       for (const x of m.requires?.secrets ?? [])
-        for (const text of [x.description, ...(x.steps ?? []).map((st) => st.text), x.afterSave]) if (text) out.push({ file, line: 0, text });
+        // A button on the service's own page, in bold in a step, keeps the service's words ("**Authorize hewntools**").
+        for (const text of [x.description, ...(x.steps ?? []).map((st) => st.text?.replace(/\*\*[^*]+\*\*/g, "")), x.afterSave]) if (text) out.push({ file, line: 0, text });
       for (const o of m.operations ?? []) if (o.description) out.push({ file, line: 0, text: FIRST_SENTENCE.exec(o.description.trim())?.[0] ?? o.description });
     } catch {}
     try {
@@ -173,7 +183,8 @@ const broken = (file: string, code: string) => brokenRules(file, code).map((b) =
 
 /**
  * What the web client said when the check came in, before the rest of its copy pass (#650), and what the web client
- * and the Official Apps said when the rule of no possessive on a thing came in: each a file and a string, once for each
+ * and the Official Apps said when the rules of no possessive on a thing and one sentence per line came
+ * in: each a file and a string, once for each
  * rule it breaks. A string fixed can come off the list (until it does, the check notes it), and a new one never goes on
  * it. The web client's copy pass (#650) and the Official Apps' sweep empty it, and then #654 is done.
  */
@@ -231,6 +242,12 @@ test("the check catches each rule in a string or a page, and lets code, markup a
     [`h("p", {}, "Your site’s address")`, "a possessive"],
     [`h("p", {}, "Your apps’ lines")`, "a possessive"],
     [`h("p", {}, "Open the re-run's log")`, "a possessive"],
+    [`toast("Couldn't connect. Try again.")`, "two sentences"],
+    [`h("p", {}, "Delete it? It can't be undone.")`, "two sentences"],
+    [`h("p", {}, "Saved! It runs tomorrow.")`, "two sentences"],
+    ['h("p", {}, `${n} apps. Open one`)', "two sentences"],
+    [`h("p", {}, "Upgrade to 0.5.0. Then restart")`, "two sentences"],
+    [`h("p", {}, "Open “Settings.” Then go")`, "two sentences"],
   ] as const) assert.match(caught(code).join("\n"), new RegExp(`^${rule}`), code);
   // Words that only look like CSS, escapes, entities and a "<" that isn't markup are still read.
   assert.match(caught(`toast("Size: up to 5 MB; an app's file")`).join(), /^a semicolon/);
@@ -241,6 +258,8 @@ test("the check catches each rule in a string or a page, and lets code, markup a
   assert.match(caught(`h("p", {}, "Needs your authorization.")`).join(), /^Authorize/);
   assert.match(caught(`<p>Done&middot;2</p>`, "x.html").join(), /^a dot separator/);
   assert.match(caught(`<p>Done today · 2</p>`, "x.html").join(), /^a dot separator/);
+  assert.match(caught(`<p>Done. Next</p>`, "x.html").join(), /^two sentences/);
+  assert.match(caught(`<button title="Saved. Open it">OK</button>`, "x.html").join(), /^two sentences/);
   assert.match(caught(`<button aria-label="Authorize it">OK</button>`, "x.html").join(), /^Authorize/);
   assert.match(caught(`<script>el.textContent = "Open the screen";</script>`, "x.html").join(), /^screen/);
   // Code: compared, one-word strings handed to code, markup, entities, CSS, data URLs, a page's own script and style.
@@ -256,12 +275,17 @@ test("the check catches each rule in a string or a page, and lets code, markup a
     'img.src = `data:image/png;base64,${b}`',
     `h("p", {}, "Done today")`,
     'h("div", { style: `height: ${h}px; width: ${w}px` })',
-    `h("p", {}, "Add it to your Home Screen. A screen reader reads it.")`,
+    `h("p", {}, "Add it to your Home Screen, and a screen reader reads it.")`,
     `h("p", {}, "Face ID or the screen lock")`,
-    `h("p", {}, "Follow Ghost's guide. Today's brief is sent. It's done, and that's all.")`,
+    `h("p", {}, "Follow Ghost's guide, so today's brief is sent and it's done, and that's all.")`,
     `h("p", {}, "The owner's note, and someone else's work, kept since yesterday's run")`,
-    `h("p", {}, "It’s here. Let’s see what's there and here's why. Claude Code's guide, the iPhone's lock, users' notes, in two weeks' time.")`,
+    `h("p", {}, "It’s here, so let’s see what's there and here's why: Claude Code's guide, the iPhone's lock, users' notes, in two weeks' time.")`,
     `h("p", {}, "Open 'Settings' and then Apps")`,
+    `h("p", {}, "Pick a style, e.g. Brief, or i.e. Plain, etc. Then more")`,
+    `h("p", {}, "1. Open it, then press Done")`,
+    `h("p", {}, "Saving… Done, so ask Dr. Lee at 9 a.m. Then go")`,
+    `h("p", {}, "Saving... Done")`,
+    `h("p", {}, "No brief sent yet, so send one from Daily Brief.")`,
     `// copy-ok: an example of the old words\nh("p", {}, "Open its screen")`,
   ]) assert.deepEqual(caught(code), [], code);
   assert.deepEqual(caught(`<style>a { color: red; }</style><script>if (a === null) b();</script><p>Done&nbsp;today</p>`, "x.html"), []);
@@ -286,7 +310,7 @@ test("what Hewn shows from an Official App beside its page is checked: Info, the
       JSON.stringify({
         purpose: "Keep plants and its notes",
         operations: [{ description: "List a plant's waterings. Its rest, for agents, isn't read." }],
-        requires: { secrets: [{ description: "The bot's secret", steps: [{ text: "Copy Ghost's key" }] }] },
+        requires: { secrets: [{ description: "The bot's secret", steps: [{ text: "Copy Ghost's key" }, { text: "Choose **Authorize Ghost** there." }] }] },
       }),
     );
     writeFileSync(join(root, "seeds", "x", ".hub", "listing.json"), JSON.stringify({ versions: [{ line: "Your apps' lines" }, { line: "Find a place by name" }], summary: { findings: [{ title: "A task's text", detail: "Kept" }] }, secret: { kind: "From BotFather · in Telegram" } }));

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Activity: All · Builds · Calls · Access.
-import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip, rememberSchedules, cadenceWords, opWords } from "../kit.js";
+import { actorLabel, ago, api, callerOf, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip, rememberSchedules, cadenceWords, opWords } from "../kit.js";
 import { scopeSentence } from "./agents.js";
 import { changeLine } from "./brief.js";
 import { askedBy, buildModelWords, chargeWords, kindWord, LIVE_BUILD, milestones, mmss, retryable, unresolvedFailures, waitingPill } from "./build.js";
@@ -110,7 +110,7 @@ function activityRow(g, all, showCap) {
       text = on(appOp(ref, c.operation), c.outcome === "ok" ? "" : /timed? ?out/i.test(c.outcome) ? "timed out" : "failed", c.lineCount ? h("span", { class: "faint" }, `${c.lineCount} ${c.lineCount === 1 ? "line" : "lines"}`) : "", modelNote);
     } else {
       dot = errors.length === g.items.length ? "danger" : errors.length ? "warn" : "ok";
-      text = on(`${who} made ${g.items.length} calls`, ref && ["to", ref], errors.length ? h("span", { class: "faint" }, `${errors.length} failed`) : "", modelNote);
+      text = on(`${who} made ${g.items.length} calls${ref ? " to" : ""}`, ref, errors.length ? h("span", { class: "faint" }, `${errors.length} failed`) : "", modelNote);
     }
     // The row opens to each call: why it failed, how long it took and what its code printed (read when the row first
     // opens). A lone call that went fine and printed nothing has nothing more to show.
@@ -166,6 +166,8 @@ function activityRow(g, all, showCap) {
     text = on(words[g.outcome] ?? g.outcome, ref);
   } else if (g.kind === "authority") {
     const subject = actorLabel(g.subject, all);
+    // A call that waited: an agent asked for it, else it came from a page, the owner's Run or a schedule (callerOf).
+    const waited = callerOf({ agentId: g.subject }, all, { words: cadenceWords });
     const words = {
       agent_connected: () => ((dot = "ok"), on(`Connected ${subject}`, g.detail && h("span", { class: "faint" }, g.detail))),
       agent_declined: () => on(`Declined ${g.subject}`),
@@ -184,8 +186,10 @@ function activityRow(g, all, showCap) {
       build_approved: () => ((dot = "ok"), on(`Approved ${subject}'s change`, ref && ["to", ref])),
       build_rejected: () => on(`Declined ${subject}'s change`, ref && ["to", ref]),
       signed_in: () => ((dot = "ok"), on("Signed in", ref && ["to", ref])),
-      destructive_confirmed: () => ((dot = "warn"), on(`Let ${subject} run`, appOp(ref, g.detail))),
-      destructive_rejected: () => on(`Stopped ${subject} running`, appOp(ref, g.detail)),
+      // A call that waited (an agent's destructive one, or a hitl one from a page, the owner's Run or a schedule): named
+      // for where it came from, as its sheet named it, not "You".
+      destructive_confirmed: () => ((dot = "warn"), waited.agent ? on(`Let ${subject} run`, appOp(ref, g.detail)) : on("Allowed", appOp(ref, g.detail), waited.from)),
+      destructive_rejected: () => (waited.agent ? on(`Stopped ${subject} running`, appOp(ref, g.detail)) : on("Stopped", appOp(ref, g.detail), waited.from)),
       models_set: () => {
         const [first, ...tiers] = (g.detail ?? "").split("\n");
         if (tiers.length) expand = rowDetail(tiers.map((t) => h("div", { class: "row-detail-item" }, t)));

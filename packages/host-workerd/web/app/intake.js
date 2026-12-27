@@ -1376,7 +1376,7 @@ function proposalCard(kind, list, ctx) {
     const p = preview(d);
     // What it builds on, needs and runs: always in view (the raw spec or brief stays behind "Show spec" or "Show brief").
     const block = h("div", { class: "inset-block stack-sm" }, details(r));
-    const name = kind === "widgets" ? d.title : kind === "schedules" ? d.operation : mode === "modify" ? [`${cap.name} `, verChip(ctx.nextVersion ?? (cap.version ?? 0) + 1, { of: cap })] : d.name;
+    const name = kind === "widgets" ? d.title : kind === "schedules" ? opWords(d.operation) : mode === "modify" ? [`${cap.name} `, verChip(ctx.nextVersion ?? (cap.version ?? 0) + 1, { of: cap })] : d.name;
     // A change's brief says what it changes in the block below, not raw here.
     const purpose = kind === "widgets" ? d.shows : kind === "schedules" ? cadenceText(d.cadence) : mode === "modify" ? !briefOf(d).CHANGES && d.request : d.purpose;
     // A plain card names its template; a widget the tool draws has its sizes only.

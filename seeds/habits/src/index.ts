@@ -2,8 +2,8 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
-/** What an operation gets: its database, and the owner's time zone and language (ABI 2.9). */
-type Ctx = { db: DatabaseSync; timeZone?: string; locale?: string };
+/** What an operation gets: its database, the owner's time zone and language, and `sample` on a sample replay's calls, whose habits are marked for Remove sample data (ABI 2.9). */
+type Ctx = { db: DatabaseSync; sample?: boolean; timeZone?: string; locale?: string };
 type HabitRow = { id: string; name: string };
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -57,9 +57,9 @@ function day(db: DatabaseSync, date: string) {
 }
 
 export const operations = {
-  "add_habit@1"(input: { name: string }, { db }: Ctx) {
+  "add_habit@1"(input: { name: string }, { db, sample }: Ctx) {
     const habitId = randomUUID();
-    db.prepare("INSERT INTO habits (id, name, created_at) VALUES (?, ?, ?)").run(habitId, input.name, new Date().toISOString());
+    db.prepare("INSERT INTO habits (id, name, created_at, sample) VALUES (?, ?, ?, ?)").run(habitId, input.name, new Date().toISOString(), sample ? 1 : 0);
     return { habitId };
   },
 
@@ -88,8 +88,21 @@ export const operations = {
     const h = habit(db, input.habitId);
     const name = input.name.trim();
     if (!name) throw new Error("A habit needs a name.");
-    db.prepare("UPDATE habits SET name = ? WHERE id = ?").run(name, h.id);
+    // A sample habit the owner renames is theirs from then on: Remove sample data leaves it.
+    db.prepare("UPDATE habits SET name = ?, sample = 0 WHERE id = ?").run(name, h.id);
     return { habitId: h.id, name };
+  },
+
+  "sample_rows@1"(_input: Record<string, never>, { db }: Ctx) {
+    // What remove_sample_data deletes: not a sample habit the owner checked in (it stays).
+    return { rows: Number((db.prepare("SELECT COUNT(*) AS n FROM habits WHERE sample = 1 AND id NOT IN (SELECT habit_id FROM check_ins)").get() as { n: number }).n) };
+  },
+
+  // The sample habits, unless the owner checked one in: a habit with their days is theirs, and stays.
+  "remove_sample_data@1"(_input: Record<string, never>, { db }: Ctx) {
+    db.prepare("UPDATE habits SET sample = 0 WHERE sample = 1 AND id IN (SELECT habit_id FROM check_ins)").run();
+    const habits = Number(db.prepare("DELETE FROM habits WHERE sample = 1").run().changes);
+    return { removed: habits, habits };
   },
 
   // A habit and every check-in it has: they go together.

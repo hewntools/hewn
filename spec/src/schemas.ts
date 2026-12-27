@@ -34,6 +34,13 @@ export const MANIFEST_SCHEMA: JSONSchema = {
     license: { type: "string", minLength: 1, maxLength: 200, pattern: "^[A-Za-z0-9(][A-Za-z0-9.+() -]*$" },
     // The service's own site, for a connection's page (ABI 2.9): https only.
     link: { type: "string", minLength: 9, maxLength: 300, pattern: "^https://[^\\s]+$" },
+    // The operations that count and remove its sample data's rows (ABI 2.9), each "name@N".
+    sampleData: {
+      type: "object",
+      required: ["count", "remove"],
+      additionalProperties: false,
+      properties: { count: { type: "string", pattern: "^[a-z][a-z0-9_]*@[1-9][0-9]*$" }, remove: { type: "string", pattern: "^[a-z][a-z0-9_]*@[1-9][0-9]*$" } },
+    },
     source: {
       type: "object",
       required: ["id", "version", "hash", "from"],
@@ -75,6 +82,10 @@ export const MANIFEST_SCHEMA: JSONSchema = {
                 },
               },
               afterSave: { type: "string", minLength: 1, maxLength: 300 },
+              label: { type: "string", minLength: 1, maxLength: 40 },
+              optional: { type: "boolean" },
+              operations: { type: "array", minItems: 1, uniqueItems: true, items: { type: "string", pattern: "^[a-z][a-z0-9_]*@[0-9]+$" } },
+              signIn: { type: "boolean" },
             },
           },
         },
@@ -140,10 +151,17 @@ export const MANIFEST_SCHEMA: JSONSchema = {
           inputSchema: { type: "object" },
           outputSchema: { type: "object" },
           sideEffect: { enum: [...SIDE_EFFECTS] },
+          hitl: { type: "boolean" },
           deprecated: {
             type: "object",
             additionalProperties: false,
             properties: { replacement: { type: "string", pattern: "^([a-z0-9][a-z0-9-]*/)?[a-z][a-z0-9_]*@[0-9]+$" }, note: { type: "string", maxLength: 500 } },
+          },
+          confirm: {
+            type: "object",
+            required: ["title"],
+            additionalProperties: false,
+            properties: { title: { type: "string", minLength: 1, maxLength: 80 }, summary: { type: "string", minLength: 1, maxLength: 120 }, action: { type: "string", minLength: 1, maxLength: 20 } },
           },
         },
       },

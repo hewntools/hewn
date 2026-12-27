@@ -103,6 +103,7 @@ Everything an Official App keeps for you can be deleted, on its page and by an a
 - Something that holds more, such as a plant with its history or a kid with their quotes, has **Delete…** in its ⋯ menu. It asks first and says what goes with it.
   - In Kid Quotes, open **Add a kid** to see your kids, each with its ⋯ menu.
   - In Gift Ideas, an occasion of your own has its ✕ in **Coming up**, and in its person's sheet. One that isn't anyone's, such as an anniversary, is under **Shared occasions**, below People.
+- To take away only the sample data, use [Remove sample data](sharing.md#remove-sample-data). What you added stays.
 - To empty an app, sample data and all, use [Start over](sharing.md#start-over).
 
 ### Updates
@@ -143,7 +144,7 @@ Each row has one action. **Activity** in the Inbox shows what just happened, and
 
 ![The Inbox open over Home: a failed build to show, an agent that wants to connect, an app that wants to reach a host, and a connection to sign in to again, each a row that opens it, then what just happened](images/inbox.png)
 
-One thing doesn't wait in the Inbox: an agent's call to a *destructive* operation (deleting runs, say). A banner shows on every page until you allow it once or stop it, and the tab's title counts the calls waiting ("(3) Hewn"). **Allow all** lets several of the same operation from one agent run.
+Two kinds of call don't wait in the Inbox: an agent's call to a *destructive* operation (deleting runs, say), and any call to a *hitl* operation (posting an issue on GitHub, say) that you didn't start yourself. A banner shows on every page until you allow each call or stop it, and the title of the tab counts the calls waiting ("(3) Hewn"). **Allow all** lets several destructive calls of the same operation from one agent run. You allow a hitl call one at a time.
 
 <a id="a-tools-page"></a>
 <a id="an-apps-page"></a>
@@ -160,7 +161,7 @@ One thing doesn't wait in the Inbox: an agent's call to a *destructive* operatio
   - A site the app tried to reach but wasn't built for shows here too, marked **blocked**: its name, then "Tried to reach it 3 times today". **Allow…** saves a new version of the app that declares the site, so its next call can reach it. The version is in its [versions](building-tools.md#versions), and going back to the one before undoes it. **Revoke** on the site's row stops the app, as for any host it declares, so go back a version instead. Later versions keep the site like any host the app declares. **Ignore** puts the row away (an app keeps at most 20 of these rows, so an old ignored one can come back once all are ignored). Allow never takes a pattern, a bare `*`, an address or a name on your own network. If the app should reach sites you pick, a setting for the site is the better fix: **Change it** and ask for one.
   - The model's row has its tier (or **A specific model…**) in a menu, what it spent this month, and its own monthly cap ([Models](models.md))
 - **Agents:** a switch for each connected agent: whether it can use this app. Off keeps an agent that sees every app away from this one, and on gives it to an agent limited to some apps ([Connecting agents](agents.md#what-agents-can-do))
-- **Data:** how many rows it keeps, when it last wrote, **Export**, and **Start over** (empty it, keep the app: [Sharing apps](sharing.md#start-over))
+- **Data:** how many rows it keeps, when it last wrote, **Export**, **Remove sample data** while some is left ([Sharing apps](sharing.md#remove-sample-data)), and **Start over** (empty it, keep the app: [Sharing apps](sharing.md#start-over))
 - **Schedules:** a switch each, **+ Add schedule**, and **Why** under a failed run, which opens to the reason, **Try again** (one run now, as the schedule runs. If it works, one paused after failing stays paused until you switch it on)
 - **Widgets:** the widgets themselves, at the size they have on Home (else their largest, and **S M L**, with **XS** for a strip, shows the others), and **Add to Home**
 - **Instructions:** standing rules for this app's builds, removed or added in place ([Building apps](building-tools.md#instructions))

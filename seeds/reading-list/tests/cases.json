@@ -52,5 +52,7 @@
   { "name": "no cover is kept yet", "operation": "get_covers", "input": { "bookIds": ["persuasion", "nope"] }, "expect": { "covers": [] } },
   { "name": "null clears the ISBN", "operation": "set_isbn", "input": { "bookId": "persuasion", "isbn": null }, "expect": { "isbn": null, "cover": null } },
   { "name": "a book with no ISBN has no cover to fetch", "operation": "fetch_cover", "input": { "bookId": "persuasion" }, "expect": { "cover": null } },
-  { "name": "an unknown book's ISBN", "operation": "set_isbn", "input": { "bookId": "nope", "isbn": null }, "expectError": true }
+  { "name": "an unknown book's ISBN", "operation": "set_isbn", "input": { "bookId": "nope", "isbn": null }, "expectError": true },
+  { "name": "nothing added here came from the sample data", "operation": "sample_rows", "version": 1, "input": {}, "expect": { "rows": 0 } },
+  { "name": "removing the sample data leaves what you added", "operation": "remove_sample_data", "version": 1, "input": {}, "expect": { "removed": 0, "books": 0 } }
 ]

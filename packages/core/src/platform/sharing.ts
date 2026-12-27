@@ -41,6 +41,8 @@ export interface ShareCheck {
   id: string;
   name: string;
   version: number;
+  /** The number the owner sees on it, and that the file carries (#784): `version` is Hewn's own (`hewn share --version`). */
+  shown: number;
   versions: number[];
   files: number;
   findings: Finding[];
@@ -80,10 +82,14 @@ export interface ShareLicense {
 }
 
 /**
- * What a tool's calls to another one do, from that tool's own operations: "read" when every one it calls only reads,
- * "write" when any writes or deletes; null when you don't have that tool with all of them (nothing to say yet).
+ * What a tool's calls to another one do, from that tool's own operations, the strongest of them: "destructive" when one
+ * deletes, else "write" when one writes, else "read"; null when you don't have that tool with all of them (nothing to
+ * say yet). Whether one is hitl (ABI 2.9) isn't said here: that shows on the operation's own row.
  */
-export type CallEffect = "read" | "write" | null;
+export type CallEffect = "read" | "write" | "destructive" | null;
+
+/** Side effects from the mildest up: what a tool's calls to another one do is the strongest among them (effectOf). */
+const EFFECT_RANK = ["read", "write", "destructive"] as const;
 
 /** A card in Official Tools (Q2): enough to choose, and whether you have it. */
 export interface HubCard {
@@ -116,7 +122,7 @@ export interface HubCard {
 export interface HubDetail extends HubCard {
   purpose: string;
   summary: BundleSummary;
-  operations: { name: string; description: string; sideEffect: string }[];
+  operations: { name: string; description: string; sideEffect: string; hitl?: true }[];
   versions: HubListing["versions"];
   /** A connection that asks for a secret: the secret, in Hewn's words (its page's Secret card). */
   secretCard: ListingSecret | null;
@@ -191,7 +197,7 @@ export interface BundlePreview {
   files: number;
   /** Its name, or the first free "Name 2", "Name 3"… */
   suggestedName: string;
-  operations: { name: string; description: string; sideEffect: string }[];
+  operations: { name: string; description: string; sideEffect: string; hitl?: true }[];
   /** Its tile: the manifest's hue and saturation, and its 5×5 glyph (ui/icon.svg) when it has one. */
   icon: { hue: number | null; saturation: number | null; glyph: Cells | null };
 }
@@ -258,6 +264,33 @@ export function readable(all: Files): Omit<SummaryInput, "manifest"> {
   return { files, cut };
 }
 
+const ACRONYMS = new Set(["API", "ID", "URL", "SSH", "AWS", "IMAP", "SMTP", "HTTP", "HTTPS", "PAT", "OAUTH"]);
+/**
+ * A secret by the person's words, not its variable's, as the web says it (secret-words.js keyName): WEBHOOK_TOKEN is
+ * "Webhook token", GITHUB_TOKEN of GitHub "GitHub token". A word that is the app's name is written as the app writes it.
+ */
+export function secretWords(name: string, app = ""): string {
+  const own = new Map(app.split(/\s+/).filter(Boolean).map((w) => [w.toUpperCase(), w]));
+  const whole = app.replace(/\s+/g, "").toUpperCase();
+  const said = name.split(/[_\s]+/).filter(Boolean).map((word, k) => {
+    const w = word.toUpperCase();
+    if (whole && k === 0 && w === whole) return app;
+    if (own.has(w)) return own.get(w)!;
+    if (ACRONYMS.has(w)) return w === "OAUTH" ? "OAuth" : w;
+    return k === 0 ? w[0] + w.slice(1).toLowerCase() : w.toLowerCase();
+  });
+  return said.join(" ") || name;
+}
+
+/** One of an app's secrets by its own part, its app's name in front of it gone (secret-words.js ownPart): TALLY_WEBHOOK_TOKEN of Tally is "Webhook token". */
+export function secretOwnPart(name: string, app = ""): string {
+  const parts = app.split(/\s+/).filter(Boolean).map((w) => w.toUpperCase());
+  const words = name.split(/[_\s]+/).filter(Boolean);
+  const up = words.map((w) => w.toUpperCase());
+  const cut = parts.length && up[0] === parts.join("") ? 1 : parts.length && parts.every((w, i) => up[i] === w) ? parts.length : 0;
+  return secretWords(words.length > cut ? words.slice(cut).join("_") : name, app);
+}
+
 export class Sharing extends Domain {
   // ---------- Share… ----------
 
@@ -277,6 +310,7 @@ export class Sharing extends Domain {
       id: capabilityId,
       name: cap.displayName ?? cap.name,
       version: v,
+      shown: this.platform.shownNumber(capabilityId, v),
       versions: this.registry.versions(capabilityId).map((x) => x.version),
       files: Object.keys(files).length,
       findings,
@@ -328,12 +362,12 @@ export class Sharing extends Domain {
   async shareBundle(owner: Agent, capabilityId: string, version?: number): Promise<{ name: string; bundle: Uint8Array }> {
     const check = refuseBlocked(await this.shareCheck(owner, capabilityId, version));
     this.registry.setKv(licenseKey(capabilityId), check.license.id);
-    this.registry.addLifecycleEvent(capabilityId, "share", `v${check.version} as a file${licenseWords(check.license.id)}`, owner.id);
+    this.registry.addLifecycleEvent(capabilityId, "share", `v${this.platform.shownNumber(capabilityId, check.version)} as a file${licenseWords(check.license.id)}`, owner.id);
     return this.packShare(capabilityId, check.version);
   }
 
   /**
-   * A version as a bundle, with the sidecar saying which tool and version it is, under its license: the manifest's
+   * A version as a bundle, with the sidecar saying which tool and version it is (the number the owner sees, #784), under its license: the manifest's
    * `license` (with ABI 2.7) and a LICENSE file with the copyright line; all rights reserved writes neither.
    */
   private async packShare(capabilityId: string, version: number): Promise<{ name: string; bundle: Uint8Array }> {
@@ -348,7 +382,7 @@ export class Sharing extends Domain {
     const original = files.LICENSE ? text(files.LICENSE) : undefined;
     const file = license.id === NO_LICENSE ? undefined : licenseFile(license.id, { year: new Date().getUTCFullYear(), toolName: manifest.name, ...(license.holder && !license.elsewhere ? { holder: license.holder } : {}) });
     if (file && (!original || license.id !== row.manifest.license)) files.LICENSE = bytes(original ? `${file}\n\n${KEPT_LICENSE}\n\n${original}` : file);
-    const sidecar: Sidecar = { format: BUNDLE_FORMAT, hewn: this.platform.version ?? "dev", abi: abiOf(manifest), exportedAt: new Date().toISOString(), tool: { id: capabilityId, version, hash: row.contentHash } };
+    const sidecar: Sidecar = { format: BUNDLE_FORMAT, hewn: this.platform.version ?? "dev", abi: abiOf(manifest), exportedAt: new Date().toISOString(), tool: { id: capabilityId, version: this.platform.shownNumber(capabilityId, version), hash: row.contentHash } };
     return { name: `${capabilityId}.hewn.zip`, bundle: packBundle(files, sidecar) };
   }
 
@@ -368,7 +402,7 @@ export class Sharing extends Domain {
     const id = randomToken(9);
     this.registry.insertShareLink({ id, tokenHash: sha256(token), capabilityId, version: check.version, expiresAt: days === null ? null : new Date(Date.now() + days * 86400_000).toISOString() });
     this.registry.setKv(licenseKey(capabilityId), check.license.id);
-    this.registry.addLifecycleEvent(capabilityId, "share", `v${check.version} as a link (${days === null ? "until revoked" : `${days} ${days === 1 ? "day" : "days"}`})${licenseWords(check.license.id)}`, owner.id);
+    this.registry.addLifecycleEvent(capabilityId, "share", `v${this.platform.shownNumber(capabilityId, check.version)} as a link (${days === null ? "until revoked" : `${days} ${days === 1 ? "day" : "days"}`})${licenseWords(check.license.id)}`, owner.id);
     return { token, link: this.registry.shareLinks(capabilityId).find((l) => l.id === id)! };
   }
 
@@ -386,7 +420,7 @@ export class Sharing extends Domain {
     const link = this.registry.shareLinks(capabilityId).find((l) => l.id === id);
     if (!link) throw new PlatformError("not_found", "That link has stopped already (revoked or expired).");
     this.registry.revokeShareLinks(capabilityId, id);
-    this.registry.addLifecycleEvent(capabilityId, "share", `link to v${link.version} revoked`, owner.id);
+    this.registry.addLifecycleEvent(capabilityId, "share", `link to v${this.platform.shownNumber(capabilityId, link.version)} revoked`, owner.id);
   }
 
   /**
@@ -433,13 +467,17 @@ export class Sharing extends Domain {
       const name = c.displayName ?? c.name;
       for (const [k, value] of Object.entries(this.registry.config(c.id))) out.push({ value, label: `your ${name} setting ${k}`, kind: "setting" });
       const m = this.registry.getVersion(c.id, c.activeVersion!)?.manifest;
-      // Named as the web names them: "your Notion secret". An app with two or more numbers them in their order, as its
-      // Allowed to does ("your Tally secret 2"), for the owner to know which one to change.
+      // Named as the web names them: "your Notion secret". An app with two or more says which, by its name in words
+      // ("your Tally secret (Webhook token)"), for the owner to know which one to change.
+      // One with a name of its own (ABI 2.9 `label`, "Secret for posting") is called by it ("your GitHub secret for
+      // posting") and isn't counted among the others.
       const secrets = m?.requires?.secrets ?? [];
-      secrets.forEach((s, i) => {
+      const plain = secrets.filter((s) => !s.label);
+      for (const s of secrets) {
         const value = this.secrets.get(c.id, s.name);
-        if (value) out.push({ value, label: `your ${name} secret${secrets.length > 1 ? ` ${i + 1}` : ""}`, kind: "secret" });
-      });
+        const own = s.label ? (/^secret /i.test(s.label) ? ` ${s.label.slice(7)}` : ` (${s.label})`) : "";
+        if (value) out.push({ value, label: `your ${name} secret${own || (plain.length > 1 ? ` (${secretOwnPart(s.name, name)})` : "")}`, kind: "secret" });
+      }
     }
     for (const p of MODEL_PROVIDERS) {
       const value = this.secrets.get(MODEL_KEYS, p);
@@ -765,12 +803,13 @@ export class Sharing extends Domain {
   private effectOf(c: { id: string; operations: string[] }): CallEffect {
     if (!this.offersAll(c)) return null;
     const ops = this.activeManifest(this.d.grants.standIn(c.id)).operations;
-    return c.operations.every((op) => {
+    // An operation it doesn't know counts as a write, as it always did.
+    const rank = (op: string) => {
       const [name, v] = op.split("@");
-      return ops.find((o) => o.name === name && o.version === Number(v))?.sideEffect === "read";
-    })
-      ? "read"
-      : "write";
+      const i = EFFECT_RANK.indexOf(ops.find((o) => o.name === name && o.version === Number(v))?.sideEffect as (typeof EFFECT_RANK)[number]);
+      return i < 0 ? 1 : i;
+    };
+    return EFFECT_RANK[Math.max(0, ...c.operations.map(rank))];
   }
 
   /** Whether you have this tool with every operation another one calls (what validation holds a build to). */
@@ -824,7 +863,7 @@ export class Sharing extends Domain {
       for (const [i, c] of calls.entries()) {
         await breathe();
         try {
-          await this.d.validation.replayCall(v.row.manifest, target, c);
+          await this.d.validation.replayCall(v.row.manifest, target, c, undefined, true);
         } catch (e) {
           const failed = { index: i, operation: c.operation, error: (e as Error).message };
           this.registry.addLifecycleEvent(capabilityId, "sample", `Sample data stopped after ${i} of ${calls.length} ${calls.length === 1 ? "call" : "calls"}\n${opName(c.operation)} didn't run: ${failed.error}`, actor);
@@ -981,8 +1020,8 @@ function shelfTool(shelf: ShelfTool[], id: string): ShelfTool {
 }
 
 /** Its operations as a person reads them: the newest version of each (deprecated ones left out), in the manifest's order. */
-function newestOperations(m: CapabilityManifest): { name: string; description: string; sideEffect: string }[] {
-  return [...newestByName(m.operations.filter((o) => !o.deprecated)).values()].map((o) => ({ name: o.name, description: o.description ?? "", sideEffect: o.sideEffect }));
+function newestOperations(m: CapabilityManifest): { name: string; description: string; sideEffect: string; hitl?: true }[] {
+  return [...newestByName(m.operations.filter((o) => !o.deprecated)).values()].map((o) => ({ name: o.name, description: o.description ?? "", sideEffect: o.sideEffect, ...(o.hitl ? { hitl: true as const } : {}) }));
 }
 
 /** An operation in words, for the owner: "add_item@1" → "Add item". */

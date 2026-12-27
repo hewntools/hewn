@@ -183,7 +183,7 @@ const SERVICES = [
     shows: "Follow issues across your repositories, with your own notes and priorities.",
     lede: "Your GitHub issues show up in an app on Home.",
     key: "the GitHub secret",
-    reaches: "api.github.com",
+    reaches: ["api.github.com", "github.com"],
     access: "Issues in the repositories you follow are read.",
     data: "Your repositories",
     keeps: "Your notes and priorities",
@@ -456,7 +456,7 @@ const SCREENS = {
             { class: "svc", "aria-pressed": String(x === pick), onclick: () => ((pick = x), drawCards()) },
             el("div", { class: "svc-head" }, tile(x.glyph, x.hue, 36, x.s), el("div", { class: "col" }, el("b", {}, x.name), el("span", { class: "small muted" }, x.toolId ? ref(x.toolGlyph, x.toolHue, x.tool) : "In Connections"))),
             el("p", {}, x.toolId ? x.shows : "Connect it, then build an app on it."),
-            el("span", { class: "asks" }, el("span", {}, `asks for ${x.key}`), el("span", {}, "reaches ", el("span", { class: "host", title: x.reaches }, x.reaches))),
+            el("span", { class: "asks" }, el("span", {}, `asks for ${x.key}`), el("span", {}, "reaches ", ...[].concat(x.reaches).flatMap((r, i) => [...(i ? [" and "] : []), el("span", { class: "host", title: r }, r)]))),
           ),
         ),
       );
@@ -693,6 +693,7 @@ const SCREENS = {
         "details",
         { class: "fine" },
         el("summary", {}, "What the stops mean"),
+        // copy-ok: a fold body, where details go
         el("p", { class: "small muted" }, "Say you ask Claude Code to ", el("q", {}, "add a weekly chart to my issue tracker"), ". Claude Code writes the change, then it's checked: the tests must pass and none of your data may be lost."),
         el("ul", { class: "small muted" }, ...STYLES.map((s) => meaning(s.name, s.line))),
         el("ul", { class: "small muted" }, meaning("Code read", "Your builder reads the change and says what it does with your data."), meaning("Second look", "For a new app, the page gets a critique, then the details.")),

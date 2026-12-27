@@ -1564,7 +1564,12 @@ export class Builds extends Domain {
     requireOwner(owner);
     const days = Math.min(365, Math.max(1, Number(opts.days) || 30));
     const builds = this.registry.buildsSince(new Date(Date.now() - days * 86400_000).toISOString());
-    const rollbacks = this.registry.lifecycleEvents(2000).filter((e) => e.action === "rollback");
+    // A restore's own from: the record's (#791), or, in a line from before it, the number the words start with (then
+    // always Hewn's own).
+    const rollbacks = this.registry
+      .lifecycleEvents(2000)
+      .filter((e) => e.action === "rollback")
+      .map((e) => ({ ...e, from: typeof e.data?.from === "number" ? e.data.from : Number(/^v(\d+) →/.exec(e.detail)?.[1]) }));
     const within = (from: string, to: string, hours: number) => {
       const d = Date.parse(to) - Date.parse(from);
       return d >= 0 && d <= hours * 3600_000;
@@ -1591,7 +1596,7 @@ export class Builds extends Domain {
         signals: {
           fixed: later.some((x) => retry(x) && x.status === "promoted"),
           changedSoon: live && later.some((x) => !retry(x) && !x.request.retryOf && !x.request.autoRetryOf && within(b.updatedAt, x.createdAt, 24)),
-          restored: live && b.resultVersion !== null && rollbacks.some((e) => e.capabilityId === b.capabilityId && e.detail.startsWith(`v${b.resultVersion} →`) && within(b.updatedAt, e.at, 7 * 24)),
+          restored: live && b.resultVersion !== null && rollbacks.some((e) => e.capabilityId === b.capabilityId && e.from === b.resultVersion && within(b.updatedAt, e.at, 7 * 24)),
           deletedSoon: live && !!b.archivedAt && within(b.updatedAt, b.archivedAt, 24),
         },
       };
@@ -2050,11 +2055,11 @@ export class Builds extends Domain {
     const nameOf = (a: string) => this.agentStore.list().find((x) => x.id === a)?.name;
     for (const a of locked) locks[a] = { buildId: build.id, capabilityId: build.capabilityId, at: now, keys: [...new Set(keys)], ...(nameOf(a) ? { agentName: nameOf(a) } : {}) };
     this.registry.setKv("keylocks", locks);
-    // Which secret, as the Inbox names it ("Your Tally secret 2"); "One of your secrets" only when Hewn can't say.
+    // Which secret, as the Inbox names it ("Your Tally secret (Webhook token)"); "One of your secrets" only when Hewn can't say.
     const said = secretsWords([...new Set(keys)]);
     for (const a of locked) {
       const name = nameOf(a) ?? "an agent";
-      this.registry.addLifecycleEvent(build.capabilityId, "key-lock", `${said ? `Your ${said.words}` : "One of your secrets"} turned up in work by ${name}, so ${name} waits until you look`, a);
+      this.registry.addLifecycleEvent(build.capabilityId, "key-lock", `${said ? `Your ${said}` : "One of your secrets"} turned up in work by ${name}, so ${name} waits until you look`, a);
       this.logger(`agent ${a} locked out of building: build ${build.id}, which carries on from its work, held one of the owner's stored keys`);
     }
     // Their other builds in flight stop (queued, waiting, building); one already validating meets the lock there.
@@ -2304,8 +2309,6 @@ export class Builds extends Domain {
       ...a,
       settings: a.settings.filter((s) => set[s.name] === undefined),
       keys: a.keys.filter((k) => !known || this.secrets.get(b.capabilityId, k.name) === undefined),
-      // All of them, set or not: one of two or more is numbered among them, as on the app's page.
-      ...(a.keys.length > 1 ? { secretNames: a.keys.map((k) => k.name) } : {}),
       ...(modelProblem ? { modelProblem } : {}),
       ...(Object.keys(hosts).length ? { hosts } : {}),
       ...(Object.keys(ops).length ? { ops } : {}),

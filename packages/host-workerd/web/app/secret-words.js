@@ -23,19 +23,28 @@ export function keyName(name, tool = "") {
 }
 
 /**
+ * One of an app's secrets by its own part, in words: the app's name in front of it goes (the owner's ruling, 2026-12-27),
+ * so TALLY_WEBHOOK_TOKEN of Tally is "Webhook token". A name that is only the app's stays whole.
+ */
+export function ownPart(name, tool = "") {
+  const app = tool.split(/\s+/).filter(Boolean).map((w) => w.toUpperCase());
+  const words = name.split(/[_\s]+/).filter(Boolean);
+  const up = words.map((w) => w.toUpperCase());
+  const cut = app.length && up[0] === app.join("") ? 1 : app.length && app.every((w, i) => up[i] === w) ? app.length : 0;
+  return keyName(words.length > cut ? words.slice(cut).join("_") : name, tool);
+}
+
+/**
  * A connection's secret as Hewn names it: "Ghost secret", whatever the service calls it (the owner's ruling: secrets
  * everywhere). The service's own words ("Admin API key") are for the steps. Without the app's name, its name in words.
- * Among two or more of one app (`names`, in Allowed to's order), each is numbered: "Tally secret 2", its description
- * under it saying what it's for.
+ * Among two or more of one app (`names`), each says which by its name in words, as Share and the Inbox do:
+ * "Tally secret (Webhook token)".
  */
-export const secretLabel = (name, tool = "", names = [name]) => (tool ? `${tool} secret${names.length > 1 ? ` ${names.indexOf(name) + 1}` : ""}` : keyName(name));
-
-/** A secret in a sentence: "the Tally secret", but a numbered one is a name and goes without "the" ("Tally secret 2"). */
-export const secretInSentence = (name, tool = "", names = [name]) => `${tool && names.length > 1 ? "" : "the "}${secretLabel(name, tool, names)}`;
+export const secretLabel = (name, tool = "", names = [name]) => (tool ? `${tool} secret${names.length > 1 ? ` (${ownPart(name, tool)})` : ""}` : keyName(name));
 
 /**
  * Look… on a secret that turned up in an agent's work, in one sentence: change it, then let the agent build again, or
  * disconnect it (the safety fact, where the owner decides). `n`: the Inbox item; `who`: the agent as it's named.
  */
 export const lookBody = (n, who) =>
-  `Change ${n.secrets ? `${n.numbered ? "" : "the "}${n.secrets}` : "that secret"} where you got ${n.secretCount > 1 ? "them" : "it"}, then let ${who} build again${n.disconnected ? "" : ` or disconnect ${who} on Agents`}.`;
+  `Change ${n.secrets ? `the ${n.secrets}` : "that secret"} where you got ${n.secretCount > 1 ? "them" : "it"}, then let ${who} build again${n.disconnected ? "" : ` or disconnect ${who} on Agents`}.`;

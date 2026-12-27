@@ -10,7 +10,7 @@ import { agentHand, byOwner } from "./hands.ts";
 import { deadlineOf } from "../deadline.ts";
 import { fuzz } from "../fuzz.ts";
 import { bytes, contentHash, encodeVersion, text, versionFiles } from "../files.ts";
-import { abiAtLeast, type CapabilityManifest, compileSchema, connectOperation, contractBreaks, isConnection, type JSONSchema, type OperationManifest, opKey, schemaErrors, sourceWords, stampSource, type ToolSource, validateManifest, widgetOf } from "../manifest.ts";
+import { abiAtLeast, type CapabilityManifest, compileSchema, contractBreaks, isConnection, type JSONSchema, type OperationManifest, opKey, schemaErrors, secretFor, signInSecrets, sourceWords, stampSource, type ToolSource, validateManifest, widgetOf } from "../manifest.ts";
 import { type Layout, markupFromData, type OwnWidgetOutput, ownViews, readLayouts, tapsPast, viewErrors, widgetsBuildProblems } from "../widgets.ts";
 import { inspectRequest, type ModelHandler, structured } from "../models.ts";
 import { migrationProblems, migrationsOf } from "../migrations.ts";
@@ -369,7 +369,11 @@ export class Validation extends Domain {
         try {
           const op = caseOperation(manifest, c);
           const before = await this.runtime.countState(testState, code);
-          const { result, inserted } = await this.runCase(manifest, { capabilityId: id, code, state: testState, secrets: c.secrets, config: c.config, watch, onRefusedHosts: triedBy(opOf(c), c.config) }, c, layouts);
+          // A case's operation is given the secrets it would be live (ABI 2.9 `operations`), and no others: the rest are withheld.
+          const withheld = op ? (manifest.requires?.secrets ?? []).filter((s) => !secretFor(manifest, s, op)).map((s) => s.name) : [];
+          const caseSecrets = c.secrets && withheld.length ? Object.fromEntries(Object.entries(c.secrets).filter(([name]) => !withheld.includes(name))) : c.secrets;
+          const caseWatch = withheld.length ? { ...watch, secrets: watch.secrets.filter((name) => !withheld.includes(name)) } : watch;
+          const { result, inserted } = await this.runCase(manifest, { capabilityId: id, code, state: testState, secrets: caseSecrets, config: c.config, watch: caseWatch, onRefusedHosts: triedBy(opOf(c), c.config) }, c, layouts);
           // A case that passed (one that expects an error is about the error, not what the call left behind).
           if (op && !c.expectError) undeclaredDelete(op, { before, after: await this.runtime.countState(testState, code), inserted }, `test '${c.name}'`);
           if (op && !c.expectError && !views.has(opKey(op.name, op.version))) views.set(opKey(op.name, op.version), result);
@@ -382,7 +386,7 @@ export class Validation extends Domain {
       else if (cases.length) step(`${cases.length} test cases passed`);
 
       // 5a. sample data replays on a fresh state, as installing (or starting over) with it does
-      let sample;
+      let sample: SampleCall[] | null | undefined;
       try {
         sample = readSample(files);
       } catch (e) {
@@ -395,6 +399,8 @@ export class Validation extends Domain {
       if (sample) {
         await this.runtime.dropState(sampleState);
         await this.runtime.migrate(sampleState, migrations, code);
+        // What the migrations wrote (a counter's one row) isn't sample data: only the rows the sample calls add are.
+        const migrated = await this.runtime.countState(sampleState, code);
         let replayed = true;
         for (const [i, c] of sample.entries()) {
           await breathe();
@@ -402,7 +408,7 @@ export class Validation extends Domain {
           const before = await this.runtime.countState(sampleState, code);
           let inserted: string[];
           try {
-            ({ inserted } = await this.replayCall(manifest, { ...sampleTarget, onRefusedHosts: triedBy(opOf(c)) }, c, `on sample call ${i + 1}`));
+            ({ inserted } = await this.replayCall(manifest, { ...sampleTarget, onRefusedHosts: triedBy(opOf(c)) }, c, `on sample call ${i + 1}`, true));
           } catch (e) {
             softFail(`${SAMPLE_FILE} doesn't replay`, [`call ${i + 1} (${c.operation}): ${(e as Error).message}`, "sample calls run before anything is granted: local operations only, no secrets, config values, network, other tools or model"]);
             replayed = false;
@@ -415,6 +421,68 @@ export class Validation extends Domain {
             softFail(`${SAMPLE_FILE}: call ${i + 1} (${c.operation}): ${(e as Error).message}`);
             replayed = false;
             break;
+          }
+        }
+        // From 2.9 the owner can remove what sample data wrote (spec/tools.md, Removing sample data): a built tool whose
+        // sample data adds rows marks them. One whose sample data only reads, or only changes rows its migrations
+        // wrote, needs nothing. The rule is the code's:
+        // an install brings what it has, and a quick change of the owner's (builder "keep": sample data of their own,
+        // a widget taken off) keeps the code it changes as it is.
+        if (replayed && !manifest.sampleData && abiAtLeast(manifest, "2.9") && !installing && build.builder !== "keep" && Object.entries(await this.runtime.countState(sampleState, code)).some(([table, n]) => n > (migrated[table] ?? 0)))
+          softFail(`${SAMPLE_FILE} adds rows, without "sampleData": from ABI 2.9 a tool marks the rows its sample data adds (ctx.sample) and names the operations that count and remove them (see "sample/calls.json" in BRIEF.md)`);
+        // Its marks: what the replay wrote is counted as sample data, or Remove sample data would never show.
+        if (replayed && manifest.sampleData) {
+          const [name, version] = manifest.sampleData.count.split("@");
+          const counted = await this.replayCall(manifest, sampleTarget, { operation: name, version: Number(version) }, "to count its sample data").then(
+            (r) => (r.result as { rows?: unknown } | undefined)?.rows,
+            (e: unknown) => (e as Error).message,
+          );
+          if (typeof counted === "string") softFail(`${manifest.sampleData.count} fails after the sample data: ${counted}`);
+          else if (!(Number(counted) > 0)) softFail(`${manifest.sampleData.count} counts no rows after the sample data replayed: write ctx.sample (true on its calls) into the rows they add`);
+          else {
+            // The confirm names the count, so the removal deletes that many: tried on a copy, the screenshots keep the sample.
+            const copy: StateRef = { capabilityId: id, scratch: `sample-remove:${build.id}` };
+            try {
+              await this.runtime.copyState(sampleState, copy);
+              const [rName, rVersion] = manifest.sampleData.remove.split("@");
+              const removed = await this.replayCall(manifest, { ...sampleTarget, state: copy }, { operation: rName, version: Number(rVersion) }, "to remove its sample data").then(
+                (r) => (r.result as { removed?: unknown } | undefined)?.removed,
+                (e: unknown) => (e as Error).message,
+              );
+              if (typeof removed === "string") softFail(`${manifest.sampleData.remove} fails after the sample data: ${removed}`);
+              else if (removed !== counted) softFail(`${manifest.sampleData.remove} removed ${removed} rows after the sample data, but ${manifest.sampleData.count} counted ${counted}: the count is what the removal deletes`);
+              else {
+                // What the owner added stays (#776): on a fresh copy, the first sample call that adds rows runs again as
+                // the owner's own call (no ctx.sample), and the removal must leave the rows it added, on top of what it
+                // leaves of the sample data alone (`kept`: rows its migrations wrote, say).
+                const kept = await this.runtime.countState(copy, code);
+                let checked = false;
+                await this.runtime.dropState(copy);
+                await this.runtime.copyState(sampleState, copy);
+                for (const c of sample) {
+                  const before = await this.runtime.countState(copy, code);
+                  const ok = await this.replayCall(manifest, { ...sampleTarget, state: copy }, c, "as the owner's own").then(() => true, () => false);
+                  if (!ok) continue;
+                  const after = await this.runtime.countState(copy, code);
+                  const own = Object.fromEntries(Object.entries(after).filter(([t, n]) => n > (before[t] ?? 0)).map(([t, n]) => [t, n - (before[t] ?? 0)]));
+                  if (!Object.keys(own).length) continue;
+                  const removedOwn = await this.replayCall(manifest, { ...sampleTarget, state: copy }, { operation: rName, version: Number(rVersion) }, "to remove its sample data").then(
+                    async () => {
+                      const left = await this.runtime.countState(copy, code);
+                      return Object.entries(own).filter(([t, n]) => (left[t] ?? 0) < (kept[t] ?? 0) + n).map(([t, n]) => `${t} (${n} added, ${Math.max(0, (left[t] ?? 0) - (kept[t] ?? 0))} left)`);
+                    },
+                    (e: unknown) => (e as Error).message,
+                  );
+                  if (typeof removedOwn === "string") softFail(`${manifest.sampleData.remove} fails after a row of the owner's was added: ${removedOwn}`);
+                  else if (removedOwn.length) softFail(`${manifest.sampleData.remove} deleted rows the owner added: after ${c.operation} ran without ctx.sample, ${removedOwn.join(", ")}: it may delete only rows written with ctx.sample`);
+                  checked = true;
+                  break;
+                }
+                if (!checked) step(`${manifest.sampleData.remove}: no sample call adds rows when run again as the owner's own, so what the owner adds wasn't tried`);
+              }
+            } finally {
+              await this.runtime.dropState(copy).catch(() => {});
+            }
           }
         }
         // A check whose sample data doesn't replay renders the UI empty only.
@@ -710,8 +778,12 @@ export class Validation extends Domain {
       // As the sample calls do (its code can't tell the fuzz from them), each by the deadline the fuzz gives it. A widgets
       // build fails only for the operations it adds (its code may change the others, so they're fuzzed and noted).
       const had = new Set(build.kind === "widgets" && base ? base.row.manifest.operations.map((o) => opKey(o.name, o.version)) : []);
+      // A connection's sign-in step isn't called: it's the owner's alone, and starts a sign-in with the service (a
+      // device code asked of github.com, say) that only the owner's Sign in may start.
+      const signIn = (o: OperationManifest) => isConnection(manifest) && o.name === "connect";
+      for (const o of manifest.operations.filter(signIn)) step(`schema fuzz: ${opKey(o.name, o.version)} left out (the sign-in step runs only when the owner signs in)`);
       const fuzzed = await fuzz(
-        manifest.operations,
+        manifest.operations.filter((o) => !signIn(o)),
         {
           ...(had.size ? { judge: new Set(manifest.operations.map((o) => opKey(o.name, o.version)).filter((k) => !had.has(k))) } : {}),
           call: (op, f, until, judged) => this.replayCall(manifest, { ...sampleTarget, deadline: deadlineOf(until, 0) }, { operation: op.name, version: op.version, input: f.input }, judged ? `on ${f.label}` : `${FUZZ_OLD_VIA}, ${f.label}`),
@@ -1059,7 +1131,7 @@ export class Validation extends Domain {
     for (const c of calls) {
       const op = caseOperation(base.row.manifest, c);
       if (op && stalled.has(opKey(op.name, op.version))) continue;
-      const stalledNow = await this.replayCall(base.row.manifest, target, c, NO_LOSS_BASE_VIA).then(
+      const stalledNow = await this.replayCall(base.row.manifest, target, c, NO_LOSS_BASE_VIA, true).then(
         () => false,
         (e: unknown) => !!(e instanceof PlatformError && (e.details as { stalled?: boolean } | undefined)?.stalled),
       );
@@ -1141,10 +1213,11 @@ export class Validation extends Domain {
    * has no hosts (no network), and other tools and the model refuse. Validation and installs both
    * replay sample data this way. `via`: what a stall names it by ("on sample call 2").
    */
-  async replayCall(manifest: CapabilityManifest, target: ExecutionTarget, c: SampleCall, via?: string) {
+  async replayCall(manifest: CapabilityManifest, target: ExecutionTarget, c: SampleCall, via?: string, sample = false) {
     return this.d.invocation.execute(
       manifest,
-      target,
+      // A sample replay's call has ctx.sample (ABI 2.9), so the tool marks what it writes as sample data.
+      sample && abiAtLeast(manifest, "2.9") ? { ...target, caller: { kind: target.caller?.kind ?? "test", id: target.caller?.id ?? "sample", sample: true } } : target,
       { capabilityId: manifest.id, operation: c.operation, operationVersion: c.version, input: c.input ?? {} },
       // Nothing is granted, so a call to another tool fails as any call before the owner's Allow does: `not_allowed`,
       // which a tool can read to show "not yet" rather than an error (spec/tools.md, Sample data).
@@ -1315,8 +1388,12 @@ const allowOf = (m: CapabilityManifest, grants: string[]): NonNullable<BuildRevi
   grants,
   ...(grants.some((g) => optionalGrants(m).has(g)) ? { optional: grants.filter((g) => optionalGrants(m).has(g)) } : {}),
   settings: (m.config ?? []).map((c) => ({ name: c.name, description: c.description, ...(c.suggested !== undefined ? { suggested: c.suggested } : {}) })),
-  keys: connectOperation(m) ? [] : (m.requires?.secrets ?? []).map((s) => ({ name: s.name, description: s.description })),
-  ...(connectOperation(m) ? { signIn: true as const } : {}),
+  // An optional key is added later, when the owner chooses; one the sign-in step fills comes by signing in.
+  keys: (m.requires?.secrets ?? []).filter((s) => !s.optional && !signInSecrets(m).has(s.name)).map((s) => ({ name: s.name, description: s.description })),
+  ...((m.requires?.secrets ?? []).some((s) => !s.optional && signInSecrets(m).has(s.name)) ? { signIn: true as const } : {}),
+  // Every secret it declares that has no name of its own (`label`), when there are two or more: the card names each
+  // of them in words among all of them, even one asked for alone.
+  ...((m.requires?.secrets ?? []).filter((s) => !s.label).length > 1 ? { secretNames: (m.requires?.secrets ?? []).filter((s) => !s.label).map((s) => s.name) } : {}),
   ...(m.requires?.model ? { model: m.requires.model } : {}),
 });
 
@@ -1336,7 +1413,9 @@ function asksOf(live: CapabilityManifest | undefined, candidate: CapabilityManif
   const hadKeys = new Map((live?.requires?.secrets ?? []).map((s) => [s.name, s]));
   const settings = [
     ...(candidate.config ?? []).filter((c) => !hadSettings.has(c.name) || !same(hadSettings.get(c.name), c)).map((c) => c.name),
-    ...(candidate.requires?.secrets ?? []).filter((s) => hadKeys.has(s.name) && !same(hadKeys.get(s.name), s)).map((s) => s.name),
+    // A key whose words changed, or which operations it's given, or whether it's optional (ABI 2.9); and a new optional
+    // key, which asks for no grant of its own.
+    ...(candidate.requires?.secrets ?? []).filter((s) => (hadKeys.has(s.name) ? !same(hadKeys.get(s.name), s) : !!s.optional)).map((s) => s.name),
   ];
   return grants.length || settings.length ? { grants, settings } : undefined;
 }
@@ -1344,7 +1423,7 @@ function asksOf(live: CapabilityManifest | undefined, candidate: CapabilityManif
 /** Operations as a review card shows them: what each takes, and what it returned in its first passing test. */
 function reviewOps(ops: OperationManifest[], views: Map<string, unknown>): BuildReview["newOperations"] {
   const key = (o: OperationManifest) => opKey(o.name, o.version);
-  return ops.map((o) => ({ key: key(o), description: o.description, sideEffect: o.sideEffect, inputs: Object.keys((o.inputSchema as { properties?: object }).properties ?? {}), ...(views.has(key(o)) ? { example: shortJson(views.get(key(o))) } : {}) }));
+  return ops.map((o) => ({ key: key(o), description: o.description, sideEffect: o.sideEffect, ...(o.hitl ? { hitl: true as const } : {}), inputs: Object.keys((o.inputSchema as { properties?: object }).properties ?? {}), ...(views.has(key(o)) ? { example: shortJson(views.get(key(o))) } : {}) }));
 }
 
 const sameBytes = (a?: Uint8Array, b?: Uint8Array) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
