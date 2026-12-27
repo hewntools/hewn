@@ -3,7 +3,8 @@
 // Each tool it reads is optional (ABI 2.9) and answers one small contract, brief_lines@1: no input, a few
 // short lines back, each with an id the owner can turn off. A tool that isn't there, isn't allowed yet or
 // fails is left out with no error (the brief can't tell which, by design). Sending goes through the
-// Telegram connection's send_message, which takes no destination: it reaches only the owner's chat.
+// Telegram connection's send_message, which takes no destination: it reaches only the owner's chat. It goes as
+// Telegram's HTML: each tool's name in bold above its lines, and every line's words escaped.
 import type { DatabaseSync } from "node:sqlite";
 
 type Ctx = {
@@ -29,7 +30,45 @@ const MAX_MESSAGE = 4096;
 const LINE_ID = /^[a-z][a-z0-9_]{0,39}$/;
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const oneLine = (s: unknown, max: number) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+/** One line of at most `max` characters, cut between characters, never inside one (an emoji is two UTF-16 units). */
+const oneLine = (s: unknown, max: number) => [...String(s ?? "").replace(/\s+/g, " ").trim()].slice(0, max).join("");
+
+/** A row of the message: as Telegram shows it, and as Telegram's HTML (parse_mode HTML) that it's sent as. */
+type Row = { text: string; html: string };
+/** Words in Telegram's HTML: & < > always, and " so they can go in an href too. */
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const plain = (text: string): Row => ({ text, html: esc(text) });
+const quiet = (text: string): Row => ({ text, html: `<i>${esc(text)}</i>` });
+const more = (n: number) => quiet(`… and ${n} more`);
+const shownLength = (rows: Row[]) => rows.reduce((n, r) => n + r.text.length, 0) + rows.length - 1;
+/**
+ * A web address without what ends the sentence around it: a full stop, a comma, an ellipsis and the like, or a ")"
+ * it didn't open (a Wikipedia address keeps the one of its own "Foo_(bar)").
+ */
+function trimmed(url: string): string {
+  const count = (c: string) => url.split(c).length - 1;
+  for (;;) {
+    const last = url.at(-1)!;
+    if (/[.,;:!?\]'…）。]/.test(last) || (last === ")" && count(")") > count("("))) url = url.slice(0, -1);
+    else return url;
+  }
+}
+
+/**
+ * A line's words, escaped, with each web address in it a link. brief_lines@1 gives words alone, so an address is a
+ * link only when it's written in the line. A full stop or a bracket after it stays outside.
+ */
+function linked(text: string): string {
+  let html = "";
+  let at = 0;
+  for (const m of text.matchAll(/https?:\/\/[^\s<>"\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]+/g)) {
+    const url = trimmed(m[0]);
+    if (!URL.canParse(url)) continue;
+    html += `${esc(text.slice(at, m.index))}<a href="${esc(url)}">${esc(url)}</a>`;
+    at = m.index + url.length;
+  }
+  return html + esc(text.slice(at));
+}
 
 /** One tool's lines, or none when it isn't there, isn't allowed yet, fails or answers something else. */
 async function linesOf(ctx: Ctx, tool: { id: string; name: string }): Promise<{ id: string; label: string; text: string }[] | null> {
@@ -66,22 +105,26 @@ async function build(ctx: Ctx) {
   });
   const on = lines.filter((l) => l.on);
   const day = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-  // A Telegram message holds 4096 characters: whole lines go in while they fit, and the rest are counted.
-  const head = [`Your brief for ${day}.`, ""];
-  const body: string[] = [];
-  let used = head.join("\n").length;
+  // Each row twice: as Telegram shows it (`text`, what's kept and counted) and as it's sent (`html`).
+  const rows: Row[] = [plain(`Your brief for ${day}.`), plain("")];
+  // A Telegram message holds 4096 characters, counted as it shows them (tags don't count, an entity is one): whole
+  // lines go in while they fit, each app's name above its own, and the rest are counted.
+  let used = shownLength(rows);
+  let tool = "";
   for (const [i, l] of on.entries()) {
+    const add = [...(l.tool === tool ? [] : [...(tool ? [plain("")] : []), { text: l.tool_name, html: `<b>${esc(l.tool_name)}</b>` }]), { text: `• ${l.text}`, html: `• ${linked(l.text)}` }];
+    const cost = add.reduce((n, r) => n + 1 + r.text.length, 0);
     const rest = on.length - i - 1;
-    const tail = rest ? `\n… and ${rest} more` : "";
-    if (used + 1 + l.text.length + 2 + tail.length > MAX_MESSAGE) {
-      body.push(`… and ${on.length - i} more`);
+    if (used + cost + (rest ? 1 + more(rest).text.length : 0) > MAX_MESSAGE) {
+      rows.push(more(on.length - i));
       break;
     }
-    body.push(`• ${l.text}`);
-    used += 1 + l.text.length + 2;
+    rows.push(...add);
+    used += cost;
+    tool = l.tool;
   }
-  const text = [...head, ...(on.length ? body : ["Nothing from your apps today."])].join("\n");
-  return { date: iso(now), text, lines, tools, count: on.length };
+  if (!on.length) rows.push(quiet("Nothing from your apps today."));
+  return { date: iso(now), text: rows.map((r) => r.text).join("\n"), html: rows.map((r) => r.html).join("\n"), lines, tools, count: on.length };
 }
 
 const byWord = (kind: string | undefined) => (kind === "schedule" ? "schedule" : kind === "agent" ? "agent" : kind === "capability" ? "tool" : "you");
@@ -93,8 +136,8 @@ function record(db: DatabaseSync, row: Omit<SentRow, "id"> & { message_id: numbe
 
 export const operations = {
   async "preview@1"(_input: Record<string, never>, ctx: Ctx) {
-    const { date, text, lines, tools } = await build(ctx);
-    return { date, text, lines, tools };
+    const { date, text, html, lines, tools } = await build(ctx);
+    return { date, text, html, lines, tools };
   },
 
   async "send_brief@1"(input: { silent?: boolean }, ctx: Ctx) {
@@ -103,7 +146,7 @@ export const operations = {
     const by = byWord(ctx.caller?.kind);
     let out: { message_id?: number; to?: string };
     try {
-      out = (await ctx.call("telegram", "send_message@1", { text: brief.text, ...(input.silent ? { silent: true } : {}) })) as typeof out;
+      out = (await ctx.call("telegram", "send_message@1", { text: brief.html, html: true, ...(input.silent ? { silent: true } : {}) })) as typeof out;
     } catch (e) {
       // Kept, so the screen and the widget can say why this morning's didn't come; then the call fails, so a schedule's run does too.
       // The connection's own words, without the call's name in front ("send_message@1 failed: …").

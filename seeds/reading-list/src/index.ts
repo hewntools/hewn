@@ -223,16 +223,18 @@ export const operations = {
     const kept = coverOf(db, b.isbn);
     if (!kept) {
       let res: Response;
+      // Open Library down or erring: a quiet answer, nothing kept, so the next call asks again.
       try {
         res = await fetch(COVER_URL(b.isbn));
       } catch {
-        throw new Error("Couldn't reach Open Library for the cover. Try again later.");
+        return { bookId: b.id, cover: null, unavailable: true };
       }
       const now = new Date().toISOString();
       if (res.status === 404) {
         db.prepare("INSERT INTO covers (isbn, media_type, data, fetched_at) VALUES (?, NULL, NULL, ?) ON CONFLICT(isbn) DO NOTHING").run(b.isbn, now);
       } else if (!res.ok) {
-        throw new Error("Couldn't get the cover from Open Library right now. Try again later.");
+        await res.body?.cancel();
+        return { bookId: b.id, cover: null, unavailable: true };
       } else {
         const type = (res.headers.get("content-type") ?? "").split(";")[0].trim();
         // One that says it's too big isn't read at all; one that doesn't say is read only up to the limit.
