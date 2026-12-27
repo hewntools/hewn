@@ -13,7 +13,7 @@
     },
     {
       "version": 2,
-      "line": "A subject and a body, as on GitHub. A posted draft is picked up as its issue, and closed issues fold away",
+      "line": "A posted draft is matched to the issue it became, and closed issues fold away",
       "date": "2026-12-26"
     }
   ],
@@ -25,19 +25,19 @@
       {
         "kind": "ok",
         "title": "Nothing is posted to GitHub",
-        "detail": "Posting is a link to GitHub's New issue page, with the title and text filled in, that you open and submit yourself. Your issues are read through the GitHub connection.",
+        "detail": "Posting is a link to the New issue page on GitHub, with the title and text filled in, that you open and submit yourself, and your issues are read through the GitHub connection.",
         "file": "capability.json",
         "line": 17
       },
       {
         "kind": "warn",
         "title": "Issues on GitHub are public",
-        "detail": "What you post can be read by anyone. A line beside the Post on GitHub button says so."
+        "detail": "What you post can be read by anyone, as a line beside the Post on GitHub button says."
       },
       {
         "kind": "warn",
         "title": "Text from GitHub is written by others",
-        "detail": "Issue titles, labels and commenters' names are written by others, and reach the agents that use this app unchanged."
+        "detail": "Issue titles, labels and the names of commenters are written by others, and reach the agents that use this app unchanged."
       },
       {
         "kind": "ok",
@@ -47,7 +47,7 @@
       {
         "kind": "ok",
         "title": "Deleting a draft is marked destructive",
-        "detail": "An agent asks you first. An issue the draft was posted as stays on GitHub."
+        "detail": "An issue the draft was posted as stays on GitHub, and an agent asks you first."
       }
     ]
   },

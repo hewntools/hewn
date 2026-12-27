@@ -41,7 +41,7 @@
           "timezone": {
             "type": "string",
             "maxLength": 64,
-            "description": "The owner's time zone (an IANA name, such as Europe/Stockholm), from their browser: kept, and the four weeks end on today there. Without one: UTC."
+            "description": "No longer used, as today is counted in the time zone set in Settings."
           }
         }
       },
@@ -393,7 +393,7 @@
           "timezone": {
             "type": "string",
             "maxLength": 64,
-            "description": "The owner's time zone (an IANA name, such as Europe/Stockholm), from their browser: kept, and the four weeks end on today there. Without one: UTC."
+            "description": "No longer used, as today is counted in the time zone set in Settings."
           }
         }
       },
@@ -1232,7 +1232,7 @@
       "name": "widget_trend",
       "version": 1,
       "sideEffect": "read",
-      "description": "What the Trend widget shows, from the days kept: last night's HRV, each measure with its direction, the four weeks' training time, and the same in plain words (text).",
+      "description": "What the Trend widget shows, from the days kept: last night's HRV, each measure and which way it went, the four weeks' training time, and the same in plain words (text).",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

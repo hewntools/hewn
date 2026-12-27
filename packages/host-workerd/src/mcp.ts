@@ -48,7 +48,7 @@ const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" 
  * What goes with a result that shows a widget its tool draws, kept out of the result itself: its whole plain words
  * (for the model; the result's card holds them cut) and its drawing (for the widget page alone, in `_meta`).
  */
-const ownShown = new WeakMap<object, { words: string; drawn: { html: string; css: string; taps: OwnTap[] } }>();
+const ownShown = new WeakMap<object, { words: string; drawn: { html: string; css: string; taps: OwnTap[]; timeZone?: string; locale?: string } }>();
 /** A name on one line, cut to size. */
 const nameText = (s: string) => cut(s.replace(/\s+/g, " ").trim(), AGENT_TEXT.name);
 
@@ -163,7 +163,7 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
         const words = own ? viewText("", r.view, size).trim() || r.title : undefined;
         const view = words !== undefined ? { template: "text" as const, text: cut(words, 280) } : r.view;
         const shown = { ...r, view, ...(own ? { own: true } : {}), icon: await widgetIcon(platform, a.capabilityId), input: a.input ?? {}, size };
-        if (own && words !== undefined) ownShown.set(shown, { words, drawn: { html: own.html, css: own.css, taps: own.taps ?? [] } });
+        if (own && words !== undefined) ownShown.set(shown, { words, drawn: { html: own.html, css: own.css, taps: own.taps ?? [], ...(own.timeZone ? { timeZone: own.timeZone } : {}), ...(own.locale ? { locale: own.locale } : {}) } });
         return shown;
       },
       format: (r) => {

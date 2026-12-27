@@ -101,7 +101,7 @@ function isoDate(iso) {
 
 function dateLabel(iso, today) {
   const sameYear = today && today.slice(0, 4) === iso.slice(0, 4);
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(globalThis.hewn?.locale, {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -135,9 +135,9 @@ function wireDateBoxes(root) {
 }
 
 const longDay = (iso) =>
-  new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(isoDate(iso));
-const narrowDay = (iso) => new Intl.DateTimeFormat(undefined, { weekday: "narrow", timeZone: "UTC" }).format(isoDate(iso));
-const monthShort = (iso) => new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" }).format(isoDate(iso));
+  new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(isoDate(iso));
+const narrowDay = (iso) => new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "narrow", timeZone: "UTC" }).format(isoDate(iso));
+const monthShort = (iso) => new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "short", timeZone: "UTC" }).format(isoDate(iso));
 const oneDecimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 
 function daysBetween(a, b) {
@@ -280,7 +280,7 @@ function loadImage(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("That image couldn't be read. Try a JPEG or PNG photo."));
+    img.onerror = () => reject(new Error("That image couldn't be read, so try a JPEG or PNG photo."));
     img.src = src;
   });
 }
@@ -291,7 +291,7 @@ async function downscalePhoto(file, sizes = [1280]) {
     throw new Error("That file isn't a photo. Choose an image.");
   }
   if (file.size > MAX_PHOTO_BYTES) {
-    throw new Error("That photo is too large (over 30 MB). Try a smaller one.");
+    throw new Error("That photo is over 30 MB, so try a smaller one.");
   }
   let bitmap = null;
   let fallback = null;
@@ -1375,7 +1375,7 @@ app.addEventListener("click", async (e) => {
     case "delete-plant": {
       const p = state.plant;
       const n = p.events.length;
-      const goes = [n && (n === 1 ? "its one history entry" : `its ${n} history entries`), p.has_photo && "its photo"].filter(Boolean);
+      const goes = [n && (n === 1 ? "the one history entry" : `all ${n} history entries`), p.has_photo && "the photo"].filter(Boolean);
       const ok = await confirmDelete(
         `Delete ${p.name}?`,
         goes.length ? `${cap(goes.join(" and "))} ${goes.length > 1 || n > 1 ? "are" : "is"} deleted too.` : "It can't be undone.",

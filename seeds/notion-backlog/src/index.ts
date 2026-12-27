@@ -4,7 +4,8 @@
 // widget draws from them). It ticks an item off there and adds one there; nothing else on an item changes.
 import type { DatabaseSync } from "node:sqlite";
 
-type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown> };
+/** What an operation gets: its database, calls to the connection, and the owner's time zone and language (ABI 2.9). */
+type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown>; timeZone?: string; locale?: string };
 
 type Property = { name: string; type: string; options?: string[]; groups?: { name: string; options: string[] }[] };
 type Database = { id: string; title: string; url: string; properties: Property[] };
@@ -55,6 +56,13 @@ function knownZone(zone: unknown): string | undefined {
     return undefined;
   }
 }
+/**
+ * The owner's time zone (ctx.timeZone, ABI 2.9) for each call, kept with that call's own handle on the database
+ * (`operations` below), so whatever is passed the handle counts days in the right zone, and calls running at once each
+ * keep their own. (The zone a page sent before 0.5.0, kept in a row, isn't read any more.)
+ */
+const zones = new WeakMap<object, string | undefined>();
+const zoneOf = (db: DatabaseSync): string | undefined => zones.get(db);
 /** The day (YYYY-MM-DD) a moment falls on in a time zone; with none, in the runtime's, UTC on the host. */
 function dayIn(zone: string | undefined, at: Date): string {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(at);
@@ -62,22 +70,16 @@ function dayIn(zone: string | undefined, at: Date): string {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 /**
- * What of `done` was ticked off today, in the owner's time zone: the one their browser sent (kept), else the
- * runtime's. Each tick's day comes from when it was made, counted in the zone as it is now, so a tick made before
- * the zone was kept (by an agent, just after midnight) still counts as today's once it is.
+ * What of `done` was ticked off today, in the owner's time zone (`zoneOf`). Each tick's day comes from when it was
+ * made, counted in the zone as it is now, so a tick made just after midnight by an agent counts as today's.
  */
 function doneToday(db: DatabaseSync, done: Done[]): Done[] {
-  const zone = knownZone((db.prepare("SELECT zone FROM backlog WHERE one = 1").get() as { zone: string | null }).zone);
+  const zone = zoneOf(db);
   const today = dayIn(zone, new Date());
   return done.filter((d) => {
     const at = new Date(d.done_at);
     return !Number.isNaN(at.getTime()) && dayIn(zone, at) === today;
   });
-}
-/** Keep the time zone the owner's browser sent, when this runtime knows it. */
-function keepZone(db: DatabaseSync, input: unknown) {
-  const zone = knownZone((input as { timezone?: unknown } | null)?.timezone);
-  if (zone) db.prepare("UPDATE backlog SET zone = ? WHERE one = 1").run(zone);
 }
 /** A page or database in Notion, made from its id: never a link the tool was given, which could be anything. */
 const notionUrl = (id: string) => `https://www.notion.so/${encodeURIComponent(id.replace(/-/g, ""))}`;
@@ -92,7 +94,9 @@ const message = (e: unknown) => {
   const m = String((e as { message?: unknown })?.message ?? e).slice(0, 300);
   console.log(`Notion couldn't be read: ${m}`);
   // The Notion connection's words for a secret it won't take (401): "Notion refused the secret…".
-  if (/refused the secret/i.test(m)) return "Notion refused the secret. Replace it in Connections.";
+  if (/refused the secret/i.test(m)) return "Notion refused the secret, so replace it in Connections.";
+  // Its words for a database it can't see (404): most often one not shared with the connection, the first thing missed.
+  if (/isn't shared/i.test(m)) return "The database isn't shared with the Notion connection, or is gone.";
   return "Notion couldn't be read.";
 };
 const sameId = (a: string, b: string) => a.replace(/-/g, "").toLowerCase() === b.replace(/-/g, "").toLowerCase();
@@ -195,7 +199,7 @@ function needsDatabase(db: DatabaseSync): Row & { database_id: string; done_prop
   return r as Row & { database_id: string; done_property: string };
 }
 
-export const operations = {
+const ops = {
   "databases@1": async (_input: Record<string, never>, ctx: Ctx) => {
     const { databases, hint } = await listDatabases(ctx);
     return {
@@ -214,7 +218,7 @@ export const operations = {
   "choose@1": async (input: { database_id: string; done_property: string; tag_property?: string | null }, ctx: Ctx) => {
     const { databases } = await listDatabases(ctx);
     const d = databases.find((x) => sameId(x.id, input.database_id));
-    if (!d) throw new Error("That database can't be read. In Notion, open it, then ••• › Connections, and add the connection. Then pick it again.");
+    if (!d) throw new Error("That database can't be read, so open it in Notion, add the connection under ••• › Connections and pick it again.");
     const done = d.properties.find((p) => p.name === input.done_property);
     if (!done || !DONE_TYPES.includes(done.type)) throw new Error(`"${input.done_property}" isn't a checkbox or a status in ${d.title || "that database"}: an item is marked done by one of those.`);
     const tag = input.tag_property ? d.properties.find((p) => p.name === input.tag_property) : undefined;
@@ -226,15 +230,14 @@ export const operations = {
     return view(ctx.db);
   },
 
-  "refresh@1": async (input: { timezone?: string }, ctx: Ctx) => {
-    keepZone(ctx.db, input);
+  // `timezone`, which a page sent before 0.5.0, is taken and not used: the owner's comes with every call (ctx.timeZone).
+  "refresh@1": async (_input: { timezone?: string }, ctx: Ctx) => {
     needsDatabase(ctx.db);
     await refresh(ctx);
     return view(ctx.db);
   },
 
-  "backlog@1": (input: { timezone?: string }, { db }: Ctx) => {
-    keepZone(db, input);
+  "backlog@1": (_input: { timezone?: string }, { db }: Ctx) => {
     return view(db);
   },
 
@@ -291,7 +294,7 @@ export const operations = {
     const r = needsDatabase(ctx.db);
     const title = input.title.trim();
     if (!title) throw new Error("An item needs a title.");
-    if (r.database_id === SAMPLE) throw new Error("These are sample items. Pick a Notion database to add items.");
+    if (r.database_id === SAMPLE) throw new Error("These are sample items, so pick a Notion database to add items.");
     const added = (await ctx.call(NOTION, "add_item@1", { database_id: r.database_id, title })) as { id: string };
     await refresh(ctx);
     // Notion may take a moment to list a new item: it's kept at the end until it does.
@@ -355,3 +358,16 @@ export const operations = {
     };
   },
 };
+
+/** Each operation with its own handle on the database, which carries the owner's zone (`zoneOf`). */
+export const operations = Object.fromEntries(
+  Object.entries(ops).map(([key, op]) => [
+    key,
+    (input: never, ctx: Ctx) => {
+      const db = new Proxy(ctx.db, { get: (t, k) => (typeof Reflect.get(t, k, t) === "function" ? Reflect.get(t, k, t).bind(t) : Reflect.get(t, k, t)) });
+      zones.set(db, knownZone(ctx.timeZone));
+      // The rest of ctx as it is: read through it, so nothing is read before the operation reads it.
+      return (op as (i: never, c: Ctx) => unknown)(input, Object.create(ctx, { db: { value: db } }));
+    },
+  ]),
+) as typeof ops;

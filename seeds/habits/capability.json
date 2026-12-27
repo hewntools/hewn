@@ -3,11 +3,12 @@
   "name": "Habits",
   "purpose": "Check off a few daily habits and keep your streaks going.",
   "description": "A short list of daily habits with one check-in per day each, streaks, and a widget for today that checks habits off with a tap. Dates are local calendar dates, YYYY-MM-DD.",
-  "abi": "2.8",
+  "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 296,
   "tags": ["habits", "daily", "streaks"],
   "ui": { "available": true },
+  "sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" },
   "operations": [
     {
       "name": "add_habit",
@@ -108,6 +109,26 @@
       }
     },
     {
+      "name": "sample_rows",
+      "description": "How many habits remove_sample_data would delete: those from the sample data, but not one you renamed or checked in.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": { "type": "object", "required": ["rows"], "properties": { "rows": { "type": "integer", "minimum": 0, "description": "Sample habits left" } } }
+    },
+    {
+      "name": "remove_sample_data",
+      "description": "Delete the habits the sample data added, and nothing you added. A sample habit you renamed or checked in stays.",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "required": ["removed", "habits"],
+        "properties": { "removed": { "type": "integer", "minimum": 0, "description": "Habits deleted" }, "habits": { "type": "integer", "minimum": 0 } }
+      }
+    },
+    {
       "name": "delete_habit",
       "description": "Delete a habit and every check-in it has.",
       "version": 1,
@@ -131,7 +152,7 @@
     },
     {
       "name": "get_day",
-      "description": "See every habit for a day, done or not, with its streak. The day defaults to today.",
+      "description": "See every habit for a day, done or not, with the streak of each. The day defaults to today.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -162,7 +183,7 @@
     },
     {
       "name": "get_history",
-      "description": "See each habit's check-ins over the last weeks, with its current streak and its best one. The span ends on `to` (default today) and covers `days` days (default 35), and each habit has the first day it was tracked.",
+      "description": "See the check-ins of each habit over the last weeks, with the current streak and the best one. The span ends on `to` (default today) and covers `days` days (default 35), and each habit has the first day it was tracked.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -190,7 +211,7 @@
                 "since": { "type": "string", "description": "First day tracked: the day it was added, or its earliest check-in if earlier." },
                 "days": { "type": "array", "items": { "type": "string" }, "description": "Days checked in within from..to, ascending." },
                 "streak": { "type": "integer" },
-                "best": { "type": "integer", "description": "Its longest streak ever, in days." },
+                "best": { "type": "integer", "description": "The longest streak ever, in days." },
                 "checkIns": { "type": "integer", "description": "Every check-in it has, on any day." }
               }
             }
@@ -231,14 +252,22 @@
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
       "outputSchema": { "type": "object" }
+    },
+    {
+      "name": "widget_today",
+      "description": "Today's habits on Home, with a tick to check off each one, as version 1. The dates are plain dates (\"2026-12-27\"), which Hewn writes out in the language set under Dates. The plain words in text are in the owner's language.",
+      "version": 2,
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": { "type": "object" }
     }
   ],
   "widgets": [
     {
       "name": "today",
-      "version": 1,
+      "version": 2,
       "title": "Today",
-      "operation": "widget_today@1",
+      "operation": "widget_today@2",
       "layout": "ui/widgets/today.html",
       "sizes": ["strip", "small", "medium", "large"],
       "refresh": { "every": "15m" }

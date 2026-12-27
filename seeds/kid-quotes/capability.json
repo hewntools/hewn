@@ -2,11 +2,12 @@
   "id": "kid-quotes",
   "name": "Kid Quotes",
   "purpose": "Write down the funny and wise things your kids say, and see one again on Home.",
-  "abi": "2.8",
+  "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 318,
   "tags": ["family", "kids", "memories"],
   "ui": { "available": true },
+  "sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" },
   "operations": [
     {
       "name": "add_kid",
@@ -137,11 +138,14 @@
     {
       "name": "delete_kid",
       "version": 1,
-      "description": "Delete a kid and all their quotes. kid is a name (case-insensitive) or id.",
+      "description": "Delete a kid and all their quotes. kid is a name (case-insensitive) or id. With quotes, the number the owner was told go with them: when the kid has another number now, nothing is deleted.",
       "sideEffect": "destructive",
       "inputSchema": {
         "type": "object",
-        "properties": { "kid": { "type": ["string", "integer"], "description": "Name or id" } },
+        "properties": {
+          "kid": { "type": ["string", "integer"], "description": "Name or id" },
+          "quotes": { "type": "integer", "minimum": 0, "description": "How many quotes the owner was told go with them; another number now deletes nothing" }
+        },
         "required": ["kid"],
         "additionalProperties": false
       },
@@ -154,6 +158,34 @@
           "quotes": { "type": "integer", "description": "How many of their quotes were deleted" }
         },
         "required": ["deleted", "id", "name", "quotes"]
+      }
+    },
+    {
+      "name": "sample_rows",
+      "version": 1,
+      "description": "How many kids and quotes remove_sample_data would delete: those from the sample data, but not a quote you edited, nor a kid with a quote of yours.",
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "outputSchema": {
+        "type": "object",
+        "properties": { "rows": { "type": "integer", "minimum": 0, "description": "Sample kids and quotes left" } },
+        "required": ["rows"]
+      }
+    },
+    {
+      "name": "remove_sample_data",
+      "version": 1,
+      "description": "Delete the kids and quotes the sample data added, and nothing you added. A sample kid you've added your own quotes to stays.",
+      "sideEffect": "destructive",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "removed": { "type": "integer", "minimum": 0, "description": "Kids and quotes deleted" },
+          "quotes": { "type": "integer", "minimum": 0 },
+          "kids": { "type": "integer", "minimum": 0 }
+        },
+        "required": ["removed", "quotes", "kids"]
       }
     },
     {
@@ -285,14 +317,34 @@
         "additionalProperties": false
       },
       "outputSchema": { "type": "object" }
+    },
+    {
+      "name": "widget_kid_quote",
+      "version": 2,
+      "description": "The quote widget on Home, as version 1. The day of the quote is a plain date too (quote.said_on), which Hewn writes out in the language set under Dates. The plain words are in the owner's language.",
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Date for the on-this-day caption, default today"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object"
+      }
     }
   ],
   "widgets": [
     {
       "name": "kid_quote",
-      "version": 1,
+      "version": 2,
       "title": "Quote",
-      "operation": "widget_kid_quote@1",
+      "operation": "widget_kid_quote@2",
       "layout": "ui/widgets/kid_quote.html",
       "sizes": ["strip", "small", "medium", "large"],
       "refresh": { "every": "6h" }

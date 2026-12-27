@@ -80,8 +80,8 @@ Use it (as the owner; talks to the running Hewn)
   install <dir | file.hewn.zip | https://…> [--name <name>] [--no-sample]
                       install an app from a source dir, or from a file or link someone shared (with its sample data)
   share <id> [--version N] [--out file.hewn.zip]
-                      an app as a file to give someone: what's in it (personal data, keys, your settings) first;
-                      refused if it holds one of your own keys or has no sample data
+                      an app as a file to give someone: what's in it (personal data, secrets, your settings) first;
+                      refused if it holds one of your own secrets or has no sample data
   connect <id>        give an app what it needs: config, secrets (hidden prompt or --from <path>) + approval;
                       a connection with a sign-in step asks you to sign in (--again to sign in anew)
   connections         connections to external services: health and what uses them
@@ -801,8 +801,10 @@ async function main() {
     case "rollback":
       await owner(async (c) => {
         const [id, v] = positional();
-        const { from, to } = await c.call("rollback", id ?? "", v ? Number(v.replace(/^v/, "")) : undefined);
-        console.log(`✔ ${id}: v${from} → v${to}`);
+        const { from, to, words } = await c.call("rollback", id ?? "", v ? Number(v.replace(/^v/, "")) : undefined);
+        // The versions as Hewn shows them (#791), then the numbers this command takes, where they differ.
+        const own = `v${from} → v${to}`;
+        console.log(`✔ ${id}: ${words ?? own}${words && words !== own ? ` (to undo: hewn rollback ${id} ${from})` : ""}`);
       });
       return;
 
@@ -824,17 +826,19 @@ async function main() {
       const out = (await res.json()) as any;
       if (!res.ok) throw new Error(out.message ?? out.error);
       const { check } = out;
-      console.log(`${check.name} v${check.version}: ${check.files} files${check.sample ? `, sample data (${check.sample.calls} calls)` : ""}`);
+      // The number Hewn shows and the file carries (#784), then the one --version takes, where they differ.
+      const shown = check.shown ?? check.version;
+      console.log(`${check.name} v${shown}${shown !== check.version ? ` (--version ${check.version})` : ""}: ${check.files} files${check.sample ? `, sample data (${check.sample.calls} calls)` : ""}`);
       for (const f of check.findings) console.log(`  ${f.blocks ? "✖" : "!"} ${f.file}:${f.line}  ${f.label}: ${f.masked}`);
-      if (!check.findings.length) console.log("  nothing personal or key-shaped found");
-      console.log("  never in it: your data, keys, settings, conversations, logs");
+      if (!check.findings.length) console.log("  nothing personal or shaped like a secret found");
+      console.log("  never in it: your data, secrets, settings, conversations, logs");
       // The license it goes under (Share… in Hewn picks another; it's remembered for the tool).
       if (check.license) console.log(`  license: ${check.license.id === "none" ? "all rights reserved (no license)" : `${check.license.id}, ${check.license.copyright}`}`);
-      // One of your own keys, or anything shaped like a key: no Hewn would install it.
+      // One of your own secrets, or anything shaped like one: no Hewn would install it.
       if (check.blocked && check.blocked.kind !== "no-sample") {
         process.exitCode = 1;
         const keys = check.findings.filter((f: any) => f.blocks);
-        return void console.error(`✖ ${keys.every((f: any) => f.kind === "secret") ? "your own keys are" : "keys are"} in it (✖ above: ${keys.map((f: any) => `${f.file}:${f.line}`).join(", ")}). Remove them, then share again.`);
+        return void console.error(`✖ ${keys.every((f: any) => f.kind === "secret") ? "your own secrets are" : "secrets are"} in it (✖ above: ${keys.map((f: any) => `${f.file}:${f.line}`).join(", ")}). Remove them, then share again.`);
       }
       if (check.blocked?.kind === "no-sample") {
         process.exitCode = 1;
@@ -933,7 +937,7 @@ async function main() {
 
     case "logs": {
       const id = positional()[0];
-      if (!id) return void ((process.exitCode = 1), console.error("usage: hewn logs <tool> [-f] [-n N]"));
+      if (!id) return void ((process.exitCode = 1), console.error("usage: hewn logs <app> [-f] [-n N]"));
       const n = Number(option("n") ?? args[args.indexOf("-n") + 1] ?? 50) || 50;
       await owner(async (c) => {
         let seen: string[] = await c.call("logLines", id, n);

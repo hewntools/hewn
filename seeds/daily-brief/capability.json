@@ -2,7 +2,7 @@
   "id": "daily-brief",
   "name": "Daily Brief",
   "purpose": "Get one short message a day on Telegram, with a line or two from each Official App you have.",
-  "description": "Builds a brief from the lines the Official Apps give through their brief_lines operation (Habits, Issue Tracker, Todoist Today, Garmin Trend, Notion Backlog), each one optional: an app you don't have, haven't allowed it to read yet, or have from before Hewn 0.5 (no brief_lines yet) is left out without an error. It sends through the Telegram connection's send_message, so it reaches only your own chat. Apps you built yourself are not in it, unless a builder changes it. Nothing sends it until you do: press Send now, or add a schedule for send_brief on its page (each morning, say).",
+  "description": "Builds a brief from the lines the Official Apps give through their brief_lines operation (Habits, Issue Tracker, Todoist Today, Garmin Trend, Notion Backlog), each one optional: an app you don't have, haven't allowed it to read yet, or have from before Hewn 0.5 (no brief_lines yet) is left out without an error. It sends through the Telegram connection's send_message, so it reaches only your own chat. Apps you built yourself are not in it, unless a builder changes it. Installing it suggests a schedule that runs send_brief each morning at 07:00, and Send now on the page sends one at once.",
   "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 252,
@@ -62,7 +62,7 @@
   "operations": [
     {
       "name": "preview",
-      "description": "The brief as it would be sent now: its text, and every line the Official Apps give for it today, each marked on or off. An app you don't have, haven't allowed the brief to read, or have from before Hewn 0.5, gives no lines. Sends nothing.",
+      "description": "The brief as it would be sent now, with the text and every line the Official Apps give for it today, each marked on or off. An app you don't have, haven't allowed the brief to read, or have from before Hewn 0.5, gives no lines. Sends nothing.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -203,7 +203,7 @@
     },
     {
       "name": "set_line",
-      "description": "Turn one line of the brief on or off, by the app that gives it and the line's id there (as preview lists them). Off, it is left out of every brief until it is turned on again.",
+      "description": "Turn one line of the brief on or off. Each line is named by the id of the app that gives it and the id of the line, as tool and id in preview. Off, a line is left out of every brief until it is turned on again.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -223,11 +223,13 @@
               "todoist-today",
               "garmin-trend",
               "notion-backlog"
-            ]
+            ],
+            "description": "The id of the app the line comes from: tool in preview."
           },
           "line": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9_]{0,39}$"
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "description": "The id of the line in preview, not the label."
           },
           "on": {
             "type": "boolean"
@@ -328,6 +330,10 @@
                     "null"
                   ],
                   "description": "Why it wasn't sent; null when it was."
+                },
+                "because": {
+                  "type": "string",
+                  "description": "The reason as it follows \"… wasn't sent\" in one sentence (\" because the bot is blocked, so …\"); empty when it was sent."
                 }
               }
             }
@@ -337,7 +343,7 @@
     },
     {
       "name": "widget_brief",
-      "description": "What the Brief widget shows: the last brief, when it went and its lines, or why it didn't go. Before the first one, the widget says how to send it. Reads what was stored and returns what its layout (ui/widgets/brief.html) is filled with, and its plain words as text.",
+      "description": "What the Brief widget shows: the last brief, when it went and the lines in it, or why it didn't go. Before the first one, the widget says how to send it. Reads what was stored and returns what its layout (ui/widgets/brief.html) is filled with, and its plain words as text.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {

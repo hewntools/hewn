@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, rememberSchedules, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast, verChip } from "../kit.js";
+import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, failFold, h, invalidateCaps, kindTag, modal, opDescription, opWords, rememberSchedules, requiredGrants, runFailure, setWallpaper, sheetActions, sheetHead, skeleton, summaryOf, tintOf, toast, verChip } from "../kit.js";
 import { healthWords } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
 import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { keySheet } from "./connect-service.js";
-import { grantsSheet, grantText, kindPill, opSummary, settingExample, settingLabel, signInDialog, TIERS } from "./grants.js";
+import { grantsSheet, grantText, kindPill, opSummary, secretLabel, settingExample, settingLabel, signInDialog, TIERS } from "./grants.js";
 import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
 import { firstNotice, toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
@@ -33,14 +33,20 @@ function richText(text, all, self) {
   const others = [...all.values()].filter((c) => c.id !== self && c.name.length > 2).sort((a, b) => b.name.length - a.name.length);
   if (!others.length || !text) return [text];
   const re = new RegExp(`(${others.map((c) => c.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "g");
-  return text.split(re).map((part) => {
+  // A name and the punctuation mark right after it stay on one line: no line starts with a comma.
+  const parts = text.split(re);
+  return parts.map((part, i) => {
     const c = others.find((x) => x.name === part);
-    return c ? capRef(c) : part;
+    if (!c) return i > 0 && others.some((x) => x.name === parts[i - 1]) ? part.replace(/^[.,;:!?)”’…]+/, "") : part;
+    return capRef(c, c.id, { after: /^[.,;:!?)”’…]+/.exec(parts[i + 1] ?? "")?.[0] ?? "" });
   });
 }
 
 /** Operations shown before Show all. */
 const OPS_SHOWN = 5;
+
+/** #731 Where a fork started, in the words Hewn uses for a source: "from Official App", "from a file", "from example.com". */
+const forkedFromWords = (f) => (f.from === "hub" ? "from Official App" : f.from === "link" ? `from ${f.host ?? "a link"}` : "from a file");
 
 /** A tool's status as pills: needs you, building or a failed build, the version, what built it, when. */
 function statusPills(c, cap, all) {
@@ -59,16 +65,22 @@ function statusPills(c, cap, all) {
           : c.saidNo
             ? h("span", { class: "pill with-dot" }, "you said no")
             : h("span", { class: "pill warn with-dot" }, "needs you"),
-    // An Official App unchanged since: Official and its Official number, the one Official Apps give it (#672).
-    // A change since shows the number counted on from theirs ("3.1"), without Official: the owner changed it. Where it
-    // came from is in Versions, so no origin pill either.
-    cap.official ? [!String(cap.official).includes(".") && h("span", { class: "pill accent" }, "Official"), verChip(cap.official)] : latest && verChip(c.version ?? latest.version),
+    // An Official App unchanged since: Official and its Official number, the one Official Apps give it (#672). A fork
+    // (the owner changed an installed app, #731): its own number, then where it was forked from and the number it came
+    // with ("Forked from Official App [v4]", "Forked from a file [v3]", "Forked from example.com [v3]"), in place of
+    // Official or the origin pill. Forked names the app, so its tag is the top bar's alone (the steward, #784). Any
+    // other: its number, and its origin pill below.
+    cap.forkedFrom
+      ? [verChip(cap.shown ?? c.version), h("span", { class: "row tight" }, `Forked ${forkedFromWords(cap.forkedFrom)} `, verChip(cap.forkedFrom.version))]
+      : cap.official
+        ? [h("span", { class: "pill accent" }, "Official"), verChip(cap.official)]
+        : latest && verChip(cap.shown ?? c.version ?? latest.version),
     // An install from a file says so once, in the origin pill.
     latest && !(latest.builder === "bundle" && cap.source) && h("span", { class: "pill" }, madeBy(latest, all).replace(/ You$/, " you")),
     latest && h("span", { class: "pill" }, ago(latest.createdAt)),
     // T4 Where it came from, when it was installed from outside (Hewn's words): Info only, Home stays clean.
     // The name the file gave, as a record: no glyph (data-bare-name).
-    !cap.official && cap.origin && h("span", { class: "pill accent", "data-bare-name": "" }, cap.origin),
+    !cap.official && !cap.forkedFrom && cap.origin && h("span", { class: "pill accent", "data-bare-name": "" }, cap.origin),
   );
 }
 
@@ -84,7 +96,7 @@ function startOverDialog(c, hasSample) {
         go.disabled = true;
         try {
           const r = await api(`/capabilities/${enc(c.id)}/start-over`, { method: "POST", body: { confirm: typed.value.trim(), sample: hasSample && replay.checked } });
-          toast(r.sample?.failed ? `${c.name} started over; sample data stopped at ${r.sample.failed.operation}: ${r.sample.failed.error}` : r.sample ? `${c.name} started over with its sample data` : `${c.name} started over`);
+          toast(r.sample?.failed ? `${c.name} started over, but the sample data stopped at ${opWords(r.sample.failed.operation)}: ${r.sample.failed.error}` : r.sample ? `${c.name} started over with the sample data` : `${c.name} started over`);
           close(true);
         } catch (e) {
           go.disabled = false;
@@ -93,7 +105,7 @@ function startOverDialog(c, hasSample) {
       });
       return [
         sheetHead(appIcon(c, { size: 44 }), `Start ${c.name} over?`),
-        h("p", { class: "muted" }, "Its data is emptied and the app stays. A copy of its data is kept aside first."),
+        h("p", { class: "muted" }, "The data is emptied and the app stays, with a copy kept aside first."),
         h("label", { class: "field flush" }, h("span", { class: "label" }, `Type ${c.id} to confirm`), typed),
         hasSample && h("label", { class: "check" }, replay, " And replay the sample data"),
         sheetActions(h("button", { onclick: () => close(false) }, "Cancel"), go),
@@ -203,7 +215,7 @@ async function infoPage(id) {
     }
   };
   const deny = (i) =>
-    api(`/capabilities/${enc(id)}/grants/decline`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Said no. It won't ask again for this version."), refresh()), fail);
+    api(`/capabilities/${enc(id)}/grants/decline`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Said no, so it won't ask again for this version."), refresh()), fail);
   // copy-ok: a message to the builder, put in the Change box
   const withoutIt = (list) => openChange(c, { m: `Make it work without ${list.map((i) => `being allowed to ${i.label}`).join(", or ")}. I said no to ${list.length > 1 ? "those" : "that"}.` });
   const giveWhatItNeeds = () => grantsSheet(id).then(refresh);
@@ -224,8 +236,9 @@ async function infoPage(id) {
   const shownNeeded = shownPending.filter((i) => !i.optional);
   if (shownPending.length === 1 && oneTap(shownPending[0]) && !missingConfig.length) {
     const i = shownPending[0];
-    // One sentence that wraps as a whole, the operation in brackets kept on one line; on a phone, Deny and Allow go below.
-    notices.push(h("div", { class: `notice ${i.optional ? "info" : "warn"} info-notice info-ask-notice` }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all, { inSentence: true }), ".", i.kind === "capability" && opSummary(i) && h("span", { class: "faint" }, ` ${opSummary(i)}`), i.optional && h("span", { class: "faint" }, " Optional.")), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"))));
+    // One sentence that wraps as a whole ("Wants to read ◎ Habits (optional)."): what it does is on its row under Allowed.
+    // On a phone, Deny and Allow go below.
+    notices.push(h("div", { class: `notice ${i.optional ? "info" : "warn"} info-notice info-ask-notice` }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all, { inSentence: true }), i.optional && h("span", { class: "faint" }, " (optional)"), "."), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"))));
   } else if (shownNeeded.length || missingConfig.length) {
     const n = shownNeeded.length + missingConfig.length;
     notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `This app needs ${plural(n, "thing")} from you before it can run.`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set it up")));
@@ -236,19 +249,19 @@ async function infoPage(id) {
   // A no to an optional tool's operation isn't: it runs without it.
   const saidNo = pending.filter((i) => denied(i) && !i.optional);
   if (saidNo.length === 1)
-    notices.push(h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `You said no to letting it ${saidNo[0].label}. It won't run until you allow it or it changes.`), h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without it"), h("button", { class: "sm primary", onclick: () => authorize(saidNo[0]) }, "Allow")));
+    notices.push(h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `You said no to letting it ${saidNo[0].label}, so it won't run until you allow it or it changes.`), h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without it"), h("button", { class: "sm primary", onclick: () => authorize(saidNo[0]) }, "Allow")));
   else if (saidNo.length > 1)
-    notices.push(h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `You said no to ${plural(saidNo.length, "thing")} it asks for. It won't run until you allow them or it changes.`), h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without them")));
+    notices.push(h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `You said no to ${plural(saidNo.length, "thing")} it asks for, so it won't run until you allow them or it changes.`), h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without them")));
   if (c.lastBuild?.paused && !c.building)
-    notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, "The last change is paused, its work kept. The live version is unchanged."), h("a", { class: "btn sm primary", href: `#/b/${enc(c.lastBuild.buildId)}` }, "Continue…")));
+    notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, "The last change is paused with the work on it kept, and the live version is unchanged."), h("a", { class: "btn sm primary", href: `#/b/${enc(c.lastBuild.buildId)}` }, "Continue…")));
   else if (c.lastBuild?.status === "failed" && !c.building)
-    notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "The last change didn't build. The live version is unchanged."), h("a", { class: "btn sm", href: `#/b/${enc(c.lastBuild.buildId)}` }, "Details"), retryable(c.lastBuild) && h("button", { class: "sm primary", onclick: () => { const goOn = goAfter(); api(`/builds/${enc(c.lastBuild.buildId)}/retry`, { method: "POST" }).then((b) => goOn(`#/b/${enc(b.buildId ?? c.lastBuild.buildId)}`), fail); } }, "Retry"), h("button", { class: "sm", onclick: () => api(`/builds/${enc(c.lastBuild.buildId)}/discard`, { method: "POST" }).then(() => (toast("Discarded: it stays in Activity"), again()), fail) }, "Discard")));
+    notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "The last change didn't build, and the live version is unchanged."), h("a", { class: "btn sm", href: `#/b/${enc(c.lastBuild.buildId)}` }, "Details"), retryable(c.lastBuild) && h("button", { class: "sm primary", onclick: () => { const goOn = goAfter(); api(`/builds/${enc(c.lastBuild.buildId)}/retry`, { method: "POST" }).then((b) => goOn(`#/b/${enc(b.buildId ?? c.lastBuild.buildId)}`), fail); } }, "Retry"), h("button", { class: "sm", onclick: () => api(`/builds/${enc(c.lastBuild.buildId)}/discard`, { method: "POST" }).then(() => (toast("Discarded: it stays in Activity"), again()), fail) }, "Discard")));
   if (cap.status.retiredModel) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `${cap.status.retiredModel.model} is no longer available.`), h("button", { class: "sm primary", onclick: () => toolModelSheet(c, { replace: true }).then((ok) => ok || again()) }, "Replace…")));
   else if (cap.status.missingModel && !pending.some((i) => !i.optional)) notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, cap.status.missingModel), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set a model")));
   if (cap.status.missingDependencies?.length > 0) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "Depends on operations that no longer exist."), h("a", { class: "btn sm", href: changeHref(c) }, "Change it")));
   if (cap.status.unsupportedAbi) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `This version ${cap.status.unsupportedAbi}. Upgrade Hewn, or roll it back.`)));
   for (const x of mine.filter((s) => s.status === "paused" && s.pausedReason))
-    notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, h("span", { class: "mono" }, x.operation.split("@")[0]), ` paused after ${x.failures} failures in a row`), h("button", { class: "sm primary", onclick: () => api(`/schedules/${enc(x.id)}`, { method: "PUT", body: { status: "active" } }).then(() => (toast("Resumed"), again()), fail) }, "Resume")));
+    notices.push(h("div", { class: "notice danger info-notice" }, h("div", { class: "grow" }, failFold(`The schedule for ${opWords(x.operation)} paused after ${x.failures} failures in a row.`, x.lastOutcome && runFailure(x.lastOutcome, x.operation))), h("button", { class: "sm primary", onclick: () => api(`/schedules/${enc(x.id)}`, { method: "PUT", body: { status: "active" } }).then(() => (toast("Resumed"), again()), fail) }, "Resume")));
 
   // "Change it" opens the tool with the drawer (P1) and sends the text.
   const ask = h("input", { type: "text", class: "bare", placeholder: "Ask for a change", "aria-label": "Change it" });
@@ -273,7 +286,7 @@ async function infoPage(id) {
       ops.length > OPS_SHOWN && h("li", { class: "list-more" }, h("button", { class: "link sm", onclick: () => ((allOps = !allOps), drawOps()) }, allOps ? "Show fewer" : `Show all ${ops.length}`)),
     );
   drawOps();
-  const operations = section(`Operations · ${ops.length}`, opList, { order: 1 });
+  const operations = section(["Operations ", h("span", { class: "faint" }, String(ops.length))], opList, { order: 1 });
 
   const grantRow = (i) => {
     const isPending = pending.includes(i);
@@ -285,9 +298,12 @@ async function infoPage(id) {
     else if (i.kind === "secret") actions = h("button", { class: "sm ghost", onclick: (e) => replaceSecret(i, e.currentTarget) }, "Replace");
     else actions = h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke");
     // What it does, then where it stands: a pending row's dot and its Deny and Allow say it waits (#653).
-    const sub = [i.kind === "capability" ? opSummary(i) : i.kind === "secret" ? i.description : "", isPending && denied(i) && "You said no.", isPending && i.optional && "Optional."].filter(Boolean).join(" ") || null;
+    // One sentence: an optional ask as "Optional: <what it does>" (as the Allow sheet says it, #771), then whether you said no.
+    const what = (i.kind === "capability" ? opSummary(i) : i.kind === "secret" && i.description ? summaryOf(i.description) : "")?.replace(/\.$/, "") ?? "";
+    const base = isPending && i.optional ? (what ? `Optional: ${what}` : "Optional") : what;
+    const sub = isPending && denied(i) ? (base ? `${base}, and you said no` : "You said no") : base || null;
     // An optional ask holds nothing back: its dot tells (as the notice above does), it doesn't warn.
-    return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all), sub && h("span", { class: "sub" }, sub)), actions);
+    return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)) }), sub && h("span", { class: "sub" }, sub)), actions);
   };
   const revoke = async (i) => {
     try {
@@ -310,7 +326,7 @@ async function infoPage(id) {
       if (!input.value) return input.focus();
       try {
         await api(`/capabilities/${enc(id)}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
-        toast(`Replaced ${i.grant.slice(7)}`);
+        toast(`${secretLabel(i.grant.slice(7), cap.name, (cap.requires?.secrets ?? []).map((s) => s.name))} replaced`);
         refresh();
       } catch (e) {
         fail(e);
@@ -324,7 +340,7 @@ async function infoPage(id) {
   // until it's live), this month's spend, and its own monthly cap. A missing key goes through the sheet.
   const modelRow = (i, isPending) => {
     const spend = m && modelSpend(m, id);
-    const sub = [req.tier ? null : req.model, spend && `${spend.text} this month`].filter(Boolean).join(" · ");
+    const sub = [req.tier ? null : req.model, spend && `${spend.text} this month`].filter(Boolean).join(", ");
     const subEl = h("span", { class: "sub" }, sub);
     let control;
     if (isPending && needsKey) control = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set up…");
@@ -388,21 +404,21 @@ async function infoPage(id) {
     return h(
       "li",
       { class: "model-cap-row" },
-      h("div", { class: "grow" }, h("span", {}, "Monthly cap"), h("span", { class: "sub" }, "Its own, besides the cap for all apps")),
+      h("div", { class: "grow" }, h("span", {}, "Monthly cap"), h("span", { class: "sub" }, "For this app, besides the cap for all apps")),
       h("span", { class: "row tight nowrap" }, !m.host && h("span", { class: "small faint" }, "$"), input, m.host && h("span", { class: "small faint" }, unit), save),
     );
   };
   // A site it tried and Hewn blocked: what it tried and how often, with Allow (a new version that declares it) and Ignore.
   const blocked = cap.blockedSites ?? [];
-  const tries = (b) => (b.today ? `${b.today === 1 ? "once" : `${b.today} times`} today` : `last tried ${ago(b.lastAt)}`);
+  const tries = (b) => `Tried to reach it ${b.today ? `${b.today === 1 ? "once" : `${b.today} times`} today` : ago(b.lastAt)}`;
   const allowSite = async (b, btn) => {
     const ok = await confirmDialog({
       title: `Let ${cap.name} reach ${b.host}?`,
       body: h(
         "ul",
         { class: "site-ask" },
-        h("li", {}, `${cap.name} wasn't built to reach this site, so Hewn blocked it.`),
-        h("li", {}, `Allow saves a new version of ${cap.name} that can reach it. It's in its versions, and going back to the one before undoes it.`),
+        h("li", {}, `${cap.name} wasn't built to reach this site, so it was blocked.`),
+        h("li", {}, `Allow saves a new version of ${cap.name} that can reach it, and going back to the version before undoes it.`),
         h("li", {}, "Allow it only if you know why the app needs it."),
       ),
       confirm: "Allow",
@@ -420,7 +436,7 @@ async function infoPage(id) {
       "li",
       {},
       kindTag("blocked", "warn"),
-      h("div", { class: "grow" }, h("span", { class: "mono blocked-host" }, b.host), h("span", { class: "sub" }, `Tried to reach it · ${tries(b)}`)),
+      h("div", { class: "grow" }, h("span", { class: "mono blocked-host" }, b.host), h("span", { class: "sub" }, tries(b))),
       h("button", { class: "sm ghost", onclick: () => ignoreSite(b) }, "Ignore"),
       // An address or a name cut short can't be allowed (Allow takes one site by name): Ignore only.
       b.allowable && h("button", { class: "sm", onclick: (e) => allowSite(b, e.currentTarget) }, "Allow…"),
@@ -441,8 +457,29 @@ async function infoPage(id) {
   const tableCount = data ? Object.keys(data.tables).length : 0;
   // The last write comes from the latest calls in the log (up to 500): when none of them wrote, it says how many it looked at.
   const lastWrite = (d) =>
-    !d ? "Couldn't count it right now" : d.lastWriteAt ? `Last write ${ago(d.lastWriteAt)}` : !d.rows ? "Nothing written yet" : d.callsChecked ? `No writes in the last ${d.callsChecked === 1 ? "call" : `${d.callsChecked} calls`}` : "No recent writes";
+    !d ? "Couldn't count it right now" : d.lastWriteAt ? `Last write ${ago(d.lastWriteAt)}` : !d.rows ? null : d.callsChecked ? `No writes in the last ${d.callsChecked === 1 ? "call" : `${d.callsChecked} calls`}` : "No recent writes";
   const hasSample = !!data?.sample;
+  // Remove sample data (#667, ABI 2.9): while rows the sample data wrote are left, one action takes them, and only them.
+  const sampleRows = data?.sampleRows ?? 0;
+  const removeSample = async (btn) => {
+    const ok = await confirmDialog({
+      title: "Remove sample data?",
+      body: `Only the ${plural(sampleRows, "sample row")} ${sampleRows === 1 ? "is" : "are"} deleted.`,
+      confirm: "Remove",
+      danger: true,
+    });
+    if (!ok) return;
+    const waited = buttonWaits(btn, "Removing…");
+    try {
+      await api(`/capabilities/${enc(id)}/remove-sample`, { method: "POST" });
+      waited(false);
+      toast("Sample data removed");
+      again();
+    } catch (e) {
+      waited();
+      fail(e);
+    }
+  };
   const dataSection = section(
     "Data",
     h(
@@ -451,13 +488,20 @@ async function infoPage(id) {
       h(
         "li",
         {},
-        h("div", { class: "grow" }, h("span", {}, data ? `${plural(data.rows, "row")} · ${plural(tableCount, "table")}` : "Its data"), h("span", { class: "sub" }, lastWrite(data))),
+        h("div", { class: "grow" }, h("span", {}, data ? `${plural(data.rows, "row")} in ${plural(tableCount, "table")}` : "The data"), lastWrite(data) && h("span", { class: "sub" }, lastWrite(data))),
         h("button", { class: "sm", onclick: () => download(`/api/capabilities/${enc(id)}/export`) }, "Export"),
       ),
+      sampleRows > 0 &&
+        h(
+          "li",
+          {},
+          h("div", { class: "grow" }, h("span", {}, "Remove sample data"), h("span", { class: "sub" }, plural(sampleRows, "sample row"))),
+          h("button", { class: "sm danger", onclick: (e) => removeSample(e.currentTarget) }, "Remove…"),
+        ),
       h(
         "li",
         {},
-        h("div", { class: "grow" }, h("span", {}, "Start over"), h("span", { class: "sub" }, "Empty it, keep the app · a backup is kept")),
+        h("div", { class: "grow" }, h("span", {}, "Start over"), h("span", { class: "sub" }, "Empty the app, with a backup kept.")),
         h("button", { class: "sm danger", onclick: () => startOverDialog(c, hasSample).then((ok) => ok && again()) }, "Start over…"),
       ),
     ),
@@ -487,7 +531,7 @@ async function infoPage(id) {
     );
   };
   const widgetSection = section(
-    widgets.length ? `Widgets · ${widgets.length}` : "Widgets",
+    widgets.length ? ["Widgets ", h("span", { class: "faint" }, String(widgets.length))] : "Widgets",
     widgets.length ? h("div", { class: "info-widgets" }, widgets.map(widgetCard)) : h("ul", { class: "list" }, h("li", {}, h("span", { class: "grow muted" }, "None yet: a widget shows it on Home."))),
     { order: 4, action: h("button", { class: "link sm", onclick: () => openChange(c, { widget: "new" }) }, widgets.length ? "+ Another" : "+ Ask for one") },
   );
@@ -510,7 +554,7 @@ async function infoPage(id) {
   const ruleList = h("ul", { class: "list" });
   const drawRules = () => put(ruleList, rules.map((line, n) => h("li", {}, h("span", { class: "grow" }, line), h("button", { class: "sm ghost", onclick: () => saveRules(rules.filter((_, k) => k !== n), "Rule removed", true).catch(fail) }, "Remove"))));
   drawRules();
-  const instructions = section("Instructions", [ruleList, ruleForm, h("div", { class: "small faint info-rule-hint" }, "The builder reads these on every change. Rules for every app are under ", h("a", { href: "#/settings/ai" }, "Settings › AI"), ".")], { order: 5 });
+  const instructions = section("Instructions", [ruleList, ruleForm, h("div", { class: "small faint info-rule-hint" }, "The builder reads these on every change, and rules for every app are under ", h("a", { href: "#/settings/ai" }, "Settings › AI"), ".")], { order: 5 });
 
   const versions = section("Versions", h("ul", { class: "list" }, cap.versions.slice(0, 2).map((v) => versionRow(c, v, version, all))), {
     order: 6,
@@ -585,7 +629,8 @@ function updateBand(u) {
     h(
       "span",
       { class: "grow" },
-      h("span", { class: "upd-line" }, h("b", {}, verChip(u.official.to), " is available"), u.line && ` · ${u.line}`),
+      h("span", { class: "upd-line" }, h("b", {}, verChip(u.official.to), " is available")),
+      u.line && h("span", { class: "upd-sub" }, u.line),
       needs ? firstNotice(u.missing, undefined, { subject: verChip(u.official.to), cls: "upd-sub upd-needs" }) : h("span", { class: "upd-sub" }, "Data, secrets, settings and schedules stay as they are."),
     ),
     // What changed: this update in the Updates sheet, in Official Apps' numbers, with what each Official version since brings.
@@ -642,27 +687,32 @@ async function connectionPage(c, cap, all, agents, calls) {
   const keyRows = new Map();
   // Its name, as every secret is named (the owner's ruling, "Secrets everywhere"): "Telegram secret". The service's own
   // word for it ("bot token") is only in the sheet's steps. Numbered when it has more than one.
-  const secretNames = items.filter((i) => i.kind === "secret").map((i) => i.grant);
-  const secretName = (i) => `${cap.name} secret${secretNames.length > 1 ? ` ${secretNames.indexOf(i.grant) + 1}` : ""}`;
+  const secretNames = items.filter((i) => i.kind === "secret").map((i) => i.grant.slice(7));
+  const secretName = (i) => secretLabel(i.grant.slice(7), cap.name, secretNames);
+  // The tags in one column, as a held change's rows have them: a row that waits has its dot before the tag, and when
+  // one does, every row keeps that dot's room, so the tags and the names line up.
+  const anyWaits = items.some((i) => i.kind !== "secret" && !i.approved);
+  const dotSlot = (waiting) => anyWaits && h("span", { class: `dot ${waiting ? "warn" : "slot"}` });
+  const tagCol = (i) => h("span", { class: "tag-col" }, kindPill(i));
   const secretRow = (i) => {
     const s = i.grant.slice(7);
     const missing = missingSecrets.has(s);
-    const sub = h("span", { class: "sub" }, missing ? "Not set yet" : signIn ? "Kept by its sign-in" : i.setAt ? `Set ${dayWords(i.setAt)}` : "Set");
+    const sub = h("span", { class: "sub" }, missing ? "Not set yet" : signIn ? "From the sign-in" : i.setAt ? `Set ${dayWords(i.setAt)}` : "Set");
     const btn = signIn ? null : h("button", { class: missing ? "sm primary" : "sm ghost", onclick: () => replace(s) }, missing ? "Set…" : "Replace…");
     keyRows.set(s, { sub, btn });
-    return h("li", {}, kindPill(i), h("div", { class: "grow" }, h("span", {}, secretName(i)), sub), btn);
+    return h("li", {}, dotSlot(false), tagCol(i), h("div", { class: "grow" }, h("span", {}, secretName(i)), sub), btn);
   };
   const allow = (i) => api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Allowed"), refresh()), fail);
-  const deny = (i) => api(`/capabilities/${enc(id)}/grants/decline`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Said no. It won't ask again for this version."), refresh()), fail);
+  const deny = (i) => api(`/capabilities/${enc(id)}/grants/decline`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Said no, so it won't ask again for this version."), refresh()), fail);
   const grantRow = (i) => {
     if (i.kind === "secret") return secretRow(i);
     const waiting = !i.approved;
     const text = i.kind === "host" ? (i.host ? h("span", { class: "mono clip-1" }, i.host) : grantText(i, all)) : grantText(i, all);
     const actions = waiting && (i.kind === "host" || i.kind === "capability") ? [!declined.has(i.grant) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => allow(i) }, "Allow")] : waiting && h("button", { class: "sm primary", onclick: () => grantsSheet(id).then(refresh) }, "Allow…");
-    return h("li", {}, waiting && h("span", { class: "dot warn" }), kindPill(i), h("div", { class: "grow" }, text, waiting && h("span", { class: "sub" }, declined.has(i.grant) ? "You said no" : "Asked for, not allowed yet")), actions);
+    return h("li", {}, dotSlot(waiting), tagCol(i), h("div", { class: "grow" }, text, waiting && h("span", { class: "sub" }, declined.has(i.grant) ? "You said no" : "Asked for, not allowed yet")), actions);
   };
   const ordered = [...items.filter((i) => i.kind === "secret"), ...items.filter((i) => i.kind !== "secret")];
-  const allowed = section("Allowed to", h("ul", { class: "list" }, ordered.length ? ordered.map(grantRow) : h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself"))), { order: 2 });
+  const allowed = section("Allowed to", h("ul", { class: "list allowed-rows" }, ordered.length ? ordered.map(grantRow) : h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself"))), { order: 2 });
 
   // Settings: #666's boxes, each saved when the owner leaves it; one that couldn't save turns red, with Try again.
   const config = cap.authorization?.config ?? [];
@@ -776,6 +826,9 @@ async function connectionPage(c, cap, all, agents, calls) {
           row.sub.textContent = `Refused by ${cap.name}`;
           row.btn.className = "sm primary";
         }
+      } else if (hl.status === "needs_setup") {
+        // Needs setup is worked out now, not checked: one status, what it waits on after it.
+        put(healthLine, h("span", { class: `dot ${dot}` }), hl.detail ? `${word}, ${hl.detail}` : word);
       } else put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
       if (!ok) {
         put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, `Checked ${ago(hl.checkedAt)}${hl.detail ? `, ${hl.detail}` : ""}`)), h("span", { class: `pill ${dot}` }, word.toLowerCase()));

@@ -12,7 +12,7 @@
   // Priority as bars: low 1, normal 2, high 3, urgent 4.
   const LEVELS = ["low", "normal", "high", "urgent"];
   const WORD = { low: "Low", normal: "Normal", high: "High", urgent: "Urgent" };
-  const fmtWhen = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const fmtWhen = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: globalThis.hewn?.timeZone });
   // Hewn's pixel ⋯: three pixels across the middle of a 5×5 cell.
   const MORE_GLYPH = `<svg class="btn-glyph" viewBox="0 0 5 5" shape-rendering="crispEdges" aria-hidden="true"><rect x="0" y="2" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="4" y="2" width="1" height="1"/></svg>`;
   const GH = `<svg class="ghm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg><span class="ne" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2H2.5v7.5H10V7M7 2h3v3M10 2 5.5 6.5"/></svg></span>`;
@@ -169,7 +169,7 @@
       html += state.needs.length
         ? `<ul class="list">${state.needs.map((i) => row({ ...find(i.key), ...i }, { needs: true })).join("")}</ul>`
         : unchecked()
-          ? '<ul class="list"><li><p class="empty-line">Mentions and replies couldn\'t be checked. Open Following to see why.</p></li></ul>'
+          ? `<ul class="list"><li><p class="empty-line needs-why">${esc(state.follows.find((x) => x.unread).error)}</p></li></ul>`
           : '<ul class="list"><li><p class="empty-line">Nothing needs you. A mention, or a reply after your last comment, shows here.</p></li></ul>';
       html += `<h2 class="sec">Open <span>${open.length}</span></h2>`;
       html += open.length ? `<ul class="list">${open.map((i) => row(i)).join("")}</ul>` : '<ul class="list"><li><p class="empty-line">No other open issues.</p></li></ul>';
@@ -182,7 +182,8 @@
       html += `<div class="panel" id="panel">${state.panel === "closed" ? closedList(closed) : state.panel === "following" ? followList() : ""}</div>`;
     }
     $("lists").innerHTML = html;
-    for (const bad of $("lists").querySelectorAll(".follows .state.bad")) sayNamed(bad, bad.textContent);
+    // A follow's reason, and why mentions weren't checked: "GitHub" with its glyph, "Connections" a link.
+    for (const bad of $("lists").querySelectorAll(".follows .state.bad, .needs-why")) sayNamed(bad, bad.textContent);
     if (state.opened !== null) wireNote(state.opened);
   }
 
@@ -194,9 +195,10 @@
    */
   function sayNamed(el, line) {
     if (!window.hewnCapRef) return;
+    let drawn = false; // the glyph once, on the first "GitHub"
     el.replaceChildren(
       ...line.split(/(GitHub|Connections)/).map((part) => {
-        if (part === "GitHub") return window.hewnCapRef("GitHub", GITHUB);
+        if (part === "GitHub" && !drawn) return (drawn = true), window.hewnCapRef("GitHub", GITHUB);
         if (part !== "Connections") return part;
         const a = document.createElement("a");
         a.href = "/#/c/github";
@@ -284,7 +286,7 @@
       const what = number ? `${repo}#${number}` : repo;
       const ok = await askConfirm({
         title: `Unfollow ${what}?`,
-        text: number ? "It goes from this page." : "Its issues go from this page.",
+        text: number ? "It goes from this page." : "The issues go from this page.",
       });
       if (ok) await unfollow(repo, number);
       return;
@@ -356,9 +358,10 @@
     b.textContent = "Refresh";
     b.disabled = false;
     if (r.error) return toast(r.error);
-    const failed = r.result.follows.filter((f) => f.error);
-    if (failed.length) toast(`${plural(failed.length, "follow")} couldn't be fetched: see Following.`);
     await load();
+    // As the page counts them: a follow whose mentions weren't checked isn't one that couldn't be fetched.
+    const failed = state.follows.filter((x) => x.error && !x.unread).length;
+    if (failed) toast(`${plural(failed, "follow")} couldn't be fetched: see Following.`);
   }
 
   async function unfollow(repo, number) {

@@ -4,7 +4,7 @@
 
   const $ = (id) => document.getElementById(id);
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-  const fmtDay = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
+  const fmtDay = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: globalThis.hewn?.timeZone });
   /** The screen looks at GitHub when it opens, at most this often. */
   const LOOK_EVERY_MS = 15 * 60_000;
   /** How long after a draft's GitHub page was opened from here the page looks for its issue each time it's looked at again. */
@@ -31,6 +31,11 @@
   }
   /** The GitHub connection, named with its glyph (its icon.svg and hue: test/seeds.test.ts holds them to it). */
   const GITHUB = { glyph: "#...#/#####/#####/.###./##.#.", hue: 215, saturation: 0 };
+  /** One of the app's own lines, with "GitHub" drawn with its glyph and "Connections" a link to the GitHub connection. */
+  const named = (line) =>
+    line.split(/(GitHub|Connections)/).map((part) =>
+      part === "GitHub" && window.hewnCapRef ? window.hewnCapRef("GitHub", GITHUB) : part === "Connections" ? h("a", { href: "/#/c/github" }, "Connections") : part,
+    );
   const githubConnection = (size = 20) => ["the ", window.hewnCapRef("GitHub", { ...GITHUB, size }), " connection"];
   /** An issue's mark: open, closed (done) or closed as not planned, as GitHub tells them apart. */
   const issueMark = (i) => (i.state === "closed" && i.state_reason === "not_planned" ? "closed np" : i.state);
@@ -48,14 +53,14 @@
 
   /** One plain line for each action that failed. */
   const SAID = {
-    add_draft: "The draft couldn't be kept. Try again.",
-    update_draft: "The draft couldn't be kept. Try again.",
-    delete_draft: "The draft couldn't be deleted. Try again.",
-    mark_opened: "That didn't work. Try again.",
-    link_issue: "The draft couldn't be matched. Check the issue and try again.",
-    refresh: "GitHub couldn't be read. Try again.",
-    mark_seen: "That didn't work. Try again.",
-    list_feedback: "Your feedback couldn't be loaded. Try again.",
+    add_draft: "The draft couldn't be kept.",
+    update_draft: "The draft couldn't be kept.",
+    delete_draft: "The draft couldn't be deleted.",
+    mark_opened: "That didn't work.",
+    link_issue: "The draft couldn't be matched, so check the issue.",
+    refresh: "GitHub couldn't be read.",
+    mark_seen: "That didn't work.",
+    list_feedback: "Your feedback couldn't be loaded.",
   };
 
   async function call(operation, input) {
@@ -64,11 +69,11 @@
       if (!out || out.error) {
         // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
         console.warn(operation, out && out.message);
-        return { error: SAID[operation] ?? "That didn't work. Try again." };
+        return { error: SAID[operation] ?? "That didn't work." };
       }
       return { result: out.result };
     } catch {
-      return { error: "Couldn't connect. Try again in a moment." };
+      return { error: "Hewn couldn't be reached." };
     }
   }
 
@@ -181,7 +186,7 @@
     if (!link.fits) navigator.clipboard?.writeText(link.text).catch(() => toast("The text couldn't go on the clipboard: copy it from the box."));
     $("after").textContent = link.fits
       ? "Press Submit on GitHub's page to post it."
-      : "The text is on your clipboard: paste it into GitHub's box, in place of the line that asks for it. Then press Submit there.";
+      : "The text is on your clipboard, so paste it into the box on GitHub in place of the line that asks for it, then press Submit there.";
     $("after").hidden = false;
     const box = state.box;
     (async () => {
@@ -227,7 +232,7 @@
     $("refresh").textContent = "Refresh";
     if (r.error) return void toast(r.error);
     await load();
-    if (!quiet && r.result.github.status === "ok") toast(r.result.matched ? `${plural(r.result.matched, "draft")} matched to ${r.result.matched === 1 ? "its issue" : "their issues"}.` : r.result.changed ? `${plural(r.result.changed, "issue")} changed.` : "Nothing new on GitHub.");
+    if (!quiet && r.result.github.status === "ok") toast(r.result.matched ? `${plural(r.result.matched, "draft")} matched to ${r.result.matched === 1 ? "an issue" : "issues"} on GitHub.` : r.result.changed ? `${plural(r.result.changed, "issue")} changed.` : "Nothing new on GitHub.");
   }
 
   // ---------- Drawing ----------
@@ -274,10 +279,10 @@
     if (github.status === "missing") {
       box.replaceChildren(h("p", {}, "Following your issues needs ", githubConnection(), "."), h("a", { class: "btn sm", href: "/#/new/tools/github" }, h("span", {}, "Add ", githubConnection(16))));
     } else if (github.status === "not_ready") {
-      box.replaceChildren(h("p", {}, "The ", window.hewnCapRef("GitHub", GITHUB), " connection has no secret yet. Add it in Connections."), h("a", { class: "btn sm", href: "/#/connections" }, "Open Connections"));
+      box.replaceChildren(h("p", {}, "The ", window.hewnCapRef("GitHub", GITHUB), " connection has no secret yet."), h("a", { class: "btn sm", href: "/#/connections" }, "Open Connections"));
     } else if (github.status === "failed") {
       box.className = "notice danger";
-      box.replaceChildren(h("p", {}, github.error ?? "GitHub couldn't be read."), h("button", { type: "button", class: "sm", onclick: () => refresh(false) }, "Try again"));
+      box.replaceChildren(h("p", {}, ...named(github.error ?? "GitHub couldn't be read.")), h("button", { type: "button", class: "sm", onclick: () => refresh(false) }, "Try again"));
     } else return void (box.hidden = true);
     box.hidden = false;
   }
@@ -292,7 +297,7 @@
     box.hidden = !d || free.length === 0;
     if (box.hidden) return void box.replaceChildren();
     const select = h("select", { "aria-label": "Your issue" }, h("option", { value: "" }, "Choose your issue"), free.map((i) => h("option", { value: String(i.number) }, `#${i.number} ${i.title}`)));
-    box.replaceChildren(h("span", {}, "Posted, with another title on GitHub? Match it:"), select, h("button", { type: "button", class: "sm", onclick: () => select.value && linkIssue(d.id, Number(select.value)) }, "Match"));
+    box.replaceChildren(h("span", {}, "If it was posted with another title, match it:"), select, h("button", { type: "button", class: "sm", onclick: () => select.value && linkIssue(d.id, Number(select.value)) }, "Match"));
   }
 
   function renderDrafts(drafts) {

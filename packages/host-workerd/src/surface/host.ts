@@ -7,6 +7,7 @@ import type { HostAllowance } from "@hewntools/core/models.ts";
 import { type Pass, PASSES } from "@hewntools/core/passes.ts";
 import type { ShelfTool } from "@hewntools/core/bundle.ts";
 import type { IntakeReply, IntakeRequest } from "./intake-types.ts";
+import { localeOf } from "@hewntools/core/local.ts";
 
 export interface Settings {
   builder: string;
@@ -20,6 +21,8 @@ export interface Settings {
   logRetentionDays: number;
   /** The owner's time zone (IANA), the default for new schedules. Unset: the machine's. */
   timeZone?: string;
+  /** The owner's language (BCP 47), for dates in what tools write (ctx.locale, ABI 2.9). Unset: the machine's. */
+  locale?: string;
   /** Hewn's jobs the owner has picked an agent for ("builder", "intake"); first run asks until both are. */
   jobsChosen?: string[];
   /**
@@ -283,8 +286,8 @@ export function modelPrefProblems(s: { jobModels?: unknown; agentModels?: unknow
   return bad;
 }
 
-/** Problems with the owner's time zone and chosen jobs, for both settings stores. */
-export function ownerPrefProblems(s: { timeZone?: unknown; jobsChosen?: unknown }): string[] {
+/** Problems with the owner's time zone, language and chosen jobs, for both settings stores. */
+export function ownerPrefProblems(s: { timeZone?: unknown; locale?: unknown; jobsChosen?: unknown }): string[] {
   const bad: string[] = [];
   if (s.timeZone !== undefined) {
     try {
@@ -294,6 +297,7 @@ export function ownerPrefProblems(s: { timeZone?: unknown; jobsChosen?: unknown 
       bad.push("timeZone must be an IANA time zone, like Europe/Stockholm");
     }
   }
+  if (s.locale !== undefined && (typeof s.locale !== "string" || localeOf(s.locale) !== s.locale)) bad.push("locale must be a language tag in its canonical form, like en-GB");
   if (s.jobsChosen !== undefined && (!Array.isArray(s.jobsChosen) || !s.jobsChosen.every((j) => j === "builder" || j === "intake"))) bad.push('jobsChosen must list "builder" and/or "intake"');
   return bad;
 }

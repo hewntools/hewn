@@ -41,7 +41,7 @@
           "timezone": {
             "type": "string",
             "maxLength": 64,
-            "description": "The owner's time zone (an IANA name, such as Europe/Stockholm), from their browser: kept, and today, overdue and a task's time are counted in it. Without one: the one kept before, else UTC."
+            "description": "No longer used, as today is counted in the time zone set in Settings."
           }
         }
       },
@@ -675,7 +675,7 @@
     },
     {
       "name": "complete",
-      "description": "Tick a task off in Todoist (a recurring one moves on to its next date there). It leaves the open tasks, and stays in Today, done, for the rest of the day (today_list).",
+      "description": "Tick a task off in Todoist (a recurring one moves on to the next date there). It leaves the open tasks, and stays in Today, done, for the rest of the day (today_list).",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -2311,14 +2311,200 @@
           }
         }
       }
+    },
+    {
+      "name": "widget_today",
+      "description": "Today's tasks on Home, as version 1. A task's time is an instant too (at), which Hewn writes out in the language set under Dates, in the owner's time zone. The plain words are in the owner's language.",
+      "version": 2,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "count",
+          "shown",
+          "word",
+          "overdue",
+          "overdueWord",
+          "none",
+          "unread",
+          "failed",
+          "done",
+          "doneWord",
+          "top",
+          "m",
+          "mMore",
+          "l",
+          "lMore",
+          "text"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "word": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "integer"
+          },
+          "overdueWord": {
+            "type": "string"
+          },
+          "none": {
+            "type": "boolean"
+          },
+          "unread": {
+            "type": "boolean"
+          },
+          "failed": {
+            "type": "boolean"
+          },
+          "done": {
+            "type": "integer"
+          },
+          "doneWord": {
+            "type": "string"
+          },
+          "top": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "content",
+                  "when",
+                  "late",
+                  "p"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "content": {
+                    "type": "string"
+                  },
+                  "when": {
+                    "type": "string"
+                  },
+                  "late": {
+                    "type": "boolean"
+                  },
+                  "p": {
+                    "type": "string"
+                  },
+                  "at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "m": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "when",
+                "late",
+                "p"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "when": {
+                  "type": "string"
+                },
+                "late": {
+                  "type": "boolean"
+                },
+                "p": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "mMore": {
+            "type": "string"
+          },
+          "l": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "when",
+                "late",
+                "p"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "when": {
+                  "type": "string"
+                },
+                "late": {
+                  "type": "boolean"
+                },
+                "p": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "lMore": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "shown": {
+            "type": "string",
+            "description": "The count as the widget shows it: – before Todoist has been read."
+          }
+        }
+      }
     }
   ],
   "widgets": [
     {
       "name": "today",
-      "version": 1,
+      "version": 2,
       "title": "Today",
-      "operation": "widget_today@1",
+      "operation": "widget_today@2",
       "layout": "ui/widgets/today.html",
       "sizes": [
         "small",

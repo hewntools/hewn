@@ -94,9 +94,12 @@ describe("updates from Official Tools (#472)", () => {
     const shelf = later(SEEDS, "gift-ideas", "Budgets per person");
     assert.deepEqual(t.platform.hubUpdates(USER, shelf).filter((u) => u.capabilityId === id), []);
     await assert.rejects(t.platform.hubUpdate(USER, shelf, id), (e: any) => e.code === "conflict" && /changed since it was installed/.test(e.message));
-    // Its numbers, as the owner sees them (#672): Official Tools' for the install, and the change counted on from it.
+    // Its numbers, as the owner sees them (#672): Official Apps' for the install, and the change is a fork's first, v1,
+    // forked from it (#731: "Forked", the fork's own number). The next change would be the fork's v2.
     const n = SEEDS.find((x) => x.id === "gift-ideas")!.listing.version;
-    assert.deepEqual([...t.platform.versionLabels(id)!], [[1, `${n}`], [2, `${n}.1`]]);
+    const base = { own: 1, version: n, from: "hub" };
+    assert.deepEqual([...t.platform.versionLabels(id)!], [[1, { number: `${n}`, forked: false, base }], [2, { number: "1", forked: true, base }]]);
+    assert.equal(t.platform.nextLabel(id), "2");
     // Rolled back to the version Official Tools made: it's theirs again, and offered.
     await t.platform.rollback(USER, id, 1);
     assert.deepEqual(t.platform.hubUpdates(USER, shelf).map((u) => [u.capabilityId, u.from, u.to]), [[id, 1, 3]]);
@@ -161,8 +164,32 @@ describe("updates from Official Tools (#472)", () => {
     assert.equal(changed.status, "promoted", changed.log.join("\n"));
     assert.equal(t.platform.registry.getCapability(id)!.activeVersion, 3);
     assert.equal(t.platform.activeManifest(id).source?.version, n);
-    // Shown as a change of Official version n, as its stamp says (#672): v1 is n, v2 the update (n + 1), v3 n.1.
-    assert.deepEqual([...t.platform.versionLabels(id)!], [[1, `${n}`], [2, `${n + 1}`], [3, `${n}.1`]]);
+    // Shown as a fork of Official version n, as its stamp says (#672, #731): v1 is n, v2 the update (n + 1), v3 the
+    // first of the fork from n.
+    const first = { own: 1, version: n, from: "hub" };
+    assert.deepEqual([...t.platform.versionLabels(id)!], [[1, { number: `${n}`, forked: false, base: first }], [2, { number: `${n + 1}`, forked: false, base: { own: 2, version: n + 1, from: "hub" } }], [3, { number: "1", forked: true, base: first }]]);
+  });
+
+  test("a fork counts once per app, across the versions it was made from: no two of its versions show the same number (#784)", async () => {
+    // Two changes (the fork's v1, v2), Restore to the install, the update offered again and taken, then a change: v3.
+    const id = await install(SEEDS, "plant-log", "Plant Log Across");
+    const n = SEEDS.find((x) => x.id === "plant-log")!.listing.version;
+    const sample = JSON.parse(text(SEEDS.find((x) => x.id === "plant-log")!.files["sample/calls.json"]));
+    const change = async (calls: number) => {
+      const b = await t.platform.settle((await t.platform.setSample(USER, id, JSON.stringify(sample.slice(0, calls)))).buildId);
+      assert.equal(b.status, "promoted", b.log.join("\n"));
+    };
+    await change(1);
+    await change(2);
+    assert.equal(t.platform.nextLabel(id), "3");
+    await t.platform.rollback(USER, id, 1);
+    const shelf = later(SEEDS, "plant-log", "Photos");
+    assert.equal(t.platform.hubUpdates(USER, shelf).filter((u) => u.capabilityId === id).length, 1, "back on the install, the update is offered again");
+    assert.equal((await t.platform.settle((await t.platform.hubUpdate(USER, shelf, id)).buildId)).status, "promoted");
+    await change(1);
+    const labels = [...t.platform.versionLabels(id)!].map(([own, l]) => [own, l.number, l.forked, l.base.version]);
+    assert.deepEqual(labels, [[1, `${n}`, false, n], [2, "1", true, n], [3, "2", true, n], [4, `${n + 1}`, false, n + 1], [5, "3", true, n + 1]]);
+    assert.equal(t.platform.nextLabel(id), "4");
   });
 
   test("an update that would lose rows fails the check as any version would, and the tool stays on its version", async () => {
@@ -259,7 +286,7 @@ describe("updates from Official Tools in the web client's API and the Inbox (#47
   test("one Inbox row for the tools that have an update; Update makes the next version; the row goes", async () => {
     const list = (await http("/api/hub-updates")).json;
     assert.deepEqual(list.map((u: any) => [u.capabilityId, u.from, u.to, u.line]), [["kid-quotes", 1, 2, "Says who said it"]]);
-    assert.deepEqual(await updatesRow(), { kind: "updates", id: "updates", title: "Updates · 1", detail: "Kid Quotes", severity: "info", action: "Review", capabilityIds: ["kid-quotes"] });
+    assert.deepEqual(await updatesRow(), { kind: "updates", id: "updates", title: "1 update", detail: "Kid Quotes", severity: "info", action: "Review", capabilityIds: ["kid-quotes"] });
     // Told, not taken: nothing updated by itself.
     assert.equal(t.platform.registry.getCapability("kid-quotes")!.activeVersion, 1);
 

@@ -11,6 +11,7 @@ import { ABI, sourceWords, type ToolSource } from "@hewntools/core/manifest.ts";
 import { fromBase64 } from "@hewntools/core/files.ts";
 import { cellsFromRows, cellsFromSvg } from "@hewntools/core/glyph.ts";
 import type { CallLogEntry, Platform } from "@hewntools/core/platform.ts";
+import { nextLabel } from "@hewntools/core/platform/context.ts";
 import type { HubCard } from "@hewntools/core/platform/sharing.ts";
 import type { Schedule } from "@hewntools/core/schedules.ts";
 import { failureOf, MAX_TURN_CHARS } from "@hewntools/core/platform/builds.ts";
@@ -300,17 +301,23 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     switch (`${method} ${sub ?? ""}`) {
       case "GET ": {
         const m = platform.get(owner, id);
-        // #672 The numbers the owner sees, for an app from Official Apps: theirs, and changes since counted on from it.
+        // #672, #731 The numbers the owner sees, for an installed app: the number it came with, a fork's own after a change.
         const labels = platform.versionLabels(id);
         const active = platform.registry.getCapability(id)?.activeVersion;
+        const live = active ? labels?.get(active) : undefined;
         return {
           ...m,
           // Where it came from, when it was installed from outside, in Hewn's words (Info's pill).
           origin: m.source ? sourceWords(m.source, true) : null,
-          // An app from Official Apps: the number Info shows for its live version, Official Apps' ("3"), or a change since
-          // counted on from it ("3.1"), #672. Null for any other.
-          official: (active && labels?.get(active)) ?? null,
-          versions: platform.registry.versions(id).map((v) => ({ ...v, label: labels?.get(v.version) ?? null })),
+          // An installed app: the number Info shows for its live version ("4", or a fork's "1"), #672. `official`: that
+          // number while it's Official Apps' own (Info's Official pill). `forkedFrom`: once the owner changed it, the
+          // installed version the fork started from, where from and the number it came with ("Forked from Official App
+          // [v4]", #731). Null for any other.
+          shown: live?.number ?? null,
+          official: live && !live.forked && live.base.from === "hub" ? live.number : null,
+          forked: live?.forked ?? false,
+          forkedFrom: live?.forked ? { from: live.base.from, version: live.base.version, ...(live.base.host ? { host: live.base.host } : {}) } : null,
+          versions: platform.registry.versions(id).map((v) => ({ ...v, label: labels?.get(v.version)?.number ?? null, forked: labels?.get(v.version)?.forked ?? false })),
           grants: [...platform.granted(id)],
           authorization: platform.authorization(id),
           // Sites it tried and Hewn blocked (Info, under Allowed to, with Allow and Ignore).
@@ -471,6 +478,9 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         const b = await readJson(req);
         return platform.startOver(owner, id, { confirm: String(b.confirm ?? ""), sample: !!b.sample });
       }
+      // Info › Data › Remove sample data (ABI 2.9): the rows its sample data wrote, and only those.
+      case "POST remove-sample":
+        return platform.removeSample(owner, id);
       // Write it yourself: sample/calls.json as a new version.
       case "POST sample":
         return platform.setSample(owner, id, String((await readJson(req)).text ?? ""));
@@ -760,7 +770,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       const change = await readJson(req);
       // Hosted: the host manages how long an untouched Home keeps asking (HOSTED_HOME_IDLE_MINUTES).
       if (host.hosted && change?.homeIdleMinutes !== undefined) throw new PlatformError("invalid_request", `the host sets how long an untouched Home keeps asking for changes (${HOSTED_HOME_IDLE_MINUTES} minutes)`);
-      const next = await host.settings.write(pick(change, ["builder", "intake", "maxBuildAttempts", "sandbox", "backupDir", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "agentApprovalMode", "releaseCheck", "usageCounts", "claudeRunsOn", "homeIdleMinutes"]));
+      const next = await host.settings.write(pick(change, ["builder", "intake", "maxBuildAttempts", "sandbox", "backupDir", "firstRunDone", "logRetentionDays", "timeZone", "locale", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "agentApprovalMode", "releaseCheck", "usageCounts", "claudeRunsOn", "homeIdleMinutes"]));
       host.log(`web settings changed: ${JSON.stringify(next)}`);
       return { ...next, ...asked, ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
     }
@@ -1318,13 +1328,19 @@ async function capabilityList(platform: Platform, owner: Agent) {
       // Get started as shipped with Hewn (unchanged since Official Tools made it): its screen may ask Hewn to open a sheet.
       getStarted: shippedGetStarted(platform, c.id),
       version: row?.activeVersion ?? null,
-      // An app from Official Apps: the number its top bar shows ("3", or "3.1" for a change since), and its versions'
-      // (verOf counts on from them for one still to come), #672. Null for any other.
-      official: (row?.activeVersion && labels?.get(row.activeVersion)) ?? null,
-      labels: labels ? Object.fromEntries(labels) : null,
+      // An installed app: the number its top bar shows ("4", or a fork's "1"), `forked` once the owner changed it (its
+      // Forked pill, #731), its versions' numbers, which of them are the fork's, and the number the next change gets
+      // (verOf, forkOf), #672. Null for any other.
+      shown: (row?.activeVersion && labels?.get(row.activeVersion)?.number) ?? null,
+      forked: (row?.activeVersion && labels?.get(row.activeVersion)?.forked) ?? false,
+      labels: labels ? Object.fromEntries([...labels].map(([n, l]) => [n, l.number])) : null,
+      forks: labels ? [...labels].filter(([, l]) => l.forked).map(([n]) => n) : null,
+      next: nextLabel(labels, row?.activeVersion),
       requests: platform.registry.accessRequests(c.id).length,
       // Not ready only because the owner said no (Deny) to what it asks: nothing to nag about.
       saidNo: !c.ready && !!platform.readiness(c.id).onlySaidNo,
+      // Not ready only for want of a model (no grant it needs is pending): its widget says so, as Info does.
+      needsModel: !c.ready && ((r) => !!r.missingModel && (r.pendingGrants ?? []).every((g) => (r.optionalGrants ?? []).includes(g)))(platform.readiness(c.id)),
       // A failed build the owner discarded isn't shown on the tool (Home's badge, Info's notice): it's put aside.
       lastBuild: last && !last.discardedAt ? { buildId: last.id, status: last.status, builder: last.builder, ...(last.status === "failed" && failureOf(last.id, () => platform.registry.getBuild(last.id)?.log ?? []).paused ? { paused: true } : {}) } : null,
       building: building(c.id),
@@ -1591,8 +1607,8 @@ async function allowanceNotices(platform: Platform, host: SurfaceHost): Promise<
   const a = host.allowance && platform.hostModels ? await host.allowance().catch(() => null) : null;
   if (!a || !a.of || a.used < 0.8 * a.of) return [];
   const on = a.resetsAt && new Intl.DateTimeFormat("en-GB", { timeZone: platform.timezone(), day: "numeric", month: "short" }).format(new Date(a.resetsAt));
-  if (a.used >= a.of) return [{ kind: "spend", id: "allowance", title: a.unit, detail: on ? `all ${a.of} used · they renew on ${on}` : `all ${a.of} used`, severity: "danger", action: "Open" }];
-  return [{ kind: "spend", id: "allowance", title: a.unit, detail: `${Math.floor((a.used / a.of) * 100)}% of ${a.of} used · ${on ? `they renew on ${on}` : "they don't renew"}`, severity: "warn", action: "Open" }];
+  if (a.used >= a.of) return [{ kind: "spend", id: "allowance", title: a.unit, detail: on ? `All ${a.of} used, and they renew on ${on}` : `All ${a.of} used`, severity: "danger", action: "Open" }];
+  return [{ kind: "spend", id: "allowance", title: a.unit, detail: `${Math.floor((a.used / a.of) * 100)}% of ${a.of} used, and ${on ? `they renew on ${on}` : "they don't renew"}`, severity: "warn", action: "Open" }];
 }
 
 const usdText = (n: number) => `$${n >= 10 ? Math.round(n) : n.toFixed(2).replace(/\.00$/, "")}`;
@@ -1727,13 +1743,13 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   // An agent whose work held one of your stored keys builds nothing until you look, connected or not (a lock stays
   // with its id). Which keys: yours to change, since a hit confirms a guess.
   for (const [agentId, l] of Object.entries(platform.keyLocks(owner)))
-    needs.push({ kind: "key-lock", id: agentId, agentId, agentName: who(agentId), buildId: l.buildId, capabilityId: l.capabilityId, title: nameOf(l.capabilityId), detail: `one of your stored keys${l.keys?.length ? ` (${l.keys.join(", ")})` : ""} turned up in work ${who(agentId)}${agents.has(agentId) ? "" : " (disconnected)"} had a hand in: change ${(l.keys?.length ?? 1) > 1 ? "them" : "it"}. ${who(agentId)} can't build, and your own changes to its work wait, until you look`, severity: "danger", action: "Look…", at: l.at });
+    needs.push({ kind: "key-lock", id: agentId, agentId, agentName: who(agentId), buildId: l.buildId, capabilityId: l.capabilityId, title: nameOf(l.capabilityId), detail: `one of your stored secrets${l.keys?.length ? ` (${l.keys.join(", ")})` : ""} turned up in work ${who(agentId)}${agents.has(agentId) ? "" : " (disconnected)"} had a hand in: change ${(l.keys?.length ?? 1) > 1 ? "them" : "it"}. ${who(agentId)} can't build, and your own changes to its work wait, until you look`, severity: "danger", action: "Look…", at: l.at });
   for (const p of platform.pendingAgents(owner))
     needs.push({ kind: "agent", id: p.id, title: p.clientName, detail: p.reconnects ? `wants to connect again as ${p.reconnects}` : "wants to connect", severity: "warn", action: "Review", at: p.createdAt });
   for (const b of builds.filter((x) => x.status === "review"))
     needs.push({ kind: "review", id: b.buildId, buildId: b.buildId, capabilityId: b.capabilityId, title: nameOf(b.capabilityId), detail: `${who(b.requestedBy)} ${b.kind === "create" ? "made it" : "changed it"}: it waits for you`, severity: "warn", action: "Review", at: b.updatedAt });
   for (const b of unresolvedFailures(builds))
-    needs.push({ kind: "build", id: b.buildId, buildId: b.buildId, capabilityId: b.capabilityId, title: platform.registry.getCapability(b.capabilityId) ? nameOf(b.capabilityId) : String(b.request?.name ?? b.capabilityId), ...(b.failure?.paused ? { detail: `Paused · ${b.failure.detail}`, severity: "warn" as const, action: "Continue…" } : { detail: `Build failed${b.failure ? ` · ${failureReason(b.failure)}` : ""}`, severity: "danger" as const, action: "Show" }), at: b.updatedAt });
+    needs.push({ kind: "build", id: b.buildId, buildId: b.buildId, capabilityId: b.capabilityId, title: platform.registry.getCapability(b.capabilityId) ? nameOf(b.capabilityId) : String(b.request?.name ?? b.capabilityId), ...(b.failure?.paused ? { detail: `Paused: ${b.failure.detail}`, severity: "warn" as const, action: "Continue…" } : { detail: failureReason(b.failure).replace(/^./, (x) => x.toUpperCase()) || "The build didn't pass", severity: "danger" as const, action: "Show" }), at: b.updatedAt });
   for (const x of platform.listSchedules(owner).filter((s) => s.status === "proposed"))
     needs.push({ kind: "schedule", id: x.id, capabilityId: x.capabilityId, agentId: x.createdBy, title: nameOf(x.capabilityId), detail: `${who(x.createdBy)} wants to run ${x.operation.split("@")[0]} ${x.cadence}`, severity: "warn", action: "Review", at: x.createdAt });
   // A schedule that stopped itself after failing in a row: whatever it keeps fresh goes stale quietly otherwise.
@@ -1764,7 +1780,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     const unasked = (grants: string[]) => platform.authorization(c.id).items.filter((i) => !i.approved && grants.includes(i.grant));
     const askWords = (first: ReturnType<typeof unasked>[number]) =>
       first.kind === "capability"
-        ? `wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another app"}${first.optional ? " · optional" : ""}`
+        ? `wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another app"}${first.optional ? ", and can do without" : ""}`
         : first.kind === "host"
           ? `wants to reach ${first.grant.slice(5).replace(/^config:/, "")}`
           : first.kind === "secret"
@@ -1798,7 +1814,11 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     // Still to set up (its key not given): its Grant sheet. Else what its health check says (broken, expired): the row
     // opens Connections, at its row; a sign-in, the sign-in.
     const setup = x.health.status === "needs_setup";
-    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? x.health.status, severity: x.health.status === "broken" ? "danger" : "warn", action: x.signIn ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
+    // As its page has it (accounts.js healthWords): a secret the service turned down is red, as a broken one is, with
+    // what the service said, else Refused; a sign-in that ran out is Expired.
+    const refused = x.health.status === "expired" && !x.signIn;
+    const word = refused ? "Refused" : { expired: "Expired", broken: "Not working", needs_setup: "Needs setup" }[x.health.status as string] ?? x.health.status;
+    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? word, severity: x.health.status === "broken" || refused ? "danger" : "warn", action: x.signIn ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
   }
 
   // A model key the owner said stops working: a week before, and once it has.
@@ -1858,7 +1878,7 @@ async function updatesNotice(platform: Platform, host: SurfaceHost, owner: Agent
     return [];
   }
   if (!updates.length) return [];
-  return [{ kind: "updates", id: "updates", title: `Updates · ${updates.length}`, detail: andList(updates.map((u) => u.name)), severity: "info", action: "Review", capabilityIds: updates.map((u) => u.capabilityId) }];
+  return [{ kind: "updates", id: "updates", title: updates.length === 1 ? "1 update" : `${updates.length} updates`, detail: andList(updates.map((u) => u.name)), severity: "info", action: "Review", capabilityIds: updates.map((u) => u.capabilityId) }];
 }
 
 /** The model the owner picked for a job, when its CLI names a successor. Gone once the owner picks another. */

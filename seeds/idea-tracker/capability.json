@@ -1,12 +1,13 @@
 {
   "id": "idea-tracker",
   "name": "Idea Tracker",
-  "purpose": "Capture business and product ideas quickly and see the best ones first. Each idea has a one-line pitch, an optional link, tags, a status (raw, exploring, validating, active, parked, shipped, killed), a 1–5 star gut rating and dated notes as it develops.",
-  "abi": "2.8",
+  "purpose": "Capture business and product ideas quickly and see the best ones first, each with a one-line pitch, an optional link, tags, a status (raw, exploring, validating, active, parked, shipped, killed), a 1–5 star gut rating and dated notes as it develops.",
+  "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 90,
   "tags": ["ideas", "business", "notes"],
   "ui": { "available": true },
+  "sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" },
   "operations": [
     {
       "name": "add_idea",
@@ -428,7 +429,7 @@
       "name": "get_idea",
       "version": 1,
       "sideEffect": "read",
-      "description": "Get one idea with its notes (newest first). Contract v1 reports a 'shipped' idea as status 'parked' and an 'active' idea as 'validating'; use v3 to see both.",
+      "description": "Get one idea with the notes on it (newest first). Contract v1 reports a 'shipped' idea as status 'parked' and an 'active' idea as 'validating'; use v3 to see both.",
       "inputSchema": {
         "type": "object",
         "properties": { "id": { "type": "string", "minLength": 1 } },
@@ -465,7 +466,7 @@
       "name": "get_idea",
       "version": 2,
       "sideEffect": "read",
-      "description": "Get one idea with its notes (newest first), its status (incl. 'shipped') and url. Contract v2 reports an 'active' idea as 'validating'; use v3 to see 'active'.",
+      "description": "Get one idea with the notes on it (newest first), the status (incl. 'shipped') and url. Contract v2 reports an 'active' idea as 'validating'; use v3 to see 'active'.",
       "inputSchema": {
         "type": "object",
         "properties": { "id": { "type": "string", "minLength": 1 } },
@@ -502,7 +503,7 @@
       "name": "get_idea",
       "version": 3,
       "sideEffect": "read",
-      "description": "Get one idea with its notes (newest first), its full status (incl. 'active': being worked on or built now) and url.",
+      "description": "Get one idea with the notes on it (newest first), the full status (incl. 'active': being worked on or built now) and url.",
       "inputSchema": {
         "type": "object",
         "properties": { "id": { "type": "string", "minLength": 1 } },
@@ -702,7 +703,7 @@
       "name": "delete_idea",
       "version": 1,
       "sideEffect": "destructive",
-      "description": "Permanently delete an idea with its tags and notes. Prefer status 'killed'; use this for mistakes and duplicates.",
+      "description": "Permanently delete an idea with the tags and notes on it. Prefer status 'killed'; use this for mistakes and duplicates.",
       "inputSchema": {
         "type": "object",
         "properties": { "id": { "type": "string", "minLength": 1 } },
@@ -716,10 +717,34 @@
       }
     },
     {
+      "name": "sample_rows",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "How many ideas and notes remove_sample_data would delete: those from the sample data, but not an idea you changed or added a note to.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "outputSchema": { "type": "object", "properties": { "rows": { "type": "integer", "minimum": 0, "description": "Sample ideas and notes left" } }, "required": ["rows"] }
+    },
+    {
+      "name": "remove_sample_data",
+      "version": 1,
+      "sideEffect": "destructive",
+      "description": "Delete the ideas and notes the sample data added, and nothing you added. A sample idea you changed or wrote a note on stays.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "removed": { "type": "integer", "minimum": 0, "description": "Ideas and notes deleted" },
+          "ideas": { "type": "integer", "minimum": 0 },
+          "notes": { "type": "integer", "minimum": 0 }
+        },
+        "required": ["removed", "ideas", "notes"]
+      }
+    },
+    {
       "name": "widget_ideas",
       "version": 1,
       "sideEffect": "read",
-      "description": "Widget: the best bet (the highest-rated idea still on its way, with its stage) and how many ideas stand at each stage, in Idea Tracker's own look. Returns what its layout (ui/widgets/ideas.html) is filled with, and its plain words as text.",
+      "description": "Widget: the best bet (the highest-rated idea still in play, with the stage it is at) and how many ideas stand at each stage, in Idea Tracker's own look. Returns what its layout (ui/widgets/ideas.html) is filled with, and its plain words as text.",
       "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
       "outputSchema": { "type": "object" }
     }

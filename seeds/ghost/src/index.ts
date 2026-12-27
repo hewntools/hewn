@@ -5,7 +5,6 @@
 
 type Ctx = { secrets: Record<string, string | undefined>; config: Record<string, string | undefined> };
 
-const NEW_KEY = "In Ghost Admin, open Settings › Integrations, add a custom integration and copy the Admin API key, then paste it on the connection page.";
 
 /** What went wrong with a request, with what to do about it. */
 class GhostError extends Error {
@@ -19,12 +18,12 @@ class GhostError extends Error {
 /** The site's API address from the setting, without a trailing slash; an error that says what to set when it's missing or odd. */
 export function siteUrl(raw: string | undefined): string {
   const s = (raw ?? "").trim();
-  if (!s) throw new GhostError(0, "No Ghost site yet. Set the site address on the connection page.");
+  if (!s) throw new GhostError(0, "No Ghost site yet, so set the site address on the connection page.");
   let u: URL;
   try {
     u = new URL(s);
   } catch {
-    throw new GhostError(0, `"${s}" isn't a web address. Use your site address, e.g. https://example.ghost.io.`);
+    throw new GhostError(0, `"${s}" isn't a web address, so use the address of your site, e.g. https://example.ghost.io.`);
   }
   if (u.protocol !== "https:") throw new GhostError(0, "The site address needs https://.");
   // Ghost Admin's own address (".../ghost/") pasted for the site address is the site it belongs to.
@@ -40,9 +39,9 @@ const b64urlText = (s: string) => b64url(new TextEncoder().encode(s));
 /** The Admin API key ("id:secret", the secret in hex) checked, then a short-lived token signed with it (HS256, 5 minutes). */
 export async function adminToken(key: string | undefined, now = Date.now()): Promise<string> {
   const k = (key ?? "").trim();
-  if (!k) throw new GhostError(0, `No Admin API key yet. ${NEW_KEY}`);
+  if (!k) throw new GhostError(0, "No Ghost secret yet.");
   const [id, secret] = k.split(":");
-  if (!id || !secret || !/^[0-9a-f]+$/i.test(secret) || secret.length % 2) throw new GhostError(0, `That isn't an Admin API key: it looks like id:secret, with a long hex secret. ${NEW_KEY}`);
+  if (!id || !secret || !/^[0-9a-f]+$/i.test(secret) || secret.length % 2) throw new GhostError(0, "That isn't the Ghost secret, which is an id, a colon and a long hex part.");
   const bytes = new Uint8Array(secret.match(/../g)!.map((h) => parseInt(h, 16)));
   const iat = Math.floor(now / 1000);
   const head = `${b64urlText(JSON.stringify({ alg: "HS256", typ: "JWT", kid: id }))}.${b64urlText(JSON.stringify({ iat, exp: iat + 300, aud: "/admin/" }))}`;
@@ -64,10 +63,10 @@ async function request<T>(ctx: Ctx, method: "GET" | "POST", path: string, what: 
   const said = await r.text().catch(() => "");
   // Hewn's own refusal (a host not allowed, the network off) isn't Ghost's answer.
   if (r.status === 403 && said.startsWith("egress denied")) throw new GhostError(403, `The request wasn't sent: ${said.slice("egress denied: ".length)}.`);
-  if (r.status === 401 || r.status === 403) throw new GhostError(r.status, `Ghost refused the key: it's wrong, or the integration was deleted. ${NEW_KEY}`);
+  if (r.status === 401 || r.status === 403) throw new GhostError(r.status, "Ghost refused the secret, so replace it in Connections.");
   // `what` is a thing ("That post") or, ending in a full stop, the whole sentence.
   if (r.status === 404) throw new GhostError(404, what.endsWith(".") ? what : `${what} isn't there.`);
-  if (r.status === 429) throw new GhostError(429, "Ghost asks to slow down. Try again in a minute.");
+  if (r.status === 429) throw new GhostError(429, "Ghost asks to slow down for a minute.");
   const message = (() => {
     try {
       return String((JSON.parse(said) as { errors?: { message?: string }[] }).errors?.[0]?.message ?? "");

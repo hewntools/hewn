@@ -36,7 +36,7 @@ Hewn hides a key where a connection hands it out in a result, an error or a log 
 Hewn's own GitHub connection reads issues and writes nothing to GitHub:
 - `list_issues`: a repository's issues, open, closed or all of them, and only those one person opened if you name them (pull requests are left out)
 - `get_issue`: one issue or pull request with its state, labels, milestone and comments
-- `get_account`: whose token it holds
+- `get_account`: which account the secret belongs to
 
 It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in **Set up** on the connection's page in Connections. A token GitHub refuses (wrong, expired or revoked) shows as **refused** on Connections; where to make a new one is on its page.
 
@@ -67,7 +67,7 @@ It writes nothing to GitHub.
 Hewn Feedback, in Official Apps, is for feedback on Hewn itself: you write it, post it as an issue on hewntools/hewn on GitHub, and follow it. It works with this connection but doesn't need it. Without it, the app says that following needs the GitHub connection, with a link to add it. A fresh install starts empty.
 - **Write:** a **Subject** and a **Body**, as on GitHub. What you type is kept as a draft until you post it, and a draft opens again into the boxes. An agent can write one for you (`add_draft`).
 - **Post:** **Post on GitHub** opens GitHub's own page for a new issue in a new tab, with the subject and body filled in, and you press **Submit** there. Issues on GitHub are public: anyone can read what you post. A text too long to fill in on that page goes on your clipboard when you press the button, and the page asks you to paste it.
-- **Follow:** the app reads which GitHub account the connection's token belongs to, then the issues that account opened on hewntools/hewn: open or closed, labels, milestone, and who wrote the last new comment. A draft you posted becomes its issue. It's matched by its title to an issue opened after it was written, wherever you posted it from. If you changed the title on GitHub, match it by hand. It reads GitHub when you open it, at most every 15 minutes, and each time you come back in the half hour after you post. **Refresh** reads it at any time. Its page in Official Apps suggests an hourly schedule for `refresh`, so its widget shows what changed.
+- **Follow:** the app reads which GitHub account the GitHub secret belongs to, then the issues that account opened on hewntools/hewn: open or closed, labels, milestone, and who wrote the last new comment. A draft you posted becomes its issue. It's matched by its title to an issue opened after it was written, wherever you posted it from. If you changed the title on GitHub, match it by hand. It reads GitHub when you open it, at most every 15 minutes, and each time you come back in the half hour after you post. **Refresh** reads it at any time. Its page in Official Apps suggests an hourly schedule for `refresh`, so its widget shows what changed.
 - **Since you last looked:** each issue says what changed, and the widget shows how many of your issues are open and what changed last. The tick on a row, or opening the issue, clears it. **Mark all as seen** clears all. Closed issues are folded under one line, "3 closed": click it to see them.
 
 It posts nothing to GitHub: no agent can post through it.
@@ -89,14 +89,14 @@ Anyone can find a bot by its name and write to it, so only a message with the co
 
 The health check is what finds the code: it reads the bot's messages, and when one carries the code it keeps that chat. It is the one time this check changes anything: it keeps your chat, marks the bot's messages read at Telegram and sends your chat one message saying it sends there. It also makes more than one request then. Once your chat is set it makes one, reads no more messages and changes nothing. Telegram keeps a message for a day, so open the connection's page within a day of pressing **Start**.
 
-If you paste the token of another bot, the connection shows **refused** and names both bots: paste the token of the bot your chat is with, or use `forget_chat` and pair your chat with the new bot.
+If you paste the secret of another bot, the connection shows **refused** and names both bots: paste the secret of the bot your chat is with, or forget the chat (`forget_chat`, in Info) and pair your chat with the new bot.
 
 Install [Daily Brief](#daily-brief), ask for an app that uses it ("Message me on Telegram when a build fails"), or let an agent call it.
 
 ### Daily Brief
 
 With Daily Brief, in Official Apps, you get one short message a day through this connection, with a line or two from the Official Apps you have. Install the connection first: Daily Brief's **Install** waits until you have it.
-- **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#official-tools), how many issues need you, from [Issue Tracker](#issue-tracker), your overdue tasks and today's, from [Todoist Today](#todoist-today), last night and the training and recovery trend, from [Garmin Trend](#garmin-trend), and what's open in your backlog, from [Notion Backlog](#notion-backlog). Each is optional: an app you don't have, haven't allowed it to read yet, or have from before Hewn 0.5 (which has no lines to give) is left out with no error. Once you install one, allow Daily Brief to read it on Daily Brief's Info page, under **Allowed to**. If your Habits is from before 0.5, update it on Habits' page first, then allow it on Daily Brief's Info page as above.
+- **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#official-tools), how many issues need you, from [Issue Tracker](#issue-tracker), your overdue tasks and today's, from [Todoist Today](#todoist-today), last night and the training and recovery trend, from [Garmin Trend](#garmin-trend), and what's open in your backlog, from [Notion Backlog](#notion-backlog). Each is optional: an app you don't have, haven't allowed it to read yet, or have from before Hewn 0.5 (which has no lines to give) is left out with no error. On the page, those apps are named together, under one line that says what to do. Once you install one, allow Daily Brief to read it on Daily Brief's Info page, under **Allowed to**. If your Habits is from before 0.5, update it on Habits' page first, then allow it on Daily Brief's Info page as above.
 - **The message:** each app's name in bold, with its lines under it. A web address in a line is a link.
 - **Its page:** the brief as it would go now, **Send now**, a switch for each line, and every brief it sent, with why when one didn't go.
 - **Schedule:** the brief goes when you press **Send now** or a schedule runs it. Its install sheet suggests a daily 07:00 schedule for `send_brief`, on unless you turn it off, so the brief comes each morning. Change or add one in **Info › Schedules**.
@@ -124,13 +124,13 @@ On its own it shows nothing on Home. Install [Garmin Trend](#garmin-trend), brin
 ### Garmin Trend
 
 Garmin Trend, in Official Apps, shows how training and recovery are trending, from the last four weeks read through this connection. Install the connection first: Garmin Trend's page in Official Apps says so, with a link to it, and its **Install** waits until you have it.
-- **The trend:** training time, sleep, overnight HRV, Body Battery charged overnight and steps. Each one compares the last 7 days with the 3 weeks before: up, down, or about the same (within 5%). Its 28 days are drawn as a small line beside it. Above them, one sentence sums it up ("More training than the 3 weeks before. Recovery is down.").
+- **The trend:** training time, sleep, overnight HRV, Body Battery charged overnight and steps. Each one compares the last 7 days with the 3 weeks before: up, down, or about the same (within 5%). Its 28 days are drawn as a small line beside it. Above them, one sentence sums it up ("More training than the 3 weeks before, and recovery is down.").
 - **Last night:** HRV with Garmin's status, time asleep with the sleep score, and how much the Body Battery charged.
 - **Week by week:** training time stacked by kind of activity, and sleep split into deep, REM and light.
 - **On Home:** its widget's small size shows last night's HRV, with Garmin's status and time asleep. The medium size adds each measure's direction over the last 7 days. The large size shows the sentence that sums it up, each measure's direction and the four weeks' training time.
-- **Refresh:** the page reads Garmin again when you open it, if the last read was over half an hour ago, and **Refresh** reads it at any time. Its install sheet suggests a schedule for `refresh` each morning at 07:00: Garmin's data comes a day at a time, so once a day has the widget ready with last night's numbers. The last 28 days read stay in the app, a row a day, without Garmin's ids: a day older than that is deleted at the next read. When part of Garmin can't be read, the rest is read and the page shows it, with a line that says what wasn't. When Garmin can't be read before anything was, the page shows only that line.
+- **Refresh:** the page reads Garmin again when you open it, if the last read was over half an hour ago, and **Refresh** reads it at any time. Its install sheet suggests a schedule for `refresh` each morning at 07:00: Garmin's data comes a day at a time, so once a day has the widget ready with last night's numbers. The last 28 days read stay in the app, a row a day, without Garmin's ids: a day older than that is deleted at the next read. When part of Garmin can't be read, the rest is read and the page shows it, with a line that names the part that wasn't, or says "Part of Garmin couldn't be read." when more than one wasn't. When Garmin can't be read before anything was, the page shows only that line.
 - **Your agents and Daily Brief:** `trend` gives agents you allow the same numbers the page draws. [Daily Brief](#daily-brief) gets two lines: last night, and the trend.
-- **Your day:** the four weeks end on today in your time zone, the one your browser sends when the page opens.
+- **Your day:** the four weeks end on today in your time zone (Settings › General).
 
 It writes nothing to Garmin.
 
@@ -169,7 +169,7 @@ Todoist Today, in Official Apps, shows today's and overdue tasks from Todoist th
 - **On Home:** its widget shows how many tasks are left for today, overdue ones counted apart, with a tick on each row.
 - **Refresh:** the page reads Todoist again when you open it. Its install sheet suggests an hourly schedule for `refresh`, so the widget keeps up without the page being opened. The last list read stays in the app, with when it was read; when Todoist can't be read, the page and the widget say so and show that list. Daily Brief uses that list only if it was read the same day; otherwise its line says Todoist couldn't be read, and when the last list is from.
 - **Your agents and Daily Brief:** `list_today`, `complete` and `add` for agents you allow, and two lines for [Daily Brief](#daily-brief): overdue tasks, and what's due today.
-- **Your day:** today and overdue are counted in your time zone, the one your browser sends when the page opens. Until the page has been opened once, they're counted in UTC.
+- **Your day:** today and overdue are counted in your time zone (Settings › General).
 
 Todoist stays where your tasks live: nothing is edited or deleted there, and a task is only ticked off or added when you or an agent you allowed does it.
 
@@ -216,7 +216,7 @@ It asks for two things:
 - **Your site address,** as a setting, such as https://example.ghost.io. That host is the one host it reaches.
 - **An Admin API key.** In Ghost Admin, open **Settings** › **Integrations**, choose **Add custom integration**, name it Hewn, and copy the **Admin API key**.
 
-Paste both in **Set up** on the connection page in Connections. A key Ghost refuses (wrong, or the integration deleted) shows as **expired**, with where to make a new one.
+Paste both in **Set up** on the connection page in Connections. A secret Ghost refuses (wrong, or the integration deleted) shows as **expired**, and **Replace…** on the connection page has the steps for a new one.
 
 An Admin API key from Ghost can do more than this connection does: it could publish and delete. The connection has no operation for that. If you stop using it, delete the integration in Ghost.
 
@@ -224,7 +224,7 @@ On its own it shows nothing on Home. Ask for an app that uses it ("Draft a post 
 
 ## Health
 
-Each connection reports its health: **connected**, **refused** (the service refused its secret: replace it), **expired** (a sign-in that ran out: sign in again) or **broken**. The **Connections** page lists each connection on one line: its health only when it needs you, and the apps that use it as their glyphs at the right. Everything else is on the connection's page. When one needs you, it's in the [Inbox](using-hewn.md#the-inbox) too: its row opens **Connections** with that connection marked, or signs you in again for one that uses a sign-in.
+Each connection reports its health: **connected**, **refused** (the service refused its secret: replace it), **expired** (a sign-in that ran out: sign in again) or **broken**. The **Connections** page lists each connection on one line: its health only when it needs you, and the apps that use it as their glyphs at the right. Everything else is on the connection's page. When one needs you, it's in the [Inbox](using-hewn.md#the-inbox) too, a refused secret in red with what the service said. The row opens **Connections** with that connection marked, or signs you in again for one that uses a sign-in.
 
 ![The Connections page with two connections: Photo Library, refused, and Todo Service, used by Tasks Today](images/connections.png)
 
@@ -233,7 +233,7 @@ Each connection reports its health: **connected**, **refused** (the service refu
 Click a connection on the **Connections** page. Its sections are in the order an app's page has them:
 - **Operations:** run any of them from a form. `health` is among them only when its check fails, with when it ran and what it found
 - **Allowed to:** its secret and the sites it reaches
-  - The secret's row says when you set it, never its value. **Replace…** opens the same sheet as **Set up**, where you paste a new one.
+  - The secret's row says when you set it, never its value. **Replace…** opens the same sheet as **Set up**, where you paste a new one. Save there allows the secret only, so the sheet doesn't list the sites. When a site still waits for you, the new secret is saved and checked once you allow it.
   - A site it asks for and you haven't allowed has **Deny** and **Allow** beside it.
 - **Agents:** which of your agents can use it
 - **Settings**, when it has any: sign in again, and its settings, each saved when you leave the box

@@ -5,11 +5,9 @@
   const $ = (id) => document.getElementById(id);
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
-  const fmtShort = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
+  const fmtShort = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short" });
   /** Read Garmin again when the screen opens on days older than this. */
   const STALE_MS = 30 * 60 * 1000;
-  /** The owner's time zone, from this browser: the four weeks end on today there. */
-  const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
   /** Each measure's numbers in `days`, for its line. */
   const FIELD = { training: "training_min", sleep: "sleep_h", hrv: "hrv_ms", body_battery: "bb_charged", steps: "steps" };
   const KINDS = 4;
@@ -17,7 +15,9 @@
   let data = null;
 
   /** The lines a failed read is kept with that say what to do. */
-  const ACT = ["Set up Garmin in Connections.", "Garmin refused the secret. Replace it in Connections."];
+  const ACT = ["Set up Garmin in Connections.", "Garmin refused the secret, so replace it in Connections."];
+  /** A read that got part of Garmin: the server names the part that wasn't read (#653). */
+  const PARTLY = /^(?:(?:Sleep|Steps|Heart rate variability and Body Battery|Activities) couldn't be read from Garmin|Part of Garmin couldn't be read)\.$/;
 
   /** One plain line for each action that failed. */
   const SAID = {
@@ -164,7 +164,8 @@
     for (const sec of document.querySelectorAll("main section:not(#night)")) sec.hidden = failing;
     $("headline").textContent = unread ? "Training and recovery" : data.headline;
     $("range-dates").textContent = span(data.weeks[0].start, data.today);
-    $("unread").hidden = !unread;
+    // Nothing read yet: the failure notice when a read failed, else this line, never both.
+    $("unread").hidden = !unread || !!data.error;
     const n = data.last_night;
     $("night").hidden = !n || failing;
     if (n) {
@@ -184,7 +185,7 @@
     $("fetched").textContent = data.saved ? "These days were saved here, not read from Garmin." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 30 * 3600000 ? `Garmin read ${ago(data.refreshed_at)}.` : "";
     $("fetch-error").hidden = !data.error;
     // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
-    sayNamed($("fetch-error-text"), !data.error ? "" : ACT.includes(data.error) ? data.error : "Garmin couldn't be read.");
+    sayNamed($("fetch-error-text"), !data.error ? "" : ACT.includes(data.error) || PARTLY.test(data.error) ? data.error : "Garmin couldn't be read.");
   }
 
   /** The connection, named with its glyph as Hewn names it (#653). */
@@ -211,7 +212,7 @@
 
   async function refresh(quiet) {
     $("refresh").disabled = true;
-    const r = await call("refresh", { timezone: ZONE });
+    const r = await call("refresh", {});
     $("refresh").disabled = false;
     if (r.error) return quiet || toast(r.error);
     data = r.result;
@@ -222,7 +223,7 @@
   $("retry").addEventListener("click", () => refresh(false));
 
   (async () => {
-    const r = await call("trend", { timezone: ZONE });
+    const r = await call("trend", {});
     if (r.error) return toast(r.error);
     data = r.result;
     draw();

@@ -78,17 +78,16 @@ function svgEl(tag, attrs = {}, ...children) {
 
 const PENCIL = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.6a1.6 1.6 0 0 1 2.3 0l.5.5a1.6 1.6 0 0 1 0 2.3L6 12.8l-3.4.9.9-3.4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
 
-function isoOf(d) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
+/** Today (YYYY-MM-DD) in the owner's zone (Settings › General), else the browser's, as the operations count it. */
 function localToday() {
-  return isoOf(new Date());
+  const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: globalThis.hewn?.timeZone }).formatToParts(new Date());
+  return ["year", "month", "day"].map((t) => parts.find((p) => p.type === t).value).join("-");
 }
 const day = (iso) => new Date(iso + "T12:00:00");
 const DAY = 86400000;
 
-const dateFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
-const monthFmt = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
+const dateFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", year: "numeric" });
+const monthFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "long", year: "numeric" });
 function formatDate(iso) {
   const days = Math.round((day(localToday()) - day(iso)) / DAY);
   if (days === 0) return "Today";
@@ -100,7 +99,7 @@ function formatDate(iso) {
 // A date box: the day in your own words over the date input, which opens the picker. Reached by the keyboard (Tab), or
 // typed in, the input itself shows (.typing, the page's CSS), so the keyboard can type a date; a tap or a click doesn't
 // show it, as the browser's own date format isn't yours. Not :focus-visible: Chrome matches it on a click into an input.
-const fieldDateFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long", year: "numeric" });
+const fieldDateFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "long", year: "numeric" });
 let byKeyboard = false;
 addEventListener("keydown", (e) => e.key === "Tab" && (byKeyboard = true), true);
 addEventListener("pointerdown", () => (byKeyboard = false), true);
@@ -328,14 +327,22 @@ function confirmDelete(title, text) {
   });
 }
 
-// A kid goes with their quotes, after asking. There's no Undo: it would have to write every quote back.
+// A kid goes with their quotes, after asking. There's no Undo: it would have to write every quote back. So the count
+// asked about is the one now, and the delete names it: a quote added meanwhile stops it, and says so.
 async function deleteKid(k, more) {
+  await loadKids();
+  k = state.kids.find((x) => x.id === k.id) ?? k;
   const n = k.quote_count ?? 0;
   const name = k.name.length > 40 ? `${k.name.slice(0, 39)}…` : k.name;
   const ok = await confirmDelete(`Delete “${name}”?`, n === 1 ? `${name}'s 1 quote is deleted too.` : n ? `${name}'s ${n} quotes are deleted too.` : "");
   if (!ok) return more.focus();
-  const r = await call("delete_kid", { kid: k.id });
-  if (r.error) return toast(`Couldn't delete ${name}.`);
+  const r = await call("delete_kid", { kid: k.id, quotes: n });
+  if (r.error === "network") return toast(`Couldn't delete ${name}.`);
+  if (r.error) {
+    toast(r.message || `Couldn't delete ${name}.`);
+    await Promise.all([loadKids(), refreshQuotes()]);
+    return renderAll(state.kids.length > 0);
+  }
   if (state.filterKid === k.id) state.filterKid = null;
   if (state.lastKidId === k.id) state.lastKidId = null;
   await loadKids();
@@ -496,6 +503,8 @@ async function deleteQuote(q, btn) {
 // Each box saves when it's left (#666): no Save button, and nothing says it saved. One that couldn't save turns red,
 // with why, and Try again when trying again could help. Saves go one after another.
 let saving = Promise.resolve();
+// Every box's latest try, failed or not: Done waits for them, and stays open on one that failed.
+let tries = Promise.resolve();
 function saveOnLeave(field, { read, save }) {
   let saved = read();
   const line = el("div", { class: "field-error", "aria-live": "polite" });
@@ -529,10 +538,13 @@ function saveOnLeave(field, { read, save }) {
       fail(err.message || "Couldn't save.", !err.final);
     }
   }
+  const tryNow = () => {
+    tries = Promise.all([tries, run()]);
+  };
   field.addEventListener("focusout", (e) => {
-    if (!field.contains(e.relatedTarget)) run();
+    if (!field.contains(e.relatedTarget)) tryNow();
   });
-  field.addEventListener("change", run);
+  field.addEventListener("change", tryNow);
 }
 
 function editRow(q) {
@@ -587,10 +599,13 @@ function editRow(q) {
     read: () => context.value.trim(),
     save: (v) => update({ context: v || null }),
   });
-  // Leaving the last box saves it before the list is drawn again.
+  // Leaving the last box saves it before the list is drawn again. A box that couldn't save keeps the quote open,
+  // red with why, so the change isn't lost unseen.
   const done = async () => {
     document.activeElement?.blur();
-    await saving;
+    await tries;
+    const failed = form.querySelector(".field.failed");
+    if (failed) return failed.querySelector("textarea, select, input")?.focus();
     state.editing = null;
     if (changed) await Promise.all([loadKids(), refreshQuotes()]);
     else renderQuotes();

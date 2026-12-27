@@ -17,18 +17,18 @@
     },
     {
       "version": 3,
-      "line": "Covers from Open Library for books with an ISBN",
+      "line": "Covers from Open Library for books with an ISBN, and the sample data removed in one step",
       "date": "2026-12-26"
     }
   ],
   "summary": {
     "message": "Keep the books you want to read, are reading and have finished.",
     "keeps": "Your books, with title, author, pages, ISBN, your page, status, rating and finish date, and their covers, are kept in the app.",
-    "reaches": "A book's ISBN goes to Open Library (covers.openlibrary.org) for its cover, which comes from archive.org, where Open Library keeps its covers.",
+    "reaches": "The ISBN of a book goes to Open Library (covers.openlibrary.org) for the cover, which comes from archive.org, where Open Library keeps covers.",
     "findings": [
       {
         "kind": "ok",
-        "title": "Only a book's ISBN goes to Open Library",
+        "title": "Only the ISBN of a book goes to Open Library",
         "detail": "Your agents read and change your books through operations.",
         "file": "src/index.ts",
         "line": 227

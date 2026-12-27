@@ -172,18 +172,18 @@ export const operations = {
     try {
       res = await fetch(url, { headers: { "User-Agent": USER_AGENT, Accept: "application/json" } });
     } catch (e) {
-      throw new Error(`Couldn't find the time zone there. Open-Meteo is unreachable: ${e instanceof Error ? e.message : String(e)}`);
+      throw new Error(`Couldn't find the time zone there, since Open-Meteo is unreachable: ${e instanceof Error ? e.message : String(e)}`);
     }
-    if (!res.ok) throw new Error(`Couldn't find the time zone there. Open-Meteo answered HTTP ${res.status}.`);
+    if (!res.ok) throw new Error(`Couldn't find the time zone there, since Open-Meteo answered HTTP ${res.status}.`);
     const timezone = ((await res.json().catch(() => null)) as { timezone?: unknown } | null)?.timezone;
-    if (typeof timezone !== "string" || !isTimeZone(timezone)) throw new Error("Couldn't find the time zone there. Open-Meteo didn't name one this app knows.");
+    if (typeof timezone !== "string" || !isTimeZone(timezone)) throw new Error("Couldn't find the time zone there, since Open-Meteo didn't name one this app knows.");
     return { timezone };
   },
 
   "search_places@1": async (input: { query: string; count?: number; language?: string }) => {
     const query = typeof input?.query === "string" ? input.query.trim() : "";
-    if (query.length < 2) throw new Error("Type at least two letters of the place's name.");
-    if (query.length > 100) throw new Error("That's too long for a place's name. Keep it to 100 characters.");
+    if (query.length < 2) throw new Error("Type at least two letters of the name.");
+    if (query.length > 100) throw new Error("Keep a place name to 100 characters.");
     const count = Math.min(10, Math.max(1, Math.round(Number(input.count ?? 6)) || 6));
     const language = typeof input.language === "string" && /^[a-z]{2}$/.test(input.language) ? input.language : "en";
     const url = `${GEOCODE_URL}?name=${encodeURIComponent(query)}&count=${count}&language=${language}&format=json`;
@@ -191,14 +191,14 @@ export const operations = {
     try {
       res = await fetch(url, { headers: { "User-Agent": USER_AGENT, Accept: "application/json" } });
     } catch (e) {
-      throw new Error(`Couldn't search for places. Open-Meteo is unreachable: ${e instanceof Error ? e.message : String(e)}`);
+      throw new Error(`Couldn't search for places, since Open-Meteo is unreachable: ${e instanceof Error ? e.message : String(e)}`);
     }
-    if (!res.ok) throw new Error(`Couldn't search for places. Open-Meteo answered HTTP ${res.status}.`);
+    if (!res.ok) throw new Error(`Couldn't search for places, since Open-Meteo answered HTTP ${res.status}.`);
     let json: unknown;
     try {
       json = await res.json();
     } catch {
-      throw new Error("Couldn't search for places. Open-Meteo's answer wasn't JSON.");
+      throw new Error("Couldn't search for places, since the answer from Open-Meteo wasn't JSON.");
     }
     return { places: foundPlaces(json) };
   },

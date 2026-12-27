@@ -105,7 +105,7 @@ describe("the secret scan", () => {
 
 /** One of the owner's stored keys: nothing shaped like a key, as a password or an account's own token may be. */
 const STORED = "correct-horse-battery-staple-42";
-const LABEL = "your Site Connection key (API_KEY)";
+const LABEL = "your Site Connection secret (API_KEY)";
 
 describe("the owner's stored keys", () => {
   let t: ReturnType<typeof setup>;
@@ -433,7 +433,7 @@ describe("the owner's stored keys", () => {
       const item = needs.find((n) => n.kind === "key-lock")!;
       assert.equal(item.title, "Running Log");
       assert.equal(item.agentName, "claude-code");
-      assert.match(item.detail, /^one of your stored keys \(your Site Connection key \(API_KEY\)\) turned up in work claude-code had a hand in: change it\. claude-code can't build, and your own changes to its work wait, until you look$/);
+      assert.match(item.detail, /^one of your stored secrets \(your Site Connection secret \(API_KEY\)\) turned up in work claude-code had a hand in: change it\. claude-code can't build, and your own changes to its work wait, until you look$/);
       assert.equal((await http("/api/agents/claude-code/key-lock", "DELETE")).status, 200);
       assert.deepEqual(t.platform.keyLocks(USER), {});
       // Locked again, then disconnected: the lock stays with its id, and the Inbox still says so, and which key.
@@ -601,7 +601,7 @@ test("sharing refuses a key shape, naming its file and line, as it refuses the o
     const check = await t.platform.shareCheck(USER, "running-log", 2);
     assert.deepEqual(check.blocked, { kind: "key", file: "tests/notes.txt", line: 2, label: "Looks like a GitHub token" });
     assert.ok(check.findings.find((f) => f.file === "tests/notes.txt")?.blocks);
-    await assert.rejects(t.platform.shareBundle(USER, "running-log", 2), /tests\/notes\.txt:2 looks like a GitHub token\. Remove it, then share again \(an app with a key in it doesn't install anywhere\)/);
+    await assert.rejects(t.platform.shareBundle(USER, "running-log", 2), /tests\/notes\.txt:2 looks like a GitHub token, so remove it and share again \(an app with a secret in it doesn't install anywhere\)/);
     await assert.rejects(t.platform.createShareLink(USER, "running-log", { version: 2 }), /looks like a GitHub token/);
   } finally {
     t.cleanup();
@@ -641,7 +641,7 @@ test("hewn share on a key shape: the finding marked ✖, the reason said, nothin
     );
     assert.equal(run.code, 1, run.err);
     assert.match(run.out, /✖ tests\/notes\.txt:2 {2}Looks like a GitHub token: ghp_••••/);
-    assert.match(run.err, /✖ keys are in it \(✖ above: tests\/notes\.txt:2\)\. Remove them, then share again\./);
+    assert.match(run.err, /✖ secrets are in it \(✖ above: tests\/notes\.txt:2\)\. Remove them, then share again\./);
     assert.ok(!existsSync(join(home, "x.zip")));
   } finally {
     server.close();

@@ -62,11 +62,17 @@ export interface ExecutionTarget {
   /** Hosts the capability may reach (empty = no network). */
   hosts?: string[];
   /** Passed to handlers as ctx.caller (informational provenance). */
-  caller?: { kind: string; id: string };
+  /**
+   * `sample`: the call is a sample replay's (ABI 2.9, for a tool declaring 2.9 or later), given to the code as
+   * ctx.sample. The platform sets it; nothing a caller sends does.
+   */
+  caller?: { kind: string; id: string; sample?: boolean };
   /** When the whole call chain must finish (the outermost call's; model waiting extends it). */
   deadline?: Deadline;
   /** A widget's call: statements that would write the state are refused and secret updates dropped. */
   readOnly?: boolean;
+  /** The owner's time zone and language, as ctx.timeZone and ctx.locale (ABI 2.9). Absent (validation's), UTC and en-US. */
+  local?: { timeZone: string; locale: string };
   /**
    * Told, once the call is over, the hosts its fetches were refused (validation's report of the hosts a
    * candidate tried). Only a runtime that gates the network can tell: workerd's.

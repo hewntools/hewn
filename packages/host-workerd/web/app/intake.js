@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The intake (a page, or in the change drawer), its proposal card, and kept conversations.
-import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, confirmDialog, dayLabel, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, menuGlyph, opWords, postStream, setWallpaper, toast, verChip } from "../kit.js";
+import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, confirmDialog, dayLabel, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, menuGlyph, opWords, postStream, refList, setWallpaper, toast, verChip } from "../kit.js";
 import { agentTile } from "./agents.js";
 import { briefParts, changeLine } from "./brief.js";
 import { brandTile, goAfter, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, rewriter, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
@@ -828,8 +828,7 @@ function officialNote(ids) {
       const cards = ids.map((id) => (r.tools ?? []).find((t) => t.id === id)).filter(Boolean);
       if (!cards.length) return;
       const named = (c) => h("a", { href: `#/new/tools/${enc(c.id)}` }, toolRef(c.id, { shelf: r.tools }), c.kind === "connection" ? " connection" : "");
-      const list = cards.map(named).flatMap((w, i) => (i === 0 ? [w] : [i === cards.length - 1 ? " and " : ", ", w]));
-      put(box, h("span", { class: "grow" }, "In Official Apps: ", list, "."));
+      put(box, h("span", { class: "grow" }, "In Official Apps: ", refList(cards.map(named), ".")));
       box.hidden = false;
     },
     () => {},
@@ -1377,7 +1376,7 @@ function proposalCard(kind, list, ctx) {
     const p = preview(d);
     // What it builds on, needs and runs: always in view (the raw spec or brief stays behind "Show spec" or "Show brief").
     const block = h("div", { class: "inset-block stack-sm" }, details(r));
-    const name = kind === "widgets" ? d.title : kind === "schedules" ? d.operation : mode === "modify" ? [`${cap.name} `, verChip(ctx.nextVersion ?? (cap.version ?? 0) + 1, { of: cap })] : d.name;
+    const name = kind === "widgets" ? d.title : kind === "schedules" ? opWords(d.operation) : mode === "modify" ? [`${cap.name} `, verChip(ctx.nextVersion ?? (cap.version ?? 0) + 1, { of: cap })] : d.name;
     // A change's brief says what it changes in the block below, not raw here.
     const purpose = kind === "widgets" ? d.shows : kind === "schedules" ? cadenceText(d.cadence) : mode === "modify" ? !briefOf(d).CHANGES && d.request : d.purpose;
     // A plain card names its template; a widget the tool draws has its sizes only.

@@ -3,11 +3,12 @@
   "name": "Reading List",
   "purpose": "Keep the books you want to read, are reading and have finished.",
   "description": "Books with a status (want, reading, finished), page progress and a 1–5 rating when finished. A book with an ISBN gets its cover from Open Library. The nightstand widget shows what's being read.",
-  "abi": "2.8",
+  "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 20,
   "tags": ["books", "reading"],
   "ui": { "available": true },
+  "sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" },
   "requires": { "hosts": ["covers.openlibrary.org", "archive.org", "*.archive.org"] },
   "operations": [
     {
@@ -27,7 +28,7 @@
           "isbn": {
             "type": "string",
             "maxLength": 20,
-            "description": "ISBN-10 or ISBN-13, hyphens and spaces allowed; its cover comes from Open Library"
+            "description": "ISBN-10 or ISBN-13."
           }
         }
       },
@@ -155,8 +156,28 @@
       }
     },
     {
+      "name": "sample_rows",
+      "description": "How many books remove_sample_data would delete: those from the sample data, but not one you read on, finished or gave an ISBN.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": { "type": "object", "required": ["rows"], "properties": { "rows": { "type": "integer", "minimum": 0, "description": "Sample books left" } } }
+    },
+    {
+      "name": "remove_sample_data",
+      "description": "Remove the books the sample data added, and nothing you added. A sample book you read on, finished or gave an ISBN stays.",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "required": ["removed", "books"],
+        "properties": { "removed": { "type": "integer", "minimum": 0, "description": "Books removed" }, "books": { "type": "integer", "minimum": 0 } }
+      }
+    },
+    {
       "name": "restore_book",
-      "description": "Put a removed book back as it was, with its place, rating and dates: the book remove_book returned.",
+      "description": "Put a removed book back as it was, with the place, rating and dates it had: the book remove_book returned.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -191,7 +212,7 @@
     },
     {
       "name": "set_isbn",
-      "description": "Set a book's ISBN, so its cover can be fetched. null clears it.",
+      "description": "Set the ISBN of a book, so the cover can be fetched. null clears it.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -203,7 +224,7 @@
           "isbn": {
             "type": ["string", "null"],
             "maxLength": 20,
-            "description": "ISBN-10 or ISBN-13, hyphens and spaces allowed"
+            "description": "ISBN-10 or ISBN-13."
           }
         }
       },
@@ -219,7 +240,7 @@
     },
     {
       "name": "fetch_cover",
-      "description": "Get a book's cover from Open Library, by its ISBN. A cover is fetched once and kept. cover is null when the book has no ISBN or Open Library has no cover for it. When Open Library can't be reached or answers with an error, cover is null, unavailable is true and nothing is kept, so a later call asks again.",
+      "description": "Get the cover of a book from Open Library, by ISBN. A cover is fetched once and kept. cover is null when the book has no ISBN or Open Library has no cover for it. When Open Library can't be reached or answers with an error, cover is null, unavailable is true and nothing is kept, so a later call asks again.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {

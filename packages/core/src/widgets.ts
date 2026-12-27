@@ -4,12 +4,13 @@
 // of the platform's templates (a card widget), or data that Hewn fills the tool's own layout file with (a widget the
 // tool draws itself, ABI 2.8; the second half of this file). No code of a tool's runs where a widget is shown.
 // The manifest side (WidgetManifest, sizes, rules) lives in manifest.ts.
-import { type CapabilityManifest, compileSchema, type JSONSchema, opKey, schemaErrors, WIDGET_SIZES, type WidgetSize } from "./manifest.ts";
+import { abiAtLeast, type CapabilityManifest, compileSchema, type JSONSchema, opKey, schemaErrors, WIDGET_SIZES, type WidgetSize } from "./manifest.ts";
 import { text as fileText } from "./files.ts";
 import type { Files } from "./ports.ts";
+import { DEFAULT_LOCAL, isDateFormat, isDateValue, type Local, writeDates } from "./local.ts";
 
 // The templates and view-model types are the spec's (Apache-2.0); the schemas and checks below are the host's.
-import { WIDGET_TEMPLATES } from "@hewntools/spec/widgets.ts";
+import { DATE_FORMATS, WIDGET_TEMPLATES } from "@hewntools/spec/widgets.ts";
 import type { WidgetButton, WidgetOutput, WidgetTemplate, WidgetView } from "@hewntools/spec/widgets.ts";
 export { WIDGET_TEMPLATES };
 export type { WidgetButton, WidgetOutput, WidgetTemplate, WidgetView };
@@ -173,6 +174,13 @@ export interface OwnWidgetView {
   text?: string;
   /** The taps this view declares (its layout's `data-run`, `data-open` and `data-show`), by the id its markup carries in `data-tap`. */
   taps?: OwnTap[];
+  /**
+   * The owner's time zone, when the markup has a `<time>` (ABI 2.9): where the view is drawn, an instant is written
+   * again in this zone, in `locale`.
+   */
+  timeZone?: string;
+  /** The owner's language (the one set under Dates), with `timeZone`: a chat writes the dates in it, as Home does. */
+  locale?: string;
 }
 /**
  * A tap a view declares (hewn #266): run one of the tool's own operations with the input its layout wrote, open the
@@ -499,6 +507,15 @@ function tapErrors(template: string, where: string): { errors: string[]; runs: s
       if (!OPEN_AT.test(at.replace(/\{\{\s*[\w.]+\s*\}\}/g, "x"))) errors.push(`${where}: data-open="${at}" is "ui" or "ui#place", the tool's screen or a place in it (${PLACE_IS})`);
     }
     for (const id of all("data-show")) if (!id.trim()) errors.push(`${where}: data-show names the id of the part it shows`);
+    // A date (ABI 2.9): <time datetime="{{when}}" data-format="day-month">, its words the host's.
+    const formats = all("data-format");
+    if (formats.length && tag.name !== "time") errors.push(`${where}: data-format goes on a <time>, with the date in the datetime attribute (<time datetime="{{when}}" data-format="day-month">)`);
+    if (tag.name === "time" && (formats.length || all("datetime").length)) {
+      for (const f of formats) if (!isDateFormat(f)) errors.push(`${where}: data-format="${f}" is one of ${Object.keys(DATE_FORMATS).join(", ")}`);
+      if (!formats.length) errors.push(`${where}: a <time> with a datetime says how it's written: data-format="day-month" (one of ${Object.keys(DATE_FORMATS).join(", ")})`);
+      if (!all("datetime").length) errors.push(`${where}: a <time> with a data-format holds its date in datetime ("2026-12-27", or an instant "2026-12-27T17:00:00Z")`);
+      for (const d of all("datetime")) if (!/\{\{/.test(d) && !isDateValue(d)) errors.push(`${where}: datetime="${d}" is a date ("2026-12-27") or an instant ("2026-12-27T17:00:00Z")`);
+    }
   }
   return { errors: [...new Set(errors)], runs: [...runs], opens };
 }
@@ -753,7 +770,7 @@ export function fillLayout(template: string, data: unknown, max = OWN_MAX): stri
  * What a widget the tool draws becomes, for the sizes it offers: its layout filled with the operation's data. Throws
  * with words a builder can act on when the data isn't an object or a size comes out too big.
  */
-export function ownViews(layout: Layout, data: unknown, offered: readonly string[]): OwnWidgetOutput {
+export function ownViews(layout: Layout, data: unknown, offered: readonly string[], local: Local = DEFAULT_LOCAL): OwnWidgetOutput {
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("a widget with a layout returns an object: the data its layout is filled with");
   const t = (data as { text?: unknown }).text;
   if (t !== undefined && (typeof t !== "string" || t.length > OWN_TEXT_MAX)) throw new Error(`"text" is a string of at most ${OWN_TEXT_MAX} characters`);
@@ -773,8 +790,16 @@ export function ownViews(layout: Layout, data: unknown, offered: readonly string
     } catch (e) {
       throw new Error(`filled at ${s}, ${(e as Error).message}`);
     }
-    if (filled.html.length > OWN_MAX) throw new Error(`filled at ${s}, its markup is over ${OWN_MAX / 1000} KB`);
-    out[s] = { template: "own", html: filled.html, css: layout.css, ...(typeof t === "string" ? { text: t } : {}), ...(filled.taps.length ? { taps: filled.taps } : {}) };
+    // Its dates in words, the owner's (ABI 2.9): what an app that can't run Hewn's script shows, and what's read out.
+    let html: string;
+    try {
+      html = writeDates(filled.html, local);
+    } catch (e) {
+      throw new Error(`filled at ${s}, ${(e as Error).message}`);
+    }
+    if (html.length > OWN_MAX) throw new Error(`filled at ${s}, its markup is over ${OWN_MAX / 1000} KB`);
+    const dated = /<time\b/i.test(html);
+    out[s] = { template: "own", html, css: layout.css, ...(typeof t === "string" ? { text: t } : {}), ...(filled.taps.length ? { taps: filled.taps } : {}), ...(dated ? { timeZone: local.timeZone, locale: local.locale } : {}) };
   }
   return out;
 }
@@ -858,7 +883,10 @@ export function readLayouts(manifest: CapabilityManifest, files: Files): { layou
     for (const r of missing) errors.push(`widget ${w.name}: ${w.layout} has a tap on ${r}, an operation ${manifest.id} doesn't have`);
     const noScreen = !!read.layout.opens && !manifest.ui?.available;
     if (noScreen) errors.push(`widget ${w.name}: ${w.layout} has a tap that opens the tool's screen (data-open), and ${manifest.id} has none`);
-    if (!missing.length && !noScreen) layouts.set(w.name, read.layout);
+    // A date the host writes out (<time data-format>) came in ABI 2.9.
+    const dates = /\sdata-format\s*=/i.test(fileText(file)) && !abiAtLeast(manifest, "2.9");
+    if (dates) errors.push(`widget ${w.name}: ${w.layout} has a <time> with data-format, which needs "abi": "2.9" or later in capability.json`);
+    if (!missing.length && !noScreen && !dates) layouts.set(w.name, read.layout);
   }
   return { layouts, errors };
 }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Widgets on Home: a placed widget, Add a widget, a widget's options, and a tool's widgets.
-import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, LOADER_AFTER_MS, loaderAfter, menuFrom, modal, pickerSheet, sheetActions, sheetHead, svg, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
+import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, runFailure, fail, h, hueOf, iconUrl, LOADER_AFTER_MS, loaderAfter, menuFrom, modal, pickerSheet, requiredGrants, sheetActions, sheetHead, svg, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
 import { isDark } from "./appearance.js";
-import { go, goAfter, put, routeAgain } from "./frame.js";
+import { go, goAfter, put, routeAgain, settings } from "./frame.js";
 import { storedEntry } from "./home.js";
 import { morph, settled } from "./motion.js";
 import { askFixLatest, fixButton, openCapability, openChange } from "./tool-actions.js";
@@ -104,7 +104,7 @@ function ownFrame(c, label, onTap) {
       if (!view) return undefined;
       if (!ready || !frame.contentWindow) return sent + 1;
       // "*": a sandboxed frame's origin can't be named. The web client's policy lets this frame hold nothing but Hewn's page.
-      frame.contentWindow.postMessage({ type: "draw", n: ++sent, theme: isDark() ? "dark" : "light", view: { html: view.html, css: view.css } }, "*");
+      frame.contentWindow.postMessage({ type: "draw", n: ++sent, theme: isDark() ? "dark" : "light", view: { html: view.html, css: view.css, timeZone: view.timeZone, locale: settings?.locale } }, "*");
       return sent;
     },
     heard(message) {
@@ -243,17 +243,28 @@ function widgetTile(e, c, hooks) {
     e.size === "strip"
       ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, "Can't be drawn."))
       : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title), h("div", { class: "jw-empty" }, "This widget can't be drawn."), h("div", { class: "jw-buttons" }, fixButton((ev) => (ev.stopPropagation(), askFix()), "jw-button")));
+  // An app that waits for the owner to allow what it needs draws nothing yet: the card says so, with the way to Info
+  // (the schedule row's words, #653). A strip has room for the words only.
+  const waitWords = () => (c.saidNo ? "You said no to what it asks for, so it can't run." : c.needsModel ? "Needs a model." : "Waits for your approval.");
+  const waits = () =>
+    e.size === "strip"
+      ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, waitLine(waitWords())))
+      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title ?? c.name), h("div", { class: "jw-empty" }, waitLine(waitWords())), h("div", { class: "jw-buttons" }, h("button", { type: "button", class: "jw-button", onclick: (ev) => (ev.stopPropagation(), (location.hash = `#/c/${enc(c.id)}`)) }, "Set it up")));
   // A placed widget its tool no longer has. A strip holds one line, as when it can't be drawn.
   const gone = () =>
     e.size === "strip"
       ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, "Gone from the app."))
-      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, c.name), h("div", { class: "jw-empty" }, "This widget is gone from the app. Remove it in Edit Home."));
+      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, c.name), h("div", { class: "jw-empty" }, "This widget is gone from the app, so remove it in Edit Home."));
   const draw = async () => {
     cant = false;
     if (e.missing) return (own = null), put(slot, gone());
+    // Not ready (an ask waits, a model is missing, or you said no), and nothing drawn yet: what it waits for, with Set it up.
+    // A suspended app says so on its own tile and in Info: not this.
+    if (!c.ready && !c.suspended && !e.view) return (own = null), (cant = true), put(slot, waits());
     const view = e.view ? (await ui()).viewFor(e.view, e.size) : null;
     if (isOwn(view) || (!view && e.own)) {
-      if (!view && e.error) return (own = null), (cant = true), put(slot, cantDraw());
+      // An error kept from while it waited for approval ("… is not ready") isn't a failure once it's ready: its refresh is on the way.
+      if (!view && e.error && !(c.ready && /\bis not ready$/.test(e.error))) return (own = null), (cant = true), put(slot, cantDraw());
       own ??= ownFrame(c, label, tap);
       if (own.el.parentNode !== slot) put(slot, own.el);
       // The drawing's number, for a tap that waits for it.
@@ -267,13 +278,15 @@ function widgetTile(e, c, hooks) {
   // tool's drawing is dimmed, with the words under the tile.
   const mark = () => {
     const drawn = !!own && !!e.view;
+    // The line as it is, and why on a line of its own under it (a tooltip has no fold to open).
+    const reason = e.error ? runFailure(e.error, e.widget) : "";
     const why = e.error ? "The widget couldn't refresh." : "";
     staleNote.hidden = !e.error || !!own || cant;
     put(staleNote, h("span", { class: "dot warn" }), e.at ? ago(e.at) : "not refreshed");
-    staleNote.title = why;
+    staleNote.title = reason ? `${why}\n${reason}` : why;
     tileMark.hidden = !e.error || !drawn;
     put(tileMark, h("span", { class: "dot warn" }), e.at ? ago(e.at) : "not refreshed");
-    markTip.textContent = why;
+    put(markTip, why, reason && h("div", { class: "faint" }, reason));
     if (tileMark.hidden) markTip.remove();
     else {
       // Put there once: moved again, a tooltip that shows would start its wait over. A mark that shows anew has
@@ -494,6 +507,20 @@ function segmented(options, value, on, { label = "" } = {}) {
   return el;
 }
 
+/**
+ * Why a preview has nothing to draw, in the words Info's run form uses (tool.js): an app that isn't ready waits for
+ * the owner's approval (#653), unless the owner said no or it only needs a model. Anything else couldn't be shown.
+ */
+const previewProblem = (err) => {
+  const d = err.data?.error === "not_ready" ? (err.data.details ?? {}) : null;
+  if (!d || d.suspended) return "The widget couldn't be shown.";
+  if (d.onlySaidNo) return "You said no to what it asks for, so it can't run.";
+  return d.missingModel && !requiredGrants(d).length ? "Needs a model." : "Waits for your approval.";
+};
+
+/** A widget's line when it has nothing to draw: one that waits for the owner leads with the amber dot, as a Needs you row does. */
+const waitLine = (words) => (words === "Waits for your approval." || words === "Needs a model." ? [h("span", { class: "dot warn" }), " ", words] : words);
+
 /** A widget's live preview at a size (Home's cell sizes), on its own stage. */
 function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
   const slot = h("div", { class: "widget-slot" });
@@ -504,7 +531,7 @@ function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
   const draw = async (s = size) => {
     size = s;
     preview.className = `widget-preview w-${size}`;
-    if (problem) return (own = null), put(slot, h("div", { class: `jw jw-${size}` }, h("div", { class: "jw-title" }, w.title), h("div", { class: "jw-empty" }, problem)));
+    if (problem) return (own = null), put(slot, h("div", { class: `jw jw-${size}` }, h("div", { class: "jw-title" }, w.title), h("div", { class: "jw-empty" }, waitLine(problem))));
     const view = viewModel ? (await ui()).viewFor(viewModel, size) : null;
     // A widget its tool draws (it has a layout): the same frame as on Home.
     if (isOwn(view) || (!view && w.layout)) {
@@ -522,7 +549,7 @@ function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
       viewModel = (await api("/home/preview", { method: "POST", body: { id: capabilityId, widget: w.name, input: inp } })).view;
       problem = null;
     } catch (err) {
-      problem = "The widget couldn't be shown.";
+      problem = previewProblem(err);
     }
     draw();
   };
@@ -562,7 +589,7 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
       const { s, preview } = p;
       if (problem) {
         p.own = null;
-        put(preview, h("div", { class: `jw jw-${s}` }, h("div", { class: "jw-title" }, w.title), h("div", { class: "jw-empty" }, problem)));
+        put(preview, h("div", { class: `jw jw-${s}` }, h("div", { class: "jw-title" }, w.title), h("div", { class: "jw-empty" }, waitLine(problem))));
         continue;
       }
       const view = viewModel ? (await ui()).viewFor(viewModel, s) : null;
@@ -583,7 +610,7 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
       viewModel = (await api("/home/preview", { method: "POST", body: { id: capabilityId, widget: w.name, input: inp } })).view;
       problem = null;
     } catch (err) {
-      problem = "The widget couldn't be shown.";
+      problem = previewProblem(err);
     }
     draw();
   };

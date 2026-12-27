@@ -37,7 +37,15 @@ test("Info › Schedules: a schedule that waits for approval shows that, with Vi
       for (const g of t.platform.readiness("aurora-watch").pendingGrants) t.platform.declineGrant(USER, "aurora-watch", g);
       const declined = await row();
       assert.match(declined.text, /Last run .* failed\./);
-      assert.doesNotMatch(declined.text, /NOAA is unreachable/, "the raw error stays out of the row (#653)");
+      assert.doesNotMatch(declined.text, /NOAA is unreachable/, "why stays folded under the line (#653)");
+      // Why opens under it, in the tool's words, without the call's prefixes (the owner's "yes folded").
+      const why = await page.eval<string>(`(() => {
+        const d = [...document.querySelectorAll(".info-section li .fail-fold details")][0];
+        if (!d) return "";
+        d.open = true;
+        return d.innerText;
+      })()`);
+      assert.match(why, /^Why\s+NOAA is unreachable$/);
       assert.ok(declined.buttons.includes("Try again"), JSON.stringify(declined.buttons));
     } finally {
       await b.close();

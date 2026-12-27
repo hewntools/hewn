@@ -18,13 +18,13 @@
     },
     {
       "version": 3,
-      "line": "Delete a run with its ✕ and undo it. Bring in your runs from Garmin, and see your week on Home",
+      "line": "Delete a run with its ✕ and undo it, bring in your runs from Garmin, see your week on Home, and remove the sample data in one step",
       "date": "2026-12-26"
     }
   ],
   "summary": {
     "message": "Record your runs and see distance, time and pace for any week or month.",
-    "keeps": "Your runs, each with its date, distance, duration and a note, are kept in the app, and for a run from Garmin, which activity it came from.",
+    "keeps": "Your runs, each with a date, distance, duration and a note, are kept in the app, and for a run from Garmin, which activity it came from.",
     "reaches": "",
     "findings": [
       {
@@ -37,7 +37,7 @@
       {
         "kind": "ok",
         "title": "No requests go out from the app",
-        "detail": "Everything from Garmin comes through the Garmin connection, which holds the secret. Your agents can read your runs."
+        "detail": "Everything from Garmin comes through the Garmin connection, which holds the secret, and your agents can read your runs."
       }
     ]
   }

@@ -7,7 +7,6 @@ type Ctx = { secrets: Record<string, string | undefined> };
 
 const API = "https://personal.connectapi.garmin.com";
 const TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token";
-const NEW_KEY = "Make a new key in Garmin Connect on the web (connect.garmin.com/app/settings/personalApiToken) and paste it under Connections.";
 const DAY = 86_400_000;
 
 /** What went wrong with a request, with what to do about it. `keyRefused` is Garmin refusing the key itself. */
@@ -58,7 +57,7 @@ async function exchange(key: string): Promise<string> {
   await hewnRefused(r);
   if (r.status === 400 || r.status === 401 || r.status === 403) {
     cached = null; // A key Garmin refuses reads nothing more, not even with the token it gave before.
-    throw new GarminError(`Garmin refused the secret. It's wrong, expired or revoked (a Personal API key lasts a year at most). ${NEW_KEY}`, true);
+    throw new GarminError("Garmin refused the secret, so replace it in Connections.", true);
   }
   if (!r.ok) {
     const m = await said(r);
@@ -73,7 +72,7 @@ async function exchange(key: string): Promise<string> {
 /** A token for the key: the one in memory while it has more than five minutes left, else a new one. */
 async function token(ctx: Ctx, fresh = false): Promise<string> {
   const key = ctx.secrets.GARMIN_API_KEY?.trim();
-  if (!key) throw new GarminError(`No Garmin secret yet. ${NEW_KEY}`, true);
+  if (!key) throw new GarminError("No Garmin secret yet.", true);
   if (!fresh && cached && cached.key === key && cached.expires - Date.now() > 300_000) return cached.token;
   return exchange(key);
 }
@@ -92,8 +91,8 @@ async function get(ctx: Ctx, path: string, query: Record<string, string | number
       const body = await r.text();
       return body.trim() ? JSON.parse(body) : null;
     }
-    if (r.status === 401) throw new GarminError(`Garmin refused the token it gave for the secret. ${NEW_KEY}`, true);
-    if (r.status === 429) throw new GarminError("Garmin's limit on requests is used up for now. Try again later.");
+    if (r.status === 401) throw new GarminError("Garmin refused the secret, so replace it in Connections.", true);
+    if (r.status === 429) throw new GarminError("The Garmin limit on requests is used up for now.");
     const m = await said(r);
     throw new GarminError(`Garmin answered ${r.status} for ${what}${m ? `: ${m}` : ""}.`);
   }
@@ -167,7 +166,7 @@ type Range = { start?: string; end?: string };
 
 export const operations = {
   async "health@1"(_input: unknown, ctx: Ctx) {
-    if (!ctx.secrets.GARMIN_API_KEY?.trim()) return { status: "broken", detail: `No secret yet. ${NEW_KEY}` };
+    if (!ctx.secrets.GARMIN_API_KEY?.trim()) return { status: "broken", detail: "No secret yet." };
     try {
       await token(ctx, true);
       // A status line only when it needs you: none while the key works.

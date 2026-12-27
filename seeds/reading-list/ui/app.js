@@ -27,14 +27,18 @@
 
   // ---------- formatting ----------
   const num = new Intl.NumberFormat();
-  const dayMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
-  const dayMonthYear = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const dayMonth = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short" });
+  const dayMonthYear = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", year: "numeric" });
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const todayIso = () => iso(new Date());
+  // Today in the owner's zone (Settings › General), else the browser's, as the operations count it.
+  const todayIso = () => {
+    const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: globalThis.hewn?.timeZone }).formatToParts(new Date());
+    return ["year", "month", "day"].map((t) => parts.find((p) => p.type === t).value).join("-");
+  };
   const parseDay = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
   function dateLabel(s) {
     const d = parseDay(s);
-    return d.getFullYear() === new Date().getFullYear() ? dayMonth.format(d) : dayMonthYear.format(d);
+    return d.getFullYear() === Number(todayIso().slice(0, 4)) ? dayMonth.format(d) : dayMonthYear.format(d);
   }
   function relDay(s) {
     const days = Math.round((parseDay(todayIso()) - parseDay(s)) / 86400000);
@@ -84,7 +88,7 @@
   }
   // An ISBN checked here before it's sent, as the app checks it (ISBN-10 or -13, its check digit): a typo is said under its
   // box, not refused by the app.
-  const ISBN_BAD = "That ISBN doesn't look right. Check its digits.";
+  const ISBN_BAD = "Check the digits of the ISBN.";
   function isbnOk(raw) {
     const s = String(raw).replace(/[\s-]/g, "").toUpperCase();
     if (/^\d{9}[\dX]$/.test(s)) return [...s].reduce((n, c, i) => n + (c === "X" ? 10 : Number(c)) * (10 - i), 0) % 11 === 0;
@@ -424,12 +428,12 @@
   function byFinished(a, b) { return (a.finishedOn || "").localeCompare(b.finishedOn || ""); }
 
   // ---------- the year shelf: one bay per month, each finished book standing where it was finished ----------
-  const monShort = new Intl.DateTimeFormat(undefined, { month: "short" });
-  const monLong = new Intl.DateTimeFormat(undefined, { month: "long" });
+  const monShort = new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "short" });
+  const monLong = new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "long" });
   let shelfYear = null;
 
   function renderYear(done) {
-    const now = new Date();
+    const now = parseDay(todayIso());
     const thisYear = now.getFullYear();
     const years = [...new Set(done.filter((b) => b.finishedOn).map((b) => Number(b.finishedOn.slice(0, 4))))].sort((a, b) => b - a);
     if (shelfYear == null || !years.includes(shelfYear)) shelfYear = !years.length || years.includes(thisYear) ? thisYear : years[0];

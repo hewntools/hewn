@@ -7,7 +7,7 @@ import { addPasskey, knownPasskeys, passkeyError, passkeysSupported } from "../p
 import { deviceName } from "./add-passkey.js";
 import { addSheet, agentModelsSheet, agentTileOf, buildJobs, builderFetchButton, jobPicker, modelSheet, providerTile, watchBuilder } from "./agents.js";
 import { applyTheme, THEME_KEY } from "./appearance.js";
-import { brandTile, browserZone, zoneWords, hewnMachine, hues, routeAgain, sandboxNotice, setSettings, settings, shortcutsDialog, stillHere, topBar, view } from "./frame.js";
+import { brandTile, browserLocale, browserZone, zoneWords, hewnMachine, hues, routeAgain, sandboxNotice, setSettings, settings, shortcutsDialog, stillHere, topBar, view } from "./frame.js";
 import { buildsChosen, jobModelOf, modelWords } from "./home.js";
 import { allowanceWords, creditWords, modelsPage, PROVIDERS, usd } from "./models.js";
 import { instructionsSheet } from "./tool-actions.js";
@@ -83,6 +83,7 @@ async function generalSection() {
   const theme = localStorage.getItem(THEME_KEY) ?? "system";
   const appearance = segmented([["system", "System"], ["dark", "Dark"], ["light", "Light"]], theme, (v) => (v === "system" ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, v), applyTheme(v)), { label: "Appearance" });
   const zone = s.timeZone ?? browserZone();
+  const locale = s.locale ?? browserLocale() ?? "en-US";
   // How long an open Home nobody touches keeps asking for changes (home.js). Hosted: the host's, not shown.
   const idleOptions = [[0, "Always"], [10, "10 minutes"], [30, "30 minutes"], [60, "1 hour"]];
   const idle = h("select", { class: "setting-select", "aria-label": "Home keeps updating" }, idleOptions.map(([v, l]) => h("option", { value: v, selected: v === (s.homeIdleMinutes ?? 0) }, l)));
@@ -94,10 +95,11 @@ async function generalSection() {
     settingsCard(
       // Under its word on a phone: beside it, the choice cuts "Appearance" off on a narrow one.
       h("div", { class: "setting stack-narrow" }, h("div", { class: "grow" }, h("span", {}, "Appearance")), appearance),
-      setting("Time zone", `${zoneWords(zone)}. New schedules use this time zone.`, h("button", { class: "sm", onclick: () => timeZoneSheet(zone) }, "Change…")),
+      setting("Time zone", `New schedules use ${zoneWords(zone)}.`, h("button", { class: "sm", onclick: () => timeZoneSheet(zone) }, "Change…")),
+      setting("Dates", dateExample(locale), h("button", { class: "sm", onclick: () => datesSheet(locale) }, "Change…")),
       !s.hosted && setting("Home keeps updating", "How long an open Home nobody touches keeps showing changes", idle),
       // Hosted: the host runs the sandbox.
-      !s.hosted && setting("Sandbox", "Confines app code and its network access", sandbox),
+      !s.hosted && setting("Sandbox", "Confines app code and the network access of apps", sandbox),
     ),
   );
 }
@@ -106,13 +108,78 @@ function timeZoneSheet(current) {
   const zones = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [current];
   return formSheet({
     title: "Time zone",
-    sub: "New schedules run in it. Schedules you already have keep theirs.",
+    sub: "New schedules run in this time zone, and the ones you already have keep theirs.",
     build: (close) => {
       const select = h("select", { "aria-label": "Time zone" }, zones.map((z) => [z, zoneWords(z)]).sort(([, a], [, b]) => a.localeCompare(b)).map(([z, w]) => h("option", { value: z, selected: z === current }, w)));
       return [
         h("label", { class: "field" }, h("span", { class: "label" }, "Time zone"), select),
         h("button", { class: "link self-start", onclick: () => (select.value = browserZone()) }, `Use this browser's (${zoneWords(browserZone())})`),
         sheetActions(h("button", { onclick: () => close() }, "Cancel"), h("button", { class: "primary", onclick: () => (close(), saveSettings({ timeZone: select.value }, `Time zone: ${zoneWords(select.value)}`)) }, "Save")),
+      ];
+    },
+  });
+}
+
+/** A date and a time as `locale` writes them: today at 18:00 ("27 Dec 2026, 18:00", "Dec 27, 2026, 6:00 PM"). */
+function dateExample(locale) {
+  const at = new Date();
+  at.setHours(18, 0, 0, 0);
+  const h24 = /^h2[34]$/.test(new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle ?? "");
+  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric", hour: h24 ? "2-digit" : "numeric", minute: "2-digit" }).format(at);
+}
+
+/** Common ways to write dates, after the one set now and the browser's own. */
+const COMMON_LOCALES = ["en-US", "en-GB", "en-AU", "en-CA", "en-IN", "sv-SE", "da-DK", "nb-NO", "fi-FI", "de-DE", "nl-NL", "fr-FR", "es-ES", "es-MX", "it-IT", "pt-PT", "pt-BR", "pl-PL", "cs-CZ", "ja-JP", "ko-KR", "zh-CN"];
+
+/**
+ * The languages to pick from, each once: the one set now, English for this browser's region (the default), the
+ * browser's own languages, and the common ones. Hewn's words are English: a date in another language makes mixed
+ * sentences, which is the owner's pick to make.
+ */
+function dateLocales(current) {
+  const tags = [current, browserLocale(), ...(navigator.languages ?? []), ...COMMON_LOCALES].filter(Boolean).flatMap((t) => {
+    try {
+      return Intl.getCanonicalLocales(t);
+    } catch {
+      return [];
+    }
+  });
+  return [...new Set(tags)];
+}
+
+/** Settings › General › Dates: the language apps write dates and times in (ctx.locale). */
+function datesSheet(current) {
+  // In English, as every option: "English for Sweden", "Swedish for Sweden", "German" (a language with no region).
+  const name = (tag) => {
+    try {
+      const l = new Intl.Locale(tag);
+      const language = new Intl.DisplayNames(["en"], { type: "language" }).of(l.language) ?? l.language;
+      return l.region ? `${language} for ${new Intl.DisplayNames(["en"], { type: "region" }).of(l.region) ?? l.region}` : language;
+    } catch {
+      return tag;
+    }
+  };
+  return formSheet({
+    title: "Dates",
+    sub: "Apps write dates and times this way, in what they show and send.",
+    build: (close) => {
+      const select = h("select", { "aria-label": "Dates" }, dateLocales(current).map((t) => h("option", { value: t, selected: t === current }, `${dateExample(t)}, ${name(t)}`)));
+      const here = browserLocale();
+      // With a language other than English picked, a line under the list says the rest stays English (owner, #749).
+      const english = (t) => { try { return new Intl.Locale(t).language === "en"; } catch { return true; } };
+      const only = h("span", { class: "hint", "aria-live": "polite" });
+      const say = () => {
+        only.hidden = english(select.value);
+        only.textContent = only.hidden ? "" : "Only dates change, and the words stay in English.";
+      };
+      select.addEventListener("change", say);
+      say();
+      return [
+        // The sheet's title names it: the select carries the name for a screen reader alone.
+        h("label", { class: "field" }, select, only),
+        // Only while another language is set: with the default set, it would offer what's already picked.
+        here && here !== current && h("button", { class: "link self-start", onclick: () => ((select.value = here), say()) }, `Use ${name(here)} (${dateExample(here)})`),
+        sheetActions(h("button", { onclick: () => close() }, "Cancel"), h("button", { class: "primary", onclick: () => (close(), saveSettings({ locale: select.value }, `Dates set: ${dateExample(select.value)}`)) }, "Save")),
       ];
     },
   });
@@ -222,7 +289,7 @@ async function aiSection() {
   const reading = h(
     "div",
     { class: "setting stack-narrow" },
-    h("div", { class: "grow" }, h("span", { class: "strong" }, "Reading code"), h("span", { class: "sub" }, "Your builder says what an agent's app, or one from a file or a link, does with your data before you allow or install it")),
+    h("div", { class: "grow" }, h("span", { class: "strong" }, "Reading code"), h("span", { class: "sub" }, "Your builder says what an app from an agent, a file or a link does with your data before you allow or install it")),
     segmented([["always", "Every time"], ["asked", "When I ask"]], s.codeReading ?? "always", (v) => saveSettings({ codeReading: v }, v === "asked" ? "Code is read when you ask" : "Code is read every time"), { label: "Reading code" }),
   );
   // The second look at a new tool's screen (the passes after its checks): each is another run of your builder.
@@ -232,7 +299,7 @@ async function aiSection() {
   const looking = h(
     "div",
     { class: "setting stack-narrow" },
-    h("div", { class: "grow" }, h("span", { class: "strong" }, "Second look for new apps"), h("span", { class: "sub" }, "A critique of a new app's design against what you asked for, then a pass on its details. Each is another run.")),
+    h("div", { class: "grow" }, h("span", { class: "strong" }, "Second look for new apps"), h("span", { class: "sub" }, "A critique of the design of a new app against what you asked for, then a pass on the details, each as another run.")),
     segmented(
       [["both", "Critique and craft"], ["critique", "Critique only"], ...(secondLook === "craft" ? [["craft", "Craft only"]] : []), ["off", "Off"]],
       secondLook,
@@ -375,7 +442,7 @@ async function dataSection() {
         typed.addEventListener("input", () => (yes.disabled = typed.value.trim() !== d.name));
         return [
           h("h2", { class: "title-ref" }, "Delete ", capRef(d, d.id, { size: 24 }), " forever?"),
-          h("div", { class: "muted dialog-body" }, "The code, versions, data, logs and secrets are removed. This can't be undone. Backups are the only way back."),
+          h("div", { class: "muted dialog-body" }, "The code, versions, data, logs and secrets are removed for good, and only a backup brings them back."),
           h("label", { class: "field" }, h("span", { class: "label" }, "Type ", h("b", {}, d.name), " to confirm"), typed),
           sheetActions(h("button", { onclick: () => close(false) }, "Cancel"), yes),
         ];
@@ -418,7 +485,7 @@ async function dataSection() {
     "data",
     h("h1", { class: "flush" }, "Data"),
     // Hosted: the host keeps backups off the machine; the folder is its business.
-    !s.hosted && backups?.sameDisk && h("div", { class: "notice" }, h("span", {}, "Backups are on the same disk as your data. If the disk fails, both are lost.")),
+    !s.hosted && backups?.sameDisk && h("div", { class: "notice" }, h("span", {}, "Backups are on the same disk as your data, so a failed disk loses both.")),
     settingsCard(
       backups && setting("Backups", last ? `Last ${ago(last.at)}, ${Math.round(last.bytes / 1024)} KB. Every night, keeping 7 daily and 4 weekly.` : "Every night, keeping 7 daily and 4 weekly.", backupBtn),
       !s.hosted && backups && h("div", { class: "setting" }, h("div", { class: "grow" }, h("span", {}, "Folder"), h("span", { class: "sub mono" }, backups.dir)), h("button", { class: "sm", onclick: folderSheet }, "Change…")),
@@ -497,7 +564,7 @@ async function aboutSection() {
         // Hosted: the host moves this Hewn to new releases.
         settings?.hosted
           ? h("div", { class: "small muted" }, "Upgrades happen for you.")
-          : [h("div", { class: "small muted" }, "Upgrade from a terminal. A backup runs first."), commandBlock(`${CLI} upgrade`)],
+          : [h("div", { class: "small muted" }, "Upgrade from a terminal, and a backup runs first."), commandBlock(`${CLI} upgrade`)],
         h("a", { class: "small", href: CHANGELOG_URL, target: "_blank", rel: "noopener" }, "What's new ›"),
       ),
     bigger &&
@@ -526,7 +593,7 @@ async function aboutSection() {
       !s.hosted && setting("Check for new versions", "Asks npm and GitHub at most twice a day.", releaseCheck),
       // Hosted: never asked, never sent.
       !s.hosted && setting("Send anonymous usage counts", usageWhy(), usageCounts),
-      setting("License", "AGPL-3.0-or-later. The spec and UI kit: Apache-2.0."),
+      setting("License", "AGPL-3.0-or-later, with the spec and UI kit under Apache-2.0."),
     ),
   );
 }

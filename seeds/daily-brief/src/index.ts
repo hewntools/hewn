@@ -11,6 +11,9 @@ type Ctx = {
   db: DatabaseSync;
   call: (capability: string, operation: string, input: unknown) => Promise<unknown>;
   caller?: { kind: string; id: string };
+  /** The owner's time zone and language (ABI 2.9): the brief's day and times are written in them. */
+  timeZone?: string;
+  locale?: string;
 };
 type Line = { tool: string; tool_name: string; id: string; label: string; text: string; on: boolean };
 type SentRow = { id: number; at: string; text: string; lines: number; by: string; to_name: string | null; error: string | null };
@@ -29,7 +32,8 @@ const MAX_TEXT = 300;
 const MAX_MESSAGE = 4096;
 const LINE_ID = /^[a-z][a-z0-9_]{0,39}$/;
 
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** The day (YYYY-MM-DD) an instant falls on in `timeZone` (the owner's; without one, the runtime's). */
+const dayIn = (d: Date, timeZone?: string) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 /** One line of at most `max` characters, cut between characters, never inside one (an emoji is two UTF-16 units). */
 const oneLine = (s: unknown, max: number) => [...String(s ?? "").replace(/\s+/g, " ").trim()].slice(0, max).join("");
 
@@ -104,7 +108,7 @@ async function build(ctx: Ctx) {
     return { id: t.id, name: t.name, answered: answers[i] !== null };
   });
   const on = lines.filter((l) => l.on);
-  const day = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const day = now.toLocaleDateString(ctx.locale, { weekday: "long", day: "numeric", month: "long", timeZone: ctx.timeZone });
   // Each row twice: as Telegram shows it (`text`, what's kept and counted) and as it's sent (`html`).
   const rows: Row[] = [plain(`Your brief for ${day}.`), plain("")];
   // A Telegram message holds 4096 characters, counted as it shows them (tags don't count, an entity is one): whole
@@ -124,15 +128,15 @@ async function build(ctx: Ctx) {
     tool = l.tool;
   }
   if (!on.length) rows.push(quiet("Nothing from your apps today."));
-  return { date: iso(now), text: rows.map((r) => r.text).join("\n"), html: rows.map((r) => r.html).join("\n"), lines, tools, count: on.length };
+  return { date: dayIn(now, ctx.timeZone), text: rows.map((r) => r.text).join("\n"), html: rows.map((r) => r.html).join("\n"), lines, tools, count: on.length };
 }
 
-/** Why a brief wasn't sent, as the plain lines kept with it: each says what to do. Anything else is SENT_GENERIC. */
+/** Why a brief wasn't sent, as the plain lines kept with it: each says what to do, in one sentence. Anything else is SENT_GENERIC. */
 const WHY = {
   notReady: "Set up Telegram in Connections.",
-  refused: "Telegram refused the secret. Replace it in Connections.",
-  blocked: "The bot is blocked. Open it in Telegram and press Start.",
-  unpaired: "Your chat isn't paired yet. Pair it in Connections.",
+  refused: "Telegram refused the secret, so replace it in Connections.",
+  blocked: "The bot is blocked, so open it in Telegram and press Start.",
+  unpaired: "Your chat isn't paired yet, so pair it in Connections.",
 } as const;
 const SENT_GENERIC = "Telegram didn't take the brief.";
 const PLAIN = new Set<string>([...Object.values(WHY), SENT_GENERIC]);
@@ -142,37 +146,43 @@ export function whyNotSent(e: unknown): string {
   if ((e as { code?: unknown })?.code === "not_ready") return WHY.notReady;
   const m = oneLine(e instanceof Error ? e.message : e, 300);
   console.log(`The brief wasn't sent: ${m}`);
-  // The connection's words: "No bot token yet…", "Telegram refused the token…" (401), "Telegram won't deliver to your
+  // The connection's words: "No Telegram secret yet." (or "No bot token yet…" before 0.5.0), "Telegram refused the secret, so replace it in Connections." (401), "Telegram won't deliver to your
   // chat: you blocked the bot…" (403), "No chat is set yet…".
-  if (/no bot token/i.test(m)) return WHY.notReady;
-  if (/refused the token/i.test(m)) return WHY.refused;
+  if (/no (bot token|telegram secret)/i.test(m)) return WHY.notReady;
+  if (/refused the (token|secret)/i.test(m)) return WHY.refused;
   if (/won.t deliver|blocked the bot/i.test(m)) return WHY.blocked;
   if (/no chat is set/i.test(m)) return WHY.unpaired;
   return SENT_GENERIC;
 }
 /** A kept reason as a plain line: one kept before these lines were (a connection's own words) reads as the generic one. */
 const plainWhy = (stored: string | null) => (stored === null ? null : PLAIN.has(stored) ? stored : SENT_GENERIC);
+/**
+ * A kept reason joined to "… wasn't sent", so the two read as one sentence: ", so set up Telegram in Connections." for
+ * one that only says what to do, else " because the bot is blocked, so open it in Telegram and press Start.".
+ */
+export const becauseOf = (why: string | null) =>
+  why === null ? "" : why.startsWith("Set up ") ? `, so s${why.slice(1)}` : ` because ${/^(The|Your) /.test(why) ? why[0]!.toLowerCase() + why.slice(1) : why}`;
 
 /**
- * When a brief went, for the widget, in words with no clock time: a tool isn't told the owner's locale, and a time
- * written here would be 12 or 24 hours for everyone. Today, Yesterday, a weekday within the week, else days ago.
+ * When a brief went, for the widget, in words with no clock time (#772), counted in the owner's zone (ctx.timeZone):
+ * Today, Yesterday, a weekday within the week, else days ago. The words are part of the sentence, so they stay English.
  */
-function dayWord(at: string): string {
+function dayWord(at: string, timeZone?: string): string {
   const d = new Date(at);
-  const days = Math.round((Date.parse(`${iso(new Date())}T12:00:00Z`) - Date.parse(`${iso(d)}T12:00:00Z`)) / 86_400_000);
+  const days = Math.round((Date.parse(`${dayIn(new Date(), timeZone)}T12:00:00Z`) - Date.parse(`${dayIn(d, timeZone)}T12:00:00Z`)) / 86_400_000);
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
-  if (days < 7) return ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][d.getDay()]!;
+  if (days < 7) return new Intl.DateTimeFormat("en", { weekday: "long", timeZone }).format(d);
   return `${days} days ago`;
 }
 
 /** "today" and "yesterday" inside a sentence. */
 const inText = (w: string) => (w === "Today" || w === "Yesterday" ? w.toLowerCase() : w);
 /** "Today's brief wasn't sent.", "Monday's brief wasn't sent." or "A brief 9 days ago wasn't sent." */
-const notSentLine = (w: string) => (/ ago$/.test(w) ? `A brief ${w} wasn't sent.` : `${w}'s brief wasn't sent.`);
+const notSentLine = (w: string, why: string | null) => `${/ ago$/.test(w) ? `A brief ${w}` : `${w}'s brief`} wasn't sent${becauseOf(why) || "."}`;
 
 const byWord = (kind: string | undefined) => (kind === "schedule" ? "schedule" : kind === "agent" ? "agent" : kind === "capability" ? "tool" : "you");
-const shape = (r: SentRow) => ({ id: r.id, at: r.at, text: r.text, lines: r.lines, by: r.by, to: r.to_name, error: plainWhy(r.error) });
+const shape = (r: SentRow) => ({ id: r.id, at: r.at, text: r.text, lines: r.lines, by: r.by, to: r.to_name, error: plainWhy(r.error), because: becauseOf(plainWhy(r.error)) });
 
 function record(db: DatabaseSync, row: Omit<SentRow, "id"> & { message_id: number | null }) {
   db.prepare("INSERT INTO sent (at, text, lines, by, to_name, message_id, error) VALUES (?, ?, ?, ?, ?, ?, ?)").run(row.at, row.text, row.lines, row.by, row.to_name, row.message_id, row.error);
@@ -196,7 +206,7 @@ export const operations = {
       // the call fails, so a schedule's run does too.
       const why = whyNotSent(e);
       record(ctx.db, { at, text: brief.text, lines: brief.count, by, to_name: null, message_id: null, error: why });
-      throw new Error(`The brief wasn't sent. ${why}`);
+      throw new Error(`The brief wasn't sent${becauseOf(why)}`);
     }
     const to = oneLine(out?.to, 200) || "your chat";
     record(ctx.db, { at, text: brief.text, lines: brief.count, by, to_name: to, message_id: Number.isInteger(out?.message_id) ? out.message_id! : null, error: null });
@@ -215,11 +225,11 @@ export const operations = {
   },
 
   // The widget Daily Brief draws itself (ui/widgets/brief.html): the last brief, from what it stored.
-  "widget_brief@1"(_input: Record<string, never>, { db }: Ctx) {
+  "widget_brief@1"(_input: Record<string, never>, { db, timeZone }: Ctx) {
     const last = db.prepare("SELECT id, at, text, lines, by, to_name, error FROM sent ORDER BY id DESC LIMIT 1").get() as SentRow | undefined;
     const lastSent = db.prepare("SELECT id, at, text, lines, by, to_name, error FROM sent WHERE error IS NULL ORDER BY id DESC LIMIT 1").get() as SentRow | undefined;
-    if (!last) return { none: true, failed: false, ok: false, text: "No brief sent yet. Send one from Daily Brief, or schedule Send brief in Info › Schedules." };
-    const when = dayWord;
+    if (!last) return { none: true, failed: false, ok: false, text: "No brief has been sent yet, so send one from Daily Brief or schedule Send brief in Info › Schedules." };
+    const when = (at: string) => dayWord(at, timeZone);
     // The brief's own lines: the bullets, without the heading.
     const bullets = (lastSent?.text ?? "").split("\n").filter((l) => l.startsWith("• ")).map((l) => ({ t: l.slice(2) }));
     const failed = last.error !== null;
@@ -228,12 +238,12 @@ export const operations = {
       ? { when: when(lastSent.at), to: lastSent.to_name ?? "", empty: bullets.length === 0, s: bullets.slice(0, 1), m: bullets.slice(0, 3), l: bullets.slice(0, 6), more: bullets.length > 3 ? `+${bullets.length - 3} more` : "", lMore: bullets.length > 6 ? `+${bullets.length - 6} more` : "" }
       : null;
     const text = [
-      failed ? `The last brief (${inText(when(last.at))}) wasn't sent. ${why}` : "",
+      failed ? `The last brief (${inText(when(last.at))}) wasn't sent${becauseOf(why)}` : "",
       lastSent ? `Brief sent ${inText(when(lastSent.at))}${lastSent.to_name ? ` to ${lastSent.to_name}` : ""}: ${bullets.length ? bullets.map((b) => b.t).join(" ") : "nothing from your apps."}` : "",
     ]
       .filter(Boolean)
       .join(" ")
       .slice(0, 2000);
-    return { none: false, failed, ok: !failed, why, failedWhen: failed ? when(last.at) : "", notSent: failed ? notSentLine(when(last.at)) : "", sent: shown, text };
+    return { none: false, failed, ok: !failed, why, failedWhen: failed ? when(last.at) : "", notSent: failed ? notSentLine(when(last.at), why) : "", sent: shown, text };
   },
 };

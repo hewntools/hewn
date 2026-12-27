@@ -15,6 +15,7 @@ export {
   bar,
   brand,
   brandTile,
+  browserLocale,
   browserZone,
   zoneWords,
   forgetHanded,
@@ -274,10 +275,28 @@ let settings = null;
 const setSettings = (s) => (settings = s);
 /** The browser's time zone: the default for the owner's, until they set one. */
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+/**
+ * The default for the owner's language, until they set one: English as the browser's region writes it ("en-SE" for a
+ * Swedish browser: day before month, 24 hours). Hewn's words are English, so a date in them stays English. A region
+ * Intl has no English for is en-GB, and the US is en-US. A native language is a pick under Dates.
+ */
+export const englishFor = (tag) => {
+  try {
+    const region = new Intl.Locale(tag).maximize().region;
+    if (!region || region === "US") return "en-US";
+    const en = `en-${region}`;
+    return new Intl.DateTimeFormat(en).resolvedOptions().locale === en ? en : "en-GB";
+  } catch {
+    return undefined;
+  }
+};
+const browserLocale = () => englishFor(navigator.language);
 const loadSettings = async () => {
   settings = await api("/settings").catch(() => null);
   // Taken from the browser the first time, editable under Settings › General.
   if (settings && !settings.timeZone && browserZone()) settings = await api("/settings", { method: "PUT", body: { timeZone: browserZone() } }).catch(() => settings);
+  // So is the language apps write dates in (ctx.locale), editable there as Dates.
+  if (settings && !settings.locale && browserLocale()) settings = await api("/settings", { method: "PUT", body: { locale: browserLocale() } }).catch(() => settings);
   // The host's builder goes by the name the host gives it, which only /tools knows: once per load.
   if (settings?.builder === "remote" || settings?.intake === "remote") for (const t of await api("/tools").catch(() => [])) if (t.remote) rememberAgents([{ id: t.name, name: t.label }]);
   return settings;
@@ -314,11 +333,15 @@ const pageTrail = tabTrail(() => sessionStorage);
  * (`label`, `href`). Under the parent's name when that's where it goes, else "Back" (hewn #661). `label` is words, or a
  * tool named with its glyph (capRef).
  */
-const backLink = (label, href, attrs = {}) => {
+/**
+ * `named`: the link keeps its label wherever it goes back to (a version's page names its tool, as Versions does, and
+ * goes back where the owner came from, the steward on #784); otherwise one going elsewhere than `href` says Back.
+ */
+const backLink = (label, href, attrs = {}, { named = false } = {}) => {
   const to = backTo(pageTrail.read(), label, href);
-  return h("a", { ...attrs, href: to.href }, "‹ ", to.label);
+  return h("a", { ...attrs, href: to.href }, "‹ ", named ? label : to.label);
 };
-const glassBack = (label, href) => h("div", { class: "glass-bar" }, backLink(label, href));
+const glassBack = (label, href, opts) => h("div", { class: "glass-bar" }, backLink(label, href, {}, opts));
 
 /**
  * Main pages: brand left; the tabs and the Inbox right. On a phone the tabs fold into a ☰ menu
@@ -340,7 +363,7 @@ const topBar = (active, { back } = {}) => {
 };
 
 /** Moment screens and Info: a back button, optional actions on the right. */
-const backBar = (label, href, right) => bar({ left: glassBack(label, href), right });
+const backBar = (label, href, right, opts) => bar({ left: glassBack(label, href, opts), right });
 
 /** A standard page: top bar (its tab active, or `{ back: [label, href] }` for a page a step in), notices, a centred column of the given width. */
 const page = (active, width, ...content) => view(typeof active === "string" ? topBar(active) : topBar("", active), sandboxNotice(), h("main", { class: "column", style: { "--w": `${width}px` } }, content));

@@ -74,7 +74,7 @@ The `abi` field says which version of the contract the tool is written against. 
 | 2.6 | `config[].suggested` |
 | 2.7 | `license` (the host's to write, when the owner shares the tool) |
 | 2.8 | A widget's `layout` (a [widget the tool draws](#a-widget-the-tool-draws-since-28)), and the widget size `strip` |
-| 2.9 | `requires.capabilities[]` `optional`: [another tool it works with but doesn't need](#a-tool-it-can-do-without-since-29); `requires.secrets[]` `steps` and `afterSave`: [how to get the secret](#a-secrets-setup-steps-since-29) |
+| 2.9 | `requires.capabilities[]` `optional`: [another tool it works with but doesn't need](#a-tool-it-can-do-without-since-29); `requires.secrets[]` `steps` and `afterSave`: [how to get the secret](#a-secrets-setup-steps-since-29); `ctx.timeZone` and `ctx.locale`: [the owner's time zone and language](#ctx); a widget's `<time datetime data-format>`: [dates in a widget](#dates-in-a-widget-since-29); `sampleData` and `ctx.sample`: [sample data the owner can remove](#removing-sample-data-since-29) |
 
 Declare the lowest version whose features you use. The history is also in [`src/abi.ts`](src/abi.ts) (`ABI_HISTORY`).
 
@@ -155,14 +155,18 @@ Each handler gets `(input, ctx)`. The types are [`src/ctx.ts`](src/ctx.ts); `CTX
 | `caller` | 2.0 | Who made this call. |
 | `config` | 2.1 | The owner's values for the manifest's `config`, by name. |
 | `model` | 2.2 | `model.generate(request)`: a language model the host runs for the tool. |
+| `timeZone` | 2.9 | The owner's time zone, an IANA name (`"Europe/Stockholm"`). |
+| `locale` | 2.9 | The owner's language for dates and numbers, a BCP 47 tag (`"sv-SE"`). |
 
 - **`db`:** synchronous (no `await`): `exec(sql)`, `prepare(sql)` with `run(...params)` (returns `{ changes, lastInsertRowid }`), `all(...params)` and `get(...params)`, and `transaction(fn)`, which runs `fn` atomically and nests. Use `transaction` to group writes: `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `RELEASE` and `ATTACH` statements are not allowed in tool code. One statement binds at most 100 values (`?` parameters; a `?N` at most `?100`), a long `IN (?, …)` built from a list in the input included: save many rows with one prepared statement run once per row, or in chunks under the limit, inside one `transaction`, so the save is all or nothing (outside one, a call that fails keeps what it wrote before). The database is the tool's only state. The schema comes from [migrations](#migrations).
 - **`secrets`:** only names the manifest declares, only once the owner has granted them and given values. A missing value is simply absent.
 - **`updateSecret(name, value)`:** for a refreshed token or similar. Updates are kept only if the call succeeds, only for declared names, and are dropped in a widget's run.
 - **`call(toolId, "op@N", input)`:** returns the callee's output. The operation must be listed in `requires.capabilities` and granted by the owner; otherwise the call fails with `forbidden` (with `not_allowed` for one marked `optional`, see [A tool it can do without](#a-tool-it-can-do-without-since-29), and in [sample data](#sample-data-since-25)). The callee validates the input as for any caller. Calls nest at most 3 tools deep, and a cycle (a tool reached twice on one path) is refused.
+- **`sample` (since 2.9):** `true` on the calls a sample replay makes, and absent on every other call. Only the host sets it. See [Removing sample data](#removing-sample-data-since-29).
 - **`caller`:** `{ kind, id }`, for example `{ kind: "agent", id: "claude-code" }`, `{ kind: "capability", id: "weekly-review" }`, `{ kind: "ui", id: "ui:running-log" }`. Use it for provenance (a `source` column), not for authorization: the host has already authorized the call.
 - **`config`:** always present; empty when the manifest declares no config.
 - **`model`:** present only when the manifest declares ABI 2.2 or later and `requires.model`, the owner has granted it, and the call isn't a widget's. See [Using a model](#using-a-model-since-22).
+- **`timeZone`, `locale`:** what the owner set in Settings › General (time zone, and Dates), on every call. Count "today" in `timeZone` (`new Intl.DateTimeFormat("en-CA", { timeZone })` gives `YYYY-MM-DD`), not in the runtime's clock, which is UTC on a hosted Hewn. Write dates and numbers in words with `locale` (`toLocaleDateString(ctx.locale, …)`). Both are always valid: a bad setting falls back to `"UTC"` and `"en-US"`.
 
 ## Runtime
 
@@ -199,6 +203,22 @@ The database schema is `migrations/NNN_name.sql` (`001_init.sql`, `002_add_notes
 ```
 
 Each entry has `operation`, an optional `version` (default the highest) and `input` (default `{}`). Between 1 and 200 calls. They run through the contract before anything is granted: no secrets, config values, network, other tools or model. A call to another tool fails with `code` `"not_allowed"`, whether the manifest marks that tool `optional` or not, so the tool can keep what it would fetch as not there yet rather than as an error. Prefer local writes with made-up names and places, never the owner's own. A tool with no data of its own (it reads other tools or the network) can use a local read returning an honest empty or unavailable result, without duplicating their data for a preview. A version whose sample data doesn't replay without errors isn't promoted.
+
+### Removing sample data (since 2.9)
+
+An owner who installed a tool with sample data can take it away again in one step, on the tool's Info, and keep everything they added since. A tool that declares 2.9 or later and whose `sample/calls.json` adds rows does this (one whose sample data only reads, or only changes rows its migrations wrote, needs nothing): it marks the rows its sample data writes, and names two operations in its manifest:
+
+```json
+"abi": "2.9",
+"sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" }
+```
+
+- **Marking.** On every call a sample replay makes (an install with sample data, Start over with it, and validation's replay), `ctx.sample` is `true`. Write it with each row those calls add, such as a `sample INTEGER NOT NULL DEFAULT 0` column set to `ctx.sample ? 1 : 0`. Only the host sets it, so an agent's or the owner's call never writes a marked row.
+- **`count`:** a `read` with no required input, returning `{ "rows": <integer> }`: how many rows `remove` would delete now, so not a marked row it would keep. Info shows **Remove sample data** while it is above 0, and its confirm names the number.
+- **`remove`:** a `destructive` operation with no required input, returning `{ "removed": <integer> }`. It deletes the marked rows, and only those, with what hangs on them alone (a widget's memory of a sample row). A marked row that the owner's own rows now hang on (a sample person they added a gift to) stays, unmarked, so nothing of theirs goes. So does one the owner edited: it is theirs from then on. Agents call it as any destructive operation, which waits for the owner's OK.
+- **Once.** Hewn replays sample data only into an empty tool: an install, or Start over, which empties it first. So marked rows are never added twice.
+
+Validation refuses a manifest whose `sampleData` names an operation it doesn't declare, a `count` that isn't a read or whose output lacks `rows`, or a `remove` that isn't destructive or whose output lacks `removed`. After the sample data replays, `count` must find rows, and `remove`, tried on a copy, must delete as many as `count` said. From 2.9, a tool whose sample data adds rows needs `sampleData`.
 
 ## Tests and promotion
 
@@ -566,6 +586,26 @@ How a tap target looks and what it needs:
 - The CSS reaches the layout's own elements and nothing else of the chat's page. `@keyframes` work, except one named like one of the host's own; `@font-face` and `@property` are left out.
 - A tap that runs an operation runs as the chat's agent, under its grants, so a destructive one waits for the owner. A tap that shows a hidden part works as on Home. A tap that opens the tool's screen gets no button: a chat has no screen of the tool's.
 
+#### Dates in a widget (since 2.9)
+
+A date or a time in a widget is a `<time>` the host writes out, so it reads the way the owner reads dates:
+
+```html
+<time datetime="{{due}}" data-format="day-month"></time>
+```
+
+- **`datetime`** holds a plain date (`"2026-12-27"`) or an instant (`"2026-12-27T17:00:00Z"`), filled from the data or written in the layout.
+- **`data-format`** says how it's written. Each is shown in `en-US`, then `en-GB`:
+  - `weekday`: Sunday. `weekday-short`: Sun. `weekday-narrow`: S.
+  - `day-month`: Dec 27, then 27 Dec. `day-month-long`: December 27, then 27 December. `weekday-day-month`: Sun, Dec 27, then Sun 27 Dec.
+  - `month-year`: Dec 2026. `date`: Dec 27, 2026, then 27 Dec 2026.
+  - `time`: 6:00 PM, then 18:00. `date-time`: Dec 27, 6:00 PM, then 27 Dec, 18:00.
+- **The words are the host's.** It writes them where it fills the layout, in the owner's language (`ctx.locale`), and an instant in the owner's time zone (`ctx.timeZone`). Where the widget is drawn, Hewn writes them again in the language set under Dates, on Home and in an agent's chat. What the layout puts inside the `<time>` is replaced, so leave it empty.
+- **A plain date has no time zone.** It is the same day wherever it's read. Send an instant only for a moment in time, such as when a task is due.
+- **Give it room.** The same date is longer in some languages ("27 déc." beside "Dec 27"). Leave space for the longest, or use a shorter format at a small size.
+
+Validation fails a `data-format` on anything but a `<time>`, an unknown format, a `<time>` without its `datetime`, and a `datetime` written in the layout that isn't a date or an instant. A version needs `"abi": "2.9"` to use them. The plain words (`text`) are the operation's own: write their dates with `ctx.locale` and `ctx.timeZone`.
+
 ### Views
 
 The operation returns one view, or a view per size (`{ "medium": {…}, "large": {…} }`; a size without its own view uses the nearest one). The types are [`src/widgets.ts`](src/widgets.ts). Unknown properties are refused.
@@ -625,6 +665,13 @@ else render(out.result);                 // { capabilityId, operation, result }
 | `GET api/manifest` | The manifest, with readiness as `status`. |
 
 `hewn.manifest()` fetches the manifest, and `hewn.embedded` is `true` when the page is framed by the web client.
+
+`hewn.locale` and `hewn.timeZone` are the owner's way of writing dates (`"en-SE"`) and time zone (`"Europe/Stockholm"`), from Settings › General (since Hewn 0.5.0). A page writes its dates with them, as Home and the widgets do:
+
+- An instant: `new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: globalThis.hewn?.timeZone })`.
+- A plain date (`2026-12-27`): made at midnight UTC with `new Date("2026-12-27")` or `Date.UTC`, and written with `timeZone: "UTC"`, so the day stays the same in every zone.
+
+Either is `undefined` on a page that Hewn serves without its way in (the pictures Hewn takes when it checks a build) or with a value the browser can't read. `Intl` then takes the language and zone of the browser.
 
 `hewn.ask(sheet, options?)` asks the web client to open one of its own sheets over the screen (since Hewn 0.5.0). It's for Hewn's own Get started: for any other tool it resolves to `"refused"`, as it does outside the web client and in a preview (Try it), where `hewn.setup()` and `hewn.allow()` are `"refused"` too. Get started may ask, from the owner's click, for:
 - `"builder"`: who builds tools

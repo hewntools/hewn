@@ -8,7 +8,7 @@
   "versions": [
     {
       "version": 1,
-      "line": "Reads sleep, activities, steps and recovery, and shows how to get its secret",
+      "line": "Reads sleep, activities, steps and recovery, and shows how to get the Garmin secret",
       "date": "2026-12-22"
     }
   ],
@@ -25,7 +25,7 @@
       {
         "kind": "ok",
         "title": "Nothing is written to Garmin",
-        "detail": "The one POST trades the secret for a token. Every read is a GET, and no operation creates, changes or deletes anything.",
+        "detail": "The one POST trades the secret for a token, every read is a GET, and no operation creates, changes or deletes anything.",
         "file": "src/index.ts",
         "line": 57
       },
