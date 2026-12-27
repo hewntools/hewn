@@ -284,7 +284,7 @@
     },
     {
       "name": "mark_done",
-      "description": "Mark an item done. Its checkbox is ticked, or its status set to the first option in the status's Complete group, and nothing else on it changes. An item already done (its checkbox ticked, or its status any option in the Complete group) is left as it is. `property` names which, and can be left out when the item's database has one status or, with none, one checkbox.",
+      "description": "Mark an item done. Its checkbox is ticked, or its status set to the first option in the status's Complete group (`was` says which option it had before), and nothing else on it changes. An item already done (its checkbox ticked, or its status any option in the Complete group) is left as it is. `property` names which, and can be left out when the item's database has one status or, with none, one checkbox.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -327,13 +327,20 @@
               "string"
             ],
             "description": "true for a checkbox, or the status's name for a status."
+          },
+          "was": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a status this call changed: the option it had before (null when it had none). Give it to mark_undone as `to` to set it back."
           }
         }
       }
     },
     {
       "name": "mark_undone",
-      "description": "Mark an item not done, the undo of mark_done. Its checkbox is cleared, or its status set to the first option in the status's To-do group, and nothing else on it changes. An item not done is left as it is. `property` works as for mark_done.",
+      "description": "Mark an item not done, the undo of mark_done. Its checkbox is cleared, or its status set back to `to` (the option mark_done said it had before), else to the first option in the status's To-do group, and nothing else on it changes. An item not done is left as it is. `property` works as for mark_done.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -353,6 +360,12 @@
             "minLength": 1,
             "maxLength": 200,
             "description": "The checkbox or status property to clear."
+          },
+          "to": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "For a status: the option to set it back to, as mark_done gave it in `was`. One the status no longer has, or one in its Complete group, isn't used."
           }
         }
       },
