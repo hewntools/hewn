@@ -62,6 +62,19 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   };
 
+  /**
+   * A browser in `lang`: `--lang` sets it on macOS and Windows, and on Linux Chromium takes it from the environment
+   * (LANGUAGE, LANG), so both are given while it starts, then put back.
+   */
+  const launchIn = async (lang: string) => {
+    const was = { LANGUAGE: process.env.LANGUAGE, LANG: process.env.LANG, LC_ALL: process.env.LC_ALL };
+    Object.assign(process.env, { LANGUAGE: lang.replace("-", "_"), LANG: `${lang.replace("-", "_")}.UTF-8`, LC_ALL: `${lang.replace("-", "_")}.UTF-8` });
+    try {
+      return await launchBrowser(browser!, { flags: [`--lang=${lang}`], startTimeoutMs: START_MS });
+    } finally {
+      for (const [k, v] of Object.entries(was)) v === undefined ? delete process.env[k] : (process.env[k] = v);
+    }
+  };
   /** Aurora Watch's tonight, fetched a few minutes ago so nothing is fetched on open, in a browser in `lang`. */
   const aurora = async (lang: string, screen: Screen) => {
     await installFrom(t.platform, resolve(SEEDS, "aurora-watch"));
@@ -74,7 +87,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     const met = { properties: { timeseries: Array.from({ length: 27 }, (_, h) => ({ time: iso(start + h * 3_600_000).replace(".000", ""), data: { instant: { details: { cloud_area_fraction: 15 } } } })) } };
     await call("aurora-watch", "fetch_tonight", { date, noaa, met });
     const site = await serve("aurora-watch", (op, input) => (op === "get_tonight" ? call("aurora-watch", op, input).then((r) => ({ result: { ...r, fetched_at: iso(Date.now() - 5 * 60_000) } })) : undefined));
-    const b = await launchBrowser(browser!, { flags: [`--lang=${lang}`], startTimeoutMs: START_MS });
+    const b = await launchIn(lang);
     try {
       const page = await b.page(screen);
       await page.goto(site.url, 800);
@@ -128,7 +141,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       asked.push(op);
       return Promise.resolve({ error: "operation_failed", message: "plant-log/add_plant@1 failed: SQLITE_BUSY: database is locked" });
     });
-    const b = await launchBrowser(browser!, { flags: ["--lang=en-US"], startTimeoutMs: START_MS });
+    const b = await launchIn("en-US");
     try {
       const page = await b.page(DESK);
       await page.goto(site.url, 800);
@@ -185,7 +198,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     const base = await call("garmin-trend", "trend", {});
     let error = "Garmin answered 500 for sleep: upstream boom.";
     const site = await serve("garmin-trend", (op) => (op === "trend" || op === "refresh" ? Promise.resolve({ result: { ...base, refreshed_at: new Date().toISOString(), saved: false, error } }) : undefined));
-    const b = await launchBrowser(browser!, { flags: ["--lang=en-GB"], startTimeoutMs: START_MS });
+    const b = await launchIn("en-GB");
     try {
       const page = await b.page(DESK);
       const shown = () => until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); return e && !e.hidden ? document.querySelector("#fetch-error-text").textContent : ""; })()`));
