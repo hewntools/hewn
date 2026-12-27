@@ -71,9 +71,9 @@ let uid = 0;
 const nextId = (p) => `${p}${++uid}`;
 
 // ---- formatting ----
-const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-const dateOnly = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+const rtf = new Intl.RelativeTimeFormat(globalThis.hewn?.locale, { numeric: "auto" });
+const dateTime = new Intl.DateTimeFormat(globalThis.hewn?.locale, { dateStyle: "medium", timeStyle: "short", timeZone: globalThis.hewn?.timeZone });
+const dateOnly = new Intl.DateTimeFormat(globalThis.hewn?.locale, { dateStyle: "medium", timeZone: globalThis.hewn?.timeZone });
 
 function ago(iso) {
   const t = Date.parse(iso);
@@ -88,8 +88,10 @@ function ago(iso) {
 
 const fullDate = (iso) => dateTime.format(new Date(iso));
 const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
-const dayMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
-const dayMonthYear = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
+const dayMonth = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: globalThis.hewn?.timeZone });
+const dayMonthYear = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", year: "numeric", timeZone: globalThis.hewn?.timeZone });
+/** The year of an instant in the owner's zone, else the browser's. */
+const yearOf = (d) => new Intl.DateTimeFormat("en", { year: "numeric", timeZone: globalThis.hewn?.timeZone }).format(d);
 
 // A note's date, the same in every Official App: relative while recent (this week), else a short date ("26 Dec"),
 // with the year only when it isn't this year's.
@@ -101,7 +103,7 @@ function noteDate(iso) {
   if (s < 86400) return cap(rtf.format(-Math.floor(s / 3600), "hour"));
   const days = Math.floor(s / 86400);
   if (days < 7) return cap(rtf.format(-days, "day"));
-  return (t.getFullYear() === new Date().getFullYear() ? dayMonth : dayMonthYear).format(t);
+  return (yearOf(t) === yearOf(new Date()) ? dayMonth : dayMonthYear).format(t);
 }
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const short = (text, n = 60) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
