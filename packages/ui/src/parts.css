@@ -19,7 +19,8 @@
 .lead { font-size: var(--fs-lg); }
 .actions.flush { margin-top: 0; }
 .clip { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.time { width: 44px; text-align: right; flex: none; }
+/* At least "19:14" wide, and a 12-hour "11:14 PM" on one line (#653). */
+.time { min-width: 44px; white-space: nowrap; text-align: right; flex: none; }
 label.field.flush { margin: 0; }
 .pretty { text-wrap: pretty; }
 .wide { width: 100%; }
