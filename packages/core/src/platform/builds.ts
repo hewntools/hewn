@@ -31,6 +31,7 @@ import { candidateFiles } from "./submissions.ts";
 import { placed, readable, type SummaryInput } from "./sharing.ts";
 import { skillText } from "../skill.ts";
 import type { PlatformOptions } from "../platform.ts";
+import { secretsWords } from "./secret-words.ts";
 import spec from "@hewntools/spec/package.json" with { type: "json" };
 
 export interface BuildView {
@@ -2054,9 +2055,11 @@ export class Builds extends Domain {
     const nameOf = (a: string) => this.agentStore.list().find((x) => x.id === a)?.name;
     for (const a of locked) locks[a] = { buildId: build.id, capabilityId: build.capabilityId, at: now, keys: [...new Set(keys)], ...(nameOf(a) ? { agentName: nameOf(a) } : {}) };
     this.registry.setKv("keylocks", locks);
+    // Which secret, as the Inbox names it ("Your Tally secret (Webhook token)"); "One of your secrets" only when Hewn can't say.
+    const said = secretsWords([...new Set(keys)]);
     for (const a of locked) {
       const name = nameOf(a) ?? "an agent";
-      this.registry.addLifecycleEvent(build.capabilityId, "key-lock", `One of your secrets turned up in work by ${name}, so ${name} waits until you look`, a);
+      this.registry.addLifecycleEvent(build.capabilityId, "key-lock", `${said ? `Your ${said}` : "One of your secrets"} turned up in work by ${name}, so ${name} waits until you look`, a);
       this.logger(`agent ${a} locked out of building: build ${build.id}, which carries on from its work, held one of the owner's stored keys`);
     }
     // Their other builds in flight stop (queued, waiting, building); one already validating meets the lock there.
