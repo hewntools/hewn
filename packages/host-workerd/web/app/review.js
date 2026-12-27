@@ -2,7 +2,7 @@
 // Review of an agent's change: what's new, and what else changes.
 import { actorLabel, ago, andList, api, builderLabel, capRef, h, pixelGlyph, requestRows, restOf, rowCells, summaryOf, withCode } from "../kit.js";
 import { put } from "./frame.js";
-import { grantRow, grantText, hostOf, inSentence, perCall, providerKeyBlock, settingLabel, settingRow, tierModel, wontRun } from "./grants.js";
+import { grantRow, grantText, hostOf, inSentence, keyName, perCall, providerKeyBlock, settingLabel, settingRow, tierModel, wontRun } from "./grants.js";
 import { privateHost } from "./hosts.js";
 import { titleCase, usd } from "./models.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -93,10 +93,10 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
   const modelSlot = h("div", {});
   const fromSettings = [];
   let modelReady = !a.modelProblem;
-  // What's still empty, by the words the rows use: a setting by its label, a key by its name.
+  // What's still empty, by the words the rows use: a setting by its label, a secret as its row names it ("the Webhook token").
   const words = (n) => {
     const s = a.settings.find((x) => x.name === n);
-    return s ? inSentence(settingLabel(s.description, n), name) : n;
+    return s ? inSentence(settingLabel(s.description, n), name) : `the ${keyName(n, name)}`;
   };
   const unset = () => [...fields].filter(([, { input }]) => !input.value.trim()).map(([n]) => words(n));
   const refresh = () => {
@@ -124,10 +124,10 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
             isChange
               ? // The version live now keeps working while it waits, unless what's switched off stops it once it's live.
                 [
-                  `This change goes live once ${andList(empty)} ${empty.length === 1 ? "is" : "are"} filled in, so Allow waits until ${empty.length === 1 ? "it is" : "they are"}.`,
-                  ...(stops.length ? [] : [" ", capRef(all?.get(b.capabilityId) ?? { id: b.capabilityId, name }, b.capabilityId), " keeps working as it is."]),
+                  `Allow waits until ${andList(empty)} ${empty.length === 1 ? "is" : "are"} filled in`,
+                  ...(stops.length ? ["."] : [", and ", capRef(all?.get(b.capabilityId) ?? { id: b.capabilityId, name }, b.capabilityId), " keeps working as it is meanwhile."]),
                 ]
-              : `${wontRun(name, { unset: empty }, all)[0]} Allow waits until ${empty.length === 1 ? "it is" : "they are"}.`,
+              : `${wontRun(name, { unset: empty }, all)[0].replace(/\.$/, "")}, so Allow waits until ${empty.length === 1 ? "it is" : "they are"}.`,
           ]
         : []),
     ];
