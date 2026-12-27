@@ -189,7 +189,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
-  test("Garmin Trend: a stored read error shows as the plain line, and a refused secret says where to replace it", { skip, timeout: TEST_MS }, async () => {
+  test("Garmin Trend: a stored read error shows as the plain line, a refused secret says where to replace it, and days read still show", { skip, timeout: TEST_MS }, async () => {
     await installFrom(t.platform, resolve(SEEDS, "garmin"));
     t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-personal-api-key-test-only");
     t.platform.approveGrants(USER, "garmin");
@@ -197,7 +197,8 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     t.platform.approveGrants(USER, "garmin-trend");
     const base = await call("garmin-trend", "trend", {});
     let error = "Garmin answered 500 for sleep: upstream boom.";
-    const site = await serve("garmin-trend", (op) => (op === "trend" || op === "refresh" ? Promise.resolve({ result: { ...base, refreshed_at: new Date().toISOString(), saved: false, error } }) : undefined));
+    let read: string | null = new Date().toISOString();
+    const site = await serve("garmin-trend", (op) => (op === "trend" || op === "refresh" ? Promise.resolve({ result: { ...base, refreshed_at: read, saved: false, error } }) : undefined));
     const b = await launchIn("en-GB");
     try {
       const page = await b.page(DESK);
@@ -210,6 +211,13 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       // Garmin drawn with its glyph in place of the notice's square, and Connections a link to the connection's page.
       const drawn = await page.eval<string>(`(() => { const n = document.querySelector("#fetch-error"); return [n.classList.contains("named"), !!n.querySelector(".cap-ref .app-icon svg"), n.querySelector("a")?.getAttribute("href"), getComputedStyle(n, "::before").display].join(" "); })()`);
       assert.equal(drawn, "true true /#/c/garmin none", "the notice names Garmin with its glyph, without the square, and links Connections");
+      // Hidden: the headline, and every section but last night's.
+      const hidden = () => page.eval<string>(`[document.querySelector("#headline").hidden, [...document.querySelectorAll("main section:not(#night)")].every((s) => s.hidden)].join(" ")`);
+      assert.equal(await hidden(), "false false", "days were read (a part failed, or a read before): they show, with the notice");
+      read = null;
+      await page.goto(site.url, 800);
+      await shown();
+      assert.equal(await hidden(), "true true", "nothing read yet: the notice only, no empty rows or charts");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();

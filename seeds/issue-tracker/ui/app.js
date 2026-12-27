@@ -174,7 +174,28 @@
       html += `<div class="panel" id="panel">${state.panel === "closed" ? closedList(closed) : state.panel === "following" ? followList() : ""}</div>`;
     }
     $("lists").innerHTML = html;
+    for (const bad of $("lists").querySelectorAll(".follows .state.bad")) sayNamed(bad, bad.textContent);
     if (state.opened !== null) wireNote(state.opened);
+  }
+
+  const GITHUB = { glyph: "#...#/#####/#####/.###./##.#.", hue: 215, saturation: 0 };
+  /**
+   * A follow's kept reason in `el`: "GitHub" drawn with its glyph and "Connections" a link to the GitHub connection's
+   * page in Hewn. It takes the app's own plain lines only (the server keeps no other), so no other "GitHub" or
+   * "Connections" gets drawn or linked.
+   */
+  function sayNamed(el, line) {
+    if (!window.hewnCapRef) return;
+    el.replaceChildren(
+      ...line.split(/(GitHub|Connections)/).map((part) => {
+        if (part === "GitHub") return window.hewnCapRef("GitHub", GITHUB);
+        if (part !== "Connections") return part;
+        const a = document.createElement("a");
+        a.href = "/#/c/github";
+        a.textContent = "Connections";
+        return a;
+      }),
+    );
   }
 
   const closedList = (closed) =>

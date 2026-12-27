@@ -157,8 +157,9 @@
   function draw() {
     if (!data) return;
     const unread = data.refreshed_at === null && !data.saved;
-    // While the read fails (#653): the notice and the date range only, no headline, no empty rows or charts.
-    const failing = !!data.error && !data.saved;
+    // Nothing read yet and the read fails (#653): the notice and the date range only, no headline, no empty rows or
+    // charts. With days read (a part that failed, a read before), they show, with the notice.
+    const failing = !!data.error && unread;
     $("headline").hidden = failing;
     for (const sec of document.querySelectorAll("main section:not(#night)")) sec.hidden = failing;
     $("headline").textContent = unread ? "Training and recovery" : data.headline;

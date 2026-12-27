@@ -106,6 +106,3 @@ body { font-family: var(--body); }
 @media (prefers-reduced-motion: reduce) {
   .ring-done, .ring-left { transition: none; }
 }
-/* A notice that names Todoist draws its glyph there, in place of the notice's own square (#653). As specific as
-   ui.css's .notice.danger::before, it wins by coming after it. */
-.notice.named::before { display: none; }

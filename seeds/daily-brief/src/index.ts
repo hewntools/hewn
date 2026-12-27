@@ -95,13 +95,14 @@ const SENT_GENERIC = "Telegram didn't take the brief. Try again.";
 const PLAIN = new Set<string>([...Object.values(WHY), SENT_GENERIC]);
 
 /** The plain line for a send that failed. The Telegram connection's own words go to the log. */
-function whyNotSent(e: unknown): string {
+export function whyNotSent(e: unknown): string {
   if ((e as { code?: unknown })?.code === "not_ready") return WHY.notReady;
   const m = oneLine(e instanceof Error ? e.message : e, 300);
   console.log(`The brief wasn't sent: ${m}`);
   // The connection's words: "No bot token yet…", "Telegram refused the token…" (401), "Telegram won't deliver to your
   // chat: you blocked the bot…" (403), "No chat is set yet…".
-  if (/no bot token|refused the token/i.test(m)) return WHY.refused;
+  if (/no bot token/i.test(m)) return WHY.notReady;
+  if (/refused the token/i.test(m)) return WHY.refused;
   if (/won.t deliver|blocked the bot/i.test(m)) return WHY.blocked;
   if (/no chat is set/i.test(m)) return WHY.unpaired;
   return SENT_GENERIC;
@@ -124,8 +125,8 @@ function dayWord(at: string): string {
 
 /** "today" and "yesterday" inside a sentence. */
 const inText = (w: string) => (w === "Today" || w === "Yesterday" ? w.toLowerCase() : w);
-/** "Today's brief wasn't sent.", "Monday's brief wasn't sent." or "The brief of 9 days ago wasn't sent." */
-const notSentLine = (w: string) => (/ ago$/.test(w) ? `The brief of ${w} wasn't sent.` : `${w}'s brief wasn't sent.`);
+/** "Today's brief wasn't sent.", "Monday's brief wasn't sent." or "A brief 9 days ago wasn't sent." */
+const notSentLine = (w: string) => (/ ago$/.test(w) ? `A brief ${w} wasn't sent.` : `${w}'s brief wasn't sent.`);
 
 const byWord = (kind: string | undefined) => (kind === "schedule" ? "schedule" : kind === "agent" ? "agent" : kind === "capability" ? "tool" : "you");
 const shape = (r: SentRow) => ({ id: r.id, at: r.at, text: r.text, lines: r.lines, by: r.by, to: r.to_name, error: plainWhy(r.error) });

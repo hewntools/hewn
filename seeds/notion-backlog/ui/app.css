@@ -88,6 +88,3 @@
   .hero h1 { font-size: 28px; }
   .db .fields { grid-template-columns: 1fr; }
 }
-/* A notice that names Notion draws its glyph there, in place of the notice's own square (#653). As specific as
-   ui.css's .notice.danger::before, it wins by coming after it. */
-.notice.named::before { display: none; }
