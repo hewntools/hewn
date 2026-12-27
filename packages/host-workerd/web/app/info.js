@@ -648,7 +648,7 @@ async function connectionPage(c, cap, all, agents, calls) {
     const missing = missingSecrets.has(s) || (i.optional && !i.set);
     // One its own sign-in fills (ABI 2.9) has Sign in… on its row.
     const own = fills.has(s) && !signIn;
-    const sub = h("span", { class: "sub" }, own ? (missing ? "Not signed in" : "Signed in") : missing ? "Not set yet" : signIn ? "Kept by its sign-in" : i.setAt ? `Set ${dayWords(i.setAt)}` : "Set");
+    const sub = h("span", { class: "sub" }, own ? (missing ? "Not signed in" : "Signed in") : missing ? "Not set yet" : signIn ? "Kept by signing in" : i.setAt ? `Set ${dayWords(i.setAt)}` : "Set");
     const btn = own
       ? h("button", { class: missing ? "sm primary" : "sm ghost", onclick: () => signInDialog(id, s).then((ok) => ok && refresh()) }, missing ? "Sign in…" : "Sign in again…")
       : signIn

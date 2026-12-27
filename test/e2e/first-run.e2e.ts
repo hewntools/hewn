@@ -1043,7 +1043,7 @@ try {
       await key.getByLabel("GitHub secret").waitFor();
       if (await key.locator("label.field").count()) throw new Error("the token's box has a label");
       // What Save allows, named; the Keychain line only where the secrets' key is in the Keychain (this Hewn's /status).
-      await key.locator(".small.faint", { hasText: /^After Save, the\s*GitHub connection can reach api\.github\.com\.$/ }).waitFor();
+      await key.locator(".small.faint", { hasText: /^After Save, the\s*GitHub connection can reach api\.github\.com and github\.com\.$/ }).waitFor();
       const store = await page.evaluate(() => fetch("/api/status", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((s) => s.secretsKey));
       if (store === "keychain") await key.getByText("Secrets go to your Keychain.", { exact: true }).waitFor();
       else if (await key.getByText("Secrets go to your Keychain.").isVisible()) throw new Error(`the Keychain line, with the secrets' key kept as "${store}"`);

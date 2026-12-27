@@ -214,7 +214,7 @@
     },
     {
       "name": "create_issue",
-      "description": "Post an issue on hewntools/hewn with the secret for posting, as its GitHub account. It is hitl: it runs at once only when you start it in Hewn, and any other call waits for you to confirm it. It doesn't renew the secret: call post_access first.",
+      "description": "Post an issue on hewntools/hewn with the secret for posting, as the GitHub account signed in for posting. It is hitl: it runs at once only when you start it in Hewn, and any other call waits for you to confirm it. It doesn't renew the secret: call post_access first.",
       "version": 1,
       "sideEffect": "hitl",
       "confirm": { "title": "Post issue on {repo}?", "summary": "“{title}”", "action": "Post" },
