@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, failFold, h, invalidateCaps, kindTag, modal, opDescription, opWords, rememberSchedules, requiredGrants, runFailure, setWallpaper, sheetActions, sheetHead, skeleton, summaryOf, tintOf, toast, verChip } from "../kit.js";
+import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, failFold, h, invalidateCaps, dependencyButton, dependencyRef, kindTag, modal, notReadyLine, opDescription, opWords, rememberSchedules, requiredGrants, runFailure, setWallpaper, sheetActions, sheetHead, skeleton, summaryOf, tintOf, toast, verChip } from "../kit.js";
 import { healthWords } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
@@ -184,6 +184,11 @@ async function infoPage(id) {
   const worksWith = [...new Set((cap.requires?.capabilities ?? []).filter((u) => u.optional).map((u) => u.id))].filter((x) => !uses.includes(x));
   // One it works with that you don't have: by the name and glyph Official Tools give it (toolRef), not its id.
   const shelfNames = { all, ...(await toolNames(worksWith.filter((x) => !all.has(x)))) };
+  // An app it uses that isn't installed, named as Hewn or Official Apps have it ("Telegram connection"), never by its id (#653).
+  const depRef = (x) => {
+    const t = !all.has(x) && (cap.status.notInstalled ?? []).find((n) => n.id === x && n.name);
+    return t ? dependencyRef(t, 20) : capRef(all.get(x), x);
+  };
   if (!here()) return;
   const usedBy = (cap.usedBy ?? []).map((u) => u.id);
   const version = c.version ?? cap.versions[0]?.version;
@@ -231,7 +236,10 @@ async function infoPage(id) {
     notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, suspendedText(cap.status.suspended.reason)), h("button", { class: "sm", onclick: fix }, "Ask builder to fix"), h("button", { class: "sm primary", onclick: resume }, "Resume")));
   }
   if (update) notices.push(updateBand(update));
-  const shownPending = pending.filter((i) => !denied(i));
+  // An ask to another app that isn't installed waits until it is: the Needs line says what to do first (#653).
+  const gone = new Set((cap.status.notInstalled ?? []).map((t) => t.id));
+  const toGone = (i) => i.kind === "capability" && gone.has(i.target);
+  const shownPending = pending.filter((i) => !denied(i) && !toGone(i));
   // An optional tool's operation (it runs without it) is asked for, but isn't among what it needs before it can run.
   const shownNeeded = shownPending.filter((i) => !i.optional);
   if (shownPending.length === 1 && oneTap(shownPending[0]) && !missingConfig.length) {
@@ -258,7 +266,14 @@ async function infoPage(id) {
     notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "The last change didn't build, and the live version is unchanged."), h("a", { class: "btn sm", href: `#/b/${enc(c.lastBuild.buildId)}` }, "Details"), retryable(c.lastBuild) && h("button", { class: "sm primary", onclick: () => { const goOn = goAfter(); api(`/builds/${enc(c.lastBuild.buildId)}/retry`, { method: "POST" }).then((b) => goOn(`#/b/${enc(b.buildId ?? c.lastBuild.buildId)}`), fail); } }, "Retry"), h("button", { class: "sm", onclick: () => api(`/builds/${enc(c.lastBuild.buildId)}/discard`, { method: "POST" }).then(() => (toast("Discarded: it stays in Activity"), again()), fail) }, "Discard")));
   if (cap.status.retiredModel) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `${cap.status.retiredModel.model} is no longer available.`), h("button", { class: "sm primary", onclick: () => toolModelSheet(c, { replace: true }).then((ok) => ok || again()) }, "Replace…")));
   else if (cap.status.missingModel && !pending.some((i) => !i.optional)) notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, cap.status.missingModel), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set a model")));
-  if (cap.status.missingDependencies?.length > 0) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "Depends on operations that no longer exist."), h("a", { class: "btn sm", href: changeHref(c) }, "Change it")));
+  // Another app it needs that isn't installed: restored, or installed from Official Apps, not changed (#653). Else an
+  // installed app no longer has what it calls, and a change fixes it.
+  if (cap.status.missingDependencies?.length > 0) {
+    const line = notReadyLine({ missingDependencies: cap.status.missingDependencies, notInstalled: cap.status.notInstalled }, cap);
+    if (line.act === "fix") notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "Depends on operations that no longer exist."), h("a", { class: "btn sm", href: changeHref(c) }, "Change it")));
+    // It waits on the owner: the amber dot leads, as on the widget and Home (one dot per waiting reason), glyph or not.
+    else notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, line.words), dependencyButton(line, "sm primary", () => routeAgain({ once: true }))));
+  }
   if (cap.status.unsupportedAbi) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `This version ${cap.status.unsupportedAbi}, so upgrade Hewn or roll it back.`)));
   for (const x of mine.filter((s) => s.status === "paused" && s.pausedReason))
     notices.push(h("div", { class: "notice danger info-notice" }, h("div", { class: "grow" }, failFold(`The schedule for ${opWords(x.operation)} paused after ${x.failures} failures in a row.`, x.lastOutcome && runFailure(x.lastOutcome, x.operation))), h("button", { class: "sm primary", onclick: () => api(`/schedules/${enc(x.id)}`, { method: "PUT", body: { status: "active" } }).then(() => (toast("Resumed"), again()), fail) }, "Resume")));
@@ -291,6 +306,8 @@ async function infoPage(id) {
   const grantRow = (i) => {
     const isPending = pending.includes(i);
     if (i.kind === "model") return modelRow(i, isPending);
+    // An ask to an app that isn't installed waits for it: nothing to allow yet (#653).
+    if (isPending && toGone(i)) return h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { refOf: depRef }), h("span", { class: "sub" }, "Asked for once it's installed")));
     let actions;
     // Two buttons in one group: on a phone they go on a line of their own under the text, which keeps the row's width.
     if (isPending && oneTap(i)) actions = h("span", { class: "row-buttons" }, !denied(i) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"));
@@ -582,7 +599,7 @@ async function infoPage(id) {
           h("h1", { class: "title-xl" }, name),
           h("div", { class: "muted row tight wrap" }, richText(cap.purpose, all, id)),
           // The apps it's joined to, each on a line of its own under the purpose (no dot between, #653).
-          connected.length > 0 && h("div", { class: "muted row tight wrap" }, uses.length ? "Uses" : "Used by", connected.map((x) => capRef(all.get(x), x))),
+          connected.length > 0 && h("div", { class: "muted row tight wrap" }, uses.length ? "Uses" : "Used by", connected.map((x) => depRef(x))),
           worksWith.length > 0 && h("div", { class: "muted row tight wrap" }, "Works with", worksWith.map((x) => toolRef(x, shelfNames))),
         ),
         h("button", { class: "lg", onclick: () => openCapability(c).catch(fail) }, "Open"),
@@ -719,6 +736,7 @@ async function connectionPage(c, cap, all, agents, calls) {
   const deny = (i) => api(`/capabilities/${enc(id)}/grants/decline`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Said no, so it won't ask again for this version."), refresh()), fail);
   const grantRow = (i) => {
     if (i.kind === "secret") return secretRow(i);
+    // An ask to an app that isn't installed waits for it: nothing to allow yet (#653).
     const waiting = !i.approved;
     const text = i.kind === "host" ? (i.host ? h("span", { class: "mono clip-1" }, i.host) : grantText(i, all)) : grantText(i, all);
     const actions = waiting && (i.kind === "host" || i.kind === "capability") ? [!declined.has(i.grant) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => allow(i) }, "Allow")] : waiting && h("button", { class: "sm primary", onclick: () => grantsSheet(id).then(refresh) }, "Allow…");

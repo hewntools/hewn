@@ -2991,6 +2991,42 @@ try {
     }
   });
 
+  await step("A widget whose app needs a connection you deleted names it, Info holds back the ask to it, and Restore it brings it back (#653)", async () => {
+    // A copy of the Telegram connection, and Habits needing it: installed, then the connection deleted.
+    const root = mkdtempSync(join(tmpdir(), "hewn-e2e-gone-dep-"));
+    cpSync(resolve(import.meta.dirname, "../../seeds/telegram"), join(root, "tg"), { recursive: true });
+    editJson(join(root, "tg", "capability.json"), (m) => Object.assign(m, { id: "e2e-telegram", name: "Spare Telegram" }));
+    cpSync(resolve(import.meta.dirname, "../../seeds/habits"), join(root, "streaks"), { recursive: true });
+    editJson(join(root, "streaks", "capability.json"), (m) => Object.assign(m, { id: "telegram-streaks", name: "Telegram Streaks", requires: { ...(m.requires ?? {}), capabilities: [{ id: "e2e-telegram", operations: ["send_message@1"] }] } }));
+    try {
+      for (const [dir, id, name] of [["tg", "e2e-telegram", "Spare Telegram"], ["streaks", "telegram-streaks", "Telegram Streaks"]]) {
+        const r = await sv.admin("install", { name, id, purpose: "Needs a connection", dir: join(root, dir), wait: true });
+        if (r.status !== "promoted") throw new Error(r.log?.join("\n"));
+      }
+      await sv.admin("call", { method: "archive", args: ["e2e-telegram"] });
+      await okJson("add widget", ownerApi("/home/widgets", "POST", { id: "telegram-streaks", widget: "today", size: "small" }));
+      await page.goto(`${web}/#/c/telegram-streaks`);
+      // Info: the connection by its name (its icon's letters are in the text too), the line with Restore it, and no ask to
+      // allow for an app that isn't there.
+      const needs = page.locator(".info-notice", { hasText: /^Needs .*Spare Telegram connection\./ });
+      await needs.waitFor();
+      await page.locator(".info-head", { hasText: "Uses" }).getByText("Spare Telegram connection", { exact: true }).waitFor();
+      await page.getByText("Asked for once it's installed", { exact: true }).waitFor();
+      if (await page.locator(".info-notice", { hasText: /Wants to|needs \d+ thing/ }).count()) throw new Error("Info asks to allow an app that isn't installed");
+      // Home: the same line, and Restore it brings the connection back, so the ask to it waits for your approval.
+      await page.goto(`${web}/#/`);
+      const tile = page.locator(".tile-widget", { hasText: /Needs .*Spare Telegram connection\./ });
+      await tile.waitFor();
+      await tile.getByRole("button", { name: "Restore it", exact: true }).click();
+      await page.locator(".toast", { hasText: "Restored" }).waitFor();
+      await page.locator(".tile-widget", { hasText: "Waits for your approval." }).waitFor();
+      if (!(await okJson("apps", ownerApi("/capabilities"))).some((c: { id: string }) => c.id === "e2e-telegram")) throw new Error("Restore it left the connection deleted");
+    } finally {
+      for (const id of ["telegram-streaks", "e2e-telegram"]) await ownerApi(`/capabilities/${id}`, "DELETE", { confirm: id }).catch(() => {});
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   await step("Info's Allowed to on a phone (390 px): a long host wraps after a dot inside its column, clear of the row's buttons; a short one that fits its line isn't split", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-long-host-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
@@ -9013,7 +9049,8 @@ export const operations = {
           const r = t?.getBoundingClientRect();
           const cs = t && getComputedStyle(t);
           return {
-            tip: t?.matches('.tip[role="tooltip"]') && t.id === m.getAttribute("aria-describedby") ? t.textContent : null,
+            // Each line on its own: the line, then why under it.
+            tip: t?.matches('.tip[role="tooltip"]') && t.id === m.getAttribute("aria-describedby") ? [...t.childNodes].map((n) => n.textContent).join("\n") : null,
             title: m.getAttribute("title"),
             description: m.getAttribute("aria-description"),
             shows: cs?.visibility === "visible" && cs.opacity === "1",
@@ -9023,11 +9060,15 @@ export const operations = {
         const before = await told();
         const why = before.tip;
         // The line, then why on its own line, in words: no error code or operation name (the owner's "yes folded").
-        if (!/^The widget couldn't refresh\../.test(why ?? "") || /\w+_\w+: |@\d/.test(why ?? "") || before.title !== null || before.description !== null || before.shows) throw new Error(`the mark's words: ${JSON.stringify(before)}`);
+        if (!/^The widget couldn't refresh\.\n\S/.test(why ?? "") || /\w+_\w+: |@\d/.test(why ?? "") || before.title !== null || before.description !== null || before.shows) throw new Error(`the mark's words: ${JSON.stringify(before)}`);
         await mark.tap();
         const menu = p.locator('.menu.context[role="menu"]');
         await menu.waitFor();
-        const said = await menu.evaluate((m: Element) => ({ described: document.getElementById(m.getAttribute("aria-describedby") ?? "")?.textContent, first: m.querySelector(":scope > :not(.menu-title)")?.textContent, items: [...m.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent) }));
+        // The note's lines as the tooltip's, each on its own (a phone's menu once ran them together, "refresh.the").
+        const said = await menu.evaluate((m: Element) => {
+          const parts = (el: Element | null) => (el ? [...el.childNodes].map((n) => n.textContent).join("\n") : null);
+          return { described: parts(document.getElementById(m.getAttribute("aria-describedby") ?? "")), first: parts(m.querySelector(":scope > :not(.menu-title)")), items: [...m.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent) };
+        });
         if (said.described !== why || said.first !== why) throw new Error(`the mark's menu doesn't lead with why: ${JSON.stringify(said)}`);
         // "Move earlier" and "Move later" (#272) depend on where the widget stands: the touch step checks them.
         const lines = said.items.filter((line: string | null) => !/^(← Earlier|Later →)$/.test(line ?? ""));

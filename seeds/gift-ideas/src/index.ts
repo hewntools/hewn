@@ -731,7 +731,7 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
   // The widget Gift Ideas draws itself (ui/widgets/upcoming.html): this returns what fills it, and its plain words.
   "widget_upcoming@2": (input: { today?: string }, ctx: Ctx) => upcomingWidget(input, ctx, "en-GB", false),
 
-  // The same widget with its far dates as dates (ABI 2.9): its layout's <time> writes them out in the reader's language.
+  // The same widget with its far dates as dates (ABI 2.9): its layout's <time> writes them out in the language set under Dates.
   // Its plain words, and the ring's months, are in the owner's (ctx.locale).
   "widget_upcoming@3": (input: { today?: string }, ctx: Ctx) => upcomingWidget(input, ctx, ctx.locale, true),
 };
