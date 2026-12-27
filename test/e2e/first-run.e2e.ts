@@ -2910,6 +2910,41 @@ try {
     }
   });
 
+  await step("A widget whose app needs a connection you deleted names it, Info holds back the ask to it, and Restore it brings it back (#653)", async () => {
+    // A copy of the Telegram connection, and Habits needing it: installed, then the connection deleted.
+    const root = mkdtempSync(join(tmpdir(), "hewn-e2e-gone-dep-"));
+    cpSync(resolve(import.meta.dirname, "../../seeds/telegram"), join(root, "tg"), { recursive: true });
+    editJson(join(root, "tg", "capability.json"), (m) => Object.assign(m, { id: "e2e-telegram", name: "Spare Telegram" }));
+    cpSync(resolve(import.meta.dirname, "../../seeds/habits"), join(root, "streaks"), { recursive: true });
+    editJson(join(root, "streaks", "capability.json"), (m) => Object.assign(m, { id: "telegram-streaks", name: "Telegram Streaks", requires: { ...(m.requires ?? {}), capabilities: [{ id: "e2e-telegram", operations: ["send_message@1"] }] } }));
+    try {
+      for (const [dir, name] of [["tg", "Spare Telegram"], ["streaks", "Telegram Streaks"]]) {
+        const r = await sv.admin("install", { name, purpose: "Needs a connection", dir: join(root, dir), wait: true });
+        if (r.status !== "promoted") throw new Error(r.log?.join("\n"));
+      }
+      await sv.admin("call", { method: "archive", args: ["e2e-telegram"] });
+      await okJson("add widget", ownerApi("/home/widgets", "POST", { id: "telegram-streaks", widget: "today", size: "small" }));
+      await page.goto(`${web}/#/c/telegram-streaks`);
+      // Info: the connection by its name, the line with Restore it, and no ask to allow for an app that isn't there.
+      const needs = page.locator(".info-notice", { hasText: "Needs Spare Telegram connection." });
+      await needs.waitFor();
+      await page.locator(".info-head", { hasText: "Uses" }).getByText("Spare Telegram connection", { exact: true }).waitFor();
+      await page.getByText("Asked for once it's installed", { exact: true }).waitFor();
+      if (await page.locator(".info-notice", { hasText: /Wants to|needs \d+ thing/ }).count()) throw new Error("Info asks to allow an app that isn't installed");
+      // Home: the same line, and Restore it brings the connection back, so the ask to it waits for your approval.
+      await page.goto(`${web}/#/`);
+      const tile = page.locator(".tile-widget", { hasText: "Needs Spare Telegram connection." });
+      await tile.waitFor();
+      await tile.getByRole("button", { name: "Restore it", exact: true }).click();
+      await page.locator(".toast", { hasText: "Restored" }).waitFor();
+      await page.locator(".tile-widget", { hasText: "Waits for your approval." }).waitFor();
+      if (!(await okJson("apps", ownerApi("/capabilities"))).some((c: { id: string }) => c.id === "e2e-telegram")) throw new Error("Restore it left the connection deleted");
+    } finally {
+      for (const id of ["telegram-streaks", "e2e-telegram"]) await ownerApi(`/capabilities/${id}`, "DELETE", { confirm: id }).catch(() => {});
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   await step("Info's Allowed to on a phone (390 px): a long host wraps after a dot inside its column, clear of the row's buttons; a short one that fits its line isn't split", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-long-host-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });

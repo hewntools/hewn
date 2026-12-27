@@ -1311,7 +1311,8 @@ const notReadyOf = ({ userAction: _, ...r }: ReturnType<Platform["readiness"]>) 
 
 /**
  * A needed app that isn't installed, and isn't among the deleted apps to restore, is installed from Official Apps
- * when it's one of them (#653): `official`, and its name from there when Hewn never had it ("Needs Telegram"). One
+ * when it's one of them (#653): `official`, and its name and kind from there when Hewn never had it ("Needs Telegram
+ * connection."). One
  * that isn't can't be installed from anywhere: the app needs a change. Official Apps are read only for those, and only
  * their own manifests.
  */

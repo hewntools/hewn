@@ -238,7 +238,8 @@ async function infoPage(id) {
   if (update) notices.push(updateBand(update));
   // An ask to another app that isn't installed waits until it is: the Needs line says what to do first (#653).
   const gone = new Set((cap.status.notInstalled ?? []).map((t) => t.id));
-  const shownPending = pending.filter((i) => !denied(i) && !(i.kind === "capability" && gone.has(i.grant.slice("capability:".length).split("/")[0])));
+  const toGone = (i) => i.kind === "capability" && gone.has(i.target);
+  const shownPending = pending.filter((i) => !denied(i) && !toGone(i));
   // An optional tool's operation (it runs without it) is asked for, but isn't among what it needs before it can run.
   const shownNeeded = shownPending.filter((i) => !i.optional);
   if (shownPending.length === 1 && oneTap(shownPending[0]) && !missingConfig.length) {
@@ -305,6 +306,8 @@ async function infoPage(id) {
   const grantRow = (i) => {
     const isPending = pending.includes(i);
     if (i.kind === "model") return modelRow(i, isPending);
+    // An ask to an app that isn't installed waits for it: nothing to allow yet (#653).
+    if (isPending && toGone(i)) return h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { refOf: depRef }), h("span", { class: "sub" }, "Asked for once it's installed")));
     let actions;
     // Two buttons in one group: on a phone they go on a line of their own under the text, which keeps the row's width.
     if (isPending && oneTap(i)) actions = h("span", { class: "row-buttons" }, !denied(i) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"));
@@ -720,6 +723,7 @@ async function connectionPage(c, cap, all, agents, calls) {
   const deny = (i) => api(`/capabilities/${enc(id)}/grants/decline`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Said no, so it won't ask again for this version."), refresh()), fail);
   const grantRow = (i) => {
     if (i.kind === "secret") return secretRow(i);
+    // An ask to an app that isn't installed waits for it: nothing to allow yet (#653).
     const waiting = !i.approved;
     const text = i.kind === "host" ? (i.host ? h("span", { class: "mono clip-1" }, i.host) : grantText(i, all)) : grantText(i, all);
     const actions = waiting && (i.kind === "host" || i.kind === "capability") ? [!declined.has(i.grant) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => allow(i) }, "Allow")] : waiting && h("button", { class: "sm primary", onclick: () => grantsSheet(id).then(refresh) }, "Allow…");

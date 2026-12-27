@@ -553,7 +553,20 @@ export const requiredGrants = (status) => (status?.pendingGrants ?? []).filter((
  */
 export const dependencyButton = (line, cls, again = () => () => {}) =>
   line.act === "restore"
-    ? h("button", { type: "button", class: cls, onclick: (ev) => { ev.stopPropagation(); const after = again(); api(`/capabilities/${enc(line.id)}/restore`, { method: "POST" }).then(() => (invalidateCaps(), toast(["Restored ", line.ref()]), after()), fail); } }, "Restore it")
+    ? h("button", {
+        type: "button",
+        class: cls,
+        onclick: (ev) => {
+          ev.stopPropagation();
+          // One press, one restore: a second press while it runs does nothing.
+          if (ev.currentTarget.getAttribute("aria-busy") === "true") return;
+          const settle = buttonWaits(ev.currentTarget);
+          const after = again();
+          api(`/capabilities/${enc(line.id)}/restore`, { method: "POST" })
+            .then(() => (invalidateCaps(), toast(["Restored ", line.ref()]), after()), fail)
+            .finally(settle);
+        },
+      }, "Restore it")
     : h("button", { type: "button", class: cls, onclick: (ev) => (ev.stopPropagation(), (location.hash = `#/new/tools/${enc(line.id)}`)) }, "Install it");
 /** Another app it needs, as people read it: its icon and name, "Telegram connection" for a connection (#653). */
 export const dependencyRef = (t, size = 16, after = "") => {

@@ -20,12 +20,13 @@ export const opSummary = (i) => (i.description && i.description !== "(not availa
  * Capability-ref text for an authorization item: "Write to <Running Log>", "Reach host", a secret as its app names it
  * ("GitHub secret", numbered among `secrets`, its app's secret names; by its own name when the app isn't given).
  */
-function grantText(i, all, { inSentence = false, tool = "", secrets } = {}) {
+function grantText(i, all, { inSentence = false, tool = "", secrets, refOf } = {}) {
   // Inside a sentence ("Wants to read …") the verb starts lower case; on its own row it starts the line.
   const w = (s) => (inSentence ? s[0].toLowerCase() + s.slice(1) : s);
   if (i.kind === "capability") {
     const verb = i.sideEffect === "read" ? "Read" : i.sideEffect === "destructive" ? "Change" : i.sideEffect === "missing" ? "Use" : "Write to";
-    return h("span", { class: "row tight wrap" }, `${w(verb)} `, capRef(all.get(i.target), i.target));
+    // `refOf`: how the app is named when it isn't installed ("Telegram connection", #653).
+    return h("span", { class: "row tight wrap" }, `${w(verb)} `, refOf ? refOf(i.target) : capRef(all.get(i.target), i.target));
   }
   // A host from a setting is named by the setting's description ("Reach your Ghost site"), with the host once it's set.
   if (i.kind === "host" && i.grant.startsWith("host:config:")) return h("span", {}, `${w("Reach")} ${siteWords(i.description, i.grant.slice(12), tool)}`, i.host && [" (", hostName(hostWords(i.host)), ")"]);
@@ -450,7 +451,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         // Who asked, when it wasn't the owner: an agent, or another tool.
         sheetHead(appIcon(c, { size: 48 }), `Allow ${c.name}`, requestedBy && actorLabel(requestedBy, all) !== "You" && `Requested by ${actorLabel(requestedBy, all)}`),
         requests[0]?.note && h("div", { class: "small quote" }, `“${requests[0].note}”`),
-        dependencyNotice(cap, c),
+        dependencyNotice(cap, c, close),
         cap.status.unsupportedAbi && h("div", { class: "notice danger" }, h("span", {}, `This version ${cap.status.unsupportedAbi}. Upgrade Hewn, or roll it back.`)),
         rows,
         keyBlock,
@@ -593,11 +594,14 @@ async function signInDialog(capId) {
   ).then(Boolean);
 }
 
-/** Another app it needs that isn't installed comes back from Settings › Data or Official Apps (#653); one that lost what it calls is changed. */
-function dependencyNotice(cap, c) {
+/**
+ * Another app it needs that isn't installed is restored or installed (#653), one that lost what it calls is changed.
+ * Restored, the sheet closes, so what it asks of that app is asked anew.
+ */
+function dependencyNotice(cap, c, close) {
   if (!(cap.status.missingDependencies?.length > 0)) return null;
   const line = notReadyLine({ missingDependencies: cap.status.missingDependencies, notInstalled: cap.status.notInstalled }, cap);
   return line.act === "fix"
     ? h("div", { class: "notice danger" }, h("span", {}, "Depends on operations that no longer exist. ", h("a", { href: changeHref(c) }, "Change it")))
-    : h("div", { class: `notice warn${Array.isArray(line.words) ? " named" : ""}` }, h("span", { class: "grow" }, line.words), dependencyButton(line, "sm"));
+    : h("div", { class: `notice warn${Array.isArray(line.words) ? " named" : ""}` }, h("span", { class: "grow" }, line.words), dependencyButton(line, "sm", () => () => close(false)));
 }
