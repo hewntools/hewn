@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Schedules: a tool's, and the one an agent proposes.
-import { actorLabel, ago, api, appIcon, buttonWaits, capRef, caps, enc, fail, h, inputWords, kindTag, modal, opWords, requestSheet, sheetActions, sheetHead, toast } from "../kit.js";
-import { browserZone, put, settings } from "./frame.js";
+import { actorLabel, ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, enc, fail, h, inputWords, kindTag, modal, opWords, requestSheet, sheetActions, sheetHead, toast } from "../kit.js";
+import { browserZone, put, settings, zoneWords } from "./frame.js";
 import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
 import { askFixLatest } from "./tool-actions.js";
@@ -12,8 +12,8 @@ export { addScheduleSheet, cadenceText, proposalSheet, runFailure, scheduleRow, 
 
 // ---------- K: schedules ----------
 
-/** "daily 07:00" → "Daily 07:00", "weekly mon 07:00" → "Weekly Mon 07:00"; cron stays as it is. */
-const cadenceText = (c = "") => c.replace(/^(hourly|daily|weekly)\b/, (w) => titleCase(w)).replace(/\b(mon|tue|wed|thu|fri|sat|sun)\b/, (d) => titleCase(d));
+/** "daily 07:00" → "Daily at 7:00 AM" (as this browser writes a time), "weekly mon 07:00" → "Weekly on Monday at 7:00 AM"; cron stays as it is. */
+const cadenceText = (c = "") => { const w = cadenceWords(c); return w.charAt(0).toUpperCase() + w.slice(1); };
 /** "in 3 h", "in 12 min", "tomorrow": how far off a run is. */
 const inFuture = (iso) => {
   const s = Math.round((new Date(iso).getTime() - Date.now()) / 1000);
@@ -73,7 +73,7 @@ function scheduleRow(c, x, after, leave = () => {}, { allow } = {}) {
   const waiting = x.status === "active" && x.waitsForApproval;
   // While it waits, an earlier failed run isn't shown, nor Try again (refused while it waits): the row says what's next.
   const failed = !waiting && x.lastRunAt && x.lastOutcome && x.lastOutcome !== "ok";
-  const waits = waiting && h("span", { class: "sub" }, "Allow what it needs, and it runs at its time.");
+  const waits = waiting && h("span", { class: "sub" }, "Allow what this app needs, and the schedule starts running.");
   const waitsFix =
     waiting &&
     h(
@@ -82,7 +82,7 @@ function scheduleRow(c, x, after, leave = () => {}, { allow } = {}) {
       allow ? h("button", { class: "link sm", type: "button", onclick: () => allow() }, "View") : h("a", { class: "link sm", href: `#/c/${enc(c.id)}`, onclick: () => leave() }, "Open Info ›"),
     );
   // Why the last run failed, and when: the tool's own words, without the call's prefixes.
-  const why = failed && expandable(`Last run ${ago(x.lastRunAt)} failed: ${runFailure(x.lastOutcome, x.operation)}`, "sub danger-text");
+  const why = failed && expandable(`Last run ${ago(x.lastRunAt)} failed.`, "sub danger-text");
   const fix = failed && h("button", { class: "link sm", type: "button", onclick: () => (leave(), askFixLatest(c, (f) => f.caller === `schedule:${x.id}`, { caller: `schedule:${x.id}`, operation: x.operation, error: runFailure(x.lastOutcome, x.operation), input: JSON.stringify(x.input ?? {}) }).catch(fail)) }, "Ask builder to fix this");
   // Try again: one run now, as the schedule runs, to see if it was a passing problem or a fix worked.
   const retry =
@@ -95,7 +95,7 @@ function scheduleRow(c, x, after, leave = () => {}, { allow } = {}) {
         try {
           const r = await api(`/schedules/${enc(x.id)}/run`, { method: "POST" });
           waited(false);
-          toast(r.ok ? `${opWords(x.operation)} ran without an error` : `Failed again: ${runFailure(r.outcome, x.operation)}`, r.ok ? {} : { dot: "danger" });
+          toast(r.ok ? `${opWords(x.operation)} ran without an error` : "The run failed again.", r.ok ? {} : { dot: "danger" });
           after();
         } catch (err) {
           waited();
@@ -121,7 +121,7 @@ function newScheduleForm(c, runnable, onAdded) {
   const day = h("select", { "aria-label": "Day", class: "day-select" }, ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => h("option", { value: d }, titleCase(d))));
   const cron = h("input", { type: "text", class: "code", placeholder: "0 7 * * 1-5", "aria-label": "Cron" });
   const when = h("div", { class: "row tight" });
-  const drawWhen = () => put(when, kind === "hourly" ? null : kind === "custom" ? cron : [kind === "weekly" && day, time], h("span", { class: "small faint" }, zone));
+  const drawWhen = () => put(when, kind === "hourly" ? null : kind === "custom" ? cron : [kind === "weekly" && day, time], h("span", { class: "small faint" }, zoneWords(zone)));
   const cadence = () => (kind === "hourly" ? "hourly" : kind === "custom" ? cron.value.trim() : kind === "weekly" ? `weekly ${day.value} ${time.value}` : `daily ${time.value}`);
   drawWhen();
   const add = h("button", { class: "primary" }, "Add schedule");
@@ -183,7 +183,7 @@ async function proposalSheet(x) {
   const [opName] = x.operation.split("@");
   const op = cap?.operations.find((o) => o.name === opName);
   const who = actorLabel(x.createdBy, all);
-  const when = /^(hourly|daily|weekly)/.test(x.cadence) ? cadenceText(x.cadence).replace(/^(Daily|Weekly)( \w{3})? (\d\d:\d\d)$/, (_, w, d, t) => `${w.toLowerCase()}${d ?? ""} at ${t}`).replace(/^Hourly$/, "every hour") : `on “${x.cadence}”`;
+  const when = /^(hourly|daily|weekly)/.test(x.cadence) ? (x.cadence === "hourly" ? "every hour" : cadenceWords(x.cadence)) : `on “${x.cadence}”`;
   return requestSheet({
     icon: appIcon(c, { size: 48 }),
     title: `${who} wants to run ${opWords(opName).toLowerCase()} ${when}`,

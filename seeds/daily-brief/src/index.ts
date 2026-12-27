@@ -34,8 +34,6 @@ const LINE_ID = /^[a-z][a-z0-9_]{0,39}$/;
 
 /** The day (YYYY-MM-DD) an instant falls on in `timeZone` (the owner's; without one, the runtime's). */
 const dayIn = (d: Date, timeZone?: string) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
-/** Whether `locale` writes the hour on a 24-hour clock: then it's 2-digit ("07:05"), as a clock reads. */
-const h24 = (locale?: string) => /^h2[34]$/.test(new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle ?? "");
 /** One line of at most `max` characters, cut between characters, never inside one (an emoji is two UTF-16 units). */
 const oneLine = (s: unknown, max: number) => [...String(s ?? "").replace(/\s+/g, " ").trim()].slice(0, max).join("");
 
@@ -133,8 +131,52 @@ async function build(ctx: Ctx) {
   return { date: dayIn(now, ctx.timeZone), text: rows.map((r) => r.text).join("\n"), html: rows.map((r) => r.html).join("\n"), lines, tools, count: on.length };
 }
 
+/** Why a brief wasn't sent, as the plain lines kept with it: each says what to do. Anything else is SENT_GENERIC. */
+const WHY = {
+  notReady: "Set up Telegram in Connections.",
+  refused: "Telegram refused the secret. Replace it in Connections.",
+  blocked: "The bot is blocked. Open it in Telegram and press Start.",
+  unpaired: "Your chat isn't paired yet. Pair it in Connections.",
+} as const;
+const SENT_GENERIC = "Telegram didn't take the brief.";
+const PLAIN = new Set<string>([...Object.values(WHY), SENT_GENERIC]);
+
+/** The plain line for a send that failed. The Telegram connection's own words go to the log. */
+export function whyNotSent(e: unknown): string {
+  if ((e as { code?: unknown })?.code === "not_ready") return WHY.notReady;
+  const m = oneLine(e instanceof Error ? e.message : e, 300);
+  console.log(`The brief wasn't sent: ${m}`);
+  // The connection's words: "No bot token yet…", "Telegram refused the token…" (401), "Telegram won't deliver to your
+  // chat: you blocked the bot…" (403), "No chat is set yet…".
+  if (/no bot token/i.test(m)) return WHY.notReady;
+  if (/refused the token/i.test(m)) return WHY.refused;
+  if (/won.t deliver|blocked the bot/i.test(m)) return WHY.blocked;
+  if (/no chat is set/i.test(m)) return WHY.unpaired;
+  return SENT_GENERIC;
+}
+/** A kept reason as a plain line: one kept before these lines were (a connection's own words) reads as the generic one. */
+const plainWhy = (stored: string | null) => (stored === null ? null : PLAIN.has(stored) ? stored : SENT_GENERIC);
+
+/**
+ * When a brief went, for the widget, in words with no clock time (#772), counted in the owner's zone (ctx.timeZone):
+ * Today, Yesterday, a weekday within the week, else days ago. The words are part of the sentence, so they stay English.
+ */
+function dayWord(at: string, timeZone?: string): string {
+  const d = new Date(at);
+  const days = Math.round((Date.parse(`${dayIn(new Date(), timeZone)}T12:00:00Z`) - Date.parse(`${dayIn(d, timeZone)}T12:00:00Z`)) / 86_400_000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 7) return new Intl.DateTimeFormat("en", { weekday: "long", timeZone }).format(d);
+  return `${days} days ago`;
+}
+
+/** "today" and "yesterday" inside a sentence. */
+const inText = (w: string) => (w === "Today" || w === "Yesterday" ? w.toLowerCase() : w);
+/** "Today's brief wasn't sent.", "Monday's brief wasn't sent." or "A brief 9 days ago wasn't sent." */
+const notSentLine = (w: string) => (/ ago$/.test(w) ? `A brief ${w} wasn't sent.` : `${w}'s brief wasn't sent.`);
+
 const byWord = (kind: string | undefined) => (kind === "schedule" ? "schedule" : kind === "agent" ? "agent" : kind === "capability" ? "tool" : "you");
-const shape = (r: SentRow) => ({ id: r.id, at: r.at, text: r.text, lines: r.lines, by: r.by, to: r.to_name, error: r.error });
+const shape = (r: SentRow) => ({ id: r.id, at: r.at, text: r.text, lines: r.lines, by: r.by, to: r.to_name, error: plainWhy(r.error) });
 
 function record(db: DatabaseSync, row: Omit<SentRow, "id"> & { message_id: number | null }) {
   db.prepare("INSERT INTO sent (at, text, lines, by, to_name, message_id, error) VALUES (?, ?, ?, ?, ?, ?, ?)").run(row.at, row.text, row.lines, row.by, row.to_name, row.message_id, row.error);
@@ -154,11 +196,11 @@ export const operations = {
     try {
       out = (await ctx.call("telegram", "send_message@1", { text: brief.html, html: true, ...(input.silent ? { silent: true } : {}) })) as typeof out;
     } catch (e) {
-      // Kept, so the screen and the widget can say why this morning's didn't come; then the call fails, so a schedule's run does too.
-      // The connection's own words, without the call's name in front ("send_message@1 failed: …").
-      const why = oneLine(e instanceof Error ? e.message : e, 500).replace(/^[\w-]+(?:\/[\w-]+)?@\d+ failed: /, "") || "It didn't reach Telegram.";
+      // Kept as one plain line, so the page and the widget can say why this morning's didn't come and what to do; then
+      // the call fails, so a schedule's run does too.
+      const why = whyNotSent(e);
       record(ctx.db, { at, text: brief.text, lines: brief.count, by, to_name: null, message_id: null, error: why });
-      throw new Error(`The brief wasn't sent: ${why}`);
+      throw new Error(`The brief wasn't sent. ${why}`);
     }
     const to = oneLine(out?.to, 200) || "your chat";
     record(ctx.db, { at, text: brief.text, lines: brief.count, by, to_name: to, message_id: Number.isInteger(out?.message_id) ? out.message_id! : null, error: null });
@@ -177,33 +219,25 @@ export const operations = {
   },
 
   // The widget Daily Brief draws itself (ui/widgets/brief.html): the last brief, from what it stored.
-  "widget_brief@1"(_input: Record<string, never>, { db, timeZone, locale }: Ctx) {
+  "widget_brief@1"(_input: Record<string, never>, { db, timeZone }: Ctx) {
     const last = db.prepare("SELECT id, at, text, lines, by, to_name, error FROM sent ORDER BY id DESC LIMIT 1").get() as SentRow | undefined;
     const lastSent = db.prepare("SELECT id, at, text, lines, by, to_name, error FROM sent WHERE error IS NULL ORDER BY id DESC LIMIT 1").get() as SentRow | undefined;
     if (!last) return { none: true, failed: false, ok: false, text: "No brief sent yet. Send one from Daily Brief, or schedule Send brief in Info › Schedules." };
-    const when = (at: string) => {
-      const d = new Date(at);
-      // In the owner's zone and language (ctx.timeZone, ctx.locale).
-      const time = d.toLocaleTimeString(locale, { hour: h24(locale) ? "2-digit" : "numeric", minute: "2-digit", timeZone });
-      const today = dayIn(new Date(), timeZone);
-      if (dayIn(d, timeZone) === today) return `Today ${time}`;
-      // The calendar day before today's (a day of 23 or 25 hours is still one day back).
-      if (dayIn(d, timeZone) === new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10)) return `Yesterday ${time}`;
-      return `${d.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short", timeZone })} ${time}`;
-    };
+    const when = (at: string) => dayWord(at, timeZone);
     // The brief's own lines: the bullets, without the heading.
     const bullets = (lastSent?.text ?? "").split("\n").filter((l) => l.startsWith("• ")).map((l) => ({ t: l.slice(2) }));
     const failed = last.error !== null;
+    const why = plainWhy(last.error) ?? "";
     const shown = lastSent
       ? { when: when(lastSent.at), to: lastSent.to_name ?? "", empty: bullets.length === 0, s: bullets.slice(0, 1), m: bullets.slice(0, 3), l: bullets.slice(0, 6), more: bullets.length > 3 ? `+${bullets.length - 3} more` : "", lMore: bullets.length > 6 ? `+${bullets.length - 6} more` : "" }
       : null;
     const text = [
-      failed ? `The last brief (${when(last.at)}) wasn't sent: ${last.error}` : "",
-      lastSent ? `Brief sent ${when(lastSent.at)}${lastSent.to_name ? ` to ${lastSent.to_name}` : ""}: ${bullets.length ? bullets.map((b) => b.t).join(" ") : "nothing from your apps."}` : "",
+      failed ? `The last brief (${inText(when(last.at))}) wasn't sent. ${why}` : "",
+      lastSent ? `Brief sent ${inText(when(lastSent.at))}${lastSent.to_name ? ` to ${lastSent.to_name}` : ""}: ${bullets.length ? bullets.map((b) => b.t).join(" ") : "nothing from your apps."}` : "",
     ]
       .filter(Boolean)
       .join(" ")
       .slice(0, 2000);
-    return { none: false, failed, ok: !failed, why: failed ? last.error : "", failedWhen: failed ? when(last.at) : "", sent: shown, text };
+    return { none: false, failed, ok: !failed, why, failedWhen: failed ? when(last.at) : "", notSent: failed ? notSentLine(when(last.at)) : "", sent: shown, text };
   },
 };

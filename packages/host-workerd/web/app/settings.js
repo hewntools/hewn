@@ -7,7 +7,7 @@ import { addPasskey, knownPasskeys, passkeyError, passkeysSupported } from "../p
 import { deviceName } from "./add-passkey.js";
 import { addSheet, agentModelsSheet, agentTileOf, buildJobs, builderFetchButton, jobPicker, modelSheet, providerTile, watchBuilder } from "./agents.js";
 import { applyTheme, THEME_KEY } from "./appearance.js";
-import { brandTile, browserLocale, browserZone, hewnMachine, hues, routeAgain, sandboxNotice, setSettings, settings, shortcutsDialog, stillHere, topBar, view } from "./frame.js";
+import { brandTile, browserLocale, browserZone, zoneWords, hewnMachine, hues, routeAgain, sandboxNotice, setSettings, settings, shortcutsDialog, stillHere, topBar, view } from "./frame.js";
 import { buildsChosen, jobModelOf, modelWords } from "./home.js";
 import { allowanceWords, creditWords, modelsPage, PROVIDERS, usd } from "./models.js";
 import { instructionsSheet } from "./tool-actions.js";
@@ -95,7 +95,7 @@ async function generalSection() {
     settingsCard(
       // Under its word on a phone: beside it, the choice cuts "Appearance" off on a narrow one.
       h("div", { class: "setting stack-narrow" }, h("div", { class: "grow" }, h("span", {}, "Appearance")), appearance),
-      setting("Time zone", zone, h("button", { class: "sm", onclick: () => timeZoneSheet(zone) }, "Change…")),
+      setting("Time zone", `${zoneWords(zone)}. New schedules use this time zone.`, h("button", { class: "sm", onclick: () => timeZoneSheet(zone) }, "Change…")),
       setting("Dates", dateExample(locale), h("button", { class: "sm", onclick: () => datesSheet(locale) }, "Change…")),
       !s.hosted && setting("Home keeps updating", "How long an open Home nobody touches keeps showing changes", idle),
       // Hosted: the host runs the sandbox.
@@ -110,11 +110,11 @@ function timeZoneSheet(current) {
     title: "Time zone",
     sub: "New schedules run in it. Schedules you already have keep theirs.",
     build: (close) => {
-      const select = h("select", { "aria-label": "Time zone" }, zones.map((z) => h("option", { value: z, selected: z === current }, z)));
+      const select = h("select", { "aria-label": "Time zone" }, zones.map((z) => [z, zoneWords(z)]).sort(([, a], [, b]) => a.localeCompare(b)).map(([z, w]) => h("option", { value: z, selected: z === current }, w)));
       return [
         h("label", { class: "field" }, h("span", { class: "label" }, "Time zone"), select),
-        h("button", { class: "link self-start", onclick: () => (select.value = browserZone()) }, `Use this browser's (${browserZone()})`),
-        sheetActions(h("button", { onclick: () => close() }, "Cancel"), h("button", { class: "primary", onclick: () => (close(), saveSettings({ timeZone: select.value }, `Time zone: ${select.value}`)) }, "Save")),
+        h("button", { class: "link self-start", onclick: () => (select.value = browserZone()) }, `Use this browser's (${zoneWords(browserZone())})`),
+        sheetActions(h("button", { onclick: () => close() }, "Cancel"), h("button", { class: "primary", onclick: () => (close(), saveSettings({ timeZone: select.value }, `Time zone: ${zoneWords(select.value)}`)) }, "Save")),
       ];
     },
   });
