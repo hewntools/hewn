@@ -182,7 +182,13 @@
   }
 
   // ---------- Sent ----------
+  /** Whether a schedule has sent a brief (or tried to): then the Schedule section has nothing left to say. */
+  function scheduledOnce(sent) {
+    return sent.some((s) => s.by === "schedule");
+  }
+
   function renderSent() {
+    $("morning").hidden = scheduledOnce(state.sent);
     const list = $("sent");
     list.replaceChildren();
     $("sent-none").hidden = state.sent.length > 0;
