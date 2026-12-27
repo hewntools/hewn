@@ -775,7 +775,7 @@ async function main() {
           }
           const c = r.changes;
           if (c) {
-            const also = [c.ui && "the page", c.migrations.length && "its data", c.newGrants.length && `new access (${c.newGrants.map((g: string) => allowWords(g, r.allow ?? { keys: [] })).join(", ")})`, c.changedOperations.length && `updates ${c.changedOperations.join(", ")}`, c.removedOperations.length && `removes ${c.removedOperations.join(", ")}`].filter(Boolean);
+            const also = [c.ui && "the page", c.migrations.length && "the data", c.newGrants.length && `new access (${c.newGrants.map((g: string) => allowWords(g, r.allow ?? { keys: [] })).join(", ")})`, c.changedOperations.length && `updates ${c.changedOperations.join(", ")}`, c.removedOperations.length && `removes ${c.removedOperations.join(", ")}`].filter(Boolean);
             console.log(`    ${also.length ? `also changes: ${also.join("; ")}` : "nothing else changes"}`);
           }
           console.log(`    ${b.submittedBy ? "says" : "asked"}: "${String(b.request.request ?? "").slice(0, 160)}"`);
