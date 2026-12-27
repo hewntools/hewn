@@ -10618,7 +10618,7 @@ export const operations = {
             await q.locator(".app-title > span", { hasText: long }).waitFor();
             await q.waitForTimeout(500);
             const bar = await q.evaluate(() => {
-              const pill = document.querySelector(".app-title > .pill") as HTMLElement;
+              const pill = document.querySelector(".app-title > .pill.ver") as HTMLElement;
               return {
                 page: document.documentElement.scrollWidth,
                 title: document.querySelector(".topbar-center")!.getBoundingClientRect().right,
@@ -10687,17 +10687,20 @@ export const operations = {
     await page.locator(".inbox-panel", { hasText: "Building" }).waitFor({ timeout: 10_000 });
     await page.keyboard.press("Escape");
     await page.goto(`${web}/#/run/reading-list`);
-    const pill = page.locator(".app-title .pill");
+    // The version chip, not the Forked pill beside it (#784). The number the change gets is the fork's: v1 for an
+    // installed app's first change, so it's asked for, not added to the one shown.
+    const pill = page.locator(".app-title .pill.ver");
     await pill.waitFor();
-    const before = Number((await pill.textContent())!.slice(1));
+    const next = (await okJson("the tools", ownerApi("/capabilities"))).find((c: any) => c.id === "reading-list").next as string;
+    const before = Number(next) - 1; // the changes after it count on from it
     // Marked: a reload of the page would lose the mark.
     await page.locator(".with-drawer").evaluate((e: Element) => e.setAttribute("data-e2e", "same"));
     // A poll on this page while it builds, then the build ends: the next poll sees it gone.
     await page.waitForTimeout(4500);
     release();
-    const toast = page.locator(".toast", { hasText: `v${before + 1} is ready` });
+    const toast = page.locator(".toast", { hasText: `v${next} is ready` });
     await toast.waitFor({ timeout: 20_000 });
-    if ((await pill.textContent()) !== `v${before + 1}`) throw new Error(`the bar says ${await pill.textContent()}`);
+    if ((await pill.textContent()) !== `v${next}`) throw new Error(`the bar says ${await pill.textContent()}`);
     if (!(await page.locator(".with-drawer[data-e2e='same']").count())) throw new Error("the page reloaded itself");
     // Said once: a look at the tab again doesn't say it twice.
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
