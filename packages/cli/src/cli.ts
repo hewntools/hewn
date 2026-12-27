@@ -273,7 +273,7 @@ function allowWords(g: string, a: { keys: { name: string }[]; hosts?: Record<str
   if (kind === "host") return `reach ${where(x)}`;
   if (kind === "capability") return `use ${x}${a.ops?.[g] ? ` (${a.ops[g]})` : ""}`;
   if (kind === "model") return `use a model (${x}), which costs per call`;
-  return a.keys.some((k) => k.name === x) ? `use the key ${x}` : `use your stored ${x}`;
+  return a.keys.some((k) => k.name === x) ? `use the secret ${x}` : `use your stored ${x}`;
 }
 
 /** "a", "a and b", "a, b and c". */
@@ -772,7 +772,7 @@ async function main() {
           }
           const c = r.changes;
           if (c) {
-            const also = [c.ui && "the screen", c.migrations.length && `data (${c.migrations.join(", ")})`, c.newGrants.length && `new access (${c.newGrants.join(", ")})`, c.changedOperations.length && `updates ${c.changedOperations.join(", ")}`, c.removedOperations.length && `removes ${c.removedOperations.join(", ")}`].filter(Boolean);
+            const also = [c.ui && "its page", c.migrations.length && `data (${c.migrations.join(", ")})`, c.newGrants.length && `new access (${c.newGrants.join(", ")})`, c.changedOperations.length && `updates ${c.changedOperations.join(", ")}`, c.removedOperations.length && `removes ${c.removedOperations.join(", ")}`].filter(Boolean);
             console.log(`    ${also.length ? `also changes: ${also.join("; ")}` : "nothing else changes"}`);
           }
           console.log(`    ${b.submittedBy ? "says" : "asked"}: "${String(b.request.request ?? "").slice(0, 160)}"`);
@@ -835,7 +835,7 @@ async function main() {
       }
       if (check.blocked?.kind === "no-sample") {
         process.exitCode = 1;
-        return void console.error(`✖ ${id} has no sample data (sample/calls.json), and a tool needs it to be shared. Open Share… on it in Hewn: Ask builder adds some, or write it yourself.`);
+        return void console.error(`✖ ${id} has no sample data (sample/calls.json), and an app needs it to be shared. Open Share… on it in Hewn: Ask builder adds some, or write it yourself.`);
       }
       const file = resolve(option("out") ?? out.name);
       writeFileSync(file, Buffer.from(out.bundle, "base64"));
@@ -1278,7 +1278,7 @@ async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>)
   if (sub === "list") {
     const m = await c.call("models");
     const prov = m.providers.find((p: any) => p.id === (a ?? m.provider));
-    if (!prov?.keySet) throw new Error(`no ${a ?? "provider"} key yet: hewn models key <provider>`);
+    if (!prov?.keySet) throw new Error(`no ${a ?? "provider"} secret yet: hewn models key <provider>`);
     for (const y of prov.models) console.log(`  ${y.id.padEnd(44)} ${perM(y.price)}${y.images ? " · images" : ""}${prov.suggested.tiers && Object.values(prov.suggested.tiers).includes(y.id) ? " · suggested" : ""}`);
     return;
   }
