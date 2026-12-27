@@ -211,11 +211,11 @@ An owner who installed a tool with sample data can take it away again in one ste
 ```
 
 - **Marking.** On every call a sample replay makes (an install with sample data, Start over with it, and validation's replay), `ctx.sample` is `true`. Write it with each row those calls add, such as a `sample INTEGER NOT NULL DEFAULT 0` column set to `ctx.sample ? 1 : 0`. Only the host sets it, so an agent's or the owner's call never writes a marked row.
-- **`count`:** a `read` with no required input, returning `{ "rows": <integer> }`: how many marked rows are left. Info shows **Remove sample data** while it is above 0.
+- **`count`:** a `read` with no required input, returning `{ "rows": <integer> }`: how many rows `remove` would delete now, so not a marked row it would keep. Info shows **Remove sample data** while it is above 0, and its confirm names the number.
 - **`remove`:** a `destructive` operation with no required input, returning `{ "removed": <integer> }`. It deletes the marked rows, and only those, with what hangs on them alone (a widget's memory of a sample row). A marked row that the owner's own rows now hang on (a sample person they added a gift to) stays, unmarked, so nothing of theirs goes. So does one the owner edited: it is theirs from then on. Agents call it as any destructive operation, which waits for the owner's OK.
 - **Once.** Hewn replays sample data only into an empty tool: an install, or Start over, which empties it first. So marked rows are never added twice.
 
-Validation refuses a manifest whose `sampleData` names an operation it doesn't declare, a `count` that isn't a read or whose output lacks `rows`, or a `remove` that isn't destructive or whose output lacks `removed`.
+Validation refuses a manifest whose `sampleData` names an operation it doesn't declare, a `count` that isn't a read or whose output lacks `rows`, or a `remove` that isn't destructive or whose output lacks `removed`. After the sample data replays, `count` must find rows, and `remove`, tried on a copy, must delete as many as `count` said. From 2.9, a tool whose sample data writes rows needs `sampleData`.
 
 ## Tests and promotion
 

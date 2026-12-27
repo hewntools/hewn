@@ -63,7 +63,8 @@ export interface Ctx {
 export type Operations = Record<string, (input: unknown, ctx: Ctx) => unknown>;
 
 /** Every `ctx` member, with the ABI version that introduced it. */
-export const CTX_MEMBERS: { name: keyof Ctx; since: string }[] = [
+/** `when`: a member that is there only on some calls (`sample`: a sample replay's). */
+export const CTX_MEMBERS: { name: keyof Ctx; since: string; when?: string }[] = [
   { name: "db", since: "2.0" },
   { name: "secrets", since: "2.0" },
   { name: "config", since: "2.1" },
@@ -72,4 +73,5 @@ export const CTX_MEMBERS: { name: keyof Ctx; since: string }[] = [
   { name: "call", since: "2.0" },
   { name: "caller", since: "2.0" },
   { name: "model", since: "2.2" },
+  { name: "sample", since: "2.9", when: "a sample replay's call" },
 ];

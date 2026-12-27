@@ -311,7 +311,7 @@ function confirmDelete(title, text) {
 }
 
 // A kid goes with their quotes, after asking. There's no Undo: it would have to write every quote back. So the count
-// asked about is the one now, and the delete names it: a quote added meanwhile stops it, and it asks again.
+// asked about is the one now, and the delete names it: a quote added meanwhile stops it, and says so.
 async function deleteKid(k, more) {
   await loadKids();
   k = state.kids.find((x) => x.id === k.id) ?? k;

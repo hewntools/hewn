@@ -179,6 +179,7 @@ export const operations = {
     return { removed: runs, runs };
   },
 
+  // A restored run is the owner's, even one the sample data first added: Undo is their own act.
   "restore_run@1"(input: { run: Run }, { db }: Ctx) {
     const r = input.run;
     return db.transaction(() => {

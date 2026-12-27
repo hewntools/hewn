@@ -98,4 +98,15 @@ describe("a version with sample data", () => {
     assert.equal(b.status, "failed");
     assert.match(b.log.join("\n"), /sample_rows@1 counts no rows after the sample data replayed: write ctx\.sample \(true on its calls\) into the rows they add/);
   });
+
+  test("a removal that deletes another number than the count fails: the confirm names the count", async () => {
+    const src = join(dir, "src/index.ts");
+    const code = readFileSync(src, "utf8");
+    const all = 'db.prepare("DELETE FROM quotes WHERE sample = 1").run();';
+    assert.ok(code.includes(all));
+    writeFileSync(src, code.replace(all, 'db.prepare("DELETE FROM quotes WHERE sample = 1 AND id > 1").run();'));
+    const b = await submit();
+    assert.equal(b.status, "failed");
+    assert.match(b.log.join("\n"), /remove_sample_data@1 removed \d+ rows after the sample data, but sample_rows@1 counted 7: the count is what the removal deletes/);
+  });
 });

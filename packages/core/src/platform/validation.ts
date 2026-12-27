@@ -430,6 +430,22 @@ export class Validation extends Domain {
           );
           if (typeof counted === "string") softFail(`${manifest.sampleData.count} fails after the sample data: ${counted}`);
           else if (!(Number(counted) > 0)) softFail(`${manifest.sampleData.count} counts no rows after the sample data replayed: write ctx.sample (true on its calls) into the rows they add`);
+          else {
+            // The confirm names the count, so the removal deletes that many: tried on a copy, the screenshots keep the sample.
+            const copy: StateRef = { capabilityId: id, scratch: `sample-remove:${build.id}` };
+            try {
+              await this.runtime.copyState(sampleState, copy);
+              const [rName, rVersion] = manifest.sampleData.remove.split("@");
+              const removed = await this.replayCall(manifest, { ...sampleTarget, state: copy }, { operation: rName, version: Number(rVersion) }, "to remove its sample data").then(
+                (r) => (r.result as { removed?: unknown } | undefined)?.removed,
+                (e: unknown) => (e as Error).message,
+              );
+              if (typeof removed === "string") softFail(`${manifest.sampleData.remove} fails after the sample data: ${removed}`);
+              else if (removed !== counted) softFail(`${manifest.sampleData.remove} removed ${removed} rows after the sample data, but ${manifest.sampleData.count} counted ${counted}: the count is what the removal deletes`);
+            } finally {
+              await this.runtime.dropState(copy).catch(() => {});
+            }
+          }
         }
         // A check whose sample data doesn't replay renders the UI empty only.
         if (replayed) step(`sample data replays (${sample.length} calls)`);

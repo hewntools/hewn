@@ -447,9 +447,10 @@ async function infoPage(id) {
     if (!ok) return;
     const waited = buttonWaits(btn, "Removing…");
     try {
-      await api(`/capabilities/${enc(id)}/remove-sample`, { method: "POST" });
+      // The number that went, which can differ from the one asked about if an agent wrote meanwhile.
+      const { removed } = await api(`/capabilities/${enc(id)}/remove-sample`, { method: "POST" });
       waited(false);
-      toast("Sample data removed");
+      toast(`Sample data removed: ${plural(removed, "row")}`);
       again();
     } catch (e) {
       waited();
@@ -471,7 +472,7 @@ async function infoPage(id) {
         h(
           "li",
           {},
-          h("div", { class: "grow" }, h("span", {}, "Remove sample data"), h("span", { class: "sub" }, `${plural(sampleRows, "sample row")} · what you added stays`)),
+          h("div", { class: "grow" }, h("span", {}, "Remove sample data"), h("span", { class: "sub" }, `${plural(sampleRows, "sample row")}. What you added stays.`)),
           h("button", { class: "sm danger", onclick: (e) => removeSample(e.currentTarget) }, "Remove…"),
         ),
       h(
