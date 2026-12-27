@@ -25,14 +25,17 @@ export function keyName(name, tool = "") {
 /**
  * A connection's secret as Hewn names it: "Ghost secret", whatever the service calls it (the owner's ruling: secrets
  * everywhere). The service's own words ("Admin API key") are for the steps. Without the app's name, its name in words.
- * Among two or more of one app (`names`), each says which by its name in words, as Share and the Inbox do:
- * "Tally secret (Webhook token)".
+ * Among two or more of one app (`names`, in Allowed to's order), each is numbered: "Tally secret 2", its description
+ * under it saying what it's for.
  */
-export const secretLabel = (name, tool = "", names = [name]) => (tool ? `${tool} secret${names.length > 1 ? ` (${keyName(name, tool)})` : ""}` : keyName(name));
+export const secretLabel = (name, tool = "", names = [name]) => (tool ? `${tool} secret${names.length > 1 ? ` ${names.indexOf(name) + 1}` : ""}` : keyName(name));
+
+/** A secret in a sentence: "the Tally secret", but a numbered one is a name and goes without "the" ("Tally secret 2"). */
+export const secretInSentence = (name, tool = "", names = [name]) => `${tool && names.length > 1 ? "" : "the "}${secretLabel(name, tool, names)}`;
 
 /**
  * Look… on a secret that turned up in an agent's work, in one sentence: change it, then let the agent build again, or
  * disconnect it (the safety fact, where the owner decides). `n`: the Inbox item; `who`: the agent as it's named.
  */
 export const lookBody = (n, who) =>
-  `Change ${n.secrets ? `the ${n.secrets}` : "that secret"} where you got ${n.secretCount > 1 ? "them" : "it"}, then let ${who} build again${n.disconnected ? "" : ` or disconnect ${who} on Agents`}.`;
+  `Change ${n.secrets ? `${n.numbered ? "" : "the "}${n.secrets}` : "that secret"} where you got ${n.secretCount > 1 ? "them" : "it"}, then let ${who} build again${n.disconnected ? "" : ` or disconnect ${who} on Agents`}.`;
