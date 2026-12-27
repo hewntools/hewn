@@ -47,7 +47,9 @@ The app's own files only. Files an app never keeps (a builder's settings such as
 
 If one of the secrets you stored in Hewn turns up in an app an agent hands over or asks for (or in your own build of its work), the build fails, and the agent can't build or hand over anything more until you've looked:
 
-- The agent, the app and the secret are named in the Inbox, and **Let it build again** lifts it. Until then your own changes to work it had a hand in wait too.
+- The Inbox names the agent (one you've since disconnected by the name it had), the app and the secret, and **Let it build again** lifts it. Until then your own changes to work it had a hand in wait too.
+  - An app with two or more secrets says which one turned up by its name in words, without the app name in front: TALLY_WEBHOOK_TOKEN is "your Tally secret (Webhook token)".
+  - **Look…** says to change it where you got it, or to disconnect the agent on Agents.
 - Change that secret where you got it: a secret turning up there can be how an agent confirms a guess.
 - The agent is told only that a file held one of your secrets, and then that you need to look. Where it was is in the builder's log on the build's page, for you.
 

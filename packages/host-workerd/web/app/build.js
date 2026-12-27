@@ -437,7 +437,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
           const st = detail.status;
           const items = detail.authorization?.items ?? [];
           const wants = requiredGrants(st).map((g) => items.find((i) => i.grant === g) ?? { grant: g, kind: g.split(":")[0] });
-          const needs = setUpText(c.name, { wants, secrets: st.missingSecrets ?? [], settings: st.missingConfig ?? [], model: !!st.missingModel }, all);
+          const needs = setUpText(c.name, { wants, secrets: st.missingSecrets ?? [], allSecrets: items.filter((i) => i.kind === "secret" && !i.secretLabel).map((i) => i.grant.slice(7)), settings: st.missingConfig ?? [], model: !!st.missingModel }, all);
           return put(
             card,
             head(appIcon(c, { size: compact ? 36 : 64, badge: "warn" }), `${c.name} needs you`, connection ? null : "Live, but it won't run yet.", h("button", { class: "primary", onclick: () => grantsSheet(b.capabilityId).then((ok) => ok && ready()) }, connection ? "Set up…" : "Allow…")),
@@ -698,7 +698,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
             "div",
             { class: "col" },
             h("span", { class: "strong" }, hasScreen ? "See it run" : "No page"),
-            h("span", { class: "small muted" }, !hasScreen ? "This app has no page, and you and your agents use it through operations." : b.review.sample === false ? [previewOf, ", with no sample data, so it starts empty"] : [previewOf, " on sample data"]),
+            h("span", { class: "small muted" }, !hasScreen ? "You and your agents use this app through operations." : b.review.sample === false ? [previewOf, ", with no sample data, so it starts empty"] : [previewOf, " on sample data"]),
           ),
           tryIt,
         ),

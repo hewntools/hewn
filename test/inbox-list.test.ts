@@ -56,7 +56,7 @@ describe("inbox_list: what waits for the owner, over MCP", () => {
     store.startAuthorization({ client_id: client.client_id, response_type: "code", code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", code_challenge_method: "S256", redirect_uri: "http://127.0.0.1:5000/callback", state: "s" }, { via: "local", issuer: "http://127.0.0.1:1" });
     // An agent locked out over two of the owner's stored keys in its work.
     // Its build is no row of the Inbox (gone from the recent ones, say): which tool and when, nothing else here says.
-    t.platform.registry.setKv("keylocks", { [t.claude.id]: { buildId: "b-gone", capabilityId: "running-log", at: new Date().toISOString(), keys: ["STRAVA_TOKEN", "OPENAI_KEY"] } });
+    t.platform.registry.setKv("keylocks", { [t.claude.id]: { buildId: "b-gone", capabilityId: "running-log", at: new Date().toISOString(), keys: ["your Strava secret", "your OpenAI secret"] } });
   });
   after(async () => {
     await new Promise((r) => server.close(r));
@@ -89,7 +89,7 @@ describe("inbox_list: what waits for the owner, over MCP", () => {
     assert.ok(before.findIndex((n) => n.kind === "key-lock") < before.findIndex((n) => n.kind === "build"), "the owner's Inbox puts it by its time, before the older failed build");
     assert.ok(lockAt > got.items.findIndex((n) => n.kind === "build"), "the agent's list doesn't");
     const lock = got.items.find((n) => n.kind === "key-lock")!;
-    assert.match(before.find((n) => n.kind === "key-lock")!.detail, /STRAVA_TOKEN/, "the owner's Inbox names them");
+    assert.match(before.find((n) => n.kind === "key-lock")!.detail, /^Your Strava and OpenAI secrets turned up/, "the owner's Inbox names them");
     assert.deepEqual(lock, { kind: "key-lock", title: "claude-code", detail: "can't build until you look at the Inbox", severity: "danger", link: `${url.replace(/\/mcp$/, "")}/#/` });
     assert.doesNotMatch(JSON.stringify({ ...lock, kind: "" }), /STRAVA|OPENAI|\bkeys?\b|running-log|Running Log/i);
     const origin = url.replace(/\/mcp$/, "");
@@ -110,7 +110,7 @@ describe("inbox_list: what waits for the owner, over MCP", () => {
   test("a key lock whose build is a row of its own says what that row says already: its tool and that build's time, where the owner's Inbox has it, linked to Home where the lock is released; never which keys (follow-up to #483)", async () => {
     const locks = t.platform.registry.getKv("keylocks");
     // A second agent, locked over the failed build that is a row of the Inbox.
-    t.platform.registry.setKv("keylocks", { ...(locks as object), [t.codex.id]: { buildId: "b-failed", capabilityId: "running-log", at: new Date(Date.now() + 1000).toISOString(), keys: ["STRAVA_TOKEN"] } });
+    t.platform.registry.setKv("keylocks", { ...(locks as object), [t.codex.id]: { buildId: "b-failed", capabilityId: "running-log", at: new Date(Date.now() + 1000).toISOString(), keys: ["your Strava secret"] } });
     try {
       const agent = await connect(url, reader);
       const got = (await agent.callTool({ name: "inbox_list", arguments: {} })).structuredContent as { items: Record<string, any>[] };
@@ -120,8 +120,8 @@ describe("inbox_list: what waits for the owner, over MCP", () => {
       const build = got.items.find((n) => n.kind === "build")!;
       const whole = got.items.find((n) => n.kind === "key-lock" && n.title !== "claude-code")!;
       assert.deepEqual(whole, { kind: "key-lock", title: "Running Log", detail: `${owners.agentName} can't build until you look at the Inbox`, severity: "danger", at: build.at, link: `${url.replace(/\/mcp$/, "")}/#/` }, "linked to Home, where the lock is released, not to the build");
-      assert.match(owners.detail, /STRAVA_TOKEN/, "the owner's Inbox names the key");
-      assert.doesNotMatch(JSON.stringify(whole), /STRAVA|OPENAI|stored keys?/i, "the agent's never does, nor that it was a key");
+      assert.match(owners.detail, /^Your Strava secret turned up/, "the owner's Inbox names the key");
+      assert.doesNotMatch(JSON.stringify(whole), /STRAVA|OPENAI|stored keys?|your secrets?/i, "the agent's never does, nor that it was a key");
       // In the owner's Inbox's order: the whole lock is where the owner's is, among the other rows.
       const order = (rows: Record<string, any>[]) => rows.filter((n) => !(n.kind === "key-lock" && (n.title === "claude-code" || n.agentName === "claude-code"))).map((n) => n.kind);
       assert.deepEqual(order(got.items), order(before));

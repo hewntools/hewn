@@ -88,7 +88,7 @@ async function modelKeySheet() {
   const m = await api("/models");
   const picked = await modal(
     (close) => [
-      sheetHead(null, "A model secret", "Apps that think use it, metered."),
+      sheetHead(null, "Model secret"),
       h(
         "ul",
         { class: "list" },
@@ -97,8 +97,7 @@ async function modelKeySheet() {
             "li",
             { class: "link", tabindex: 0, onclick: () => close(p.id), onkeydown: (e) => e.key === "Enter" && close(p.id) },
             providerTile(p.id, 32),
-            h("div", { class: "grow" }, h("span", {}, PROVIDERS[p.id].label), h("span", { class: "sub" }, p.keySet ? "Key saved" : "No key")),
-            h("span", { class: "faint", "aria-hidden": "true" }, "›"),
+            h("div", { class: "grow" }, h("span", {}, PROVIDERS[p.id].label), h("span", { class: "sub" }, p.keySet ? "Secret saved" : "No secret")),
           ),
         ),
       ),

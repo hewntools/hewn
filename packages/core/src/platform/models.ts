@@ -236,9 +236,9 @@ export class Models extends Domain {
     const expiry = expiryDate(expiresOn);
     const replacing = this.secrets.get(MODEL_KEYS, p) !== undefined;
     const checked = await this.listProviderModels(p, clean);
-    const kept = replacing ? `; the key you had stays` : "";
-    if (!checked.ok && checked.refused) throw new PlatformError("invalid_request", `${PROVIDER_LABEL[p]} refused that key: ${checked.error}${kept}`);
-    if (!checked.ok && replacing) throw new PlatformError("invalid_request", `couldn't check the new ${PROVIDER_LABEL[p]} key (${checked.error})${kept}`);
+    const kept = replacing ? ", so the one you had stays" : "";
+    if (!checked.ok && checked.refused) throw new PlatformError("invalid_request", `${PROVIDER_LABEL[p]} refused that secret (${checked.error})${kept}`);
+    if (!checked.ok && replacing) throw new PlatformError("invalid_request", `couldn't check the new ${PROVIDER_LABEL[p]} secret (${checked.error})${kept}`);
     this.secrets.set(MODEL_KEYS, p, clean);
     this.registry.setKv(`models.keyExpiry.${p}`, expiry);
     this.registry.setKv(`models.provider.${p}`, { checkedAt: new Date().toISOString(), ok: checked.ok, ...(checked.ok ? {} : { error: checked.error }), models: checked.models });
@@ -258,7 +258,7 @@ export class Models extends Domain {
   setModelKeyExpiry(owner: Agent, provider: string, expiresOn: string | null) {
     requireOwner(owner);
     const p = modelProvider(provider);
-    if (this.secrets.get(MODEL_KEYS, p) === undefined) throw new PlatformError("invalid_request", `no ${PROVIDER_LABEL[p]} key is set`);
+    if (this.secrets.get(MODEL_KEYS, p) === undefined) throw new PlatformError("invalid_request", `no ${PROVIDER_LABEL[p]} secret is set`);
     this.registry.setKv(`models.keyExpiry.${p}`, expiryDate(expiresOn));
     this.logger(`${p} model key's expiry ${expiresOn ? `set to ${expiresOn}` : "cleared"} by ${owner.id}`);
     return this.models(owner);
@@ -330,7 +330,7 @@ export class Models extends Domain {
       const p = providerOf(model);
       if (!p || !/^[a-z]+\/[A-Za-z0-9._:\/-]+$/.test(model)) throw new PlatformError("invalid_request", `expected "<provider>/<model-id>" (anthropic, openai or openrouter), not ${model}`);
       const list = p === "openrouter" ? undefined : this.providerList(p);
-      if (list?.ok && !list.byId.has(model.slice(p.length + 1))) throw new PlatformError("invalid_request", `${PROVIDER_LABEL[p]} doesn't list ${model} for your key`);
+      if (list?.ok && !list.byId.has(model.slice(p.length + 1))) throw new PlatformError("invalid_request", `${PROVIDER_LABEL[p]} doesn't list ${model} for your secret`);
       next = { model, ...(cur.input ? { input: cur.input } : {}) };
     }
     if (modelGrant(next) === modelGrant(cur)) throw new PlatformError("invalid_request", `${capabilityId} already uses ${next.tier ? `the ${next.tier} tier` : next.model}`);
@@ -364,7 +364,7 @@ export class Models extends Domain {
     requireOwner(owner);
     const p = provider as ModelProvider;
     const key = this.secrets.get(MODEL_KEYS, p);
-    if (key === undefined) throw new PlatformError("invalid_request", `no ${PROVIDER_LABEL[p] ?? provider} key is set`);
+    if (key === undefined) throw new PlatformError("invalid_request", `no ${PROVIDER_LABEL[p] ?? provider} secret is set`);
     const checked = await this.listProviderModels(p, key);
     const prev = this.providerList(p);
     this.registry.setKv(`models.provider.${p}`, { checkedAt: new Date().toISOString(), ok: checked.ok, ...(checked.ok ? {} : { error: checked.error }), models: checked.ok ? checked.models : (prev?.models ?? []) });

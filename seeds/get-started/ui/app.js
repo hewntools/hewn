@@ -494,7 +494,7 @@ const SCREENS = {
       const answer = await window.hewn.ask("connect", { service: x.id });
       start.disabled = false;
       if (answer === "done") return go({ screen: "agents", done: [`connect-${x.id}`] });
-      said.textContent = answer === "not-now" ? "Stopped there. What's done stays done." : `Connect ${x.name} in Connections.`;
+      said.textContent = answer === "not-now" ? "Stopped here." : `Connect ${x.name} in Connections.`;
     });
     const step = (n, title, sub) => el("li", {}, el("span", { class: "num" }, String(n)), el("div", { class: "col" }, el("span", {}, title), sub && el("span", { class: "small muted" }, sub)));
     return [

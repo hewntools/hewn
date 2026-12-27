@@ -303,7 +303,7 @@ async function infoPage(id) {
     const base = isPending && i.optional ? (what ? `Optional: ${what}` : "Optional") : what;
     const sub = isPending && denied(i) ? (base ? `${base}, and you said no` : "You said no") : base || null;
     // An optional ask holds nothing back: its dot tells (as the notice above does), it doesn't warn.
-    return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)) }), sub && h("span", { class: "sub" }, sub)), actions);
+    return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name, secrets: items.filter((x) => x.kind === "secret" && !x.secretLabel).map((x) => x.grant.slice(7)) }), sub && h("span", { class: "sub" }, sub)), actions);
   };
   const revoke = async (i) => {
     try {
@@ -690,8 +690,8 @@ async function connectionPage(c, cap, all, agents, calls) {
   const replace = (s) => keySheet(cap, { secret: s, tile: c }).then(refresh);
   const keyRows = new Map();
   // Its name, as every secret is named (the owner's ruling, "Secrets everywhere"): "Telegram secret". The service's own
-  // word for it ("bot token") is only in the sheet's steps. Numbered when it has more than one.
-  // One with a name of its own (ABI 2.9 `label`, "Secret for posting") is called that, and isn't numbered.
+  // word for it ("bot token") is only in the sheet's steps. One of two or more says which ("Tally secret (Webhook token)").
+  // One with a name of its own (ABI 2.9 `label`, "Secret for posting") is called that, and isn't counted among them.
   const secretNames = items.filter((i) => i.kind === "secret" && !i.secretLabel).map((i) => i.grant.slice(7));
   const secretName = (i) => i.secretLabel ?? secretLabel(i.grant.slice(7), cap.name, secretNames);
   // The tags in one column, as a held change's rows have them: a row that waits has its dot before the tag, and when

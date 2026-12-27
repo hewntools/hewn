@@ -99,6 +99,8 @@ export interface BuildReview {
     keys: { name: string; description: string }[];
     signIn?: true;
     model?: ModelRequirement;
+    /** Every secret the version declares (without a `label`) when it has two or more, in their order, for the card to name each in words, as Allowed to does, even when only one is asked for. */
+    secretNames?: string[];
     /** In a view: why a model it asks for can't run yet. */
     modelProblem?: string;
     /** In a view: for a host a setting names (`host:config:NAME`) whose value is set already, the host it gives (else the card's field says). */
