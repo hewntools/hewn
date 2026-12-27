@@ -657,10 +657,10 @@ export function formSheet({ icon, title, sub, build, width = 440 }) {
   return modal((close) => [sheetHead(icon, title, sub), build(close)].flat(Infinity), { width });
 }
 
-/** A command or address to copy: mono text on the log surface, with Copy. */
 /**
- * A command or a value to copy, with Copy. It never breaks inside a word: a command at its spaces, a value with none
- * after "_" (a bot name such as hewn_orchard_a9pyt_bot). A piece still too wide scrolls sideways in the block.
+ * A command or a value to copy: mono text on the log surface, with Copy. A command breaks at its spaces, a value with
+ * none after "_" (a bot name such as hewn_orchard_a9pyt_bot), each piece kept whole. Only a piece wider than the block
+ * on its own (a long address) wraps anywhere in it.
  */
 export const commandBlock = (text, what = "Command") =>
   h(

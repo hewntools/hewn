@@ -657,10 +657,11 @@ body.resizing iframe { pointer-events: none; }
 .milestones { display: inline-flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .sheet-steps { display: flex; gap: 6px; }
 .command-block { display: flex; align-items: flex-start; gap: var(--s2); padding: 8px 8px 8px 12px; border-radius: 10px; background: var(--log-bg); color: var(--log-text); font: var(--fs-sm) var(--mono); }
-/* Read whole, Copy at its top right: it wraps at a space, or after "_" in a value (kit.js keeps each piece whole in
-   its own span and adds the <wbr>), never inside a word. A piece still too wide scrolls sideways in the block. */
-.command-block > span { flex: 1; min-width: 0; padding: 4px 0; white-space: pre-wrap; word-break: normal; overflow-wrap: normal; overflow-x: auto; }
-.command-block > span > span { white-space: pre; }
+/* Read whole, Copy at its top right. It breaks at a space, or after "_" in a value (kit.js puts each piece in its own
+   span and adds the <wbr>), never inside a word. Only a piece wider than the block on its own (a long address) wraps
+   anywhere: capped at the line, it wraps inside itself. */
+.command-block > span { flex: 1; min-width: 0; padding: 4px 0; white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; }
+.command-block > span > span { display: inline-block; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
 .command-block > button { flex: none; }
 /* Its ground is dark in both themes: its Copy too. */
 .command-block > button, .command-block > button:hover { color: var(--log-text); border-color: transparent; background: oklch(1 0 0 / 0.1); }

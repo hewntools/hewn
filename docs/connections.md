@@ -21,7 +21,7 @@ An agent you let make new apps can make a connection too. While it waits for [yo
 
 When it's built, the connection asks you for what it needs (its [grants](concepts.md#grants)):
 - **hosts** it may reach, such as `api.todoist.com`
-- **a secret**, such as an API token, with numbered steps for getting it in the service. Each step's link shows its address after it, such as **BotFather ↗** t.me, so you see where it goes before you open it
+- **a secret**, such as an API token, with numbered steps for getting it in the service. Each step's link shows its site after it, such as **BotFather ↗** t.me, so you see where it goes before you open it
 - **settings** that aren't secret, such as your server's address
 - **a sign-in**, for services you sign in to with a username and password instead of a key: Hewn walks you through it step by step, with the code the service sends if it sends one
 
