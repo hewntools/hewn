@@ -98,7 +98,7 @@
 .share-fold > p { margin: 4px 0 0; }
 @media (max-width: 480px) {
   /* On a phone the fold takes the width under the line, and Try again stays beside the first line. */
-  .notice:has(.share-fold:not([hidden])) { display: grid; grid-template-columns: [dot] auto [text] 1fr [act] auto; align-items: start; }
+  .notice:has(.share-fold:not([hidden])) { display: grid; grid-template-columns: [dot] auto [text] 1fr [act] auto; align-items: start; row-gap: 0; }
   .notice.named:has(.share-fold:not([hidden])) { grid-template-columns: [text] 1fr [act] auto; }
   .notice:has(.share-fold:not([hidden]))::before { grid-column: dot; grid-row: 1; }
   .notice:has(.share-fold:not([hidden])) .said { display: contents; }
