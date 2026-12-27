@@ -3006,15 +3006,16 @@ try {
       await sv.admin("call", { method: "archive", args: ["e2e-telegram"] });
       await okJson("add widget", ownerApi("/home/widgets", "POST", { id: "telegram-streaks", widget: "today", size: "small" }));
       await page.goto(`${web}/#/c/telegram-streaks`);
-      // Info: the connection by its name, the line with Restore it, and no ask to allow for an app that isn't there.
-      const needs = page.locator(".info-notice", { hasText: "Needs Spare Telegram connection." });
+      // Info: the connection by its name (its icon's letters are in the text too), the line with Restore it, and no ask to
+      // allow for an app that isn't there.
+      const needs = page.locator(".info-notice", { hasText: /^Needs .*Spare Telegram connection\./ });
       await needs.waitFor();
       await page.locator(".info-head", { hasText: "Uses" }).getByText("Spare Telegram connection", { exact: true }).waitFor();
       await page.getByText("Asked for once it's installed", { exact: true }).waitFor();
       if (await page.locator(".info-notice", { hasText: /Wants to|needs \d+ thing/ }).count()) throw new Error("Info asks to allow an app that isn't installed");
       // Home: the same line, and Restore it brings the connection back, so the ask to it waits for your approval.
       await page.goto(`${web}/#/`);
-      const tile = page.locator(".tile-widget", { hasText: "Needs Spare Telegram connection." });
+      const tile = page.locator(".tile-widget", { hasText: /Needs .*Spare Telegram connection\./ });
       await tile.waitFor();
       await tile.getByRole("button", { name: "Restore it", exact: true }).click();
       await page.locator(".toast", { hasText: "Restored" }).waitFor();
