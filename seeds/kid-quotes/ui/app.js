@@ -81,8 +81,10 @@ const PENCIL = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.6a1
 function isoOf(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
+/** Today (YYYY-MM-DD) in the owner's zone (Settings › General), else the browser's, as the operations count it. */
 function localToday() {
-  return isoOf(new Date());
+  const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: globalThis.hewn?.timeZone }).formatToParts(new Date());
+  return ["year", "month", "day"].map((t) => parts.find((p) => p.type === t).value).join("-");
 }
 const day = (iso) => new Date(iso + "T12:00:00");
 const DAY = 86400000;

@@ -41,7 +41,7 @@
           "timezone": {
             "type": "string",
             "maxLength": 64,
-            "description": "The owner's time zone (an IANA name, such as Europe/Stockholm), from their browser: kept, and today, overdue and a task's time are counted in it. Without one: the one kept before, else UTC."
+            "description": "No longer used, as today is counted in the time zone set in Settings."
           }
         }
       },
