@@ -80,11 +80,9 @@
     $("hero").classList.toggle("calm", n === 0 && !unread);
     const failed = state.follows.filter((x) => x.error && !x.unread).length;
     $("refresh").hidden = state.follows.length === 0;
-    $("fetched").hidden = !failed && !unread;
-    $("fetched").textContent = [
-      unread ? "Mentions and replies couldn't be checked: see Following." : "",
-      failed ? `${plural(failed, "follow")} couldn't be fetched: see Following.` : "",
-    ].filter(Boolean).join(" ");
+    // Unchecked mentions are said once, in Needs you, below.
+    $("fetched").hidden = !failed;
+    $("fetched").textContent = failed ? `${plural(failed, "follow")} couldn't be fetched: see Following.` : "";
   }
 
   const bars = (p) => `<span class="pri" title="${p ? `${WORD[p]} priority` : ""}" aria-label="${p ? `${WORD[p]} priority` : ""}">${LEVELS.map((_, k) => `<i class="${k <= LEVELS.indexOf(p) ? "on" : ""}"></i>`).join("")}</span>`;
