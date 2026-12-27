@@ -793,16 +793,30 @@ test("a dark panel on the page fades under an open sheet, and a sheet's quiet te
   const quiet = ["--text-2", "--text-3", "--accent-ink"];
   const worst = (theme: string, ground: number[]) => Math.min(...quiet.map((t) => contrast(srgb(declared(ui, theme, t)), glass(theme, ground))));
   const opacity = Number(declared(app, fade, "opacity"));
-  // The worst ground is the faded panel in light mode: the page under 10 % of the panel's dark. There every quiet colour
-  // reads at 4.5:1, and the page gives the worst figure for each theme.
+  // Home's wallpaper is Hewn's ground too: soft spots in the tools' hues, each at its strongest a full-strength stop of
+  // oklch(--wp-l, --wp-c × the tile's saturation, hue) at --wp-a. The worst is where two spots of one hue overlap at their
+  // strongest, at the highest saturation an owner can set (two hues apart are never worse: checked over every pair).
+  assert.ok(declared(ui, ".wallpaper i", "background").startsWith("radial-gradient(closest-side, oklch(var(--k)) 9%,"), "a spot's strongest stop is its full colour");
+  assert.equal(declared(ui, ".wallpaper i", "opacity"), "var(--wp-a)");
+  const maxSat = Number(/MAX_SATURATION = (\d+);/.exec(read("packages/core/src/platform/presentation.ts"))![1]) / 100;
+  const spots = (theme: string, page: number[]) => {
+    const [l, c, a] = ["--wp-l", "--wp-c", "--wp-a"].map((t) => Number(declared(ui, theme, t)));
+    return Array.from({ length: 360 }, (_, h) => [0, 1, maxSat].map((s) => {
+      const spot = { rgb: srgb(`oklch(${l} ${c * s} ${h})`), alpha: a };
+      return over(spot, over(spot, page));
+    })).flat();
+  };
+  // The grounds: the page, the faded panel (the page under 10 % of the panel's dark) and two spots overlapping. On every
+  // one each quiet colour reads at 4.5:1; the page gives the worst figure for each theme.
   const worstOf = (theme: string) => {
     const page = srgb(declared(ui, theme, "--bg"));
-    return Math.min(worst(theme, page), worst(theme, over({ rgb: srgb(declared(ui, theme, "--log-bg")), alpha: opacity }, page)));
+    const grounds = [page, over({ rgb: srgb(declared(ui, theme, "--log-bg")), alpha: opacity }, page), ...spots(theme, page)];
+    return Math.min(...grounds.map((g) => worst(theme, g)));
   };
   const [lightWorst, darkWorst] = [worstOf(light), worstOf(darkTheme)];
   assert.ok(lightWorst >= 4.5 && darkWorst >= 4.5, `quiet text on a sheet at ${lightWorst.toFixed(2)}:1 light and ${darkWorst.toFixed(2)}:1 dark`);
   const glassLine = read(DOC).split("\n").find((l) => l.includes("*Text on glass.*"))!;
-  const fig = `at worst ${lightWorst.toFixed(1)}:1 in light mode (a sheet, under its scrim, over a faded log) and ${darkWorst.toFixed(1)}:1 in dark`;
+  const fig = `at worst ${lightWorst.toFixed(1)}:1 in light mode (a sheet, under its scrim, where two of the wallpaper's spots overlap) and ${darkWorst.toFixed(1)}:1 in dark`;
   assert.ok(glassLine.includes(`They read at 4.5:1 on every glass surface over Hewn's own ground (its pages, and Home's wallpaper and cards), light and dark, ${fig}`), `the page gives the quiet text ${fig}`);
   // Unfaded, a dark panel is no ground for a light sheet's quiet text: why it fades.
   assert.ok(worst(light, srgb(declared(ui, light, "--log-bg"))) < 4.5, "unfaded, a dark panel is under 4.5:1 for a light sheet's quiet text");
