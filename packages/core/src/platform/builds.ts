@@ -2301,6 +2301,8 @@ export class Builds extends Domain {
       ...a,
       settings: a.settings.filter((s) => set[s.name] === undefined),
       keys: a.keys.filter((k) => !known || this.secrets.get(b.capabilityId, k.name) === undefined),
+      // All of them, set or not: one of two or more is numbered among them, as on the app's page.
+      ...(a.keys.length > 1 ? { secretNames: a.keys.map((k) => k.name) } : {}),
       ...(modelProblem ? { modelProblem } : {}),
       ...(Object.keys(hosts).length ? { hosts } : {}),
       ...(Object.keys(ops).length ? { ops } : {}),

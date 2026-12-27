@@ -97,6 +97,8 @@ export interface BuildReview {
     keys: { name: string; description: string }[];
     signIn?: true;
     model?: ModelRequirement;
+    /** In a view: every secret the version declares when it has two or more, in their order, for each to be numbered as Allowed to numbers them. */
+    secretNames?: string[];
     /** In a view: why a model it asks for can't run yet. */
     modelProblem?: string;
     /** In a view: for a host a setting names (`host:config:NAME`) whose value is set already, the host it gives (else the card's field says). */
