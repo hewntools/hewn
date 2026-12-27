@@ -51,21 +51,9 @@ function noteDate(iso) {
   return (iso.slice(0, 4) === localToday().slice(0, 4) ? noteDayMonth : noteDayMonthYear).format(new Date(utcOf(iso)));
 }
 
-// A price in the currency of the region the browser's language names (en-GB, sv-SE). A plain number when it names
-// none (a bare "en"), or one whose currency isn't known here: prices are kept without a currency.
-const CURRENCY = {
-  SE: "SEK", NO: "NOK", DK: "DKK", IS: "ISK", GB: "GBP", US: "USD", CA: "CAD", AU: "AUD", NZ: "NZD", CH: "CHF",
-  JP: "JPY", CN: "CNY", IN: "INR", PL: "PLN", CZ: "CZK", HU: "HUF", MX: "MXN", BR: "BRL", ZA: "ZAR", KR: "KRW", SG: "SGD",
-  ...Object.fromEntries(["AT", "BE", "CY", "DE", "EE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PT", "SI", "SK"].map((r) => [r, "EUR"])),
-};
-const moneyFmt = (() => {
-  let region = "";
-  try { region = new Intl.Locale(navigator.language).region ?? ""; } catch {}
-  const currency = CURRENCY[region];
-  return currency
-    ? new Intl.NumberFormat(undefined, { style: "currency", currency, minimumFractionDigits: 0, maximumFractionDigits: 2 })
-    : new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
-})();
+// A price as a plain number: prices are kept without a currency, and the browser's region is no guide to the one the
+// owner meant (450 kr isn't $450).
+const moneyFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 const MONTHS = Array.from({ length: 12 }, (_, i) =>
   new Intl.DateTimeFormat(undefined, { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2000, i, 1))));
 
@@ -191,11 +179,14 @@ function readBirthday(form) {
   if (!m || !d) throw new Error("Pick both a month and a day for the birthday, or leave it empty.");
   const p = (n) => String(n).padStart(2, "0");
   const md = `${p(Number(m))}-${p(Number(d))}`;
-  if (y) {
-    if (!/^\d{4}$/.test(y)) throw new Error("The year needs four digits.");
-    return `${y}-${md}`;
+  if (y && !/^\d{4}$/.test(y)) throw new Error("The year needs four digits.");
+  // A day the month doesn't have (April 31, or February 29 in a year that isn't a leap year) says so: saving it
+  // again wouldn't help.
+  const days = new Date(Date.UTC(y ? Number(y) : 2000, Number(m), 0)).getUTCDate();
+  if (!Number.isInteger(Number(d)) || Number(d) < 1 || Number(d) > days) {
+    throw new Error(y && Number(m) === 2 && Number(d) === 29 ? `${MONTHS[1]} 29 doesn't exist in ${y}.` : `${MONTHS[Number(m) - 1]} ${Number(d)} doesn't exist.`);
   }
-  return md;
+  return y ? `${y}-${md}` : md;
 }
 
 // ---------------------------------------------------------------- state and rendering
