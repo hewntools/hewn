@@ -94,6 +94,19 @@ function endProblem(sql: string): string | undefined {
  * Why older code might not run on state migrated for a newer version: statements that make
  * rows written by old code invalid. Migrations are additive, so this is a short list.
  */
+/** Why a rollback past these migrations breaks older code, as reasons the web client puts in words: each once (#784). */
+export type RollbackReason = "not-null" | "rename" | "unique";
+export function rollbackReasons(later: Migration[]): RollbackReason[] {
+  const out = new Set<RollbackReason>();
+  for (const m of later)
+    for (const stmt of m.sql.split(";").map((s) => s.trim()).filter(Boolean)) {
+      if (/\balter\s+table\b[\s\S]*\badd\s+(column\s+)?[\s\S]*\bnot\s+null\b/i.test(stmt) && !/\bdefault\b/i.test(stmt)) out.add("not-null");
+      else if (/\brename\b/i.test(stmt)) out.add("rename");
+      else if (/\bcreate\s+unique\s+index\b/i.test(stmt)) out.add("unique");
+    }
+  return [...out];
+}
+
 export function rollbackProblems(later: Migration[]): string[] {
   const out: string[] = [];
   for (const m of later) {

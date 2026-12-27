@@ -105,7 +105,7 @@ describe("hosted: tools' model calls go to the host, through the supervisor", ()
     assert.equal(allowanceAsked.at(-1), "Bearer host-token", "with the builder's token, from the supervisor");
     const notice = (await web("/api/inbox")).needs.find((n: { id: string }) => n.id === "allowance");
     assert.equal(notice?.severity, "warn");
-    assert.match(notice.detail, /^85% of 2000 used · they renew on (30 Nov|1 Dec)$/);
+    assert.match(notice.detail, /^85% of 2000 used, and they renew on (30 Nov|1 Dec)$/);
     // The service fails after a good answer: the last one is kept.
     allowance = { status: 500, body: { error: "down" } };
     assert.equal((await web("/api/models?fresh=1")).host.allowance.used, 1700);

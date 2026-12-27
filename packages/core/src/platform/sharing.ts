@@ -41,6 +41,8 @@ export interface ShareCheck {
   id: string;
   name: string;
   version: number;
+  /** The number the owner sees on it, and that the file carries (#784): `version` is Hewn's own (`hewn share --version`). */
+  shown: number;
   versions: number[];
   files: number;
   findings: Finding[];
@@ -277,6 +279,7 @@ export class Sharing extends Domain {
       id: capabilityId,
       name: cap.displayName ?? cap.name,
       version: v,
+      shown: this.platform.shownNumber(capabilityId, v),
       versions: this.registry.versions(capabilityId).map((x) => x.version),
       files: Object.keys(files).length,
       findings,
@@ -328,12 +331,12 @@ export class Sharing extends Domain {
   async shareBundle(owner: Agent, capabilityId: string, version?: number): Promise<{ name: string; bundle: Uint8Array }> {
     const check = refuseBlocked(await this.shareCheck(owner, capabilityId, version));
     this.registry.setKv(licenseKey(capabilityId), check.license.id);
-    this.registry.addLifecycleEvent(capabilityId, "share", `v${check.version} as a file${licenseWords(check.license.id)}`, owner.id);
+    this.registry.addLifecycleEvent(capabilityId, "share", `v${this.platform.shownNumber(capabilityId, check.version)} as a file${licenseWords(check.license.id)}`, owner.id);
     return this.packShare(capabilityId, check.version);
   }
 
   /**
-   * A version as a bundle, with the sidecar saying which tool and version it is, under its license: the manifest's
+   * A version as a bundle, with the sidecar saying which tool and version it is (the number the owner sees, #784), under its license: the manifest's
    * `license` (with ABI 2.7) and a LICENSE file with the copyright line; all rights reserved writes neither.
    */
   private async packShare(capabilityId: string, version: number): Promise<{ name: string; bundle: Uint8Array }> {
@@ -348,7 +351,7 @@ export class Sharing extends Domain {
     const original = files.LICENSE ? text(files.LICENSE) : undefined;
     const file = license.id === NO_LICENSE ? undefined : licenseFile(license.id, { year: new Date().getUTCFullYear(), toolName: manifest.name, ...(license.holder && !license.elsewhere ? { holder: license.holder } : {}) });
     if (file && (!original || license.id !== row.manifest.license)) files.LICENSE = bytes(original ? `${file}\n\n${KEPT_LICENSE}\n\n${original}` : file);
-    const sidecar: Sidecar = { format: BUNDLE_FORMAT, hewn: this.platform.version ?? "dev", abi: abiOf(manifest), exportedAt: new Date().toISOString(), tool: { id: capabilityId, version, hash: row.contentHash } };
+    const sidecar: Sidecar = { format: BUNDLE_FORMAT, hewn: this.platform.version ?? "dev", abi: abiOf(manifest), exportedAt: new Date().toISOString(), tool: { id: capabilityId, version: this.platform.shownNumber(capabilityId, version), hash: row.contentHash } };
     return { name: `${capabilityId}.hewn.zip`, bundle: packBundle(files, sidecar) };
   }
 
@@ -368,7 +371,7 @@ export class Sharing extends Domain {
     const id = randomToken(9);
     this.registry.insertShareLink({ id, tokenHash: sha256(token), capabilityId, version: check.version, expiresAt: days === null ? null : new Date(Date.now() + days * 86400_000).toISOString() });
     this.registry.setKv(licenseKey(capabilityId), check.license.id);
-    this.registry.addLifecycleEvent(capabilityId, "share", `v${check.version} as a link (${days === null ? "until revoked" : `${days} ${days === 1 ? "day" : "days"}`})${licenseWords(check.license.id)}`, owner.id);
+    this.registry.addLifecycleEvent(capabilityId, "share", `v${this.platform.shownNumber(capabilityId, check.version)} as a link (${days === null ? "until revoked" : `${days} ${days === 1 ? "day" : "days"}`})${licenseWords(check.license.id)}`, owner.id);
     return { token, link: this.registry.shareLinks(capabilityId).find((l) => l.id === id)! };
   }
 
@@ -386,7 +389,7 @@ export class Sharing extends Domain {
     const link = this.registry.shareLinks(capabilityId).find((l) => l.id === id);
     if (!link) throw new PlatformError("not_found", "That link has stopped already (revoked or expired).");
     this.registry.revokeShareLinks(capabilityId, id);
-    this.registry.addLifecycleEvent(capabilityId, "share", `link to v${link.version} revoked`, owner.id);
+    this.registry.addLifecycleEvent(capabilityId, "share", `link to v${this.platform.shownNumber(capabilityId, link.version)} revoked`, owner.id);
   }
 
   /**
@@ -435,12 +438,12 @@ export class Sharing extends Domain {
       const m = this.registry.getVersion(c.id, c.activeVersion!)?.manifest;
       for (const s of m?.requires?.secrets ?? []) {
         const value = this.secrets.get(c.id, s.name);
-        if (value) out.push({ value, label: `your ${name} key (${s.name})`, kind: "secret" });
+        if (value) out.push({ value, label: `your ${name} secret (${s.name})`, kind: "secret" });
       }
     }
     for (const p of MODEL_PROVIDERS) {
       const value = this.secrets.get(MODEL_KEYS, p);
-      if (value) out.push({ value, label: `your ${p === "openai" ? "OpenAI" : p === "openrouter" ? "OpenRouter" : "Anthropic"} API key`, kind: "secret" });
+      if (value) out.push({ value, label: `your ${p === "openai" ? "OpenAI" : p === "openrouter" ? "OpenRouter" : "Anthropic"} secret`, kind: "secret" });
     }
     return out;
   }
@@ -901,7 +904,7 @@ function refuseBlocked(check: ShareCheck): ShareCheck {
   if (check.blocked?.kind === "secret" || check.blocked?.kind === "key") {
     const keys = check.findings.filter((f) => f.blocks);
     const what = (f: Finding) => (f.kind === "secret" ? `is ${f.label}` : `${f.label[0].toLowerCase()}${f.label.slice(1)}`);
-    throw new PlatformError("conflict", `${keys.map((f) => `${f.file}:${f.line} ${what(f)}`).join("; ")}. Remove ${keys.length > 1 ? "them" : "it"}, then share again${keys.some((f) => f.kind !== "secret") ? " (an app with a key in it doesn't install anywhere)" : ""}.`, { blocked: check.blocked });
+    throw new PlatformError("conflict", `${keys.map((f) => `${f.file}:${f.line} ${what(f)}`).join(", ")}, so remove ${keys.length > 1 ? "them" : "it"} and share again${keys.some((f) => f.kind !== "secret") ? " (an app with a secret in it doesn't install anywhere)" : ""}.`, { blocked: check.blocked });
   }
   if (check.blocked?.kind === "no-sample") throw new PlatformError("conflict", `${check.id} has no sample data (${SAMPLE_FILE}), and an app needs it to be shared. Ask the builder to add some, or write it yourself.`, { blocked: check.blocked });
   return check;

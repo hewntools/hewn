@@ -401,7 +401,7 @@
     }
   },
   {
-    "name": "an issue's number needs its repo",
+    "name": "an issue number needs the repository too",
     "operation": "mark_seen",
     "input": {
       "number": 3

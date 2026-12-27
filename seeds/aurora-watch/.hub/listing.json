@@ -13,14 +13,14 @@
     },
     {
       "version": 2,
-      "line": "Find your place by its name",
+      "line": "Find your place by name",
       "date": "2026-12-26"
     }
   ],
   "summary": {
     "message": "See each evening whether it's worth looking for the aurora where you are.",
-    "keeps": "Your place (a name, coordinates and its time zone), one rated forecast per night and the last answers from NOAA and MET Norway are kept in the app.",
-    "reaches": "Requests go to NOAA for the Kp forecast, with nothing about you in them, and to MET Norway with your place's coordinates rounded to two decimals (about a kilometre). A place you search for goes to Open-Meteo by its name, and typed coordinates go there, rounded the same way, for their time zone.",
+    "keeps": "Your place (a name, coordinates and a time zone), one rated forecast per night and the last answers from NOAA and MET Norway are kept in the app.",
+    "reaches": "Requests go to NOAA for the Kp forecast, with nothing about you in them, and to MET Norway with the coordinates of your place rounded to two decimals (about a kilometre). A place you search for goes to Open-Meteo by name, and typed coordinates go there, rounded the same way, for their time zone.",
     "findings": [
       {
         "kind": "warn",
