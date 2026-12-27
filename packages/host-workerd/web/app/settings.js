@@ -7,7 +7,7 @@ import { addPasskey, knownPasskeys, passkeyError, passkeysSupported } from "../p
 import { deviceName } from "./add-passkey.js";
 import { addSheet, agentModelsSheet, agentTileOf, buildJobs, builderFetchButton, jobPicker, modelSheet, providerTile, watchBuilder } from "./agents.js";
 import { applyTheme, THEME_KEY } from "./appearance.js";
-import { brandTile, browserZone, hewnMachine, hues, routeAgain, sandboxNotice, setSettings, settings, shortcutsDialog, stillHere, topBar, view } from "./frame.js";
+import { brandTile, browserLocale, browserZone, hewnMachine, hues, routeAgain, sandboxNotice, setSettings, settings, shortcutsDialog, stillHere, topBar, view } from "./frame.js";
 import { buildsChosen, jobModelOf, modelWords } from "./home.js";
 import { allowanceWords, creditWords, modelsPage, PROVIDERS, usd } from "./models.js";
 import { instructionsSheet } from "./tool-actions.js";
@@ -83,6 +83,7 @@ async function generalSection() {
   const theme = localStorage.getItem(THEME_KEY) ?? "system";
   const appearance = segmented([["system", "System"], ["dark", "Dark"], ["light", "Light"]], theme, (v) => (v === "system" ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, v), applyTheme(v)), { label: "Appearance" });
   const zone = s.timeZone ?? browserZone();
+  const locale = s.locale ?? browserLocale() ?? "en-US";
   // How long an open Home nobody touches keeps asking for changes (home.js). Hosted: the host's, not shown.
   const idleOptions = [[0, "Always"], [10, "10 minutes"], [30, "30 minutes"], [60, "1 hour"]];
   const idle = h("select", { class: "setting-select", "aria-label": "Home keeps updating" }, idleOptions.map(([v, l]) => h("option", { value: v, selected: v === (s.homeIdleMinutes ?? 0) }, l)));
@@ -95,6 +96,7 @@ async function generalSection() {
       // Under its word on a phone: beside it, the choice cuts "Appearance" off on a narrow one.
       h("div", { class: "setting stack-narrow" }, h("div", { class: "grow" }, h("span", {}, "Appearance")), appearance),
       setting("Time zone", zone, h("button", { class: "sm", onclick: () => timeZoneSheet(zone) }, "Change…")),
+      setting("Dates", dateExample(locale), h("button", { class: "sm", onclick: () => datesSheet(locale) }, "Change…")),
       !s.hosted && setting("Home keeps updating", "How long an open Home nobody touches keeps showing changes", idle),
       // Hosted: the host runs the sandbox.
       !s.hosted && setting("Sandbox", "Confines app code and its network access", sandbox),
@@ -113,6 +115,65 @@ function timeZoneSheet(current) {
         h("label", { class: "field" }, h("span", { class: "label" }, "Time zone"), select),
         h("button", { class: "link self-start", onclick: () => (select.value = browserZone()) }, `Use this browser's (${browserZone()})`),
         sheetActions(h("button", { onclick: () => close() }, "Cancel"), h("button", { class: "primary", onclick: () => (close(), saveSettings({ timeZone: select.value }, `Time zone: ${select.value}`)) }, "Save")),
+      ];
+    },
+  });
+}
+
+/** A date and a time as `locale` writes them: today at 18:00 ("27 Dec 2026, 18:00", "Dec 27, 2026, 6:00 PM"). */
+function dateExample(locale) {
+  const at = new Date();
+  at.setHours(18, 0, 0, 0);
+  const h24 = /^h2[34]$/.test(new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle ?? "");
+  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric", hour: h24 ? "2-digit" : "numeric", minute: "2-digit" }).format(at);
+}
+
+/** Common ways to write dates, after the one set now and the browser's own. */
+const COMMON_LOCALES = ["en-US", "en-GB", "en-AU", "en-CA", "en-IN", "sv-SE", "da-DK", "nb-NO", "fi-FI", "de-DE", "nl-NL", "fr-FR", "es-ES", "es-MX", "it-IT", "pt-PT", "pt-BR", "pl-PL", "cs-CZ", "ja-JP", "ko-KR", "zh-CN"];
+
+/**
+ * The languages to pick from, each once: the one set now, English for this browser's region (the default), the
+ * browser's own languages, and the common ones. Hewn's words are English: a date in another language makes mixed
+ * sentences, which is the owner's pick to make.
+ */
+function dateLocales(current) {
+  const tags = [current, browserLocale(), ...(navigator.languages ?? []), ...COMMON_LOCALES].filter(Boolean).flatMap((t) => {
+    try {
+      return Intl.getCanonicalLocales(t);
+    } catch {
+      return [];
+    }
+  });
+  return [...new Set(tags)];
+}
+
+/** Settings › General › Dates: the language apps write dates and times in (ctx.locale). */
+function datesSheet(current) {
+  const name = (tag) => {
+    try {
+      return new Intl.DisplayNames([tag], { type: "language" }).of(tag) ?? tag;
+    } catch {
+      return tag;
+    }
+  };
+  return formSheet({
+    title: "Dates",
+    sub: "Apps write dates and times this way, in what they show and send.",
+    build: (close) => {
+      const select = h("select", { "aria-label": "Dates" }, dateLocales(current).map((t) => h("option", { value: t, selected: t === current }, `${dateExample(t)} (${name(t)})`)));
+      const here = browserLocale();
+      const region = (() => {
+        try {
+          return new Intl.DisplayNames(["en"], { type: "region" }).of(new Intl.Locale(here).region);
+        } catch {
+          return undefined;
+        }
+      })();
+      return [
+        h("label", { class: "field" }, h("span", { class: "label" }, "Dates"), select),
+        // Only while another language is set: with the default set, it would offer what's already picked.
+        here && here !== current && h("button", { class: "link self-start", onclick: () => (select.value = here) }, region ? `Use English for ${region} (${dateExample(here)})` : `Use English (${dateExample(here)})`),
+        sheetActions(h("button", { onclick: () => close() }, "Cancel"), h("button", { class: "primary", onclick: () => (close(), saveSettings({ locale: select.value }, `Dates: ${dateExample(select.value)}`)) }, "Save")),
       ];
     },
   });

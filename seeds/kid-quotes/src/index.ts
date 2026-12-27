@@ -4,7 +4,8 @@ type Db = {
   prepare(sql: string): { run(...p: unknown[]): { changes: number; lastInsertRowid: number }; all(...p: unknown[]): any[]; get(...p: unknown[]): any };
   transaction<T>(fn: () => T): T;
 };
-type Ctx = { db: Db };
+/** What an operation gets: its database, and the owner's time zone and language (ABI 2.9). */
+type Ctx = { db: Db; timeZone?: string; locale?: string };
 
 type KidRow = { id: number; name: string; birthdate: string | null };
 type QuoteRow = {
@@ -18,16 +19,15 @@ type QuoteRow = {
   created_at: string;
 };
 
-const TZ: string | undefined = undefined; // the runtime's own zone: tools don't get the owner's time zone yet
 const WIDGET_MAX = 280;
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 // ---------- dates ----------
 
-function today(): string {
+/** Today in `timeZone` (the owner's, ctx.timeZone; without one, the runtime's), else in UTC. */
+function today(timeZone?: string): string {
   const now = new Date();
   try {
-    const parts = new Intl.DateTimeFormat("en-US", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
     const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
     const s = `${get("year")}-${get("month")}-${get("day")}`;
     if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
@@ -155,15 +155,17 @@ function checkAge(kid: KidRow, saidOn: string) {
 
 // ---------- widget ----------
 
-function attribution(r: QuoteRow): string {
-  const [y, m] = parts(r.said_on);
+/** The month a quote was said in `locale`: "March 2025" (en-US, version 1's), "mars 2025" (sv-SE). */
+const monthYear = (date: string, locale = "en-US") => new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${date.slice(0, 7)}-15T00:00:00Z`));
+
+function attribution(r: QuoteRow, locale?: string): string {
   const age = formatAge(r.birthdate, r.said_on);
-  return [r.kid_name, age, `${MONTHS[m - 1]} ${y}`].filter(Boolean).join(", ");
+  return [r.kid_name, age, monthYear(r.said_on, locale)].filter(Boolean).join(", ");
 }
 
-/** The widget line: '"…" — Name, 4 y 7 m, March 2025'. */
-export function widgetText(r: QuoteRow): string {
-  return `"${r.text}" — ${attribution(r)}`;
+/** The widget line: '"…" — Name, 4 y 7 m, March 2025', its month in `locale` (the owner's; en-US for version 1). */
+export function widgetText(r: QuoteRow, locale?: string): string {
+  return `"${r.text}" — ${attribution(r, locale)}`;
 }
 
 export function fitsWidget(r: QuoteRow): boolean {
@@ -193,7 +195,7 @@ export const operations = {
     const name = input.name.trim().replace(/\s+/g, " ");
     if (!name) throw new Error("name can't be empty");
     const birthdate = input.birthdate ? checkDate(input.birthdate, "birthdate") : null;
-    if (birthdate && birthdate > today()) throw new Error("birthdate can't be in the future");
+    if (birthdate && birthdate > today(ctx.timeZone)) throw new Error("birthdate can't be in the future");
     if (db.prepare("SELECT 1 FROM kids WHERE name = ? COLLATE NOCASE").get(name)) {
       throw new Error(`A kid named '${name}' already exists`);
     }
@@ -215,7 +217,7 @@ export const operations = {
       birthdate: k.birthdate,
       quote_count: k.quote_count,
       last_quote_at: k.last_quote_at ?? null,
-      age: formatAge(k.birthdate, today()),
+      age: formatAge(k.birthdate, today(ctx.timeZone)),
     }));
   },
 
@@ -223,7 +225,7 @@ export const operations = {
     const { db } = ctx;
     const text = cleanText(input.text);
     const kid = findKid(db, input.kid);
-    const saidOn = input.said_on ? checkDate(input.said_on, "said_on") : today();
+    const saidOn = input.said_on ? checkDate(input.said_on, "said_on") : today(ctx.timeZone);
     checkAge(kid, saidOn);
     const r = db
       .prepare("INSERT INTO quotes (kid_id, text, context, said_on, created_at) VALUES (?, ?, ?, ?, ?)")
@@ -301,7 +303,7 @@ export const operations = {
   },
 
   "on_this_day@1": (input: { date?: string }, ctx: Ctx) => {
-    const date = input.date ? checkDate(input.date, "date") : today();
+    const date = input.date ? checkDate(input.date, "date") : today(ctx.timeZone);
     const rows = ctx.db.prepare(`${QUOTE_SELECT} WHERE q.said_on < ? ORDER BY q.said_on DESC, q.id DESC`).all(date) as QuoteRow[];
     const quotes = rows
       .map((r) => ({ r, years_ago: yearsAgoOnThisDay(r.said_on, date) }))
@@ -312,7 +314,7 @@ export const operations = {
 
   "next_widget_quote@1": (input: { date?: string }, ctx: Ctx) => {
     const { db } = ctx;
-    const date = input.date ? checkDate(input.date, "date") : today();
+    const date = input.date ? checkDate(input.date, "date") : today(ctx.timeZone);
     return db.transaction(() => {
       const current = currentQuoteId(db);
       const fitting = fittingQuotes(db);
@@ -354,54 +356,61 @@ export const operations = {
   },
 
   // The widget Kid Quotes draws itself (ui/widgets/kid_quote.html): this returns what fills it, and its plain words.
-  "widget_kid_quote@1": (input: { date?: string }, ctx: Ctx) => {
-    const { db } = ctx;
-    const date = input.date && isDate(input.date) ? input.date : today();
-    const current = currentQuoteId(db);
-    let row = current !== null ? getQuoteRow(db, current) : undefined;
-    if (row && !fitsWidget(row)) row = undefined;
-    if (!row) row = fittingQuotes(db)[0];
-    if (!row) return { text: "Add the first quote", quote: null };
-    const years = yearsAgoOnThisDay(row.said_on, date);
-    const total = db.prepare("SELECT COUNT(*) AS n FROM quotes").get().n;
-    const caption =
-      years !== null
-        ? `On this day, ${years} ${years === 1 ? "year" : "years"} ago`
-        : `${total} ${total === 1 ? "quote" : "quotes"} saved`;
-    const [y, m] = parts(row.said_on);
-    // A kid's colour is its slot on the page: the same five, in the order the kids were added.
-    const slot = (id: number) => (((id - 1) % 5) + 5) % 5;
-    // Growing up, in their words: each kid's line runs from their birth (or first quote) to today, a dot per quote.
-    const kids = db.prepare("SELECT id, name, birthdate FROM kids ORDER BY id").all() as KidRow[];
-    const quotes = db.prepare("SELECT id, kid_id, said_on FROM quotes ORDER BY said_on").all() as { id: number; kid_id: number; said_on: string }[];
-    const day = (s: string) => dayNumber(...parts(s));
-    const lives = kids
-      .map((k) => {
-        const own = quotes.filter((q) => q.kid_id === k.id && q.said_on <= date);
-        const from = k.birthdate ?? own[0]?.said_on;
-        if (!from) return null;
-        const span = Math.max(1, day(date) - day(from));
-        return { slot: slot(k.id), name: k.name, dots: own.map((q) => ({ at: Math.round(Math.min(100, Math.max(0, ((day(q.said_on) - day(from)) / span) * 100)) * 10) / 10, cur: q.id === row.id })) };
-      })
-      .filter((l) => l !== null && l.dots.length)
-      .slice(0, 4);
-    return {
-      text: widgetText(row),
-      quote: {
-        text: row.text,
-        kid: row.kid_name,
-        // The first grapheme, so a name that starts with an emoji or an accent shows whole.
-        initial: (new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(row.kid_name.trim())[Symbol.iterator]().next().value?.segment ?? "").toUpperCase(),
-        age: formatAge(row.birthdate, row.said_on),
-        when: `${MONTHS[m - 1]} ${y}`,
-        context: row.context,
-        slot: slot(row.kid_id),
-        size: row.text.length <= 48 ? "short" : row.text.length > 120 ? "long" : "",
-      },
-      caption,
-      // Another quote only when there's another that fits the widget.
-      more: fittingQuotes(db).length > 1,
-      lives,
-    };
-  },
+  "widget_kid_quote@1": (input: { date?: string }, ctx: Ctx) => kidQuoteWidget(input, ctx, "en-US", false),
+
+  // The same widget with the quote's date as a date (`said_on`, ABI 2.9): its layout's <time> writes the month out in
+  // the reader's language. Its plain words are in the owner's (ctx.locale).
+  "widget_kid_quote@2": (input: { date?: string }, ctx: Ctx) => kidQuoteWidget(input, ctx, ctx.locale, true),
 };
+
+/** The quote widget's data, its words in `locale`, and the quote's date as a date too, for a layout's <time>. */
+function kidQuoteWidget(input: { date?: string }, ctx: Ctx, locale: string | undefined, withDate: boolean) {
+  const { db } = ctx;
+  const date = input.date && isDate(input.date) ? input.date : today(ctx.timeZone);
+  const current = currentQuoteId(db);
+  let row = current !== null ? getQuoteRow(db, current) : undefined;
+  if (row && !fitsWidget(row)) row = undefined;
+  if (!row) row = fittingQuotes(db)[0];
+  if (!row) return { text: "Add the first quote", quote: null };
+  const years = yearsAgoOnThisDay(row.said_on, date);
+  const total = db.prepare("SELECT COUNT(*) AS n FROM quotes").get().n;
+  const caption =
+    years !== null
+      ? `On this day, ${years} ${years === 1 ? "year" : "years"} ago`
+      : `${total} ${total === 1 ? "quote" : "quotes"} saved`;
+  // A kid's colour is its slot on the page: the same five, in the order the kids were added.
+  const slot = (id: number) => (((id - 1) % 5) + 5) % 5;
+  // Growing up, in their words: each kid's line runs from their birth (or first quote) to today, a dot per quote.
+  const kids = db.prepare("SELECT id, name, birthdate FROM kids ORDER BY id").all() as KidRow[];
+  const quotes = db.prepare("SELECT id, kid_id, said_on FROM quotes ORDER BY said_on").all() as { id: number; kid_id: number; said_on: string }[];
+  const day = (s: string) => dayNumber(...parts(s));
+  const lives = kids
+    .map((k) => {
+      const own = quotes.filter((q) => q.kid_id === k.id && q.said_on <= date);
+      const from = k.birthdate ?? own[0]?.said_on;
+      if (!from) return null;
+      const span = Math.max(1, day(date) - day(from));
+      return { slot: slot(k.id), name: k.name, dots: own.map((q) => ({ at: Math.round(Math.min(100, Math.max(0, ((day(q.said_on) - day(from)) / span) * 100)) * 10) / 10, cur: q.id === row.id })) };
+    })
+    .filter((l) => l !== null && l.dots.length)
+    .slice(0, 4);
+  return {
+    text: widgetText(row, locale),
+    quote: {
+      text: row.text,
+      kid: row.kid_name,
+      // The first grapheme, so a name that starts with an emoji or an accent shows whole.
+      initial: (new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(row.kid_name.trim())[Symbol.iterator]().next().value?.segment ?? "").toUpperCase(),
+      age: formatAge(row.birthdate, row.said_on),
+      when: monthYear(row.said_on, locale),
+      ...(withDate ? { said_on: row.said_on } : {}),
+      context: row.context,
+      slot: slot(row.kid_id),
+      size: row.text.length <= 48 ? "short" : row.text.length > 120 ? "long" : "",
+    },
+    caption,
+    // Another quote only when there's another that fits the widget.
+    more: fittingQuotes(db).length > 1,
+    lives,
+  };
+}

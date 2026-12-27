@@ -11,6 +11,9 @@ type Ctx = {
   db: DatabaseSync;
   call: (capability: string, operation: string, input: unknown) => Promise<unknown>;
   caller?: { kind: string; id: string };
+  /** The owner's time zone and language (ABI 2.9): the brief's day and times are written in them. */
+  timeZone?: string;
+  locale?: string;
 };
 type Line = { tool: string; tool_name: string; id: string; label: string; text: string; on: boolean };
 type SentRow = { id: number; at: string; text: string; lines: number; by: string; to_name: string | null; error: string | null };
@@ -29,7 +32,10 @@ const MAX_TEXT = 300;
 const MAX_MESSAGE = 4096;
 const LINE_ID = /^[a-z][a-z0-9_]{0,39}$/;
 
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** The day (YYYY-MM-DD) an instant falls on in `timeZone` (the owner's; without one, the runtime's). */
+const dayIn = (d: Date, timeZone?: string) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+/** Whether `locale` writes the hour on a 24-hour clock: then it's 2-digit ("07:05"), as a clock reads. */
+const h24 = (locale?: string) => /^h2[34]$/.test(new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle ?? "");
 /** One line of at most `max` characters, cut between characters, never inside one (an emoji is two UTF-16 units). */
 const oneLine = (s: unknown, max: number) => [...String(s ?? "").replace(/\s+/g, " ").trim()].slice(0, max).join("");
 
@@ -104,7 +110,7 @@ async function build(ctx: Ctx) {
     return { id: t.id, name: t.name, answered: answers[i] !== null };
   });
   const on = lines.filter((l) => l.on);
-  const day = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const day = now.toLocaleDateString(ctx.locale, { weekday: "long", day: "numeric", month: "long", timeZone: ctx.timeZone });
   // Each row twice: as Telegram shows it (`text`, what's kept and counted) and as it's sent (`html`).
   const rows: Row[] = [plain(`Your brief for ${day}.`), plain("")];
   // A Telegram message holds 4096 characters, counted as it shows them (tags don't count, an entity is one): whole
@@ -124,7 +130,7 @@ async function build(ctx: Ctx) {
     tool = l.tool;
   }
   if (!on.length) rows.push(quiet("Nothing from your apps today."));
-  return { date: iso(now), text: rows.map((r) => r.text).join("\n"), html: rows.map((r) => r.html).join("\n"), lines, tools, count: on.length };
+  return { date: dayIn(now, ctx.timeZone), text: rows.map((r) => r.text).join("\n"), html: rows.map((r) => r.html).join("\n"), lines, tools, count: on.length };
 }
 
 const byWord = (kind: string | undefined) => (kind === "schedule" ? "schedule" : kind === "agent" ? "agent" : kind === "capability" ? "tool" : "you");
@@ -171,18 +177,19 @@ export const operations = {
   },
 
   // The widget Daily Brief draws itself (ui/widgets/brief.html): the last brief, from what it stored.
-  "widget_brief@1"(_input: Record<string, never>, { db }: Ctx) {
+  "widget_brief@1"(_input: Record<string, never>, { db, timeZone, locale }: Ctx) {
     const last = db.prepare("SELECT id, at, text, lines, by, to_name, error FROM sent ORDER BY id DESC LIMIT 1").get() as SentRow | undefined;
     const lastSent = db.prepare("SELECT id, at, text, lines, by, to_name, error FROM sent WHERE error IS NULL ORDER BY id DESC LIMIT 1").get() as SentRow | undefined;
     if (!last) return { none: true, failed: false, ok: false, text: "No brief sent yet. Send one from Daily Brief, or schedule Send brief in Info › Schedules." };
     const when = (at: string) => {
       const d = new Date(at);
-      const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-      if (iso(d) === iso(new Date())) return `Today ${time}`;
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-      if (iso(d) === iso(yesterday)) return `Yesterday ${time}`;
-      return `${d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} ${time}`;
+      // In the owner's zone and language (ctx.timeZone, ctx.locale).
+      const time = d.toLocaleTimeString(locale, { hour: h24(locale) ? "2-digit" : "numeric", minute: "2-digit", timeZone });
+      const today = dayIn(new Date(), timeZone);
+      if (dayIn(d, timeZone) === today) return `Today ${time}`;
+      // The calendar day before today's (a day of 23 or 25 hours is still one day back).
+      if (dayIn(d, timeZone) === new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10)) return `Yesterday ${time}`;
+      return `${d.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short", timeZone })} ${time}`;
     };
     // The brief's own lines: the bullets, without the heading.
     const bullets = (lastSent?.text ?? "").split("\n").filter((l) => l.startsWith("• ")).map((l) => ({ t: l.slice(2) }));

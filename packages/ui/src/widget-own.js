@@ -17,7 +17,7 @@ const words = (s) => new Set(s.split(" "));
 const HTML_OK = words("div span p b i em strong small s u br hr ul ol li dl dt dd h1 h2 h3 h4 time sup sub img table thead tbody tr th td figure figcaption");
 const SVG_OK = words("svg g path circle ellipse rect line polyline polygon text tspan defs linearGradient radialGradient stop clipPath mask title desc");
 const ATTR_OK = words(
-  "class id style title role hidden lang dir alt width height data-tap " +
+  "class id style title role hidden lang dir alt width height data-tap datetime data-format " +
     "viewBox d cx cy r rx ry x y x1 y1 x2 y2 points fill stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset opacity fill-opacity stroke-opacity " +
     "transform offset stop-color stop-opacity gradientUnits gradientTransform clip-path mask text-anchor dominant-baseline font-size font-weight preserveAspectRatio pathLength dx dy",
 );
@@ -125,6 +125,53 @@ function copy(from, to, dropped) {
 }
 
 /**
+ * How a widget's `<time>` is written out (ABI 2.9): the spec's DATE_FORMATS, as Intl options (a test holds the two
+ * the same). The hour is 2-digit on a 24-hour clock ("07:05"), as a clock reads.
+ */
+export const DATE_FORMATS = {
+  weekday: { weekday: "long" },
+  "weekday-short": { weekday: "short" },
+  "weekday-narrow": { weekday: "narrow" },
+  "day-month": { day: "numeric", month: "short" },
+  "day-month-long": { day: "numeric", month: "long" },
+  "weekday-day-month": { weekday: "short", day: "numeric", month: "short" },
+  "month-year": { month: "short", year: "numeric" },
+  date: { day: "numeric", month: "short", year: "numeric" },
+  time: { hour: "numeric", minute: "2-digit" },
+  "date-time": { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" },
+};
+const PLAIN_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * A `<time>`'s value in words, in `locale`: a plain date as that day, an instant in `timeZone` (the owner's, which
+ * the host wrote it in). Null for one that isn't a date, a format that isn't listed, or an instant with no zone
+ * given (written in UTC it would be another hour): the host's words stay.
+ */
+export function dateWords(value, format, locale, timeZone) {
+  const plain = PLAIN_DATE.test(value);
+  if ((!plain && !INSTANT.test(value)) || !Object.hasOwn(DATE_FORMATS, format)) return null;
+  if (!plain && !timeZone) return null;
+  const at = new Date(plain ? `${value}T00:00:00Z` : value);
+  if (Number.isNaN(at.getTime())) return null;
+  try {
+    const options = { ...DATE_FORMATS[format], timeZone: plain ? "UTC" : timeZone };
+    if (options.hour && /^h2[34]$/.test(new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle ?? "")) options.hour = "2-digit";
+    return new Intl.DateTimeFormat(locale, options).format(at);
+  } catch {
+    return null;
+  }
+}
+
+/** Each `<time>` under `root` written again in `locale` (Home: the language set under Dates; a chat: the browser's), an instant in the owner's zone. */
+export function readerDates(root, timeZone, locale = navigator.language) {
+  for (const el of root.querySelectorAll("time[datetime][data-format]")) {
+    const words = dateWords(el.getAttribute("datetime"), el.getAttribute("data-format"), locale, timeZone);
+    if (words !== null) el.textContent = words;
+  }
+}
+
+/**
  * Draw a tool's own view (`{ html, css }`, its layout filled by Hewn) into `root`, replacing what's there, and its
  * CSS into `style` (a <style> element). Returns what was left out, each thing once: an element or an attribute that
  * isn't on the lists, or the CSS when it names an outside address.
@@ -139,6 +186,9 @@ export function drawOwn(root, style, view) {
   for (const el of parsed.head.children) dropped.push(`<${el.localName}>`);
   const out = document.createDocumentFragment();
   copy(parsed.body, out, dropped);
+  // Its dates, which the host wrote in the owner's language, in the reader's (ABI 2.9).
+  // In the language the view names (Home: the owner's Dates), else the reader's browser's (an agent's chat).
+  readerDates(out, view?.timeZone, typeof view?.locale === "string" && view.locale ? view.locale : navigator.language);
   root.replaceChildren(out);
   return [...new Set(dropped)];
 }

@@ -74,7 +74,7 @@ The `abi` field says which version of the contract the tool is written against. 
 | 2.6 | `config[].suggested` |
 | 2.7 | `license` (the host's to write, when the owner shares the tool) |
 | 2.8 | A widget's `layout` (a [widget the tool draws](#a-widget-the-tool-draws-since-28)), and the widget size `strip` |
-| 2.9 | `requires.capabilities[]` `optional`: [another tool it works with but doesn't need](#a-tool-it-can-do-without-since-29); `requires.secrets[]` `steps` and `afterSave`: [how to get the secret](#a-secrets-setup-steps-since-29) |
+| 2.9 | `requires.capabilities[]` `optional`: [another tool it works with but doesn't need](#a-tool-it-can-do-without-since-29); `requires.secrets[]` `steps` and `afterSave`: [how to get the secret](#a-secrets-setup-steps-since-29); `ctx.timeZone` and `ctx.locale`: [the owner's time zone and language](#ctx); a widget's `<time datetime data-format>`: [dates in a widget](#dates-in-a-widget-since-29) |
 
 Declare the lowest version whose features you use. The history is also in [`src/abi.ts`](src/abi.ts) (`ABI_HISTORY`).
 
@@ -155,6 +155,8 @@ Each handler gets `(input, ctx)`. The types are [`src/ctx.ts`](src/ctx.ts); `CTX
 | `caller` | 2.0 | Who made this call. |
 | `config` | 2.1 | The owner's values for the manifest's `config`, by name. |
 | `model` | 2.2 | `model.generate(request)`: a language model the host runs for the tool. |
+| `timeZone` | 2.9 | The owner's time zone, an IANA name (`"Europe/Stockholm"`). |
+| `locale` | 2.9 | The owner's language for dates and numbers, a BCP 47 tag (`"sv-SE"`). |
 
 - **`db`:** synchronous (no `await`): `exec(sql)`, `prepare(sql)` with `run(...params)` (returns `{ changes, lastInsertRowid }`), `all(...params)` and `get(...params)`, and `transaction(fn)`, which runs `fn` atomically and nests. Use `transaction` to group writes: `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `RELEASE` and `ATTACH` statements are not allowed in tool code. One statement binds at most 100 values (`?` parameters; a `?N` at most `?100`), a long `IN (?, …)` built from a list in the input included: save many rows with one prepared statement run once per row, or in chunks under the limit, inside one `transaction`, so the save is all or nothing (outside one, a call that fails keeps what it wrote before). The database is the tool's only state. The schema comes from [migrations](#migrations).
 - **`secrets`:** only names the manifest declares, only once the owner has granted them and given values. A missing value is simply absent.
@@ -163,6 +165,7 @@ Each handler gets `(input, ctx)`. The types are [`src/ctx.ts`](src/ctx.ts); `CTX
 - **`caller`:** `{ kind, id }`, for example `{ kind: "agent", id: "claude-code" }`, `{ kind: "capability", id: "weekly-review" }`, `{ kind: "ui", id: "ui:running-log" }`. Use it for provenance (a `source` column), not for authorization: the host has already authorized the call.
 - **`config`:** always present; empty when the manifest declares no config.
 - **`model`:** present only when the manifest declares ABI 2.2 or later and `requires.model`, the owner has granted it, and the call isn't a widget's. See [Using a model](#using-a-model-since-22).
+- **`timeZone`, `locale`:** what the owner set in Settings › General (time zone, and Dates), on every call. Count "today" in `timeZone` (`new Intl.DateTimeFormat("en-CA", { timeZone })` gives `YYYY-MM-DD`), not in the runtime's clock, which is UTC on a hosted Hewn. Write dates and numbers in words with `locale` (`toLocaleDateString(ctx.locale, …)`). Both are always valid: a bad setting falls back to `"UTC"` and `"en-US"`.
 
 ## Runtime
 
@@ -565,6 +568,26 @@ How a tap target looks and what it needs:
 - The model gets the plain words (`text`), never the markup.
 - The CSS reaches the layout's own elements and nothing else of the chat's page. `@keyframes` work, except one named like one of the host's own; `@font-face` and `@property` are left out.
 - A tap that runs an operation runs as the chat's agent, under its grants, so a destructive one waits for the owner. A tap that shows a hidden part works as on Home. A tap that opens the tool's screen gets no button: a chat has no screen of the tool's.
+
+#### Dates in a widget (since 2.9)
+
+A date or a time in a widget is a `<time>` the host writes out, so it reads the way the owner reads dates:
+
+```html
+<time datetime="{{due}}" data-format="day-month"></time>
+```
+
+- **`datetime`** holds a plain date (`"2026-12-27"`) or an instant (`"2026-12-27T17:00:00Z"`), filled from the data or written in the layout.
+- **`data-format`** says how it's written. Each is shown in `en-US`, then `en-GB`:
+  - `weekday`: Sunday. `weekday-short`: Sun. `weekday-narrow`: S.
+  - `day-month`: Dec 27, then 27 Dec. `day-month-long`: December 27, then 27 December. `weekday-day-month`: Sun, Dec 27, then Sun 27 Dec.
+  - `month-year`: Dec 2026. `date`: Dec 27, 2026, then 27 Dec 2026.
+  - `time`: 6:00 PM, then 18:00. `date-time`: Dec 27, 6:00 PM, then 27 Dec, 18:00.
+- **The words are the host's.** It writes them where it fills the layout, in the owner's language (`ctx.locale`), and an instant in the owner's time zone (`ctx.timeZone`). Where the widget is drawn, Hewn writes them again: on Home in the language set under Dates, in an agent's chat in the reader's browser language. What the layout puts inside the `<time>` is replaced, so leave it empty.
+- **A plain date has no time zone.** It is the same day wherever it's read. Send an instant only for a moment in time, such as when a task is due.
+- **Give it room.** The same date is longer in some languages ("27 déc." beside "Dec 27"). Leave space for the longest, or use a shorter format at a small size.
+
+Validation fails a `data-format` on anything but a `<time>`, an unknown format, a `<time>` without its `datetime`, and a `datetime` written in the layout that isn't a date or an instant. A version needs `"abi": "2.9"` to use them. The plain words (`text`) are the operation's own: write their dates with `ctx.locale` and `ctx.timeZone`.
 
 ### Views
 

@@ -4,7 +4,8 @@
 // edits or deletes a task.
 import type { DatabaseSync } from "node:sqlite";
 
-type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown> };
+/** What an operation gets: its database, calls to the connection, and the owner's time zone and language (ABI 2.9). */
+type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown>; timeZone?: string; locale?: string };
 
 /** A task as the Todoist connection gives it. */
 type TodoistTask = {
@@ -38,20 +39,29 @@ function knownZone(zone: unknown): string | undefined {
     return undefined;
   }
 }
+/**
+ * The owner's time zone (ctx.timeZone, ABI 2.9) for each call, kept with that call's own handle on the database
+ * (`operations` below), so whatever is passed the handle counts days in the right zone, and calls running at once each
+ * keep their own. (The zone a page sent before 0.5.0, kept in a row, isn't read any more.)
+ */
+const zones = new WeakMap<object, string | undefined>();
+const zoneOf = (db: DatabaseSync): string | undefined => zones.get(db);
 /** The day (YYYY-MM-DD) and time (HH:MM) of `at` in `zone` (the runtime's own when there is none). */
 function dayAndTime(at: Date, zone?: string): { day: string; time: string } {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(at);
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
   return { day: `${part("year")}-${part("month")}-${part("day")}`, time: `${part("hour")}:${part("minute")}` };
 }
-/**
- * The owner's time zone: the one their browser sent with a refresh (kept), else none (the runtime's, which is UTC on
- * the host). Today, overdue and a task's time are counted in it. A task's own zone isn't the owner's: a task fixed to
- * Tokyo's time says nothing about where the owner is.
- */
-function zoneOf(db: DatabaseSync): string | undefined {
-  const r = db.prepare("SELECT zone FROM list WHERE one = 1").get() as { zone: string | null };
-  return knownZone(r.zone);
+/** The instant a day (YYYY-MM-DD) and a time (HH:MM) are in `zone`, as ISO (Z): what a widget's <time> takes. */
+function instantIn(day: string, time: string, zone: string | undefined): string {
+  const guess = Date.parse(`${day}T${time}:00Z`);
+  // The zone's offset at that moment, from how the zone writes it; twice, so a change of offset that day is met.
+  const offset = (at: number) => {
+    const p = dayAndTime(new Date(at), zone);
+    return Date.parse(`${p.day}T${p.time}:00Z`) - Math.floor(at / 60000) * 60000;
+  };
+  const first = guess - offset(guess);
+  return new Date(guess - offset(first)).toISOString();
 }
 const today = (db: DatabaseSync) => dayAndTime(new Date(), zoneOf(db)).day;
 /**
@@ -173,12 +183,6 @@ function keep(db: DatabaseSync, list: TodoistTask[], projects: Map<string, strin
   db.prepare("UPDATE list SET tasks = ?, done = ?, refreshed_at = ?, saved = ?, error = NULL WHERE one = 1").run(JSON.stringify(rows), JSON.stringify(done), saved ? null : now(), saved ? 1 : 0);
 }
 
-/** Keep the time zone the owner's browser sent, when this runtime knows it. */
-function keepZone(db: DatabaseSync, input: unknown) {
-  const zone = knownZone((input as { timezone?: unknown } | null)?.timezone);
-  if (zone) db.prepare("UPDATE list SET zone = ? WHERE one = 1").run(zone);
-}
-
 /** Today's and overdue tasks from Todoist, all pages up to PAGES. */
 async function fetchTasks(ctx: Ctx): Promise<TodoistTask[]> {
   const out: TodoistTask[] = [];
@@ -220,9 +224,9 @@ function names(list: Task[], room: number): string {
   return `${out.join(", ")}${more ? ` and ${more} more` : ""}`;
 }
 
-export const operations = {
-  async "refresh@1"(input: { timezone?: string }, ctx: Ctx) {
-    keepZone(ctx.db, input);
+const ops = {
+  // `timezone`, which a page sent before 0.5.0, is taken and not used: the owner's comes with every call (ctx.timeZone).
+  async "refresh@1"(_input: { timezone?: string }, ctx: Ctx) {
     await refresh(ctx);
     return view(ctx.db);
   },
@@ -305,7 +309,7 @@ export const operations = {
       if (read === null) return { lines: [] };
       const readOn = dayAndTime(new Date(read), zone).day;
       if (readOn !== date) {
-        const on = new Intl.DateTimeFormat(undefined, { timeZone: zone, day: "numeric", month: "long" }).format(new Date(read));
+        const on = new Intl.DateTimeFormat(ctx.locale, { timeZone: zone, day: "numeric", month: "long" }).format(new Date(read));
         return { lines: [{ id: "today", label: "Due today", text: `Todoist couldn't be read for this brief, so today's tasks aren't here. The last list was read on ${on}.` }] };
       }
       list = tasks(ctx.db);
@@ -319,43 +323,74 @@ export const operations = {
   },
 
   // The widget Todoist Today draws itself (ui/widgets/today.html), from the kept list: a tick on it runs complete@1.
-  "widget_today@1"(_input: unknown, { db }: Ctx) {
-    const all = tasks(db);
-    const { refreshed_at, error, saved } = fetchState(db);
-    const done = kept(db).done.length;
-    const overdue = all.filter((t) => t.overdue).length;
-    const row = (t: Task) => ({ id: t.id, content: t.content, when: t.overdue ? "Overdue" : (t.time ?? ""), late: t.overdue, p: t.priority >= 2 ? `p${5 - t.priority}` : "" });
-    const rows = all.map(row);
-    const count = all.length;
-    const unread = refreshed_at === null && !saved;
-    // Todoist couldn't be read the last time, with a list kept from before: the list is drawn, with a line that says so.
-    const failed = !unread && !!error;
-    // When the kept list was read, as a person reads a date (#651: never ISO), in the owner's zone. A tool isn't told
-    // the owner's locale, so the format is the runtime's own.
-    const at = refreshed_at ? new Intl.DateTimeFormat(undefined, { timeZone: zoneOf(db), day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(refreshed_at)) : null;
-    const stale = failed ? ` Todoist couldn't be read the last time: ${error!.replace(/\.?$/, ".")} This is the list ${at ? `read on ${at}` : "saved here"}.` : "";
-    const text = unread
-      ? `Todoist hasn't been read yet${error ? `: ${error}` : "."}`
-      : count === 0
-        ? `Todoist Today: nothing due today or overdue.${done ? ` ${plural(done, "task")} done today.` : ""}`
-        : `Todoist Today${saved ? ", from a list saved here, not read from Todoist" : ""}: ${plural(count, "task")} for today${overdue ? `, ${overdue} of them overdue` : ""}. ${all.slice(0, 8).map((t) => `${t.content}${t.overdue ? " (overdue)" : ""}`).join(", ")}${count > 8 ? ` and ${count - 8} more` : ""}.`;
-    return {
-      count,
-      shown: unread ? "–" : String(count),
-      word: "left today",
-      overdue,
-      overdueWord: overdue ? `${overdue} overdue` : "",
-      none: !unread && count === 0,
-      unread,
-      failed,
-      done,
-      doneWord: done ? `${done} done today` : "",
-      top: rows[0] ?? null,
-      m: rows.slice(0, 3),
-      mMore: count > 3 ? `+${count - 3} more` : "",
-      l: rows.slice(0, 7),
-      lMore: count > 7 ? `+${count - 7} more` : "",
-      text: `${text}${stale}`.slice(0, 2000),
-    };
+  "widget_today@1"(_input: unknown, ctx: Ctx) {
+    return todayWidget(ctx, undefined, false);
+  },
+
+  // The same widget with a task's time as an instant (`at`, ABI 2.9): its layout's <time> writes it out in the reader's
+  // language, in the owner's zone. Its plain words are in the owner's (ctx.locale).
+  "widget_today@2"(_input: unknown, ctx: Ctx) {
+    return todayWidget(ctx, ctx.locale, true);
   },
 };
+
+/** The widget's data: its words in `locale` (the runtime's own for version 1), and (`withAt`, version 2) each row's time as an instant too. */
+function todayWidget({ db }: Ctx, locale: string | undefined, withAt: boolean) {
+  const all = tasks(db);
+  const { refreshed_at, error, saved } = fetchState(db);
+  const done = kept(db).done.length;
+  const overdue = all.filter((t) => t.overdue).length;
+  const row = (t: Task) => ({
+    id: t.id,
+    content: t.content,
+    when: t.overdue ? "Overdue" : (t.time ?? ""),
+    // A task at a time, not overdue: when it's due, for a layout of version 2's <time datetime="{{at}}" data-format="time">.
+    ...(withAt ? { at: !t.overdue && t.time ? instantIn(t.due_date, t.time, zoneOf(db)) : null } : {}),
+    late: t.overdue,
+    p: t.priority >= 2 ? `p${5 - t.priority}` : "",
+  });
+  const rows = all.map(row);
+  const count = all.length;
+  const unread = refreshed_at === null && !saved;
+  // Todoist couldn't be read the last time, with a list kept from before: the list is drawn, with a line that says so.
+  const failed = !unread && !!error;
+  // When the kept list was read, as a person reads a date (#651: never ISO), in the owner's zone and language.
+  const at = refreshed_at ? new Intl.DateTimeFormat(locale, { timeZone: zoneOf(db), day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(refreshed_at)) : null;
+  const stale = failed ? ` Todoist couldn't be read the last time: ${error!.replace(/\.?$/, ".")} This is the list ${at ? `read on ${at}` : "saved here"}.` : "";
+  const text = unread
+    ? `Todoist hasn't been read yet${error ? `: ${error}` : "."}`
+    : count === 0
+      ? `Todoist Today: nothing due today or overdue.${done ? ` ${plural(done, "task")} done today.` : ""}`
+      : `Todoist Today${saved ? ", from a list saved here, not read from Todoist" : ""}: ${plural(count, "task")} for today${overdue ? `, ${overdue} of them overdue` : ""}. ${all.slice(0, 8).map((t) => `${t.content}${t.overdue ? " (overdue)" : ""}`).join(", ")}${count > 8 ? ` and ${count - 8} more` : ""}.`;
+  return {
+    count,
+    shown: unread ? "–" : String(count),
+    word: "left today",
+    overdue,
+    overdueWord: overdue ? `${overdue} overdue` : "",
+    none: !unread && count === 0,
+    unread,
+    failed,
+    done,
+    doneWord: done ? `${done} done today` : "",
+    top: rows[0] ?? null,
+    m: rows.slice(0, 3),
+    mMore: count > 3 ? `+${count - 3} more` : "",
+    l: rows.slice(0, 7),
+    lMore: count > 7 ? `+${count - 7} more` : "",
+    text: `${text}${stale}`.slice(0, 2000),
+  };
+}
+
+/** Each operation with its own handle on the database, which carries the owner's zone (`zoneOf`). */
+export const operations = Object.fromEntries(
+  Object.entries(ops).map(([key, op]) => [
+    key,
+    (input: never, ctx: Ctx) => {
+      const db = new Proxy(ctx.db, { get: (t, k) => (typeof Reflect.get(t, k, t) === "function" ? Reflect.get(t, k, t).bind(t) : Reflect.get(t, k, t)) });
+      zones.set(db, knownZone(ctx.timeZone));
+      // The rest of ctx as it is: read through it, so nothing is read before the operation reads it.
+      return (op as (i: never, c: Ctx) => unknown)(input, Object.create(ctx, { db: { value: db } }));
+    },
+  ]),
+) as typeof ops;
