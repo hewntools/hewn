@@ -9,7 +9,7 @@ import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, keyName, kindPill, setUpText, perCall, providerKeyBlock, reachText, settingRow, signInDialog, tierModel, TIERS, wontRun };
+export { botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, inSentence, keyName, kindPill, secretLabel, setUpText, perCall, providerKeyBlock, reachText, settingExample, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
@@ -21,10 +21,18 @@ function grantText(i, all, { inSentence = false, tool = "" } = {}) {
     const verb = i.sideEffect === "read" ? "Read" : i.sideEffect === "destructive" ? "Change" : i.sideEffect === "missing" ? "Use" : "Write to";
     return h("span", { class: "row tight wrap" }, `${w(verb)} `, capRef(all.get(i.target), i.target));
   }
+  // A host from a setting is named by the setting's description ("Reach your Ghost site"), with the host once it's set.
+  if (i.kind === "host" && i.grant.startsWith("host:config:")) return h("span", {}, `${w("Reach")} ${siteWords(i.description, i.grant.slice(12), tool)}`, i.host && [" (", hostName(hostWords(i.host)), ")"]);
   if (i.kind === "host") return h("span", {}, `${w("Reach")} `, hostName(reachText(i.grant.slice(5), i.host)));
   if (i.kind === "model") return h("span", {}, w("Use a model"));
-  return h("span", {}, keyName(i.grant.slice(7), tool));
+  return h("span", {}, secretLabel(i.grant.slice(7), tool));
 }
+
+/**
+ * A connection's secret as Hewn names it: "Ghost secret", whatever the service calls it (the owner's ruling: secrets
+ * everywhere). The service's own words ("Admin API key") are for the steps. Without the app's name, its name in words.
+ */
+const secretLabel = (name, tool = "") => (tool ? `${tool} secret` : keyName(name));
 
 /** Where a key is made, as a link button: "Open t.me/BotFather ↗". */
 const keyLink = (href) => h("a", { class: "link self-start", href, target: "_blank", rel: "noopener noreferrer" }, `Open ${href.replace(/^https:\/\//, "").replace(/\/$/, "")} ↗`);
@@ -74,11 +82,11 @@ function keyName(name, tool = "") {
  * `model`: no model is set up.
  */
 function setUpText(name, { wants = [], secrets = [], settings = [], model = false }, all) {
-  const hosts = wants.filter((i) => i.kind === "host").map((i) => i.host ?? (i.grant.startsWith("host:config:") ? `the host in ${i.grant.slice(12)}` : reachText(i.grant.slice(5))));
+  const hosts = wants.filter((i) => i.kind === "host").map((i) => i.host ?? (i.grant.startsWith("host:config:") ? siteWords(i.description, i.grant.slice(12), name) : reachText(i.grant.slice(5))));
   const others = wants.filter((i) => i.kind !== "host").map((i) => (i.kind === "capability" ? `${i.sideEffect === "read" ? "reading" : "writing to"} ${all.get(i.target)?.name ?? i.target}` : i.kind === "model" ? "using a model" : null)).filter(Boolean);
   const parts = [
     (hosts.length || others.length) && `allow ${andList([...hosts, ...others])}`,
-    secrets.length && `add the ${andList(secrets.map((s) => keyName(s, name)))}`,
+    secrets.length && `add the ${andList([...new Set(secrets.map((s) => secretLabel(s, name)))])}`,
     settings.length && `fill in ${andList(settings)}`,
     model && "set up a model in Settings › AI › Models",
   ].filter(Boolean);
@@ -94,6 +102,56 @@ function setUpText(name, { wants = [], secrets = [], settings = [], model = fals
 const hostName = (text) => h("span", { class: "host-name" }, text.split(/(?<=\.)/).flatMap((part, n) => (n ? [h("wbr"), part] : [part])));
 /** A host as the owner reads it: on this machine or their own network (as Hewn refuses a link there), it says so. */
 const hostWords = (host) => (privateHost(host) ? `${host}, an address on your own network` : host);
+// setting words: from here to siteWords' end, test/ghost.test.ts reads these as they are.
+/**
+ * A setting's description in two: its words and its example. The example starts at "e.g." or "for example" (or "such as"
+ * after a comma or "("), and ends at its ")" when it opened with one, else at the sentence's end: "Your city (e.g. Umeå)
+ * to look it up" is "Your city to look it up" and "Umeå".
+ */
+const EXAMPLE = /(?:\s*\(\s*|\s*[,;]\s*|\s+|^)(?:e\.g\.|for example\b)|\s*[,(]\s*such as\b/i;
+const splitExample = (description) => {
+  const d = description ?? "";
+  const m = EXAMPLE.exec(d);
+  if (!m) return [d, ""];
+  const after = d.slice(m.index + m[0].length).replace(/^[\s:,]+/, "");
+  const end = m[0].includes("(") ? after.indexOf(")") : after.search(/\.(?:\s|$)/);
+  const example = (end < 0 ? after : after.slice(0, end)).trim();
+  const rest = end < 0 ? "" : after.slice(end + 1);
+  return [`${d.slice(0, m.index)}${m[0].includes("(") ? rest : ""}`.replace(/\s+/g, " ").trim(), example];
+};
+/**
+ * A setting by the owner's words: its description without its example ("Ghost site address, e.g. https://…" is
+ * "Ghost site address"), or its name in words when it has none. Never the variable's own name.
+ */
+const settingLabel = (description, name = "") => splitExample(description)[0].replace(/[.\s]+$/, "") || keyName(name) || "A setting";
+/** A setting's example, for its box's placeholder: "Ghost site address, e.g. https://example.ghost.io" is "https://example.ghost.io"; none without one. */
+const settingExample = (description) => splitExample(description)[1];
+/**
+ * A label inside a sentence: its first word lower case when it's a plain word ("Who reviews" is "who reviews", "Feed
+ * URL" "feed URL"), not a name ("GitHub", an acronym, or a word of the app's own name).
+ */
+const inSentence = (label, tool = "") => {
+  const first = label.split(/\s/)[0];
+  return /^\p{Lu}[\p{Ll}']*$/u.test(first) && !tool.split(/\s+/).includes(first) ? label[0].toLowerCase() + label.slice(1) : label;
+};
+/**
+ * The site a host setting points at, in a sentence: "Ghost site address" (or "Your Ghost site's address") is "your Ghost
+ * site", and "Mail host" "your mail host". A word of the tool's own name keeps its capital, and so does a name of more
+ * words ("Acme Corp site"): it's a name. Without the tool's name, a label of more words is kept as it is.
+ */
+const siteWords = (description, name, tool = "") => {
+  const label = settingLabel(description, name);
+  // Case counts: an acronym before the last word ("Site API URL") goes, a plain word ("Ghost site address") stays.
+  const m = /^(.+?)(?:'s)? (?:[A-Z]{2,} )?(URL|[Aa]ddress|[Hh]ost)$/.exec(label);
+  const lower = (s) => s[0].toLowerCase() + s.slice(1);
+  if (!m) return `the site in ${lower(label)}`;
+  // "URL" and "address" say how it's written, and go; "host" is what it is, and stays.
+  const site = /^host$/i.test(m[2]) ? `${m[1]} host` : m[1];
+  if (/^(your|the|a|an)\s/i.test(site)) return lower(site);
+  const named = site.split(/\s+/).slice(1).some((w) => /^\p{Lu}/u.test(w));
+  return `your ${named ? site : tool ? inSentence(site, tool) : /\s/.test(site) ? site : inSentence(site)}`;
+};
+// end of setting words
 /** A declared host as the owner reads it: "api.example.com", "any site ending in .example.com", "the host in FEED (example.com)". */
 const reachText = (x, host) => (x.startsWith("config:") ? `the host in ${x.slice(7)} (${host ? hostWords(host) : "not set yet"})` : x.startsWith("*.") ? `any site ending in ${x.slice(1)}` : hostWords(x));
 /**
@@ -193,8 +251,10 @@ function providerKeyBlock(m, onReady) {
  * not a placeholder: what's there is what's saved). `onInput` on each change. Returns the row and its field.
  */
 function settingRow(x, onInput) {
-  const input = h("input", { type: "text", autocomplete: "off", value: x.suggested ?? "", placeholder: x.description, "aria-label": x.name, oninput: onInput });
-  return { row: { pill: kindTag("Setting"), main: h("span", { class: "mono" }, x.name), sub: x.description, extra: input }, input };
+  // Named by its description without its example; the example is the field's placeholder, so nothing is said twice.
+  const label = settingLabel(x.description, x.name);
+  const input = h("input", { type: "text", autocomplete: "off", value: x.suggested ?? "", placeholder: settingExample(x.description), "aria-label": label, oninput: onInput });
+  return { row: { pill: kindTag("Setting"), main: h("span", {}, label), extra: input }, input };
 }
 
 /**
@@ -310,10 +370,10 @@ async function grantsSheet(capId, { here = () => true } = {}) {
   return modal(
     (close) => {
       const authorize = h("button", { class: "primary", disabled: true }, "Allow");
-      // Settings don't hold the grants back: Authorize approves them whatever is set, and this line names what's still
-      // unset (the tool isn't ready until it is).
-      const unsetNote = h("div", { class: "small muted" });
-      const unset = () => [...config].filter(([, input]) => !input.value.trim()).map(([name]) => name);
+      // Settings don't hold the grants back: Authorize approves them whatever is set, and the toast after names what's
+      // still unset (the tool isn't ready until it is), by its label.
+      const labels = new Map(missingConfig.map((x) => [x.name, inSentence(settingLabel(x.description, x.name), c.name)]));
+      const unset = () => [...config].filter(([, input]) => !input.value.trim()).map(([name]) => labels.get(name) ?? name);
       check = () => {
         const settingsOnly = !pending.length;
         const left = unset();
@@ -322,10 +382,6 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         const saysNo = picks.size > 0 && ![...picks.values()].some((sw) => sw.checked) && !pending.some((i) => !picks.has(i.grant));
         authorize.textContent = saysNo ? "Deny" : settingsOnly ? "Save" : "Allow";
         authorize.classList.toggle("primary", !saysNo);
-        // Said no to something it needs: setting the rest wouldn't make it run, so nothing asks for them. A no to an
-        // optional ask alone holds nothing back, so the settings still to set are named.
-        const noToNeeded = [...picks].some(([grant, sw]) => !sw.checked && !pending.find((i) => i.grant === grant)?.optional);
-        unsetNote.textContent = !(saysNo && noToNeeded) && left.length ? `Set ${andList(left)} before it runs.` : "";
       };
       authorize.addEventListener("click", async () => {
         authorize.disabled = true;
@@ -393,7 +449,6 @@ async function grantsSheet(capId, { here = () => true } = {}) {
           ? h("div", { class: "small faint" }, "Next, you sign in to the service here.")
           : pending.some((i) => i.kind === "secret") && keychainLine(),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), authorize),
-        unsetNote,
       ];
     },
     { width: 480 },
