@@ -244,7 +244,7 @@ function widgetTile(e, c, hooks) {
       : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title), h("div", { class: "jw-empty" }, "This widget can't be drawn."), h("div", { class: "jw-buttons" }, fixButton((ev) => (ev.stopPropagation(), askFix()), "jw-button")));
   // An app that waits for the owner to allow what it needs draws nothing yet: the card says so, with the way to Info
   // (the schedule row's words, #653). A strip has room for the words only.
-  const waitWords = () => (c.needsModel ? "Needs a model." : "Waits for your approval.");
+  const waitWords = () => (c.saidNo ? "You said no to what it asks for, so it can't run." : c.needsModel ? "Needs a model." : "Waits for your approval.");
   const waits = () =>
     e.size === "strip"
       ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, waitWords()))
@@ -257,8 +257,9 @@ function widgetTile(e, c, hooks) {
   const draw = async () => {
     cant = false;
     if (e.missing) return (own = null), put(slot, gone());
+    // Not ready (an ask waits, a model is missing, or you said no), and nothing drawn yet: what it waits for, with Set it up.
     // A suspended app says so on its own tile and in Info: not this.
-    if (!c.ready && !c.saidNo && !c.suspended && !e.view) return (own = null), (cant = true), put(slot, waits());
+    if (!c.ready && !c.suspended && !e.view) return (own = null), (cant = true), put(slot, waits());
     const view = e.view ? (await ui()).viewFor(e.view, e.size) : null;
     if (isOwn(view) || (!view && e.own)) {
       // An error kept from while it waited for approval ("… is not ready") isn't a failure once it's ready: its refresh is on the way.
