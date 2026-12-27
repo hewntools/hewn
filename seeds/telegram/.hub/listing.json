@@ -13,7 +13,7 @@
     }
   ],
   "summary": {
-    "message": "Your tools and agents send messages to your own Telegram chat through this connection, from a bot you make.",
+    "message": "Your apps and agents send messages to your own Telegram chat through this connection, from a bot you make.",
     "keeps": "Your chat with the bot (its number and your name in Telegram) is kept in the app, and so is the pairing code until a chat is set. The bot's secret is kept in the secret store.",
     "reaches": "Requests go to Telegram's Bot API (api.telegram.org) with your bot's token, to find the message with the pairing code once and to send to your chat.",
     "findings": [

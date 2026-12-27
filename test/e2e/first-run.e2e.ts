@@ -2019,7 +2019,7 @@ try {
     await page.keyboard.press("Escape");
   });
 
-  await step("a connection that asks for a secret shows it on its page: \"Secret\" above \"What it needs\", with what the secret may do, where to paste it and where to make one (follow-up to #392); its card in Official Tools names neither the secret nor the hosts it reaches (#675)", async () => {
+  await step("a connection that asks for a secret shows it on its page: \"Secret\" above \"What it needs\", with what the secret may do and where to make one (follow-up to #392); its card in Official Tools names neither the secret nor the hosts it reaches (#675)", async () => {
     await page.goto(`${web}/#/new/tools`);
     await page.locator(".hub-card", { hasText: "Habits" }).waitFor();
     // GitHub's card, on whichever page of Official Tools it is: found by its name. Its secret and hosts are on its
@@ -2034,7 +2034,8 @@ try {
     await page.locator(".hub-what .install-source", { hasText: "Source code ›" }).locator(".btn-glyph").waitFor();
     const key = page.locator(".secret-card");
     await key.getByText("GitHub secret", { exact: true }).waitFor();
-    await key.getByText("Paste it under Connections › GitHub › Set up once it's installed. Only this connection can use it.", { exact: true }).waitFor();
+    // Where to paste it is the Set up sheet's to say, not this card's (#730).
+    if (await key.getByText(/Paste it under|Only this connection/).count()) throw new Error(`the secret card: "${await key.innerText()}"`);
     const where = await key.getByRole("link", { name: "Where to make one ›" }).getAttribute("href");
     if (where !== "https://github.com/settings/personal-access-tokens/new") throw new Error(`Where to make one: ${where}`);
     // Above What it needs, in the same column.
@@ -2210,9 +2211,8 @@ try {
       await p.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
       const sheet = p.locator("dialog[open]", { hasText: "Install Aurora Watch" });
       const row = sheet.locator(".install-schedules li", { hasText: "Fetch tonight" });
-      // In Hewn's time zone, named as the Add schedule form names it.
-      const zone = await p.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((s) => s.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone));
-      await row.getByText(`Daily 18:00 (${zone}), so tonight is ready when you look`, { exact: true }).waitFor();
+      // In Hewn's time zone, in words, and the time as the browser writes it.
+      await row.getByText(new RegExp(`^Daily at (18:00|6:00\\sPM) in .+, so tonight is ready when you look$`)).waitFor();
       return { sheet, row };
     };
     // Pictures for the owner's look: a phone and a desktop, light and dark, the section and its line in view.
@@ -2233,7 +2233,7 @@ try {
     const { sheet, row } = await open(page);
     if ((await row.getByRole("checkbox").count()) !== 1 || !(await row.getByRole("checkbox").isChecked())) throw new Error("the suggested schedule isn't a switch that's on");
     // Its label names what it is, for a screen reader: the operation and when it runs.
-    await row.getByRole("checkbox", { name: "Fetch tonight, Daily 18:00", exact: true }).waitFor();
+    await row.getByRole("checkbox", { name: /^Fetch tonight, Daily at (18:00|6:00\sPM)$/ }).waitFor();
     const willRun = sheet.getByText("Schedules that are on run at their time once the app is installed. Change them later in Info › Schedules.", { exact: true });
     await willRun.waitFor();
     // The line follows the switch: turned off, nothing will run and it isn't said; on again, it is.
@@ -2263,7 +2263,7 @@ try {
     if (!(await Promise.race([looked.then(() => true), new Promise((r) => setTimeout(() => r(false), 60_000))]))) throw new Error("the build page didn't look at Aurora Watch once it was live");
     await page.goto(`${web}/#/c/aurora-watch`);
     release();
-    await page.getByText("Daily 18:00, waits for your approval", { exact: true }).waitFor();
+    await page.getByText(/^Daily at (18:00|6:00\sPM), waits for your approval$/).waitFor();
     await new Promise((r) => setTimeout(r, 1500));
     await page.unroute(toolUrl);
     if (await page.locator("dialog[open]").count()) throw new Error(`a sheet opened over Info after the owner left the build page: ${await page.locator("dialog[open]").first().innerText()}`);
@@ -2273,8 +2273,8 @@ try {
     const ready = async () => (await sv.admin("readiness", { capabilityId: "aurora-watch" })).ready;
     if (await ready()) throw new Error("Aurora Watch is ready right after its install: its hosts were to wait for approval");
     {
-      await info.getByText("Daily 18:00, waits for your approval", { exact: true }).waitFor();
-      await info.getByText("Allow what it needs, and it runs at its time.", { exact: true }).waitFor();
+      await info.getByText(/^Daily at (18:00|6:00\sPM), waits for your approval$/).waitFor();
+      await info.getByText("Allow what this app needs, and the schedule starts running.", { exact: true }).waitFor();
       for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const)
         for (const scheme of ["light", "dark"] as const) {
           const ctx = await browser.newContext({ viewport, isMobile: form === "phone", hasTouch: form === "phone", deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: "reduce" });
@@ -2282,7 +2282,7 @@ try {
             await ctx.addCookies(await page.context().cookies());
             const p = await ctx.newPage();
             await p.goto(`${web}/#/c/aurora-watch`);
-            const waits = p.getByText("Daily 18:00, waits for your approval", { exact: true });
+            const waits = p.getByText(/^Daily at (18:00|6:00\sPM), waits for your approval$/);
             await waits.waitFor();
             await waits.evaluate((e: Element) => e.scrollIntoView({ block: "center" }));
             await p.screenshot({ path: shot(`schedule-waits-${form}-${scheme}`) });
@@ -2298,7 +2298,7 @@ try {
       if (!(await ready())) throw new Error("Aurora Watch isn't ready after its approval");
       await page.reload();
     }
-    await info.getByText(/Daily 18:00, next /).waitFor();
+    await info.getByText(/Daily at (18:00|6:00\sPM), next /).waitFor();
     if (!(await info.getByRole("checkbox", { name: "On" }).isChecked())) throw new Error("Info › Schedules: its switch isn't on");
     // Gone again, schedule and all: later steps count what Home shows (a widget its tool draws, its marks), as before.
     await sv.admin("call", { method: "archive", args: ["aurora-watch"] });
@@ -2623,6 +2623,12 @@ try {
       await box.press("Tab");
       await tile("Walk the dog").waitFor();
       if ((await named()) !== "Walk the dog,Read") throw new Error(`not renamed: ${await named()}`);
+      // Left by Tab, focus stays where it went: not pulled back to the tile, and not dropped.
+      const focused = () => app.locator(":focus").evaluate((el: Element) => el.outerHTML.slice(0, 120)).catch(() => "nothing");
+      const onTile = () => tile("Walk the dog").evaluate((el: Element) => el === document.activeElement);
+      // Focus lands with the redraw that follows the save: asked until it's somewhere, for up to 5 seconds.
+      for (let i = 0; i < 50 && (await focused()) === "nothing"; i++) await page.waitForTimeout(100);
+      if ((await onTile()) || (await focused()) === "nothing") throw new Error(`after Tab, focus is on ${await focused()}`);
       // A save that fails says so at the box, once, with Try again; Try again saves it.
       renames.length = 0;
       await app.getByRole("button", { name: "More for Walk the dog" }).click();
@@ -2644,12 +2650,17 @@ try {
       await box.press("Enter");
       await tile("Walk the dog").waitFor();
       if ((await named()) !== "Walk the dog,Read") throw new Error(`not renamed: ${await named()}`);
+      // Enter puts focus back on the tile.
+      for (let i = 0; i < 50 && !(await onTile()); i++) await page.waitForTimeout(100);
+      if (!(await onTile())) throw new Error(`after Enter, focus is on ${await focused()}`);
 
       // Delete…: asks, saying its check-ins go with it; Cancel keeps it, Delete deletes both.
       await app.getByRole("button", { name: "More for Read" }).click();
       await app.getByRole("menuitem", { name: /^Delete/ }).click();
       const ask = app.locator("dialog#confirm[open]");
       await ask.getByText("Delete “Read”?", { exact: true }).waitFor();
+      // The sheet is named by its question, for a screen reader too.
+      await app.getByRole("alertdialog", { name: "Delete “Read”?" }).waitFor();
       await ask.getByText("Its 3 check-ins are deleted too.", { exact: true }).waitFor();
       await ask.getByRole("button", { name: "Cancel" }).click();
       await ask.waitFor({ state: "detached" });
@@ -2658,6 +2669,17 @@ try {
       await ask.getByRole("button", { name: "Delete", exact: true }).click();
       await tile("Read").waitFor({ state: "detached" });
       if ((await named()) !== "Walk the dog") throw new Error(`not deleted: ${await named()}`);
+      // Deleted by an agent while the sheet asks: the owner's Delete says it's gone already, in words.
+      const stretch = (await run("add_habit", { name: "Stretch" })).result.habitId;
+      await page.reload();
+      await tile("Stretch").waitFor();
+      await app.getByRole("button", { name: "More for Stretch" }).click();
+      await app.getByRole("menuitem", { name: /^Delete/ }).click();
+      await ask.getByText("Delete “Stretch”?", { exact: true }).waitFor();
+      await run("delete_habit", { habitId: stretch });
+      await ask.getByRole("button", { name: "Delete", exact: true }).click();
+      await app.getByText("“Stretch” was deleted already.", { exact: true }).waitFor();
+      await tile("Stretch").waitFor({ state: "detached" });
 
       // The widget on Home: a done tick unchecks it there, without opening the app.
       await okJson("add widget", ownerApi("/home/widgets", "POST", { id: "habits", widget: "today", size: "medium" }));
@@ -2720,7 +2742,7 @@ try {
     await sheet.getByRole("button", { name: "Add schedule" }).click();
     // Info shows it in its Schedules section, a switch per schedule.
     const row = page.locator(".info-section", { hasText: "Schedules" }).locator("li", { hasText: op!.replace(/_/g, " ") });
-    await row.getByText(/Daily 07:30, next /).waitFor();
+    await row.getByText(/Daily at (07:30|7:30\sAM), next /).waitFor();
     await row.getByRole("checkbox", { name: "On" }).uncheck();
     await row.getByText(/paused/).waitFor();
     await page.screenshot({ path: shot("schedules") });
@@ -2832,9 +2854,11 @@ try {
             seen += len;
           }
           const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
-          return { right: all.getBoundingClientRect().right, button: li.querySelector("button")!.getBoundingClientRect().left, lines: tops.size };
+          const b = li.querySelector("button")!.getBoundingClientRect();
+          return { right: all.getBoundingClientRect().right, bottom: all.getBoundingClientRect().bottom, button: b.left, buttonTop: b.top, lines: tops.size };
         }, host);
-        if (drawn.right > drawn.button + 0.5) throw new Error(`${host}: the words run under the row's buttons: ${JSON.stringify(drawn)}`);
+        // On a phone a row's two buttons go on a line of their own under the words (#653): then the words have the row's width.
+        if (drawn.right > drawn.button + 0.5 && drawn.bottom > drawn.buttonTop + 0.5) throw new Error(`${host}: the words run under the row's buttons: ${JSON.stringify(drawn)}`);
         if (host === "api.met.no" && drawn.lines !== 1) throw new Error(`api.met.no is split over ${drawn.lines} lines, though it fits on one`);
       }
     } finally {
@@ -2950,11 +2974,11 @@ try {
     await field.waitFor();
     if ((await field.inputValue()) !== "hewntools/hewn") throw new Error(`the field opened with "${await field.inputValue()}"`);
     if ((await sv.admin("readiness", { capabilityId: "repo-counter" })).ready) throw new Error("ready while the form is open");
-    // Only settings to give: Save takes what's filled (the suggested one counts), and the line under it names the rest.
+    // Only settings to give: Save takes what's filled (the suggested one counts), and the toast names the rest by its label.
     const save = page.getByRole("button", { name: "Save" });
-    await page.locator("dialog").getByText("Set REVIEWER before it runs.").waitFor();
+    await page.locator("dialog").getByText("Who reviews", { exact: true }).waitFor();
     await save.click();
-    await page.getByText("Saved. Set REVIEWER before it runs.").waitFor();
+    await page.getByText("Saved. Set who reviews before it runs.").waitFor();
     const half = await sv.admin("readiness", { capabilityId: "repo-counter" });
     if (half.ready || half.missingConfig.join() !== "REVIEWER") throw new Error(`after a Save with REVIEWER empty: ${JSON.stringify(half)}`);
     const need = await inboxNeed("repo-counter");
@@ -2967,7 +2991,7 @@ try {
     if (!r.ready) throw new Error(`not ready after Save: ${JSON.stringify(r)}`);
   });
 
-  await step("Allow approves a tool's grants whatever its settings, and names the ones still unset; the Inbox does too; a Deny of everything doesn't ask for them", async () => {
+  await step("Allow approves a tool's grants whatever its settings, and its toast names the ones still unset by their labels; the Inbox does too; a Deny of everything doesn't ask for them", async () => {
     // A counter that asks to reach two hosts and has two settings, installed by the owner.
     const install = async (id: string, name: string) => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-grants-settings-"));
@@ -2979,14 +3003,16 @@ try {
     };
     await install("upstream-counter", "Upstream Counter");
     await page.goto(`${web}/#/c/upstream-counter`);
-    await page.getByRole("button", { name: "Give it what it needs" }).click();
+    await page.getByRole("button", { name: "Set it up" }).click();
     const authorize = page.locator("dialog").getByRole("button", { name: "Allow", exact: true });
     await authorize.waitFor();
     if (!(await authorize.isEnabled())) throw new Error("Authorize disabled with the settings empty");
-    await page.locator("dialog").getByText("Set UPSTREAM_REPO and MAINTAINER before it runs.").waitFor();
+    // The settings are named by their descriptions, never their variables (#730), and the sheet has no line naming them.
+    await page.locator("dialog").getByText("The upstream repository", { exact: true }).waitFor();
+    if (await page.locator("dialog").getByText(/UPSTREAM_REPO|before it runs/).count()) throw new Error("the sheet names a setting by its variable, or what's unset");
     await page.screenshot({ path: shot("authorize-unset") });
     await authorize.click();
-    await page.getByText("Allowed. Set UPSTREAM_REPO and MAINTAINER before it runs.").waitFor();
+    await page.getByText("Allowed. Set the upstream repository and who maintains it before it runs.").waitFor();
     const r = await sv.admin("readiness", { capabilityId: "upstream-counter" });
     if (r.ready || r.pendingGrants.length || r.missingConfig.join() !== "UPSTREAM_REPO,MAINTAINER") throw new Error(`after Authorize: ${JSON.stringify(r)}`);
     const need = await inboxNeed("upstream-counter");
@@ -3000,7 +3026,7 @@ try {
     // Every switch off: the button says Deny, nothing asks for the settings, and the Inbox doesn't say they'd be enough.
     await install("declined-counter", "Declined Counter");
     await page.goto(`${web}/#/c/declined-counter`);
-    await page.getByRole("button", { name: "Give it what it needs" }).click();
+    await page.getByRole("button", { name: "Set it up" }).click();
     await page.locator("dialog input.switch").first().waitFor();
     for (const sw of await page.locator("dialog input.switch").all()) await sw.uncheck();
     const deny = page.locator("dialog").getByRole("button", { name: "Deny" });
@@ -3724,22 +3750,22 @@ export const operations = {
     if (!(await yes.isDisabled())) throw new Error("Allow is on with CITY empty");
     // Why Allow is off, in the warning beside it.
     // A change: it waits for CITY, and the version live now keeps working.
-    const warning = card.locator(".notice.warn", { hasText: "once CITY is filled in" });
+    const warning = card.locator(".notice.warn", { hasText: "once your city is filled in" });
     // The tool is named with its glyph (an icon with no pixel glyph has its letters: the pattern lets them be).
-    await warning.getByText(/^This change goes live once CITY is filled in, so Allow waits until it is\. \S* ?UI Counter keeps working as it is\.$/).waitFor();
+    await warning.getByText(/^This change goes live once your city is filled in, so Allow waits until it is\. \S* ?UI Counter keeps working as it is\.$/).waitFor();
     await warning.locator(".cap-ref", { hasText: "UI Counter" }).waitFor();
     // Switched off, the warning names what won't work (and the row says so); back on, neither does.
     await hostRow.locator("input.switch").uncheck();
     // A change to a tool that works now: switched off, the whole tool stops (a tool not ready takes no calls).
     await card.locator(".notice.warn").getByText("Once it's live, UI Counter stops working until you allow it to reach api.example.com, on the Info page.").waitFor();
     // CITY is still empty: the change waits for it, and "keeps working" isn't said beside "stops working".
-    await card.locator(".notice.warn").getByText("This change goes live once CITY is filled in, so Allow waits until it is.", { exact: true }).waitFor();
+    await card.locator(".notice.warn").getByText("This change goes live once your city is filled in, so Allow waits until it is.", { exact: true }).waitFor();
     await hostRow.getByText("Switched off: UI Counter stops working without it.").waitFor();
     await hostRow.locator("input.switch").check();
     if (await card.getByText("allow it to reach api.example.com").count()) throw new Error("the switched-off warning stays after switching it back on");
     if (await hostRow.getByText("Switched off").isVisible()) throw new Error("the row still says it's switched off");
     await page.screenshot({ path: shot("one-allow") });
-    await card.getByLabel("CITY").fill("Umeå");
+    await card.getByLabel("Your city").fill("Umeå");
     if (await card.locator(".notice.warn").isVisible()) throw new Error("a warning stays with everything filled in and switched on");
     await yes.click();
     await page.locator(".card", { hasText: "UI Counter is ready" }).waitFor();
@@ -3815,18 +3841,18 @@ export const operations = {
       if (!need || /optional/.test(need.detail)) throw new Error(`the Inbox headlines the optional ask: ${JSON.stringify(need)}`);
 
       // Its only switch, the optional ask, off: a Deny, and the setting is still named.
-      await page.getByRole("button", { name: "Give it what it needs" }).click();
+      await page.getByRole("button", { name: "Set it up" }).click();
       const sheet = page.locator("dialog");
       await sheet.locator("input.switch").first().waitFor();
       for (const sw of await sheet.locator("input.switch").all()) await sw.uncheck();
       const deny = sheet.getByRole("button", { name: "Deny" });
       await deny.waitFor();
-      await sheet.getByText("Set GREETING before it runs.").waitFor();
+      await sheet.getByText("What it says first", { exact: true }).waitFor();
       await deny.click();
       const said = page.locator(".toast", { hasText: "Said no to it." });
       await said.waitFor();
       const text = await said.innerText();
-      if (!text.includes("Set GREETING before it runs.") || text.includes("won't run")) throw new Error(`the toast says: ${text}`);
+      if (!text.includes("Set what it says first before it runs.") || text.includes("won't run")) throw new Error(`the toast says: ${text}`);
     } finally {
       await page.unroute(MODELS);
       // Gone again: later steps count Home's tiles and the Inbox's rows.
@@ -9327,6 +9353,16 @@ export const operations = {
         const t = await turned.newPage();
         try {
           await t.goto(`${web}/#/`);
+          // The mark says only "The widget couldn't refresh." (#653), which fits either way: what's measured here is a tooltip
+          // with no room on either side, so each is as wide as a tooltip gets (set again on a tip a widget's redraw
+          // brings), and the window's resize measures them again.
+          await t.waitForFunction(() => document.querySelectorAll(".tile-mark:not([hidden]) + .tip").length >= 6, undefined, { timeout: 20_000 });
+          await t.evaluate(() => {
+            const wide = () => document.querySelectorAll<HTMLElement>(".tile-mark + .tip").forEach((tip) => tip.style.width !== "280px" && (tip.style.width = "280px"));
+            wide();
+            new MutationObserver(wide).observe(document.body, { childList: true, subtree: true });
+            window.dispatchEvent(new Event("resize"));
+          });
           await t.waitForFunction(() => [...document.querySelectorAll<HTMLElement>(".tile-mark:not([hidden]) + .tip")].some((tip) => tip.style.marginRight), undefined, { timeout: 20_000 });
           const i = await t.evaluate(() => [...document.querySelectorAll(".tile-mark:not([hidden])")].findIndex((m) => (m.nextElementSibling as HTMLElement).style.marginRight));
           const pulled = t.locator(".tile-mark:not([hidden])").nth(i);
@@ -9382,7 +9418,7 @@ export const operations = {
         });
         const before = await told();
         const why = before.tip;
-        if (!/^Couldn't refresh: .*the notes can't be read/.test(why ?? "") || before.title !== null || before.description !== null || before.shows) throw new Error(`the mark's words: ${JSON.stringify(before)}`);
+        if (!/^The widget couldn't refresh\.$/.test(why ?? "") || before.title !== null || before.description !== null || before.shows) throw new Error(`the mark's words: ${JSON.stringify(before)}`);
         await mark.tap();
         const menu = p.locator('.menu.context[role="menu"]');
         await menu.waitFor();
@@ -9431,6 +9467,15 @@ export const operations = {
         await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         // The widgets refresh one by one: each notes widget's mark is up.
         await p.waitForFunction(() => document.querySelectorAll(".tile-mark:not([hidden])").length >= 6, undefined, { timeout: 20_000 }).catch(() => {});
+        // "The widget couldn't refresh." (#653) fits beside any mark: each tip is made as wide as a tooltip gets (and so is one a
+        // redraw brings), so a phone's tiles need each way, and the window's resize measures them again.
+        await p.evaluate(() => {
+          const wide = () => document.querySelectorAll<HTMLElement>(".tile-mark + .tip").forEach((tip) => tip.style.width !== "280px" && (tip.style.width = "280px"));
+          wide();
+          new MutationObserver(wide).observe(document.body, { childList: true, subtree: true });
+          window.dispatchEvent(new Event("resize"));
+        });
+        await p.waitForFunction(() => [...document.querySelectorAll<HTMLElement>(".tile-mark:not([hidden]) + .tip")].some((tip) => tip.style.marginRight), undefined, { timeout: 5000 }).catch(() => {});
         const atFirst = await placed();
         const ways = new Set(atFirst.tips.map((t) => t.way));
         if (atFirst.tips.length < 6 || atFirst.sideways || atFirst.tips.some((t) => !t.inside) || !ways.has("end") || !ways.has("pulled")) throw new Error(`the marks' tooltips on a phone: ${JSON.stringify(atFirst)}`);

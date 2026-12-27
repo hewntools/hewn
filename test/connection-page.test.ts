@@ -129,7 +129,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       assert.match(ok.key.sub, /^Set \d{1,2} \w+|^Set \w+ \d{1,2}/);
       assert.deepEqual([ok.key.button, ok.key.primary], ["Replace…", false]);
       assert.equal(ok.site, "example.com");
-      assert.deepEqual(ok.boxes, [["Site URL", "https://example.com"]]);
+      assert.deepEqual(ok.boxes, [["The site's base URL", "https://example.com"]], "named by its description, not its variable");
       assert.deepEqual(ok.buttons, []);
 
       // A box saves when it's left: no Save.

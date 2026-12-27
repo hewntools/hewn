@@ -13,6 +13,8 @@
 .it .count { font: 760 34px/0.95 var(--round); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--need); white-space: nowrap; }
 .it .word { font: 650 13px/1.2 system-ui, sans-serif; color: var(--text-2); white-space: nowrap; }
 .it .calm { font: 680 15px/1.2 var(--round); color: var(--ink); }
+/* Mentions and replies not checked: the message is the head line, where the count sits otherwise, in its hue. */
+.it .lead { font: 700 15px/1.25 var(--round); color: var(--need); padding-right: 30px; }
 .it .hint { font-size: 12px; color: var(--text-2); }
 /* A row: its flag, the title, and where it is with why. */
 .it .row { display: flex; align-items: center; gap: 9px; height: 40px; }
@@ -58,6 +60,7 @@
     {{#nothing}}<p class="count">0</p><p class="word">following</p><p class="hint">Open the app to follow a repository.</p>{{/nothing}}
     {{#none}}<p class="count">0</p><p class="word">need you</p><p class="calm">All caught up</p>{{/none}}
     {{#unfetched}}<p class="count">–</p><p class="word">need you</p><p class="hint">Open the app to fetch from GitHub.</p>{{/unfetched}}
+    {{#unread}}<p class="lead">Mentions couldn't be checked.</p><p class="hint">Open the app to see why.</p>{{/unread}}
     {{#count}}
     <div class="head"><p class="count">{{count}}</p><p class="word">{{word}}</p></div>
     {{#top}}<div class="top {{tone}}" data-open="ui#i-{{key}}"><i class="flag"></i><div class="txt"><p class="why">{{why}}</p><p class="title">{{title}}</p></div></div>{{/top}}
@@ -67,7 +70,8 @@
 
 <template data-size="medium">
   <div class="it m">
-    <div class="head"><p class="count">{{shown}}</p><p class="word">{{word}}</p>{{#mMore}}<span class="rest">{{mMore}}</span>{{/mMore}}</div>
+    {{^unread}}<div class="head"><p class="count">{{shown}}</p><p class="word">{{word}}</p>{{#mMore}}<span class="rest">{{mMore}}</span>{{/mMore}}</div>{{/unread}}
+    {{#unread}}<p class="lead">Mentions and replies couldn't be checked. Open the app to see why.</p>{{/unread}}
     {{#nothing}}<p class="hint">Open the app to follow a repository.</p>{{/nothing}}
     {{#none}}<p class="calm">All caught up</p>{{#failed}}<p class="warn">Something couldn't be fetched. Open the app to see why.</p>{{/failed}}{{/none}}
     {{#unfetched}}<p class="hint">Open the app to fetch from GitHub.</p>{{/unfetched}}
@@ -79,7 +83,8 @@
 
 <template data-size="large">
   <div class="it l">
-    <div class="head"><p class="count">{{shown}}</p><p class="word">{{word}}</p></div>
+    {{^unread}}<div class="head"><p class="count">{{shown}}</p><p class="word">{{word}}</p></div>{{/unread}}
+    {{#unread}}<p class="lead">Mentions and replies couldn't be checked. Open the app to see why.</p>{{/unread}}
     {{#nothing}}<p class="calm">Nothing followed yet</p><p class="hint">Open the app to follow a repository or an issue.</p>{{/nothing}}
     {{#unfetched}}<p class="calm">Not fetched yet</p><p class="hint">Open the app to fetch from GitHub.</p>{{/unfetched}}
     {{#none}}<p class="calm">All caught up</p>{{#failed}}<p class="warn">Something couldn't be fetched. Open the app to see why.</p>{{/failed}}{{/none}}

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, buttonWaits, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast, verChip } from "../kit.js";
+import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, rememberSchedules, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast, verChip } from "../kit.js";
 import { healthWords } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
 import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { keySheet } from "./connect-service.js";
-import { grantsSheet, grantText, kindPill, secretLabel, signInDialog, TIERS } from "./grants.js";
+import { grantsSheet, grantText, kindPill, opSummary, secretLabel, settingExample, settingLabel, signInDialog, TIERS } from "./grants.js";
 import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
 import { firstNotice, toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
@@ -148,7 +148,11 @@ async function infoPage(id) {
   const c = all.get(id) ?? { id, name: cap.name, ui: !!cap.ui?.available, ready: cap.status.ready, kind: cap.kind };
   setWallpaper(await hues([tintOf(c)]));
   if (!here()) return;
-  if (cap.kind === "connection") return connectionPage(c, cap, all, agents, calls.items);
+  // Schedules by their cadence in words, so Recent calls name one that ran (#653).
+  if (cap.kind === "connection") {
+    rememberSchedules(await api("/schedules").catch(() => []), cadenceWords);
+    return here() && connectionPage(c, cap, all, agents, calls.items);
+  }
   const req = cap.requires?.model;
   const [scheds, home, m, instr, data, update] = await Promise.all([
     api("/schedules").catch(() => []),
@@ -158,6 +162,7 @@ async function infoPage(id) {
     api(`/capabilities/${enc(id)}/data`).catch(() => null),
     cap.origin ? updateOf(id) : null,
   ]);
+  rememberSchedules(scheds, cadenceWords);
   if (!here()) return;
   const ops = runnableOps(cap);
   const items = cap.authorization?.items ?? [];
@@ -219,10 +224,10 @@ async function infoPage(id) {
   if (shownPending.length === 1 && oneTap(shownPending[0]) && !missingConfig.length) {
     const i = shownPending[0];
     // One sentence that wraps as a whole, the operation in brackets kept on one line; on a phone, Deny and Allow go below.
-    notices.push(h("div", { class: `notice ${i.optional ? "info" : "warn"} info-notice info-ask-notice` }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all, { inSentence: true }), i.kind === "capability" && [" ", h("span", { class: "mono faint" }, `(${i.grant.split("/").at(-1).split("@")[0]})`)], i.optional && h("span", { class: "faint" }, " · optional")), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"))));
+    notices.push(h("div", { class: `notice ${i.optional ? "info" : "warn"} info-notice info-ask-notice` }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all, { inSentence: true }), ".", i.kind === "capability" && opSummary(i) && h("span", { class: "faint" }, ` ${opSummary(i)}`), i.optional && h("span", { class: "faint" }, " Optional.")), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"))));
   } else if (shownNeeded.length || missingConfig.length) {
     const n = shownNeeded.length + missingConfig.length;
-    notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `Needs ${plural(n, "thing")} from you before it can run`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Give it what it needs")));
+    notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `This app needs ${plural(n, "thing")} from you before it can run.`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set it up")));
   } else if (shownPending.length) {
     notices.push(h("div", { class: "notice info info-notice" }, h("span", { class: "grow" }, `Asks for ${plural(shownPending.length, "optional thing")}`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Review")));
   }
@@ -273,11 +278,13 @@ async function infoPage(id) {
     const isPending = pending.includes(i);
     if (i.kind === "model") return modelRow(i, isPending);
     let actions;
-    if (isPending && oneTap(i)) actions = [!denied(i) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow")];
+    // Two buttons in one group: on a phone they go on a line of their own under the text, which keeps the row's width.
+    if (isPending && oneTap(i)) actions = h("span", { class: "row-buttons" }, !denied(i) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"));
     else if (isPending) actions = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, i.kind === "secret" ? "Set…" : "Allow…");
     else if (i.kind === "secret") actions = h("button", { class: "sm ghost", onclick: (e) => replaceSecret(i, e.currentTarget) }, "Replace");
     else actions = h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke");
-    const sub = isPending && i.optional ? (denied(i) ? "You said no · optional" : "Optional") : isPending ? (denied(i) ? "You said no" : "Asked for, not allowed yet") : i.kind === "capability" ? i.grant.split("/").at(-1).split("@")[0] : i.kind === "secret" ? i.description : null;
+    // What it does, then where it stands: a pending row's dot and its Deny and Allow say it waits (#653).
+    const sub = [i.kind === "capability" ? opSummary(i) : i.kind === "secret" ? i.description : "", isPending && denied(i) && "You said no.", isPending && i.optional && "Optional."].filter(Boolean).join(" ") || null;
     // An optional ask holds nothing back: its dot tells (as the notice above does), it doesn't warn.
     return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)) }), sub && h("span", { class: "sub" }, sub)), actions);
   };
@@ -527,7 +534,10 @@ async function infoPage(id) {
           "div",
           { class: "grow col" },
           h("h1", { class: "title-xl" }, name),
-          h("div", { class: "muted row tight wrap" }, richText(cap.purpose, all, id), connected.length > 0 && [h("span", { class: "faint" }, "·"), uses.length ? "uses" : "used by", connected.map((x) => capRef(all.get(x), x))], worksWith.length > 0 && [h("span", { class: "faint" }, "·"), "works with", worksWith.map((x) => toolRef(x, shelfNames))]),
+          h("div", { class: "muted row tight wrap" }, richText(cap.purpose, all, id)),
+          // The apps it's joined to, each on a line of its own under the purpose (no dot between, #653).
+          connected.length > 0 && h("div", { class: "muted row tight wrap" }, uses.length ? "Uses" : "Used by", connected.map((x) => capRef(all.get(x), x))),
+          worksWith.length > 0 && h("div", { class: "muted row tight wrap" }, "Works with", worksWith.map((x) => toolRef(x, shelfNames))),
         ),
         h("button", { class: "lg", onclick: () => openCapability(c).catch(fail) }, "Open"),
       ),
@@ -582,11 +592,6 @@ function updateBand(u) {
   );
 }
 
-/** A setting's name as words: SITE_URL is "Site URL", siteUrl too. */
-const nameWords = (n) => {
-  const w = String(n).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase().replace(/\b(api|url|id|ssh)\b/g, (x) => x.toUpperCase());
-  return w[0].toUpperCase() + w.slice(1);
-};
 /** A day as the owner's locale writes it short: "12 Dec" (the year too when it isn't this one). */
 const dayWords = (iso) => {
   const d = new Date(iso);
@@ -662,8 +667,9 @@ async function connectionPage(c, cap, all, agents, calls) {
   const config = cap.authorization?.config ?? [];
   const box = (x) => {
     // A suggested value opens in the box, for the owner to confirm by leaving it (ABI 2.6), as in the setup sheet.
-    const input = h("input", { type: "text", value: x.value ?? x.suggested ?? "", placeholder: x.description ?? "", autocomplete: "off", spellcheck: false });
-    const field = h("label", { class: "field" }, h("span", { class: "label" }, nameWords(x.name)), input);
+    // Named as the Allow sheet names it (its description without its example), never by the variable; the example is the placeholder.
+    const input = h("input", { type: "text", value: x.value ?? x.suggested ?? "", placeholder: settingExample(x.description), autocomplete: "off", spellcheck: false });
+    const field = h("label", { class: "field" }, h("span", { class: "label" }, settingLabel(x.description, x.name)), input);
     let saved = x.value ?? "";
     // A suggested value isn't stored until the owner leaves its box: then it is, changed or not.
     let stored = x.value !== null;

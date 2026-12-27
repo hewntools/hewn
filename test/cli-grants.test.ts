@@ -42,6 +42,12 @@ test("hewn grants deny: says no to a host, never to a secret", async () => {
     assert.match(await hewn("grants", "deny", "weather", "host:api.met.no"), /said no to host:api\.met\.no/);
     assert.deepEqual(calls.at(-1), { method: "declineGrant", args: ["weather", "host:api.met.no"] });
 
+    // Allowed, in words: what it can now do, not the grant's id.
+    const allowed = await hewn("grants", "approve", "weather", "host:api.met.no");
+    assert.match(allowed, /✔ weather can now reach api\.met\.no/);
+    assert.doesNotMatch(allowed, /host:/);
+    assert.ok(calls.some((c) => c.method === "approveGrant" && c.args[1] === "host:api.met.no"));
+
     await assert.rejects(hewn("grants", "deny", "weather", "secret:API_KEY"), /a secret can't be denied/);
     assert.ok(!calls.some((c) => c.method === "declineGrant" && c.args[1] === "secret:API_KEY"), "never sent");
   } finally {

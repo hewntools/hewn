@@ -6,7 +6,7 @@ They have a page of their own: **Connections** in the top bar.
 
 ## Getting one
 
-Five ship with Hewn, under **+ New** › **Install** › **Official Apps**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection), [Garmin](#hewns-garmin-connection) and [Notion](#hewns-notion-connection).
+Six ship with Hewn, under **+ New** › **Install** › **Official Apps**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection), [Garmin](#hewns-garmin-connection), [Notion](#hewns-notion-connection) and [Ghost](#hewns-ghost-connection).
 
 To let an app use your account with a service, mention the service when you ask for the app:
 
@@ -34,9 +34,9 @@ Hewn hides a key where a connection hands it out in a result, an error or a log 
 ## Hewn's GitHub connection
 
 Hewn's own GitHub connection reads issues and writes nothing to GitHub:
-- **list_issues:** a repository's issues, open, closed or all of them, and only those one person opened if you name them (pull requests are left out)
-- **get_issue:** one issue or pull request with its state, labels, milestone and comments
-- **get_account:** whose token it holds
+- `list_issues`: a repository's issues, open, closed or all of them, and only those one person opened if you name them (pull requests are left out)
+- `get_issue`: one issue or pull request with its state, labels, milestone and comments
+- `get_account`: whose token it holds
 
 It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in **Set up** on the connection's page in Connections. A token GitHub refuses (wrong, expired or revoked) shows as **refused** on Connections; where to make a new one is on its page.
 
@@ -55,6 +55,7 @@ Issue Tracker, in Official Apps, follows issues on GitHub through this connectio
   - Your own comment on GitHub clears it, and so does its **✓** (**Mark as seen**) in the list. A new mention or reply brings it back.
   - The ones you marked urgent or high come first. A priority on its own doesn't put an issue there.
   - Its page, the widget, Daily Brief's line and your agents (`needs_attention`) get the same list.
+  - When the account can't be read, mentions and replies aren't checked. The page, the widget and Daily Brief's line say so instead of "nothing needs you", and **Following** says to check the GitHub secret under **Connections**.
 - **Open:** the other open issues, under Needs you. Each row's GitHub button opens it on GitHub in a new tab.
 - **Yours:** a priority (urgent, high, normal, low) and a note on each issue. A tap on an issue opens them under it. The note saves when you leave it. They stay in the app: GitHub never sees them.
 - **Closed** and **Following:** below the lists. Closed lists what was closed. Following lists what you follow. **Unfollow…** is in each one's **⋯** menu, and asks first.
@@ -74,9 +75,9 @@ It posts nothing to GitHub: no agent can post through it.
 ## Hewn's Telegram connection
 
 Hewn's own Telegram connection sends messages to you, and does nothing else:
-- **send_message:** a message to your own chat with your bot, as plain text, or with `html` in Telegram's formatting (bold, italics, quotes and links). A link has to show its own web address: a message with a link that hides it isn't sent, and any other tag in it shows as written. It takes no destination, so it can't reach any other chat. `silent` sends it without a sound.
-- **pairing_code:** the one-time code that sets your chat, and the link that sends it (only for you).
-- **forget_chat:** forgets your chat and makes a new code, for when it should send to another Telegram account.
+- `send_message`: a message to your own chat with your bot, as plain text, or with `html` in Telegram's formatting (bold, italics, quotes and links). A link has to show its own web address: a message with a link that hides it isn't sent, and any other tag in it shows as written. It takes no destination, so it can't reach any other chat. `silent` sends it without a sound.
+- `pairing_code`: the one-time code that sets your chat, and the link that sends it (only for you).
+- `forget_chat`: forgets your chat and makes a new code, for when it should send to another Telegram account.
 
 It asks to reach `api.telegram.org` and for a bot's token. To set it up:
 1. On Connections, open Telegram and choose **Set up**. Its steps take you from getting Telegram to making a bot with [@BotFather](https://t.me/BotFather): you write `/newbot`, then give your bot a name and a username. The step for the username offers one that's likely free to copy, such as `hewn_family_k7q2m_bot`.
@@ -88,7 +89,7 @@ Anyone can find a bot by its name and write to it, so only a message with the co
 
 The health check is what finds the code: it reads the bot's messages, and when one carries the code it keeps that chat. It is the one time this check changes anything: it keeps your chat, marks the bot's messages read at Telegram and sends your chat one message saying it sends there. It also makes more than one request then. Once your chat is set it makes one, reads no more messages and changes nothing. Telegram keeps a message for a day, so open the connection's page within a day of pressing **Start**.
 
-If you paste the token of another bot, the connection shows **refused** and names both bots: paste the token of the bot your chat is with, or use **forget_chat** and pair your chat with the new bot.
+If you paste the token of another bot, the connection shows **refused** and names both bots: paste the token of the bot your chat is with, or use `forget_chat` and pair your chat with the new bot.
 
 Install [Daily Brief](#daily-brief), ask for an app that uses it ("Message me on Telegram when a build fails"), or let an agent call it.
 
@@ -105,10 +106,10 @@ Apps you build yourself aren't in the brief. To add your own apps to it, open **
 ## Hewn's Garmin connection
 
 Hewn's own Garmin connection reads your own Garmin Connect data through Garmin's Personal API, and writes nothing to Garmin. Each operation takes a range of days, by default the last week up to today wherever you are:
-- **get_sleep:** sleep per night, up to 31 nights at a time. Each night has its seconds asleep, napping, in deep, light and REM sleep and awake, how many times you woke, the sleep score, when it started and ended (in UTC and by the clock where you slept), and the night's average heart rate, breathing rate and stress
-- **list_activities:** your activities, newest first, with their kind, start, duration, distance, calories and heart rate
-- **get_steps:** steps per day, with the day's goal and distance, up to 28 days at a time
-- **get_recovery:** overnight heart rate variability (last night's average and highest 5 minutes, the weekly average and Garmin's status), and how much the Body Battery charged and drained each day, up to 31 days at a time
+- `get_sleep`: sleep per night, up to 31 nights at a time. Each night has its seconds asleep, napping, in deep, light and REM sleep and awake, how many times you woke, the sleep score, when it started and ended (in UTC and by the clock where you slept), and the night's average heart rate, breathing rate and stress
+- `list_activities`: your activities, newest first, with their kind, start, duration, distance, calories and heart rate
+- `get_steps`: steps per day, with the day's goal and distance, up to 28 days at a time
+- `get_recovery`: overnight heart rate variability (last night's average and highest 5 minutes, the weekly average and Garmin's status), and how much the Body Battery charged and drained each day, up to 31 days at a time
 
 Every value has its own name and type, and one Garmin didn't record is null (a night with no heart rate variability reading has no status). Garmin's own numbering (its ids for your profile, your device and each summary) stays out.
 
@@ -149,12 +150,12 @@ It writes nothing to Garmin.
 ## Hewn's Todoist connection
 
 Hewn's own Todoist connection reads your tasks, and changes them only by completing one or adding one:
-- **list_tasks:** your open tasks that match a Todoist filter, `today | overdue` unless you give another (`today`, `#Work`, `p1`)
-- **get_task:** one task with its description, project, labels, priority and due date
-- **list_projects:** your projects, the Inbox among them
-- **complete_task:** ticks a task off (a recurring one moves on to its next date)
-- **reopen_task:** reopens a task ticked off; a recurring one stays on its next date
-- **add_task:** adds a task, with a due date in words (`tomorrow`, `every friday`), a project, a priority and labels if you like
+- `list_tasks`: your open tasks that match a Todoist filter, `today | overdue` unless you give another (`today`, `#Work`, `p1`)
+- `get_task`: one task with its description, project, labels, priority and due date
+- `list_projects`: your projects, the Inbox among them
+- `complete_task`: ticks a task off (a recurring one moves on to its next date)
+- `reopen_task`: reopens a task ticked off; a recurring one stays on its next date
+- `add_task`: adds a task, with a due date in words (`tomorrow`, `every friday`), a project, a priority and labels if you like
 
 It has no operation that edits or deletes a task or a project. It asks to reach `api.todoist.com` and for your API token: in Todoist, **Settings › Integrations › Developer**, then **Copy API token**. Todoist's token can do anything in your account, so the connection's operations are what limit it. Paste it in **Set up** on the connection's page in Connections. A token Todoist refuses later (wrong, or reset) shows as **refused** on Connections; where to find it is on its page. Paste the new one with **Replace** on the connection's page.
 
@@ -175,11 +176,11 @@ Todoist stays where your tasks live: nothing is edited or deleted there, and a t
 ## Hewn's Notion connection
 
 Hewn's own Notion connection reads your databases, ticks items off and adds items:
-- **list_databases:** the databases it can see, with their properties; a status has its groups too (To-do, In progress, Complete)
-- **list_items:** a database's items, with their properties as plain values and whether each is done, by the same rule as **mark_done**; it can list only the items not done, or only those done
-- **mark_done:** marks an item done, by its checkbox or its status (the first option in the status's **Complete** group), and changes nothing else on it; an item already done is left as it is
-- **mark_undone:** the undo of **mark_done**: clears the checkbox, or sets the status to the first option in its **To-do** group
-- **add_item:** adds an item with its title and, if you give them, other properties; a select takes one of its options, and adds none
+- `list_databases`: the databases it can see, with their properties; a status has its groups too (To-do, In progress, Complete)
+- `list_items`: a database's items, with their properties as plain values and whether each is done, by the same rule as `mark_done`; it can list only the items not done, or only those done
+- `mark_done`: marks an item done, by its checkbox or its status (the first option in the status's **Complete** group), and changes nothing else on it; an item already done is left as it is
+- `mark_undone`: the undo of `mark_done`: clears the checkbox, or sets the status to the option you give it (the one `mark_done` said it had before), else to the first option in its **To-do** group
+- `add_item`: adds an item with its title and, if you give them, other properties; a select takes one of its options, and adds none
 
 It has no operation that deletes or archives, and none that changes an item's other properties.
 
@@ -195,12 +196,31 @@ On its own it shows nothing on Home. Install [Notion Backlog](#notion-backlog), 
 
 Notion Backlog, in Official Apps, keeps one Notion database as a backlog, through this connection. Install the connection first: Notion Backlog's page in Official Apps says so, with a link to it, and its **Install** waits until you have it.
 - **Pick a database:** its page lists the databases the connection can see. For the one you pick, choose the checkbox or status that marks an item done, and, if you like, one property to show beside each item (a select, a status, a date, a person, text or a number). A database with no checkbox or status says so. **Change database** picks another; its list starts afresh.
-- **The backlog:** its open items, in Notion's order, each with a link to it in Notion. Tick one off, and its checkbox is ticked or its status set to the first option in **Complete**, in Notion; nothing else on it changes. Add one with its title, and it's added to the database in Notion. An item ticked off today keeps its card and its place in the list, in green, until the next day. Tap its tick to put it back.
+- **The backlog:** its open items, in Notion's order, each with a link to it in Notion. Tick one off, and its checkbox is ticked or its status set to the first option in **Complete**, in Notion; nothing else on it changes. Add one with its title, and it's added to the database in Notion. An item ticked off today keeps its card and its place in the list, in green, until the next day. Tap its tick to put it back: its checkbox is cleared, or its status is set back to the one it had before.
 - **On Home:** its widget shows how many items are open and the first ones, each with a box that ticks it off.
 - **Refresh:** the page reads Notion again when you open it. Its install sheet suggests a schedule for `refresh` every hour, so the widget keeps up with what changed in Notion. The last list read stays in the app (titles, links and the property shown); when Notion can't be read, the list stays and the page says why.
 - **Your agents and Daily Brief:** `backlog`, `tick` and `add` give agents you allow the same list and the same two actions. `tick` takes only an open item of the backlog's database; any other page is refused and left as it is. [Daily Brief](#daily-brief) gets a line: how many items are open, and the next three.
 
 It deletes and archives nothing in Notion.
+
+## Hewn's Ghost connection
+
+Hewn's own Ghost connection reads posts on your Ghost site and writes drafts:
+- **list_posts:** your posts, newest change first, a page at a time; drafts, published or scheduled posts, or all, by words in the title or by a tag. Each has a link on the site and in the Ghost editor, the excerpt and tags.
+- **get_post:** one post, body included, as HTML.
+- **create_draft:** a draft with a title and, if you give them, a body in HTML, an excerpt and tags.
+
+It never publishes, schedules, changes or deletes a post. A draft it writes stays a draft until you publish it in Ghost.
+
+It asks for two things:
+- **Your site address,** as a setting, such as https://example.ghost.io. That host is the one host it reaches.
+- **An Admin API key.** In Ghost Admin, open **Settings** › **Integrations**, choose **Add custom integration**, name it Hewn, and copy the **Admin API key**.
+
+Paste both in **Set up** on the connection page in Connections. A key Ghost refuses (wrong, or the integration deleted) shows as **expired**, with where to make a new one.
+
+An Admin API key from Ghost can do more than this connection does: it could publish and delete. The connection has no operation for that. If you stop using it, delete the integration in Ghost.
+
+On its own it shows nothing on Home. Ask for an app that uses it ("Draft a post in Ghost from my notes"), or let an agent call it.
 
 ## Health
 

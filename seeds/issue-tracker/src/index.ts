@@ -135,7 +135,11 @@ async function login(ctx: Ctx): Promise<string | null> {
     return null;
   }
 }
-const LOGIN_UNKNOWN = "Which GitHub account is yours isn't known, so mentions and replies weren't read. The GitHub connection's account couldn't be read: check its token under Connections.";
+// A follow's error is told apart by this text (unread, below): a change to it leaves stored rows unmarked until their
+// next refresh, which writes the new text.
+const LOGIN_UNKNOWN = "Your GitHub account couldn't be read, so mentions and replies weren't checked. Check the GitHub secret under Connections.";
+/** Follows whose mentions and replies weren't checked, the account's login unknown: the widget says so, never "All caught up". */
+const unreadCount = (db: DatabaseSync) => Number((db.prepare("SELECT COUNT(*) AS n FROM follows WHERE error = ?").get(LOGIN_UNKNOWN) as { n: number }).n);
 const setLogin = (db: DatabaseSync, me: string) =>
   db.prepare("INSERT INTO settings (key, value) VALUES ('me', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(me.toLowerCase());
 
@@ -414,6 +418,7 @@ export const operations = {
       follows: follows.map((f) => ({
         ...f,
         number: f.number || null,
+        unread: f.error === LOGIN_UNKNOWN,
         issues: Number((db.prepare(`SELECT COUNT(*) AS n FROM issues WHERE repo = ? AND state = 'open'${f.number ? " AND number = ?" : ""}`).get(...(f.number ? [f.repo, f.number] : [f.repo])) as { n: number }).n),
       })),
     };
@@ -446,7 +451,9 @@ export const operations = {
       ? `Issues: ${plural(all.length, "needs you", "need you")}. First: ${top.repo.split("/")[1]}#${top.number} ${top.title} (${top.why}).`
       : unfetched(db)
         ? "Issues: not fetched from GitHub yet."
-        : "Issues: nothing needs you.";
+        : unreadCount(db) > 0
+          ? "Issues: mentions and replies couldn't be checked."
+          : "Issues: nothing needs you.";
     return { lines: [{ id: "attention", label: "Issues that need you", text: text.slice(0, 300) }] };
   },
 
@@ -466,11 +473,15 @@ export const operations = {
     const rows = all.map(row);
     const count = all.length;
     const waiting = count === 0 && unfetched(db);
+    // Nothing needs you as far as was read, but mentions and replies weren't checked: not "All caught up".
+    const unread = following > 0 && count === 0 && !waiting && unreadCount(db) > 0;
     const text =
       following === 0
         ? "Issue Tracker: nothing followed yet."
         : waiting
           ? "Issue Tracker: nothing fetched from GitHub yet. Open the app to fetch it."
+          : unread
+          ? "Issue Tracker: mentions and replies couldn't be checked. Open the app to see why."
           : count === 0
           ? `Issue Tracker: nothing needs your attention.${failed ? ` ${plural(failed, "follow")} couldn't be fetched.` : ""}${pending ? ` ${plural(pending, "follow")} not fetched yet.` : ""}`
           : `Issue Tracker: ${plural(count, "issue needs", "issues need")} your attention. ${all
@@ -480,9 +491,10 @@ export const operations = {
     return {
       count,
       // The number shown: none while nothing is fetched yet.
-      shown: waiting ? "–" : String(count),
+      shown: waiting || unread ? "–" : String(count),
       word: count === 1 ? "needs you" : "need you",
-      none: following > 0 && count === 0 && !waiting,
+      none: following > 0 && count === 0 && !waiting && !unread,
+      unread,
       nothing: following === 0,
       unfetched: following > 0 && waiting,
       failed: failed > 0,
@@ -514,12 +526,16 @@ export const operations = {
     const rows = all.map(row);
     const count = all.length;
     const waiting = count === 0 && unfetched(db);
+    // Nothing needs you as far as was read, but mentions and replies weren't checked: not "All caught up".
+    const unread = following > 0 && count === 0 && !waiting && unreadCount(db) > 0;
     const text =
       following === 0
         ? "Issue Tracker: nothing followed yet."
         : waiting
           ? "Issue Tracker: nothing fetched from GitHub yet. Open the app to fetch it."
-          : count === 0
+          : unread
+            ? "Issue Tracker: mentions and replies couldn't be checked. Open the app to see why."
+            : count === 0
             ? `Issue Tracker: nothing needs you.${failed ? ` ${plural(failed, "follow")} couldn't be fetched.` : ""}`
             : `Issue Tracker: ${plural(count, "needs you", "need you")}. ${all
                 .slice(0, 8)
@@ -527,9 +543,10 @@ export const operations = {
                 .join(" ")}${count > 8 ? ` And ${count - 8} more.` : ""}`;
     return {
       count,
-      shown: waiting ? "–" : String(count),
+      shown: waiting || unread ? "–" : String(count),
       word: count === 1 ? "needs you" : "need you",
-      none: following > 0 && count === 0 && !waiting,
+      none: following > 0 && count === 0 && !waiting && !unread,
+      unread,
       nothing: following === 0,
       unfetched: following > 0 && waiting,
       failed: failed > 0,
