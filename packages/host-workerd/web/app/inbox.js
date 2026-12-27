@@ -83,6 +83,7 @@ function needIcon(n, all, size = 36) {
   if (n.kind === "model-key") return providerTile(n.id, size);
   if (n.kind === "release") return brandTile(size);
   if (n.kind === "builder-sign-in") return agentTile("claude-code", n.title, size);
+  // copy-ok: an icon glyph, not text
   return h("span", { class: "app-icon", style: { "--size": `${size}px`, "--s": 0 } }, n.kind === "spend" ? "$" : "·");
 }
 
@@ -123,7 +124,7 @@ async function openNeed(n) {
       const ok = await confirmDialog({
         title: `Let ${who} build again?`,
         body: [
-          h("p", {}, `One of your stored secrets turned up in the files of work it had a hand in, on ${n.title}, so change that secret where you got it.`),
+          h("p", {}, `One of your stored secrets turned up in files ${who} worked on in ${n.title}, so change that secret where you got it.`),
           h(
             "details",
             { class: "small review-more" },

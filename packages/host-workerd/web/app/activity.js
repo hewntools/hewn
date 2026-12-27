@@ -197,7 +197,7 @@ function activityRow(g, all, showCap) {
       },
       model_key_set: () => on(`Set the ${PROVIDERS[g.subject]?.label ?? g.subject} secret`),
       model_key_removed: () => ((dot = "warn"), on(`Removed the ${PROVIDERS[g.subject]?.label ?? g.subject} secret`)),
-      model_budget_80: () => ((dot = "warn"), on(`Model spend passed 80% of ${g.subject === "all" ? "the monthly cap" : "the app's cap"}`, h("span", { class: "faint" }, g.detail), g.subject !== "all" && ref)),
+      model_budget_80: () => ((dot = "warn"), on(`Model spend passed 80% of ${g.subject === "all" ? "the monthly cap" : "the cap for this app"}`, h("span", { class: "faint" }, g.detail), g.subject !== "all" && ref)),
       passkey_added: () => ((dot = "ok"), on(`Added passkey “${g.subject}”`, h("span", { class: "faint" }, g.detail))),
       passkey_removed: () => ((dot = "warn"), on(`Removed passkey “${g.subject}”`, h("span", { class: "faint" }, g.detail))),
       // The address without its https://, so more of the host shows; the whole address is its title.

@@ -67,7 +67,7 @@ const noBuilder = (b) => b.builder === "keep" || b.builder === "bundle" || b.bui
 const retryable = (b) => b.builder !== "bundle" && b.builder !== "keep" && b.builder !== "submitted" && !b.request?.polish;
 
 /** How the build that took a retried one over stands, in words, by its status. */
-const RETRY_STATE = { waiting: "waiting its turn", open: "building", building: "building", validating: "building", review: "waiting for your approval", failed: "failed too", cancelled: "stopped" };
+const RETRY_STATE = { waiting: "waiting for a turn", open: "building", building: "building", validating: "building", review: "waiting for your approval", failed: "failed too", cancelled: "stopped" };
 const retryState = (r, c) => (r.status === "promoted" ? (r.version ? ["live as ", verChip(r.version, { of: c })] : "live") : r.paused ? "paused" : (RETRY_STATE[r.status] ?? r.status));
 /** "Continued as b-…", "Retried as b-…, live as v3": the build that took this one over, one link away. */
 const takenOverLine = (label, id, tail = "") => h("div", { class: "small muted row tight wrap" }, `${label} `, h("a", { href: `#/b/${enc(id)}` }, id), tail);
@@ -602,7 +602,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
       const controls = () => {
         if (b.retriedAs) return takenOverLine("Retried as", b.retriedAs.id, [", ", retryState(b.retriedAs, cap())]);
         if (retry) return h("div", { class: "row tight" }, fix, retry, discard);
-        const how = updated(b) ? "No builder ran: press Update on the app's page to try once more." : b.builder === "bundle" ? "No builder ran: install the file again to try once more." : b.builder === "submitted" ? `No builder ran: ${actorLabel(b.submittedBy ?? b.requestedBy, all)} submits it again to try once more.` : "No builder ran: make the change again to try once more.";
+        const how = updated(b) ? "No builder ran: press Update on the app page to try once more." : b.builder === "bundle" ? "No builder ran: install the file again to try once more." : b.builder === "submitted" ? `No builder ran: ${actorLabel(b.submittedBy ?? b.requestedBy, all)} submits it again to try once more.` : "No builder ran: make the change again to try once more.";
         return [h("div", { class: "small muted" }, how), discard && h("div", { class: "row tight" }, discard)];
       };
       if (!compact) setWallpaper([25, 250]);

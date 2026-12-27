@@ -74,7 +74,7 @@ function connectDialog(agentId) {
           body,
           h("div", { class: "sheet-title" }, "An agent on your device"),
           commandBlock(m.publicUrl, "Address"),
-          steps("Add Hewn as a streamable HTTP MCP server with the address above.", "Its sign-in opens in your browser: approve it there.", "Claude Code has only a terminal for this, so paste:"),
+          steps("Add Hewn as a streamable HTTP MCP server with the address above.", "The sign-in opens in your browser, so approve it there.", "Claude Code has only a terminal for this, so paste:"),
           commandBlock(`claude mcp add --transport http hewn ${m.publicUrl}`),
           back(),
         );

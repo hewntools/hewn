@@ -1366,7 +1366,7 @@ function folderTile(f, members, { tools = [], open, items, renamed }) {
   let minis = minisOf(members);
   // One badge, the most urgent of its tools' (a failed build before something that needs you): the badge a tool has, no count.
   const urgent = () => (tools.some((t) => t.homeBadge === "danger") ? "danger" : tools.some((t) => t.homeBadge) ? "warn" : null);
-  const said = () => `${f.name}, folder, ${members.length === 1 ? "1 app" : `${members.length} apps`}${urgent() === "danger" ? ", an app's last build failed" : urgent() ? ", an app needs you" : ""}`;
+  const said = () => `${f.name}, folder, ${members.length === 1 ? "1 app" : `${members.length} apps`}${urgent() === "danger" ? ", the last build of an app failed" : urgent() ? ", an app needs you" : ""}`;
   const icon = h("span", { class: "app-icon folder-tile", style: { "--size": "60px" }, "aria-hidden": "true" }, minis);
   const el = h("div", { class: "tile", role: "button", tabindex: 0, "data-folder": f.key, "aria-haspopup": "dialog" }, h("span", { class: "tile-icon" }, icon), label);
   el.homeFolder = f;

@@ -269,7 +269,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
         const what = `${whose} ${still ? (held ? "held " : "failed ") : ""}${b.kind === "create" ? "new app " : "change to "}`;
         heldRow.classList.toggle("warn", !still);
         heldRow.classList.toggle("info", still);
-        const state = still ? "." : held ? ", no longer held." : ", fixed or retried since.";
+        const state = still ? "." : held ? ", no longer held." : ", tried again since.";
         put(heldRow, h("span", { class: "grow" }, held ? `Continues ${what}` : `Fixes ${what}`, capRef(c, b.capabilityId), state), h("a", { href: `#/b/${enc(held ?? fixing)}` }, "View ›"));
         heldRow.hidden = false;
       })
@@ -300,7 +300,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
         "div",
         { class: "start-options" },
         option(brandTile(32), "Official Apps", "Ready to install", { href: HEWNS_TOOLS }),
-        option(h("span", { class: "start-file", "aria-hidden": "true" }, ".zip"), "A file or a link someone shared", "A .hewn.zip or its link", { type: "button", onclick: () => installFromFileOrLink().catch(fail) }),
+        option(h("span", { class: "start-file", "aria-hidden": "true" }, ".zip"), "A file or a link someone shared", "A .hewn.zip or a link to one", { type: "button", onclick: () => installFromFileOrLink().catch(fail) }),
       ),
     );
   // Continue the last conversation? sits above the box, not in it.
@@ -923,7 +923,7 @@ function modelChip() {
   const section = (cat) => {
     const cur = jobModelOf(ctx.s, "builder");
     const curId = cur.model ?? "default";
-    const curModel = cat.models.find((m) => m.id === curId) ?? { id: curId, label: curId, description: "A model by its full name" };
+    const curModel = cat.models.find((m) => m.id === curId) ?? { id: curId, label: curId, description: "A model by the full name" };
     const efforts = curModel.efforts ?? cat.models[0]?.efforts ?? [];
     const others = cat.models.filter((m) => m.id !== curId);
     // The slider: Default (the model's own), then its levels in order.
@@ -1402,6 +1402,7 @@ function proposalCard(kind, list, ctx) {
       if (kind === "widgets") {
         const picked = chosen().map((r) => r.d);
         // A replacement keeps its widget's name, so it stays where it is on Home.
+        // copy-ok: a prompt to the builder, not shown as a line
         const b = await buildWidgets(cap, `Build exactly ${picked.length === 1 ? "this widget" : "these widgets"}:\n${picked.map((p, i) => `${i + 1}. ${p.replaces ? `Change the existing widget "${p.replaces}" (keep its name, give it a new operation version) into ` : ""}"${p.title}" (${p.template ? `a plain ${p.template} card` : "drawn in the app's own look"}, in ${p.sizes.join(", ")}): ${p.shows}`).join("\n")}`, messages, ask, fromThread);
         return onBuilt(b);
       }

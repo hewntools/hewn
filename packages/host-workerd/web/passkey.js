@@ -133,7 +133,7 @@ if (signedOut) {
     if (!yes) return;
     if (!new URLSearchParams(location.search).has(WENT_ON)) return goOn("/");
     history.replaceState(null, "", "/");
-    note("You're signed in, but this page came from a link Hewn doesn't follow or the browser held the Hewn cookie back, so reload, and if this message comes back, allow cookies for this site.");
+    note("You're signed in, but this page came from a link Hewn doesn't follow or the browser held the Hewn cookie back, so reload to open Hewn, and if this comes back, allow cookies for this site.");
   });
 
   const button = document.getElementById("passkey");

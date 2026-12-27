@@ -2109,7 +2109,7 @@ try {
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").getByText("A file or a link someone shared").click();
     const r1 = page.locator("dialog[open]", { hasText: "Install from a file or link" });
-    await r1.getByLabel("A link to an app's file").fill("http://example.com/plant-log.hewn.zip");
+    await r1.getByLabel("A link to an app file").fill("http://example.com/plant-log.hewn.zip");
     await r1.getByRole("button", { name: "Fetch" }).click();
     await r1.getByText("The link isn't https. Hewn fetches only https links.").waitFor();
     await r1.getByRole("button", { name: "Cancel" }).click();
@@ -6720,7 +6720,7 @@ export const operations = {
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").getByText("A file or a link someone shared").click();
     const links = page.locator("dialog[open]", { hasText: "Install from a file or link" });
-    const box = links.getByLabel("A link to an app's file");
+    const box = links.getByLabel("A link to an app file");
     const fetchIt = links.locator("form button");
     let asked = 0;
     let refuse = () => {};

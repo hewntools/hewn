@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Widgets on Home: a placed widget, Add a widget, a widget's options, and a tool's widgets.
-import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, runFailure, fail, h, hueOf, iconUrl, LOADER_AFTER_MS, loaderAfter, menuFrom, modal, pickerSheet, requiredGrants, sheetActions, sheetHead, svg, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
+import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, runFailure, fail, h, hueOf, iconUrl, LOADER_AFTER_MS, loaderAfter, menuFrom, modal, opWords, pickerSheet, requiredGrants, sheetActions, sheetHead, svg, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
 import { isDark } from "./appearance.js";
 import { go, goAfter, put, routeAgain, settings } from "./frame.js";
 import { storedEntry } from "./home.js";
@@ -346,7 +346,7 @@ function widgetTile(e, c, hooks) {
     try {
       let r = await send(false);
       if (r.confirm) {
-        if (!(await confirmDialog({ title: `${b.label}?`, body: [`This runs ${b.operation.split("@")[0]} on `, capRef(c, c.id), " and changes or removes data for good."], confirm: b.label, danger: true }))) return void (btn.disabled = false);
+        if (!(await confirmDialog({ title: `${b.label}?`, body: [`This runs ${opWords(b.operation).toLowerCase()} on `, capRef(c, c.id), " and changes or removes data for good."], confirm: b.label, danger: true }))) return void (btn.disabled = false);
         r = await send(true);
       }
       Object.assign(e, r);
@@ -393,7 +393,7 @@ function widgetTile(e, c, hooks) {
       let r = await send(false);
       if (r.confirm) {
         running(false);
-        if (!(await confirmDialog({ title: `${words}?`, body: [`This runs ${t.run.split("@")[0]} on `, capRef(c, c.id), " and changes or removes data for good."], confirm: words, danger: true }))) return;
+        if (!(await confirmDialog({ title: `${words}?`, body: [`This runs ${opWords(t.run).toLowerCase()} on `, capRef(c, c.id), " and changes or removes data for good."], confirm: words, danger: true }))) return;
         running(true);
         r = await send(true);
       }

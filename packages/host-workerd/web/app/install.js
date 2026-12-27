@@ -51,10 +51,10 @@ function toolRef(id, { all, shelf } = {}, { size = 20 } = {}) {
 async function installFromFileOrLink() {
   const picked = await modal(
     (close) => {
-      const input = h("input", { type: "file", accept: ".zip,application/zip", hidden: true, "aria-label": "An app's file" });
+      const input = h("input", { type: "file", accept: ".zip,application/zip", hidden: true, "aria-label": "An app file" });
       input.addEventListener("change", () => input.files[0] && close(input.files[0]));
-      const zone = h("button", { type: "button", class: "drop-zone", onclick: () => input.click() }, h("span", { class: "strong" }, "Drop an app's file here"), h("span", { class: "small muted" }, "Or choose a .hewn.zip someone shared, up to 5 MB."));
-      const link = h("input", { type: "url", class: "mono grow", placeholder: "https://…/share/…", "aria-label": "A link to an app's file", spellcheck: false, autocomplete: "off" });
+      const zone = h("button", { type: "button", class: "drop-zone", onclick: () => input.click() }, h("span", { class: "strong" }, "Drop an app file here"), h("span", { class: "small muted" }, "Or choose a .hewn.zip someone shared, up to 5 MB."));
+      const link = h("input", { type: "url", class: "mono grow", placeholder: "https://…/share/…", "aria-label": "A link to an app file", spellcheck: false, autocomplete: "off" });
       const fetchIt = h("button", { type: "submit" }, "Fetch");
       const status = h("div", { class: "small error" });
       const tryLink = async (url) => {
@@ -410,7 +410,7 @@ async function installSheet(p, { from, open = false, stay = false, steps = null,
             h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", {}, opWords(x.operation)), h("span", { class: "sub" }, `${cadenceText(x.cadence)}${inZone(x.cadence)}, ${x.why}`)), x.on))),
           ),
         // The license it comes with (its LICENSE file says the rest).
-        h("div", { class: "small faint" }, p.license ? `License: ${licenseWords(p.license)}` : "No license: all rights reserved by its authors"),
+        h("div", { class: "small faint" }, p.license ? `License: ${licenseWords(p.license)}` : "No license: all rights reserved by the authors"),
         h("label", { class: "field flush" }, h("span", { class: "label" }, "Name"), name),
         p.sample && h("label", { class: "check" }, sample, " Start with sample data ", h("span", { class: "faint" }, `(${p.sample} example ${p.sample === 1 ? "entry" : "entries"})`)),
         status,
