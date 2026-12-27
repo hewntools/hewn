@@ -1,0 +1,1230 @@
+{
+  "id": "ghost-deck",
+  "name": "Ghost Deck",
+  "purpose": "See the Ghost drafts waiting, how long since your last post and what's scheduled next.",
+  "description": "Drafts, scheduled posts and the last published post come through the Ghost connection's list_posts; the last read is kept, and the widget draws from it. Nothing is written to Ghost: each draft opens in Ghost's editor, to be finished there.",
+  "abi": "2.9",
+  "license": "Apache-2.0",
+  "hue": 225,
+  "tags": [
+    "ghost",
+    "blog",
+    "writing"
+  ],
+  "ui": {
+    "available": true
+  },
+  "requires": {
+    "capabilities": [
+      {
+        "id": "ghost",
+        "operations": [
+          "list_posts@1"
+        ]
+      }
+    ]
+  },
+  "operations": [
+    {
+      "name": "refresh",
+      "description": "Read the drafts, the scheduled posts and the last published post from Ghost again, and keep them. When Ghost can't be read, what's kept stays, with why (error).",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The owner's time zone (an IANA name, such as Europe/Stockholm), from their browser: kept, and days are counted in it. Without one: the one kept before, else the host's."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "today",
+          "zone",
+          "refreshed_at",
+          "saved",
+          "error",
+          "drafts",
+          "drafts_total",
+          "last_post",
+          "days_since_last_post",
+          "next_scheduled",
+          "scheduled",
+          "scheduled_total"
+        ],
+        "properties": {
+          "today": {
+            "type": "string",
+            "description": "Today, YYYY-MM-DD, in the kept time zone."
+          },
+          "zone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The time zone days are counted in; null for the host's."
+          },
+          "refreshed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When Ghost was last read; null before the first time, and for saved posts."
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "The posts were saved here (save_posts), not read from Ghost."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Ghost couldn't be read the last time, with what to do; null when it could."
+          },
+          "drafts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "edit_url",
+                "excerpt",
+                "tags",
+                "updated_at",
+                "published_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Where it reads on the site (a preview for a draft); null for a saved post."
+                },
+                "edit_url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                },
+                "excerpt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its last change."
+                },
+                "published_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "When it went out, or goes out for a scheduled post."
+                }
+              }
+            },
+            "description": "The drafts, newest change first (the 100 most recently changed)."
+          },
+          "drafts_total": {
+            "type": "integer",
+            "description": "How many drafts the site has."
+          },
+          "last_post": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "title",
+                  "url",
+                  "edit_url",
+                  "excerpt",
+                  "tags",
+                  "updated_at",
+                  "published_at"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Where it reads on the site (a preview for a draft); null for a saved post."
+                  },
+                  "edit_url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                  },
+                  "excerpt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "updated_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Its last change."
+                  },
+                  "published_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "When it went out, or goes out for a scheduled post."
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last post that went out; null before the first."
+          },
+          "days_since_last_post": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Whole days since it went out, counted in the kept zone: 0 is today."
+          },
+          "next_scheduled": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "title",
+                  "url",
+                  "edit_url",
+                  "excerpt",
+                  "tags",
+                  "updated_at",
+                  "published_at"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Where it reads on the site (a preview for a draft); null for a saved post."
+                  },
+                  "edit_url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                  },
+                  "excerpt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "updated_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Its last change."
+                  },
+                  "published_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "When it went out, or goes out for a scheduled post."
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The scheduled post that goes out soonest; null when none is."
+          },
+          "scheduled": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "edit_url",
+                "excerpt",
+                "tags",
+                "updated_at",
+                "published_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Where it reads on the site (a preview for a draft); null for a saved post."
+                },
+                "edit_url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                },
+                "excerpt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its last change."
+                },
+                "published_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "When it went out, or goes out for a scheduled post."
+                }
+              }
+            },
+            "description": "The scheduled posts, soonest first (at most 10)."
+          },
+          "scheduled_total": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_deck",
+      "description": "The drafts waiting, newest change first, the days since the last post went out, and the next scheduled post, as last read from Ghost.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The owner's time zone (an IANA name, such as Europe/Stockholm), from their browser: kept, and days are counted in it. Without one: the one kept before, else the host's."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "today",
+          "zone",
+          "refreshed_at",
+          "saved",
+          "error",
+          "drafts",
+          "drafts_total",
+          "last_post",
+          "days_since_last_post",
+          "next_scheduled",
+          "scheduled",
+          "scheduled_total"
+        ],
+        "properties": {
+          "today": {
+            "type": "string",
+            "description": "Today, YYYY-MM-DD, in the kept time zone."
+          },
+          "zone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The time zone days are counted in; null for the host's."
+          },
+          "refreshed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When Ghost was last read; null before the first time, and for saved posts."
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "The posts were saved here (save_posts), not read from Ghost."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Ghost couldn't be read the last time, with what to do; null when it could."
+          },
+          "drafts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "edit_url",
+                "excerpt",
+                "tags",
+                "updated_at",
+                "published_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Where it reads on the site (a preview for a draft); null for a saved post."
+                },
+                "edit_url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                },
+                "excerpt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its last change."
+                },
+                "published_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "When it went out, or goes out for a scheduled post."
+                }
+              }
+            },
+            "description": "The drafts, newest change first (the 100 most recently changed)."
+          },
+          "drafts_total": {
+            "type": "integer",
+            "description": "How many drafts the site has."
+          },
+          "last_post": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "title",
+                  "url",
+                  "edit_url",
+                  "excerpt",
+                  "tags",
+                  "updated_at",
+                  "published_at"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Where it reads on the site (a preview for a draft); null for a saved post."
+                  },
+                  "edit_url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                  },
+                  "excerpt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "updated_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Its last change."
+                  },
+                  "published_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "When it went out, or goes out for a scheduled post."
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last post that went out; null before the first."
+          },
+          "days_since_last_post": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Whole days since it went out, counted in the kept zone: 0 is today."
+          },
+          "next_scheduled": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "title",
+                  "url",
+                  "edit_url",
+                  "excerpt",
+                  "tags",
+                  "updated_at",
+                  "published_at"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Where it reads on the site (a preview for a draft); null for a saved post."
+                  },
+                  "edit_url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                  },
+                  "excerpt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "updated_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Its last change."
+                  },
+                  "published_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "When it went out, or goes out for a scheduled post."
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The scheduled post that goes out soonest; null when none is."
+          },
+          "scheduled": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "edit_url",
+                "excerpt",
+                "tags",
+                "updated_at",
+                "published_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Where it reads on the site (a preview for a draft); null for a saved post."
+                },
+                "edit_url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                },
+                "excerpt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its last change."
+                },
+                "published_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "When it went out, or goes out for a scheduled post."
+                }
+              }
+            },
+            "description": "The scheduled posts, soonest first (at most 10)."
+          },
+          "scheduled_total": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "save_posts",
+      "description": "Use a list of posts from somewhere else in place of Ghost's, until Ghost is read.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "posts"
+        ],
+        "properties": {
+          "posts": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "title",
+                "status"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "scheduled",
+                    "published"
+                  ]
+                },
+                "excerpt": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "tags": {
+                  "type": "array",
+                  "maxItems": 20,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 100
+                  }
+                },
+                "days": {
+                  "type": "integer",
+                  "minimum": -3650,
+                  "maximum": 365,
+                  "description": "Its time in days from now: a draft's last change or a post's going out, negative for the past."
+                },
+                "hours": {
+                  "type": "integer",
+                  "minimum": -23,
+                  "maximum": 23,
+                  "description": "Hours added to days."
+                }
+              }
+            }
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "today",
+          "zone",
+          "refreshed_at",
+          "saved",
+          "error",
+          "drafts",
+          "drafts_total",
+          "last_post",
+          "days_since_last_post",
+          "next_scheduled",
+          "scheduled",
+          "scheduled_total"
+        ],
+        "properties": {
+          "today": {
+            "type": "string",
+            "description": "Today, YYYY-MM-DD, in the kept time zone."
+          },
+          "zone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The time zone days are counted in; null for the host's."
+          },
+          "refreshed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When Ghost was last read; null before the first time, and for saved posts."
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "The posts were saved here (save_posts), not read from Ghost."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Ghost couldn't be read the last time, with what to do; null when it could."
+          },
+          "drafts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "edit_url",
+                "excerpt",
+                "tags",
+                "updated_at",
+                "published_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Where it reads on the site (a preview for a draft); null for a saved post."
+                },
+                "edit_url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                },
+                "excerpt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its last change."
+                },
+                "published_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "When it went out, or goes out for a scheduled post."
+                }
+              }
+            },
+            "description": "The drafts, newest change first (the 100 most recently changed)."
+          },
+          "drafts_total": {
+            "type": "integer",
+            "description": "How many drafts the site has."
+          },
+          "last_post": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "title",
+                  "url",
+                  "edit_url",
+                  "excerpt",
+                  "tags",
+                  "updated_at",
+                  "published_at"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Where it reads on the site (a preview for a draft); null for a saved post."
+                  },
+                  "edit_url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                  },
+                  "excerpt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "updated_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Its last change."
+                  },
+                  "published_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "When it went out, or goes out for a scheduled post."
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last post that went out; null before the first."
+          },
+          "days_since_last_post": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Whole days since it went out, counted in the kept zone: 0 is today."
+          },
+          "next_scheduled": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "title",
+                  "url",
+                  "edit_url",
+                  "excerpt",
+                  "tags",
+                  "updated_at",
+                  "published_at"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Where it reads on the site (a preview for a draft); null for a saved post."
+                  },
+                  "edit_url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                  },
+                  "excerpt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "updated_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Its last change."
+                  },
+                  "published_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "When it went out, or goes out for a scheduled post."
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The scheduled post that goes out soonest; null when none is."
+          },
+          "scheduled": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "url",
+                "edit_url",
+                "excerpt",
+                "tags",
+                "updated_at",
+                "published_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Where it reads on the site (a preview for a draft); null for a saved post."
+                },
+                "edit_url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                },
+                "excerpt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its last change."
+                },
+                "published_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "When it went out, or goes out for a scheduled post."
+                }
+              }
+            },
+            "description": "The scheduled posts, soonest first (at most 10)."
+          },
+          "scheduled_total": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "widget_deck",
+      "description": "What the Ghost Deck widget shows.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "unread",
+          "failed",
+          "drafts",
+          "shown",
+          "word",
+          "since",
+          "next",
+          "top",
+          "text"
+        ],
+        "properties": {
+          "unread": {
+            "type": "boolean",
+            "description": "Ghost hasn't been read yet."
+          },
+          "failed": {
+            "type": "boolean"
+          },
+          "drafts": {
+            "type": "integer"
+          },
+          "shown": {
+            "type": "string",
+            "description": "The count as the widget shows it: – before Ghost has been read."
+          },
+          "word": {
+            "type": "string"
+          },
+          "since": {
+            "type": "string",
+            "description": "Days since the last post, in words."
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "title",
+                  "when"
+                ],
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "when": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "top": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "title",
+                "ago"
+              ],
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "ago": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ],
+  "widgets": [
+    {
+      "name": "deck",
+      "version": 1,
+      "title": "Ghost Deck",
+      "operation": "widget_deck@1",
+      "layout": "ui/widgets/deck.html",
+      "sizes": [
+        "small",
+        "medium"
+      ],
+      "refresh": {
+        "every": "15m"
+      }
+    }
+  ]
+}

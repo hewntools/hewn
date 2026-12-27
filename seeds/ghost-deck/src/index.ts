@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: Apache-2.0
+// Ghost Deck: the drafts waiting on a Ghost site, how long since the last post went out, and what's scheduled next,
+// read through the Ghost connection's list_posts. Ghost keeps the posts; this app keeps what it last read (the widget
+// draws from it) and the owner's time zone. Nothing is written to Ghost: a draft opens in Ghost's editor.
+import type { DatabaseSync } from "node:sqlite";
+
+type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown> };
+
+/** A post as the Ghost connection's list_posts gives it. */
+type GhostPost = { id: string; title: string; status: string; url: string | null; edit_url: string; excerpt: string | null; tags: string[]; updated_at: string | null; published_at: string | null };
+type Listed = { posts: GhostPost[]; page: number; pages: number; total: number };
+/** A post as this app keeps it. */
+type Post = { id: string; title: string; url: string | null; edit_url: string | null; excerpt: string | null; tags: string[]; updated_at: string | null; published_at: string | null };
+type Row = { drafts: string; drafts_total: number; scheduled: string; scheduled_total: number; last_post: string | null; refreshed_at: string | null; error: string | null; saved: number; zone: string | null };
+
+const GHOST = "ghost";
+/** At most this many pages of 50 drafts are read: a site with more shows its 100 most recently changed. */
+const DRAFT_PAGES = 2;
+/** The scheduled posts kept: the soonest first. */
+const SCHEDULED = 10;
+const DAY = 86_400_000;
+
+const now = () => new Date().toISOString();
+const message = (e: unknown) => {
+  if ((e as { code?: unknown })?.code === "not_ready") return "Set up Ghost in Connections.";
+  return String((e as { message?: unknown })?.message ?? e).slice(0, 500);
+};
+
+/** A time zone this runtime knows (an IANA name, or an offset such as +01:00), else undefined. */
+function knownZone(zone: unknown): string | undefined {
+  if (typeof zone !== "string" || !zone || zone.length > 64) return undefined;
+  try {
+    new Intl.DateTimeFormat("en-CA", { timeZone: zone });
+    return zone;
+  } catch {
+    return undefined;
+  }
+}
+/** The day (YYYY-MM-DD) a moment falls on in a time zone; with none, in the runtime's, UTC on the host. */
+function dayIn(zone: string | undefined, at: Date): string {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(at);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "01";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+/** Whole days from one day (YYYY-MM-DD) to another. */
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY);
+
+function row(db: DatabaseSync): Row {
+  return db.prepare("SELECT * FROM deck WHERE one = 1").get() as Row;
+}
+function keepZone(db: DatabaseSync, input: unknown) {
+  const zone = knownZone((input as { timezone?: unknown } | null)?.timezone);
+  if (zone) db.prepare("UPDATE deck SET zone = ? WHERE one = 1").run(zone);
+}
+/** A link in Ghost the connection made, kept only when it's a web address (a saved list can carry anything). */
+const web = (u: unknown) => (typeof u === "string" && /^https?:\/\//i.test(u) ? u : null);
+const keepPost = (p: GhostPost): Post => ({
+  id: p.id,
+  title: p.title?.trim() || "Untitled",
+  url: web(p.url),
+  edit_url: web(p.edit_url),
+  excerpt: p.excerpt?.trim() || null,
+  tags: p.tags ?? [],
+  updated_at: p.updated_at ?? null,
+  published_at: p.published_at ?? null,
+});
+const time = (s: string | null) => (s ? Date.parse(s) : NaN);
+
+/**
+ * What the page, the widget and an agent get. `saved`: posts saved here (save_posts, the listing's pictures), not read
+ * from Ghost: refreshed_at stays null, and its drafts have no editor to open.
+ */
+function view(db: DatabaseSync) {
+  const r = row(db);
+  const zone = knownZone(r.zone);
+  const last = r.last_post ? (JSON.parse(r.last_post) as Post) : null;
+  const today = dayIn(zone, new Date());
+  const lastDay = last?.published_at && !Number.isNaN(time(last.published_at)) ? dayIn(zone, new Date(last.published_at)) : null;
+  const scheduled = JSON.parse(r.scheduled) as Post[];
+  return {
+    today,
+    zone: zone ?? null,
+    refreshed_at: r.refreshed_at,
+    saved: !!r.saved,
+    error: r.error,
+    drafts: JSON.parse(r.drafts) as Post[],
+    drafts_total: r.drafts_total,
+    last_post: last,
+    days_since_last_post: lastDay ? Math.max(0, daysBetween(lastDay, today)) : null,
+    next_scheduled: scheduled[0] ?? null,
+    scheduled,
+    scheduled_total: r.scheduled_total,
+  };
+}
+
+/** Keep what was read (or saved), in place of what was kept. */
+function keep(db: DatabaseSync, k: { drafts: Post[]; draftsTotal: number; scheduled: Post[]; scheduledTotal: number; last: Post | null }, saved = false) {
+  const drafts = [...k.drafts].sort((a, b) => (time(b.updated_at) || 0) - (time(a.updated_at) || 0));
+  const scheduled = [...k.scheduled].sort((a, b) => (time(a.published_at) || Infinity) - (time(b.published_at) || Infinity)).slice(0, SCHEDULED);
+  db.prepare("UPDATE deck SET drafts = ?, drafts_total = ?, scheduled = ?, scheduled_total = ?, last_post = ?, refreshed_at = ?, error = NULL, saved = ? WHERE one = 1").run(
+    JSON.stringify(drafts),
+    Math.max(k.draftsTotal, drafts.length),
+    JSON.stringify(scheduled),
+    Math.max(k.scheduledTotal, k.scheduled.length),
+    k.last ? JSON.stringify(k.last) : null,
+    saved ? null : now(),
+    saved ? 1 : 0,
+  );
+}
+
+/**
+ * Read Ghost again: the drafts (newest change first), the scheduled posts and the last published one. When Ghost
+ * can't be read, what's kept stays, with why.
+ */
+async function refresh(ctx: Ctx) {
+  try {
+    // Each list keeps only posts of the status asked for, whatever else comes back.
+    const list = async (input: { status: string; limit: number; page?: number }) => {
+      const r = (await ctx.call(GHOST, "list_posts@1", input)) as Listed;
+      const posts = (r.posts ?? []).filter((p) => p.status === input.status);
+      // Others came back: Ghost's total counts them too, so the posts here are all there is.
+      return { ...r, posts, total: posts.length < (r.posts ?? []).length ? posts.length : r.total };
+    };
+    const drafts: Post[] = [];
+    let draftsTotal = 0;
+    for (let page = 1; page <= DRAFT_PAGES; page++) {
+      const r = await list({ status: "draft", limit: 50, page });
+      drafts.push(...r.posts.filter((p) => !drafts.some((d) => d.id === p.id)).map(keepPost));
+      draftsTotal = r.total;
+      if (page >= r.pages) break;
+    }
+    const scheduled = await list({ status: "scheduled", limit: 50 });
+    // list_posts gives the newest change first: the last post out is the latest published_at among those changed
+    // most recently (a post goes out as its newest change).
+    const published = await list({ status: "published", limit: 50 });
+    const last = published.posts.map(keepPost).sort((a, b) => (time(b.published_at) || 0) - (time(a.published_at) || 0))[0] ?? null;
+    keep(ctx.db, { drafts, draftsTotal, scheduled: scheduled.posts.map(keepPost), scheduledTotal: scheduled.total, last });
+  } catch (e) {
+    ctx.db.prepare("UPDATE deck SET error = ? WHERE one = 1").run(message(e));
+  }
+}
+
+type Saved = { id: string; title: string; status: "draft" | "scheduled" | "published"; excerpt?: string; tags?: string[]; days?: number; hours?: number };
+/** A saved post's time: `days` (and `hours`) from now, negative for the past. */
+const at = (p: Saved) => new Date(Date.now() + ((p.days ?? 0) * 24 + (p.hours ?? 0)) * 3_600_000).toISOString();
+
+/** "12 days" / "1 day". */
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** When a post goes out, in words, counted in the kept zone: "today 9:00", "tomorrow", "Fri 14 Mar". */
+function when(iso: string | null, zone: string | undefined, today: string): string {
+  if (!iso || Number.isNaN(time(iso))) return "";
+  const d = new Date(iso);
+  const days = daysBetween(today, dayIn(zone, d));
+  const clock = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit" }).format(d);
+  if (days === 0) return `today ${clock}`;
+  if (days === 1) return `tomorrow ${clock}`;
+  if (days > 1 && days < 7) return new Intl.DateTimeFormat("en-GB", { timeZone: zone, weekday: "long" }).format(d);
+  return new Intl.DateTimeFormat("en-GB", { timeZone: zone, day: "numeric", month: "short" }).format(d);
+}
+/** How long ago a draft was changed, in words. */
+function ago(iso: string | null, zone: string | undefined, today: string): string {
+  if (!iso || Number.isNaN(time(iso))) return "";
+  const days = daysBetween(dayIn(zone, new Date(iso)), today);
+  return days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
+}
+
+export const operations = {
+  "refresh@1": async (input: { timezone?: string }, ctx: Ctx) => {
+    keepZone(ctx.db, input);
+    // Posts saved here stay until Ghost is read: then Ghost's take their place.
+    await refresh(ctx);
+    return view(ctx.db);
+  },
+  "get_deck@1": async (input: { timezone?: string }, ctx: Ctx) => {
+    keepZone(ctx.db, input);
+    return view(ctx.db);
+  },
+  "save_posts@1": async (input: { posts: Saved[] }, ctx: Ctx) => {
+    const kept = (p: Saved): Post => ({ id: p.id, title: p.title.trim() || "Untitled", url: null, edit_url: null, excerpt: p.excerpt?.trim() || null, tags: p.tags ?? [], updated_at: p.status === "draft" ? at(p) : null, published_at: p.status === "draft" ? null : at(p) });
+    const drafts = input.posts.filter((p) => p.status === "draft").map(kept);
+    const scheduled = input.posts.filter((p) => p.status === "scheduled").map(kept);
+    const last = input.posts.filter((p) => p.status === "published").map(kept).sort((a, b) => time(b.published_at) - time(a.published_at))[0] ?? null;
+    keep(ctx.db, { drafts, draftsTotal: drafts.length, scheduled, scheduledTotal: scheduled.length, last }, true);
+    return view(ctx.db);
+  },
+  "widget_deck@1": async (_input: Record<string, never>, ctx: Ctx) => {
+    const v = view(ctx.db);
+    const zone = v.zone ?? undefined;
+    const unread = v.refreshed_at === null && !v.saved;
+    const since =
+      v.days_since_last_post === null ? (unread ? "" : "No post out yet") : v.days_since_last_post === 0 ? "A post went out today" : `${plural(v.days_since_last_post, "day")} since the last post`;
+    const next = v.next_scheduled ? { title: v.next_scheduled.title, when: when(v.next_scheduled.published_at, zone, v.today) } : null;
+    const top = v.drafts.slice(0, 3).map((d) => ({ title: d.title, ago: ago(d.updated_at, zone, v.today) }));
+    return {
+      unread,
+      failed: !!v.error,
+      drafts: v.drafts_total,
+      shown: unread ? "–" : String(v.drafts_total),
+      word: v.drafts_total === 1 ? "draft waiting" : "drafts waiting",
+      since,
+      next,
+      top,
+      text: unread ? "Ghost not read yet" : `${plural(v.drafts_total, "draft")} waiting. ${since}.${next ? ` Next: ${next.title}, ${next.when}.` : ""}`,
+    };
+  },
+};
