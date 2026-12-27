@@ -65,7 +65,7 @@ The first time an app asks for a model, its **Allowed to** sheet (on its [Info](
 - **OpenAI:** GPT models
 - **OpenRouter:** many vendors with one secret
 
-Paste the secret. It's checked before it's saved, and apps never see it. When the provider refuses it, the sheet says so, and a secret you had before stays. You can also add secrets under Settings › AI › Models, with **Add secret**.
+Paste the secret. It's checked before it's saved, and apps never see it. When the provider refuses it, the sheet says why. You can also add secrets under Settings › AI › Models, with **Add secret**.
 
 <a id="replacing-a-key"></a>
 

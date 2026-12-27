@@ -41,14 +41,14 @@ addEventListener("hewn:theme", themedImages);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themedImages);
 
 /**
- * What a tool needs, in words, for its card: nothing shown when it needs nothing; a model, in amber with "set up
- * after install" when no model is set up (plain on hosted); the tools it uses, then those it works with but doesn't
+ * What a tool needs, in words, for its card: nothing shown when it needs nothing; a model, in amber as "uses a model you
+ * set up after install" when no model is set up (plain on hosted); the tools it uses, then those it works with but doesn't
  * need (optional), by name with their glyphs (`names`: see toolRef). The hosts it reaches and a connection's secret
  * are on its install sheet and its page, not on the card (#675).
  */
 function needsLine(c, modelReady, names) {
   const tools = (verb, ids) => ids?.length && [`${verb} `, ids.flatMap((id, i) => [i > 0 && ", ", toolRef(id, names)])];
-  const parts = [c.needs.model && (modelReady ? "uses a model" : "uses a model · set up after install"), tools("uses", c.needs.tools), tools("works with", c.worksWith)].filter(Boolean);
+  const parts = [c.needs.model && (modelReady ? "uses a model" : "uses a model you set up after install"), tools("uses", c.needs.tools), tools("works with", c.worksWith)].filter(Boolean);
   return h("div", { class: `small hub-needs ${c.needs.model && !modelReady ? "warn-text" : ""}` }, parts.flatMap((x, i) => [i > 0 && " · ", x]));
 }
 

@@ -22,7 +22,7 @@ A shared app is one file, `<tool>.hewn.zip` (a link serves the same file), with 
 
 Two things stop a share (a file and a link alike):
 
-- **One of your own keys is in the code, or anything shaped like a key:** a key you gave any of your apps, a model provider's key, or something like `sk-…`, a GitHub, Slack or AWS token, a JWT or a private key (no Hewn would install it). Share… lists each by file and line, and **Change…** asks the builder to take them all out. Share again once the new version is live.
+- **One of your secrets is in the code, or anything shaped like a key:** a secret you gave any of your apps or a model provider, or something like `sk-…`, a GitHub, Slack or AWS token, a JWT or a private key (no Hewn would install it). Share… lists each by file and line, and **Change…** asks the builder to take them all out. Share again once the new version is live.
 - **No sample data.** **Ask builder** adds it, or **Write it yourself**. A [connection](connections.md) shares without it; its sign-in never travels.
 
 From the terminal: `hewn share <id> [--version N] [--out file]` prints the same findings and writes the file unless something stops it.
