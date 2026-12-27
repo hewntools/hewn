@@ -6932,7 +6932,7 @@ export const operations = {
       await page.locator(".proposal").getByRole("button", { name: "Build 2 widgets" }).click();
       for (let i = 0; i < 50 && !asked.length; i++) await page.waitForTimeout(100);
       const [{ request, conversation } = { request: "", conversation: [] }] = asked;
-      if (!request.includes(`"Glass" (drawn in the app's own look; small, medium)`) || !request.includes(`"Big number" (a plain stat card; small)`) || /undefined|null/.test(request)) throw new Error(`the widgets build's request: ${JSON.stringify(asked)}`);
+      if (!request.includes(`"Glass" (drawn in the app's own look, in small, medium)`) || !request.includes(`"Big number" (a plain stat card, in small)`) || /undefined|null/.test(request)) throw new Error(`the widgets build's request: ${JSON.stringify(asked)}`);
       // The proposal as the intake reads it back on a next turn: the drawn one as "own".
       const readBack = conversation.filter((m) => m.role === "intake").map((m) => m.content).join("\n");
       if (!readBack.includes("1. Glass (own; small, medium)") || !readBack.includes("2. Big number (stat; small)") || /undefined|null/.test(readBack)) throw new Error(`the proposal read back to the intake: ${JSON.stringify(conversation)}`);
