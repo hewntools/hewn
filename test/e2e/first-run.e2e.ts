@@ -2595,6 +2595,12 @@ try {
       await box.press("Tab");
       await tile("Walk the dog").waitFor();
       if ((await named()) !== "Walk the dog,Read") throw new Error(`not renamed: ${await named()}`);
+      // Left by Tab, focus stays where it went: not pulled back to the tile, and not dropped.
+      const focused = () => app.locator(":focus").evaluate((el: Element) => el.outerHTML.slice(0, 120)).catch(() => "nothing");
+      const onTile = () => tile("Walk the dog").evaluate((el: Element) => el === document.activeElement);
+      // Focus lands with the redraw that follows the save: asked until it's somewhere, for up to 5 seconds.
+      for (let i = 0; i < 50 && (await focused()) === "nothing"; i++) await page.waitForTimeout(100);
+      if ((await onTile()) || (await focused()) === "nothing") throw new Error(`after Tab, focus is on ${await focused()}`);
       // A save that fails says so at the box, once, with Try again; Try again saves it.
       renames.length = 0;
       await app.getByRole("button", { name: "More for Walk the dog" }).click();
@@ -2616,12 +2622,17 @@ try {
       await box.press("Enter");
       await tile("Walk the dog").waitFor();
       if ((await named()) !== "Walk the dog,Read") throw new Error(`not renamed: ${await named()}`);
+      // Enter puts focus back on the tile.
+      for (let i = 0; i < 50 && !(await onTile()); i++) await page.waitForTimeout(100);
+      if (!(await onTile())) throw new Error(`after Enter, focus is on ${await focused()}`);
 
       // Delete…: asks, saying its check-ins go with it; Cancel keeps it, Delete deletes both.
       await app.getByRole("button", { name: "More for Read" }).click();
       await app.getByRole("menuitem", { name: /^Delete/ }).click();
       const ask = app.locator("dialog#confirm[open]");
       await ask.getByText("Delete “Read”?", { exact: true }).waitFor();
+      // The sheet is named by its question, for a screen reader too.
+      await app.getByRole("alertdialog", { name: "Delete “Read”?" }).waitFor();
       await ask.getByText("Its 3 check-ins are deleted too.", { exact: true }).waitFor();
       await ask.getByRole("button", { name: "Cancel" }).click();
       await ask.waitFor({ state: "detached" });
@@ -2630,6 +2641,17 @@ try {
       await ask.getByRole("button", { name: "Delete", exact: true }).click();
       await tile("Read").waitFor({ state: "detached" });
       if ((await named()) !== "Walk the dog") throw new Error(`not deleted: ${await named()}`);
+      // Deleted by an agent while the sheet asks: the owner's Delete says it's gone already, in words.
+      const stretch = (await run("add_habit", { name: "Stretch" })).result.habitId;
+      await page.reload();
+      await tile("Stretch").waitFor();
+      await app.getByRole("button", { name: "More for Stretch" }).click();
+      await app.getByRole("menuitem", { name: /^Delete/ }).click();
+      await ask.getByText("Delete “Stretch”?", { exact: true }).waitFor();
+      await run("delete_habit", { habitId: stretch });
+      await ask.getByRole("button", { name: "Delete", exact: true }).click();
+      await app.getByText("“Stretch” was deleted already.", { exact: true }).waitFor();
+      await tile("Stretch").waitFor({ state: "detached" });
 
       // The widget on Home: a done tick unchecks it there, without opening the app.
       await okJson("add widget", ownerApi("/home/widgets", "POST", { id: "habits", widget: "today", size: "medium" }));

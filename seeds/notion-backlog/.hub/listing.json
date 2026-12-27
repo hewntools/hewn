@@ -25,7 +25,7 @@
       {
         "kind": "ok",
         "title": "Nothing is deleted or archived in Notion",
-        "detail": "An item is read, marked done or added.",
+        "detail": "An item is read, marked done or not done again, or added.",
         "file": "capability.json",
         "line": 17
       },

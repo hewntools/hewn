@@ -67,15 +67,21 @@
   /** Something is followed, and none of it was fetched or failed yet. */
   const unfetched = () => state.follows.length > 0 && state.follows.every((x) => !x.refreshed_at && !x.error);
   const find = (key) => state.issues.find((i) => i.key === key);
+  /** Nothing needs you as far as was read, but mentions and replies weren't checked (the GitHub account couldn't be read). */
+  const unchecked = () => state.needs.length === 0 && state.follows.some((x) => x.unread);
 
   // ---------- Drawing ----------
   function renderTop() {
     const n = state.needs.length;
+    // Mentions and replies not checked: no count at all, and Needs you says why.
+    const unread = unchecked();
+    $("hero").hidden = unread;
     $("count").textContent = unfetched() ? "–" : String(n);
     $("count-word").textContent = n === 1 ? "needs you" : "need you";
-    $("hero").classList.toggle("calm", n === 0);
-    const failed = state.follows.filter((x) => x.error).length;
+    $("hero").classList.toggle("calm", n === 0 && !unread);
+    const failed = state.follows.filter((x) => x.error && !x.unread).length;
     $("refresh").hidden = state.follows.length === 0;
+    // Unchecked mentions are said once, in Needs you, below.
     $("fetched").hidden = !failed;
     $("fetched").textContent = failed ? `${plural(failed, "follow")} couldn't be fetched: see Following.` : "";
   }
@@ -141,7 +147,9 @@
       html += '<h2 class="sec">Needs you</h2>';
       html += state.needs.length
         ? `<ul class="list">${state.needs.map((i) => row({ ...find(i.key), ...i }, { needs: true })).join("")}</ul>`
-        : '<ul class="list"><li><p class="empty-line">Nothing needs you. A mention, or a reply after your last comment, shows here.</p></li></ul>';
+        : unchecked()
+          ? '<ul class="list"><li><p class="empty-line">Mentions and replies couldn\'t be checked. Open Following to see why.</p></li></ul>'
+          : '<ul class="list"><li><p class="empty-line">Nothing needs you. A mention, or a reply after your last comment, shows here.</p></li></ul>';
       html += `<h2 class="sec">Open <span>${open.length}</span></h2>`;
       html += open.length ? `<ul class="list">${open.map((i) => row(i)).join("")}</ul>` : '<ul class="list"><li><p class="empty-line">No other open issues.</p></li></ul>';
     }

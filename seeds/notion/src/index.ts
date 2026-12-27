@@ -272,11 +272,16 @@ export const operations = {
     }
     // Only this one property is sent: Notion leaves every other one as it is.
     await request<Page>(ctx, "PATCH", `/pages/${encodeURIComponent(page.id)}`, what, { properties: { [chosen.id]: chosen.type === "status" ? { status: { name: set } } : { checkbox: true } } });
+    // A status's option before, so mark_undone can set it back (#722).
+    if (chosen.type === "status") return { id: page.id, property: chosen.name, value: set as string, was: (now?.status as Option | null)?.name ?? null };
     return { id: page.id, property: chosen.name, value: set as boolean | string };
   },
 
-  /** The undo of mark_done (#682): the checkbox cleared, or the status set to the first option of its To-do group. */
-  async "mark_undone@1"(input: { item_id: string; property?: string }, ctx: Ctx) {
+  /**
+   * The undo of mark_done (#682): the checkbox cleared, or the status set back to `to` (the option mark_done said it
+   * had before, #722), else to the first option of its To-do group.
+   */
+  async "mark_undone@1"(input: { item_id: string; property?: string; to?: string }, ctx: Ctx) {
     const what = `The item ${input.item_id}`;
     const page = await request<Page>(ctx, "GET", `/pages/${encodeURIComponent(input.item_id)}`, what);
     if (page.parent.type !== "database_id" || !page.parent.database_id) throw new Error(`${what} isn't in a database: there's nothing to mark not done.`);
@@ -288,8 +293,10 @@ export const operations = {
     if (!isDone(page, chosen)) return { id: page.id, property: chosen.name, value: chosen.type === "status" ? ((now?.status as Option | null)?.name ?? null) : false };
     let set: string | false = false;
     if (chosen.type === "status") {
+      // The option it had before, if the status still has it and it isn't one that means done.
+      const back = input.to === undefined ? undefined : chosen.status?.options.find((o) => o.name === input.to && !completeIds(chosen).includes(o.id));
       const todo = chosen.status?.groups.find((g) => g.name === "To-do")?.option_ids[0];
-      const option = chosen.status?.options.find((o) => o.id === todo);
+      const option = back ?? chosen.status?.options.find((o) => o.id === todo);
       if (!option) throw new Error(`${chosen.name} has no option in its To-do group.`);
       set = option.name;
     }
