@@ -27,6 +27,13 @@
       "date": "2026-12-23"
     }
   ],
+  "schedules": [
+    {
+      "operation": "send_brief",
+      "cadence": "daily 07:00",
+      "why": "so the brief is in Telegram each morning"
+    }
+  ],
   "summary": {
     "message": "Get one short message a day on Telegram, with a line or two from each Official App you have.",
     "keeps": "Which lines you turned off, and every brief sent or tried (its text, when, and to whose chat) are kept in the app.",
