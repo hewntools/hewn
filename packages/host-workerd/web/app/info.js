@@ -440,17 +440,16 @@ async function infoPage(id) {
   const removeSample = async (btn) => {
     const ok = await confirmDialog({
       title: "Remove sample data?",
-      body: `${plural(sampleRows, "row")} from the sample data ${sampleRows === 1 ? "is" : "are"} deleted. What you added stays.`,
+      body: `${plural(sampleRows, "sample row")} ${sampleRows === 1 ? "is" : "are"} deleted. What you added stays.`,
       confirm: "Remove",
       danger: true,
     });
     if (!ok) return;
     const waited = buttonWaits(btn, "Removing…");
     try {
-      // The number that went, which can differ from the one asked about if an agent wrote meanwhile.
-      const { removed } = await api(`/capabilities/${enc(id)}/remove-sample`, { method: "POST" });
+      await api(`/capabilities/${enc(id)}/remove-sample`, { method: "POST" });
       waited(false);
-      toast(`Sample data removed: ${plural(removed, "row")}`);
+      toast("Sample data removed");
       again();
     } catch (e) {
       waited();
