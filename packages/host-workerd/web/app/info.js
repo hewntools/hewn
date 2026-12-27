@@ -738,7 +738,10 @@ async function connectionPage(c, cap, all, agents, calls) {
     if (i.kind === "secret") return secretRow(i);
     // An ask to an app that isn't installed waits for it: nothing to allow yet (#653).
     const waiting = !i.approved;
-    const text = i.kind === "host" ? (i.host ? h("span", { class: "mono clip-1" }, i.host) : grantText(i, all)) : grantText(i, all);
+    // A site wraps on a phone, never cut: the whole address is what the owner allows. It breaks after a dot
+    // ("login." / "example.com"), never inside a name, unless one name alone is wider than the line.
+    const site = (host) => host.split(".").flatMap((part, n, all) => (n < all.length - 1 ? [`${part}.`, h("wbr")] : [part]));
+    const text = i.kind === "host" ? (i.host ? h("span", { class: "mono site-wrap" }, ...site(i.host)) : grantText(i, all)) : grantText(i, all);
     const actions = waiting && (i.kind === "host" || i.kind === "capability") ? [!declined.has(i.grant) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => allow(i) }, "Allow")] : waiting && h("button", { class: "sm primary", onclick: () => grantsSheet(id).then(refresh) }, "Allow…");
     return h("li", {}, dotSlot(waiting), tagCol(i), h("div", { class: "grow" }, text, waiting && h("span", { class: "sub" }, declined.has(i.grant) ? "You said no" : "Asked for, not allowed yet")), actions);
   };

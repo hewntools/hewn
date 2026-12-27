@@ -12,8 +12,9 @@ import { fromBase64 } from "@hewntools/core/files.ts";
 import { cellsFromRows, cellsFromSvg } from "@hewntools/core/glyph.ts";
 import type { CallLogEntry, Platform, Readiness } from "@hewntools/core/platform.ts";
 import { nextLabel } from "@hewntools/core/platform/context.ts";
-import type { HubCard } from "@hewntools/core/platform/sharing.ts";
+import { type HubCard, secretOwnPart } from "@hewntools/core/platform/sharing.ts";
 import { secretsWords } from "@hewntools/core/platform/secret-words.ts";
+import { localOf } from "@hewntools/core/local.ts";
 import type { Schedule } from "@hewntools/core/schedules.ts";
 import { failureOf, MAX_TURN_CHARS } from "@hewntools/core/platform/builds.ts";
 import { type BuildTurn, type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
@@ -1664,7 +1665,8 @@ const andList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, 
 async function allowanceNotices(platform: Platform, host: SurfaceHost): Promise<InboxItem[]> {
   const a = host.allowance && platform.hostModels ? await host.allowance().catch(() => null) : null;
   if (!a || !a.of || a.used < 0.8 * a.of) return [];
-  const on = a.resetsAt && new Intl.DateTimeFormat("en-GB", { timeZone: platform.timezone(), day: "numeric", month: "short" }).format(new Date(a.resetsAt));
+  // In the owner's way of writing dates ("30 Nov", "Nov 30"), as every other date.
+  const on = a.resetsAt && new Intl.DateTimeFormat(localOf({ locale: platform.locale() }).locale, { timeZone: platform.timezone(), day: "numeric", month: "short" }).format(new Date(a.resetsAt));
   if (a.used >= a.of) return [{ kind: "spend", id: "allowance", title: a.unit, detail: on ? `All ${a.of} used, and they renew on ${on}` : `All ${a.of} used`, severity: "danger", action: "Open" }];
   return [{ kind: "spend", id: "allowance", title: a.unit, detail: `${Math.floor((a.used / a.of) * 100)}% of ${a.of} used, and ${on ? `they renew on ${on}` : "they don't renew"}`, severity: "warn", action: "Open" }];
 }
@@ -1845,7 +1847,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   for (const [agentId, l] of Object.entries(platform.keyLocks(owner)))
     needs.push(keyLockNeed(agentId, l));
   for (const p of platform.pendingAgents(owner))
-    needs.push({ kind: "agent", id: p.id, title: p.clientName, detail: p.reconnects ? `wants to connect again as ${p.reconnects}` : "wants to connect", severity: "warn", action: "Review", at: p.createdAt });
+    needs.push({ kind: "agent", id: p.id, title: p.clientName, detail: p.reconnects ? `Wants to connect again as ${p.reconnects}` : "Wants to connect", severity: "warn", action: "Review", at: p.createdAt });
   for (const b of builds.filter((x) => x.status === "review"))
     needs.push({ kind: "review", id: b.buildId, buildId: b.buildId, capabilityId: b.capabilityId, title: nameOf(b.capabilityId), detail: `${who(b.requestedBy)} ${b.kind === "create" ? "made it" : "changed it"}: it waits for you`, severity: "warn", action: "Review", at: b.updatedAt });
   for (const b of unresolvedFailures(builds))
@@ -1858,6 +1860,22 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
 
   // Tools (and connections) that can't run until the owner does something.
   let modelUsers = false;
+  // A secret as #781 names it, inside a sentence: "the Tally secret", one of two or more by its key in words ("the
+  // Tally secret (Webhook token)"), and one with a label by the label ("the GitHub secret for posting").
+  const secretInWords = (capId: string, name: string) => {
+    const app = nameOf(capId);
+    const all = platform.activeManifest(capId)?.requires?.secrets ?? [];
+    const label = all.find((x) => x.name === name)?.label;
+    if (label) {
+      // Lower case as grants.js inSentence has it: a plain first word, never a name or a word of the app name.
+      const first = label.split(/\s/)[0];
+      const said = /^\p{Lu}[\p{Ll}']*$/u.test(first) && !app.split(/\s+/).includes(first) ? label[0].toLowerCase() + label.slice(1) : label;
+      return label.includes(app) ? `the ${said}` : `the ${app} ${said}`;
+    }
+    return `the ${app} secret${all.filter((x) => !x.label).length > 1 ? ` (${secretOwnPart(name, app)})` : ""}`;
+  };
+  // Each Inbox line starts as a sentence does, whatever wrote it (a service health check among them).
+  const upFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   for (const c of caps) {
     const m = platform.activeManifest(c.id);
     if (m.requires?.model) modelUsers = true;
@@ -1878,14 +1896,15 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     const needed = asking.filter((g) => !st.optionalGrants?.includes(g));
     const neededNo = st.declinedGrants?.some((g) => !st.optionalGrants?.includes(g));
     const unasked = (grants: string[]) => platform.authorization(c.id).items.filter((i) => !i.approved && grants.includes(i.grant));
+    // What it asks for, a line of its own under the app's name: "Wants to reach login.example.com".
     const askWords = (first: ReturnType<typeof unasked>[number]) =>
       first.kind === "capability"
-        ? `wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another app"}${first.optional ? ", and can do without" : ""}`
+        ? `Wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another app"}${first.optional ? ", and can do without" : ""}`
         : first.kind === "host"
-          ? `wants to reach ${first.grant.slice(5).replace(/^config:/, "")}`
+          ? `Wants to reach ${first.grant.slice(5).replace(/^config:/, "")}`
           : first.kind === "secret"
-            ? `needs ${first.grant.slice(7)}`
-            : "wants to use a model";
+            ? `Needs ${secretInWords(c.id, first.grant.slice(7))}`
+            : "Wants to use a model";
     // The other tool an ask names, and the same words without its name (as when it has none), for an agent that may not see it.
     const aboutOf = (first?: ReturnType<typeof unasked>[number]) =>
       first?.kind === "capability" && first.target ? { about: { capabilityId: first.target, detail: askWords({ ...first, target: undefined }) } } : {};
@@ -1894,19 +1913,19 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
       // Held back by unset settings alone: name them (the grant sheet takes them). Anything else it lacks (a no, a
       // key, a model) keeps the general words, since setting them wouldn't be enough.
       const onlySettings = !needed.length && !neededNo && !st.missingSecrets.length && !st.missingModel && st.missingConfig.length > 0;
-      const words = onlySettings ? `Set ${andList(st.missingConfig)} before it runs` : first ? askWords(first) : connection ? "needs setting up" : "needs your authorization";
+      const words = onlySettings ? `Set ${andList(st.missingConfig)} before it runs` : first ? askWords(first) : connection ? "Needs setting up" : "Needs your authorization";
       needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: words, severity: "warn", action: connection ? "Set up" : onlySettings ? "Set…" : "Review", ...(!onlySettings ? aboutOf(first) : {}) });
     } else if (st.retiredModel) {
-      needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "its pinned model was retired", severity: "danger", action: "Replace…" });
+      needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "The pinned model was retired", severity: "danger", action: "Replace…" });
     } else if (st.missingModel && !connection) {
-      needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "needs a model", severity: "warn", action: "Set up" });
+      needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "Needs a model", severity: "warn", action: "Set up" });
     } else if (asking.length && !(connection && st.missingSecrets.length)) {
       // Only an optional ask left: this says what it would add. A connection that still has to sign in gets its sign-in
       // row (below) instead: that's what it needs first. Ready, it runs without it: told (info). Not ready for another
       // reason no row here names (a needed tool's operation gone, a version Hewn can't run, a connection without a
       // model), it doesn't run either way: warned.
       const first = unasked(asking)[0];
-      needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: first ? askWords(first) : "needs your authorization", severity: st.ready ? "info" : "warn", action: connection ? "Set up" : "Review", ...aboutOf(first) });
+      needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: first ? askWords(first) : "Needs your authorization", severity: st.ready ? "info" : "warn", action: connection ? "Set up" : "Review", ...aboutOf(first) });
     }
   }
   for (const x of (await platform.accounts(owner)).connections) {
@@ -1919,14 +1938,18 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     // signsIn, so GitHub's pasted secret, beside its secret for posting, is Refused).
     const refused = x.health.status === "expired" && !(x.secrets.length > 0 && x.secrets.every((k) => k.signIn));
     const word = refused ? "Refused" : { expired: "Expired", broken: "Not working", needs_setup: "Needs setup" }[x.health.status as string] ?? x.health.status;
-    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? word, severity: x.health.status === "broken" || refused ? "danger" : "warn", action: x.signIn && x.secrets.some((k) => k.signIn && !k.optional && !k.set) ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
+    // Secrets still to give, named as on the app page ("Needs the Tally secret"), never by their key.
+    const keys = setup && x.health.detail?.startsWith("needs ") ? x.health.detail.slice(6).split(", ") : [];
+    const named = keys.length && keys.every((k) => x.secrets.some((s) => s.name === k)) ? `Needs ${andList(keys.map((k) => secretInWords(x.id, k)))}` : null;
+    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: named ?? upFirst(x.health.detail ?? word), severity: x.health.status === "broken" || refused ? "danger" : "warn", action: x.signIn && x.secrets.some((k) => k.signIn && !k.optional && !k.set) ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
   }
 
   // A model key the owner said stops working: a week before, and once it has.
   for (const k of platform.keyExpiries(owner).filter((x) => x.daysLeft <= 7)) {
-    const when = new Date(`${k.expiresOn}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+    // A day, not a moment (UTC midnight of it), in the owner's way of writing dates.
+    const when = new Date(`${k.expiresOn}T00:00:00Z`).toLocaleDateString(localOf({ locale: platform.locale() }).locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
     const days = k.daysLeft;
-    needs.push({ kind: "model-key", id: k.provider, title: `${k.label} secret`, detail: days < 0 ? `expired on ${when}: apps that use it can't think` : days === 0 ? "expires today" : `expires on ${when}, in ${days} day${days === 1 ? "" : "s"}`, severity: days <= 0 ? "danger" : "warn", action: "Replace…" });
+    needs.push({ kind: "model-key", id: k.provider, title: `${k.label} secret`, detail: days < 0 ? `The ${k.label} secret expired on ${when}, so apps can't call models until you replace it.` : days === 0 ? `The ${k.label} secret expires today, so replace it to keep apps calling models.` : `The ${k.label} secret expires on ${when}, in ${days} day${days === 1 ? "" : "s"}.`, severity: days <= 0 ? "danger" : "warn", action: "Replace…" });
   }
 
   // Model spend: 80% of the month's cap, and caps that refuse calls now.
@@ -1934,17 +1957,17 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     const m = platform.models(owner);
     const { totalUsd, capUsd, rows } = m.spend;
     if (capUsd > 0 && totalUsd >= capUsd)
-      needs.push({ kind: "spend", id: "all", title: "Models", detail: `${usdText(totalUsd)} of ${usdText(capUsd)}: calls are refused until you raise the cap`, severity: "danger", action: "Raise cap…" });
-    else if (capUsd > 0 && totalUsd >= 0.8 * capUsd) needs.push({ kind: "spend", id: "all", title: "Models", detail: `${Math.round((totalUsd / capUsd) * 100)}% of this month's ${usdText(capUsd)}`, severity: "warn", action: "Open" });
+      needs.push({ kind: "spend", id: "all", title: "Models", detail: `All ${usdText(capUsd)} of the model cap is used, so calls to models are refused until you raise it.`, severity: "danger", action: "Raise cap…" });
+    else if (capUsd > 0 && totalUsd >= 0.8 * capUsd) needs.push({ kind: "spend", id: "all", title: "Models", detail: `${Math.round((totalUsd / capUsd) * 100)}% of the ${usdText(capUsd)} for this month is used.`, severity: "warn", action: "Open" });
     // Hosted: a tool over its own cap (in the host's unit).
     for (const [id, cap] of Object.entries(m.host ? m.capabilityCapsHost : {})) {
       const { spent, unit } = m.hostCapUse[id] ?? { spent: 0, unit: "Credits" };
       // As for the USD caps: 0 is "none for this tool", not something to flag.
-      if (cap > 0 && spent >= cap && caps.some((c) => c.id === id)) needs.push({ kind: "spend", id, capabilityId: id, title: nameOf(id), detail: `calls refused: over its cap of ${cap} ${unit}`, severity: "danger", action: "Raise cap…" });
+      if (cap > 0 && spent >= cap && caps.some((c) => c.id === id)) needs.push({ kind: "spend", id, capabilityId: id, title: nameOf(id), detail: `${nameOf(id)} is over the cap of ${cap} ${unit}, so calls to it are refused until you raise the cap.`, severity: "danger", action: "Raise cap…" });
     }
     for (const [id, cap] of Object.entries(m.capabilityCapsUsd)) {
       const spent = rows.filter((r) => r.capabilityId === id).reduce((n, r) => n + r.costUsd, 0);
-      if (cap > 0 && spent >= cap && caps.some((c) => c.id === id)) needs.push({ kind: "spend", id, capabilityId: id, title: nameOf(id), detail: `calls refused: over its ${usdText(cap)} cap`, severity: "danger", action: "Raise cap…" });
+      if (cap > 0 && spent >= cap && caps.some((c) => c.id === id)) needs.push({ kind: "spend", id, capabilityId: id, title: nameOf(id), detail: `${nameOf(id)} is over the ${usdText(cap)} cap, so calls to it are refused until you raise the cap.`, severity: "danger", action: "Raise cap…" });
     }
   }
   needs.push(...(await modelNotices(host)));
@@ -2003,7 +2026,7 @@ async function signInNotices(platform: Platform, host: SurfaceHost): Promise<Inb
   if (s.builder !== "claude" && s.intake !== "claude") return [];
   const claude = (await host.tools().catch(() => [])).find((t) => t.name === "claude");
   if (!claude?.found || claude.loggedIn !== false) return [];
-  return [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: "isn't signed in on this Hewn: its builds stop until it is. Sign it in once, in a terminal on the machine that runs Hewn:", severity: "danger", action: "Open", ...(claude.command ? { command: claude.command } : {}) }];
+  return [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: claude.command ? "Claude Code isn't signed in on this Hewn, so builds stop until you run this in a terminal on the machine that runs Hewn." : "Claude Code isn't signed in on this Hewn, so builds stop until you sign it in.", severity: "danger", action: "Open", ...(claude.command ? { command: claude.command } : {}) }];
 }
 
 export interface ActivityItem {
