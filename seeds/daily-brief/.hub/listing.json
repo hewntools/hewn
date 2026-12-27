@@ -27,9 +27,16 @@
       "date": "2026-12-23"
     }
   ],
+  "schedules": [
+    {
+      "operation": "send_brief",
+      "cadence": "daily 07:00",
+      "why": "so the brief is in Telegram each morning"
+    }
+  ],
   "summary": {
     "message": "Get one short message a day on Telegram, with a line or two from each Official App you have.",
-    "keeps": "Which lines you turned off, and every brief sent or tried (its text, when, and to whose chat) are kept in the app.",
+    "keeps": "Which lines you turned off, and every brief sent or tried (the text, when it went, and the chat it went to) are kept in the app.",
     "reaches": "",
     "findings": [
       {
@@ -49,12 +56,12 @@
       {
         "kind": "ok",
         "title": "No requests go out from the app",
-        "detail": "Every brief goes through the connection, which holds the bot's secret."
+        "detail": "Every brief goes through the connection, which holds the secret for the bot."
       },
       {
         "kind": "warn",
-        "title": "Your apps' lines leave Hewn",
-        "detail": "What the brief says (habit names, issue titles) goes to Telegram's servers, as any message to your chat does."
+        "title": "Lines from your apps leave Hewn",
+        "detail": "What the brief says (habit names, issue titles) goes to Telegram, as any message to your chat does."
       }
     ]
   }
