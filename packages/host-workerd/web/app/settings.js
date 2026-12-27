@@ -171,7 +171,8 @@ function datesSheet(current) {
       })();
       return [
         h("label", { class: "field" }, h("span", { class: "label" }, "Dates"), select),
-        here && h("button", { class: "link self-start", onclick: () => (select.value = here) }, region ? `Use English for ${region} (${dateExample(here)})` : `Use English (${dateExample(here)})`),
+        // Only while another language is set: with the default set, it would offer what's already picked.
+        here && here !== current && h("button", { class: "link self-start", onclick: () => (select.value = here) }, region ? `Use English for ${region} (${dateExample(here)})` : `Use English (${dateExample(here)})`),
         sheetActions(h("button", { onclick: () => close() }, "Cancel"), h("button", { class: "primary", onclick: () => (close(), saveSettings({ locale: select.value }, `Dates: ${dateExample(select.value)}`)) }, "Save")),
       ];
     },

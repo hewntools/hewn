@@ -80,7 +80,7 @@ export function writeDates(html: string, local: Local): string {
     const value = attr("datetime");
     const format = attr("data-format");
     if (value === undefined || format === undefined) return whole;
-    if (!isDateValue(value)) throw new Error(`a <time>'s datetime "${value.slice(0, 40)}" is a date ("2026-12-27") or an instant ("2026-12-27T17:00:00Z")`);
+    if (!isDateValue(value)) throw new Error(`the datetime "${value.slice(0, 40)}" of a <time> is a date ("2026-12-27") or an instant ("2026-12-27T17:00:00Z")`);
     return `${open}${escapeText(dateWords(value, format, local))}${close}`;
   });
 }
