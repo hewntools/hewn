@@ -237,7 +237,7 @@ function providerKeyBlock(m, onReady) {
   const el = h(
     "div",
     { class: "inset-block stack-sm" },
-    h("div", { class: "small" }, "Apps call a model directly, not through an agent, so they need a secret from one of these providers."),
+    h("div", { class: "small" }, "Apps call a model directly, not through an agent, so your Claude Code or Codex login doesn't cover them. They need a secret from one of these providers."),
     h("div", { class: "row tight nowrap" }, select, key),
     status,
     !m.provider && h("div", { class: "row tight nowrap budget-row" }, h("div", { class: "grow col" }, h("span", { class: "small" }, "Monthly budget"), h("span", { class: "small faint" }, "It covers every app, and calls stop once it's spent.")), h("span", { class: "small faint" }, "$"), budget),
