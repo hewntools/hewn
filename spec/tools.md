@@ -74,7 +74,7 @@ The `abi` field says which version of the contract the tool is written against. 
 | 2.6 | `config[].suggested` |
 | 2.7 | `license` (the host's to write, when the owner shares the tool) |
 | 2.8 | A widget's `layout` (a [widget the tool draws](#a-widget-the-tool-draws-since-28)), and the widget size `strip` |
-| 2.9 | `requires.capabilities[]` `optional`: [another tool it works with but doesn't need](#a-tool-it-can-do-without-since-29); `requires.secrets[]` `steps` and `afterSave`: [how to get the secret](#a-secrets-setup-steps-since-29); `ctx.timeZone` and `ctx.locale`: [the owner's time zone and language](#ctx); a widget's `<time datetime data-format>`: [dates in a widget](#dates-in-a-widget-since-29); `sampleData` and `ctx.sample`: [sample data the owner can remove](#removing-sample-data-since-29) |
+| 2.9 | `requires.capabilities[]` `optional`: [another tool it works with but doesn't need](#a-tool-it-can-do-without-since-29); `requires.secrets[]` `steps` and `afterSave`: [how to get the secret](#a-secrets-setup-steps-since-29); `ctx.timeZone` and `ctx.locale`: [the owner's time zone and language](#ctx); a widget's `<time datetime data-format>`: [dates in a widget](#dates-in-a-widget-since-29); `sampleData` and `ctx.sample`: [sample data the owner can remove](#removing-sample-data-since-29); `requires.secrets[]` `label`, `optional`, `operations` and `signIn`, the step suggestion `sign_in_code` and the sign-in step's `code` and `link`: [a second secret](#a-second-secret-since-29); an operation's `hitl` and `confirm` |
 
 Declare the lowest version whose features you use. The history is also in [`src/abi.ts`](src/abi.ts) (`ABI_HISTORY`).
 
@@ -90,6 +90,8 @@ An operation is one typed entry point. Each has:
 | `inputSchema` | JSON Schema (2020-12) for the input. Must be `"type": "object"`. |
 | `outputSchema` | JSON Schema for the output. |
 | `sideEffect` | `read`, `write` or `destructive`. |
+| `hitl` | Since 2.9, optional: `true` when the operation acts in the owner's name outside Hewn (see below). Only on a `write` or `destructive` operation: a `read` one with it is refused. |
+| `confirm` | Since 2.9, optional, for an operation with `hitl` only: the words of Hewn's confirm sheet, `{ "title", "summary"?, "action"? }` (see below). Any other operation with it is refused. |
 | `deprecated` | Since 2.1, optional: `{ "replacement"?: "op@N" or "tool-id/op@N", "note"?: "…" }` (note at most 500 characters). |
 
 An operation is addressed as `name@version` (`record_run@1`). Callers may leave the version out; they then get the highest version of that name.
@@ -101,6 +103,10 @@ The host validates every call's input against `inputSchema` before the code runs
 - **`read`:** changes nothing. Only read operations can back a widget, and widget runs may call only read operations of other tools.
 - **`write`:** records or changes data.
 - **`destructive`:** removes or overwrites data in a way that can't be undone. When an agent calls one, the host holds the call until the owner confirms it (see [agents.md](agents.md#invoking-operations)). Destructive operations can't be scheduled. Hewn checks the one it can measure: an operation that leaves a table with fewer rows (or drops one), and adds no rows to it, in the test cases or the sample replay fails validation unless it's declared `destructive`. Swapping rows for new ones (a tag set replaced by a smaller one, delete-then-insert, `INSERT OR REPLACE`) adds rows and is a write.
+
+**`hitl`** (since 2.9, "human in the loop") is a flag on a `write` or `destructive` operation, not a side effect of its own: `"sideEffect": "write", "hitl": true`. It marks an operation that acts in the owner's name outside Hewn, such as publishing, posting, or messaging other people. The rule is set by who started the call chain. Only the owner's own start runs it at once: Hewn's Run or the CLI (the chain's first call), or Hewn's confirm sheet for a call from the tool's own page. A `hitl` operation that such a call reaches through `hitl` operations alone runs on that same start. Every other start waits for the owner to confirm that one call, each time, as an agent's destructive call does: an agent, another tool, a page of another tool, and a `hitl` operation reached through one that isn't `hitl`. Its own page's call waits too, on Hewn's confirm sheet over the page, which the page can't draw or press. A destructive `hitl` operation waits by this rule alone, once. A `hitl` operation can't be scheduled or run from a widget on Home, and a published one keeps its `hitl` as it was.
+
+`confirm` words that sheet: a `title` (at most 80 characters, "Post issue on {repo}?"), an optional `summary` line (at most 120) and the `action` on its button (at most 20, "Post"). A `{name}` is the call's input property of that name, shown on one line and cut short when long. Each must name an input property. Without `confirm`, the sheet asks the operation's name as a question ("Post issue?") with Run.
 
 ### Changing a published operation
 
@@ -159,8 +165,8 @@ Each handler gets `(input, ctx)`. The types are [`src/ctx.ts`](src/ctx.ts); `CTX
 | `locale` | 2.9 | The owner's language for dates and numbers, a BCP 47 tag (`"sv-SE"`). |
 
 - **`db`:** synchronous (no `await`): `exec(sql)`, `prepare(sql)` with `run(...params)` (returns `{ changes, lastInsertRowid }`), `all(...params)` and `get(...params)`, and `transaction(fn)`, which runs `fn` atomically and nests. Use `transaction` to group writes: `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `RELEASE` and `ATTACH` statements are not allowed in tool code. One statement binds at most 100 values (`?` parameters; a `?N` at most `?100`), a long `IN (?, …)` built from a list in the input included: save many rows with one prepared statement run once per row, or in chunks under the limit, inside one `transaction`, so the save is all or nothing (outside one, a call that fails keeps what it wrote before). The database is the tool's only state. The schema comes from [migrations](#migrations).
-- **`secrets`:** only names the manifest declares, only once the owner has granted them and given values. A missing value is simply absent.
-- **`updateSecret(name, value)`:** for a refreshed token or similar. Updates are kept only if the call succeeds, only for declared names, and are dropped in a widget's run.
+- **`secrets`:** only names the manifest declares, only once the owner has granted them and given values. A missing value is simply absent. A secret that names its `operations` (since 2.9) is given only to those and the sign-in step.
+- **`updateSecret(name, value)`:** for a refreshed token or similar. Updates are kept only if the call succeeds, only for declared names the operation is given, and are dropped in a widget's run.
 - **`call(toolId, "op@N", input)`:** returns the callee's output. The operation must be listed in `requires.capabilities` and granted by the owner; otherwise the call fails with `forbidden` (with `not_allowed` for one marked `optional`, see [A tool it can do without](#a-tool-it-can-do-without-since-29), and in [sample data](#sample-data-since-25)). The callee validates the input as for any caller. Calls nest at most 3 tools deep, and a cycle (a tool reached twice on one path) is refused.
 - **`sample` (since 2.9):** `true` on the calls a sample replay makes, and absent on every other call. Only the host sets it. See [Removing sample data](#removing-sample-data-since-29).
 - **`caller`:** `{ kind, id }`, for example `{ kind: "agent", id: "claude-code" }`, `{ kind: "capability", id: "weekly-review" }`, `{ kind: "ui", id: "ui:running-log" }`. Use it for provenance (a `source` column), not for authorization: the host has already authorized the call.
@@ -338,9 +344,22 @@ A connection:
 
 Keep connections generic (`list_issues`, `create_issue`); use-case logic belongs in the tools that call them.
 
+### A second secret (since 2.9)
+
+A connection can hold a second secret it works without, for some of its operations: a token that can write beside one that only reads, say. Mark it:
+
+- **`optional: true`:** the connection is ready without it. Nothing asks for it: no grant, no setup sheet. The owner adds it on the connection's page when they choose. At least one secret stays required.
+- **`operations`:** the only operations (`"name@N"`, the connection's own) given it in `ctx.secrets`, with the sign-in step. Only their `updateSecret` for it is kept.
+- **`signIn: true`:** the sign-in step (`connect@N`) fills it, through Hewn's sign-in dialog, never pasted. The other secrets are pasted as before. Without any secret marked, a connection with a sign-in step signs in for all of them, as before 2.9.
+- **`label`:** its name on the connection's page ("Secret for posting").
+
+The sign-in dialog opens with the connection's name and the secret's `description`, then calls the sign-in step. For a device sign-in, where the owner types a code on the service's own page, `needs_input` carries `code` (shown with Copy) and `link` (an `https://` address, shown with its host). The dialog shows the secret's `steps` numbered: a step's `link` is the page (the `link` from `needs_input` in its place when there is one), and the step with `suggest: "sign_in_code"` shows the code. `message` says why it asks again (the code wasn't used yet, it ran out). Once signed in, the dialog shows `afterSave`.
+
+A version that widens which operations get a secret, or makes one no longer optional, or adds an optional one, waits for the owner, as new access does.
+
 ### A secret's setup steps (since 2.9)
 
-A secret can say how to get it, as `steps`: one to eight short sentences, each with an optional `link` (`https://`). Put the words the link goes on in square brackets, as in `"Open [BotFather], and press Start."`: the sheet shows them as the link, with ↗ and the link's host after them (`BotFather ↗ t.me`), so every link shows where it goes. The sheets that ask for the secret show the steps numbered, with "Paste the token here." (or "the key") as the last, and no description above them. Keep `description` to what the secret is, for agents and for a sheet without steps.
+A secret can say how to get it, as `steps`: one to eight short sentences, each with an optional `link` (`https://`). Put the words the link goes on in square brackets, as in `"Open [BotFather], and press Start."`: the sheet shows them as the link, with ↗ and the link's host after them (`BotFather ↗ t.me`), so every link shows where it goes. A button on the service's own page goes in `**…**`, named as it shows there (`"Choose **Authorize hewntools** on GitHub."`): the sheet shows it bold. The sheets that ask for the secret show the steps numbered, with "Paste the token here." (or "the key") as the last, and no description above them. Keep `description` to what the secret is, for agents and for a sheet without steps.
 
 A step can carry `suggest`, a value the sheet offers to copy at that step. `bot_username` is a fresh Telegram bot username that's likely free, such as `hewn_family_k7q2m_bot`.
 
@@ -698,7 +717,7 @@ These are the sheets Settings, Agents, Models and Connections open. It resolves 
 
 It resolves to `"done"` once all of them are set, or when none needed to change, and to `"not-now"` otherwise. When only some could be set, Hewn says which were set and which weren't, and the screen hears `"not-now"`. Anything else in the ask is `"refused"`, with no confirm. Like `hewn.ask`, it's for Hewn's own Get started, from the owner's click, and resolves to `"refused"` for any other tool and outside the web client. The ask is recorded on the server first, through the screen's own session, and only for Get started as shipped with Hewn: the confirm shows that record, and **Allow** sets exactly it, once. An ask from a copy changed after it asked isn't allowed.
 
-The UI acts for the owner, with authority limited to its own tool (`caller` is `{ kind: "ui", id: "ui:<id>" }`). The host doesn't hold a UI's destructive calls for confirmation, since the owner is the one acting: ask before you call one.
+The UI acts for the owner, with authority limited to its own tool (`caller` is `{ kind: "ui", id: "ui:<id>" }`). The host doesn't hold a UI's destructive calls for confirmation, since the owner is the one acting: ask before you call one. A UI's `hitl` calls (since 2.9) are held: Hewn draws its own confirm sheet over the page with the operation's `confirm` words, and the call runs only once the owner presses its button there. Don't ask first yourself, and handle `awaiting_confirmation` (the owner hasn't answered yet: call again with the same input) and `forbidden` (the owner said no).
 
 ## Example: a running log
 

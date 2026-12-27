@@ -3,10 +3,10 @@
 // deadline, readiness, declared calls, the owner's confirmation), stored secrets kept in, and the call log.
 import { type Agent, requireOwner, requireScope } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
-import { type Deadline, deadlineOf } from "../deadline.ts";
+import { Deadline, deadlineOf } from "../deadline.ts";
 import { capEntries, capError, capLines, consoleLines, ERROR_CHARS, ISOLATE_CHARS, MAX_TAIL, RAW_CHARS, SECRET_CHARS, SECRET_NEEDLES } from "../abi.ts";
 import { secretNeedles, secretsRefusal } from "../secrets.ts";
-import { abiAtLeast, type CapabilityManifest, compileSchema, connectOperation, type OperationManifest, opKey, schemaErrors } from "../manifest.ts";
+import { abiAtLeast, type CapabilityManifest, compileSchema, connectOperation, type OperationManifest, opKey, schemaErrors, secretFor } from "../manifest.ts";
 import type { ModelHandler } from "../models.ts";
 import type { CallHandler, ExecutionTarget } from "../ports.ts";
 import { resolveHosts } from "./grants.ts";
@@ -40,16 +40,17 @@ export class Invocation extends Domain {
    * `origin`: who started the call chain (passed on to the operations it calls): an agent's
    * destructive call waits for the owner however many capabilities it goes through. `reaching`: the tools the chain may
    * reach, whose stored secrets each of its calls looks for (each call adds those it may reach: reachedFrom), passed on
-   * too.
+   * too. `hitlStart`: the call is made by a hitl operation (ABI 2.9) that the owner started or allowed, through hitl
+   * operations only: a hitl operation it calls runs on that start, without asking again.
    */
   async invoke(
     agent: Agent,
     req: InvokeRequest,
     trace: string[] = [agent.id],
     within: Deadline | number = Date.now() + CALL_DEADLINE_MS,
-    { record = true, readOnly = false, readChain = readOnly, origin = agent, reloaded = false, confirmed, reaching = new Set<string>() }: { record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent; reloaded?: boolean; confirmed?: { op: string; code: string }; reaching?: Set<string> } = {},
+    { record = true, readOnly = false, readChain = readOnly, origin = agent, reloaded = false, confirmed, reaching = new Set<string>(), hitlStart = false }: { record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent; reloaded?: boolean; confirmed?: { op: string; code: string }; reaching?: Set<string>; hitlStart?: boolean } = {},
   ): Promise<{ capabilityId: string; operation: string; result: unknown; deprecated?: string }> {
-    const deadline = deadlineOf(within, CALL_DEADLINE_MS);
+    let deadline = deadlineOf(within, CALL_DEADLINE_MS);
     requireScope(agent, "invoke");
     const cap = this.visibleActive(agent, req.capabilityId);
     // trace = [origin caller, ...capabilities on the call path]
@@ -66,25 +67,43 @@ export class Invocation extends Domain {
     const version = await this.loadVersion(cap.id, cap.activeVersion!);
     const manifest = version.row.manifest;
     let yes = confirmed;
-    if (origin.kind === "agent" || readChain) {
-      const op = resolveOperation(manifest, req.operation, req.operationVersion);
-      const key = opKey(op.name, op.version);
-      if (readChain && op.sideEffect !== "read") throw new PlatformError("forbidden", `widgets are read-only: ${cap.id}/${key} is a ${op.sideEffect} operation`);
-      // A yes is for what the owner saw: on a call that started again on another version, it stands only for the same
-      // operation in the same code.
-      const saidYes = confirmed?.op === key && confirmed.code === version.code.hash;
-      if (op.sideEffect === "destructive" && origin.kind === "agent" && !saidYes) await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline), (yes = { op: key, code: version.code.hash });
+    const op = resolveOperation(manifest, req.operation, req.operationVersion);
+    const key = opKey(op.name, op.version);
+    if (readChain && op.sideEffect !== "read") throw new PlatformError("forbidden", `widgets are read-only: ${cap.id}/${key} is a ${op.sideEffect} operation`);
+    // A yes is for what the owner saw: on a call that started again on another version, it stands only for the same
+    // operation in the same code.
+    const saidYes = confirmed?.op === key && confirmed.code === version.code.hash;
+    // hitl (ABI 2.9): it acts in the owner's name outside Hewn, so it runs at once only when the owner started the
+    // chain: their own first call (Hewn's Run, the CLI: origin kind "user", nothing before it), or a hitl call inside
+    // one they started or allowed, through hitl calls alone (hitlStart). Every other start waits for the owner, each
+    // call: an agent, a schedule, another tool, and a tool's page too, whose call the owner allows on Hewn's confirm
+    // sheet. A destructive hitl operation waits by this rule alone, once. Destructive without hitl keeps its own rule: an
+    // agent's call waits.
+    const ownerStarted = hitlStart || (origin.kind === "user" && trace.length === 1);
+    const waits = op.hitl ? !ownerStarted : op.sideEffect === "destructive" && origin.kind === "agent";
+    if (waits && !saidYes) {
+      await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline);
+      yes = { op: key, code: version.code.hash };
+      // A hitl call the owner just said yes to runs from that yes, on a fresh deadline passed to the calls it makes: a
+      // late yes leaves the wait only CONFIRM_RESERVE_MS of the old one, and a call that ran out after acting outside
+      // Hewn (an issue posted) but before its own record of that would do it twice when tried again. Destructive keeps
+      // the chain's deadline.
+      if (op.hitl) deadline = new Deadline(Date.now() + CALL_DEADLINE_MS, deadline.modelLeftMs);
     }
+    // What this call passes on to the calls it makes: a hitl call runs here only once started or allowed by the owner.
+    const startsHitl = !!op.hitl;
     // Another version went live while this call loaded its code or waited for the owner's yes, before its code
     // started: it starts again on that one, once. (A call whose code is already running finishes on the old code.)
     // Changed again by then: refused, to be called again; not the tool's failure.
     if (this.registry.getCapability(cap.id)?.activeVersion !== cap.activeVersion) {
       if (reloaded) throw new PlatformError("conflict", `${cap.id} was updated twice while this call waited; call it again`);
-      return this.invoke(agent, req, trace, deadline, { record, readOnly, readChain, origin, reloaded: true, confirmed: yes, reaching });
+      return this.invoke(agent, req, trace, deadline, { record, readOnly, readChain, origin, reloaded: true, confirmed: yes, reaching, hitlStart });
     }
-    // Only what is declared, granted and stored reaches the capability.
+    // Only what is declared, granted and stored reaches the capability; a secret that names its operations (ABI 2.9),
+    // only those and the sign-in step. Every one it holds is still looked for in what comes back (ownSecrets).
     const declared = manifest.requires?.secrets?.map((s) => s.name) ?? [];
-    const secrets = Object.fromEntries(declared.flatMap((n) => (this.secrets.get(cap.id, n) === undefined ? [] : [[n, this.secrets.get(cap.id, n)!]])));
+    const given = (manifest.requires?.secrets ?? []).filter((s) => secretFor(manifest, s, op)).map((s) => s.name);
+    const secrets = Object.fromEntries(given.flatMap((n) => (this.secrets.get(cap.id, n) === undefined ? [] : [[n, this.secrets.get(cap.id, n)!]])));
     const config = this.registry.config(cap.id);
     const target: ExecutionTarget = {
       capabilityId: cap.id,
@@ -122,7 +141,7 @@ export class Invocation extends Domain {
       const callee = this.d.grants.answerFor(cap.id, c.capabilityId);
       const principal: Agent = { id: `capability:${cap.id}`, kind: "capability", scopes: new Set(["invoke"]), capabilities: new Set([callee]) };
       try {
-        const r = await this.invoke(principal, { capabilityId: callee, operation: name, operationVersion: Number(v), input: c.input }, [...trace, cap.id], deadline, { readChain, origin, reaching });
+        const r = await this.invoke(principal, { capabilityId: callee, operation: name, operationVersion: Number(v), input: c.input }, [...trace, cap.id], deadline, { readChain, origin, reaching, hitlStart: startsHitl });
         return r.result;
       } catch (e) {
         if (e instanceof PlatformError && e.code === "awaiting_confirmation") held = e;
@@ -193,8 +212,8 @@ export class Invocation extends Domain {
     // lines is kept.
     const updates: [string, string][] = [];
     for (const [name, value] of Object.entries(secretUpdates)) {
-      if (declared.includes(name) && typeof value === "string") updates.push([name, value]);
-      else this.logger(`ignored secret update '${name}' from ${cap.id}: not declared`);
+      if (given.includes(name) && typeof value === "string") updates.push([name, value]);
+      else this.logger(`ignored secret update '${name}' from ${cap.id}: ${declared.includes(name) ? `not one ${key} is given` : "not declared"}`);
     }
     const tooLong = updates.filter(([, value]) => value.length > SECRET_CHARS).map(([name]) => name);
     // Whether they're within the limits, every stored value counting: asked first, before anything is worked out from

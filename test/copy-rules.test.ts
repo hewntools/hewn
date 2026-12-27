@@ -135,7 +135,8 @@ export function seedInfoStrings(root: string): Hit[] {
       };
       if (m.purpose) out.push({ file, line: 0, text: m.purpose });
       for (const x of m.requires?.secrets ?? [])
-        for (const text of [x.description, ...(x.steps ?? []).map((st) => st.text), x.afterSave]) if (text) out.push({ file, line: 0, text });
+        // A button on the service's own page, in bold in a step, keeps the service's words ("**Authorize hewntools**").
+        for (const text of [x.description, ...(x.steps ?? []).map((st) => st.text?.replace(/\*\*[^*]+\*\*/g, "")), x.afterSave]) if (text) out.push({ file, line: 0, text });
       for (const o of m.operations ?? []) if (o.description) out.push({ file, line: 0, text: FIRST_SENTENCE.exec(o.description.trim())?.[0] ?? o.description });
     } catch {}
     try {
@@ -309,7 +310,7 @@ test("what Hewn shows from an Official App beside its page is checked: Info, the
       JSON.stringify({
         purpose: "Keep plants and its notes",
         operations: [{ description: "List a plant's waterings. Its rest, for agents, isn't read." }],
-        requires: { secrets: [{ description: "The bot's secret", steps: [{ text: "Copy Ghost's key" }] }] },
+        requires: { secrets: [{ description: "The bot's secret", steps: [{ text: "Copy Ghost's key" }, { text: "Choose **Authorize Ghost** there." }] }] },
       }),
     );
     writeFileSync(join(root, "seeds", "x", ".hub", "listing.json"), JSON.stringify({ versions: [{ line: "Your apps' lines" }, { line: "Find a place by name" }], summary: { findings: [{ title: "A task's text", detail: "Kept" }] }, secret: { kind: "From BotFather · in Telegram" } }));
