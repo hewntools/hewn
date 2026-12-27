@@ -905,9 +905,8 @@ body.routing::before { content: ""; position: fixed; z-index: 1000; top: 0; left
 .hub-version-side { flex: none; align-items: flex-end; gap: 2px; }
 /* When a version from Official Apps was made, at its row's right: its how-line wraps under what it is. */
 .list > li > .version-when { flex: none; }
+/* Under an open sheet a dark panel on the page (a log, code, a command: --log-bg) fades to 10 %, so the sheet stays
+   glass over Hewn's own ground: such a panel isn't that ground, and the sheet's quiet text is held to it (DESIGN-SYSTEM,
+   Glass). One inside the sheet stays as it is. Under reduced motion ui.css's own rule takes the fade's time away. */
+body:has(dialog[open]) :is(.log, .code-body, .code-edit, .command-block):not(dialog *) { opacity: .1; transition: opacity var(--dur) var(--ease); }
 } /* @layer hewn */
-/* Under an open sheet the build log fades to 10 %, so the sheet keeps its glass over Hewn's own ground: the log's dark
-   panel isn't that ground, and the sheet's quiet text is held at 4.5:1 only there (DESIGN-SYSTEM, Glass). A log inside
-   the sheet stays as it is. */
-body:has(dialog[open]) .log:not(dialog *) { opacity: .1; transition: opacity var(--dur) var(--ease); }
-@media (prefers-reduced-motion: reduce) { body:has(dialog[open]) .log:not(dialog *) { transition: none; } }
