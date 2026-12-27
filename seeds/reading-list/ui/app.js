@@ -126,7 +126,7 @@
     for (const b of books.filter((x) => x.cover === "not_fetched" && !asked.has(x.bookId))) {
       asked.add(b.bookId);
       const r = await api("fetch_cover", { bookId: b.bookId });
-      if (!r.result) continue; // Open Library unreachable: the drawn cover stays, and the next visit asks again
+      if (!r.result || r.result.unavailable) continue; // Open Library unreachable: the drawn cover stays, and the next visit asks again
       b.cover = r.result.cover ? "found" : "missing";
       if (r.result.cover) coverSrc.set(b.bookId, srcOf(r.result.cover));
       paintCovers();

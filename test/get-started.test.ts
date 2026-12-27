@@ -163,7 +163,7 @@ describe("Get started (#478)", () => {
     const toolJs = readFileSync(resolve(app, "tool.js"), "utf8");
     // Each ask checks again: the frame's load was Get started as shipped, and the tool still is, at that version.
     assert.match(toolJs, /async function answerSetup\(m, frame, shipped\) \{[\s\S]{0,300}?if \(!\(await shipped\(\)\)\) return answer\("refused"\);/);
-    assert.match(toolJs, /async function answerAsk\(m, frame, shipped, drawerApi\) \{[\s\S]{0,300}?\|\| !\(await shipped\(\)\)\) return answer\("refused"\);/);
+    assert.match(toolJs, /async function answerAsk\(m, frame, shipped, drawerApi, here\) \{[\s\S]{0,300}?\|\| !\(await shipped\(\)\)\) return answer\("refused"\);/);
     assert.match(toolJs, /async function answerAllow\(m, frame, c, shipped, loadNow, clicked\) \{[\s\S]{0,400}?if \(typeof m\.ask !== "string" \|\| !clicked \|\| !\(await shipped\(\)\)\) return answer\("refused"\);/);
     assert.match(toolJs, /const shipped = async \(\{ settled = false \} = \{\}\) => \{\n\s*const was = settled \? await gate\.settled\(\) : await gate\.now\(\);\n\s*if \(!was\?\.getStarted\) return false;[\s\S]{0,200}?return now\?\.getStarted === true && now\.version === was\.version;/);
     // What the screen is changes only on its own load (the way in's second), never when the way in answers
@@ -172,7 +172,7 @@ describe("Get started (#478)", () => {
     assert.match(toolJs, /frame\.addEventListener\("load", \(\) => gate\.load\(\)\);/);
     // The setup read is answered as the screen a Reload in place brings; a sheet or Allow as the one that is there.
     assert.match(toolJs, /if \(m\.type === "setup"\) answerSetup\(m, frame, \(\) => shipped\(\{ settled: true \}\)\);/);
-    assert.match(toolJs, /if \(m\.type === "ask"\) answerAsk\(m, frame, shipped, drawerApi\);/);
+    assert.match(toolJs, /if \(m\.type === "ask"\) answerAsk\(m, frame, shipped, drawerApi, here\);/);
     // What Allow shows and sets is the server's record of the ask (allow-asks.ts), read back for the screen's load, never the message.
     assert.match(toolJs, /answerAllow\(m, frame, c, shipped, \(\) => gate\.opened\?\.load \?\? null, clicked\)/);
     // Allow's click is checked as it starts (focus and the owner's activation), and the ask must follow that start.

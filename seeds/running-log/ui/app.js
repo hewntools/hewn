@@ -293,15 +293,13 @@
     let upto = t.getDate();
     for (let d = D; d > upto; d--) if (cur[d] !== cur[d - 1]) { upto = d; break; }
 
-    let line1, line2 = "";
+    // One comparison: against last month at the same day, the fair one mid-month.
+    let line1;
     if (lkm > 0) {
       const same = Math.min(t.getDate(), LD);
       const diff = cur[t.getDate()] - prev[same];
       if (Math.abs(diff) < 0.05) line1 = `Level with ${esc(lastName)} at this point`;
       else line1 = `<strong>${esc(fmtKm(Math.abs(diff)))} km</strong> ${diff > 0 ? "ahead of" : "behind"} ${esc(lastName)} at this point`;
-      line2 = km >= lkm
-        ? `Past ${esc(lastName)}'s ${esc(fmtKm(lkm))} km by ${esc(fmtKm(km - lkm))} km`
-        : `${esc(fmtKm(lkm - km))} km to go to match ${esc(lastName)}'s ${esc(fmtKm(lkm))} km`;
     } else {
       line1 = `No runs logged in ${esc(lastName)}`;
     }
@@ -313,7 +311,7 @@
       <div class="p-total"><span class="big">${esc(fmtKm(km))}</span><span class="u">km</span></div>
       <figure class="race-wrap" role="img" aria-label="${esc(aria)}">
         ${raceSvg(cur, prev, upto, D, LD, lastShort, monthStart)}
-        <figcaption class="vs-cap"><span>${line1}</span>${line2 ? `<span class="sub">${line2}</span>` : ""}</figcaption>
+        <figcaption class="vs-cap"><span>${line1}</span></figcaption>
       </figure>
       ${facts(s)}`;
   }

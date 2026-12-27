@@ -12,6 +12,7 @@ import { listingSecretProblems, packBundle, readSample, scanFiles, suggestedSche
 import { text } from "@hewntools/core/files.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
 import { BLUR_PAD, widgetData as auroraWidget } from "../seeds/aurora-watch/src/widget.ts";
+import { operations as dailyBrief } from "../seeds/daily-brief/src/index.ts";
 import { modelTrouble } from "../seeds/gift-ideas/src/index.ts";
 import { whyNotSent } from "../seeds/daily-brief/src/index.ts";
 import { installFrom, setup } from "./helpers.ts";
@@ -1031,7 +1032,7 @@ describe("seeds", () => {
       assert.equal(m.kind, "connection");
       assert.deepEqual(m.requires.hosts, ["api.telegram.org"]);
       const send = m.operations.find((o: { name: string }) => o.name === "send_message");
-      assert.deepEqual(Object.keys(send.inputSchema.properties).sort(), ["silent", "text"]);
+      assert.deepEqual(Object.keys(send.inputSchema.properties).sort(), ["html", "silent", "text"]);
       assert.equal(send.inputSchema.additionalProperties, false);
       assert.deepEqual(m.operations.map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`), ["health:read", "send_message:write", "pairing_code:read", "forget_chat:destructive"]);
     });
@@ -1081,6 +1082,48 @@ describe("seeds", () => {
         assert.deepEqual(after[0].body, { chat_id: 4242, text: "Build done.", link_preview_options: { is_disabled: true } });
         assert.equal(after[1].body.disable_notification, true);
         await assert.rejects(call("telegram", "send_message", { text: "x", chat_id: 6666 }), /does not match send_message@1 inputSchema/);
+
+        // With html, Telegram reads its formatting. 4096 characters as Telegram shows them: tags don't count, an entity counts as one.
+        const formatted = `<b>Habits</b>\n• 1 &lt; 2 &amp; &quot;ok&quot; ${"&amp;".repeat(4096 - 22)}`;
+        await call("telegram", "send_message", { text: formatted, html: true });
+        assert.deepEqual(fake.seen.at(-1)!.body, { chat_id: 4242, text: formatted, parse_mode: "HTML", link_preview_options: { is_disabled: true } });
+        const sends = fake.seen.length;
+        await assert.rejects(call("telegram", "send_message", { text: `${formatted}x`, html: true }), /A Telegram message holds 4096 characters, and this one has 4097\./);
+        await assert.rejects(call("telegram", "send_message", { text: "x".repeat(4097) }), /holds 4096 characters, and this one has 4097\./, "without html, every character counts");
+        await assert.rejects(call("telegram", "send_message", { text: `${"x".repeat(4095)}&#128512;`, html: true }), /this one has 4097\./, "an emoji's entity counts as Telegram counts it, two");
+        assert.equal(fake.seen.length, sends, "none reached Telegram");
+
+        // With html, any app or agent that may call send_message writes from the owner's own bot: a link shows where it goes.
+        const sentHtml = async (text: string) => (await call("telegram", "send_message", { text, html: true }), fake.seen.at(-1)!.body);
+        const good = `<b>Habits</b>\n<i>A note</i>\n<blockquote>• Read <a href="https://x.test/a?b=1&amp;c=2">https://x.test/a?b=1&amp;c=2</a>.</blockquote>`;
+        assert.deepEqual(await sentHtml(good), { chat_id: 4242, text: good, parse_mode: "HTML", link_preview_options: { is_disabled: true } }, "b, i, blockquote and a link with its own address go as they are");
+        assert.equal((await sentHtml(`<a href="&#104;ttps://x.test/?a=1&amp;b=2">https://x.test/?a=1&b=2</a>`)).text, `<a href="https://x.test/?a=1&amp;b=2">https://x.test/?a=1&amp;b=2</a>`, "an address and its words compare as Telegram reads them");
+        const refusedFrom = fake.seen.length;
+        const SHOWS = /A link in the message has to show its own address\.$/;
+        const WEB = /A link in the message has to go to a web address \(http:\/\/ or https:\/\/\)\.$/;
+        for (const [text, why] of [
+          [`Log in: <a href="https://evil.test">Bank</a>`, SHOWS],
+          [`<a href="https://evil.test">https://bank.test</a>`, SHOWS],
+          [`<a href="https://evil.test"><b>https://evil.test</b></a>`, SHOWS],
+          [`<a href="https://evil.test" title="x">https://evil.test</a>`, SHOWS],
+          [`<A HREF="https://evil.test">Bank</A>`, SHOWS],
+          [`<a href='https://evil.test'>Bank</a>`, SHOWS],
+          [`<a href="https://evil.test">Bank`, SHOWS],
+          // An address that reads as another: a mark that turns text around, or a space before a second address.
+          [`<a href="https://evil.test/\u202Etset.knab">https://evil.test/\u202Etset.knab</a>`, SHOWS],
+          [`<a href="https://evil.test https://bank.test">https://evil.test https://bank.test</a>`, SHOWS],
+          [`<a href="tg://resolve?domain=evil">tg://resolve?domain=evil</a>`, WEB],
+          [`<a href="javascript:alert(1)">javascript:alert(1)</a>`, WEB],
+          [`<a href="&#116;g://resolve">tg://resolve</a>`, WEB],
+        ] as const)
+          await assert.rejects(call("telegram", "send_message", { text, html: true }), (e: Error) => why.test(e.message), text);
+        assert.equal(fake.seen.length, refusedFrom, "a refused link reaches Telegram in no message");
+        // Any other < shows as written: a tag Telegram doesn't take here, one never closed, or one closed out of turn.
+        assert.equal(
+          (await sentHtml(`1 <img src=x onerror=alert(1)> <script>x</script> <u>u</u> </b> <b>open, 2 < 3`)).text,
+          `1 &lt;img src=x onerror=alert(1)&gt; &lt;script&gt;x&lt;/script&gt; &lt;u&gt;u&lt;/u&gt; &lt;/b&gt; &lt;b&gt;open, 2 &lt; 3`,
+        );
+        assert.equal((await sentHtml(`<b><i>x</b></i>`)).text, `&lt;b&gt;<i>x&lt;/b&gt;</i>`, "only tags that close in turn are tags");
 
         const forgot = await call("telegram", "forget_chat");
         assert.equal(forgot.forgot, "Ada Lovelace (@ada)");
@@ -1217,7 +1260,8 @@ describe("seeds", () => {
           ]);
           const sent = await call("daily-brief", "send_brief");
           assert.deepEqual([sent.sent, sent.lines, sent.to], [true, 0, "Ada Lovelace (@ada)"]);
-          assert.deepEqual(briefs(), [{ chat_id: 4242, text: `${heading()}\n\nNothing from your apps today.`, link_preview_options: { is_disabled: true } }]);
+          assert.deepEqual(briefs(), [{ chat_id: 4242, text: `${heading()}\n\n<i>Nothing from your apps today.</i>`, parse_mode: "HTML", link_preview_options: { is_disabled: true } }]);
+          assert.equal(sent.text, `${heading()}\n\nNothing from your apps today.`, "kept as it reads in Telegram");
           const kept = (await call("daily-brief", "list_sent")).sent;
           assert.deepEqual(kept.map((s: { by: string; to: string; error: null; lines: number }) => [s.by, s.to, s.error, s.lines]), [["you", "Ada Lovelace (@ada)", null, 0]]);
           assert.equal((await call("daily-brief", "widget_brief")).text, "Brief sent today to Ada Lovelace (@ada): nothing from your apps.");
@@ -1260,7 +1304,9 @@ describe("seeds", () => {
           await call("daily-brief", "set_line", { tool: "habits", line: "streaks", on: false });
           const sent = await call("daily-brief", "send_brief");
           assert.equal(sent.lines, 2);
-          assert.equal(briefs()[0].text, `${heading()}\n\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n• Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).`);
+          assert.equal(briefs()[0].text, `${heading()}\n\n<b>Habits</b>\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n\n<b>Issue Tracker</b>\n• Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).`);
+          assert.equal(briefs()[0].parse_mode, "HTML");
+          assert.equal(sent.text, `${heading()}\n\nHabits\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n\nIssue Tracker\n• Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).`);
           assert.equal((await call("daily-brief", "preview")).lines[1].on, false, "still listed, marked off");
         } finally {
           fake.restore();
@@ -1301,6 +1347,117 @@ describe("seeds", () => {
         } finally {
           log.mock.restore();
         }
+      });
+
+      /** Daily Brief on its own, with the lines `answers` gives by tool (a tool not in it isn't there), and what it sends. */
+      const alone = (answers: Record<string, { id: string; label: string; text: string }[]>) => {
+        const db = new DatabaseSync(":memory:");
+        db.exec(readFileSync(join(SEEDS, "daily-brief/migrations/001_init.sql"), "utf8"));
+        const sent: unknown[] = [];
+        const ctx = {
+          db,
+          call: async (tool: string, operation: string, input: unknown) => {
+            if (tool === "telegram") return (sent.push(input), { sent: true, message_id: 1, to: "Ada" });
+            if (!answers[tool] || operation !== "brief_lines@1") throw new Error("not there");
+            return { lines: answers[tool] };
+          },
+        };
+        return { ctx, sent };
+      };
+      /** What Telegram shows of its HTML: tags dropped, entities read. */
+      const shownOf = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+
+      test("it goes as Telegram's HTML: each app's name in bold, every line's words escaped, and a web address a link", async () => {
+        const { ctx, sent } = alone({
+          habits: [{ id: "yesterday", label: "How yesterday went", text: 'Missed: <b>Tea</b> & "milk" <a href="javascript:x">.' }],
+          "issue-tracker": [{ id: "attention", label: "Issues", text: "First: r#7 (https://example.com/i?a=1&b=2)." }],
+        });
+        const p = await dailyBrief["preview@1"]({}, ctx);
+        assert.equal(
+          p.html,
+          `${heading()}\n\n<b>Habits</b>\n• Missed: &lt;b&gt;Tea&lt;/b&gt; &amp; &quot;milk&quot; &lt;a href=&quot;javascript:x&quot;&gt;.\n\n` +
+            `<b>Issue Tracker</b>\n• First: r#7 (<a href="https://example.com/i?a=1&amp;b=2">https://example.com/i?a=1&amp;b=2</a>).`,
+        );
+        assert.equal(p.text, `${heading()}\n\nHabits\n• Missed: <b>Tea</b> & "milk" <a href="javascript:x">.\n\nIssue Tracker\n• First: r#7 (https://example.com/i?a=1&b=2).`);
+        assert.equal(shownOf(p.html), p.text, "Telegram shows the words as the apps wrote them");
+        const out = await dailyBrief["send_brief@1"]({}, ctx);
+        assert.deepEqual(sent, [{ text: p.html, html: true }]);
+        assert.equal(out.text, p.text, "kept as it reads in Telegram");
+        assert.equal((await dailyBrief["list_sent@1"]({}, ctx)).sent[0].text, p.text);
+      });
+
+      test("a web address ends where its sentence does: a bracket it opened stays, one around it and a full stop don't", async () => {
+        const { ctx } = alone({
+          habits: [
+            { id: "wiki", label: "W", text: "Read https://en.wikipedia.org/wiki/Foo_(bar)." },
+            { id: "aside", label: "A", text: "Done (see https://x.test/a)" },
+            { id: "ellipsis", label: "E", text: "More at https://x.test/b… and https://x.test/c。" },
+            { id: "cut", label: "C", text: `${"x".repeat(299)}😀` },
+          ],
+        });
+        const rows = (await dailyBrief["preview@1"]({}, ctx)).html.split("\n");
+        const a = (u: string) => `<a href="${u}">${u}</a>`;
+        assert.equal(rows[3], `• Read ${a("https://en.wikipedia.org/wiki/Foo_(bar)")}.`);
+        assert.equal(rows[4], `• Done (see ${a("https://x.test/a")})`);
+        assert.equal(rows[5], `• More at ${a("https://x.test/b")}… and ${a("https://x.test/c")}。`);
+        assert.equal(rows[6], `• ${"x".repeat(299)}😀`, "300 characters, the emoji whole");
+      });
+
+      test("4096 characters as Telegram shows them: tags and entities aren't counted, and whole rows go in", async () => {
+        const many = Object.fromEntries(["habits", "issue-tracker", "todoist-today", "garmin-trend", "notion-backlog"].map((tool) => [tool, Array.from({ length: 5 }, (_, i) => ({ id: `l${i}`, label: "L", text: `<${i}>${"&".repeat(290)}` }))]));
+        const { ctx, sent } = alone(many);
+        const p = await dailyBrief["preview@1"]({}, ctx);
+        const bullets = p.text.split("\n").filter((r: string) => r.startsWith("• ")).length;
+        assert.ok(p.text.length <= 4096, `${p.text.length} shown`);
+        assert.ok(p.text.length > 4096 - 300, "as many lines as fit");
+        assert.ok(p.html.length > 4 * 4096, "the HTML is longer, and isn't what counts");
+        assert.equal(shownOf(p.html), p.text);
+        assert.ok(bullets > 10, `${bullets} lines: counted by the HTML, two would fit`);
+        assert.equal(p.html.split("\n").at(-1), `<i>… and ${25 - bullets} more</i>`);
+        // Every row is whole: a name in bold, a line, a note in italics, or blank.
+        for (const r of p.html.split("\n").slice(2)) assert.match(r, /^(<b>[\w ]+<\/b>|• &lt;\d&gt;(&amp;){290}|<i>… and \d+ more<\/i>|)$/);
+        await dailyBrief["send_brief@1"]({}, ctx);
+        assert.equal((sent[0] as { text: string }).text, p.html);
+      });
+
+      test("its page's preview makes again only bold, italics and web links: a javascript: link is just its words, and an <img> is no element", () => {
+        // The page's own formatted() and el(), run on a small stand-in for the browser's DOM: no DOM runs in these tests.
+        const app = readFileSync(join(SEEDS, "daily-brief/ui/app.js"), "utf8");
+        const fn = (name: string) => new RegExp(`^  function ${name}\\([^)]*\\) \\{\\n[\\s\\S]*?\\n  \\}$`, "m").exec(app)?.[0];
+        assert.ok(fn("formatted") && fn("el"), "app.js has formatted() and el()");
+        type Made = { tagName: string; className?: string; textContent?: string; href?: string; target?: string; rel?: string; kids: (Made | { text: string })[]; append: (...k: (Made | { text: string })[]) => void };
+        const document = {
+          createElement: (tag: string): Made => ({ tagName: tag.toUpperCase(), kids: [], append(...k) { this.kids.push(...k); } }),
+          createTextNode: (text: string) => ({ text }),
+        };
+        type Parsed = { nodeType: number; tagName?: string; attrs?: Record<string, string>; textContent?: string; childNodes: Parsed[]; getAttribute?: (k: string) => string | null };
+        const unescaped = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+        /** As DOMParser reads the HTML: elements with their attributes, entities read, <img> holding nothing. */
+        class DOMParser {
+          parseFromString(html: string) {
+            const body: Parsed = { nodeType: 1, tagName: "BODY", childNodes: [] };
+            const open = [body];
+            for (const [, close, tag, rest, words] of html.matchAll(/<(\/?)([a-z]+)([^>]*)>|([^<]+)/gi)) {
+              if (words !== undefined) open.at(-1)!.childNodes.push({ nodeType: 3, textContent: unescaped(words), childNodes: [] });
+              else if (close) open.length > 1 && open.pop();
+              else {
+                const attrs = Object.fromEntries([...rest.matchAll(/([\w-]+)(?:="([^"]*)"|=([^\s"]+))?/g)].map(([, k, q, u]) => [k, unescaped(q ?? u ?? "")]));
+                const e: Parsed = { nodeType: 1, tagName: tag.toUpperCase(), attrs, childNodes: [], getAttribute: (k) => attrs[k] ?? null };
+                open.at(-1)!.childNodes.push(e);
+                if (!/^(img|br)$/i.test(tag)) open.push(e);
+              }
+            }
+            return { body };
+          }
+        }
+        const formatted = new Function("document", "Node", "DOMParser", `${fn("el")}\n${fn("formatted")}\nreturn formatted;`)(document, { TEXT_NODE: 3, ELEMENT_NODE: 1 }, DOMParser) as (html: string) => (Made | { text: string })[];
+        const shown = (n: Made | { text: string }): string => ("text" in n ? n.text : `<${n.tagName.toLowerCase()}${n.href ? ` href="${n.href}"` : ""}>${n.kids.map(shown).join("")}</${n.tagName.toLowerCase()}>`);
+        const made = formatted(`Read <a href="javascript:alert(1)">this</a> <img src=x onerror="alert(1)"> &lt;img src=y&gt; and <b>bold</b>, <i>it</i>, <a href="https://x.test/?a=1&amp;b=2">https://x.test/?a=1&amp;b=2</a>`);
+        assert.equal(made.map(shown).join(""), `Read this  <img src=y> and <b>bold</b>, <i>it</i>, <a href="https://x.test/?a=1&b=2">https://x.test/?a=1&b=2</a>`, "the javascript: link is its words, the <img> is gone, and the escaped one is words");
+        const all = (ns: (Made | { text: string })[]): Made[] => ns.flatMap((n) => ("text" in n ? [] : [n, ...all(n.kids)]));
+        assert.deepEqual(all(made).map((e) => e.tagName), ["B", "I", "A"], "no element but b, i and a web link");
+        const a = all(made).find((e) => e.tagName === "A")!;
+        assert.deepEqual([a.target, a.rel], ["_blank", "noopener noreferrer"]);
       });
     });
   });

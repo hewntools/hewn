@@ -15,11 +15,18 @@ export const afterWait = (done, { sheetOpen, stillHere }) => (!sheetOpen || !sti
 const ON_ITS_WAY = ["waiting", "open", "building", "validating"];
 
 /**
- * A build's end (promoted, or any other end), or null once `ms` have gone by with it still on its way. `look` reads
- * the build; a look that fails counts as not read, and the next one tries again.
+ * An install of this Official app (`id` on the shelf) on its way, from Get started, its page or an earlier visit: its
+ * build in `builds` (the Builds page's list), or null. A second install of it would only be refused while it builds.
  */
-export async function settled(look, ms, { now = Date.now, sleep = (t) => new Promise((r) => setTimeout(r, t)), every = 400 } = {}) {
-  for (const until = now() + ms; now() < until; await sleep(every)) {
+export const installOnItsWay = (builds, id) => builds.find((b) => b.kind === "create" && ON_ITS_WAY.includes(b.status) && b.request?.source?.from === "hub" && b.request.source.id === id) ?? null;
+
+/**
+ * A build's end (promoted, or any other end), or null once `ms` have gone by with it still on its way. `look` reads
+ * the build; a look that fails counts as not read, and the next one tries again. `going`: looked at before each look,
+ * and null at once when it says no (the owner left the page that waits).
+ */
+export async function settled(look, ms, { now = Date.now, sleep = (t) => new Promise((r) => setTimeout(r, t)), every = 400, going = () => true } = {}) {
+  for (const until = now() + ms; now() < until && going(); await sleep(every)) {
     const b = await Promise.resolve()
       .then(look)
       .catch(() => null);

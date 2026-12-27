@@ -881,7 +881,8 @@ try {
     const steps = getStarted().getByRole("list", { name: "Set up" });
     const row = steps.locator("li[data-step='background']");
     await row.getByText("Hewn runs in the background").waitFor();
-    await row.getByText("Run this in a terminal on the machine Hewn runs on:").waitFor();
+    // Hewn in the terminal stops first: the service's Hewn can't start beside it.
+    await row.getByText("In the terminal where Hewn runs, press Ctrl-C, then run:").waitFor();
     if ((await row.locator("code").textContent()) !== "hewn service install") throw new Error(`the command: ${await row.locator("code").textContent()}`);
     await row.getByRole("button", { name: "Copy" }).waitFor();
     if (await row.getByRole("link").count()) throw new Error("a terminal's step has a link too");
@@ -2372,7 +2373,7 @@ try {
     try {
       const build = await install("hewn-feedback", "Hewn Feedback");
       const sheet = page.locator("dialog[open]", { hasText: "Allow Hewn Feedback" });
-      await sheet.getByText("· optional").first().waitFor({ timeout: 120_000 });
+      await sheet.getByText(/^Optional: /).first().waitFor({ timeout: 120_000 });
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
       await page.waitForURL(/#\/app\/hewn-feedback$/);
       await page.frameLocator(".app-frame").getByLabel("Subject").waitFor();
@@ -3745,7 +3746,7 @@ export const operations = {
     await page.goto(`${web}/#/b/${b.buildId}`);
     const card = page.locator(".card", { hasText: "It wants to" });
     const row = card.locator(".review-allow li", { hasText: other.name });
-    await row.getByText("· optional").waitFor();
+    await row.getByText(/^Optional: /).waitFor();
     await row.locator("input.switch").uncheck();
     await page.waitForTimeout(300);
     if (await card.getByText("stops working").count()) throw new Error("switching off an optional tool warns that it stops working");
