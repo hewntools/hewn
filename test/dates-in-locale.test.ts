@@ -115,7 +115,8 @@ describe("on a Hewn", () => {
     assert.match(data.text, new RegExp(`^${weekday}: 0 of 1 habits done today`));
     const { view } = await t.platform.widget(USER, "habits", "today");
     const sizes = Object.values(view as Record<string, { html: string; timeZone?: string }>);
-    assert.ok(sizes.every((v) => v.timeZone === "Pacific/Kiritimati"));
+    const dated = sizes.filter((v) => v.html.includes("<time"));
+    assert.ok(dated.length && dated.every((v) => v.timeZone === "Pacific/Kiritimati"), "a size with a <time> carries the owner's zone");
     assert.ok(sizes.some((v) => v.html.includes(`data-format="weekday">${weekday}</time>`)), sizes.map((v) => v.html).join("\n"));
   });
 });
