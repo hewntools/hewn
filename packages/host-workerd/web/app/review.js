@@ -93,10 +93,13 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
   const modelSlot = h("div", {});
   const fromSettings = [];
   let modelReady = !a.modelProblem;
-  // What's still empty, by the words the rows use: a setting by its label, a secret as its row names it ("the Webhook token").
+  // Every secret it asks for, set or not: one of two or more is named so the owner can tell them apart.
+  const keyNames = [...new Set([...a.grants.filter((g) => g.startsWith("secret:")).map((g) => g.slice(7)), ...a.keys.map((k) => k.name)])];
+  // What's still empty, by the words the rows use: a setting by its label, a secret as Hewn names it ("the Tally
+  // secret"; one of two or more says which, "the Tally secret (Webhook token)").
   const words = (n) => {
     const s = a.settings.find((x) => x.name === n);
-    return s ? inSentence(settingLabel(s.description, n), name) : `the ${secretLabel(n, name)}`;
+    return s ? inSentence(settingLabel(s.description, n), name) : `the ${secretLabel(n, name, keyNames)}`;
   };
   const unset = () => [...fields].filter(([, { input }]) => !input.value.trim()).map(([n]) => words(n));
   const refresh = () => {
@@ -143,7 +146,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     fields.set(name, { input, key: true });
     return input;
   };
-  const ctx = { all, picks, onChange: change, keyField, model: a.model, m, modelSwitch: true, tool: name };
+  const ctx = { all, picks, onChange: change, keyField, model: a.model, m, modelSwitch: true, tool: name, secrets: keyNames };
   const grantRows = a.grants
     .filter((g) => !g.startsWith("secret:"))
     .map((g) => {
@@ -163,7 +166,6 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     });
   // Its keys: the ones it needs a value for have a field (under Fill in); the others it asks to use are stored already,
   // or, for a connection that signs in, come from signing in after Allow.
-  const keyNames = [...new Set([...a.grants.filter((g) => g.startsWith("secret:")).map((g) => g.slice(7)), ...a.keys.map((k) => k.name)])];
   const keyFill = [];
   const keyUse = [];
   for (const key of keyNames) {

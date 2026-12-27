@@ -236,8 +236,8 @@ export class Models extends Domain {
     const expiry = expiryDate(expiresOn);
     const replacing = this.secrets.get(MODEL_KEYS, p) !== undefined;
     const checked = await this.listProviderModels(p, clean);
-    const kept = replacing ? `; the secret you had stays` : "";
-    if (!checked.ok && checked.refused) throw new PlatformError("invalid_request", `${PROVIDER_LABEL[p]} refused that secret: ${checked.error}${kept}`);
+    const kept = replacing ? ", so the one you had stays" : "";
+    if (!checked.ok && checked.refused) throw new PlatformError("invalid_request", `${PROVIDER_LABEL[p]} refused that secret (${checked.error})${kept}`);
     if (!checked.ok && replacing) throw new PlatformError("invalid_request", `couldn't check the new ${PROVIDER_LABEL[p]} secret (${checked.error})${kept}`);
     this.secrets.set(MODEL_KEYS, p, clean);
     this.registry.setKv(`models.keyExpiry.${p}`, expiry);

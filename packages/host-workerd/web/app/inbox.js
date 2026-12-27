@@ -9,6 +9,7 @@ import { brandTile, go, goAfter, put, routeAgain } from "./frame.js";
 import { bundleTile } from "./install.js";
 import { BELL } from "./glyphs.js";
 import { grantsSheet, signInDialog } from "./grants.js";
+import { lookBody } from "./secret-words.js";
 import { usageAsk } from "./settings.js";
 import { updatesNotNow, updatesSheet } from "./hub.js";
 import { buildingLabel } from "./home.js";
@@ -122,7 +123,7 @@ async function openNeed(n) {
       const who = n.agentName ?? n.agentId;
       const ok = await confirmDialog({
         title: `Let ${who} build again?`,
-        body: `Change ${n.secrets ? `the ${n.secrets}` : "that secret"} where you got ${/secrets$/.test(n.secrets ?? "") ? "them" : "it"}, then let ${who} build again.`,
+        body: lookBody(n, who),
         confirm: "Let it build again",
         cancel: "Not now",
       });

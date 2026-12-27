@@ -128,7 +128,7 @@ const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your ac
  */
 export const WEB_CODE = [
   ...["index.html", "boot.js", "app.js", "kit.js", "passkey.js", "app.css"],
-  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "screen-gate", "secret-steps", "settings", "setup-sheets", "share", "tool", "tool-actions", "tool-model", "trail", "turns", "versions", "widgets", "zones"].map((m) => `app/${m}.js`),
+  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "screen-gate", "secret-steps", "secret-words", "settings", "setup-sheets", "share", "tool", "tool-actions", "tool-model", "trail", "turns", "versions", "widgets", "zones"].map((m) => `app/${m}.js`),
 ];
 let webBuild: Promise<string> | undefined;
 
@@ -1413,6 +1413,10 @@ export interface InboxItem {
   agentName?: string;
   /** A key lock: the secrets that turned up, as the owner knows them ("Tally secret"), when Hewn can name them. */
   secrets?: string;
+  /** How many secrets `secrets` names, when it is more than one. */
+  secretCount?: number;
+  /** A key lock whose agent is no longer connected. */
+  disconnected?: boolean;
   buildId?: string;
   title: string;
   detail: string;
@@ -1728,18 +1732,23 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     needs.push({ kind: "confirmation", id: c.id, capabilityId: c.capabilityId, agentId: c.agentId, title: nameOf(c.capabilityId), detail: `${who(c.agentId)} wants to run ${c.operation.split("@")[0]}`, severity: "danger", action: "Review", at: c.createdAt });
   // An agent whose work held one of your stored keys builds nothing until you look, connected or not (a lock stays
   // with its id). Which keys: yours to change, since a hit confirms a guess.
-  // The secrets as the owner knows them: labels "your Tally secret", "your Tally secret 2", "your GitHub secret" make
-  // "Tally and GitHub secrets"; a label of another shape, or none, makes no name ("one of your secrets").
+  // The secrets as the owner knows them: labels "your Tally secret" and "your GitHub secret" make "Tally and GitHub
+  // secrets"; an app with two or more says which ("your Tally secret (Webhook token)"), and then each is named in full
+  // ("Tally secret (Webhook token) and Tally secret (API token)"). A label of another shape, or none, makes no name
+  // ("one of your secrets").
   const secretsWords = (labels: string[] = []) => {
-    const names = labels.map((l) => /^your (.+?) secret(?: \d+)?$/.exec(l)?.[1]);
-    if (!labels.length || names.some((n) => !n)) return null;
-    return `${andList([...new Set(names as string[])])} ${labels.length > 1 ? "secrets" : "secret"}`;
+    const parts = labels.map((l) => /^your (.+?) secret(?: \((.+)\))?$/.exec(l));
+    if (!labels.length || parts.some((p) => !p)) return null;
+    const ms = parts as RegExpExecArray[];
+    if (ms.every((m) => !m[2])) return `${andList([...new Set(ms.map((m) => m[1]))])} ${labels.length > 1 ? "secrets" : "secret"}`;
+    return andList([...new Set(ms.map((m) => `${m[1]} secret${m[2] ? ` (${m[2]})` : ""}`))]);
   };
-  // Who, in a sentence: an agent no longer known by name is "an agent", not its id.
-  const agentWords = (id: string) => (agents.has(id) || id === "web" || id === "user" || id.startsWith("ui:") ? who(id) : "an agent");
-  const keyLockNeed = (agentId: string, l: { buildId: string; capabilityId: string; at: string; keys?: string[] }) => {
+  // Who, in a sentence: an agent still connected by its name, one disconnected by the name it had when it was locked
+  // out, and "an agent" only when no name is known (never its id).
+  const agentWords = (id: string, known?: string) => (agents.has(id) || id === "web" || id === "user" || id.startsWith("ui:") ? who(id) : known ?? "an agent");
+  const keyLockNeed = (agentId: string, l: { buildId: string; capabilityId: string; at: string; keys?: string[]; agentName?: string }) => {
     const what = secretsWords(l.keys);
-    const by = agentWords(agentId);
+    const by = agentWords(agentId, l.agentName);
     const many = (l.keys?.length ?? 1) > 1;
     return {
       kind: "key-lock" as const,
@@ -1747,6 +1756,8 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
       agentId,
       agentName: by,
       secrets: what ?? undefined,
+      ...(what && many ? { secretCount: l.keys!.length } : {}),
+      ...(agents.has(agentId) ? {} : { disconnected: true }),
       buildId: l.buildId,
       capabilityId: l.capabilityId,
       title: nameOf(l.capabilityId),

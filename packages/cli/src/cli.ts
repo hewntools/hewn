@@ -280,11 +280,11 @@ function allowWords(g: string, a: { keys: { name: string }[]; hosts?: Record<str
 /** "a", "a and b", "a, b and c". */
 const andWords = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
-/** Why Allow waits for a held build's values, as its card says: a change waits and the live version keeps working; a new tool won't run without them. */
+/** Why Allow waits for a held build's values, in one sentence as its card says it; a new tool won't run without them. */
 const waitsFor = (kind: string | undefined, id: string, fill: string[]) => {
   const is = fill.length === 1 ? "is" : "are";
   const it = fill.length === 1 ? "it is" : "they are";
-  return kind === "create" ? `${id} won't run until ${andWords(fill)} ${is} filled in, so Allow waits until ${it}.` : `This change goes live once ${andWords(fill)} ${is} filled in, so Allow waits until ${it}. ${id} keeps working as it is.`;
+  return kind === "create" ? `${id} won't run until ${andWords(fill)} ${is} filled in, so Allow waits until ${it}.` : `Allow waits until ${andWords(fill)} ${is} filled in.`;
 };
 
 /**

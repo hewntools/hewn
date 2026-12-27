@@ -382,11 +382,11 @@ describe("model port: the platform", () => {
     await setUp();
     await t.platform.setModelKey(USER, "anthropic", "sk-ant-first-key");
     net = fakeNet({ keyStatus: 401 });
-    await assert.rejects(t.platform.setModelKey(USER, "anthropic", "sk-ant-wrong-key"), /Anthropic refused that secret: .*; the secret you had stays/);
+    await assert.rejects(t.platform.setModelKey(USER, "anthropic", "sk-ant-wrong-key"), /Anthropic refused that secret \(.*\), so the one you had stays/);
     assert.equal(t.platform.secrets.get(MODEL_KEYS, "anthropic"), "sk-ant-first-key");
     // Not refused, but not checked either (the provider answered 500): still not stored over a key that works.
     net = fakeNet({ keyStatus: 500 });
-    await assert.rejects(t.platform.setModelKey(USER, "anthropic", "sk-ant-other-key"), /couldn't check the new Anthropic secret .*; the secret you had stays/);
+    await assert.rejects(t.platform.setModelKey(USER, "anthropic", "sk-ant-other-key"), /couldn't check the new Anthropic secret \(.*\), so the one you had stays/);
     assert.equal(t.platform.secrets.get(MODEL_KEYS, "anthropic"), "sk-ant-first-key");
     net = fakeNet();
     await t.platform.setModelKey(USER, "anthropic", "sk-ant-second-key");
