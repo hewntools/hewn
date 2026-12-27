@@ -51,5 +51,39 @@ export type WidgetOutput = WidgetView | Partial<Record<"small" | "medium" | "lar
  * the tool's own operations, its input a JSON object in `data-input`, each `{{value}}` there filled in as JSON),
  * `data-open="ui"` or `"ui#place"` (the tool's screen), or `data-show="id"` (a hidden part of the widget). What a tap
  * does is the layout's own words: `data-run` takes no `{{…}}`.
+ *
+ * Dates (ABI 2.9): a date or a time is a `<time datetime="{{when}}" data-format="day-month"></time>`, its value a plain
+ * date ("2026-12-27") or an instant ("2026-12-27T17:00:00Z"). The host writes it out, in the owner's language and time
+ * zone (`ctx.locale`, `ctx.timeZone`), where it fills the template; where the widget is drawn, Hewn writes it again in
+ * the reader's language. Its words are the host's: whatever the template puts inside the element is replaced. A plain
+ * date has no zone; an instant is written in the owner's. `data-format` is one of {@link DATE_FORMATS}.
  */
 export type WidgetData = Record<string, unknown> & { text?: string };
+
+/**
+ * The ways a widget's `<time>` is written out (ABI 2.9), as `Intl.DateTimeFormat` options; "en-US" and "en-GB" shown.
+ * The hour is 2-digit on a 24-hour clock ("07:05"), as the clock reads one.
+ */
+export const DATE_FORMATS = {
+  /** "Sunday" */
+  weekday: { weekday: "long" },
+  /** "Sun" */
+  "weekday-short": { weekday: "short" },
+  /** "S" */
+  "weekday-narrow": { weekday: "narrow" },
+  /** "Dec 27" / "27 Dec" */
+  "day-month": { day: "numeric", month: "short" },
+  /** "December 27" / "27 December" */
+  "day-month-long": { day: "numeric", month: "long" },
+  /** "Sun, Dec 27" / "Sun 27 Dec" */
+  "weekday-day-month": { weekday: "short", day: "numeric", month: "short" },
+  /** "Dec 2026" / "Dec 2026" */
+  "month-year": { month: "short", year: "numeric" },
+  /** "Dec 27, 2026" / "27 Dec 2026" */
+  date: { day: "numeric", month: "short", year: "numeric" },
+  /** "6:00 PM" / "18:00" */
+  time: { hour: "numeric", minute: "2-digit" },
+  /** "Dec 27, 6:00 PM" / "27 Dec, 18:00" */
+  "date-time": { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" },
+} as const satisfies Record<string, Intl.DateTimeFormatOptions>;
+export type DateFormat = keyof typeof DATE_FORMATS;

@@ -13,6 +13,9 @@ type Db = {
 };
 type Ctx = {
   db: Db;
+  /** The owner's time zone and language (ABI 2.9). */
+  timeZone?: string;
+  locale?: string;
   model?: { generate(req: object): Promise<{ text: string; json?: unknown }> };
 };
 
@@ -42,7 +45,6 @@ export type Upcoming = {
 };
 
 const CHRISTMAS_EVE = { month: 12, day: 24 };
-const TIME_ZONE: string | undefined = undefined; // the runtime's own zone: tools don't get the owner's time zone yet
 
 // ---------------------------------------------------------------- dates (pure)
 
@@ -117,9 +119,10 @@ export function nextCustom(date: string, today: string): string | null {
   return once >= today ? once : null;
 }
 
-export function localToday(now: Date = new Date()): string {
+/** Today in `timeZone` (the owner's, ctx.timeZone; without one, the runtime's), else in UTC. */
+export function localToday(now: Date = new Date(), timeZone?: string): string {
   try {
-    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
     const get = (t: string) => parts.find((p) => p.type === t)?.value;
     const s = `${get("year")}-${get("month")}-${get("day")}`;
     if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
@@ -129,8 +132,8 @@ export function localToday(now: Date = new Date()): string {
   return now.toISOString().slice(0, 10);
 }
 
-function resolveToday(today?: string): string {
-  if (today === undefined) return localToday();
+function resolveToday(today: string | undefined, timeZone: string | undefined): string {
+  if (today === undefined) return localToday(new Date(), timeZone);
   const d = parseMonthDay(today);
   if (d.year === null) throw new Error("today must be YYYY-MM-DD");
   return today;
@@ -465,7 +468,7 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
   },
 
   "list_people@1": (input: { today?: string }, ctx: Ctx) => {
-    const today = resolveToday(input.today);
+    const today = resolveToday(input.today, ctx.timeZone);
     const people = allPeople(ctx.db);
     const gifts = allGifts(ctx.db);
     const occasions = allOccasions(ctx.db);
@@ -486,7 +489,7 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
   },
 
   "get_person@1": (input: { id: number; today?: string }, ctx: Ctx) => {
-    const today = resolveToday(input.today);
+    const today = resolveToday(input.today, ctx.timeZone);
     const person = getPersonRow(ctx.db, input.id);
     const gifts = allGifts(ctx.db, person.id);
     const byYear = new Map<number | null, Gift[]>();
@@ -523,7 +526,7 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
     let occasion = input.occasion;
     if (!occasion) {
       // Default to whatever comes up next for this person.
-      const next = nextOccasionOf(ctx.db, person, resolveToday(input.today));
+      const next = nextOccasionOf(ctx.db, person, resolveToday(input.today, ctx.timeZone));
       occasion = next?.kind ?? "other";
     }
     const status: Status = input.status ?? "idea";
@@ -588,7 +591,7 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
   },
 
   "upcoming@1": (input: { days?: number; today?: string }, ctx: Ctx) => {
-    const today = resolveToday(input.today);
+    const today = resolveToday(input.today, ctx.timeZone);
     const days = input.days ?? 60;
     const occasions = upcomingFor(ctx.db, today).filter((u) => u.days_until <= days);
     return { today, days, count: occasions.length, occasions };
@@ -598,11 +601,11 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
     const count = input.count ?? 5;
     const person = getPersonRow(ctx.db, input.person_id);
     const gifts = allGifts(ctx.db, person.id);
-    const next = nextOccasionOf(ctx.db, person, resolveToday(input.today));
+    const next = nextOccasionOf(ctx.db, person, resolveToday(input.today, ctx.timeZone));
     const { system, prompt } = buildSuggestPrompt({
       person,
       notesLog: notesLog(ctx.db, person.id),
-      today: resolveToday(input.today),
+      today: resolveToday(input.today, ctx.timeZone),
       ideas: gifts.filter((g) => g.status === "idea").map((g) => g.idea),
       bought: gifts.filter((g) => g.status === "bought").map((g) => g.idea),
       given: gifts.filter((g) => g.status === "given").map((g) => ({ idea: g.idea, year: g.year })),
@@ -637,7 +640,7 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
   },
 
   "widget_upcoming@1": (input: { today?: string }, ctx: Ctx) => {
-    const today = resolveToday(input.today);
+    const today = resolveToday(input.today, ctx.timeZone);
     const list = upcomingFor(ctx.db, today);
     const empty = allPeople(ctx.db).length === 0 ? "Add the people you buy for" : "Nothing coming up";
     return {
@@ -654,7 +657,7 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
     getPersonRow(ctx.db, input.person_id);
     const text = clean(input.text);
     if (!text) throw new Error("Write what they said or wished for");
-    const date = resolveToday(input.date);
+    const date = resolveToday(input.date, ctx.timeZone);
     const r = ctx.db.prepare("INSERT INTO notes_log (person_id, date, text) VALUES (?, ?, ?)").run(input.person_id, date, text);
     return { id: Number(r.lastInsertRowid), date, text };
   },
@@ -664,10 +667,10 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
     return { deleted: true, id: input.id };
   },
 
-  "get_prepared@1": (input: { person_id?: number }, ctx: Ctx) => ({ prepared: preparedRows(ctx.db, localToday(), input.person_id) }),
+  "get_prepared@1": (input: { person_id?: number }, ctx: Ctx) => ({ prepared: preparedRows(ctx.db, localToday(new Date(), ctx.timeZone), input.person_id) }),
 
   "prepare_upcoming@1": async (input: { days?: number; count?: number; today?: string }, ctx: Ctx) => {
-    const today = resolveToday(input.today);
+    const today = resolveToday(input.today, ctx.timeZone);
     const list = upcomingFor(ctx.db, today).filter((u) => u.days_until <= (input.days ?? 21));
     const prepared: any[] = [];
     let skipped = 0;
@@ -685,7 +688,7 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
   },
 
   "save_suggestion@1": (input: { person_id: number; idea: string; why?: string }, ctx: Ctx) => ctx.db.transaction(() => {
-    const rows = preparedRows(ctx.db, localToday(), input.person_id);
+    const rows = preparedRows(ctx.db, localToday(new Date(), ctx.timeZone), input.person_id);
     const match = rows.find((r) => r.suggestions.some((s: any) => s.idea === input.idea && (input.why === undefined || s.why === input.why)));
     if (!match) throw new Error("That stored suggestion is no longer available");
     const gift = operations["add_gift@1"]({ person_id: input.person_id, idea: input.idea, status: "idea" }, ctx);
@@ -697,60 +700,70 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
   }),
 
   // The widget Gift Ideas draws itself (ui/widgets/upcoming.html): this returns what fills it, and its plain words.
-  "widget_upcoming@2": (input: { today?: string }, ctx: Ctx) => {
-    const today = resolveToday(input.today);
-    const stored = preparedRows(ctx.db, today);
-    const list = upcomingFor(ctx.db, today);
-    const empty = allPeople(ctx.db).length === 0 ? "Add the people you buy for" : "Nothing coming up";
-    // One row per occasion, and one for an occasion several people share on a day (Christmas Eve for everyone you buy for).
-    const groups: Upcoming[][] = [];
-    for (const u of list) {
-      const same = u.kind !== "birthday" && u.person_id !== null ? groups.find((g) => g[0].person_id !== null && g[0].kind === u.kind && g[0].name === u.name && g[0].date === u.date) : undefined;
-      if (same) same.push(u);
-      else groups.push([u]);
-    }
-    const statusOf = (u: Upcoming) => {
-      const ready = stored.find((r) => r.person_id === u.person_id && r.date === u.date)?.suggestions.length ?? 0;
-      return u.ready === "bought" ? (u.bought_count > 1 ? `${u.bought_count} bought` : "Bought") : u.ready === "ideas" ? (u.idea_count === 1 ? "1 idea" : `${u.idea_count} ideas`) : ready ? `Nothing yet, ${ready} ready` : "Nothing yet";
-    };
-    const rows = groups.map((g) => {
-      const u = g[0];
-      const shared = g.length > 1;
-      const names = g.map((x) => x.person_name ?? "");
-      const bought = g.filter((x) => x.ready === "bought").length;
-      // A shared one shows its least ready box: one person with nothing yet is what needs doing.
-      const worst = g.find((x) => x.ready === "none") ?? g.find((x) => x.ready === "ideas") ?? u;
-      return {
-        pid: shared ? null : u.person_id,
-        who: shared ? u.name : (u.person_name ?? u.name),
-        what: shared ? (names.length > 3 ? `${names.slice(0, 2).join(", ")} and ${names.length - 2} more` : names.join(", ")) : u.person_id === null ? "For everyone" : u.kind === "birthday" ? (u.turning ? `Turns ${u.turning}` : "Birthday") : u.name,
-        // An occasion for everyone has no status of its own: its date is on the right already.
-        status: u.person_id === null ? "" : shared ? `${bought} of ${g.length} bought` : statusOf(u),
-        when: u.days_until === 0 ? "today" : u.days_until === 1 ? "tomorrow" : u.days_until <= 30 ? `${u.days_until} d` : formatDay(u.date),
-        soon: worst.person_id !== null && worst.ready === "none" && u.days_until <= 21,
-        cls: giftState(worst),
-        days: u.days_until,
-      };
-    });
-    const first = rows[0];
-    const next = first ? { ...first, unit: first.days === 1 ? "day" : "days", when: first.days === 0 ? "today" : first.days === 1 ? "tomorrow" : `in ${first.days} days` } : null;
-    const bought = list.filter((u) => u.person_id !== null && u.ready === "bought").length;
-    const text = first
-      ? `Coming up: ${rows.slice(0, 8).map((r) => `${r.who}, ${r.what}, ${r.when}${r.status ? ` (${r.status})` : ""}`).join(". ")}.`.slice(0, 2000)
-      : `${empty}.`;
-    return {
-      text,
-      empty,
-      any: rows.length > 0,
-      next,
-      three: rows.slice(0, 3),
-      four: rows.slice(0, 4),
-      ...giftRing(rows, today),
-      label: `The year ahead: ${list.length === 1 ? "1 occasion" : `${list.length} occasions`}, ${bought} with a gift bought.`,
-      ribbon: rows.filter((r) => r.days <= 90 && r.cls !== "g-day").map((r) => ({ at: Math.round((r.days / 90) * 1000) / 10, cls: r.cls })),
-    };
-  },
+  "widget_upcoming@2": (input: { today?: string }, ctx: Ctx) => upcomingWidget(input, ctx, "en-GB"),
+
+  // The same widget with its far dates as dates (ABI 2.9): its layout's <time> writes them out in the reader's language.
+  // Its plain words, and the ring's months, are in the owner's (ctx.locale).
+  "widget_upcoming@3": (input: { today?: string }, ctx: Ctx) => upcomingWidget(input, ctx, ctx.locale),
 };
+
+/** The upcoming widget's data: its words in `locale`, and each row's date as a date too, for a layout's <time>. */
+function upcomingWidget(input: { today?: string }, ctx: Ctx, locale: string | undefined) {
+  const today = resolveToday(input.today, ctx.timeZone);
+  const stored = preparedRows(ctx.db, today);
+  const list = upcomingFor(ctx.db, today);
+  const empty = allPeople(ctx.db).length === 0 ? "Add the people you buy for" : "Nothing coming up";
+  // One row per occasion, and one for an occasion several people share on a day (Christmas Eve for everyone you buy for).
+  const groups: Upcoming[][] = [];
+  for (const u of list) {
+    const same = u.kind !== "birthday" && u.person_id !== null ? groups.find((g) => g[0].person_id !== null && g[0].kind === u.kind && g[0].name === u.name && g[0].date === u.date) : undefined;
+    if (same) same.push(u);
+    else groups.push([u]);
+  }
+  const statusOf = (u: Upcoming) => {
+    const ready = stored.find((r) => r.person_id === u.person_id && r.date === u.date)?.suggestions.length ?? 0;
+    return u.ready === "bought" ? (u.bought_count > 1 ? `${u.bought_count} bought` : "Bought") : u.ready === "ideas" ? (u.idea_count === 1 ? "1 idea" : `${u.idea_count} ideas`) : ready ? `Nothing yet, ${ready} ready` : "Nothing yet";
+  };
+  const rows = groups.map((g) => {
+    const u = g[0];
+    const shared = g.length > 1;
+    const names = g.map((x) => x.person_name ?? "");
+    const bought = g.filter((x) => x.ready === "bought").length;
+    // A shared one shows its least ready box: one person with nothing yet is what needs doing.
+    const worst = g.find((x) => x.ready === "none") ?? g.find((x) => x.ready === "ideas") ?? u;
+    return {
+      pid: shared ? null : u.person_id,
+      who: shared ? u.name : (u.person_name ?? u.name),
+      what: shared ? (names.length > 3 ? `${names.slice(0, 2).join(", ")} and ${names.length - 2} more` : names.join(", ")) : u.person_id === null ? "For everyone" : u.kind === "birthday" ? (u.turning ? `Turns ${u.turning}` : "Birthday") : u.name,
+      // An occasion for everyone has no status of its own: its date is on the right already.
+      status: u.person_id === null ? "" : shared ? `${bought} of ${g.length} bought` : statusOf(u),
+      when: u.days_until === 0 ? "today" : u.days_until === 1 ? "tomorrow" : u.days_until <= 30 ? `${u.days_until} d` : formatDay(u.date, locale),
+      // Past a month, a date: a layout of version 3 writes it out (<time datetime="{{date}}">) in the reader's words.
+      date: u.date,
+      far: u.days_until > 30,
+      soon: worst.person_id !== null && worst.ready === "none" && u.days_until <= 21,
+      cls: giftState(worst),
+      days: u.days_until,
+    };
+  });
+  const first = rows[0];
+  const next = first ? { ...first, unit: first.days === 1 ? "day" : "days", when: first.days === 0 ? "today" : first.days === 1 ? "tomorrow" : `in ${first.days} days` } : null;
+  const bought = list.filter((u) => u.person_id !== null && u.ready === "bought").length;
+  const text = first
+    ? `Coming up: ${rows.slice(0, 8).map((r) => `${r.who}, ${r.what}, ${r.when}${r.status ? ` (${r.status})` : ""}`).join(". ")}.`.slice(0, 2000)
+    : `${empty}.`;
+  return {
+    text,
+    empty,
+    any: rows.length > 0,
+    next,
+    three: rows.slice(0, 3),
+    four: rows.slice(0, 4),
+    ...giftRing(rows, today, locale),
+    label: `The year ahead: ${list.length === 1 ? "1 occasion" : `${list.length} occasions`}, ${bought} with a gift bought.`,
+    ribbon: rows.filter((r) => r.days <= 90 && r.cls !== "g-day").map((r) => ({ at: Math.round((r.days / 90) * 1000) / 10, cls: r.cls })),
+  };
+}
 
 /** An occasion's gift box: teal when bought, rose with ideas saved, dashed when nothing yet (amber when that's close). */
 function giftState(u: Upcoming): string {
@@ -760,10 +773,10 @@ function giftState(u: Upcoming): string {
   return u.days_until <= 21 ? "g-none g-soon" : "g-none";
 }
 
-/** "24 Dec" from YYYY-MM-DD. */
-function formatDay(date: string): string {
+/** "24 Dec" ("Dec 24" in en-US) from YYYY-MM-DD, in `locale`. */
+function formatDay(date: string, locale: string | undefined): string {
   const [y, m, d] = date.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(locale, { day: "numeric", month: "short", timeZone: "UTC" });
 }
 
 /**
@@ -771,8 +784,9 @@ function formatDay(date: string): string {
  * arc, a tick where each month starts, the months' names outside, and a box (or a dot, for an occasion for everyone)
  * on each occasion's day; occasions within a week of each other stack inwards, two at most.
  */
-function giftRing(list: { days: number; cls: string }[], today: string) {
-  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function giftRing(list: { days: number; cls: string }[], today: string, locale: string | undefined) {
+  // The months' names stand in the ring's SVG, where no <time> can: in `locale`, the version's (en-GB for version 2).
+  const monthName = (at: number) => new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" }).format(new Date(at));
   const C = 100, R = 76, YEAR = 366;
   const r1 = (n: number) => Math.round(n * 10) / 10;
   const polar = (d: number, r: number) => {
@@ -795,7 +809,7 @@ function giftRing(list: { days: number; cls: string }[], today: string) {
     const mid = (Date.UTC(y, m - 1 + k, 15) - t) / 86400000;
     if (mid >= 8 && mid <= YEAR - 8) {
       const [x, yy] = polar(mid, R + 22);
-      months.push({ x, y: yy, m: MONTHS[new Date(Date.UTC(y, m - 1 + k, 15)).getUTCMonth()], now: k === 0 });
+      months.push({ x, y: yy, m: monthName(Date.UTC(y, m - 1 + k, 15)), now: k === 0 });
     }
   }
   const boxes: { x: number; y: number; cls: string }[] = [];

@@ -4,7 +4,13 @@
 // widget draws from them). It ticks an item off there and adds one there; nothing else on an item changes.
 import type { DatabaseSync } from "node:sqlite";
 
-type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown> };
+/** What an operation gets: its database, calls to the connection, and the owner's time zone and language (ABI 2.9). */
+type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown>; timeZone?: string; locale?: string };
+/**
+ * The owner's time zone (ctx.timeZone, ABI 2.9), set as each operation starts (`operations` below): every call's is
+ * the owner's, so calls running at once agree on it. (The zone a page sent before 0.5.0, kept in a row, isn't read.)
+ */
+let ownerZone: string | undefined;
 
 type Property = { name: string; type: string; options?: string[]; groups?: { name: string; options: string[] }[] };
 type Database = { id: string; title: string; url: string; properties: Property[] };
@@ -66,17 +72,12 @@ function dayIn(zone: string | undefined, at: Date): string {
  * the zone was kept (by an agent, just after midnight) still counts as today's once it is.
  */
 function doneToday(db: DatabaseSync, done: Done[]): Done[] {
-  const zone = knownZone((db.prepare("SELECT zone FROM backlog WHERE one = 1").get() as { zone: string | null }).zone);
+  const zone = ownerZone;
   const today = dayIn(zone, new Date());
   return done.filter((d) => {
     const at = new Date(d.done_at);
     return !Number.isNaN(at.getTime()) && dayIn(zone, at) === today;
   });
-}
-/** Keep the time zone the owner's browser sent, when this runtime knows it. */
-function keepZone(db: DatabaseSync, input: unknown) {
-  const zone = knownZone((input as { timezone?: unknown } | null)?.timezone);
-  if (zone) db.prepare("UPDATE backlog SET zone = ? WHERE one = 1").run(zone);
 }
 /** A page or database in Notion, made from its id: never a link the tool was given, which could be anything. */
 const notionUrl = (id: string) => `https://www.notion.so/${encodeURIComponent(id.replace(/-/g, ""))}`;
@@ -186,7 +187,7 @@ function needsDatabase(db: DatabaseSync): Row & { database_id: string; done_prop
   return r as Row & { database_id: string; done_property: string };
 }
 
-export const operations = {
+const ops = {
   "databases@1": async (_input: Record<string, never>, ctx: Ctx) => {
     const { databases, hint } = await listDatabases(ctx);
     return {
@@ -218,14 +219,12 @@ export const operations = {
   },
 
   "refresh@1": async (input: { timezone?: string }, ctx: Ctx) => {
-    keepZone(ctx.db, input);
     needsDatabase(ctx.db);
     await refresh(ctx);
     return view(ctx.db);
   },
 
   "backlog@1": (input: { timezone?: string }, { db }: Ctx) => {
-    keepZone(db, input);
     return view(db);
   },
 
@@ -346,3 +345,8 @@ export const operations = {
     };
   },
 };
+
+/** Each operation, the owner's zone set first (`ownerZone`): a call's ctx.timeZone, checked, else none (the runtime's). */
+export const operations = Object.fromEntries(
+  Object.entries(ops).map(([key, op]) => [key, (input: never, ctx: Ctx) => ((ownerZone = knownZone(ctx?.timeZone)), (op as (i: never, c: Ctx) => unknown)(input, ctx))]),
+) as typeof ops;

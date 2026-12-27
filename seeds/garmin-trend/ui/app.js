@@ -8,8 +8,6 @@
   const fmtShort = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
   /** Read Garmin again when the screen opens on days older than this. */
   const STALE_MS = 30 * 60 * 1000;
-  /** The owner's time zone, from this browser: the four weeks end on today there. */
-  const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
   /** Each measure's numbers in `days`, for its line. */
   const FIELD = { training: "training_min", sleep: "sleep_h", hrv: "hrv_ms", body_battery: "bb_charged", steps: "steps" };
   const KINDS = 4;
@@ -170,7 +168,7 @@
 
   async function refresh(quiet) {
     $("refresh").disabled = true;
-    const r = await call("refresh", { timezone: ZONE });
+    const r = await call("refresh", {});
     $("refresh").disabled = false;
     if (r.error) return quiet || toast(r.error);
     data = r.result;
@@ -181,7 +179,7 @@
   $("retry").addEventListener("click", () => refresh(false));
 
   (async () => {
-    const r = await call("trend", { timezone: ZONE });
+    const r = await call("trend", {});
     if (r.error) return toast(r.error);
     data = r.result;
     draw();

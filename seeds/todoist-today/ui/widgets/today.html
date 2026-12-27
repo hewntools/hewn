@@ -77,7 +77,7 @@
     {{#failed}}<p class="warn">Todoist couldn't be read. Open the app to see why.</p>{{/failed}}
     {{#none}}<p class="calm">All done for today</p>{{/none}}
     <div class="rows">
-      {{#m}}<div class="row {{p}}{{#late}} is-late{{/late}}"><span class="tick" data-run="complete@1" data-input='{"id": {{id}}}' aria-label="Tick off {{content}}"></span><p class="content">{{content}}</p><span class="when">{{when}}</span></div>{{/m}}
+      {{#m}}<div class="row {{p}}{{#late}} is-late{{/late}}"><span class="tick" data-run="complete@1" data-input='{"id": {{id}}}' aria-label="Tick off {{content}}"></span><p class="content">{{content}}</p><span class="when">{{#at}}<time datetime="{{at}}" data-format="time"></time>{{/at}}{{^at}}{{when}}{{/at}}</span></div>{{/m}}
     </div>
   </div>
 </template>
@@ -89,7 +89,7 @@
     {{#failed}}<p class="warn">Todoist couldn't be read. Open the app to see why.</p>{{/failed}}
     {{#none}}<p class="calm">All done for today</p>{{/none}}
     {{#count}}<div class="rows">
-      {{#l}}<div class="row {{p}}{{#late}} is-late{{/late}}"><span class="tick" data-run="complete@1" data-input='{"id": {{id}}}' aria-label="Tick off {{content}}"></span><p class="content">{{content}}</p><span class="when">{{when}}</span></div>{{/l}}
+      {{#l}}<div class="row {{p}}{{#late}} is-late{{/late}}"><span class="tick" data-run="complete@1" data-input='{"id": {{id}}}' aria-label="Tick off {{content}}"></span><p class="content">{{content}}</p><span class="when">{{#at}}<time datetime="{{at}}" data-format="time"></time>{{/at}}{{^at}}{{when}}{{/at}}</span></div>{{/l}}
     </div>{{/count}}
     {{#lMore}}<p class="rest">{{lMore}}</p>{{/lMore}}
   </div>

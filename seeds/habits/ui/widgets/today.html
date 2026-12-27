@@ -92,7 +92,7 @@
 
 <template data-size="small">
 <div class="hb s {{#all}}all{{/all}}">
-  <div class="day"><b>{{wd}}</b> {{date}}</div>
+  <div class="day"><b><time datetime="{{date}}" data-format="weekday-short"></time></b> <time datetime="{{date}}" data-format="day-month"></time></div>
   {{#total}}<div class="count">{{count}}<small>of {{total}}</small></div>
   {{#chain}}<div class="links">{{#links6}}<i class="lk {{#on}}on{{/on}}"></i>{{/links6}}</div>{{/chain}}
   {{#next}}<div class="habit"><span class="tick" data-run="check_in@1" data-input='{"habitId": {{id}}}' aria-label="Check in {{name}}"><i></i></span><span class="name">{{name}}</span></div>{{/next}}
@@ -104,7 +104,7 @@
 <template data-size="medium">
 <div class="hb m {{#all}}all{{/all}}">
   {{#total}}<div class="head"><div class="count">{{count}}<small>/{{total}}</small></div>
-    <div class="col"><div class="day"><b>{{weekday}}</b> {{date}}</div>{{#chain}}<div class="links">{{#links10}}<i class="lk {{#on}}on{{/on}}"></i>{{/links10}}</div>{{/chain}}</div></div>
+    <div class="col"><div class="day"><b><time datetime="{{date}}" data-format="weekday"></time></b> <time datetime="{{date}}" data-format="day-month"></time></div>{{#chain}}<div class="links">{{#links10}}<i class="lk {{#on}}on{{/on}}"></i>{{/links10}}</div>{{/chain}}</div></div>
   <div class="pair">{{#four}}<div class="habit {{#done}}done{{/done}}">
     {{^done}}<span class="tick" data-run="check_in@1" data-input='{"habitId": {{id}}}' aria-label="Check in {{name}}"><i></i></span>{{/done}}
     {{#done}}<span class="tick on"><i><svg viewBox="0 0 14 14"><path d="M2.5 7.4l3 3 6-6.6"/></svg></i></span>{{/done}}
@@ -115,11 +115,11 @@
 
 <template data-size="large">
 <div class="hb l {{#all}}all{{/all}}">
-  <div class="head"><div class="col"><div class="wd">{{weekday}}</div><div class="day">{{date}}</div></div>
+  <div class="head"><div class="col"><div class="wd"><time datetime="{{date}}" data-format="weekday"></time></div><div class="day"><time datetime="{{date}}" data-format="day-month"></time></div></div>
     {{#total}}<div class="count">{{count}}<small>of {{total}}</small></div>{{/total}}</div>
   {{#total}}{{#chain}}<div class="links">{{#links16}}<i class="lk {{#on}}on{{/on}}"></i>{{/links16}}</div>{{/chain}}
   <div class="rows">
-    <div class="axisrow"><div class="axis">{{#axis}}<span class="{{#today}}today{{/today}}">{{letter}}</span>{{/axis}}</div></div>
+    <div class="axisrow"><div class="axis">{{#axis}}<span class="{{#today}}today{{/today}}"><time datetime="{{day}}" data-format="weekday-narrow"></time></span>{{/axis}}</div></div>
     {{#five}}<div class="habit {{#done}}done{{/done}}">
       {{^done}}<span class="tick" data-run="check_in@1" data-input='{"habitId": {{id}}}' aria-label="Check in {{name}}"><i></i></span>{{/done}}
       {{#done}}<span class="tick on"><i><svg viewBox="0 0 14 14"><path d="M2.5 7.4l3 3 6-6.6"/></svg></i></span>{{/done}}

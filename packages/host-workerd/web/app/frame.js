@@ -15,6 +15,7 @@ export {
   bar,
   brand,
   brandTile,
+  browserLocale,
   browserZone,
   forgetHanded,
   glassBack,
@@ -273,10 +274,20 @@ let settings = null;
 const setSettings = (s) => (settings = s);
 /** The browser's time zone: the default for the owner's, until they set one. */
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+/** The browser's language, as a canonical tag ("en-GB"): the default for the owner's, until they set one. */
+const browserLocale = () => {
+  try {
+    return Intl.getCanonicalLocales(navigator.language)[0];
+  } catch {
+    return undefined;
+  }
+};
 const loadSettings = async () => {
   settings = await api("/settings").catch(() => null);
   // Taken from the browser the first time, editable under Settings › General.
   if (settings && !settings.timeZone && browserZone()) settings = await api("/settings", { method: "PUT", body: { timeZone: browserZone() } }).catch(() => settings);
+  // So is the language apps write dates in (ctx.locale), editable there as Dates.
+  if (settings && !settings.locale && browserLocale()) settings = await api("/settings", { method: "PUT", body: { locale: browserLocale() } }).catch(() => settings);
   // The host's builder goes by the name the host gives it, which only /tools knows: once per load.
   if (settings?.builder === "remote" || settings?.intake === "remote") for (const t of await api("/tools").catch(() => [])) if (t.remote) rememberAgents([{ id: t.name, name: t.label }]);
   return settings;

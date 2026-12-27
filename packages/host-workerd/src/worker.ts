@@ -59,6 +59,8 @@ interface Env {
   SECRETS_KEY: string;
   /** The owner's timezone (IANA), from the supervisor's machine. */
   TIMEZONE: string;
+  /** The machine's language (BCP 47, from LANG), until the owner's Settings have one ("" = none). */
+  LOCALE?: string;
   PORT: string;
   /** HEWN_PROXY_SECRET: when set, the public sockets take only requests carrying it ("" = off). */
   PROXY_SECRET?: string;
@@ -513,7 +515,7 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
       const named = live !== null && live.join(",") === hosts.join(",");
       let sentAt = Number.POSITIVE_INFINITY;
       const started = (isolate: string) => Object.assign(running, { started: true, isolate });
-      const send = () => host(target.capabilityId).invoke({ code: target.code, scratch: target.state.scratch ?? null, key, input, secrets: target.secrets ?? {}, hosts, caller: target.caller, config: target.config ?? {}, readOnly: !!target.readOnly, limit, named, call: token, model: !!onModel, watch: target.watch ?? null }, { started });
+      const send = () => host(target.capabilityId).invoke({ code: target.code, scratch: target.state.scratch ?? null, key, input, secrets: target.secrets ?? {}, hosts, caller: target.caller, config: target.config ?? {}, readOnly: !!target.readOnly, limit, named, call: token, model: !!onModel, watch: target.watch ?? null, ...(target.local ? { local: target.local } : {}) }, { started });
       const sending = toolsAnswer().then(() => ((sentAt = Date.now()), send()));
       try {
         const r = await Promise.race([sending, expired]);
@@ -682,6 +684,8 @@ export class HewnDO extends DurableObject<Env> {
         claudeRunsOn: () => this.settings().claudeRunsOn ?? "sign-in",
         logRetentionDays: () => this.settings().logRetentionDays,
         timezone: () => this.settings().timeZone || env.TIMEZONE || "UTC",
+        // The owner's language: Settings (the browser's, the first time the web client opens), else the machine's.
+        locale: () => this.settings().locale || env.LOCALE || "en-US",
         onSchedulesChanged: () => void this.armAlarm(),
         schedulesOff: env.SCHEDULES === "off",
         // The reader on an agent's submission: the intake's "summarize", as for a file the owner installs (hosted, a charge).
@@ -886,7 +890,7 @@ export class HewnDO extends DurableObject<Env> {
     const next = { ...this.settings(), ...change } as Settings;
     const bad = settingsProblems(next as unknown as Record<string, unknown>, { remote: this.env.REMOTE_JOBS === "1", changed: Object.keys(change) });
     if (bad.length) throw new PlatformError("invalid_request", bad.join("; "));
-    for (const k of ["builder", "intake", "maxBuildAttempts", "sandbox", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "agentApprovalMode", "releaseCheck", "usageCounts", "claudeRunsOn", "homeIdleMinutes"] as const)
+    for (const k of ["builder", "intake", "maxBuildAttempts", "sandbox", "firstRunDone", "logRetentionDays", "timeZone", "locale", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "agentApprovalMode", "releaseCheck", "usageCounts", "claudeRunsOn", "homeIdleMinutes"] as const)
       if (k in change && next[k] !== undefined) this.sql.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(k, JSON.stringify(next[k]));
     return next;
   }

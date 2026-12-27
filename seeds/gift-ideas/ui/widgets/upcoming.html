@@ -124,7 +124,7 @@
   <div class="side">
     <div class="label">Coming up</div>
     {{#any}}<ul class="rows">{{#three}}<li class="occ" {{#pid}}data-open="ui#person-{{pid}}"{{/pid}} aria-label="{{who}}, {{what}}, {{when}}"><svg class="box {{cls}}" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="5" width="13" height="9.5" rx="2"/><path class="rib" d="M8 5v9.5M1.5 9h13"/><path d="M8 5C6.2 1.6 3 2.4 4.6 5M8 5c1.8-3.4 5-2.6 3.4 0"/></svg>
-      <div class="t"><b>{{who}}</b><span>{{what}}</span></div><div class="d {{#soon}}soon{{/soon}}">{{when}}</div></li>{{/three}}</ul>{{/any}}
+      <div class="t"><b>{{who}}</b><span>{{what}}</span></div><div class="d {{#soon}}soon{{/soon}}">{{#far}}<time datetime="{{date}}" data-format="day-month"></time>{{/far}}{{^far}}{{when}}{{/far}}</div></li>{{/three}}</ul>{{/any}}
     {{^any}}<div class="none">{{empty}}</div>{{/any}}
   </div>
 </div>
@@ -146,7 +146,7 @@
       {{^next}}<div class="unit">A quiet year</div>{{/next}}</div>
   </div></div>
   {{#any}}<ul class="rows">{{#four}}<li class="occ" {{#pid}}data-open="ui#person-{{pid}}"{{/pid}} aria-label="{{who}}, {{what}}, {{when}}"><svg class="box {{cls}}" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="5" width="13" height="9.5" rx="2"/><path class="rib" d="M8 5v9.5M1.5 9h13"/><path d="M8 5C6.2 1.6 3 2.4 4.6 5M8 5c1.8-3.4 5-2.6 3.4 0"/></svg>
-    <div class="t"><b>{{who}}</b><span class="pair"><span>{{what}}</span><span>{{status}}</span></span></div><div class="d {{#soon}}soon{{/soon}}">{{when}}</div></li>{{/four}}</ul>{{/any}}
+    <div class="t"><b>{{who}}</b><span class="pair"><span>{{what}}</span><span>{{status}}</span></span></div><div class="d {{#soon}}soon{{/soon}}">{{#far}}<time datetime="{{date}}" data-format="day-month"></time>{{/far}}{{^far}}{{when}}{{/far}}</div></li>{{/four}}</ul>{{/any}}
   {{^any}}<div class="none">{{empty}}</div>{{/any}}
 </div>
 </template>

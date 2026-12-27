@@ -51,6 +51,18 @@ export interface Ctx {
   caller?: { kind: string; id: string };
   /** A model the host runs for the tool (ABI 2.2, with `requires.model`). */
   model?: { generate(req: GenerateRequest): Promise<GenerateResult> };
+  /**
+   * The owner's time zone (ABI 2.9), an IANA name such as "Europe/Stockholm", from their Settings: what "today" is, and
+   * the zone to write a time in. Set on every call, whoever makes it. A tool reads it, never the runtime's own zone,
+   * which needn't be the owner's.
+   */
+  timeZone: string;
+  /**
+   * The owner's language (ABI 2.9), a BCP 47 tag such as "en-GB", from their Settings: what a date or a number in the
+   * words an operation writes is formatted with (`Intl.DateTimeFormat(ctx.locale, { timeZone: ctx.timeZone, … })`).
+   * Set on every call. A widget's dates go in its layout's `<time>` instead, which shows in the reader's own language.
+   */
+  locale: string;
 }
 
 /** The module a tool exports: `operations`, keyed "name@version". */
@@ -66,4 +78,6 @@ export const CTX_MEMBERS: { name: keyof Ctx; since: string }[] = [
   { name: "call", since: "2.0" },
   { name: "caller", since: "2.0" },
   { name: "model", since: "2.2" },
+  { name: "timeZone", since: "2.9" },
+  { name: "locale", since: "2.9" },
 ];

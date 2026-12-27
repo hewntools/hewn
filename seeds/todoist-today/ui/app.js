@@ -13,8 +13,6 @@
   const STALE_MS = 2 * 60 * 1000;
   const RING = 2 * Math.PI * 50;
 
-  /** The owner's time zone, from this browser: today and overdue are counted in it. */
-  const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
   let data = null;
   const ticking = new Set();
 
@@ -114,7 +112,7 @@
 
   async function refresh(quiet) {
     $("refresh").disabled = true;
-    const r = await call("refresh", { timezone: ZONE });
+    const r = await call("refresh", {});
     $("refresh").disabled = false;
     if (r.error) return quiet || toast(r.error);
     data = r.result;
@@ -189,6 +187,6 @@
     draw();
     // An old list (or none), or a day counted in another zone than this browser's: read Todoist again, quietly, which
     // keeps this zone; what's kept stays if Todoist can't be read.
-    if (data.refreshed_at === null || data.zone !== ZONE || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS) await refresh(true);
+    if (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS) await refresh(true);
   })();
 })();

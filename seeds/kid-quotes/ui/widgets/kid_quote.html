@@ -82,7 +82,7 @@
 <template data-size="medium">
 <div class="kq m">
   {{#quote}}<div class="say s{{slot}} {{size}}"><div class="q">{{text}}</div></div>
-  <div class="foot s{{slot}}"><div class="who"><span class="av">{{initial}}</span><b>{{kid}}</b>{{#age}}<span class="age">{{age}}</span>{{/age}}<span>{{when}}</span></div>
+  <div class="foot s{{slot}}"><div class="who"><span class="av">{{initial}}</span><b>{{kid}}</b>{{#age}}<span class="age">{{age}}</span>{{/age}}<span><time datetime="{{said_on}}" data-format="month-year"></time></span></div>
     {{#more}}<span class="another" data-run="next_widget_quote@1" aria-label="Another quote"><svg viewBox="0 0 20 20"><path d="M16.2 7.5A6.6 6.6 0 0 0 4.3 6"/><path d="M3.8 12.5A6.6 6.6 0 0 0 15.7 14"/><path d="M16.6 3.4v4.3h-4.3"/><path d="M3.4 16.6v-4.3h4.3"/></svg></span>{{/more}}</div>{{/quote}}
   {{^quote}}<div class="none">Add the first quote</div>{{/quote}}
 </div>
@@ -91,7 +91,7 @@
 <template data-size="large">
 <div class="kq l">
   {{#quote}}<div class="say s{{slot}} {{size}}"><div class="q">{{text}}</div></div>
-  <div class="foot s{{slot}}"><div class="who"><span class="av">{{initial}}</span><b>{{kid}}</b>{{#age}}<span class="age">{{age}}</span>{{/age}}<span>{{when}}</span></div>
+  <div class="foot s{{slot}}"><div class="who"><span class="av">{{initial}}</span><b>{{kid}}</b>{{#age}}<span class="age">{{age}}</span>{{/age}}<span><time datetime="{{said_on}}" data-format="month-year"></time></span></div>
     {{#more}}<span class="another" data-run="next_widget_quote@1" aria-label="Another quote"><svg viewBox="0 0 20 20"><path d="M16.2 7.5A6.6 6.6 0 0 0 4.3 6"/><path d="M3.8 12.5A6.6 6.6 0 0 0 15.7 14"/><path d="M16.6 3.4v4.3h-4.3"/><path d="M3.4 16.6v-4.3h4.3"/></svg></span>{{/more}}</div>
   {{#context}}<div class="ctx">{{context}}</div>{{/context}}
   <div class="grown"><div class="cap">{{caption}}</div>

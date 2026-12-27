@@ -104,7 +104,7 @@ function ownFrame(c, label, onTap) {
       if (!view) return undefined;
       if (!ready || !frame.contentWindow) return sent + 1;
       // "*": a sandboxed frame's origin can't be named. The web client's policy lets this frame hold nothing but Hewn's page.
-      frame.contentWindow.postMessage({ type: "draw", n: ++sent, theme: isDark() ? "dark" : "light", view: { html: view.html, css: view.css } }, "*");
+      frame.contentWindow.postMessage({ type: "draw", n: ++sent, theme: isDark() ? "dark" : "light", view: { html: view.html, css: view.css, timeZone: view.timeZone } }, "*");
       return sent;
     },
     heard(message) {

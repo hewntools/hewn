@@ -2311,14 +2311,182 @@
           }
         }
       }
+    },
+    {
+      "name": "widget_today",
+      "description": "Today's tasks on Home, as version 1, with a task's time as an instant too (at), which its layout writes out in the reader's language, in the owner's zone. Its plain words are in the owner's.",
+      "version": 2,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "count",
+          "shown",
+          "word",
+          "overdue",
+          "overdueWord",
+          "none",
+          "unread",
+          "failed",
+          "done",
+          "doneWord",
+          "top",
+          "m",
+          "mMore",
+          "l",
+          "lMore",
+          "text"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "word": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "integer"
+          },
+          "overdueWord": {
+            "type": "string"
+          },
+          "none": {
+            "type": "boolean"
+          },
+          "unread": {
+            "type": "boolean"
+          },
+          "failed": {
+            "type": "boolean"
+          },
+          "done": {
+            "type": "integer"
+          },
+          "doneWord": {
+            "type": "string"
+          },
+          "top": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "content",
+                  "when",
+                  "late",
+                  "p"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "content": {
+                    "type": "string"
+                  },
+                  "when": {
+                    "type": "string"
+                  },
+                  "late": {
+                    "type": "boolean"
+                  },
+                  "p": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "m": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "when",
+                "late",
+                "p"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "when": {
+                  "type": "string"
+                },
+                "late": {
+                  "type": "boolean"
+                },
+                "p": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "mMore": {
+            "type": "string"
+          },
+          "l": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "content",
+                "when",
+                "late",
+                "p"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "when": {
+                  "type": "string"
+                },
+                "late": {
+                  "type": "boolean"
+                },
+                "p": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "lMore": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "shown": {
+            "type": "string",
+            "description": "The count as the widget shows it: – before Todoist has been read."
+          }
+        }
+      }
     }
   ],
   "widgets": [
     {
       "name": "today",
-      "version": 1,
+      "version": 2,
       "title": "Today",
-      "operation": "widget_today@1",
+      "operation": "widget_today@2",
       "layout": "ui/widgets/today.html",
       "sizes": [
         "small",
