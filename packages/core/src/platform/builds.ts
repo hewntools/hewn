@@ -3182,16 +3182,25 @@ const schemaText = (schema: unknown) => {
 /**
  * CSS without its comments and the blank lines they leave, but for those marked to keep (`/*! … *\/`:
  * in ui.css, its header and how to use a component); every rule as it is. A comment becomes a space,
- * as it parts what's either side of it. A line's indent goes too, outside a kept comment: the copy has to
- * stay under 48 KB for a builder to read it whole. No string in ui.css holds a comment's marks.
+ * as it parts what's either side of it. A line's indent goes too, outside a kept comment, and so does
+ * the space around the punctuation between a rule's parts: after `;`, `:` and `,`, around `{`, `}` and
+ * `>`, and the `;` before a `}`. A space before `:` stays (`.a :hover` is a descendant), and so does
+ * every line break. The copy has to stay under 48 KB for a builder to read it whole. No string in ui.css
+ * holds a comment's marks, or one of those marks with a space after it.
  */
 export function cssWithoutComments(css: string): string {
+  const tight = (rules: string) =>
+    rules
+      .replace(/[ \t]*([{}>])[ \t]*/g, "$1")
+      .replace(/([;:,])[ \t]+/g, "$1")
+      .replace(/;}/g, "}");
   return css
     .replace(/\/\*(?!!)[^]*?\*\//g, " ")
     .replace(/(\/\*![^]*?\*\/)|^[ \t]+/gm, (_, kept?: string) => kept ?? "")
     .replace(/[ \t]+$/gm, "")
     .replace(/\n{3,}/g, "\n\n")
-    .replace(/^\n+/, "");
+    .replace(/^\n+/, "")
+    .replace(/(\/\*![^]*?\*\/)|[^]+?(?=\/\*!|$)/g, (part, kept?: string) => kept ?? tight(part));
 }
 
 

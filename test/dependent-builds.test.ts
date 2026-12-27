@@ -110,7 +110,11 @@ describe("dependent builds", () => {
     // Without its comments but the header and how to use a component (marked /*! … */), and without indents, so a builder reads all of it; every rule kept.
     const ui = readFileSync(join(import.meta.dirname, "..", "packages", "ui", "src", "ui.css"), "utf8");
     assert.doesNotMatch(ui, /"[^"\n]*\/\*|'[^'\n]*\/\*/, "no string in ui.css holds a comment's marks");
-    const rules = (s: string) => s.replace(/\/\*[^]*?\*\//g, " ").replace(/\s+/g, " ").trim();
+    const strings = ui.replace(/\/\*[^]*?\*\//g, " ").match(/"[^"\n]*"|'[^'\n]*'/g) ?? [];
+    assert.deepEqual(strings.filter((q) => /[{}>;:,][ \t]|[ \t][{}>]/.test(q)), [], "no string in ui.css has a space the copy takes out");
+    // The same rules, written the same way once the space around their punctuation goes.
+    const rules = (s: string) =>
+      s.replace(/\/\*[^]*?\*\//g, " ").replace(/\s+/g, " ").replace(/ ?([{}>]) ?/g, "$1").replace(/([;:,]) /g, "$1").replace(/;}/g, "}").trim();
     assert.equal(rules(css), rules(ui), "the same rules as ui.css");
     assert.doesNotMatch(css, /\/\*(?!!)/, "no other comment");
     assert.match(css, /^\/\*!\n \* Hewn UI v2[^]*Use the tokens, never raw colours\./, "the header");
@@ -121,10 +125,21 @@ describe("dependent builds", () => {
   });
 
   test("cssWithoutComments: every comment goes, each as a space, and the blank lines it leaves; one marked /*! … */ stays", () => {
-    assert.equal(cssWithoutComments("/*\n * Header\n */\n.a { color: red; } /* why */\n\n\n/* B */\n.b { margin: 1px/**/2px; }\n"), ".a { color: red; }\n\n.b { margin: 1px 2px; }\n");
-    assert.equal(cssWithoutComments("/*! How to use .c */\n.c { gap: 0; } /* x */\n"), "/*! How to use .c */\n.c { gap: 0; }\n");
+    assert.equal(cssWithoutComments("/*\n * Header\n */\n.a { color: red; } /* why */\n\n\n/* B */\n.b { margin: 1px/**/2px; }\n"), ".a{color:red}\n\n.b{margin:1px 2px}\n");
+    assert.equal(cssWithoutComments("/*! How to use .c */\n.c { gap: 0; } /* x */\n"), "/*! How to use .c */\n.c{gap:0}\n");
     // A line's indent goes, but inside a kept comment.
-    assert.equal(cssWithoutComments(":root {\n  --a: 1px;\n\t--b: 2px;\n}\n/*!\n * Keep\n *   this\n */\n  .d { gap: 0; }\n"), ":root {\n--a: 1px;\n--b: 2px;\n}\n/*!\n * Keep\n *   this\n */\n.d { gap: 0; }\n");
+    assert.equal(cssWithoutComments(":root {\n  --a: 1px;\n\t--b: 2px;\n}\n/*!\n * Keep\n *   this\n */\n  .d { gap: 0; }\n"), ":root{\n--a:1px;\n--b:2px;\n}\n/*!\n * Keep\n *   this\n */\n.d{gap:0}\n");
+  });
+
+  test("cssWithoutComments: the space around a rule's punctuation goes, and nothing else does", () => {
+    assert.equal(cssWithoutComments(".a > .b { x: 1px; y: 2px; }\n"), ".a>.b{x:1px;y:2px}\n");
+    // A value's own spaces stay.
+    assert.equal(cssWithoutComments(".a, .b { margin: 0 auto; box-shadow: 0 1px 2px oklch(0 0 0 / 0.12); width: calc(100% - 2px); }\n"), ".a,.b{margin:0 auto;box-shadow:0 1px 2px oklch(0 0 0 / 0.12);width:calc(100% - 2px)}\n");
+    // A space before : that is a descendant selector stays.
+    assert.equal(cssWithoutComments(".a :hover { color: red; }\n"), ".a :hover{color:red}\n");
+    assert.equal(cssWithoutComments("@media (min-width: 600px) {\n.a { gap: 0; }\n}\n"), "@media (min-width:600px){\n.a{gap:0}\n}\n");
+    // Every line break stays, and a kept comment as it is.
+    assert.equal(cssWithoutComments("/*! Use: .c { gap: 0; } */\n.c {\n  gap: 0;\n}\n"), "/*! Use: .c { gap: 0; } */\n.c{\ngap:0;\n}\n");
   });
 
   test("the connection's skeleton is a connection", async () => {
